@@ -1,18 +1,21 @@
 """Export the true-scale master data to the Godot/Terrain3D project.
 
-usage: 50_export_engine.py [exaggeration]
+usage: 50_export_engine.py [exaggeration] [tower_scale]
 
 Godot frame (metres): x = east, y = up, z = south, origin at config.ORIGIN_E/N.
 Terrain3D vertices sit exactly on the 2 m grid E = XMIN + 2j, N = YMAX - 2i
 (pixel-is-point), so the heightmap imports at (XMIN-ORIGIN_E, 0, ORIGIN_N-YMAX),
 which config places on a Terrain3D region corner.
 
-Vertical exaggeration k applies to the ground (terrain, bridges, water levels).
-Buildings keep their true lidar height above their exaggerated base, so the
-skyline proportions stay real while the hills get steeper.
+Vertical exaggeration k applies to the ground (terrain, bridges, water levels,
+tree bases). Structures stand on their exaggerated base and are stretched by
+config.structure_scale: true height for low-rise, tower_scale for towers and
+the Space Needle. Trees keep their true height.
 
 Writes (data/out/engine/):  heights.exr (true scale, k is applied on import),
-color.png, manifest.json, checkpoints.json; and glb meshes into game/assets/.
+color.png, manifest.json; and into game/assets/: glb meshes (buildings with
+facade colour and style in the vertex colours, bridges, Space Needle, lakes,
+tree), and per-tile tree instance buffers (trees/*.bin, Godot MultiMesh layout).
 """
 import json
 import math
@@ -20,8 +23,10 @@ import os
 import re
 import sys
 import time
+import warnings
 
 os.environ["OPENCV_IO_ENABLE_OPENEXR"] = "1"
+os.environ.setdefault("MPLCONFIGDIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".tools", "mpl"))
 import cv2  # noqa: E402
 import geopandas as gpd  # noqa: E402
 import mapbox_earcut as earcut  # noqa: E402
@@ -32,7 +37,8 @@ from rasterio.features import rasterize  # noqa: E402
 from shapely.geometry import MultiPolygon, Polygon  # noqa: E402
 from shapely.geometry.polygon import orient  # noqa: E402
 
-from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT, WORK, XMAX,  # noqa: E402
+from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT, SUN_ALTITUDE_AZIMUTH_DEG,  # noqa: E402
+                    WORK, XMAX, structure_scale, structure_top,
                     XMIN, YMAX, YMIN)
 
 SPACING = ENGINE_SPACING
@@ -50,7 +56,7 @@ ROAD_WIDTH = {"motorway": 16, "trunk": 14, "primary": 13, "secondary": 11, "tert
 
 SNOW = (236, 241, 248)
 GROOMED = (196, 206, 222)
-CANOPY = (150, 178, 160)
+CANOPY = (112, 138, 120)  # reads as forest beyond the 3D trees' draw distance
 SHORE = (205, 198, 182)
 
 
@@ -167,11 +173,10 @@ def merge(parts):
     for v, f, c in parts:
         vs.append(v)
         fs.append(f + n)
-        cs.append(c)
+        c = np.asarray(c)
+        cs.append(c if c.shape[1] == 4 else np.hstack([c, np.full((len(c), 1), 255)]))
         n += len(v)
-    m = trimesh.Trimesh(np.vstack(vs), np.vstack(fs), vertex_colors=np.hstack(
-        [np.vstack(cs), np.full((n, 1), 255)]).astype(np.uint8), process=False)
-    return m
+    return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), vertex_colors=np.vstack(cs).astype(np.uint8), process=False)
 
 
 def export_glb(meshes, path):
@@ -187,26 +192,91 @@ def export_glb(meshes, path):
     return False
 
 
-def building_tiles(b, k):
+# Facade colour (sRGB) and style for building.gdshader (vertex alpha: 0 blank
+# wall, 128 punched windows, 255 curtain wall). OSM building:colour and
+# building:material win where tagged; otherwise the class picks a palette.
+PALETTES = {
+    "curtain": ([(84, 100, 116), (66, 78, 90), (118, 126, 134), (90, 106, 102), (58, 64, 72)], 255),
+    "midrise": ([(178, 170, 156), (150, 150, 148), (142, 86, 68), (118, 94, 78), (202, 198, 188)], 128),
+    "house": ([(118, 132, 146), (198, 194, 182), (112, 124, 106), (152, 130, 106), (86, 90, 96),
+               (158, 74, 62), (214, 214, 210)], 128),
+    "blank": ([(152, 152, 148), (124, 128, 130), (172, 162, 142)], 0),
+}
+HOUSES = {"house", "detached", "semidetached_house", "terrace", "bungalow", "houseboat", "cabin", "residential"}
+SHEDS = {"garage", "garages", "shed", "roof", "carport", "service", "industrial", "warehouse", "boathouse", "hut",
+         "greenhouse", "storage_tank", "transformer_tower", "parking", "hangar"}
+MATERIAL = {"brick": ("midrise", (142, 86, 68)), "glass": ("curtain", None), "concrete": ("midrise", (176, 172, 164)),
+            "wood": ("house", None), "metal": ("blank", (138, 142, 146)), "stone": ("midrise", (190, 182, 166))}
+NAMED = {"Smith Tower": ((232, 228, 216), 128), "Columbia Center": ((48, 52, 58), 255)}
+
+
+def facade(b):
+    """(n, 4) uint8 facade colour + style per building row."""
+    from matplotlib.colors import to_rgb
     rng = np.random.default_rng(7)
-    shade = rng.integers(150, 200, len(b))
+    out = np.zeros((len(b), 4), np.uint8)
+    for i, (name, kind, h, colour, material) in enumerate(zip(b["name"], b.building, b.height, b.colour, b.material)):
+        if name in NAMED:
+            rgb, style = NAMED[name]
+            out[i] = (*rgb, style)
+            continue
+        cls = "curtain" if h >= 45 and kind not in HOUSES else "house" if kind in HOUSES and h < 15 else \
+            "blank" if kind in SHEDS else "midrise"
+        rgb = None
+        if isinstance(material, str) and material in MATERIAL:
+            cls, rgb = MATERIAL[material][0], MATERIAL[material][1]
+        pal, style = PALETTES[cls]
+        if rgb is None:
+            rgb = pal[rng.integers(len(pal))]
+        if isinstance(colour, str):
+            try:
+                rgb = tuple(int(round(255 * c)) for c in to_rgb(colour.strip().replace(" ", "")))
+            except ValueError:
+                pass
+        out[i] = (*rgb, style)
+    return out
+
+
+def building_tiles(b, k, tower_scale):
     files = []
     b = b.assign(tx=np.floor((b.centroid.x - XMIN) / MESH_TILE).astype(int),
-                 ty=np.floor((YMAX - b.centroid.y) / MESH_TILE).astype(int), shade=shade)
+                 ty=np.floor((YMAX - b.centroid.y) / MESH_TILE).astype(int))
+    b["top"] = structure_top(b.base.to_numpy(), b.uphill.to_numpy(), b.height.to_numpy(), k, tower_scale)
+    fac = facade(b)
     for (tx, ty), grp in b.groupby(["tx", "ty"]):
         out = {}
         for label, sel in (("tall", grp.height >= TALL), ("low", grp.height < TALL)):
             parts = []
-            for geom, base, h, s in zip(grp.geometry[sel], grp.base[sel], grp.height[sel], grp.shade[sel]):
+            for geom, base, top, i in zip(grp.geometry[sel], grp.base[sel], grp.top[sel], grp.index[sel]):
                 polys = geom.geoms if isinstance(geom, MultiPolygon) else [geom]
                 for p in polys:
-                    parts.append(polygon_mesh(p, k * base - 2.0, k * base + h, (s, s, s + 8), SNOW))
+                    parts.append(polygon_mesh(p, k * base - 2.0, top, fac[i], (*SNOW, 255)))
             out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts)
         for label in ("tall", "low"):
             f = ASSETS / "buildings" / f"{label}_{tx}_{ty}.glb"
             if export_glb({kk: v for kk, v in out.items() if f"_{label}_" in kk}, f):
                 files.append({"path": f"res://assets/buildings/{f.name}", "kind": label})
     return files
+
+
+def deck_profile(zs, zg, win=15, tol=2.0):
+    """Smooth deck height from surface samples every 2 m along a bridge centreline.
+
+    Samples further than tol from the running median (30 m) are lamps, trusses,
+    trucks or the water seen through a gap; they and lidar gaps are bridged by
+    linear interpolation along the deck instead of falling to the ground."""
+    n = len(zs)
+    pad = np.pad(zs, win // 2, mode="edge")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN windows over lidar gaps
+        med = np.array([np.nanmedian(pad[i:i + win]) for i in range(n)])
+    good = np.isfinite(zs) & (np.abs(zs - med) <= tol)
+    if good.sum() < 2:
+        return zg.copy()
+    i = np.arange(n)
+    z = np.interp(i, i[good], zs[good])
+    k = np.ones(5) / 5
+    return np.convolve(np.pad(z, 2, mode="edge"), k, mode="valid")
 
 
 def bridges(k):
@@ -222,12 +292,7 @@ def bridges(k):
             zs = np.array([v[0] for v in dsm.sample(xy)], float)
             zg = np.array([v[0] for v in dem.sample(xy)], float)
             zs[zs == NODATA] = np.nan
-            # Deck: running median of the surface along the centreline (cars, lamps and
-            # spans of girders cancel out), never below the ground it sits on.
-            win = 7
-            pad = np.pad(zs, win // 2, mode="edge")
-            deck = np.array([np.nanmedian(pad[i:i + win]) for i in range(n)])
-            deck = np.fmax(np.nan_to_num(deck, nan=-1e9), zg)
+            deck = np.maximum(deck_profile(zs, zg), zg)
             w = ROAD_WIDTH.get(hw, 6) / 2
             p = np.array(xy)
             d = np.gradient(p, axis=0)
@@ -252,36 +317,236 @@ def bridges(k):
     return len(g)
 
 
-def space_needle(k):
-    export_glb({"space_needle-col": space_needle_mesh(k)}, ASSETS / "space_needle.glb")
+def piers(k, buildings):
+    """Pier decks (OSM man_made=pier polygons). The lidar classes decks as
+    non-ground, so the terrain under them is the seabed; each deck becomes a slab
+    at the median lidar surface inside it (buildings on the pier masked out),
+    within 1-10 m above MSL, reaching down below the water."""
+    g = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["name", "man_made"],
+                      where="man_made = 'pier'").to_crs(CRS)
+    g = g[g.area > 50]
+    msl = levels_msl()
+    sidx = buildings.sindex
+    parts, decks = [], {}
+    with rasterio.open(OUT / "dsm_1m.tif") as dsm:
+        for name, poly in zip(g["name"], g.geometry):
+            win = rasterio.windows.from_bounds(*poly.bounds, dsm.transform).round_offsets().round_lengths()
+            a = dsm.read(1, window=win, boundless=True, fill_value=NODATA)
+            tr = dsm.window_transform(win)
+            inside = rasterize([(poly, 1)], out_shape=a.shape, transform=tr, dtype="uint8") > 0
+            near = buildings.geometry.iloc[sidx.query(poly)]
+            if len(near):
+                inside &= ~(rasterize(((b, 1) for b in near), out_shape=a.shape, transform=tr, dtype="uint8") > 0)
+            v = a[inside & (a != NODATA) & (a > msl + 1) & (a < msl + 10)]
+            if v.size < 20:
+                continue
+            deck = float(np.median(v))
+            for p in (poly.geoms if isinstance(poly, MultiPolygon) else [poly]):
+                parts.append(polygon_mesh(p, k * msl - 1.0, k * deck, (150, 140, 126, 0), (*SNOW, 255)))
+            if isinstance(name, str):
+                decks[name] = round(k * deck, 3)
+    export_glb({"piers-col": merge(parts)}, ASSETS / "piers.glb")
+    return decks
 
 
-def space_needle_mesh(k):
+def levels_msl():
+    return json.loads((OUT / "water_levels.json").read_text())["Puget Sound (NOAA 9447130 MSL)"]["surface_m"]
+
+
+def space_needle(k, tower_scale):
+    export_glb({"space_needle-col": space_needle_mesh(k, tower_scale)}, ASSETS / "space_needle.glb")
+
+
+def space_needle_mesh(k, tower_scale=1.0):
+    """Space Needle from its lidar fit (45_space_needle.py). The top house and spire
+    are a lathe of the measured envelope. Below it the tower is open: three leg
+    pairs on the fitted bearings follow the envelope down to the ground, around an
+    elevator core of 60 % of the waist radius (an estimate; the lidar cannot
+    separate core and legs at the waist)."""
     prof = json.loads((OUT / "space_needle_profile.json").read_text())
-    ground = prof["ground_m"]
+    ground, top = prof["ground_m"], prof["top_m"]
+    s = structure_scale(float(top - ground), tower_scale)
     zr = np.array(prof["profile"])
     # Below ~28 m the 30 m search radius catches trees and the pavilion: use the
     # leg spread instead.
     low = zr[:, 0] < ground + 28
     zr[low, 1] = np.minimum(zr[low, 1], 13.0)
-    seg = 48
+    waist = zr[(zr[:, 0] > ground + 60) & (zr[:, 0] < ground + 150), 1].min()
+    house = zr[(zr[:, 0] > ground + 120) & (zr[:, 1] > 1.6 * waist), 0].min() - 1.0  # top-house underside
+    core = 0.6 * waist
+    ax_e, ax_n = prof["axis_e"], prof["axis_n"]
+
+    def y(z):
+        return k * ground + s * (z - ground)  # stretched structure above exaggerated ground
+
+    def lathe(rows, apex=None):
+        seg = 48
+        ang = np.linspace(0, 2 * math.pi, seg, endpoint=False)
+        V = [np.column_stack([gx(ax_e + r * np.cos(ang)), np.full(seg, y(z)), gz(ax_n + r * np.sin(ang))])
+             for z, r in rows]
+        F = []
+        for i in range(len(rows) - 1):
+            for j in range(seg):
+                a, b = i * seg + j, i * seg + (j + 1) % seg
+                F += [[a, b, a + seg], [b, b + seg, a + seg]]  # counter-clockwise seen from outside
+        V = np.vstack(V)
+        if apex is not None:
+            V = np.vstack([V, [[gx(ax_e), y(apex), gz(ax_n)]]])
+            last = (len(rows) - 1) * seg
+            F += [[last + j, last + (j + 1) % seg, len(V) - 1] for j in range(seg)]
+        return V, np.array(F)
+
+    white = (232, 234, 236, 255)
+    parts = []
+    V, F = lathe([(house, core)] + [(z, r) for z, r in zr if house <= z < top], apex=top)
+    parts.append((V, F, np.tile(white, (len(V), 1))))
+    V, F = lathe([(ground - 1.0, core), (house, core)])
+    parts.append((V, F, np.tile(white, (len(V), 1))))
+    zs = np.arange(ground - 1.0, house + 0.1, 4.0)
+    env = np.interp(zs, zr[:, 0], zr[:, 1])
+    for bearing in prof["leg_bearings_deg"]:
+        b = math.radians(bearing)
+        rr = np.maximum(env - 1.2, core + 1.0)
+        pts = np.column_stack([gx(ax_e + rr * math.sin(b)), [y(z) for z in zs], gz(ax_n + rr * math.cos(b))])
+        for p0, p1 in zip(pts[:-1], pts[1:]):
+            V, F = beam(p0, p1, 2.2)
+            parts.append((V, F, np.tile(white, (len(V), 1))))
+    return merge(parts)
+
+
+def beam(p0, p1, w):
+    """Square-section box of width w from p0 to p1 (Godot coordinates)."""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    d = p1 - p0
+    d /= np.linalg.norm(d)
+    a = np.cross(d, [0, 1, 0] if abs(d[1]) < 0.9 else [1, 0, 0])
+    a /= np.linalg.norm(a)
+    b = np.cross(d, a)
+    h = w / 2
+    ring = [a * h + b * h, -a * h + b * h, -a * h - b * h, a * h - b * h]
+    V = np.array([p0 + r for r in ring] + [p1 + r for r in ring])
+    F = []
+    for i in range(4):
+        j = (i + 1) % 4
+        F += [[i, j, 4 + j], [i, 4 + j, 4 + i]]
+    F += [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7]]
+    return V, np.array(F)
+
+
+def great_wheel(k):
+    """The Seattle Great Wheel on Pier 57, fitted to its own lidar returns (OSM has
+    only a point). DSM cells above WHEEL_Z m NAVD88 within 45 m of the point give
+    the wheel plane (principal axis), centre, radius and top; the pier deck is the
+    median surface below 10 m. Built at true size on the exaggerated deck."""
+    WHEEL_Z = 25.0
+    pt = gpd.read_file(WORK / "osm.gpkg", layer="points", columns=["name"],
+                       where="name = 'Seattle Great Wheel'").to_crs(CRS).geometry.iloc[0]
+    with rasterio.open(OUT / "dsm_1m.tif") as dsm:
+        win = rasterio.windows.from_bounds(pt.x - 45, pt.y - 45, pt.x + 45, pt.y + 45, dsm.transform)
+        z = dsm.read(1, window=win)
+        tr = dsm.window_transform(win)
+    r, c = np.nonzero(z > WHEEL_Z)
+    P = np.column_stack(rasterio.transform.xy(tr, r, c))
+    ctr = P.mean(0)
+    u = np.linalg.eigh(np.cov((P - ctr).T))[1][:, 1]
+    proj = (P - ctr) @ u
+    radius = float(proj.max() - proj.min()) / 2
+    ctr = ctr + u * (proj.max() + proj.min()) / 2
+    top, deck = float(z.max()), float(np.median(z[(z > 0) & (z < 10)]))
+    w_ = np.array([-u[1], u[0]])
+    hub = np.array([gx(ctr[0]), k * deck + (top - deck - radius), gz(ctr[1])])
+    U = np.array([u[0], 0, -u[1]])           # in-plane horizontal (Godot: z = -north)
+    Wn = np.array([w_[0], 0, -w_[1]])        # wheel axis
+    Y = np.array([0, 1.0, 0])
+    parts = []
+    white, cabin = (238, 240, 242, 255), (214, 222, 230, 255)
+    seg = 42
     ang = np.linspace(0, 2 * math.pi, seg, endpoint=False)
-    rings = []
-    for z, r in zr:
-        y = k * ground + (z - ground)  # true structure height above exaggerated ground
-        rings.append(np.column_stack([gx(prof["axis_e"] + r * np.cos(ang)), np.full(seg, y),
-                                      gz(prof["axis_n"] + r * np.sin(ang))]))
-    V = np.vstack(rings + [[[gx(prof["axis_e"]), k * ground + prof["top_m"] - ground, gz(prof["axis_n"])]]])
-    f = []
-    for i in range(len(rings) - 1):
-        for j in range(seg):
-            a, b = i * seg + j, i * seg + (j + 1) % seg
-            c, d = a + seg, b + seg
-            f += [[a, c, b], [b, c, d]]
-    apex = len(V) - 1
-    last = (len(rings) - 1) * seg
-    f += [[last + j, apex, last + (j + 1) % seg] for j in range(seg)]
-    return trimesh.Trimesh(V, np.array(f), vertex_colors=np.tile((222, 226, 232, 255), (len(V), 1)), process=False)
+    for side in (-1.6, 1.6):
+        rim = [hub + Wn * side + radius * (math.cos(a) * U + math.sin(a) * Y) for a in ang]
+        for i in range(seg):
+            v, f = beam(rim[i], rim[(i + 1) % seg], 0.9)
+            parts.append((v, f, np.tile(white, (len(v), 1))))
+            if i % 2 == 0:
+                v, f = beam(hub + Wn * side, rim[i], 0.35)
+                parts.append((v, f, np.tile(white, (len(v), 1))))
+    for a in ang:                             # gondolas hang just inside the rim
+        p = hub + (radius - 1.6) * (math.cos(a) * U + math.sin(a) * Y) - Y * 1.3
+        v, f = beam(p - Wn * 1.2, p + Wn * 1.2, 2.4)
+        parts.append((v, f, np.tile(cabin, (len(v), 1))))
+    v, f = beam(hub - Wn * 2.5, hub + Wn * 2.5, 3.0)
+    parts.append((v, f, np.tile(white, (len(v), 1))))
+    foot = hub.copy()
+    foot[1] = k * deck
+    for su in (-1, 1):                        # A-frame legs on both sides of the wheel
+        for sw in (-1, 1):
+            v, f = beam(hub + Wn * 2.2 * sw, foot + U * 14 * su + Wn * 7 * sw, 1.4)
+            parts.append((v, f, np.tile(white, (len(v), 1))))
+    export_glb({"great_wheel-col": merge(parts)}, ASSETS / "great_wheel.glb")
+    return {"center_e": round(float(ctr[0]), 2), "center_n": round(float(ctr[1]), 2),
+            "radius_m": round(radius, 1), "top_m": round(top, 1), "deck_m": round(deck, 1),
+            "plane_bearing_deg": round(float(np.degrees(np.arctan2(u[0], u[1]))) % 180, 1)}
+
+
+# ---------------------------------------------------------------- trees ------
+
+TREE_TILE = 1024.0
+
+
+def tree_mesh():
+    """Unit snow-laden conifer: 1 m tall, crown radius 1 m, two cone tiers and a trunk.
+    Vertex colours grade from dark needles at each tier's rim to snow at its tip."""
+    seg = 7
+    ang = np.linspace(0, 2 * math.pi, seg, endpoint=False)
+    parts = []
+    for r, y0, y1, rim, tip in ((1.0, 0.16, 0.78, (30, 50, 38), (176, 190, 186)),
+                                (0.66, 0.46, 1.0, (34, 56, 42), (226, 234, 236))):
+        ring = np.column_stack([r * np.cos(ang), np.full(seg, y0), r * np.sin(ang)])
+        V = np.vstack([ring, [[0, y1, 0]], [[0, y0, 0]]])
+        F = [[i, seg, (i + 1) % seg] for i in range(seg)] + [[i, (i + 1) % seg, seg + 1] for i in range(seg)]
+        parts.append((V, np.array(F), np.array([rim] * seg + [tip, rim])))
+    tr = 0.06
+    trunk = np.array([[-tr, 0, -tr], [tr, 0, -tr], [tr, 0, tr], [-tr, 0, tr]])
+    V = np.vstack([trunk, trunk + [0, 0.2, 0]])
+    F = [[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
+    parts.append((V, np.array(F), np.tile((70, 56, 46), (8, 1))))
+    m = merge(parts)
+    # Wind every face outward from the trunk axis (bottom caps face down).
+    v, f = m.vertices, m.faces.copy()
+    c = v[f].mean(1)
+    nrm = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    out = np.column_stack([c[:, 0], np.zeros(len(c)), c[:, 2]])
+    cap = np.abs(nrm[:, 1]) > np.linalg.norm(nrm[:, [0, 2]], axis=1) * 3
+    flip = np.where(cap, nrm[:, 1] > 0, (nrm * out).sum(1) < 0)
+    f[flip] = f[flip][:, ::-1]
+    m.faces = f
+    return m
+
+
+def trees(k):
+    """Per-tile MultiMesh buffers (12 floats per instance: 3x4 transform, row-major)."""
+    t = np.load(OUT / "trees.npz")
+    e, n, h, r, g = t["e"], t["n"], t["height"].astype(float), t["radius"].astype(float), t["ground"].astype(float)
+    yaw = np.random.default_rng(11).uniform(0, 2 * math.pi, len(e))
+    c, s = np.cos(yaw), np.sin(yaw)
+    buf = np.column_stack([c * r, np.zeros_like(r), s * r, gx(e),
+                           np.zeros_like(r), h, np.zeros_like(r), k * g - 0.3,
+                           -s * r, np.zeros_like(r), c * r, gz(n)]).astype(np.float32)
+    tx, ty = np.floor((e - XMIN) / TREE_TILE).astype(int), np.floor((YMAX - n) / TREE_TILE).astype(int)
+    d = ASSETS / "trees"
+    d.mkdir(parents=True, exist_ok=True)
+    export_glb({"tree": tree_mesh()}, ASSETS / "tree.glb")
+    tiles = []
+    order = np.lexsort((ty, tx))
+    keys = np.column_stack([tx, ty])[order]
+    cuts = np.nonzero(np.any(np.diff(keys, axis=0) != 0, axis=1))[0] + 1
+    for grp in np.split(order, cuts):
+        i, j = tx[grp[0]], ty[grp[0]]
+        name = f"t_{i}_{j}"
+        buf[grp].tofile(d / f"{name}.bin")
+        cx, cz = gx(XMIN + (i + 0.5) * TREE_TILE), gz(YMAX - (j + 0.5) * TREE_TILE)
+        tiles.append({"buffer": f"res://assets/trees/{name}.res", "center": [cx, 0.0, cz], "count": int(len(grp))})
+    return {"mesh": "res://assets/tree.glb", "tiles": tiles, "count": int(len(e))}
 
 
 def water_bodies(water, levels, k):
@@ -290,7 +555,7 @@ def water_bodies(water, levels, k):
         if name.startswith("Puget") or info.get("tidal"):
             continue
         poly = water[water.name == name].union_all()
-        parts = [flat_mesh(p.simplify(1.0), k * info["surface_m"] + 0.05, (40, 70, 95))
+        parts = [flat_mesh(p.simplify(1.0), k * info["surface_m"] + 0.05, (71, 97, 112))
                  for p in (poly.geoms if hasattr(poly, "geoms") else [poly])
                  if isinstance(p, Polygon) and p.area > 2000]
         meshes[re.sub(r"\W+", "_", name)] = merge(parts)
@@ -301,6 +566,7 @@ def water_bodies(water, levels, k):
 
 def main():
     k = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
+    tower_scale = float(sys.argv[2]) if len(sys.argv) > 2 else 2.0
     t0 = time.time()
     ENGINE.mkdir(parents=True, exist_ok=True)
     b = gpd.read_file(OUT / "buildings.gpkg")
@@ -319,12 +585,15 @@ def main():
     print(f"terrain {hts.shape[1]}x{hts.shape[0]} vertices, {hts.min():.1f}..{hts.max():.1f} m "
           f"in {time.time()-t0:.0f}s", flush=True)
 
-    files = building_tiles(b, k)
+    files = building_tiles(b, k, tower_scale)
     print(f"{len(b)} buildings -> {len(files)} glb tiles in {time.time()-t0:.0f}s", flush=True)
     nb = bridges(k)
-    space_needle(k)
+    space_needle(k, tower_scale)
+    wheel = great_wheel(k)
+    decks = piers(k, b)
     water_bodies(water, levels, k)
-    print(f"{nb} bridges, Space Needle, lakes in {time.time()-t0:.0f}s", flush=True)
+    tree_info = trees(k)
+    print(f"{nb} bridges, Space Needle, lakes, {tree_info['count']} trees in {time.time()-t0:.0f}s", flush=True)
 
     courses = gpd.read_file(OUT / "courses.gpkg")
     course_out = []
@@ -335,15 +604,24 @@ def main():
 
     manifest = {
         "exaggeration": k,
+        "tower_scale": tower_scale,
+        "sun_altitude_azimuth_deg": SUN_ALTITUDE_AZIMUTH_DEG,
+        "building_shader": True,
         "origin_utm10n": [ORIGIN_E, ORIGIN_N],
         "vertex_spacing": SPACING,
         "region_size": 1024,
         "heights": str(ENGINE / "heights.exr"),
         "color": str(ENGINE / "color.png"),
         "import_position": [gx(XMIN), 0.0, gz(YMAX)],
+        "aoi_godot": [gx(XMIN), gz(YMAX), gx(XMAX), gz(YMIN)],
         "puget_sound_level": k * levels["Puget Sound (NOAA 9447130 MSL)"]["surface_m"],
         "buildings": files,
-        "extras": ["res://assets/bridges.glb", "res://assets/space_needle.glb", "res://assets/lakes.glb"],
+        "extras": ["res://assets/bridges.glb", "res://assets/piers.glb", "res://assets/space_needle.glb",
+                   "res://assets/great_wheel.glb", "res://assets/lakes.glb"]
+        + (["res://assets/backdrop.glb"] if (ASSETS / "backdrop.glb").exists() else []),
+        "trees": tree_info,
+        "great_wheel": wheel,
+        "pier_decks_y": decks,
         "courses": course_out,
     }
     (ENGINE / "manifest.json").write_text(json.dumps(manifest))

@@ -12,8 +12,8 @@ func _initialize() -> void:
 		await physics_frame
 	var terrain: Terrain3D = scene.get_node("Terrain3D")
 	var k: float = scene.get_meta("exaggeration")
-	var out := {"exaggeration": k, "regions": terrain.data.get_region_count(), "ngs": [], "slopes": [],
-		"buildings": []}
+	var out := {"exaggeration": k, "tower_scale": scene.get_meta("tower_scale"),
+		"regions": terrain.data.get_region_count(), "ngs": [], "slopes": [], "buildings": []}
 
 	for m in cp.ngs:
 		out.ngs.append({"pid": m.pid, "engine_h": terrain.data.get_height(Vector3(m.x, 0, m.z)) / k})

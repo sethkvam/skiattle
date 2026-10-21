@@ -11,10 +11,9 @@ import numpy as np
 import pdal
 from pyproj import Transformer
 
-from config import CRS, EPT_URL, OUT
+from config import CRS, EPT_URL, NEEDLE_LON_LAT, OUT
 
-# NGS SY4314 "SEATTLE SPACE NEEDLE" (third-order intersection station, NAD83(1991)).
-NGS_LON, NGS_LAT = -122.3492842417, 47.6205015806
+NGS_LON, NGS_LAT = NEEDLE_LON_LAT
 RADIUS = 32.0
 
 
@@ -59,7 +58,21 @@ def main():
         if np.isnan(rad[i]):
             rad[i] = rad[i - 1]
     prof = np.column_stack([zs + 0.5, rad])
+
+    # Below the top house the tower is open: three leg pairs around an elevator
+    # core (too close to the legs at the waist for the lidar to separate). Leg
+    # returns are the outer ones (beyond 60 % of the envelope radius); their
+    # azimuths folded onto 120 degrees give the pairs' common phase.
+    env = np.interp(z, prof[:, 0], prof[:, 1])
+    hgt = z - ground
+    legs = (hgt > 25) & (hgt < 110) & (r > 0.6 * env)
+    az = np.degrees(np.arctan2(x[legs] - ex, y[legs] - ny)) % 120.0     # bearing from north
+    hist, edges = np.histogram(az, bins=60, range=(0, 120))
+    hist = np.convolve(np.concatenate([hist[-3:], hist, hist[:3]]), np.ones(5) / 5, mode="same")[3:-3]
+    phase = float((edges[hist.argmax()] + 1.0) % 120.0)
     out = {
+        "leg_bearings_deg": [round(phase + 120.0 * i, 1) for i in range(3)],
+        "leg_points": int(legs.sum()),
         "axis_e": round(ex, 2), "axis_n": round(ny, 2), "ground_m": round(float(ground), 2),
         "top_m": round(float(top), 2), "points": int(len(z)),
         "ngs_offset_m": round(float(np.hypot(ex - e0, ny - n0)), 2),

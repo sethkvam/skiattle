@@ -8,7 +8,7 @@ import json
 
 import numpy as np
 
-from config import OUT, ROOT
+from config import OUT, ROOT, structure_scale, structure_top
 
 # NGS horizontal position classes good enough to test a 1 m DEM on slopes.
 # SCALED = digitised from a topo map (tens of metres); HD_HELD2 = autonomous
@@ -26,8 +26,9 @@ def main():
     eng = json.loads((ROOT / "game" / "verify_engine_out.json").read_text())
     cp = json.loads((ROOT / "game" / "checkpoints.json").read_text())
     k = eng["exaggeration"]
+    ts = eng.get("tower_scale", 1.0)
     oe, on = cp["origin_utm10n"]
-    rep = {"exaggeration": k}
+    rep = {"exaggeration": k, "tower_scale": ts}
 
     # 1. Elevation at NGS benchmarks, in-engine (true scale = engine / k).
     eh = {e["pid"]: e["engine_h"] for e in eng["ngs"]}
@@ -58,8 +59,8 @@ def main():
         "pass": bool(np.hypot(dx, dy) <= 0.5),
     }
 
-    # 3. Building collision meshes: ray hit vs expected roof at k*base + height.
-    exp = np.array([k * b["base"] + b["height"] for b in cp["buildings"]])
+    # 3. Building collision meshes: ray hit vs the roof config.structure_top puts there.
+    exp = np.array([structure_top(b["base"], b["uphill"], b["height"], k, ts) for b in cp["buildings"]])
     hit = np.array([np.nan if h is None else h for h in eng["buildings"]], float)
     d = hit - exp
     ok = np.abs(d) <= 0.5
@@ -73,7 +74,9 @@ def main():
     ax, ay, az = eng["needle_apex"]
     nd = cp["needle"]
     e, n = ax + oe, on - az
-    top_true = ay - (k - 1) * nd["ground_m"]
+    prof = json.loads((OUT / "space_needle_profile.json").read_text())
+    s_needle = structure_scale(float(prof["top_m"] - nd["ground_m"]), ts)
+    top_true = nd["ground_m"] + (ay - k * nd["ground_m"]) / s_needle  # undo exaggeration and stretch
     rep["engine_space_needle"] = {"horizontal_offset_m": round(float(np.hypot(e - nd["ngs_e"], n - nd["ngs_n"])), 2),
                                   "apex_true_m": round(float(top_true), 2), "ngs_top_m": nd["ngs_top_h"],
                                   "criterion": "apex within 1 m horizontally and 1 m vertically of NGS",
@@ -103,9 +106,30 @@ def main():
                 "pass": v["pass"]} for k_, v in pm["variants"].items()},
         "saucer_width_error_pct": pm["saucer"]["error_pct_of_frame"],
     }
-    rep["blind_recognition_test"] = {"status": "not run: needs Godot renders on a display and people who know Seattle",
-                                     "criterion": ">= 8 of 10 locations named correctly",
-                                     "key": "data/out/blind_test_key.json"}
+    comp = json.loads((OUT / "verify_composition.json").read_text())
+    chosen = {v: r["tower_scale"][str(float(ts))] for v, r in comp["viewpoints"].items()}
+    rep["landmark_composition"] = {
+        "tower_scale": ts, "viewpoints": chosen,
+        "criterion": "rank correlation of landmark elevation angles with reality >= 0.9 from every viewpoint, "
+                     "and the Space Needle first from Kerry Park as in reality",
+        "pass": all(r["spearman"] >= 0.9 for r in chosen.values()) and chosen["Kerry Park"]["needle_rank"] == 1}
+    placement = json.loads((OUT / "capture_placement.json").read_text())
+    rep["capture_placement"] = {"views": len(placement), "passed": sum(bool(p["ok"]) for p in placement.values()),
+                                "criterion": "every camera outside all meshes, target in sight, no foreground clutter"}
+    rep["blind_recognition_test"] = {
+        "criterion": ">= 8 of 10 locations named correctly by people who know Seattle",
+        "key": "data/out/blind_test_key.json",
+        "rounds": [{
+            "date": "2026-10-21", "testers": 10, "named_correctly": 0, "pass": False,
+            "result": "0 of 10 named; two guessed the right area (Lake Union, Gas Works) without certainty; the "
+                      "Kerry Park view was unrecognizable; the Seattle Center top-down capture looked right",
+            "causes": ["5 of 11 cameras inside or against buildings, or under water/terrain (placement unchecked; "
+                       "the first shot read Terrain3D before its regions loaded)",
+                       "no landmarks a local recognizes: uniform grey prisms, no trees, no mountains, the sun in "
+                       "the northwest, a hollow Space Needle hidden in a tier prism, missing piers and Great Wheel",
+                       "views chosen at street corners no one could name from a real photo either"]},
+            {"date": "pending", "status": "round 2 needs the new Godot captures (tools/capture.gd on a display)"}],
+    }
 
     (OUT / "verify_report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=1))

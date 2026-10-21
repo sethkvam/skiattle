@@ -2,6 +2,8 @@
 
 For every footprint (building:part polygons replace the outline they sit in):
   base = 2nd percentile of the bare-earth DEM inside the footprint
+  uphill = 90th percentile of it (the export keeps roofs at their true height
+           above this, so steeper exaggerated hills never bury a wall)
   roof = 90th percentile of the lidar DSM inside the footprint shrunk by 1 m
 Stepped buildings are then split into lidar tiers (LOD1.5, see tiers()).
 Writes data/out/buildings.gpkg and prints the agreement with OSM `height` tags,
@@ -15,14 +17,15 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
+from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.features import shapes
 from rasterio.windows import Window, from_bounds
 from scipy import ndimage
 from skimage.filters import threshold_multiotsu
-from shapely.geometry import box, shape
+from shapely.geometry import Point, box, shape
 
-from config import CRS, OUT, WORK
+from config import CRS, NEEDLE_LON_LAT, OUT, WORK
 
 BLOCK = 2000
 NODATA = -9999.0
@@ -61,6 +64,8 @@ def load_footprints():
     g = g[g.area >= 8].reset_index(drop=True)
     g["osm_height"] = g["other_tags"].map(lambda t: parse_m(tag(t, "height")))
     g["levels"] = pd.to_numeric(g["other_tags"].map(lambda t: tag(t, "building:levels")), errors="coerce")
+    g["colour"] = g["other_tags"].map(lambda t: tag(t, "building:colour"))
+    g["material"] = g["other_tags"].map(lambda t: tag(t, "building:material"))
     print(f"{len(g)} footprints ({len(parts)} parts, {len(hit)} outlines replaced by parts)")
     return g
 
@@ -92,7 +97,7 @@ def zonal(g):
                 base_vals.append(pd.DataFrame({"id": full[m], "v": a_dem[m]}))
                 m = (inner > 0) & (a_dsm != NODATA)
                 roof_vals.append(pd.DataFrame({"id": inner[m], "v": a_dsm[m]}))
-    base = pd.concat(base_vals).groupby("id")["v"].quantile(0.02)
+    base = pd.concat(base_vals).groupby("id")["v"].quantile([0.02, 0.9]).unstack()
     roof = pd.concat(roof_vals).groupby("id")["v"].quantile([0.5, 0.9, 0.95]).unstack()
     return base, roof
 
@@ -137,7 +142,9 @@ def tiers(g):
                     if hv.size < 30 or np.std(hv) > max(3.0, 0.1 * np.median(hv)):
                         continue
                     new.append({"osm_way_id": b.osm_way_id, "name": b["name"], "building": b.building,
+                                "colour": b.colour, "material": b.material,
                                 "is_part": True, "osm_height": np.nan, "levels": np.nan, "base": b.base,
+                                "uphill": b.uphill,
                                 "height": float(np.median(hv)), "geometry": poly})
                     added = True
             if added:
@@ -151,7 +158,8 @@ def main():
     t0 = time.time()
     g = load_footprints()
     base, roof = zonal(g)
-    g["base"] = base.reindex(g.index + 1).values
+    g["base"] = base[0.02].reindex(g.index + 1).values
+    g["uphill"] = base[0.9].reindex(g.index + 1).values
     for q, col in ((0.5, "p50"), (0.9, "roof"), (0.95, "p95")):
         g[col] = roof[q].reindex(g.index + 1).values - g["base"]
     g = g[g.base.notna()].copy()
@@ -159,9 +167,13 @@ def main():
     g["osm_height_check"] = g.height  # single-prism height, compared against OSM below
     g = pd.concat([g, tiers(g)], ignore_index=True)
     g["roof"] = g.base + g.height
-    # Space Needle is rebuilt separately as a lathe from its own point cloud.
-    g = g[g.osm_way_id != "12903132"]
-    g[["osm_way_id", "name", "building", "is_part", "osm_height", "levels", "base", "roof", "height", "geometry"]] \
+    # The Space Needle is rebuilt as a lathe from its own point cloud (45_space_needle.py).
+    # Drop every structure over 20 m near its axis, including lidar tiers cut from
+    # neighbouring footprints that caught the saucer.
+    axis = Point(*Transformer.from_crs(4326, CRS, always_xy=True).transform(*NEEDLE_LON_LAT))
+    g = g[(g.osm_way_id != "12903132") & ~((g.distance(axis) < 30) & (g.height > 20))]
+    g[["osm_way_id", "name", "building", "colour", "material", "is_part", "osm_height", "levels", "base", "uphill", "roof",
+       "height", "geometry"]] \
         .to_file(OUT / "buildings.gpkg", layer="buildings", driver="GPKG")
 
     chk = g[g.osm_height.notna() & (g.osm_height > 3)]

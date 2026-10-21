@@ -20,9 +20,8 @@ from rasterio.features import rasterize
 from rasterio.fill import fillnodata
 from rasterio.windows import Window
 
-from config import CRS, OUT, RES, WORK, XMAX, XMIN, YMAX, YMIN
+from config import CRS, OUT, PUGET_MSL, RES, WORK, XMAX, XMIN, YMAX, YMIN
 
-PUGET_MSL = 1.309  # NAVD88 m, NOAA 9447130 (Seattle) 1983-2001 epoch
 BLOCK = 2000
 HALO = 300  # fill search distance under the largest buildings
 NODATA = -9999.0

@@ -1,18 +1,22 @@
 # Renders the views in res://captures.json to res://captures/*.png.
 # Needs a real display (it cannot run headless):
 #   /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture.gd
+#
+# Cameras are absolute (eye, target, horizontal fov), placed and checked by
+# pipeline/85_capture_points.py. Each shot also records the Terrain3D height
+# under the eye, which must match the pipeline's to 0.5 m; a mismatch means the
+# scene and the pipeline disagree, and the shot is reported, not trusted.
 extends SceneTree
 
-const SETTLE_FRAMES := 45  # let Terrain3D LODs, shadows and visibility ranges settle
+const SETTLE_FRAMES := 60  # let Terrain3D LODs, shadows and visibility ranges settle
 
-var _shots: Array
 var _scene: Node3D
 var _terrain: Terrain3D
 var _cam: Camera3D
 
 
 func _initialize() -> void:
-	_shots = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json"))
+	var shots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json"))
 	_scene = load("res://seattle.tscn").instantiate()
 	get_root().add_child(_scene)
 	_terrain = _scene.get_node("Terrain3D")
@@ -21,34 +25,49 @@ func _initialize() -> void:
 	_cam.make_current()
 	_terrain.set_camera(_cam)
 	DirAccess.make_dir_recursive_absolute("res://captures")
-	for shot in _shots:
+	FileAccess.open("res://captures/.gdignore", FileAccess.WRITE).close()  # screenshots are not game assets
+	# Terrain3D loads its regions over the first frames; heights read before that are NaN.
+	var probe := Vector3(0, 0, 0)
+	for i in 600:
+		await process_frame
+		if not is_nan(_terrain.data.get_height(probe)):
+			break
+	var report := {}
+	for shot in shots:
 		_place(shot)
 		for i in SETTLE_FRAMES:
 			await process_frame
 		await RenderingServer.frame_post_draw
 		var img := get_root().get_viewport().get_texture().get_image()
 		img.save_png("res://captures/" + shot.file)
+		var entry := {"saved": true}
+		if shot.has("eye_ground_y"):
+			var e: Array = shot.eye
+			var h := _terrain.data.get_height(Vector3(e[0], 0, e[2]))
+			entry["terrain_y"] = h
+			entry["ok"] = not is_nan(h) and absf(h - float(shot.eye_ground_y)) <= 0.5
+			if not entry.ok:
+				push_error("%s: Terrain3D height %.2f, pipeline expected %.2f" % [shot.file, h, shot.eye_ground_y])
+		report[shot.file] = entry
 		print("saved ", shot.file)
+	var f := FileAccess.open("res://captures/capture_report.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(report, " "))
+	f.close()
 	quit()
-
-
-func _ground(x: float, z: float) -> float:
-	var h := _terrain.data.get_height(Vector3(x, 0, z))
-	return 0.0 if is_nan(h) else h
 
 
 func _place(shot: Dictionary) -> void:
 	if shot.has("ortho_center"):
 		var c: Array = shot.ortho_center
 		_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_cam.keep_aspect = Camera3D.KEEP_HEIGHT
 		_cam.size = shot.ortho_size
 		_cam.position = Vector3(c[0], 3000, c[1])
 		_cam.rotation_degrees = Vector3(-90, 0, 0)  # straight down, north up
 		return
 	_cam.projection = Camera3D.PROJECTION_PERSPECTIVE
-	_cam.fov = shot.fov
+	_cam.keep_aspect = Camera3D.KEEP_WIDTH
+	_cam.fov = shot.hfov
 	var e: Array = shot.eye
 	var t: Array = shot.target
-	var eye := Vector3(e[0], _ground(e[0], e[1]) + shot.eye_up, e[1])
-	var target := Vector3(t[0], _ground(t[0], t[1]) + shot.target_up, t[1])
-	_cam.look_at_from_position(eye, target)
+	_cam.look_at_from_position(Vector3(e[0], e[1], e[2]), Vector3(t[0], t[1], t[2]))

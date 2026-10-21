@@ -17,9 +17,8 @@ import rasterio
 from rasterio.features import rasterize
 from scipy import ndimage
 
-from config import CRS, OUT, WORK, XMAX, XMIN, YMAX, YMIN
+from config import CRS, OUT, PUGET_MSL, WORK, XMAX, XMIN, YMAX, YMIN
 
-PUGET_MSL = 1.309  # NAVD88 m, NOAA 9447130 (Seattle) 1983-2001 epoch
 LOCKS_POOL = {"Lake Washington", "Lake Union", "Portage Bay", "Lake Washington Ship Canal", "Salmon Bay",
               "Union Bay", "Montlake Cut"}
 # Below the Locks the water is tidal; a single lidar snapshot catches one tide.

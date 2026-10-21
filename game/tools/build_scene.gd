@@ -47,9 +47,11 @@ func _initialize() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-38, -140, 0)  # low winter sun from the south-southwest
+	# The light shines along its -Z: pitch down by the altitude, yaw 180 - azimuth.
+	var alt_az: Array = m.sun_altitude_azimuth_deg
+	sun.rotation_degrees = Vector3(-alt_az[0], 180.0 - alt_az[1], 0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 1500.0
+	sun.directional_shadow_max_distance = 3000.0
 	_add(root, sun)
 
 	var env := WorldEnvironment.new()
@@ -60,7 +62,7 @@ func _initialize() -> void:
 	var sound := MeshInstance3D.new()
 	sound.name = "PugetSound"
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(60000, 60000)
+	plane.size = Vector2(400000, 400000)  # out past the backdrop mountains
 	sound.mesh = plane
 	sound.position = Vector3(0, m.puget_sound_level, 0)
 	_add(root, sound)
@@ -80,6 +82,27 @@ func _initialize() -> void:
 		inst.name = path.get_file().get_basename()
 		_add(extras, inst)
 
+	# Trees: one MultiMesh per 1 km tile, saved as its own binary resource so the
+	# scene file stays small. The buffers come straight from 50_export_engine.py.
+	var trees := Node3D.new()
+	trees.name = "Trees"
+	_add(root, trees)
+	var tree_scene: Node = load(m.trees.mesh).instantiate()
+	var tree_mesh: Mesh = (tree_scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	tree_scene.free()
+	for t in m.trees.tiles:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = tree_mesh
+		mm.instance_count = t.count
+		mm.buffer = FileAccess.get_file_as_bytes(String(t.buffer).replace(".res", ".bin")).to_float32_array()
+		ResourceSaver.save(mm, t.buffer)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = String(t.buffer).get_file().get_basename()
+		mmi.multimesh = load(t.buffer)
+		_add(trees, mmi)
+	print("%d trees in %d tiles, %.1fs" % [m.trees.count, m.trees.tiles.size(), (Time.get_ticks_msec() - t0) / 1000.0])
+
 	var courses := Node3D.new()
 	courses.name = "Courses"
 	_add(root, courses)
@@ -95,7 +118,7 @@ func _initialize() -> void:
 
 	var cam := Camera3D.new()
 	cam.name = "Camera"
-	cam.far = 40000.0
+	cam.far = 300000.0  # Mount Baker is 130 km out; Forward+ uses reverse-Z depth
 	cam.set_script(load("res://scripts/free_camera.gd"))
 	_add(root, cam)
 	var start: Array = m.courses[0].points[0]
@@ -107,6 +130,8 @@ func _initialize() -> void:
 	# Attached last so its _ready (material setup) runs when the scene loads, not here.
 	root.set_script(load("res://scripts/seattle.gd"))
 	root.set_meta("origin_utm10n", m.origin_utm10n)
+	root.set_meta("tower_scale", m.tower_scale)
+	root.set_meta("aoi_godot", m.aoi_godot)
 	var scene := PackedScene.new()
 	var err := scene.pack(root)
 	err = max(err, ResourceSaver.save(scene, "res://seattle.tscn"))

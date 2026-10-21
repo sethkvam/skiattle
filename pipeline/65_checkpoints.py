@@ -18,7 +18,7 @@ import rasterio
 from pyproj import Transformer
 from shapely.geometry import Point
 
-from config import CRS, ORIGIN_E, ORIGIN_N, OUT, RAW, ROOT, WORK
+from config import CRS, NEEDLE_LON_LAT, ORIGIN_E, ORIGIN_N, OUT, RAW, ROOT, WORK
 
 FLUSH = ("7 =", "31 =", "59 =", "17 =", "2 =", "15 =", "50 =", "46 =", "49 =", "57 =", "21 =", "4 =")
 
@@ -79,10 +79,11 @@ def main():
         if inner.is_empty:
             continue
         p = inner.representative_point()
-        out["buildings"].append({"x": p.x - ORIGIN_E, "z": ORIGIN_N - p.y, "base": r.base, "height": r.height})
+        out["buildings"].append({"x": p.x - ORIGIN_E, "z": ORIGIN_N - p.y, "base": r.base, "uphill": r.uphill,
+                                 "height": r.height})
 
     prof = json.loads((OUT / "space_needle_profile.json").read_text())
-    e, n = to_utm.transform(-122.3492842417, 47.6205015806)
+    e, n = to_utm.transform(*NEEDLE_LON_LAT)
     out["needle"] = {"ngs_e": e, "ngs_n": n, "ngs_top_h": 226.9, "ground_m": prof["ground_m"]}
     (ROOT / "game" / "checkpoints.json").write_text(json.dumps(out))
     print(f"{len(out['ngs'])} NGS ground benchmarks, {len(out['slopes'])} slope points")
