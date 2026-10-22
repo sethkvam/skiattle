@@ -5,8 +5,8 @@ descent, so none passes downtown, the waterfront or the landmark models. These
 runs are picked by hand: each is a list of waypoints, street intersections or
 points, and the route between them is the shortest path on the OSM street and
 footpath graph (streets, footways, steps, plazas; not indoor corridors), weighted
-against climbing, or a straight line where the run crosses a terrace or follows a
-model's deck.
+against climbing, or a straight line where the run crosses a terrace, follows a
+model's deck or runs along a beach.
 
 Each point's height is the surface a skier would be on in the engine: a ray cast
 down from 3 m above the previous point onto the terrain, bridge and pier decks,
@@ -96,6 +96,39 @@ RUNS = {
                  "climbs again)",
         "via": [("pt", 552030.0, 5278510.0), ("pt", 552016.0, 5278449.0), ("pt", 551872.0, 5278284.0),
                 ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0)]},
+    "Volunteer Park to Lake Union": {
+        "about": "From the Volunteer Park Water Tower out onto East Prospect Street, north along 10th Avenue East "
+                 "and over its bridge at Roanoke Park, then down Roanoke Street over I-5 to Lake Union at the "
+                 "Roanoke Street Mini Park (the Blaine Street stairs, further south, are too steep to ski at the "
+                 "map's exaggeration)",
+        "via": [("pt", 551460.0, 5275296.0), ("x", "East Prospect Street", "10th Avenue East"),
+                ("pt", 551070.0, 5276700.0), ("pt", 550410.0, 5276860.0)]},
+    "Admiral to Alki Beach": {
+        "about": "From the Admiral Junction west along Admiral Way, down Lander Street and Lander Place to Alki "
+                 "Beach and along the beach to Little Liberty, the Statue of Liberty replica at 61st Avenue",
+        "via": [("x", "California Avenue Southwest", "Southwest Admiral Way"),
+                ("pt", 545557.0, 5269726.0), ("pt", 545086.0, 5269678.0),             # on the street, not the
+                ("pt", 544915.0, 5269694.0), ("pt", 544320.0, 5269702.0)]},           # sidewalk under its bank
+    "Kinnear Park to Elliott Avenue": {
+        "about": "On Queen Anne's west slope: from West Highland Drive down 7th Avenue West to Kinnear Park's "
+                 "upper lawn, along West Olympic Place and down 5th Avenue West to Mercer Street, then West "
+                 "Mercer Place to Elliott Avenue West (the stairs down the park's slope are too steep to ski "
+                 "at the map's exaggeration)",
+        "via": [("x", "West Highland Drive", "7th Avenue West"), ("pt", 547757.0, 5275011.0),
+                ("x", "West Olympic Place", "5th Avenue West"), ("pt", 547798.0, 5274779.0),
+                ("pt", 547452.0, 5274996.0)]},
+    "High Point to the Fauntleroy ferry": {
+        "about": "West Seattle: from the High Point library down Graham Street to Fauntleroy Way, through Morgan "
+                 "Junction, then Othello Street and the Wright Avenue stairs to Beach Drive and Lincoln Park's "
+                 "shore path, past Colman Pool and along the beach below the Fauntleroy Cove houses to the ferry "
+                 "dock (C&P Coffee, on the ridge west of the Fauntleroy valley, would take a climb the skier "
+                 "cannot skate, and the park's bluff paths are too steep at the map's exaggeration)",
+        "via": [("pt", 546959.0, 5266259.0), ("x", "California Avenue Southwest", "Fauntleroy Way Southwest"),
+                ("pt", 545607.0, 5265135.0), ("pt", 545456.0, 5265025.0),             # Wright Ave; the shore path
+                ("pt", 545120.0, 5264225.0), ("pt", 545567.0, 5263812.0),             # Colman Pool; the south beach
+                ("line", 545583.0, 5263790.0), ("line", 545586.0, 5263745.0),        # the beach, between the
+                ("line", 545603.0, 5263700.0), ("line", 545614.0, 5263640.0),        # tide line and the houses
+                ("line", 545616.0, 5263560.0), ("line", 545615.0, 5263510.0)]},      # Cove Park, beside the dock
 }
 
 

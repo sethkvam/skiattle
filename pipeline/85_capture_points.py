@@ -117,7 +117,11 @@ RUN_VIEWS = [("run_james_street", "First Hill to Smith Tower", None), ("run_pike
              ("run_queen_anne", "Queen Anne to the Needle", (548334.0, 5275300.0)),
              ("run_beacon_hill", "Beacon Hill to the stadiums", (550470.0, 5271217.0)),
              ("run_fremont_troll", "Phinney Ridge to Gas Works", (548960.0, 5277725.0)),
-             ("run_rainier_vista", "Red Square to Husky Stadium", (551979.0, 5278056.0))]
+             ("run_rainier_vista", "Red Square to Husky Stadium", (551979.0, 5278056.0)),
+             ("run_roanoke_street", "Volunteer Park to Lake Union", (550790.0, 5276866.0)),
+             ("run_lander_street", "Admiral to Alki Beach", (545100.0, 5269690.0)),
+             ("run_mercer_place", "Kinnear Park to Elliott Avenue", (547790.0, 5274785.0)),
+             ("run_colman_pool", "High Point to the Fauntleroy ferry", (545173.0, 5264417.0))]
 
 
 class Site:

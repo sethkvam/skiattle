@@ -124,8 +124,8 @@ func _add_actions() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.MENU:
 		if event is InputEventKey and event.pressed and not event.echo:
-			var i: int = event.physical_keycode - KEY_1
-			if i >= 0 and i < mini(9, courses.size()):
+			var i: int = 9 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_1  # 1-9, then 0
+			if i >= 0 and i < mini(10, courses.size()):
 				_start(courses[i])
 		return
 	if event.is_action_pressed("ride_menu"):
@@ -269,7 +269,7 @@ func _show_menu() -> void:
 	for i in courses.size():
 		var c = courses[i]
 		var b := Button.new()
-		var key := "%d  " % (i + 1) if i < 9 else "    "
+		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		var bt: float = best.get(c.name, INF)
 		b.text = "%s%s   %.0f m drop, %.1f km%s" % [key, c.name, c.points[0].y - c.points[-1].y, c.length / 1000.0,
 				"   best %s" % _time(bt) if bt < INF else ""]
