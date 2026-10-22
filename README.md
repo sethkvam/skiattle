@@ -12,7 +12,7 @@ extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 |---|---|---|
 | Ground (1 m master, 2 m in engine) | King County 2021 lidar, streamed from the USGS 3DEP Entwine point tiles (31 billion points; about 2.1 billion used) | PDAL: IDW of class-2 ground returns per 1 km tile |
 | Water depth | NOAA NCEI CUDEM 1/9″ topobathy (NAVD88) | GDAL warp; used only where lidar has no ground and the cell is water |
-| Buildings (276k) | OpenStreetMap footprints | Heights from lidar (DSM p90 − DEM p2); stepped towers split into lidar tiers (LOD1.5). Open-sided roofs, carports and skybridges (`building=roof`, `carport`, `bridge`) hang as slabs with the street open below them |
+| Buildings (276k) | OpenStreetMap footprints | Heights from lidar (DSM p90 − DEM p2); stepped towers split into lidar tiers (LOD1.5). Where OSM maps `building:part`s for only part of a building, the rest of its outline stays a footprint. Open-sided roofs, carports and skybridges (`building=roof`, `carport`, `bridge`) hang as slabs with the street open below them |
 | Facades | OSM `building`, `building:colour`, `building:material` | `building.gdshader`: windows by floor (curtain wall, punched or blank), snow on roofs |
 | Space Needle | Its own lidar returns | Top house: lathe of the outer envelope per metre. Below it: three leg pairs on the bearings fitted to the leg returns, around a core |
 | Seattle Great Wheel | Its own lidar returns (OSM has only a point) | Plane, centre, radius (27.8 m) and top fitted to the DSM |

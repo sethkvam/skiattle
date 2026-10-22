@@ -1,6 +1,7 @@
 """Attach lidar-measured heights to OSM building footprints.
 
-For every footprint (building:part polygons replace the outline they sit in):
+For every footprint (building:part polygons replace the outline they sit in; the part
+of an outline its parts leave uncovered stays a footprint of its own):
   base = 2nd percentile of the bare-earth DEM inside the footprint
   uphill = 90th percentile of it (the export keeps roofs at their true height
            above this, so steeper exaggerated hills never bury a wall)
@@ -57,16 +58,24 @@ def load_footprints():
     g["is_part"] = g["other_tags"].map(lambda t: tag(t, "building:part") is not None)
     parts = g[g.is_part]
     outlines = g[~g.is_part]
-    # Drop outlines that have parts inside them; the parts carry the 3D shape.
+    # Outlines with parts inside them give way to the parts, which carry the 3D shape. Mappers
+    # often draw parts for only a tower or a wing (King Street Station, the Mercer Street
+    # Garage), so the rest of the outline stays as a footprint of its own.
     hit = gpd.sjoin(outlines[["geometry"]], parts[["geometry"]].set_geometry(parts.representative_point()),
                     predicate="contains", how="inner").index.unique()
-    g = pd.concat([outlines.drop(index=hit), parts])
+    rest = outlines.loc[hit].copy()
+    pidx = parts.sindex
+    rest["geometry"] = [o.difference(parts.geometry.iloc[list(pidx.query(o, predicate="intersects"))].union_all())
+                        .buffer(-0.5).buffer(0.5) for o in rest.geometry]
+    rest = rest[rest.area >= np.maximum(20.0, 0.1 * outlines.loc[rest.index].area)]
+    g = pd.concat([outlines.drop(index=hit), parts, rest])
     g = g[g.area >= 8].reset_index(drop=True)
     g["osm_height"] = g["other_tags"].map(lambda t: parse_m(tag(t, "height")))
     g["levels"] = pd.to_numeric(g["other_tags"].map(lambda t: tag(t, "building:levels")), errors="coerce")
     g["colour"] = g["other_tags"].map(lambda t: tag(t, "building:colour"))
     g["material"] = g["other_tags"].map(lambda t: tag(t, "building:material"))
-    print(f"{len(g)} footprints ({len(parts)} parts, {len(hit)} outlines replaced by parts)")
+    print(f"{len(g)} footprints ({len(parts)} parts, {len(hit)} outlines replaced by parts, "
+          f"{len(rest)} of them kept where the parts leave them uncovered)")
     return g
 
 
