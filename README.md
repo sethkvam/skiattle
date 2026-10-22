@@ -24,6 +24,10 @@ extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Waterfront piers and Colman Dock | Lidar; OSM; Seattle Landmarks Preservation Board report LPB 532; photographs | The pier sheds on Piers 54–57 and 70, with roof sections fitted to the lidar and their signs (Ivar's Acres of Clams, Ye Olde Curiosity Shop, Miners Landing …). The Aquarium on Piers 59/60, Pier 66 with Bell Harbor, the Edgewater, the Port of Seattle headquarters. Colman Dock's terminal and walkways, its 2023 entry building, and Pier 58's jellyfish climber (`waterfront.py`) |
 | A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls follow the ground mapping like the piers (true scale at the waterline), so the ferry's car deck meets its slip (`ships.py`) |
 | UW: Red Square, Suzzallo, Kane, Odegaard, the Quad | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys (`campus.py`) |
+| Seattle Center: MoPOP, Pacific Science Center | Lidar (the DSM and full-density returns); OSM; NAIP; photographs | MoPOP's sheet-metal masses are the lidar surface, coloured per mass from photographs, with its ribs and the Monorail's passage through it. The Science Center's white courtyard buildings, pools and walkways, and its five arches fitted to 70k full-density returns (`seattle_center.py`) |
+| King Street Station, Union Station, Amazon Spheres | Lidar; NGS SY4467 (the tower top); photographs; published facts | The station's hip roofs and campanile, its finial on the NGS station. Union Station's head house and great window. The three Spheres fitted to the full-density returns, with their pentagonal-hexecontahedron frame (`stations.py`, `spheres.py`) |
+| Aurora Bridge, Fremont Troll | The lidar deck; the bridge's NRHP nomination (spans); NAIP (deck joints); photographs | The 1932 cantilever truss: its 800 ft main span, anchor arms, Warren spans and concrete approaches, with true-depth trusses on piers down to the ground. The troll under the north end, clutching its VW Beetle (`fremont.py`) |
+| Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
@@ -105,7 +109,7 @@ numbers are in `data/out/verify_report.json`.
 | In-engine terrain registration from 3,000 slope points | shift 0.006 m E, 0.029 m N | ✅ ≤ 0.5 m |
 | Buildings: 300 physics rays onto the imported collision meshes | 300/300 hit the expected roof (±0.5 m) | ✅ |
 | Space Needle apex in engine vs NGS station SY4314 | 0.72 m horizontal; 226.24 m vs 226.9 m | ✅ ≤ 1 m |
-| Venues and landmarks: 4,000 vertical rays onto each of the 37 models shaped from the lidar, heights mapped back to true scale, vs the lidar | median 0.02–0.39 m; 87.4–100 % within 2 m (lowest: T-Mobile Park 87.4 %, Gerberding Hall 88.4 %, the ferry 88.6 %) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
+| Venues and landmarks: 4,000 vertical rays onto each of the 54 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the lidar | 53 pass: median 0.02–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower: median 3.5 m, 24 % within 2 m (see Known limits) | ❌ one model; the rest ✅ median ≤ 0.5 m, ≥ 85 % within 2 m |
 | Lumen Field's two roofs cut from the lidar vs the roofs OSM mappers traced from imagery | IoU 0.89 and 0.91 | ✅ IoU ≥ 0.85 |
 | Lidar apexes vs 15 NGS tower/spire/tank intersection stations (apex: the DSM peak nearest the station, highest within 6 m) | median 0.54 m, 15/15 within 1.25 m (Harborview's tower apex 0.5 m; the old global-maximum search took a rooftop 8 m away). Stations moved 3 m read 3.07 m off, so the nearest-peak rule cannot pass by itself. Magnolia Presbyterian's spire stands 11.7 m over its ground, under the 12 m floor, and is reported, not scored | ✅ median ≤ 1 m, every station ≤ 2 m |
 | OSM buildings vs lidar (10 neighbourhoods, phase correlation) | median 0.68 m, worst 1.04 m | ✅ ≤ 2 m |
@@ -215,6 +219,17 @@ Known limits:
   there year-round here.
 - The cherry blossom is a step pinker than Yoshino's near-white, so it reads
   against the snow.
+- King Street Station's tower fails the lidar check (24 % of rays within 2 m). Its ledges are about 1 m wide, and
+  the DSM takes the highest return within 1.4 m of each cell, which widens every stage. Against the full-density
+  returns the same rays agree (median 0.09 m, 89 % within 2 m). The Aurora Bridge (86.8 %) loses rays the same
+  way along its fence.
+- In the exaggerated Ship Canal valley the Aurora Bridge's main piers stand 93–123 m tall (10.5–18.3 m real); the
+  trusses keep their true depth. Which anchor arm is the 350 ft one is a photo fit; HistoryLink says the other.
+- The tower rule stretches the Pacific Science Center arches 1.36× (42 m in the engine) and the Spheres 1.26×; the
+  Spheres also lean about 7° on their tilted ground plane.
+- Both lock chambers hold water at the lake's level; the drop to the Sound shows at the lower gates and the dam.
+- Gas Works' thin piping and fence, the Spheres' steep glass sides, the arches and the troll aren't checkable
+  against the lidar; `verify_models.json` gives each one's reason.
 
 ## Running it
 
@@ -308,5 +323,19 @@ redistributed. Each landmark model's sources, with URLs, are in
   (CC BY-SA 3.0).
   - Facts: MoMA (Broken Obelisk), the UW (29 Yoshino cherries), LMN and AIA
     (Founders Hall).
+- **Seattle Center:** USGS 2002 orthophoto (public domain), David Herrera (CC BY 2.0), Zach Chisholm (CC BY 2.0),
+  Joe Mabel (CC BY-SA 3.0), Reywas92 (CC BY-SA 3.0), Jet Lowe / HAER (public domain), Dietmar Rabich
+  (CC BY-SA 4.0), Ron Clausen (CC BY-SA 4.0), 2005-Fan (public domain), Seattle Municipal Archives (CC BY 2.0).
+  - Facts: Wikipedia (MoPOP, Pacific Science Center), PCAD, TCLF, Docomomo WEWA.
+- **Stations and Spheres:** Joe Mabel (CC BY-SA 3.0), Loco Steve (CC BY 3.0), Steve Morgan (CC BY-SA 4.0),
+  SounderBruce (CC BY-SA 4.0), Sea Cow (CC BY-SA 4.0), Onthewings (CC0), Asahel Curtis (public domain).
+  - Facts: HistoryLink, NRHP 74001960, Dezeen, MKA, NGS SY4467.
+- **Aurora Bridge and the Troll:** Dllu (CC BY-SA 4.0), HAER WA-107 by Jet Lowe (public domain), Steven Pavlov
+  (CC BY-SA 4.0), Runner1928 (CC BY-SA 4.0), Visitor7 (CC BY-SA 3.0), Seattle City Engineering (CC BY 2.0),
+  Sambusak74 (CC BY-SA 4.0), Eli Duke (CC BY-SA 2.0), Kingofthedead (CC BY-SA 4.0).
+  - Facts: NRHP nomination 82004230, HistoryLink, WSDOT.
+- **Gas Works Park and the Locks:** Joe Mabel (CC BY-SA 3.0/4.0), Almdudler26 (CC BY-SA 3.0), Ciar (public
+  domain), Burley Packwood (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0).
+  - Facts: Wikipedia, PCAD, the Seattle Landmarks Preservation Board's Gas Works Park report.
 
 Terrain3D (MIT) · Godot (MIT).

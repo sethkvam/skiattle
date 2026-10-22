@@ -52,13 +52,19 @@ from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, mer
                      wall_panel)
 import campus  # noqa: E402
 import downtown  # noqa: E402
+import fremont  # noqa: E402
+import gasworks  # noqa: E402
+import locks  # noqa: E402
 import market  # noqa: E402
+import seattle_center  # noqa: E402
 import ships  # noqa: E402
+import spheres  # noqa: E402
+import stations  # noqa: E402
 import treekit  # noqa: E402
 import venues  # noqa: E402
 import waterfront  # noqa: E402
 
-LANDMARKS = [downtown, market, waterfront, ships, campus]
+LANDMARKS = [downtown, market, waterfront, ships, campus, seattle_center, stations, spheres, fremont, gasworks, locks]
 
 SPACING = ENGINE_SPACING
 SEAFLOOR_CLAMP = -30.0  # deeper water is never seen and only widens the height range
@@ -593,11 +599,15 @@ def landmarks(b, k, tower_scale, taken):
 
 
 def water_bodies(water, levels, k):
-    meshes = {}
+    """Lakes above the Locks and Green Lake at their engine level. Where two OSM water polygons overlap
+    (Salmon Bay and the Ship Canal over the lock chambers) the first keeps the overlap, so no two
+    surfaces share a plane."""
+    meshes, taken = {}, Polygon()
     for name, info in levels.items():
         if name.startswith("Puget") or info.get("tidal"):
             continue
-        poly = water[water.name == name].union_all()
+        poly = water[water.name == name].union_all().difference(taken)
+        taken = taken.union(poly)
         parts = [flat_mesh(p.simplify(1.0), engine_y(info["surface_m"], k) + 0.05, (71, 97, 112))
                  for p in (poly.geoms if hasattr(poly, "geoms") else [poly])
                  if isinstance(p, Polygon) and p.area > 2000]

@@ -14,6 +14,7 @@
    Pass: intersection over union >= 0.85 for each roof.
 """
 import json
+import zlib
 
 import geopandas as gpd
 import numpy as np
@@ -29,6 +30,11 @@ import venues
 
 RAYS = 4000
 LUMEN_ROOFS = ["635152550", "635152551"]
+
+
+def seeded(name):
+    """Each model's own ray sample, the same whatever other models are checked."""
+    return np.random.default_rng(zlib.crc32(name.encode()))
 
 
 def ray_check(glb, v, k, rng, rays=RAYS):
@@ -88,11 +94,10 @@ def lumen_roofs():
 def main():
     m = json.loads((ROOT / "game" / "manifest.json").read_text())
     k = m["exaggeration"]
-    rng = np.random.default_rng(5)
-    rep = {"rays": {name: ray_check(ROOT / "game" / "assets" / f"{name}.glb", v, k, rng)
+    rep = {"rays": {name: ray_check(ROOT / "game" / "assets" / f"{name}.glb", v, k, seeded(name))
                     for name, v in m["venues"].items() if name != "statues"}}
     marks = m.get("landmarks", {})
-    rep["rays"] |= {name: ray_check(v["glb"], v, k, rng) for name, v in marks.items() if v.get("lidar_check")}
+    rep["rays"] |= {name: ray_check(v["glb"], v, k, seeded(name)) for name, v in marks.items() if v.get("lidar_check")}
     rep["not_in_lidar"] = {name: v.get("why_not_in_lidar", "") for name, v in marks.items() if not v.get("lidar_check")}
     rep["lumen_roofs_vs_osm"] = lumen_roofs()
     rep["pass"] = all(r["pass"] for r in rep["rays"].values()) and \
