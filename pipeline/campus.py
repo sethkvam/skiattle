@@ -1178,16 +1178,18 @@ def quad_cherries(k):
     from scipy.spatial import cKDTree
     nn = cKDTree(xy).query(xy, 2)[0][:, 1]
     rng = np.random.default_rng(29)
-    parts, trees = [], []
+    trunks, parts, trees = [], [], []
     for (x, y_), d, osm in zip(xy, nn, pts.osm_id):
         m = np.hypot(E - x, N - y_) < 2.5
         h = float(np.clip(np.percentile(chm[m], 95), 4.0, 14.0))
         r = float(np.clip(0.62 * d, 3.2, 6.8)) if h >= 8 else float(np.clip(0.55 * h, 2.8, 4.5))
         g = float(P.sample(P.dem, x, y_))
-        parts += cherry((x, y_), engine_y(g, k), h, r, rng)
+        tree = cherry((x, y_), engine_y(g, k), h, r, rng)
+        trunks.append(tree[0])
+        parts += tree[1:]
         trees.append({"osm_id": str(osm), "e": round(float(x), 1), "n": round(float(y_), 1),
                       "height_m": round(h, 1), "crown_r_m": round(r, 1)})
-    return merge(parts), trees, quad
+    return merge(trunks), merge(parts), trees, quad
 
 
 def quad_paint(quad, trees):
@@ -1288,8 +1290,9 @@ def build(b, k, tower_scale):
         "sources": [LIDAR, OSM, NAIP] + OBELISK_SOURCES + PHOTOS["red_square"]}
     paths.append("res://assets/red_square.glb")
 
-    trees_mesh, trees, quad = quad_cherries(k)
-    export_glb({"cherry_trees-col": trees_mesh}, ASSETS / "cherry_trees.glb")
+    # Only the trunks collide, as with the lidar trees: a rider passes under the limbs and blossom.
+    trunks_mesh, trees_mesh, trees, quad = quad_cherries(k)
+    export_glb({"cherry_trees": trees_mesh, "cherry_trunks-col": trunks_mesh}, ASSETS / "cherry_trees.glb")
     info["cherry_trees"] = {
         "glb": "res://assets/cherry_trees.glb", "lidar_check": False,
         "why_not_in_lidar": "the cherry crowns in bloom are invented (the user asked for spring blossom in the "

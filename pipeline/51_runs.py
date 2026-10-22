@@ -91,11 +91,11 @@ RUNS = {
                 ("x", "Troll Avenue North", "North 34th Street"), ("line", 549205.0, 5277479.0),
                 ("line", 549357.0, 5277446.0), ("pt", 549935.0, 5277144.0)]},
     "Red Square to Husky Stadium": {
-        "about": "UW: from the Quad's cherry trees through Red Square and down Rainier Vista to Husky Stadium and the "
-                 "Montlake Cut",
+        "about": "UW: from the Quad's cherry trees through Red Square and down Rainier Vista, then along Husky "
+                 "Stadium's west side to the light rail station in front of it (the plaza south of the station "
+                 "climbs again)",
         "via": [("pt", 552030.0, 5278510.0), ("pt", 552016.0, 5278449.0), ("pt", 551872.0, 5278284.0),
-                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0),
-                ("pt", 552268.0, 5277400.0)]},
+                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0)]},
 }
 
 
@@ -175,7 +175,12 @@ class Surface:
         paths = [b_["path"] for b_ in m["buildings"]] + [p for p in m["extras"] if "backdrop" not in p and "lakes" not in p]
         n = 0
         for p in paths:
-            mesh = trimesh.load(GAME / p.replace("res://", ""), force="mesh")
+            # Only what Godot collides with: it builds collision for mesh nodes named "-col" only.
+            parts = [g for name, g in trimesh.load(GAME / p.replace("res://", ""), force="scene").geometry.items()
+                     if name.endswith("-col")]
+            if not parts:
+                continue
+            mesh = trimesh.util.concatenate(parts)
             if not len(mesh.faces):
                 continue
             mlo, mhi = mesh.bounds

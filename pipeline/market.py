@@ -526,12 +526,18 @@ def desimone_bridge(M, bbox):
 
 
 def street_deck(M):
-    """Godot y of a deck flush with Pike Place: the street's bare earth at the nearest point on it."""
+    """Godot y of a deck flush with Pike Place: the street's bare earth at the nearest point on it, or
+    the ground under the deck where that lies less than 1 m lower (the North Arcade's floor is up to
+    0.7 m under the centreline, and a rider meets the deck's edge there); a deck over the lower
+    levels (MarketFront's plaza, the Desimone Bridge over Western Avenue) keeps the street's level."""
     def deck(e, n):
+        e, n = np.asarray(e, float), np.asarray(n, float)
         q = shapely.line_interpolate_point(M.street, shapely.line_locate_point(M.street, shapely.points(
-            np.asarray(e, float).ravel(), np.asarray(n, float).ravel())))
+            e.ravel(), n.ravel())))
         z = M.P.sample(M.ground, shapely.get_x(q), shapely.get_y(q))
-        return (engine_y(z, M.k) + 0.15).reshape(np.shape(e))
+        d = (engine_y(z, M.k) + 0.15).reshape(np.shape(e))
+        g = engine_y(M.P.sample(M.ground, e, n), M.k) + 0.15
+        return np.where(g > d - 1.0, np.minimum(d, g), d)
     return deck
 
 
