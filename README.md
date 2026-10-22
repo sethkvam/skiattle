@@ -118,7 +118,7 @@ numbers are in `data/out/verify_report.json`.
 | Lake levels above the Ballard Locks (5 water bodies) | all within 0.05 m of 5.63 m NAVD88, inside the USACE band of 5.12–5.73 m | ✅ |
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
-| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 10/10 views | ✅ |
+| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 28/28 views: the 10 blind-test views and 18 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 3 views down the runs | ✅ |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 

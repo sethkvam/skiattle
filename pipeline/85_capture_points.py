@@ -22,6 +22,10 @@ target (a landmark, a building, a peak). The eye is placed automatically:
 Cameras are written absolute (Godot frame) with the horizontal field of view,
 so tools/capture.gd renders exactly what was checked here. The ten blind views
 are shuffled into blind_01..10; the key goes to data/out/blind_test_key.json.
+
+Landmark views (landmark_*.png) frame each landmark model, placed and checked the
+same way from a spot set off the model's centre (or on the water); run views
+(run_*.png) look down the hand-picked runs from points on them (51_runs.py).
 """
 import importlib.util
 import json
@@ -73,6 +77,44 @@ VIEWS = [
 ]
 TOP_DOWN = {"center": (-122.3493, 47.6205), "size_m": 1200}
 
+# (file stem, anchors, target, eye height, horizontal fov). ("off", model, bearing, distance, search pad): open
+# ground that far from the model's centre on that bearing; ("offwater", model, bearing, distance, water body).
+LANDMARK_VIEWS = [
+    ("smith_tower", [("off", "smith_tower", 225, 230, 30), ("off", "smith_tower", 270, 180, 30)], ("model", "smith_tower", 0.6), 1.7, 55),
+    ("central_library", [("off", "central_library", 230, 260, 45), ("off", "central_library", 200, 220, 45),
+                         ("off", "central_library", 200, 140, 45)], ("model", "central_library", 0.5), 1.7, 60),
+    ("pike_place_sign", [("en", 549612.0, 5273041.0, 10)], ("at", 549553.0, 5273004.0, 9.0), 1.7, 45),
+    ("overlook_walk", [("deck", "Pier 62")], ("model", "overlook_walk", 0.5), 1.7, 65),
+    ("colman_ferry", [("offwater", "wsf_ferry", 225, 380, "Puget Sound")], ("model", "wsf_ferry", 0.5), 8.0, 55),
+    ("pier66_bliss", [("offwater", "cruise_ship", 235, 450, "Puget Sound")], ("model", "cruise_ship", 0.45), 8.0, 55),
+    ("lumen_field", [("off", "lumen_field", 340, 330, 40), ("off", "lumen_field", 20, 320, 40),
+                     ("off", "lumen_field", 160, 280, 40)], ("model", "lumen_field", 0.5), 1.7, 60),
+    ("t_mobile_park", [("off", "t_mobile_park", 200, 330, 40), ("off", "t_mobile_park", 250, 320, 40),
+                       ("off", "t_mobile_park", 30, 260, 40)], ("model", "t_mobile_park", 0.5), 1.7, 60),
+    ("king_street_station", [("off", "king_street_station_tower", 300, 140, 30), ("off", "king_street_station_tower", 20, 140, 30)],
+     ("model", "king_street_station_tower", 0.7), 1.7, 55),
+    ("amazon_spheres", [("off", "amazon_spheres", 135, 90, 20), ("off", "amazon_spheres", 200, 90, 20)], ("model", "amazon_spheres", 0.5), 1.7, 65),
+    ("mopop", [("off", "mopop", 120, 110, 25), ("off", "mopop", 70, 110, 25), ("off", "mopop", 200, 120, 25)],
+     ("model", "mopop", 0.5), 1.7, 60),
+    ("pacific_science_center", [("off", "pacific_science_center_arches", 180, 70, 25), ("off", "pacific_science_center_arches", 135, 160, 30)],
+     ("model", "pacific_science_center_arches", 0.6), 1.7, 65),
+    ("red_square", [("off", "suzzallo_library", 255, 150, 15), ("off", "suzzallo_library", 235, 150, 20),
+                    ("off", "suzzallo_library", 260, 90, 15)], ("model", "suzzallo_library", 0.5), 1.7, 60),
+    ("quad_cherries", [("off", "cherry_trees", 200, 70, 20), ("off", "cherry_trees", 20, 70, 20)], ("model", "cherry_trees", 0.4), 1.7, 65),
+    ("aurora_bridge", [("offwater", "aurora_bridge", 100, 350, "Lake Washington Ship Canal"),
+                       ("offwater", "aurora_bridge", 280, 350, "Lake Washington Ship Canal")], ("model", "aurora_bridge", 0.6), 2.5, 60),
+    ("fremont_troll", [("off", "fremont_troll", 180, 25, 10), ("off", "fremont_troll", 200, 35, 15)], ("model", "fremont_troll", 0.5), 1.7, 60),
+    ("gas_works", [("offwater", "gasworks_towers", 160, 300, "Lake Union"), ("off", "gasworks_towers", 120, 90, 25),
+                   ("off", "gasworks_towers", 250, 130, 25)], ("model", "gasworks_towers", 0.5), 2.5, 55),
+    ("ballard_locks", [("near", "Commodore Park", 30), ("near", "Carl S. English Jr. Botanical Gardens", 20),
+                       ("offwater", "locks_walls", 265, 400, "Puget Sound"), ("offwater", "locks_walls", 85, 380, "Salmon Bay"),
+                       ("offwater", "locks_walls", 290, 330, "Puget Sound"),
+                       ("off", "locks_walls", 160, 120, 30)], ("model", "locks_walls", 0.5), 2.5, 65),
+]
+LANDMARK_CLUTTER = 0.15   # landmark shots may stand in a street canyon: nearby walls up to 15 % of the frame
+RUN_VIEWS = [("run_james_street", "First Hill to Smith Tower", None), ("run_pike_street", "Pike Street to the piers", None),
+             ("run_overlook_walk", "Pike Street to the piers", (549379.0, 5273087.0))]
+
 
 class Site:
     """Master rasters, OSM features and the engine scene for placing cameras."""
@@ -90,6 +132,29 @@ class Site:
         self.to_utm = Transformer.from_crs(4326, CRS, always_xy=True)
         levels = json.loads((OUT / "water_levels.json").read_text())
         self.levels = {name: v["surface_m"] for name, v in levels.items()} | {"Puget Sound": MSL}
+        self.models = self.scene.m["landmarks"] | self.scene.m["venues"]
+        self.bounds = {}
+
+    def model_bounds(self, name):
+        """Godot-frame bounds of a landmark or venue model's glb."""
+        if name not in self.bounds:
+            import trimesh
+            glb = self.models[name].get("glb", f"res://assets/{name}.glb")
+            self.bounds[name] = trimesh.load(ROOT / "game" / glb.replace("res://", ""), force="mesh").bounds
+        return self.bounds[name]
+
+    def model_points(self, name, n=16):
+        """Points on the upper third of a model's surface (any one in clear view will do)."""
+        import trimesh
+        glb = self.models[name].get("glb", f"res://assets/{name}.glb")
+        V = np.asarray(trimesh.load(ROOT / "game" / glb.replace("res://", ""), force="mesh").vertices)
+        lo, hi = V[:, 1].min(), V[:, 1].max()
+        up = V[V[:, 1] >= lo + 0.67 * (hi - lo)]
+        return list(up[np.random.default_rng(3).choice(len(up), min(n, len(up)), replace=False)])
+
+    def model_en(self, name):
+        lo, hi = self.model_bounds(name)
+        return (lo[0] + hi[0]) / 2 + ORIGIN_E, ORIGIN_N - (lo[2] + hi[2]) / 2
 
     def godot(self, e, n, y):
         return np.array([e - ORIGIN_E, y, ORIGIN_N - n])
@@ -115,6 +180,11 @@ class Site:
             c = rows.geometry.union_all().centroid
             base = engine_y(rows.base.min(), self.k)
             return self.godot(c.x, c.y, base + spec[2] * (top - base))
+        if kind == "model":
+            lo, hi = self.model_bounds(spec[1])
+            return np.array([(lo[0] + hi[0]) / 2, lo[1] + spec[2] * (hi[1] - lo[1]), (lo[2] + hi[2]) / 2])
+        if kind == "at":
+            return self.godot(spec[1], spec[2], self.ground(spec[1], spec[2]) + spec[3])
         if kind == "needle":
             p = self.prof
             g = p["ground_m"]
@@ -141,6 +211,10 @@ class Site:
         if spec[0] == "peak":
             t = self.target(spec, eye)
             return [t, t - [0, 150.0, 0]]
+        if spec[0] == "at":
+            return [self.target(spec, eye)]
+        if spec[0] == "model":
+            return self.model_points(spec[1])
         return [self.target((*spec[:-1], f), eye) for f in (0.75, 0.9, 0.99)]
 
     # ---------------------------------------------------------- candidates ---
@@ -185,9 +259,11 @@ class Site:
             c = g.centroid
             pts.sort(key=lambda q: math.hypot(q[0] - c.x, q[1] - c.y))
             return [(x, y, None) for x, y in pts[:40]]
-        if kind == "point":
-            e, n = self.to_utm.transform(anchor[1], anchor[2])
-            ce, cn, h, _, _ = self.open_cells(Point(e, n), pad=anchor[3])
+        if kind == "offwater":
+            return [(*self.anchor_en(anchor), None)]
+        if kind in ("point", "en", "off"):
+            e, n = self.anchor_en(anchor)
+            ce, cn, h, _, _ = self.open_cells(Point(e, n), pad=anchor[-1])
             order = np.argsort(np.hypot(ce - e, cn - n))
         elif kind == "feature":
             g = self.feature(anchor[1])
@@ -226,7 +302,7 @@ class Site:
         return out
 
     # --------------------------------------------------------------- checks --
-    def check(self, eye, target, points, hfov):
+    def check(self, eye, target, points, hfov, clutter_max=0.04):
         sc = self.scene
         axes = np.array([[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]], np.float32)
         t, prim, nrm = sc.cast(np.repeat(eye[None], 5, 0), axes, cull=False)
@@ -251,9 +327,9 @@ class Site:
         trees, centre = float(near_tree.mean()), float(near_tree[18:72, 40:120].mean())
         return {"inside_mesh": inside, "line_of_sight": bool(los), "near_clutter": round(clutter, 3),
                 "near_trees": round(trees, 3), "near_trees_centre": round(centre, 3),
-                "ok": (not inside) and los and clutter < 0.04 and trees < 0.35 and centre < 0.15}
+                "ok": (not inside) and los and clutter < clutter_max and trees < 0.35 and centre < 0.15}
 
-    def place(self, anchors, tspec, eye_up, hfov):
+    def place(self, anchors, tspec, eye_up, hfov, clutter_max=0.04):
         """First candidate of the first anchor (in order) that passes the checks."""
         tried = []
         for anchor in anchors:
@@ -263,23 +339,27 @@ class Site:
                 continue
             self.scene.build(self.godot(cands[0][0], cands[0][1], 0))
             for e, n, _ in cands:
-                if anchor[0] == "water":
-                    ground_y, surface = None, engine_y(self.levels[anchor[3]], self.k)
+                if anchor[0] in ("water", "offwater"):
+                    ground_y, surface = None, engine_y(self.levels[anchor[-1]], self.k)
                 elif anchor[0] == "deck":
                     ground_y, surface = None, self.scene.m["pier_decks_y"][anchor[1]]
                 else:
                     ground_y = self.ground(e, n)
                     surface = ground_y
                 eye = self.godot(e, n, surface + eye_up)
-                res = self.check(eye, self.target(tspec, eye), self.visible_points(tspec, eye), hfov)
+                res = self.check(eye, self.target(tspec, eye), self.visible_points(tspec, eye), hfov, clutter_max)
                 tried.append(res)
                 if res["ok"]:
                     return eye, self.target(tspec, eye), ground_y, res | {"anchor": list(anchor)}, len(tried)
         raise RuntimeError(f"no candidate passed for {anchors}: {tried[:5]}")
 
     def anchor_en(self, anchor):
-        if anchor[0] == "water":
+        if anchor[0] in ("water", "en"):
             return anchor[1], anchor[2]
+        if anchor[0] in ("off", "offwater"):
+            e, n = self.model_en(anchor[1])
+            b = math.radians(anchor[2])
+            return e + anchor[3] * math.sin(b), n + anchor[3] * math.cos(b)
         if anchor[0] == "point":
             return self.to_utm.transform(anchor[1], anchor[2])
         c = self.feature(anchor[1]).centroid
@@ -325,6 +405,29 @@ def main():
         key[f] = name
         report[f] = res | {"candidates_tried": tries}
         print(f"{f}: {name} -> {res}, candidate {tries}", flush=True)
+    for stem, anchors, tspec, eye_up, hfov in LANDMARK_VIEWS:
+        f = f"landmark_{stem}.png"
+        try:
+            eye, tgt, ground_y, res, tries = site.place(anchors, tspec, eye_up, hfov, LANDMARK_CLUTTER)
+        except RuntimeError as err:                     # reported, not shot
+            report[f] = {"ok": False, "error": str(err)[:300]}
+            print(f"{f}: no camera passed: {str(err)[:160]}", flush=True)
+            continue
+        shot = {"file": f, "eye": np.round(eye, 2).tolist(), "target": np.round(tgt, 2).tolist(), "hfov": hfov}
+        if ground_y is not None:
+            shot["eye_ground_y"] = round(ground_y, 3)
+        shots.append(shot)
+        report[f] = res | {"candidates_tried": tries}
+        print(f"{f}: {res}, candidate {tries}", flush=True)
+    runs = {c["name"]: c for c in site.scene.m["courses"] if c.get("kind") == "hand-picked"}
+    for stem, name, at in RUN_VIEWS:                    # a skier's eye on the run, 2 m up, looking ~120 m on
+        if name not in runs:
+            continue
+        P = np.array(runs[name]["points"])
+        i = 0 if at is None else int(np.argmin(np.hypot(P[:, 0] - (at[0] - ORIGIN_E), P[:, 2] - (ORIGIN_N - at[1]))))
+        j = min(i + 20, len(P) - 1)
+        shots.append({"file": f"{stem}.png", "eye": np.round(P[i] + [0, 1.0, 0], 2).tolist(),
+                      "target": np.round(P[j], 2).tolist(), "hfov": 75})
     to_utm = site.to_utm
     e, n = to_utm.transform(*TOP_DOWN["center"])
     shots.append({"file": "top_down_seattle_center.png", "ortho_center": [round(e - ORIGIN_E, 2), round(ORIGIN_N - n, 2)],
