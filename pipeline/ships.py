@@ -54,6 +54,7 @@ from shapely.ops import unary_union
 
 from config import CRS, ORIGIN_E, ORIGIN_N, OUT, PUGET_MSL, ROOT, WORK
 from meshkit import export_glb, triangulate
+import meshkit
 from lidarkit import SNOW
 
 ASSETS = ROOT / "game" / "assets"
@@ -161,43 +162,16 @@ class Kit:
     def prism(self, poly, z0, z1, top, wall, bottom=None, cuts=()):
         """Polygon (x, y) extruded from z0 to z1, closed. wall: rgb, or f(zlo, zhi, mid_xy, normal_xy) -> rgb;
         the walls are split at the heights in `cuts`."""
+        under = bottom if bottom is not None else (wall if not callable(wall) else (90, 90, 90))
+        side = wall if not callable(wall) else \
+            (lambda out, mid, lo, hi: np.array([wall(a, b, c, d) for a, b, c, d in zip(lo, hi, mid, out)], float))
         for p in getattr(poly, "geoms", [poly]):
             if p.is_empty or p.area < 1e-6 or not isinstance(p, Polygon):
                 continue
             start = self.nf
-            p = orient(p, sign=1.0)
-            T = triangulate(p)
-            a, b = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
-            cw = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0
-            T[cw] = T[cw][:, ::-1]
-            n = len(T)
-            top_v = np.concatenate([T, np.full((n, 3, 1), z1)], -1).reshape(-1, 3)
-            self.add(top_v, np.arange(3 * n).reshape(-1, 3), top, solid=None)
-            bot_v = np.concatenate([T[:, ::-1], np.full((n, 3, 1), z0)], -1).reshape(-1, 3)
-            under = bottom if bottom is not None else (wall if not callable(wall) else (90, 90, 90))
-            self.add(bot_v, np.arange(3 * n).reshape(-1, 3), under, solid=None)
-            levels = [z0] + sorted(c for c in cuts if z0 < c < z1) + [z1]
-            for ring in [p.exterior] + list(p.interiors):
-                r = np.asarray(ring.coords)[:, :2]
-                A, B = r[:-1], r[1:]
-                d = B - A
-                ln = np.hypot(d[:, 0], d[:, 1])
-                ok = ln > 1e-6
-                A, B, d, ln = A[ok], B[ok], d[ok], ln[ok]
-                nrm = np.column_stack([d[:, 1], -d[:, 0]]) / ln[:, None]
-                mid = (A + B) / 2
-                for lo, hi in zip(levels[:-1], levels[1:]):
-                    m = len(A)
-                    q = np.empty((m, 4, 3))
-                    q[:, 0, :2], q[:, 1, :2], q[:, 2, :2], q[:, 3, :2] = A, B, B, A
-                    q[:, :2, 2], q[:, 2:, 2] = lo, hi
-                    F = np.arange(4 * m).reshape(-1, 4)
-                    F = np.vstack([F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
-                    if callable(wall):
-                        c = np.array([wall(lo, hi, mid[i], nrm[i]) for i in range(m)], float)
-                    else:
-                        c = np.tile(np.asarray(wall, float), (m, 1))
-                    self.add(q.reshape(-1, 3), F, np.vstack([c, c]), solid=None)
+            for V, F, C in meshkit.prism(p, z0, z1, side, roof=top, floor=under, cuts=cuts,
+                                         to3=lambda a, b, h: np.column_stack([a, b, h])):
+                self.add(V, F, np.asarray(C, float)[F[:, 0], :3], solid=None)
             self.solids.append((start, self.nf))                    # one closed solid per polygon
         return self
 

@@ -42,7 +42,8 @@ from shapely.ops import unary_union
 
 from config import CRS, OUT, ROOT, WORK, structure_scale
 from lidarkit import SNOW, Patch, fill_nearest, pier_deck
-from meshkit import beam, export_glb, gx, gz, merge, polys, triangulate
+from meshkit import beam, export_glb, gx, gz, merge, oriented, polys, triangulate
+import meshkit
 
 ASSETS = ROOT / "game" / "assets"
 MSL = json.loads((OUT / "water_levels.json").read_text())["Puget Sound (NOAA 9447130 MSL)"]["surface_m"]
@@ -102,15 +103,6 @@ class Model:
         return int(sum(len(p[1]) for p in self.paint + self.facade))
 
 
-def oriented(V, F, want):
-    """Flip triangles whose normal points against `want` ((3,) or (m, 3) Godot directions)."""
-    F = np.asarray(F).copy()
-    n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-    flip = (n * np.broadcast_to(want, n.shape)).sum(1) < 0
-    F[flip] = F[flip][:, ::-1]
-    return F
-
-
 def godot_dir(de, dn, dy=0.0):
     return np.array([de, dy, -dn], float)
 
@@ -131,32 +123,11 @@ def flat_poly(m, poly, z, rgb, down=False):
     return V, oriented(V, F, godot_dir(0, 0, -1.0 if down else 1.0)), colours(rgb, len(V))
 
 
-def prism(m, poly, z1, wall, roof, z0=None, facade=False):
+def prism(m, poly, z1, wall, roof, z0=None):
     """Flat-topped prism over a plan polygon from z0 (default: under the deck) to true z1."""
-    out = []
     if z0 is None:
         m.feet.append(poly)
-    for p in polys(poly):
-        p = orient(p, 1.0)
-        out.append(flat_poly(m, p, z1, roof))
-        yb = m.ybot if z0 is None else float(m.y(z0))
-        for ring in [p.exterior] + list(p.interiors):
-            r = np.asarray(ring.coords)
-            a, b = r[:-1], r[1:]
-            k = len(a)
-            q = np.empty((k, 4, 3))
-            yt = float(m.y(z1))
-            q[:, 0] = np.column_stack([gx(a[:, 0]), np.full(k, yb), gz(a[:, 1])])
-            q[:, 1] = np.column_stack([gx(b[:, 0]), np.full(k, yb), gz(b[:, 1])])
-            q[:, 2] = np.column_stack([gx(b[:, 0]), np.full(k, yt), gz(b[:, 1])])
-            q[:, 3] = np.column_stack([gx(a[:, 0]), np.full(k, yt), gz(a[:, 1])])
-            d = b - a
-            want = np.repeat(np.column_stack([d[:, 1], np.zeros(k), d[:, 0]]), 2, axis=0)   # outward (dn, -de) in Godot
-            idx = np.arange(k)[:, None] * 4
-            F = np.hstack([np.hstack([idx, idx + 1, idx + 2]), np.hstack([idx, idx + 2, idx + 3])]).reshape(-1, 3)
-            V = q.reshape(-1, 3)
-            out.append((V, oriented(V, F, want), colours(wall, len(V))))
-    return [o for o in out if o is not None]
+    return meshkit.prism(poly, m.ybot if z0 is None else float(m.y(z0)), float(m.y(z1)), wall, roof)
 
 
 class Plane:
@@ -260,7 +231,6 @@ def text_shape(s, height, family="DejaVu Sans", weight="bold", style="normal", t
     shape = shape.simplify(tol * height).buffer(0)
     x0, _, x1, _ = shape.bounds
     return shapely.affinity.translate(shape, -x0, 0), x1 - x0
-
 
 
 def sign(plane, text, x_mid, h_base, height, rgb, board=None, pad=0.35, depth=0.12, board_depth=0.25,

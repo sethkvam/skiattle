@@ -49,7 +49,7 @@ from shapely.ops import linemerge, unary_union
 
 from config import CRS, ROOT, WORK, structure_scale
 from lidarkit import SNOW, Patch, cells_over, fill_nearest, surface
-from meshkit import beam, export_glb, gx, gz, merge, polys, triangulate
+from meshkit import beam, export_glb, gx, gz, merge, oriented, polys, prism, triangulate
 
 ASSETS = ROOT / "game" / "assets"
 NODATA = -9999.0
@@ -350,15 +350,6 @@ STYLE = {
 
 def godot(M, e, n, z):
     return np.column_stack([gx(np.asarray(e, float)), M.y(e, n, z), gz(np.asarray(n, float))])
-
-
-def oriented(V, F, want):
-    """Flip triangles whose normal points against `want` (Godot direction, (3,) or (m, 3))."""
-    F = np.array(F)
-    nrm = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-    flip = (nrm * want).sum(-1) < 0
-    F[flip] = F[flip][:, ::-1]
-    return F
 
 
 def enu_dir(d):
@@ -731,7 +722,7 @@ def street_canopy(M, poly, street, depth=2.4, h=3.7):
             continue
         slab = Polygon([a, b_, b_ + out * depth, a + out * depth])
         g = float(np.median(M.gy(*np.column_stack([a, b_, (a + b_) / 2 + out * depth]))))
-        fac += prism(slab, g + h, g + h + 0.4, CANOPY_FASCIA, top=CANOPY_FASCIA)
+        fac += prism(slab, g + h, g + h + 0.4, CANOPY_FASCIA, roof=CANOPY_FASCIA, step=50.0)
         T = triangulate(slab)
         V = np.stack([gx(T[..., 0]), np.full(T.shape[:2], g + h), gz(T[..., 1])], -1).reshape(-1, 3)
         fac.append((V, oriented(V, np.arange(len(V)).reshape(-1, 3), np.array([0, -1.0, 0])),
@@ -828,31 +819,6 @@ def dem_patch(poly):
     return P, fill_nearest(np.nan_to_num(dem, nan=0.0), np.isfinite(dem))
 
 
-def prism(poly, ybot, ytop, wall, top=None, step=50.0):
-    """Godot-space prism: ybot/ytop floats or functions (e, n) -> y; wall rgb(a) or fn(outward e, n) -> rgba."""
-    fb = ybot if callable(ybot) else (lambda e, n: np.full(np.shape(e), float(ybot)))
-    ft = ytop if callable(ytop) else (lambda e, n: np.full(np.shape(e), float(ytop)))
-    parts = []
-    T = triangulate(poly)
-    if top is not None and len(T):
-        V = np.stack([gx(T[..., 0]), ft(T[..., 0], T[..., 1]), gz(T[..., 1])], -1).reshape(-1, 3)
-        F = oriented(V, np.arange(len(V)).reshape(-1, 3), np.array([0, 1.0, 0]))
-        parts.append((V, F, np.tile(top, (len(V), 1))))
-
-    def colour(a, b, la, lb, ya, yb):
-        if callable(wall):
-            d = b - a
-            out = np.column_stack([d[:, 1], -d[:, 0]])
-            c = wall(out)
-        else:
-            c = np.asarray(wall, float)
-            if c.shape[-1] == 3:
-                c = np.append(c, 255.0)
-        return [(la, lb, ya, yb, c)]
-    parts += ring_walls(poly, fb, ft, colour, step=step)
-    return parts
-
-
 def ocean_pavilion(pav, k):
     """The Ocean Pavilion (LMN Architects, opened 29 Aug 2024): its OSM footprint at 50 ft on the
     exaggerated ground; cedar on the curved water side, dark metal on the land side, the glass
@@ -862,7 +828,7 @@ def ocean_pavilion(pav, k):
     g = float(np.median(P.sample(dem, *np.asarray(pav.exterior.coords).T)))
     yb, yt = k * g, k * g + PAVILION_H
 
-    def skin(out):
+    def skin(out, *_):
         brg = (np.degrees(np.arctan2(out[:, 0], out[:, 1])) + 360) % 360
         c = np.where(((brg > 135) & (brg < 215))[:, None], np.array(GLASS, float),
                      np.where(((brg >= 215) | (brg < 10))[:, None], np.array(CEDAR, float), np.array(METAL, float)))
@@ -872,8 +838,8 @@ def ocean_pavilion(pav, k):
     lower = unary_union([pav.difference(south_box), pav.intersection(south_box).buffer(-2.5)])
     fac = []
     for p in polys(lower):
-        fac += prism(p, yb - 2.0, yb + 5.0, skin, top=None)
-    fac += prism(pav, yb + 5.0, yt, skin, top=(*SNOW, 0))
+        fac += prism(p, yb - 2.0, yb + 5.0, skin, roof=None, step=50.0)
+    fac += prism(pav, yb + 5.0, yt, skin, roof=(*SNOW, 0), step=50.0)
     over = pav.difference(lower)
     T = triangulate(over) if not over.is_empty and over.geom_type == "Polygon" else \
         np.concatenate([triangulate(q) for q in polys(over)]) if not over.is_empty else np.zeros((0, 3, 2))
@@ -886,7 +852,7 @@ def ocean_pavilion(pav, k):
     south = Point(549405.0, 5272923.0)
     # lift tower at the south-east corner, 5 m over the roof
     tower = Point(549414.0, 5272934.0).buffer(2.6, cap_style="square")
-    fac += prism(tower, yb - 1.0, yt + 5.0, GLASS, top=(*SNOW, 0))
+    fac += prism(tower, yb - 1.0, yt + 5.0, GLASS, roof=(*SNOW, 0), step=50.0)
     # roof railing
     ring = np.asarray(pav.exterior.coords)
     for a, b_ in zip(ring[:-1], ring[1:]):
@@ -992,7 +958,7 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, k):
                 continue
             bed = q.buffer(2.2 + rng.uniform(0, 0.8), quad_segs=3)
             y0 = float(yd(q.x, q.y))
-            paint += prism(bed, y0 - 0.2, y0 + 0.5, (110, 112, 108), top=SNOW)
+            paint += prism(bed, y0 - 0.2, y0 + 0.5, (110, 112, 108), roof=SNOW, step=50.0)
             for j in range(3):
                 s_ = Point(q.x + rng.uniform(-1.2, 1.2), q.y + rng.uniform(-1.2, 1.2))
                 import statues
@@ -1002,7 +968,7 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, k):
                 paint.append((V, F, col))
     # the pavilion: glass roof on white columns, 4.5 m over the deck
     yc = float(np.mean(yd(*np.asarray(canopy_poly.exterior.coords).T)))
-    paint += prism(canopy_poly, yc + 4.3, yc + 4.7, (238, 240, 240), top=SNOW)
+    paint += prism(canopy_poly, yc + 4.3, yc + 4.7, (238, 240, 240), roof=SNOW, step=50.0)
     T = triangulate(canopy_poly)
     V = np.stack([gx(T[..., 0]), np.full(T.shape[:2], yc + 4.3), gz(T[..., 1])], -1).reshape(-1, 3)
     paint.append((V, oriented(V, np.arange(len(V)).reshape(-1, 3), np.array([0, -1.0, 0])), np.tile((200, 216, 222), (len(V), 1))))
@@ -1013,7 +979,7 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, k):
         paint.append(bar([gx(q.x), y0 - 0.1, gz(q.y)], [gx(q.x), yc + 4.35, gz(q.y)], 0.4, (240, 240, 238)))
     # the cafe kiosk
     yk = float(np.mean(yd(*np.asarray(kiosk.exterior.coords).T)))
-    paint += prism(kiosk.buffer(-1.5), yk - 0.2, yk + 3.4, (60, 62, 66), top=SNOW)
+    paint += prism(kiosk.buffer(-1.5), yk - 0.2, yk + 3.4, (60, 62, 66), roof=SNOW, step=50.0)
     # Salish Steps: timber seating steps down from the deck to the Alaskan Way plaza, descending west
     if not steps.is_empty:
         x0, x1 = steps.bounds[0], steps.bounds[2]
@@ -1026,7 +992,7 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, k):
             strip = steps.intersection(shapely.box(xa, steps.bounds[1] - 1, xa + (x1 - x0) / n + 0.01, steps.bounds[3] + 1))
             for p in polys(strip):
                 h = bot_y + (top_y - bot_y) * (i + 1) / n
-                paint += prism(p, bot_y - 2.0, h, BENCH, top=SNOW)
+                paint += prism(p, bot_y - 2.0, h, BENCH, roof=SNOW, step=50.0)
     info = {"deck_north_y": round(float(y_north), 1), "deck_south_y": round(float(y_south), 1),
             "length_m": round(guide.length, 1), "footprint_m2": round(walk.area), "bridge_m2": round(bridge.area),
             "salish_steps_m2": round(steps.area)}

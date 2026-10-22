@@ -37,6 +37,7 @@ from shapely.ops import unary_union
 from config import CRS, OUT, ROOT, WORK
 from lidarkit import SNOW, Patch, mapping
 from meshkit import export_glb, gx, gz, merge, polys, triangulate
+from meshkit import godot_xyz as godot
 
 ASSETS = ROOT / "game" / "assets"
 
@@ -90,17 +91,6 @@ def convex(points, rgb):
     V = P[keep]
     F = outward(V, idx.reshape(-1, 3))
     return V, F, np.tile(rgb, (len(V), 1))
-
-
-def godot(e, n, yy):
-    return np.column_stack([gx(np.asarray(e, float)), np.asarray(yy, float), gz(np.asarray(n, float))])
-
-
-def prism(ring_en, y0, y1, rgb):
-    """Convex prism over a convex ring (east, north) from Godot y0 to y1 (scalars or per-vertex)."""
-    r = np.asarray(ring_en, float)
-    y0, y1 = np.broadcast_to(y0, len(r)), np.broadcast_to(y1, len(r))
-    return convex(np.vstack([godot(r[:, 0], r[:, 1], y0), godot(r[:, 0], r[:, 1], y1)]), rgb)
 
 
 def plate(p0, d, out, uv, yfun, rgb, off=0.06):

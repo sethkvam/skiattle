@@ -8,6 +8,7 @@ import math
 
 import mapbox_earcut as earcut
 import numpy as np
+import shapely
 import trimesh
 from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient
@@ -40,32 +41,100 @@ def flat_mesh(poly, y, rgb):
     return v, tri, np.tile(rgb, (len(v), 1))
 
 
-def polygon_mesh(poly, z_bottom, z_top, wall_rgb, roof_rgb):
-    """Flat-roofed prism in Godot coordinates; separate vertices per face for flat shading."""
-    poly = orient(poly, sign=1.0)  # exterior CCW, holes CW -> wall normals point outward
-    roof = flat_mesh(poly, z_top, roof_rgb)
-    if roof is None:
+def godot_xyz(e, n, y):
+    """Godot vertices of plan points (east, north) at Godot heights y."""
+    e, n = np.asarray(e, float), np.asarray(n, float)
+    return np.column_stack([gx(e), np.broadcast_to(np.asarray(y, float), e.shape), gz(n)])
+
+
+def oriented(V, F, want):
+    """Flip triangles whose normal points against `want` ((3,) or (m, 3) directions)."""
+    F = np.array(F)
+    nrm = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    flip = (nrm * np.broadcast_to(want, nrm.shape)).sum(-1) < 0
+    F[flip] = F[flip][:, ::-1]
+    return F
+
+
+def prism(poly, bottom, top, wall, roof=None, floor=None, cuts=(), step=None, to3=godot_xyz):
+    """Vertical prism over a plan polygon (holes allowed; each part of a multipolygon).
+
+    bottom, top: heights, floats or functions (a, b) -> height at plan points.
+    wall: a colour (rgb or rgba) or wall(out, mid, lo, hi) -> (m, 3|4) colours, one per wall
+      segment, from the segments' outward unit normals and midpoints in plan and the band's
+      heights (arrays of m).
+    roof, floor: colours of the top and bottom faces; None leaves that side open.
+    cuts: heights where the walls split into bands (each band gets its own wall() call).
+    step: split ring edges to at most this length (for function heights).
+    to3(a, b, h) -> (m, 3) vertices from plan coordinates and height; it must keep handedness
+      (default godot_xyz: east/north plan, Godot y heights).
+    Faces point outward, with separate vertices per face (flat shading). Returns mesh parts."""
+    fb = bottom if callable(bottom) else (lambda a, b: np.full(np.shape(a), float(bottom)))
+    ft = top if callable(top) else (lambda a, b: np.full(np.shape(a), float(top)))
+    parts = []
+    for p in polys(poly):
+        p = orient(p, sign=1.0)                          # exterior CCW, holes CW: (dy, -dx) points out
+        for colour, h, up in ((roof, ft, True), (floor, fb, False)):
+            if colour is None:
+                continue
+            rings = [r for r in (np.asarray(q.coords)[:-1, :2] for q in [p.exterior] + list(p.interiors)) if len(r) >= 3]
+            if not rings:
+                continue
+            flat = np.vstack(rings)
+            tri = earcut.triangulate_float64(flat, np.cumsum([len(r) for r in rings]).astype(np.uint32))
+            tri = tri.reshape(-1, 3).astype(np.int64)
+            if not len(tri):
+                continue
+            d1, d2 = flat[tri[:, 1]] - flat[tri[:, 0]], flat[tri[:, 2]] - flat[tri[:, 0]]
+            cw = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0] < 0) == up
+            tri[cw] = tri[cw][:, ::-1]
+            parts.append((to3(flat[:, 0], flat[:, 1], h(flat[:, 0], flat[:, 1])), tri, np.tile(colour, (len(flat), 1))))
+        for ring in [p.exterior] + list(p.interiors):
+            r = np.asarray((shapely.segmentize(ring, step) if step else ring).coords)[:, :2]
+            A, B = r[:-1], r[1:]
+            d = B - A
+            ln = np.hypot(d[:, 0], d[:, 1])
+            A, B, d, ln = A[ln > 1e-9], B[ln > 1e-9], d[ln > 1e-9], ln[ln > 1e-9]
+            if not len(A):
+                continue
+            out, mid = np.column_stack([d[:, 1], -d[:, 0]]) / ln[:, None], (A + B) / 2
+            la, lb, ha, hb = fb(A[:, 0], A[:, 1]), fb(B[:, 0], B[:, 1]), ft(A[:, 0], A[:, 1]), ft(B[:, 0], B[:, 1])
+            levels = [None] + sorted(c for c in cuts) + [None]
+            for c0, c1 in zip(levels[:-1], levels[1:]):
+                lo_a, lo_b = (la, lb) if c0 is None else (np.maximum(la, c0), np.maximum(lb, c0))
+                hi_a, hi_b = (ha, hb) if c1 is None else (np.minimum(ha, c1), np.minimum(hb, c1))
+                ok = (hi_a > lo_a + 1e-3) | (hi_b > lo_b + 1e-3)
+                if not ok.any():
+                    continue
+                m = int(ok.sum())
+                a, b = A[ok], B[ok]
+                q = np.stack([to3(a[:, 0], a[:, 1], lo_a[ok]), to3(b[:, 0], b[:, 1], lo_b[ok]),
+                              to3(b[:, 0], b[:, 1], hi_b[ok]), to3(a[:, 0], a[:, 1], hi_a[ok])], 1)
+                idx = np.arange(m)[:, None] * 4
+                F = np.vstack([np.hstack([idx, idx + 1, idx + 2]), np.hstack([idx, idx + 2, idx + 3])])
+                if callable(wall):
+                    col = np.asarray(wall(out[ok], mid[ok], (lo_a[ok] + lo_b[ok]) / 2, (hi_a[ok] + hi_b[ok]) / 2), float)
+                else:
+                    col = np.tile(np.asarray(wall, float), (m, 1))
+                parts.append((q.reshape(-1, 3), F, np.repeat(col, 4, axis=0)))
+    return parts
+
+
+def join(parts):
+    """Mesh parts -> one (V, F, C) part (None if empty)."""
+    parts = [p for p in parts if p is not None and len(p[1])]
+    if not parts:
         return None
-    verts, faces, cols = [roof[0]], [roof[1]], [roof[2]]
-    n0 = len(roof[0])
-    rings = [np.asarray(poly.exterior.coords)[:-1, :2]] + [np.asarray(r.coords)[:-1, :2] for r in poly.interiors]
-    for r in rings:
-        if len(r) < 3:
-            continue
-        nxt = np.roll(r, -1, axis=0)
-        m = len(r)
-        quad = np.empty((m * 4, 3))
-        quad[0::4] = np.column_stack([gx(r[:, 0]), np.full(m, z_bottom), gz(r[:, 1])])
-        quad[1::4] = np.column_stack([gx(nxt[:, 0]), np.full(m, z_bottom), gz(nxt[:, 1])])
-        quad[2::4] = np.column_stack([gx(nxt[:, 0]), np.full(m, z_top), gz(nxt[:, 1])])
-        quad[3::4] = np.column_stack([gx(r[:, 0]), np.full(m, z_top), gz(r[:, 1])])
-        idx = n0 + np.arange(m)[:, None] * 4
-        f = np.vstack([np.hstack([idx, idx + 1, idx + 2]), np.hstack([idx, idx + 2, idx + 3])])
-        verts.append(quad)
-        faces.append(f)
-        cols.append(np.tile(wall_rgb, (len(quad), 1)))
-        n0 += len(quad)
-    return np.vstack(verts), np.vstack(faces), np.vstack(cols)
+    n = np.cumsum([0] + [len(p[0]) for p in parts[:-1]])
+    width = max(np.asarray(p[2]).shape[1] for p in parts)
+    cs = [np.asarray(p[2], float) if np.asarray(p[2]).shape[1] == width
+          else np.hstack([np.asarray(p[2], float), np.full((len(p[2]), 1), 255.0)]) for p in parts]
+    return np.vstack([p[0] for p in parts]), np.vstack([p[1] + o for p, o in zip(parts, n)]), np.vstack(cs)
+
+
+def polygon_mesh(poly, z_bottom, z_top, wall_rgb, roof_rgb):
+    """Flat-roofed prism in Godot coordinates (walls from z_bottom, roof at z_top)."""
+    return join(prism(poly, z_bottom, z_top, wall_rgb, roof_rgb)) if poly.area > 1e-9 else None
 
 
 def merge(parts):
