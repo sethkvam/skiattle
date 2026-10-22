@@ -31,7 +31,8 @@ GAME = ROOT / "game"
 PREVIEW = OUT / "preview"
 W, H = 1920, 1080
 LOW_RANGE = 3500.0 + 300.0          # seattle.gd visibility range for low building tiles
-TREE_RANGE = 2600.0                  # seattle.gd visibility range for tree tiles
+TREE_RANGE = 2600.0                  # seattle.gd visibility range for tree tiles (conifers)
+DECIDUOUS_RANGE = 1600.0             # and for the bare deciduous ones
 SHADOW_RANGE = 3000.0                # build_scene.gd directional_shadow_max_distance
 TERRAIN, SOUND, LAKE, BUILDING, BRIDGE, LANDMARK, TREE, BACKDROP = range(8)
 R_EFF = 6371000.0 / (1 - 0.13)       # Earth radius with standard refraction (backdrop.gdshader)
@@ -137,15 +138,19 @@ class Scene:
         print(f"scene loaded in {time.time() - t0:.1f}s", flush=True)
 
     def load_trees(self):
+        """[(mesh, [(tile centre, instance buffer)], draw range)] per tree kind (pipeline/treekit.py)."""
         info = self.m.get("trees")
         if not info:
-            return None
-        mesh = trimesh.load(GAME / info["mesh"].replace("res://", ""), force="mesh")
-        tiles = []
-        for t in info["tiles"]:
-            buf = np.fromfile(GAME / t["buffer"].replace("res://", "").replace(".res", ".bin"), np.float32)
-            tiles.append((np.array(t["center"]), buf.reshape(-1, 12)))
-        return mesh, tiles
+            return []
+        out = []
+        for name, kd in (info.get("kinds") or {"conifer": info}).items():
+            mesh = trimesh.load(GAME / kd["mesh"].replace("res://", ""), force="mesh")
+            tiles = []
+            for t in kd["tiles"]:
+                buf = np.fromfile(GAME / t["buffer"].replace("res://", "").replace(".res", ".bin"), np.float32)
+                tiles.append((np.array(t["center"]), buf.reshape(-1, 12)))
+            out.append((mesh, tiles, DECIDUOUS_RANGE if name == "deciduous" else TREE_RANGE))
+        return out
 
     def ground(self, x, z):
         """Bilinear terrain height (engine units) at Godot x, z, like Terrain3D get_height."""
@@ -202,12 +207,11 @@ class Scene:
                 s_ = np.clip(o / 5000.0, 0, 1)
                 V[:, 1] -= s_ * self.m["tower_scale"] * ((V[:, 0] - cx) ** 2 + (V[:, 2] - cz) ** 2) / (2 * R_EFF)
             add(V, mesh.faces, g, mesh.visual.vertex_colors[mesh.faces[:, 0]])
-        if self.trees:
-            tm, tiles = self.trees
+        for tm, tiles, reach in self.trees or []:
             tv, tf = np.asarray(tm.vertices), np.asarray(tm.faces)
             tc = tm.visual.vertex_colors[tm.faces[:, 0]]
             for c, buf in tiles:
-                if math.hypot(c[0] - cx, c[2] - cz) > TREE_RANGE:
+                if math.hypot(c[0] - cx, c[2] - cz) > reach:
                     continue
                 B = buf[:, [0, 1, 2, 4, 5, 6, 8, 9, 10]].reshape(-1, 3, 3)
                 o = buf[:, [3, 7, 11]]

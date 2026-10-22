@@ -17,8 +17,9 @@ Writes (data/out/engine/):  heights.exr (engine y: Terrain3D imports it at scale
 color.png, manifest.json; and into game/assets/: glb meshes (buildings with
 facade colour and style in the vertex colours, bridges, piers, Space Needle,
 Great Wheel, Volunteer Park water tower, the venues and statues (venues.py), the
-landmark modules in LANDMARKS, lakes, tree), and per-tile tree instance buffers
-(trees/*.bin, Godot MultiMesh layout).
+landmark modules in LANDMARKS, lakes), and the trees (treekit.py: a conifer and a
+bare deciduous mesh, per-tile instance buffers in Godot's MultiMesh layout and
+trunk collision tiles, trees/*.bin).
 
 The landmark modules replace building rows with their own models, and may clear
 lidar trees (cherry trees for conifers) or paint the terrain colour (plazas);
@@ -53,6 +54,7 @@ import campus  # noqa: E402
 import downtown  # noqa: E402
 import market  # noqa: E402
 import ships  # noqa: E402
+import treekit  # noqa: E402
 import venues  # noqa: E402
 import waterfront  # noqa: E402
 
@@ -74,6 +76,7 @@ ROAD_WIDTH = {"motorway": 16, "trunk": 14, "primary": 13, "secondary": 11, "tert
 SNOW = (236, 241, 248)
 GROOMED = (196, 206, 222)
 CANOPY = (112, 138, 120)  # reads as forest beyond the 3D trees' draw distance
+BARE = (200, 198, 194)    # snow under bare deciduous crowns, greyed by their twigs from afar
 SHORE = (205, 198, 182)
 
 
@@ -236,6 +239,7 @@ def deck_profile(zs, zg, win=15, tol=2.0):
 FOOTWAYS = {"footway", "pedestrian", "steps", "path", "cycleway", "corridor"}
 STACK_CLEAR = 6.5   # m from a stacked deck's top to the one above: 4.9 m (16 ft) headroom + the upper deck's depth
 STACK_GRADE = 0.10  # steepest ramp a hidden deck takes to get under the deck above
+HIGH_DECK = 6.0     # m over the ground: lidar "trees" on such a deck are the deck
 
 
 def layer(other):
@@ -263,7 +267,8 @@ def bridges(k, pier_decks=(), skip=None):
     hidden end to end runs straight between the decks it joins at each end (the
     ground where it joins none), at least STACK_CLEAR under the deck above it, with
     ramps of at most STACK_GRADE (its ends may then sit under the decks they join).
-    Returns (bridges, decks hidden end to end)."""
+    Returns (bridges, decks hidden end to end, footprint of the decks HIGH_DECK over the ground:
+    the lidar trees there are the deck)."""
     g = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["highway", "name", "other_tags"],
                       where="highway IS NOT NULL AND other_tags LIKE '%\"bridge\"=>\"yes\"%'").to_crs(CRS)
     g = g[g.length > 20]
@@ -317,9 +322,11 @@ def bridges(k, pier_decks=(), skip=None):
             deck = (deck[None, :] + STACK_GRADE * np.abs(s[:, None] - s[None, :])).min(1)   # ramps of at most 10 %
             lines[i][2] = np.maximum(deck, zg)
             hidden.remove(i)
-    parts = []
+    parts, high = [], []
     for i, hw in enumerate(g.highway):
         xy, zg, deck = lines[i]
+        if (deck - zg).max() > HIGH_DECK:
+            high.append(foot[i])
         n = len(xy)
         yd = engine_y(deck, k)
         if hw in FOOTWAYS:
@@ -348,7 +355,7 @@ def bridges(k, pier_decks=(), skip=None):
                   [b_, d_, d_ + 1], [b_, d_ + 1, b_ + 1]]       # right edge
         parts.append((V, np.array(f), np.tile((176, 182, 192), (len(V), 1))))
     export_glb({"bridges-col": merge(parts)}, ASSETS / "bridges.glb")
-    return len(g), n_hidden
+    return len(g), n_hidden, unary_union(high)
 
 
 def piers(k, buildings):
@@ -541,71 +548,6 @@ def great_wheel(k):
             "plane_bearing_deg": round(float(np.degrees(np.arctan2(u[0], u[1]))) % 180, 1)}
 
 
-# ---------------------------------------------------------------- trees ------
-
-TREE_TILE = 1024.0
-
-
-def tree_mesh():
-    """Unit snow-laden conifer: 1 m tall, crown radius 1 m, two cone tiers and a trunk.
-    Vertex colours grade from dark needles at each tier's rim to snow at its tip."""
-    seg = 7
-    ang = np.linspace(0, 2 * math.pi, seg, endpoint=False)
-    parts = []
-    for r, y0, y1, rim, tip in ((1.0, 0.16, 0.78, (30, 50, 38), (176, 190, 186)),
-                                (0.66, 0.46, 1.0, (34, 56, 42), (226, 234, 236))):
-        ring = np.column_stack([r * np.cos(ang), np.full(seg, y0), r * np.sin(ang)])
-        V = np.vstack([ring, [[0, y1, 0]], [[0, y0, 0]]])
-        F = [[i, seg, (i + 1) % seg] for i in range(seg)] + [[i, (i + 1) % seg, seg + 1] for i in range(seg)]
-        parts.append((V, np.array(F), np.array([rim] * seg + [tip, rim])))
-    tr = 0.06
-    trunk = np.array([[-tr, 0, -tr], [tr, 0, -tr], [tr, 0, tr], [-tr, 0, tr]])
-    V = np.vstack([trunk, trunk + [0, 0.2, 0]])
-    F = [[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
-    parts.append((V, np.array(F), np.tile((70, 56, 46), (8, 1))))
-    m = merge(parts)
-    # Wind every face outward from the trunk axis (bottom caps face down).
-    v, f = m.vertices, m.faces.copy()
-    c = v[f].mean(1)
-    nrm = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    out = np.column_stack([c[:, 0], np.zeros(len(c)), c[:, 2]])
-    cap = np.abs(nrm[:, 1]) > np.linalg.norm(nrm[:, [0, 2]], axis=1) * 3
-    flip = np.where(cap, nrm[:, 1] > 0, (nrm * out).sum(1) < 0)
-    f[flip] = f[flip][:, ::-1]
-    m.faces = f
-    return m
-
-
-def trees(k, cleared=None):
-    """Per-tile MultiMesh buffers (12 floats per instance: 3x4 transform, row-major). Lidar trees
-    inside `cleared` (a landmark's own trees stand there) are left out."""
-    t = np.load(OUT / "trees.npz")
-    e, n, h, r, g = t["e"], t["n"], t["height"].astype(float), t["radius"].astype(float), t["ground"].astype(float)
-    if cleared is not None and not cleared.is_empty:
-        keep = ~shapely.contains_xy(cleared, e, n)
-        e, n, h, r, g = e[keep], n[keep], h[keep], r[keep], g[keep]
-    yaw = np.random.default_rng(11).uniform(0, 2 * math.pi, len(e))
-    c, s = np.cos(yaw), np.sin(yaw)
-    buf = np.column_stack([c * r, np.zeros_like(r), s * r, gx(e),
-                           np.zeros_like(r), h, np.zeros_like(r), engine_y(g, k) - 0.3,
-                           -s * r, np.zeros_like(r), c * r, gz(n)]).astype(np.float32)
-    tx, ty = np.floor((e - XMIN) / TREE_TILE).astype(int), np.floor((YMAX - n) / TREE_TILE).astype(int)
-    d = ASSETS / "trees"
-    d.mkdir(parents=True, exist_ok=True)
-    export_glb({"tree": tree_mesh()}, ASSETS / "tree.glb")
-    tiles = []
-    order = np.lexsort((ty, tx))
-    keys = np.column_stack([tx, ty])[order]
-    cuts = np.nonzero(np.any(np.diff(keys, axis=0) != 0, axis=1))[0] + 1
-    for grp in np.split(order, cuts):
-        i, j = tx[grp[0]], ty[grp[0]]
-        name = f"t_{i}_{j}"
-        buf[grp].tofile(d / f"{name}.bin")
-        cx, cz = gx(XMIN + (i + 0.5) * TREE_TILE), gz(YMAX - (j + 0.5) * TREE_TILE)
-        tiles.append({"buffer": f"res://assets/trees/{name}.res", "center": [cx, 0.0, cz], "count": int(len(grp))})
-    return {"mesh": "res://assets/tree.glb", "tiles": tiles, "count": int(len(e))}
-
-
 def vertex_mask(geoms, shape):
     """Terrain vertices (2 m grid, pixel-is-point) inside any of `geoms`."""
     tr = rasterio.transform.from_origin(XMIN - SPACING / 2, YMAX + SPACING / 2, SPACING, SPACING)
@@ -620,7 +562,8 @@ def engine_ground(hts):
     def ground_y(e, n):
         j = (np.atleast_1d(np.asarray(e, float)) - XMIN) / SPACING
         i = (YMAX - np.atleast_1d(np.asarray(n, float))) / SPACING
-        i0, j0 = np.floor(i).astype(int), np.floor(j).astype(int)
+        i0 = np.clip(np.floor(i).astype(int), 0, hts.shape[0] - 2)
+        j0 = np.clip(np.floor(j).astype(int), 0, hts.shape[1] - 2)
         fi, fj = i - i0, j - j0
         a, b_ = hts[i0, j0], hts[i0, j0 + 1]
         c, d = hts[i0 + 1, j0], hts[i0 + 1, j0 + 1]
@@ -680,6 +623,8 @@ def main():
     ip = (gx(XMIN), gz(YMAX))
     assert ip[0] % REGION_M == 0 and ip[1] % REGION_M == 0, f"import position {ip} is off the region grid"
     hts, color = heights_and_color(roads, b, water)
+    bare = treekit.crown_mask("deciduous", hts.shape) & ~treekit.crown_mask("conifer", hts.shape)
+    color[bare & np.all(color[..., :3] == CANOPY, axis=-1)] = (*BARE, 255)
     fills = venues.terrain_fills()
     for poly, z in fills:
         hts[vertex_mask([poly], hts.shape)] = z
@@ -702,12 +647,12 @@ def main():
     decks, pier_decks = piers(k, b)
     skip = unary_union(list(b.geometry[rebuilt]) + [Polygon(r) for m in landmark_info.values()
                                                      for r in m.get("bridge_drop", [])])
-    nb, nb_hidden = bridges(k, pier_decks, skip)
+    nb, nb_hidden, high_decks = bridges(k, pier_decks, skip)
     space_needle(k, tower_scale)
     wheel = great_wheel(k)
     tower = water_tower(k, tower_scale, b)
     water_bodies(water, levels, k)
-    tree_info = trees(k, unary_union(cleared) if cleared else None)
+    tree_info = treekit.build(k, unary_union(cleared + [high_decks]), engine_ground(eng))
     print(f"{nb} bridges ({nb_hidden} under other decks end to end), Space Needle, lakes, {tree_info['count']} trees "
           f"in {time.time()-t0:.0f}s", flush=True)
 

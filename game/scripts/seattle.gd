@@ -4,6 +4,7 @@ extends Node3D
 
 const LOW_BUILDING_RANGE := 3500.0
 const TREE_RANGE := 2600.0
+const DECIDUOUS_RANGE := 1600.0
 
 
 func _ready() -> void:
@@ -60,7 +61,8 @@ func _ready() -> void:
 			mi.material_override = painted
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
 		mmi.material_override = painted
-		_fade_out(mmi, TREE_RANGE)
+		# Bare deciduous crowns (d_* tiles) are sub-pixel twigs beyond ~1.5 km: fade them sooner.
+		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
 
 
 func _fade_out(gi: GeometryInstance3D, range_end: float) -> void:

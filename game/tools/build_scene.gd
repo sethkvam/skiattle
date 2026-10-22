@@ -83,26 +83,42 @@ func _initialize() -> void:
 		inst.name = path.get_file().get_basename()
 		_add(extras, inst)
 
-	# Trees: one MultiMesh per 1 km tile, saved as its own binary resource so the
-	# scene file stays small. The buffers come straight from 50_export_engine.py.
+	# Trees: one MultiMesh per 1 km tile and kind (t_* conifers, d_* bare deciduous), saved as
+	# its own binary resource so the scene file stays small. The buffers come straight from
+	# pipeline/treekit.py.
 	var trees := Node3D.new()
 	trees.name = "Trees"
 	_add(root, trees)
-	var tree_scene: Node = load(m.trees.mesh).instantiate()
-	var tree_mesh: Mesh = (tree_scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
-	tree_scene.free()
-	for t in m.trees.tiles:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = tree_mesh
-		mm.instance_count = t.count
-		mm.buffer = FileAccess.get_file_as_bytes(String(t.buffer).replace(".res", ".bin")).to_float32_array()
-		ResourceSaver.save(mm, t.buffer)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = String(t.buffer).get_file().get_basename()
-		mmi.multimesh = load(t.buffer)
-		_add(trees, mmi)
-	print("%d trees in %d tiles, %.1fs" % [m.trees.count, m.trees.tiles.size(), (Time.get_ticks_msec() - t0) / 1000.0])
+	var kinds: Dictionary = m.trees.kinds if m.trees.has("kinds") else {"conifer": m.trees}
+	var n_tiles := 0
+	for kind in kinds:
+		var tree_scene: Node = load(kinds[kind].mesh).instantiate()
+		var tree_mesh: Mesh = (tree_scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+		tree_scene.free()
+		for t in kinds[kind].tiles:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = tree_mesh
+			mm.instance_count = t.count
+			mm.buffer = FileAccess.get_file_as_bytes(String(t.buffer).replace(".res", ".bin")).to_float32_array()
+			ResourceSaver.save(mm, t.buffer)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = String(t.buffer).get_file().get_basename()
+			mmi.multimesh = load(t.buffer)
+			_add(trees, mmi)
+			n_tiles += 1
+	# Trunk collision, streamed around the camera at run time (scripts/tree_collision.gd).
+	if m.trees.has("collision"):
+		var col: Dictionary = m.trees.collision
+		var tc := Node3D.new()
+		tc.name = "TreeCollision"
+		tc.set_script(load("res://scripts/tree_collision.gd"))
+		tc.data_dir = col.dir
+		tc.origin_xz = Vector2(col.origin_xz[0], col.origin_xz[1])
+		tc.tile_m = m.trees.tile_m
+		tc.cell_m = col.cell_m
+		_add(root, tc)
+	print("%d trees in %d tiles, %.1fs" % [m.trees.count, n_tiles, (Time.get_ticks_msec() - t0) / 1000.0])
 
 	var courses := Node3D.new()
 	courses.name = "Courses"

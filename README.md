@@ -25,7 +25,7 @@ extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls follow the ground mapping like the piers (true scale at the waterline), so the ferry's car deck meets its slip (`ships.py`) |
 | UW: Red Square, Suzzallo, Kane, Odegaard, the Quad | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys (`campus.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground |
-| Trees (895k) | Lidar canopy height model + NAIP near-infrared (NDVI) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area |
+| Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m |
 | Courses | Fall lines on the real terrain; two runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine (`51_runs.py`) |
@@ -177,8 +177,9 @@ Known limits:
   Broken Obelisk (eight models), each with why the lidar can't check it.
 - OSM `height` tags sit a median 4 m below the lidar heights. Lidar includes
   rooftop plant and measures from the lowest adjacent ground.
-- Every tree is a snow-laden conifer, including Seattle's many deciduous street
-  trees. Trees have no collision yet.
+- Tree kinds come from a classifier where the inventories have no tree: 0.80 balanced accuracy, because the
+  DSM's points are about 2 m apart and NAIP is leaf-on, so about 3 in 10 street conifers read as deciduous.
+  Collision covers trunks only; a skier passes through a small conifer's low boughs.
 - Facade colours are tagged for 1,081 buildings and picked by building class for
   the rest; window grids are regular, not each building's real pattern.
 - The Space Needle's elevator core is an estimate (60 % of the 5.7 m waist
@@ -228,6 +229,7 @@ cd pipeline
 ../.tools/env/bin/python 30_buildings.py         # OSM footprints + lidar heights + tiers
 ../.tools/env/bin/python 25_water_levels.py
 ../.tools/env/bin/python 35_trees.py             # NAIP red/NIR (~6 min) + lidar crowns -> trees.npz
+../.tools/env/bin/python 36_tree_kinds.py        # SDOT + Parks tree inventories -> conifer / deciduous
 ../.tools/env/bin/python 40_courses.py
 ../.tools/env/bin/python 45_space_needle.py
 ../.tools/env/bin/python 47_backdrop.py 3 2      # USGS 1" DEM -> mountain backdrop (k, tower scale)
@@ -263,6 +265,7 @@ counts if it names the vantage point or the landmark the key lists (e.g.
 USGS 3DEP / King County 2021 lidar (public domain) · USGS 3DEP 1 arc-second DEM
 (public domain) · NOAA NCEI CUDEM (public domain) · NOAA CO-OPS datums · NGS
 datasheets · USGS NAIP imagery, natural colour and near-infrared (public domain) ·
+City of Seattle SDOT Trees and Combined Tree Point inventories (City open data) ·
 © OpenStreetMap contributors (ODbL) · Kerry Park photo by Guywelch2000, CC BY 4.0,
 via Wikimedia Commons · water tower reference photos by Joe Mabel, CC BY-SA 3.0 and
 4.0, via Wikimedia Commons (used for measurements only, not redistributed) ·
