@@ -151,15 +151,32 @@ def merge(parts):
     return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), vertex_colors=np.vstack(cs).astype(np.uint8), process=False)
 
 
+def flat_shaded(m):
+    """The mesh with flat normals: a vertex is shared only by faces in one plane (normals equal to
+    1e-3), and zero-area faces are dropped. Godot's glTF import makes no normals of its own, so a
+    glb without them is lit and dressed by one default normal on every face."""
+    fn = m.face_normals
+    ok = m.area_faces > 1e-10
+    faces, fn = m.faces[ok], fn[ok]
+    q = np.round(fn * 1000).astype(np.int64)
+    corners = np.column_stack([faces.reshape(-1), np.repeat(q, 3, axis=0)])
+    key, first, inv = np.unique(corners, axis=0, return_index=True, return_inverse=True)
+    vi = key[:, 0]
+    out = trimesh.Trimesh(m.vertices[vi], inv.reshape(-1, 3), vertex_colors=m.visual.vertex_colors[vi],
+                          vertex_normals=np.repeat(fn, 3, axis=0)[first], process=False)
+    return out
+
+
 def export_glb(meshes, path):
-    """meshes: dict node_name -> Trimesh. A '-col' suffix makes Godot build trimesh collision."""
+    """meshes: dict node_name -> Trimesh, written with flat normals. A '-col' suffix makes Godot
+    build trimesh collision."""
     scene = trimesh.Scene()
     for name, m in meshes.items():
         if m is not None and len(m.faces):
-            scene.add_geometry(m, node_name=name, geom_name=name)
+            scene.add_geometry(flat_shaded(m), node_name=name, geom_name=name)
     if scene.geometry:
         path.parent.mkdir(parents=True, exist_ok=True)
-        scene.export(path)
+        scene.export(path, include_normals=True)
         return True
     return False
 

@@ -153,7 +153,7 @@ def main():
     path = ROOT / "game" / "assets" / "backdrop.glb"
     scene = trimesh.Scene()
     scene.add_geometry(tm, node_name="backdrop", geom_name="backdrop")
-    scene.export(path)
+    scene.export(path, include_normals=True)  # smooth, area-weighted: Godot makes none on import
 
     to_utm = Transformer.from_crs(4326, CRS, always_xy=True)
     peaks = {}

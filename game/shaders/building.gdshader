@@ -32,12 +32,8 @@ vec3 srgb_to_linear(vec3 c) {
 }
 
 void fragment() {
-	// The face's own normal from screen-space derivatives, on the vertex normal's side: the
-	// glbs carry no normals, and the normals Godot generates (and its LOD meshes) can blend a
-	// roof with its walls, which would dress a roof as a wall.
-	vec3 n = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
-	n = dot(n, world_normal) < 0.0 ? -n : n;
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	// The glbs carry flat normals (pipeline meshkit.flat_shaded), so this is the face's own.
+	vec3 n = normalize(world_normal);
 	if (n.y > 0.6) {
 		ALBEDO = snow;
 		ROUGHNESS = 0.8;
