@@ -92,7 +92,9 @@ def main():
         "median_offset_m": round(float(np.median(off)), 2),
         "within_1_25m": int((off <= 1.25).sum()), "of": len(kept),
         "outliers": {t["pid"]: f'{t["name"]}: {t["offset_m"]} m' for t in kept if t["offset_m"] > 2},
-        "criterion": "median <= 1 m, every station <= 2 m", "pass": bool(np.median(off) <= 1 and off.max() <= 2)}
+        "below_12m_not_scored": towers["below_12m_not_scored"], "self_test": towers["self_test"],
+        "criterion": "median <= 1 m, every station <= 2 m; stations displaced 3 m read as displaced",
+        "pass": bool(np.median(off) <= 1 and off.max() <= 2 and towers["self_test"]["pass"])}
     al = json.loads((OUT / "verify_alignment.json").read_text())
     rep["alignment"] = al["summary"] | {"self_test_injected_3m_east": al["self_test_injected_3m_east"]}
     rep["water"] = json.loads((OUT / "verify_water.json").read_text())

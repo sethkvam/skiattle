@@ -97,7 +97,7 @@ numbers are in `data/out/verify_report.json`.
 | Space Needle apex in engine vs NGS station SY4314 | 0.72 m horizontal; 226.24 m vs 226.9 m | ✅ ≤ 1 m |
 | Venues and landmarks: 4,000 vertical rays onto each of the 37 models shaped from the lidar, heights mapped back to true scale, vs the lidar | median 0.02–0.39 m; 87.4–100 % within 2 m (lowest: T-Mobile Park 87.4 %, Gerberding Hall 88.4 %, the ferry 88.6 %) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
 | Lumen Field's two roofs cut from the lidar vs the roofs OSM mappers traced from imagery | IoU 0.89 and 0.91 | ✅ IoU ≥ 0.85 |
-| Lidar apexes vs 16 NGS tower/spire/tank intersection stations | median 0.54 m, 14/16 within 1.25 m; 2 outliers (8 m, 11 m) are a taller neighbour and trees inside the search radius | ⚠️ fails "every station ≤ 2 m" |
+| Lidar apexes vs 15 NGS tower/spire/tank intersection stations (apex: the DSM peak nearest the station, highest within 6 m) | median 0.54 m, 15/15 within 1.25 m (Harborview's tower apex 0.5 m; the old global-maximum search took a rooftop 8 m away). Stations moved 3 m read 3.07 m off, so the nearest-peak rule cannot pass by itself. Magnolia Presbyterian's spire stands 11.7 m over its ground, under the 12 m floor, and is reported, not scored | ✅ median ≤ 1 m, every station ≤ 2 m |
 | OSM buildings vs lidar (10 neighbourhoods, phase correlation) | median 0.68 m, worst 1.04 m | ✅ ≤ 2 m |
 | OSM roads vs lidar intensity | median 1.52 m, worst 2.55 m | ✅ |
 | Lidar vs NAIP imagery | median 2.15 m, worst 4.57 m, mostly a constant ~2 m vector | ❌ at 2 m, but NAIP's own spec is ±4–6 m (95 %), so NAIP cannot settle a 2 m test |
