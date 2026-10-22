@@ -4,7 +4,8 @@
 
 Seattle built from survey data as the map for an SSX Tricky–style
 ski/snowboard/splitboard game, running in Godot 4.7 with the Terrain3D C++
-extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
+extension. A skier rides six hand-picked runs against the clock (see Playing).
+See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 
 ## What's in the map
 
@@ -87,11 +88,13 @@ and skyline keep their real order.
 The fall lines miss downtown, the waterfront and the landmark models, so six runs are picked by hand
 (`51_runs.py`). The route between waypoints is the shortest path on OSM's streets and footpaths, where a
 metre of climb costs 30 m of distance. Each point sits on the surface a skier rides in the engine: decks,
-terraces and plazas included, under roofs and skybridges. No run meets a wall, that is a rise of more
+terraces and plazas included, under roofs and skybridges, and only surfaces Godot collides with (the
+mesh nodes named `-col`), so a cherry crown is not a floor. No run meets a wall, that is a rise of more
 than 1.5 m between points 2 m apart, or anything a level ray 1 m above the snow hits, and the 15 trees whose
-trunks stood on a run's line (mostly street trees on footways) are cleared. Seattle Center's
-Space Needle and Science Center stand on a rise above Mercer Street, so the Queen Anne run ends at MoPOP
-below them.
+trunks stood on a run's line (mostly street trees on footways) are cleared. The rider rides all six under
+the game's own physics (see Verification). Seattle Center's Space Needle and Science Center stand on a rise
+above Mercer Street, so the Queen Anne run ends at MoPOP below them. The plaza south of Husky Stadium
+climbs, so the Red Square run ends at the light rail station in front of the stadium.
 
 | Run | Drop | Length | Steepest 100 m | Route |
 |---|---|---|---|---|
@@ -100,11 +103,40 @@ below them.
 | Queen Anne to the Needle | 68 m | 1.7 km | 26° | From Kerry Park down Queen Anne Avenue (the Counterbalance) and Warren Avenue into Seattle Center, past the International Fountain to MoPOP at the foot of the Space Needle |
 | Beacon Hill to the stadiums | 50 m | 2.7 km | 18° | From the Jose Rizal Bridge by Dr. Jose Rizal Park down the South Lane Street steps and Dearborn Street, between T-Mobile Park and Lumen Field, along Lumen Field and King Street to King Street Station |
 | Phinney Ridge to Gas Works | 98 m | 3.4 km | 20° | Down Linden Avenue to the Fremont Troll, under the Aurora Bridge and along the Ship Canal to Gas Works Park |
-| Red Square to Husky Stadium | 36 m | 1.7 km | 13° | From the Quad's cherry trees through Red Square and down Rainier Vista to Husky Stadium and the Montlake Cut |
+| Red Square to Husky Stadium | 38 m | 1.4 km | 13° | From the Quad's cherry trees through Red Square and down Rainier Vista, then along Husky Stadium's west side to the UW light rail station |
 
 The exaggeration factor is a single argument (`50_export_engine.py 3`). The
 `*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
 measured on the engine ground.
+
+## Playing
+
+Open `game/` in Godot and press Play, or run
+`/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the six
+hand-picked runs, then the fall lines: press 1–9 or click one. After a three-second count the clock
+runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
+every 100 m you pass is a checkpoint. Straying more than 60 m from the line, or falling off the map,
+puts you back at the last one. Best times are kept per run in `best_times.json` in Godot's user data
+folder.
+
+| Keys | Pad | |
+|---|---|---|
+| A / D or ← / → | left stick | steer |
+| W or ↑ | right trigger | tuck; push (skate) when slow |
+| S or ↓ | left trigger | brake (a skidded stop) |
+| Space | A | jump; hold to charge it |
+| R | Y | back to the last checkpoint |
+| P | | autopilot on or off |
+| Tab | | free camera: right mouse looks, WASD/QE flies, Shift is faster |
+| Esc | Start | back to the runs |
+
+The skier (`scripts/rider.gd`) weighs 80 kg with kit. Gravity pulls it along the slope against
+gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
+Its edges take out sideways speed, and a clean carve turns most of it into speed along the skis, so
+turning costs little while skidding costs a lot. The brake is a skidded stop of 0.65 g. Ledges up to
+0.5 m (curbs, stair risers, the lip of a deck) are ridden up; anything taller needs a jump. It tops
+out near 30 m/s on the steepest blocks. The chase camera (`scripts/chase_camera.gd`) pulls in front
+of anything between it and the rider.
 
 ## Verification
 
@@ -117,7 +149,7 @@ numbers are in `data/out/verify_report.json`.
 | In-engine terrain registration from 3,000 slope points | shift 0.006 m E, 0.029 m N | ✅ ≤ 0.5 m |
 | Buildings: 300 physics rays onto the imported collision meshes | 300/300 hit the expected roof (±0.5 m) | ✅ |
 | Space Needle apex in engine vs NGS station SY4314 | 0.72 m horizontal; 226.24 m vs 226.9 m | ✅ ≤ 1 m |
-| Venues and landmarks: 4,000 vertical rays onto each of the 54 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the 1 m DSM; a model the DSM fails is checked again against the full-density first returns (the highest within 0.35 m of each hit) | 53 pass on the DSM: median 0.02–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower fails the DSM (24 % within 2 m) and passes on the returns: median 0.09 m, 89.1 % (see Known limits) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
+| Venues and landmarks: 4,000 vertical rays onto each of the 54 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the 1 m DSM; a model the DSM fails is checked again against the full-density first returns (the highest within 0.35 m of each hit) | 53 pass on the DSM: median 0.01–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower fails the DSM (24 % within 2 m) and passes on the returns: median 0.09 m, 89.1 % (see Known limits) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
 | Lumen Field's two roofs cut from the lidar vs the roofs OSM mappers traced from imagery | IoU 0.89 and 0.91 | ✅ IoU ≥ 0.85 |
 | Lidar apexes vs 15 NGS tower/spire/tank intersection stations (apex: the DSM peak nearest the station, highest within 6 m) | median 0.54 m, 15/15 within 1.25 m (Harborview's tower apex 0.5 m; the old global-maximum search took a rooftop 8 m away). Stations moved 3 m read 3.07 m off, so the nearest-peak rule cannot pass by itself. Magnolia Presbyterian's spire stands 11.7 m over its ground, under the 12 m floor, and is reported, not scored | ✅ median ≤ 1 m, every station ≤ 2 m |
 | OSM buildings vs lidar (10 neighbourhoods, phase correlation) | median 0.68 m, worst 1.04 m | ✅ ≤ 2 m |
@@ -127,6 +159,8 @@ numbers are in `data/out/verify_report.json`.
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 28/28 views: the 10 blind-test views and 18 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 7 views down the runs | ✅ |
+| The rider's physics on a 20° plane, from rest and tucked, vs the same terms integrated independently (`test_rider_physics.gd`; on a box and on a heightmap, the shape Terrain3D uses) | within 0.1 m/s over 6 s on both | ✅ within 5 % |
+| The six hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks) | 6/6 finish in 74–299 s, mean 9.0–17.9 m/s, top 23.6–28.5 m/s, at most 4.9 m off the line, no wall hit | ✅ every run finishes, ≤ 12 m off the line, never held under 0.6 m/s for 3 s, no hit costing over 8 m/s |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
@@ -206,6 +240,10 @@ Known limits:
   tops, so a roof (2×) stands higher over its stands than it does in reality; back
   walls close the gap at Lumen Field and Husky Stadium, with no extra roof
   supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
+- The rider's physics is a few terms (above). Nothing makes it fall: a wall costs speed and no
+  more. The skier is a figure built from primitives, and a board is a model swap away.
+- The autopilot holds 6 m/s² in turns and at most 26 m/s, so its times are not targets. It shows a
+  run can be ridden, not how fast.
 - The Muckleshoot welcome figures at Lumen Field's north end aren't modelled.
   They stand inside the gates, and no map gives their position. Neither is Dave
   Niehaus, who is inside T-Mobile Park.
@@ -267,6 +305,9 @@ godot --headless --path game --script res://tools/build_scene.gd   # -> game/sea
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
+godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
+godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the six runs, ~25 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
 ```
@@ -283,8 +324,7 @@ Seattle Center, `blind_01…10.png` for the recognition test, and
 matches the pipeline's to 0.5 m. The answers are in `data/out/blind_test_key.json`
 and the CPU previews in `data/out/preview/`; keep both from testers. An answer
 counts if it names the vantage point or the landmark the key lists (e.g.
-"Kerry Park" or "the Needle and downtown from Queen Anne"). To fly around, open
-`game/` in Godot and run: right mouse looks, WASD/QE moves, Shift speeds up.
+"Kerry Park" or "the Needle and downtown from Queen Anne"). To play or fly around, see Playing.
 
 ## Sources and licences
 

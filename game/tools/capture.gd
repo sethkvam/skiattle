@@ -18,6 +18,10 @@ var _cam: Camera3D
 func _initialize() -> void:
 	var shots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json"))
 	_scene = load("res://seattle.tscn").instantiate()
+	var ride := _scene.get_node_or_null("Ride")  # no game: its menu would be in every shot
+	if ride:
+		_scene.remove_child(ride)
+		ride.free()
 	get_root().add_child(_scene)
 	_terrain = _scene.get_node("Terrain3D")
 	_cam = _scene.get_node("Camera")

@@ -14,3 +14,4 @@ game/captures.json
 game/verify_engine_out.json
 game/captures/
 __pycache__/
+game/ride_test_out.json

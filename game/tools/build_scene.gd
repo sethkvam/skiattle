@@ -129,9 +129,18 @@ func _initialize() -> void:
 		p.curve = Curve3D.new()
 		for pt in c.points:
 			p.curve.add_point(Vector3(pt[0], pt[1], pt[2]))
+		p.set_meta("title", c.name)
+		p.set_meta("kind", c.get("kind", "fall line"))
+		p.set_meta("about", c.get("about", ""))
 		p.set_meta("drop_m", c.drop_m)
 		p.set_meta("length_m", c.length_m)
 		_add(courses, p)
+
+	# The game: run picker, rider, chase camera and HUD, built at run time (scripts/ride.gd).
+	var ride := Node.new()
+	ride.name = "Ride"
+	ride.set_script(load("res://scripts/ride.gd"))
+	_add(root, ride)
 
 	var cam := Camera3D.new()
 	cam.name = "Camera"

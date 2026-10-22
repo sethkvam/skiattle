@@ -1,0 +1,147 @@
+# Rides every hand-picked run with the autopilot under the game's own physics (Jolt, Terrain3D's
+# collision, the building and landmark trimeshes, the streamed tree trunks), headless:
+#   godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd [-- <course node> ...]
+# A run passes when the rider reaches the finish, never strays more than MAX_OFFSET m from the
+# line, is never held below 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
+# against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits
+# and the longest time in the air.
+# Writes res://ride_test_out.json; exits 1 if any run fails.
+extends SceneTree
+
+const Course = preload("res://scripts/course.gd")
+const Rider = preload("res://scripts/rider.gd")
+const Autopilot = preload("res://scripts/autopilot.gd")
+
+const MAX_OFFSET := 12.0
+const STUCK_S := 3.0
+const ABANDON_S := 10.0
+const CRASH_MS := 8.0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var t0 := Time.get_ticks_msec()
+	var scene: Node3D = load("res://seattle.tscn").instantiate()
+	var ride := scene.get_node_or_null("Ride")
+	if ride:
+		scene.remove_child(ride)
+		ride.free()
+	get_root().add_child(scene)
+	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	var cam := Camera3D.new()
+	scene.add_child(cam)
+	cam.current = true
+	terrain.set_camera(cam)
+	var rider: CharacterBody3D = Rider.new()
+	scene.add_child(rider)
+	var trees := scene.get_node_or_null("TreeCollision")
+	if trees:
+		trees.target = rider
+	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	var only := OS.get_cmdline_user_args()
+	var results := []
+	var all_pass := true
+	for p: Path3D in scene.get_node("Courses").get_children():
+		if String(p.get_meta("kind", "")) != "hand-picked" or (only.size() > 0 and not String(p.name) in only):
+			continue
+		var t_run := Time.get_ticks_msec()
+		var res: Dictionary = await _ride(Course.from_path(p), rider, cam, trees, only.size() > 0)
+		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
+		results.append(res)
+		all_pass = all_pass and res.pass
+		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  [%.1fs]"
+				% [res.name, "PASS" if res.pass else "FAIL", res.result, res.time_s, res.top_ms, res.mean_ms,
+				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s, res.wall_s])
+		for h in res.hits:
+			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
+	var f := FileAccess.open("res://ride_test_out.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(results, " "))
+	f.close()
+	print("%d runs, %s; total %.1fs" % [results.size(), "all pass" if all_pass else "FAILURES",
+			(Time.get_ticks_msec() - t0) / 1000.0])
+	quit(0 if all_pass else 1)
+
+
+## trace: print the rider and autopilot state every simulated second.
+func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := false) -> Dictionary:
+	var start: Vector3 = course.point_at(0.0)
+	rider.set_physics_process(false)
+	rider.place(start + Vector3.UP * 0.15, course.direction_at(3.0))
+	cam.global_position = start + Vector3.UP * 2.0
+	if trees:
+		trees.fill_now()
+	for i in 30:  # Terrain3D builds its collision round the camera over a few frames
+		await physics_frame
+	var bot = Autopilot.new(course)
+	rider.driver = bot
+	rider.set_physics_process(true)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var limit: float = course.length / 2.0 + 120.0
+	var t := 0.0
+	var top := 0.0
+	var dist_sum := 0.0
+	var max_off := 0.0
+	var stuck := 0.0
+	var longest_stuck := 0.0
+	var max_air := 0.0
+	var result := "timeout"
+	var s := 0.0
+	var last := rider.global_position
+	var low_y := INF
+	for p in course.points:
+		low_y = minf(low_y, p.y)
+	var tick := 0
+	while t < limit:
+		await physics_frame
+		t += dt
+		tick += 1
+		cam.global_position = rider.global_position + Vector3.UP * 2.0
+		var at: Dictionary = course.locate(rider.global_position, s)
+		s = at.s
+		var spd := rider.velocity.length()
+		top = maxf(top, spd)
+		dist_sum += rider.global_position.distance_to(last)
+		last = rider.global_position
+		max_off = maxf(max_off, at.dist)
+		max_air = maxf(max_air, rider.air_s)
+		stuck = stuck + dt if spd < 0.6 else 0.0
+		longest_stuck = maxf(longest_stuck, stuck)
+		if trace and tick % Engine.physics_ticks_per_second == 0:
+			var touching := ""
+			for i in rider.get_slide_collision_count():
+				var c: KinematicCollision3D = rider.get_slide_collision(i)
+				var who := c.get_collider()
+				touching += " %s n(%.2f %.2f %.2f)" % [rider.collider_name(who), c.get_normal().x,
+						c.get_normal().y, c.get_normal().z]
+			print("  t %5.0f s %6.0f y %6.1f v %5.1f vmax %5.1f snow %s ny %.2f brake %s tuck %s steer %+.2f off %.1f |%s"
+					% [t, s, rider.global_position.y, spd, bot.v_max, rider.on_snow, rider.ground_normal.y,
+					rider.brake, rider.tuck, rider.steer, at.dist, touching])
+		if s >= course.length - 3.0:
+			result = "finished"
+			break
+		if stuck > ABANDON_S:
+			result = "stuck at %.0f m" % s
+			break
+		if at.dist > 40.0:
+			result = "off course at %.0f m" % s
+			break
+		if rider.global_position.y < low_y - 30.0:
+			result = "fell through at %.0f m" % s
+			break
+	rider.set_physics_process(false)
+	rider.driver = null
+	var hits := []
+	var worst := 0.0
+	for h in rider.impacts:
+		hits.append({"t": h.t, "s": course.locate(h.pos).s, "loss": h.loss, "collider": h.collider,
+				"normal": "(%.2f, %.2f, %.2f)" % [h.normal.x, h.normal.y, h.normal.z],
+				"pos": [h.pos.x, h.pos.y, h.pos.z]})
+		worst = maxf(worst, h.loss)
+	var ok := result == "finished" and max_off <= MAX_OFFSET and longest_stuck < STUCK_S and worst <= CRASH_MS
+	return {"name": course.name, "pass": ok, "result": result, "time_s": t, "length_m": course.length,
+			"end": [rider.global_position.x, rider.global_position.y, rider.global_position.z],
+			"top_ms": top, "mean_ms": dist_sum / maxf(t, dt), "max_offset_m": max_off,
+			"longest_stuck_s": longest_stuck, "max_air_s": max_air, "hits": hits, "worst_hit_ms": worst}

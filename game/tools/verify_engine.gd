@@ -7,6 +7,10 @@ extends SceneTree
 func _initialize() -> void:
 	var cp: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://checkpoints.json"))
 	var scene: Node3D = load("res://seattle.tscn").instantiate()
+	var ride := scene.get_node_or_null("Ride")  # no game: only the map is checked
+	if ride:
+		scene.remove_child(ride)
+		ride.free()
 	get_root().add_child(scene)
 	for i in 4:
 		await physics_frame

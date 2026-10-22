@@ -1,0 +1,63 @@
+# The rider on simple ground, headless, against the speeds its physics should give:
+#   godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
+# A straight run down a 20° plane, tucked, from rest: after t seconds the speed is set by gravity
+# along the slope, gliding friction, drag and the push below SKATE_MAX (integrated here
+# independently of the rider). Run on a box and on a heightmap, the shape Terrain3D uses.
+extends SceneTree
+
+const Rider = preload("res://scripts/rider.gd")
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var world := Node3D.new()
+	get_root().add_child(world)
+	var ok := true
+	for kind in ["box", "heightmap"]:
+		var slope := deg_to_rad(20.0)
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		if kind == "box":
+			var box := BoxShape3D.new()
+			box.size = Vector3(40.0, 1.0, 600.0)
+			cs.shape = box
+			cs.position.y = -0.5
+			body.rotation.x = -slope  # falls away towards -z
+		else:
+			var hm := HeightMapShape3D.new()
+			hm.map_width = 21
+			hm.map_depth = 301
+			var data := PackedFloat32Array()
+			for j in hm.map_depth:
+				for i in hm.map_width:
+					data.append(-(150 - j) * 2.0 * tan(slope))  # 2 m cells, falling towards -z
+			hm.map_data = data
+			cs.shape = hm
+			cs.scale = Vector3(2.0, 1.0, 2.0)
+		body.add_child(cs)
+		world.add_child(body)
+		var rider: CharacterBody3D = Rider.new()
+		world.add_child(rider)
+		await physics_frame
+		rider.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+		rider.tuck = true
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var v_ref := 0.0
+		var k: float = 0.5 * rider.RHO * rider.CDA_TUCK / rider.MASS
+		var line := "%-9s" % kind
+		for i in int(6.0 / dt):
+			await physics_frame
+			var push: float = rider.SKATE if v_ref < rider.SKATE_MAX else 0.0
+			v_ref += (rider.G * (sin(slope) - rider.MU_GLIDE * cos(slope)) - k * v_ref * v_ref + push) * dt
+			if (i + 1) % 60 == 0:
+				line += "  t%d %.1f/%.1f" % [(i + 1) / 60, rider.velocity.length(), v_ref]
+		var err := absf(rider.velocity.length() - v_ref) / v_ref
+		print(line, "  -> %s (%.0f%% off)" % ["PASS" if err < 0.05 else "FAIL", err * 100.0])
+		ok = ok and err < 0.05
+		rider.queue_free()
+		body.queue_free()
+		await physics_frame
+	quit(0 if ok else 1)
