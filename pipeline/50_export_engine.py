@@ -219,6 +219,16 @@ def deck_profile(zs, zg, win=15, tol=2.0):
 
 
 FOOTWAYS = {"footway", "pedestrian", "steps", "path", "cycleway", "corridor"}
+STACK_CLEAR = 6.5   # m from a stacked deck's top to the one above: 4.9 m (16 ft) headroom + the upper deck's depth
+STACK_GRADE = 0.10  # steepest ramp a hidden deck takes to get under the deck above
+
+
+def layer(other):
+    """OSM layer of a bridge way (bridges default to 1)."""
+    try:
+        return float(tag(other, "layer") or 1)
+    except ValueError:
+        return 1.0
 
 
 def bridges(k, pier_decks=(), skip=None):
@@ -230,55 +240,100 @@ def bridges(k, pier_decks=(), skip=None):
     keeps its true clearance there, as the buildings it meets do, and the deck
     blends between its two ends. The ground on a pier is its deck (pier_decks:
     [(polygon, true deck m)]), over open water the Sound. Lines whose midpoint is
-    in `skip` (structures a landmark model rebuilds) are left out."""
+    in `skip` (structures a landmark model rebuilds) are left out.
+
+    Stacked decks: where a deck runs under one with a higher OSM layer (I-5's
+    express lanes, the Ship Canal Bridge's lower deck) the lidar sees the upper
+    deck, so those samples are bridged from the deck's own open stretches. A deck
+    hidden end to end runs straight between the decks it joins at each end (the
+    ground where it joins none), at least STACK_CLEAR under the deck above it, with
+    ramps of at most STACK_GRADE (its ends may then sit under the decks they join).
+    Returns (bridges, decks hidden end to end)."""
     g = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["highway", "name", "other_tags"],
                       where="highway IS NOT NULL AND other_tags LIKE '%\"bridge\"=>\"yes\"%'").to_crs(CRS)
     g = g[g.length > 20]
     if skip is not None and not skip.is_empty:
         g = g[~shapely.contains(skip, g.geometry.interpolate(0.5, normalized=True))]
+    g = g.reset_index(drop=True)
+    lay = np.array([layer(o) for o in g.other_tags])
+    foot = [line.buffer(ROAD_WIDTH.get(hw, 6) / 2, cap_style="flat") for line, hw in zip(g.geometry, g.highway)]
+    tree = shapely.STRtree(foot)
     msl = levels_msl()
-    parts = []
+    lines, hidden, covers = {}, [], {}
     with rasterio.open(OUT / "dsm_1m.tif") as dsm, rasterio.open(OUT / "dem_1m.tif") as dem:
-        for line, hw in zip(g.geometry, g.highway):
+        for i, line in enumerate(g.geometry):
             n = max(int(line.length / 2), 2)
-            pts = [line.interpolate(t, normalized=True) for t in np.linspace(0, 1, n)]
-            xy = [(p.x, p.y) for p in pts]
+            xy = np.array([line.interpolate(t, normalized=True).coords[0][:2] for t in np.linspace(0, 1, n)])
             zs = np.array([v[0] for v in dsm.sample(xy)], float)
             zg = np.array([v[0] for v in dem.sample(xy)], float)
             zs[zs == NODATA] = np.nan
-            deck = np.maximum(deck_profile(zs, zg), zg)
-            yd = engine_y(deck, k)
-            if hw in FOOTWAYS:
-                lift = []                       # how far E(deck) overshoots the true clearance at each end
-                for i in (0, -1):
-                    end = Point(xy[i])
-                    under = next((dz for poly, dz in pier_decks if poly.contains(end)), max(float(zg[i]), msl))
-                    lift.append(engine_y(deck[i], k) - engine_y(under, k) - (deck[i] - under)
-                                if deck[i] - under > 2.0 else 0.0)
-                t = np.linspace(0, 1, n)
-                yd = yd - (lift[0] * (1 - t) + lift[1] * t)
-            w = ROAD_WIDTH.get(hw, 6) / 2
-            p = np.array(xy)
-            d = np.gradient(p, axis=0)
-            d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
-            nrm = np.column_stack([-d[:, 1], d[:, 0]])
-            L, R = p + nrm * w, p - nrm * w
-            top, bot = yd + 0.3, yd - 1.2
-            v = []
-            for side, yy in ((L, top), (R, top), (L, bot), (R, bot)):
-                v.append(np.column_stack([gx(side[:, 0]), yy, gz(side[:, 1])]))
-            V = np.vstack(v)
-            f = []
-            for i in range(n - 1):
-                a, b_, c, d_ = i, n + i, 2 * n + i, 3 * n + i
-                f += [[a, b_, b_ + 1], [a, b_ + 1, a + 1],          # deck top
-                      [c, c + 1, d_ + 1], [c, d_ + 1, d_],          # underside
-                      [a, a + 1, c + 1], [a, c + 1, c],             # left edge
-                      [b_, d_, d_ + 1], [b_, d_ + 1, b_ + 1]]       # right edge
-            parts.append((V, np.array(f), np.tile((176, 182, 192), (len(V), 1))))
-    m = merge(parts)
-    export_glb({"bridges-col": m}, ASSETS / "bridges.glb")
-    return len(g)
+            pts = shapely.points(xy)
+            covers[i] = []
+            for j in tree.query(line):
+                if lay[j] > lay[i]:
+                    under = shapely.contains(foot[j], pts)
+                    zs[under] = np.nan
+                    if under.any():
+                        covers[i].append((j, under))
+            lines[i] = [xy, zg, None]
+            if np.isfinite(zs).sum() >= 2:
+                lines[i][2] = np.maximum(deck_profile(zs, zg), zg)
+            else:
+                hidden.append(i)
+    n_hidden = len(hidden)
+    for rnd in range(3):                                 # hidden decks take the decks they join, in chains
+        ends = [(xy[e], deck[e]) for xy, _, deck in lines.values() if deck is not None for e in (0, -1)]
+        E, Z = np.array([p for p, _ in ends]), np.array([z for _, z in ends])
+        for i in list(hidden):
+            xy, zg, _ = lines[i]
+            got = []
+            for e in (0, -1):
+                dist = np.hypot(*(E - xy[e]).T)
+                got.append(float(Z[dist.argmin()]) if dist.min() < 2.0 else None)
+            if got == [None, None] and rnd < 2:        # wait for a neighbour to be resolved first
+                continue
+            z0, z1 = (z if z is not None else float(zg[e]) for z, e in zip(got, (0, -1)))
+            deck = np.linspace(z0, z1, len(xy))
+            for j, under in covers[i]:                   # headroom under the deck above
+                if lines[j][2] is not None:
+                    up = lines[j][2][np.argmin(np.hypot(*(lines[j][0][None] - xy[under][:, None]).transpose(2, 0, 1)), axis=1)]
+                    deck[under] = np.minimum(deck[under], up - STACK_CLEAR)
+            s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+            deck = (deck[None, :] + STACK_GRADE * np.abs(s[:, None] - s[None, :])).min(1)   # ramps of at most 10 %
+            lines[i][2] = np.maximum(deck, zg)
+            hidden.remove(i)
+    parts = []
+    for i, hw in enumerate(g.highway):
+        xy, zg, deck = lines[i]
+        n = len(xy)
+        yd = engine_y(deck, k)
+        if hw in FOOTWAYS:
+            lift = []                       # how far E(deck) overshoots the true clearance at each end
+            for e in (0, -1):
+                end = Point(xy[e])
+                under = next((dz for poly, dz in pier_decks if poly.contains(end)), max(float(zg[e]), msl))
+                lift.append(engine_y(deck[e], k) - engine_y(under, k) - (deck[e] - under)
+                            if deck[e] - under > 2.0 else 0.0)
+            t = np.linspace(0, 1, n)
+            yd = yd - (lift[0] * (1 - t) + lift[1] * t)
+        w = ROAD_WIDTH.get(hw, 6) / 2
+        d = np.gradient(xy, axis=0)
+        d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+        nrm = np.column_stack([-d[:, 1], d[:, 0]])
+        L, R = xy + nrm * w, xy - nrm * w
+        top, bot = yd + 0.3, yd - 1.2
+        V = np.vstack([np.column_stack([gx(side[:, 0]), yy, gz(side[:, 1])])
+                       for side, yy in ((L, top), (R, top), (L, bot), (R, bot))])
+        f = []
+        for s in range(n - 1):
+            a, b_, c, d_ = s, n + s, 2 * n + s, 3 * n + s
+            f += [[a, b_, b_ + 1], [a, b_ + 1, a + 1],          # deck top
+                  [c, c + 1, d_ + 1], [c, d_ + 1, d_],          # underside
+                  [a, a + 1, c + 1], [a, c + 1, c],             # left edge
+                  [b_, d_, d_ + 1], [b_, d_ + 1, b_ + 1]]       # right edge
+        parts.append((V, np.array(f), np.tile((176, 182, 192), (len(V), 1))))
+    export_glb({"bridges-col": merge(parts)}, ASSETS / "bridges.glb")
+    return len(g), n_hidden
 
 
 def piers(k, buildings):
@@ -632,13 +687,14 @@ def main():
     decks, pier_decks = piers(k, b)
     skip = unary_union(list(b.geometry[rebuilt]) + [Polygon(r) for m in landmark_info.values()
                                                      for r in m.get("bridge_drop", [])])
-    nb = bridges(k, pier_decks, skip)
+    nb, nb_hidden = bridges(k, pier_decks, skip)
     space_needle(k, tower_scale)
     wheel = great_wheel(k)
     tower = water_tower(k, tower_scale, b)
     water_bodies(water, levels, k)
     tree_info = trees(k, unary_union(cleared) if cleared else None)
-    print(f"{nb} bridges, Space Needle, lakes, {tree_info['count']} trees in {time.time()-t0:.0f}s", flush=True)
+    print(f"{nb} bridges ({nb_hidden} under other decks end to end), Space Needle, lakes, {tree_info['count']} trees "
+          f"in {time.time()-t0:.0f}s", flush=True)
 
     courses = gpd.read_file(OUT / "courses.gpkg")
     course_out = []

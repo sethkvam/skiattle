@@ -156,7 +156,10 @@ Things the checks caught and fixed along the way:
 
 Known limits:
 
-- Stacked bridge decks (e.g. I-5 express lanes) all take the top deck's height.
+- The lidar sees only the top of stacked bridge decks. A deck under another (18 OSM ways: I-5's express
+  lanes, the Ship Canal Bridge's lower deck) is bridged from its own open stretches, or runs between the
+  decks it joins at least 6.5 m (16 ft headroom plus the upper deck) under the deck above, with ramps of
+  at most 10 %. Its height there is an estimate.
 - Buildings built after the 2021 lidar flight are flat 3 m placeholders, except
   the landmark models built from published dimensions: Founders Hall, the Ocean
   Pavilion, the Overlook Walk, Colman Dock's 2023 entry and Pier 58.
