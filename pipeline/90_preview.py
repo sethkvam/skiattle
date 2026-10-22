@@ -129,7 +129,10 @@ class Scene:
         self.extras = {}
         for path in self.m["extras"]:
             p = GAME / path.replace("res://", "")
-            self.extras[p.stem] = trimesh.load(p, force="mesh")
+            sc = trimesh.load(p, force="scene")
+            for node in sc.graph.nodes_geometry:       # one entry per node: "_facade" nodes get the building shader
+                tf, geom = sc.graph[node]
+                self.extras[f"{p.stem}/{node}"] = sc.geometry[geom].copy().apply_transform(tf)
         self.trees = self.load_trees()
         print(f"scene loaded in {time.time() - t0:.1f}s", flush=True)
 
@@ -190,7 +193,8 @@ class Scene:
             fc = mesh.visual.vertex_colors[mesh.faces[:, 0]]
             add(mesh.vertices, mesh.faces, BUILDING, fc)
         for name, mesh in self.extras.items():
-            g = LAKE if "lake" in name else BRIDGE if "bridge" in name else BACKDROP if "backdrop" in name else LANDMARK
+            g = LAKE if "lake" in name else BRIDGE if "bridge" in name else BACKDROP if "backdrop" in name else \
+                BUILDING if "_facade" in name else LANDMARK
             V = np.array(mesh.vertices)
             if g == BACKDROP:  # backdrop.gdshader: stretched curvature relative to the camera
                 x0, z0, x1, z1 = self.m["aoi_godot"]

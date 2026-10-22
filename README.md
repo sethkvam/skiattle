@@ -16,6 +16,14 @@ extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Facades | OSM `building`, `building:colour`, `building:material` | `building.gdshader`: windows by floor (curtain wall, punched or blank), snow on roofs |
 | Space Needle | Its own lidar returns | Top house: lathe of the outer envelope per metre. Below it: three leg pairs on the bearings fitted to the leg returns, around a core |
 | Seattle Great Wheel | Its own lidar returns (OSM has only a point) | Plane, centre, radius (27.8 m) and top fitted to the DSM |
+| Volunteer Park Water Tower | Its own lidar returns, photographs, OSM entrances | Drum (radius 10.3 m), granite bands, eave and conical roof measured in the point cloud; arched deck windows, cornice and doorways from photographs |
+| Lumen Field, T-Mobile Park, Husky Stadium, Climate Pledge Arena | Their own lidar surface; OSM outlines and pitches; NAIP and photographs for colour | One lidar height surface per bowl. Roofs over open space are shells on the lidar, with the trusses and arches the lidar shows rebuilt in steel at their measured width. Where the lidar cannot see under a roof, the stands ramp from the ones it sees up to just under the roof. Pitches are painted from OSM, including T-Mobile's infield, mound and warning track. The arena is modelled from outside: its 1962 roof overhangs a glass wall, with the A-frame buttresses (`venues.py`) |
+| 12 statues outside the venues | OSM points, photographs, published sizes and descriptions | Bronze figures posed from photographs: limbs by two-bone IK, torsos as hulls of elliptical rings, outfits and caps per statue. The Mitt, Vital Spirit and La Diab Pish are cut-out solids. Plinths span the engine terrain under them (12.4k triangles, `statues.py`) |
+| Smith Tower, Columbia Center, Central Library | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on (`downtown.py`) |
+| Pike Place Market | Lidar; OSM; photographs; LMN and the City for what came after 2021 | The Main and North Arcades, the Corner, Sanitary and Economy Markets, the Triangle and Soames-Dunn buildings, MarketFront and the Heritage Center, with roofs from the lidar. The PUBLIC MARKET CENTER sign and clock, FARMERS MARKET and MEET THE PRODUCER are real lettering, sized from photographs. Rachel the Pig. The Overlook Walk and the Aquarium's Ocean Pavilion (2024) come from OSM footprints and published dimensions (`market.py`) |
+| Waterfront piers and Colman Dock | Lidar; OSM; Seattle Landmarks Preservation Board report LPB 532; photographs | The pier sheds on Piers 54–57 and 70, with roof sections fitted to the lidar and their signs (Ivar's Acres of Clams, Ye Olde Curiosity Shop, Miners Landing …). The Aquarium on Piers 59/60, Pier 66 with Bell Harbor, the Edgewater, the Port of Seattle headquarters. Colman Dock's terminal and walkways, its 2023 entry building, and Pier 58's jellyfish climber (`waterfront.py`) |
+| A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls are exaggerated like the piers, so the ferry's car deck meets its slip (`ships.py`) |
+| UW: Red Square, Suzzallo, Kane, Odegaard, the Quad | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys (`campus.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground |
 | Trees (895k) | Lidar canopy height model + NAIP near-infrared (NDVI) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
@@ -26,7 +34,9 @@ Everything uses UTM 10N with NAVD88 metres.
 
 ### Vertical exaggeration
 
-**The ground is exaggerated 3×** (terrain, water levels, bridge decks, tree bases).
+**The ground is exaggerated 3×** (terrain, water levels, road bridge decks, pier
+decks, tree bases). Footbridges keep their true clearance where an end stands
+above the ground, so skybridges and ferry walkways meet the buildings they join.
 At true scale the best runs average 4–8 % grades. At 3× they average 7–14°,
 with steepest 400 m pitches of 24–27°.
 
@@ -80,6 +90,8 @@ numbers are in `data/out/verify_report.json`.
 | In-engine terrain registration from 3,000 slope points | shift 0.006 m E, 0.029 m N | ✅ ≤ 0.5 m |
 | Buildings: 300 physics rays onto the imported collision meshes | 300/300 hit the expected roof (±0.5 m) | ✅ |
 | Space Needle apex in engine vs NGS station SY4314 | 0.72 m horizontal; 226.24 m vs 226.9 m | ✅ ≤ 1 m |
+| Venues and landmarks: 4,000 vertical rays onto each of the 37 models shaped from the lidar, heights mapped back to true scale, vs the lidar | median 0.02–0.39 m; 87.4–100 % within 2 m (lowest: T-Mobile Park 87.4 %, Gerberding Hall 88.4 %, the ferry 88.6 %) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
+| Lumen Field's two roofs cut from the lidar vs the roofs OSM mappers traced from imagery | IoU 0.89 and 0.91 | ✅ IoU ≥ 0.85 |
 | Lidar apexes vs 16 NGS tower/spire/tank intersection stations | median 0.54 m, 14/16 within 1.25 m; 2 outliers (8 m, 11 m) are a taller neighbour and trees inside the search radius | ⚠️ fails "every station ≤ 2 m" |
 | OSM buildings vs lidar (10 neighbourhoods, phase correlation) | median 0.68 m, worst 1.04 m | ✅ ≤ 2 m |
 | OSM roads vs lidar intensity | median 1.52 m, worst 2.55 m | ✅ |
@@ -89,7 +101,7 @@ numbers are in `data/out/verify_report.json`.
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 10/10 views | ✅ |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
-| Blind recognition, round 2 | not run | ⏳ needs the new captures |
+| Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
 ### Blind test, round 1, and what changed
 
@@ -107,6 +119,15 @@ unrecognizable; only the top-down capture of Seattle Center looked right.
 | The sun shone from the northwest | Real sun position, 20 Feb 2027 14:00 PST: 27.8° up, from 207° |
 | Water was a bright sky mirror; the waterfront piers were missing, so buildings stood in the water | Dark water with wave normals; lidar pier decks and the Great Wheel |
 | Bridge decks dropped to the ground across lidar gaps, leaving thin "posts" | Decks interpolate across gaps |
+
+Round 2 named 9 of 10. Gas Works, Jose Rizal ("downtown from the south over
+I-5"), Seattle Center, the Great Wheel, Kerry Park, Rainier Vista and West Seattle
+were named outright. The ferry view was read as West Seattle (downtown across
+Elliott Bay), and Seward Park as "Rainier from somewhere". The miss: the
+facade shader gave the Volunteer Park water tower an office window grid, so it
+read as a hospital tower. The tower now has its own model (`water_tower()` in
+`50_export_engine.py`). Round-2 testers have seen that shot, so a fair re-test
+of it needs new testers.
 
 `90_preview.py` renders every capture view on the CPU from the engine's own
 geometry: Terrain3D heights × k, the exported meshes and the tree instances. It
@@ -131,7 +152,11 @@ Things the checks caught and fixed along the way:
 Known limits:
 
 - Stacked bridge decks (e.g. I-5 express lanes) all take the top deck's height.
-- Buildings built after the 2021 lidar flight are flat 3 m placeholders.
+- Buildings built after the 2021 lidar flight are flat 3 m placeholders, except
+  the landmark models built from published dimensions: Founders Hall, the Ocean
+  Pavilion, the Overlook Walk, Colman Dock's 2023 entry and Pier 58.
+  `verify_models.json` lists these with the cruise ship, the cherry crowns and the
+  Broken Obelisk (eight models), each with why the lidar can't check it.
 - OSM `height` tags sit a median 4 m below the lidar heights. Lidar includes
   rooftop plant and measures from the lowest adjacent ground.
 - Every tree is a snow-laden conifer, including Seattle's many deciduous street
@@ -141,6 +166,34 @@ Known limits:
 - The Space Needle's elevator core is an estimate (60 % of the 5.7 m waist
   radius); the lidar cannot separate it from the legs.
 - Lakes outside the lidar area (Sammamish and others) render as flat land.
+- Each stadium bowl is one height surface, so upper decks and scoreboards run
+  solid down to the stands, with no overhangs. Stands under the roofs are a ramp,
+  not the real decks, because the lidar cannot see under a roof.
+- T-Mobile Park's roof is parked open over the tracks, as it was when the lidar
+  was flown. Each venue stretches by the tower rule from its own top: T-Mobile's
+  86 m roof trusses double it, so its 45 m upper deck stands about 90 m tall in
+  the engine.
+- The Muckleshoot welcome figures at Lumen Field's north end aren't modelled.
+  They stand inside the gates, and no map gives their position. Neither is Dave
+  Niehaus, who is inside T-Mobile Park.
+- The statues are low-poly figures posed from photographs. Edgar Martínez's
+  stance, Ichiro's legs, the Legacy Plaza pose and the plinth footprints are
+  estimates; 58 bats stand in for Legacy Plaza's 116.
+- The 2021 lidar caught Climate Pledge Arena's West Plaza as a 6 m construction
+  pit. The export levels it to the plaza round it (37.0 m), where the Wilkens and
+  Sue Bird statues stand (`venues.terrain_fills`).
+- At 3× the Market's bluff is about 85 m tall, so the Overlook Walk is a steep
+  ramp between 40–50 m walls, and pier decks stand 3–7 m above Alaskan Way with
+  their slab sides showing.
+- A footbridge whose two ends sit on hillsides keeps the 3× rule, so a bridge
+  over a freeway cut still clears it by three times its real height.
+- Window bays on campus follow a regular rhythm per building, not each real bay.
+  The downtown towers have no doors.
+- The ferry's name is an estimate: the lidar can't tell the three Jumbo Mark IIs
+  apart. A cruise ship sails from Pier 66 only April to October; it is moored
+  there year-round here.
+- The cherry blossom is a step pinker than Yoshino's near-white, so it reads
+  against the snow.
 
 ## Running it
 
@@ -165,7 +218,7 @@ godot --headless --path game --script res://tools/build_scene.gd   # -> game/sea
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
-(cd pipeline && for s in 60_verify_alignment 62_verify_towers 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
+(cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
 ```
 
@@ -190,4 +243,46 @@ USGS 3DEP / King County 2021 lidar (public domain) · USGS 3DEP 1 arc-second DEM
 (public domain) · NOAA NCEI CUDEM (public domain) · NOAA CO-OPS datums · NGS
 datasheets · USGS NAIP imagery, natural colour and near-infrared (public domain) ·
 © OpenStreetMap contributors (ODbL) · Kerry Park photo by Guywelch2000, CC BY 4.0,
-via Wikimedia Commons · Terrain3D (MIT) · Godot (MIT).
+via Wikimedia Commons · water tower reference photos by Joe Mabel, CC BY-SA 3.0 and
+4.0, via Wikimedia Commons (used for measurements only, not redistributed) ·
+venue, statue and landmark reference photos, used for reference only and not
+redistributed. Each landmark model's sources, with URLs, are in
+`game/manifest.json` under `landmarks`; the statues' are in
+[docs/STATUE_SOURCES.md](docs/STATUE_SOURCES.md).
+
+- **Venues and statues**, via Wikimedia Commons: Don James and Jim Owens statues
+  by Antrikshy (CC0), Ken Griffey Jr. statue by Daniel from Glasgow (CC BY 2.0),
+  the Mitt by Kizamu (CC BY-SA 3.0), Lumen Field by PCN02WPS (CC BY-SA 4.0), the
+  parked Safeco Field roof by SounderBruce (CC BY-SA 2.0), KeyArena by
+  3bulletproof16 (CC BY-SA 3.0).
+  - Poses only, from publishers' photos: Rotblatt Amrany Studio (Griffey, Sue
+    Bird, Wilkens), MyNorthwest / 710 ESPN (Edgar Martínez), AP via KOMO (Ichiro),
+    KOMO (Legacy Plaza), UW University Photography (Husky Spirit), Preston
+    Singletary (La Diab Pish), FOX 13 (Vital Spirit).
+- **Downtown:** Joe Mabel (CC BY-SA 3.0/4.0), Vmenkov (CC BY-SA 3.0), Diego Delso
+  (CC BY-SA 4.0), SounderBruce (CC BY-SA 4.0), Ww7021 (public domain), Oikema 0
+  (CC BY-SA 4.0), Dietmar Rabich (CC BY-SA 4.0), Guilhem Vellut (CC BY 2.0), DVD R W
+  (CC BY-SA 3.0), Ɱ (CC BY-SA 4.0).
+- **Pike Place Market:** Kissmykumbaya (CC0), Joe Mabel (CC BY-SA 3.0/4.0),
+  Seattle Municipal Archives (CC BY 2.0), Mack Male (CC BY-SA 2.0), James Hertan
+  (CC BY 3.0), Chris Light (CC BY-SA 4.0), Iiii I I I (CC BY-SA 4.0), Rootology
+  (CC BY-SA 3.0), SounderBruce (CC BY-SA 4.0), Another Believer (CC BY-SA 4.0).
+  - Facts: LMN (the Ocean Pavilion's 50 ft), the Office of the Waterfront and
+    SDOT (the Overlook Walk).
+- **Waterfront:** Joe Mabel (CC BY-SA 3.0/4.0), Ron Clausen (CC BY-SA 4.0), Chris
+  Light (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0), Cody Logan (CC BY-SA 4.0).
+  - Facts: Seattle Landmarks Preservation Board report LPB 532, HistoryLink.
+- **Ships:** NTSB (CC0), Ron Clausen (CC BY-SA 4.0), Compdude123 (CC BY-SA 3.0),
+  Sea Cow (CC BY-SA 4.0), Dietmar Rabich (CC BY-SA 4.0).
+  - Facts: Port of Seattle 2026 preliminary cruise schedule, Wikipedia (Jumbo
+    Mark II class, Norwegian Bliss).
+- **UW:** Jean-Etienne Minh-Duy Poirrier (CC BY-SA 2.0), Atomic Taco (CC BY-SA
+  2.0), Cody Logan (CC BY-SA 2.0/3.0), ericnvntr (CC BY 2.0), Joe Mabel
+  (CC BY-SA 3.0/4.0), Guywelch2000 (CC BY 4.0), A.Schneider83 (CC BY-SA 4.0),
+  Martin Kraft (CC BY-SA 3.0), Ikiwaner (CC BY-SA 3.0), Ken Lund (CC BY-SA 2.0),
+  Chetsford (CC BY-SA 4.0), HMPinnsvinet (CC BY-SA 3.0), Dennis Bratland
+  (CC BY-SA 3.0).
+  - Facts: MoMA (Broken Obelisk), the UW (29 Yoshino cherries), LMN and AIA
+    (Founders Hall).
+
+Terrain3D (MIT) · Godot (MIT).

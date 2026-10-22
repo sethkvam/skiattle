@@ -50,6 +50,8 @@ func _ready() -> void:
 			mi.material_override = water
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
+		elif path.contains("_facade"):  # landmark walls with the facade window grid (pipeline/lidarkit.py)
+			mi.material_override = building
 		elif path.contains("backdrop"):
 			mi.material_override = backdrop
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

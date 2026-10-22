@@ -2,7 +2,7 @@
 
 Inputs: game/verify_engine_out.json (what Godot/Terrain3D reports, from
 tools/verify_engine.gd), game/checkpoints.json, and the pipeline checks
-(verify_alignment.json, verify_towers.json, verify_water.json, buildings_check.json).
+(verify_alignment.json, verify_towers.json, verify_models.json, verify_water.json, buildings_check.json).
 """
 import json
 
@@ -96,6 +96,9 @@ def main():
     al = json.loads((OUT / "verify_alignment.json").read_text())
     rep["alignment"] = al["summary"] | {"self_test_injected_3m_east": al["self_test_injected_3m_east"]}
     rep["water"] = json.loads((OUT / "verify_water.json").read_text())
+    rep["models_vs_lidar"] = json.loads((OUT / "verify_models.json").read_text()) | {
+        "criterion": "every venue: median |model - lidar| <= 0.5 m and >= 85 % of vertical rays within 2 m; "
+                     "Lumen Field's lidar roofs overlap OSM's mapped roofs with IoU >= 0.85"}
     bc = json.loads((OUT / "buildings_check.json").read_text())
     rep["building_heights_vs_osm_tags"] = {k_: v for k_, v in bc.items() if k_ != "tall_towers"}
     pm = json.loads((OUT / "photo_match.json").read_text())
@@ -128,7 +131,11 @@ def main():
                        "no landmarks a local recognizes: uniform grey prisms, no trees, no mountains, the sun in "
                        "the northwest, a hollow Space Needle hidden in a tier prism, missing piers and Great Wheel",
                        "views chosen at street corners no one could name from a real photo either"]},
-            {"date": "pending", "status": "round 2 needs the new Godot captures (tools/capture.gd on a display)"}],
+            {"date": "2026-10-21", "named_correctly": 9, "pass": True,
+             "result": "7 named by vantage point (Gas Works, Jose Rizal, Seattle Center, Great Wheel, Kerry Park, "
+                       "Rainier Vista, West Seattle); 2 by landmark only (ferry read as West Seattle, Seward Park as "
+                       "Rainier from an unknown spot); the Volunteer Park water tower was taken for a hospital",
+             "causes": ["the facade shader gives the water tower an office window grid"]}],
     }
 
     (OUT / "verify_report.json").write_text(json.dumps(rep, indent=2))

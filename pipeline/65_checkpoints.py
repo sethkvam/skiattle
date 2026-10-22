@@ -9,6 +9,9 @@ slopes: 3000 random points on >15 % slopes inside the city with the master DEM
         import shows up as residual = gradient . (dx, dy), which least squares
         recovers.
 needle: NGS SY4314 Space Needle intersection station, for the engine mesh apex.
+
+Reads game/manifest.json (run after 50_export_engine.py): ground points inside its
+terrain fills, and buildings it rebuilt as landmark models, are not checkpoints.
 """
 import json
 
@@ -16,7 +19,8 @@ import geopandas as gpd
 import numpy as np
 import rasterio
 from pyproj import Transformer
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
+from shapely.ops import unary_union
 
 from config import CRS, NEEDLE_LON_LAT, ORIGIN_E, ORIGIN_N, OUT, RAW, ROOT, WORK
 
@@ -36,6 +40,9 @@ def bilinear(src, e, n):
 def main():
     to_utm = Transformer.from_crs(4326, CRS, always_xy=True)
     city = gpd.read_file(WORK / "aoi.gpkg").to_crs(CRS).geometry.iloc[0]
+    manifest = json.loads((ROOT / "game" / "manifest.json").read_text())
+    fills = unary_union([Polygon(f["ring"]) for f in manifest.get("terrain_fills", [])])
+    city = city.difference(fills)
     marks = json.loads((RAW / "ngs" / "marks.json").read_text())
     out = {"origin_utm10n": [ORIGIN_E, ORIGIN_N], "ngs": [], "slopes": []}
     with rasterio.open(OUT / "dem_1m.tif") as dem:
@@ -71,7 +78,9 @@ def main():
     # Building probes: single-prism buildings (no lidar tiers), a point well inside
     # the footprint, and the roof the engine should report there.
     b = gpd.read_file(OUT / "buildings.gpkg")
-    single = b[~b.osm_way_id.duplicated(keep=False) & (b.height >= 6) & (b.area >= 150)]
+    own = np.zeros(len(b), bool)
+    own[manifest.get("replaced_building_rows", [])] = True    # landmark models, not extruded prisms
+    single = b[~b.osm_way_id.duplicated(keep=False) & (b.height >= 6) & (b.area >= 150) & ~own]
     probes = single.sample(300, random_state=3)
     out["buildings"] = []
     for _, r in probes.iterrows():
