@@ -1,0 +1,10 @@
+- snow ski (tony hawk / skate style)
+- feed newschoolers city vids for inspo (rails, banks up buildings) etc
+- trees
+- mt baker, stevens pass, crystal mtn ski areas (bus from city)
+- lincoln park (up top to down low, over colman pool pond skim, onto ferry)
+- cross country skiing / pushing off course
+- sniper rifles
+- phone a heli to elevate and fast travel
+- snowboard / split ski
+- ssx tricky
