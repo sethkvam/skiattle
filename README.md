@@ -17,7 +17,7 @@ extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Space Needle | Its own lidar returns | Top house: lathe of the outer envelope per metre. Below it: three leg pairs on the bearings fitted to the leg returns, around a core |
 | Seattle Great Wheel | Its own lidar returns (OSM has only a point) | Plane, centre, radius (27.8 m) and top fitted to the DSM |
 | Volunteer Park Water Tower | Its own lidar returns, photographs, OSM entrances | Drum (radius 10.3 m), granite bands, eave and conical roof measured in the point cloud; arched deck windows, cornice and doorways from photographs |
-| Lumen Field, T-Mobile Park, Husky Stadium, Climate Pledge Arena | Their own lidar surface; OSM outlines and pitches; NAIP and photographs for colour | One lidar height surface per bowl. Roofs over open space are shells on the lidar, with the trusses and arches the lidar shows rebuilt in steel at their measured width. Where the lidar cannot see under a roof, the stands ramp from the ones it sees up to just under the roof. Pitches are painted from OSM, including T-Mobile's infield, mound and warning track. The arena is modelled from outside: its 1962 roof overhangs a glass wall, with the A-frame buttresses (`venues.py`) |
+| Lumen Field, T-Mobile Park, Husky Stadium, Climate Pledge Arena | Their own lidar surface; OSM outlines and pitches; NAIP, photographs and published sections | Bowls cut from the lidar. Wherever the stands step up more than 8 m, that step is an upper deck: its lidar top with a fascia lip overhanging the stands below by the published depth, over the lower rake and a back wall of suites. Under the roofs, the stands are sections from published figures. Video boards stand on their legs with the stands running on beneath. Roofs over open space are shells on the lidar, with the trusses and arches the lidar shows rebuilt in steel at their measured width. Each bowl and roof stretches by its own height. Pitches are painted from OSM, including T-Mobile's infield, mound and warning track. The arena is modelled from outside: its 1962 roof overhangs a glass wall, with the A-frame buttresses (`venues.py`) |
 | 12 statues outside the venues | OSM points, photographs, published sizes and descriptions | Bronze figures posed from photographs: limbs by two-bone IK, torsos as hulls of elliptical rings, outfits and caps per statue. The Mitt, Vital Spirit and La Diab Pish are cut-out solids. Plinths span the engine terrain under them (12.4k triangles, `statues.py`) |
 | Smith Tower, Columbia Center, Central Library | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on (`downtown.py`) |
 | Pike Place Market | Lidar; OSM; photographs; LMN and the City for what came after 2021 | The Main and North Arcades, the Corner, Sanitary and Economy Markets, the Triangle and Soames-Dunn buildings, MarketFront and the Heritage Center, with roofs from the lidar. The PUBLIC MARKET CENTER sign and clock, FARMERS MARKET and MEET THE PRODUCER are real lettering, sized from photographs. Rachel the Pig. The Overlook Walk and the Aquarium's Ocean Pavilion (2024) come from OSM footprints and published dimensions. MarketFront's covered pavilion and the North Arcade are roofs on posts over floors at Pike Place's level, and the Desimone Bridge, which OSM has only as an outline, crosses Western Avenue to MarketFront's plaza (`market.py`) |
@@ -189,13 +189,15 @@ Known limits:
 - The Space Needle's elevator core is an estimate (60 % of the 5.7 m waist
   radius); the lidar cannot separate it from the legs.
 - Lakes outside the lidar area (Sammamish and others) render as flat land.
-- Each stadium bowl is one height surface, so upper decks and scoreboards run
-  solid down to the stands, with no overhangs. Stands under the roofs are a ramp,
-  not the real decks, because the lidar cannot see under a roof.
+- The stands under the stadium roofs, which the lidar cannot see, are sections from
+  published figures and photographs: Lumen Field's 56 ft cantilever and T-Mobile's
+  rows are sourced, Husky Stadium's upper rake, its 10 m overhang and the video
+  boards' heights are estimates.
 - T-Mobile Park's roof is parked open over the tracks, as it was when the lidar
-  was flown. Each venue stretches by the tower rule from its own top: T-Mobile's
-  86 m roof trusses double it, so its 45 m upper deck stands about 90 m tall in
-  the engine.
+  was flown. Each stadium's bowl and roof stretch by the tower rule from their own
+  tops, so a roof (2×) stands higher over its stands than it does in reality; back
+  walls close the gap at Lumen Field and Husky Stadium, with no extra roof
+  supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
 - The Muckleshoot welcome figures at Lumen Field's north end aren't modelled.
   They stand inside the gates, and no map gives their position. Neither is Dave
   Niehaus, who is inside T-Mobile Park.
@@ -294,6 +296,9 @@ redistributed. Each landmark model's sources, with URLs, are in
   the Mitt by Kizamu (CC BY-SA 3.0), Lumen Field by PCN02WPS (CC BY-SA 4.0), the
   parked Safeco Field roof by SounderBruce (CC BY-SA 2.0), KeyArena by
   3bulletproof16 (CC BY-SA 3.0).
+  - Sections: Ellerbe Becket via BD+C (Lumen Field's cantilever and board), newballpark.org, the Seattle Times,
+    Andrew Clem (T-Mobile Park), UW Magazine (Husky Stadium's board); photos by kallerna (CC BY-SA 3.0),
+    Visitor7 (CC BY-SA 3.0), Atomic Taco (CC BY-SA 2.0) and Joe Mabel (CC BY-SA 3.0).
   - Poses only, from publishers' photos: Rotblatt Amrany Studio (Griffey, Sue
     Bird, Wilkens), MyNorthwest / 710 ESPN (Edgar Martínez), AP via KOMO (Ichiro),
     KOMO (Legacy Plaza), UW University Photography (Husky Spirit), Preston
