@@ -246,6 +246,9 @@ FOOTWAYS = {"footway", "pedestrian", "steps", "path", "cycleway", "corridor"}
 STACK_CLEAR = 6.5   # m from a stacked deck's top to the one above: 4.9 m (16 ft) headroom + the upper deck's depth
 STACK_GRADE = 0.10  # steepest ramp a hidden deck takes to get under the deck above
 HIGH_DECK = 6.0     # m over the ground: lidar "trees" on such a deck are the deck
+END_LAND = 1.5      # m (true) a deck end may stand over the ground and still be landing on it
+END_RAMP = 15.0     # m over which a deck end is eased onto the ground or the deck it meets
+JOIN_MAX = 3.0      # m (engine) two deck ends 2 m apart may differ and still be one joint
 
 
 def layer(other):
@@ -256,14 +259,61 @@ def layer(other):
         return 1.0
 
 
+def land_ends(lines, eng, k):
+    """Ease bridge deck ends onto what they meet, in place on eng {i: engine deck heights}.
+
+    A deck's profile is smoothed over 30 m, so at an abutment it can stand a few tenths of a metre off
+    the ground, and two ways of one bridge can end at different heights. The exaggeration triples
+    those steps past what a skier rides up (0.5 m). Ends of different ways within 2 m of each other
+    and less than JOIN_MAX apart in height meet at their mean; an end alone, less than END_LAND
+    over the ground, is set so the deck's top (0.3 m over its line) is flush with the engine ground.
+    Each change is eased in over END_RAMP (half the deck, if shorter)."""
+    from scipy.spatial import cKDTree
+    keys = list(lines)
+    P = np.array([lines[i][0][e] for i in keys for e in (0, -1)])
+    Y = np.array([eng[i][e] for i in keys for e in (0, -1)])
+    owner = np.repeat(keys, 2)
+    parent = list(range(len(P)))
+
+    def root(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for a, b in cKDTree(P).query_pairs(2.0):
+        if owner[a] != owner[b] and abs(Y[a] - Y[b]) < JOIN_MAX:
+            parent[root(a)] = root(b)
+    groups = {}
+    for a in range(len(P)):
+        groups.setdefault(root(a), []).append(a)
+    target = np.full(len(P), np.nan)
+    for members in groups.values():
+        if len(members) > 1:
+            target[members] = Y[members].mean()
+        else:
+            a = members[0]
+            i, e = owner[a], (0 if a % 2 == 0 else -1)
+            zg, deck = lines[i][1][e], lines[i][2][e]
+            if deck - zg < END_LAND:
+                target[a] = engine_y(zg, k) - 0.3
+    for j, i in enumerate(keys):
+        xy, yd = lines[i][0], eng[i]
+        s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+        ramp = max(min(END_RAMP, s[-1] / 2), 1e-6)
+        for a, w in ((2 * j, np.clip(1 - s / ramp, 0, 1)), (2 * j + 1, np.clip(1 - (s[-1] - s) / ramp, 0, 1))):
+            if np.isfinite(target[a]):
+                yd += (target[a] - Y[a]) * w
+
+
 def bridges(k, pier_decks=(), skip=None):
     """Bridge decks along OSM bridge lines at their lidar height.
 
     Road bridges sit at engine_y(deck), so each meets the engine ground at its
-    abutments. Footbridges mostly hang between buildings (skybridges, the walkways
-    to the ferry slips): an end standing more than 2 m above the ground under it
-    keeps its true clearance there, as the buildings it meets do, and the deck
-    blends between its two ends. The ground on a pier is its deck (pier_decks:
+    abutments, and land_ends makes the meeting flush. Footbridges mostly hang
+    between buildings (skybridges, the walkways to the ferry slips): an end
+    standing more than 2 m above the ground under it keeps its true clearance
+    there, as the buildings it meets do, and the deck blends between its two ends. The ground on a pier is its deck (pier_decks:
     [(polygon, true deck m)]), over open water the Sound. Lines whose midpoint is
     in `skip` (structures a landmark model rebuilds) are left out.
 
@@ -328,7 +378,7 @@ def bridges(k, pier_decks=(), skip=None):
             deck = (deck[None, :] + STACK_GRADE * np.abs(s[:, None] - s[None, :])).min(1)   # ramps of at most 10 %
             lines[i][2] = np.maximum(deck, zg)
             hidden.remove(i)
-    parts, high = [], []
+    parts, high, eng = [], [], {}
     for i, hw in enumerate(g.highway):
         xy, zg, deck = lines[i]
         if (deck - zg).max() > HIGH_DECK:
@@ -344,6 +394,11 @@ def bridges(k, pier_decks=(), skip=None):
                             if deck[e] - under > 2.0 else 0.0)
             t = np.linspace(0, 1, n)
             yd = yd - (lift[0] * (1 - t) + lift[1] * t)
+        eng[i] = yd
+    land_ends(lines, eng, k)
+    for i, hw in enumerate(g.highway):
+        xy, yd = lines[i][0], eng[i]
+        n = len(xy)
         w = ROAD_WIDTH.get(hw, 6) / 2
         d = np.gradient(xy, axis=0)
         d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
