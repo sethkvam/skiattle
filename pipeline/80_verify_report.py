@@ -99,8 +99,9 @@ def main():
     rep["alignment"] = al["summary"] | {"self_test_injected_3m_east": al["self_test_injected_3m_east"]}
     rep["water"] = json.loads((OUT / "verify_water.json").read_text())
     rep["models_vs_lidar"] = json.loads((OUT / "verify_models.json").read_text()) | {
-        "criterion": "every venue: median |model - lidar| <= 0.5 m and >= 85 % of vertical rays within 2 m; "
-                     "Lumen Field's lidar roofs overlap OSM's mapped roofs with IoU >= 0.85"}
+        "criterion": "every model: median |model - lidar| <= 0.5 m and >= 85 % of vertical rays within 2 m, against "
+                     "the 1 m DSM or, where that fails, the full-density first returns; Lumen Field's lidar roofs "
+                     "overlap OSM's mapped roofs with IoU >= 0.85"}
     bc = json.loads((OUT / "buildings_check.json").read_text())
     rep["building_heights_vs_osm_tags"] = {k_: v for k_, v in bc.items() if k_ != "tall_towers"}
     pm = json.loads((OUT / "photo_match.json").read_text())

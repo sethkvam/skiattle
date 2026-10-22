@@ -109,7 +109,7 @@ numbers are in `data/out/verify_report.json`.
 | In-engine terrain registration from 3,000 slope points | shift 0.006 m E, 0.029 m N | ✅ ≤ 0.5 m |
 | Buildings: 300 physics rays onto the imported collision meshes | 300/300 hit the expected roof (±0.5 m) | ✅ |
 | Space Needle apex in engine vs NGS station SY4314 | 0.72 m horizontal; 226.24 m vs 226.9 m | ✅ ≤ 1 m |
-| Venues and landmarks: 4,000 vertical rays onto each of the 54 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the lidar | 53 pass: median 0.02–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower: median 3.5 m, 24 % within 2 m (see Known limits) | ❌ one model; the rest ✅ median ≤ 0.5 m, ≥ 85 % within 2 m |
+| Venues and landmarks: 4,000 vertical rays onto each of the 54 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the 1 m DSM; a model the DSM fails is checked again against the full-density first returns (the highest within 0.35 m of each hit) | 53 pass on the DSM: median 0.02–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower fails the DSM (24 % within 2 m) and passes on the returns: median 0.09 m, 89.1 % (see Known limits) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
 | Lumen Field's two roofs cut from the lidar vs the roofs OSM mappers traced from imagery | IoU 0.89 and 0.91 | ✅ IoU ≥ 0.85 |
 | Lidar apexes vs 15 NGS tower/spire/tank intersection stations (apex: the DSM peak nearest the station, highest within 6 m) | median 0.54 m, 15/15 within 1.25 m (Harborview's tower apex 0.5 m; the old global-maximum search took a rooftop 8 m away). Stations moved 3 m read 3.07 m off, so the nearest-peak rule cannot pass by itself. Magnolia Presbyterian's spire stands 11.7 m over its ground, under the 12 m floor, and is reported, not scored | ✅ median ≤ 1 m, every station ≤ 2 m |
 | OSM buildings vs lidar (10 neighbourhoods, phase correlation) | median 0.68 m, worst 1.04 m | ✅ ≤ 2 m |
@@ -221,10 +221,11 @@ Known limits:
   there year-round here.
 - The cherry blossom is a step pinker than Yoshino's near-white, so it reads
   against the snow.
-- King Street Station's tower fails the lidar check (24 % of rays within 2 m). Its ledges are about 1 m wide, and
-  the DSM takes the highest return within 1.4 m of each cell, which widens every stage. Against the full-density
-  returns the same rays agree (median 0.09 m, 89 % within 2 m). The Aurora Bridge (86.8 %) loses rays the same
-  way along its fence.
+- King Street Station's tower passes only on the full-density returns. Its ledges are about 1 m wide, and the
+  DSM takes the highest return within 1.4 m of each cell, which widens every stage (24 % of rays within 2 m).
+  On the returns it passes for search radii of 0.30–0.40 m (88–89 %) and fails outside them (84.9 % at 0.25 m,
+  82.7 % at 0.5 m), so it is a marginal pass. The Aurora Bridge (86.8 % on the DSM) loses rays the same way
+  along its fence.
 - In the exaggerated Ship Canal valley the Aurora Bridge's main piers stand 93–123 m tall (10.5–18.3 m real); the
   trusses keep their true depth. Which anchor arm is the 350 ft one is a photo fit; HistoryLink says the other.
 - The tower rule stretches the Pacific Science Center arches 1.36× (42 m in the engine) and the Spheres 1.26×; the

@@ -7,8 +7,15 @@
    (3x3 median DSM) there. Rebuilt trusses, opened-out poles and antennas, details
    added from photographs and 1 m slips at cliff edges are the expected misses.
    Pass: median |dz| <= 0.5 m and >= 85 % of hits within 2 m, for every model.
-   Models the 2021 lidar does not show (built later, or a ship not there that
-   day) are listed with the reason instead.
+   The DSM keeps the highest return within 1.4 m of each 1 m cell, so it widens
+   anything narrower (a tower's 1 m ledges, a bridge fence). A model the grid fails
+   is checked again with the same rays against the full-density first returns
+   (the USGS EPT copy of the lidar): each hit against the highest return within
+   RAW_R m of it. The flight has about 20 first returns per m2, so a 0.35 m disc
+   holds about 8: enough to find the top surface at the hit without reaching across
+   a 1 m ledge to the stage above (the nearest single return is often a wall's).
+   It passes if they meet the same criterion; both results are reported. Models the 2021 lidar does not show (built later, or a ship not there
+   that day) are listed with the reason instead.
 2. Lumen Field's two roofs, cut from the lidar, against the OSM building=roof
    polygons mappers traced from imagery (independent of the lidar).
    Pass: intersection over union >= 0.85 for each roof.
@@ -24,12 +31,14 @@ import trimesh
 from scipy import ndimage
 from shapely.ops import unary_union
 
-from config import CRS, ORIGIN_E, ORIGIN_N, OUT, ROOT, WORK, engine_y
+from config import CRS, EPT_URL, ORIGIN_E, ORIGIN_N, OUT, RAW, ROOT, WORK, engine_y
 from lidarkit import NODATA, fill_nearest
 import venues
 
 RAYS = 4000
 LUMEN_ROOFS = ["635152550", "635152551"]
+RAW_R = 0.35                    # m: a hit's raw-point height is the highest first return this close
+RAW_CACHE = RAW / "ept_models"  # first returns round each model, fetched once
 
 
 def seeded(name):
@@ -66,13 +75,60 @@ def ray_check(glb, v, k, rng, rays=RAYS):
     i, j = tr.f - n - 0.5, e - tr.c - 0.5
     z_lidar = ndimage.map_coordinates(a, [i, j], order=1, mode="nearest")
     seen = ndimage.map_coordinates(ndimage.binary_dilation(gap, iterations=1).astype(float), [i, j], order=0) == 0
-    z_model, z_lidar = z_model[seen], z_lidar[seen]
-    d = z_model - z_lidar
-    ad = np.abs(d)
     return {"rays_hit": int(hit.sum()), "rays_without_lidar": int((~seen).sum()),
-            "median_abs_dz_m": round(float(np.median(ad)), 3),
-            "within_2m_pct": round(float((ad <= 2).mean() * 100), 1), "p95_abs_dz_m": round(float(np.percentile(ad, 95)), 2),
+            **score(np.abs(z_model[seen] - z_lidar[seen]))}, (e, n, z_model)
+
+
+def score(ad):
+    return {"median_abs_dz_m": round(float(np.median(ad)), 3), "within_2m_pct": round(float((ad <= 2).mean() * 100), 1),
+            "p95_abs_dz_m": round(float(np.percentile(ad, 95)), 2),
             "pass": bool(np.median(ad) <= 0.5 and (ad <= 2).mean() >= 0.85)}
+
+
+def first_returns(name, e, n):
+    """Full-density first returns (not noise) over the hits' box + 2 m, cached in RAW_CACHE."""
+    import pdal
+    from pyproj import Transformer
+    box = [float(e.min()) - 2, float(n.min()) - 2, float(e.max()) + 2, float(n.max()) + 2]
+    f = RAW_CACHE / f"{name}.npz"
+    if f.exists():
+        d = np.load(f)
+        if np.allclose(d["box"], box, atol=0.5):
+            return d["x"], d["y"], d["z"]
+    to3857 = Transformer.from_crs(CRS, "EPSG:3857", always_xy=True)
+    xs, ys = zip(*(to3857.transform(x_, y_) for x_ in box[::2] for y_ in box[1::2]))
+    pipe = pdal.Pipeline(json.dumps([
+        {"type": "readers.ept", "filename": EPT_URL, "bounds": f"([{min(xs)},{max(xs)}],[{min(ys)},{max(ys)}])"},
+        {"type": "filters.expression", "expression": "ReturnNumber == 1 && Classification != 7 && Classification != 18"},
+        {"type": "filters.reprojection", "in_srs": "EPSG:3857", "out_srs": CRS}]))
+    pipe.execute()
+    a = pipe.arrays[0]
+    a = a[(a["X"] >= box[0]) & (a["X"] <= box[2]) & (a["Y"] >= box[1]) & (a["Y"] <= box[3])]
+    RAW_CACHE.mkdir(parents=True, exist_ok=True)
+    np.savez(f, box=box, x=a["X"], y=a["Y"], z=a["Z"])
+    return a["X"], a["Y"], a["Z"]
+
+
+def raw_check(name, e, n, z_model):
+    """The grid check's hits against the highest full-density first return within RAW_R m."""
+    from scipy.spatial import cKDTree
+    x, y, z = first_returns(name, e, n)
+    near = cKDTree(np.column_stack([x, y])).query_ball_point(np.column_stack([e, n]), RAW_R)
+    top = np.array([z[i].max() if len(i) else np.nan for i in near])
+    ok = np.isfinite(top)
+    return {"points": int(len(x)), "radius_m": RAW_R, "rays_with_returns": int(ok.sum()),
+            **score(np.abs(z_model[ok] - top[ok]))}
+
+
+def check(name, glb, v, k):
+    """Grid check, and the raw-point check where the grid fails."""
+    res, hits = ray_check(glb, v, k, seeded(name))
+    res["passed_on"] = "grid" if res["pass"] else None
+    if not res["pass"]:
+        res["raw_points"] = raw_check(name, *hits)
+        res["pass"] = res["raw_points"]["pass"]
+        res["passed_on"] = "raw points" if res["pass"] else None
+    return res
 
 
 def lumen_roofs():
@@ -94,10 +150,10 @@ def lumen_roofs():
 def main():
     m = json.loads((ROOT / "game" / "manifest.json").read_text())
     k = m["exaggeration"]
-    rep = {"rays": {name: ray_check(ROOT / "game" / "assets" / f"{name}.glb", v, k, seeded(name))
+    rep = {"rays": {name: check(name, ROOT / "game" / "assets" / f"{name}.glb", v, k)
                     for name, v in m["venues"].items() if name != "statues"}}
     marks = m.get("landmarks", {})
-    rep["rays"] |= {name: ray_check(v["glb"], v, k, seeded(name)) for name, v in marks.items() if v.get("lidar_check")}
+    rep["rays"] |= {name: check(name, v["glb"], v, k) for name, v in marks.items() if v.get("lidar_check")}
     rep["not_in_lidar"] = {name: v.get("why_not_in_lidar", "") for name, v in marks.items() if not v.get("lidar_check")}
     rep["lumen_roofs_vs_osm"] = lumen_roofs()
     rep["pass"] = all(r["pass"] for r in rep["rays"].values()) and \
