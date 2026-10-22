@@ -17,7 +17,7 @@ import rasterio
 from pyproj import Transformer
 from scipy.stats import spearmanr
 
-from config import CRS, OUT, PUGET_MSL, ROOT, structure_scale, structure_top
+from config import CRS, OUT, PUGET_MSL, ROOT, engine_y, structure_scale, structure_top
 
 VIEWPOINTS = {"Kerry Park": (-122.360143, 47.629427, 1.6), "Hamilton Viewpoint Park": (-122.3866, 47.5946, 1.6),
               "Dr. Jose Rizal Park": (-122.3170, 47.5903, 1.6), "Elliott Bay ferry": (-122.3660, 47.6000, 12.0)}
@@ -34,7 +34,7 @@ def main():
     g, top = prof["ground_m"], prof["top_m"]
     c = b.geometry.centroid
     pts = [{"name": "Space Needle", "e": prof["axis_e"], "n": prof["axis_n"], "true": top,
-            **{s: k * g + float(structure_scale(top - g, s)) * (top - g) for s in SCALES}}]
+            **{s: engine_y(g, k) + float(structure_scale(top - g, s)) * (top - g) for s in SCALES}}]
     for nm, x, y, base, up, h in zip(b.name.fillna("?"), c.x, c.y, b.base, b.uphill, b.height):
         pts.append({"name": nm, "e": x, "n": y, "true": base + h,
                     **{s: float(structure_top(base, up, h, k, s)) for s in SCALES}})
@@ -47,7 +47,7 @@ def main():
             true = np.degrees(np.arctan((np.array([p["true"] for p in pts]) - ground - eye_up) / d))
             res = {}
             for s in SCALES:
-                eng = np.degrees(np.arctan((np.array([p[s] for p in pts]) - k * ground - eye_up) / d))
+                eng = np.degrees(np.arctan((np.array([p[s] for p in pts]) - engine_y(ground, k) - eye_up) / d))
                 res[str(s)] = {"spearman": round(float(spearmanr(true, eng)[0]), 3),
                                "needle_rank": int((eng > eng[0]).sum() + 1)}
             out["viewpoints"][view] = {"needle_rank_true": int((true > true[0]).sum() + 1), "tower_scale": res}

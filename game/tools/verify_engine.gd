@@ -16,9 +16,9 @@ func _initialize() -> void:
 		"regions": terrain.data.get_region_count(), "ngs": [], "slopes": [], "buildings": []}
 
 	for m in cp.ngs:
-		out.ngs.append({"pid": m.pid, "engine_h": terrain.data.get_height(Vector3(m.x, 0, m.z)) / k})
+		out.ngs.append({"pid": m.pid, "engine_y": terrain.data.get_height(Vector3(m.x, 0, m.z))})
 	for s in cp.slopes:
-		out.slopes.append(terrain.data.get_height(Vector3(s.x, 0, s.z)) / k)
+		out.slopes.append(terrain.data.get_height(Vector3(s.x, 0, s.z)))
 
 	var space := scene.get_world_3d().direct_space_state
 	for b in cp.buildings:

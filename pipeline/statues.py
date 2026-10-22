@@ -20,7 +20,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, OUT, ROOT, WORK
+from config import CRS, OUT, ROOT, WORK, engine_y
 from meshkit import export_glb, gx, gz, merge, polys, triangulate
 
 ASSETS = ROOT / "game" / "assets"
@@ -570,14 +570,14 @@ def statue_parts(kind, rgb):
 
 
 def build(k, venue_areas, ground_y=None):
-    """ground_y(e, n): Godot y of the terrain (the export passes the engine heightmap); default k x DEM."""
+    """ground_y(e, n): Godot y of the terrain (the export passes the engine heightmap); default engine_y of the DEM."""
     pts = gpd.read_file(WORK / "osm.gpkg", layer="points", columns=["osm_id", "name"]).to_crs(CRS)
     pts = pts[pts.osm_id.isin(list(STATUES))]
     outlines = unary_union(venue_areas)
     dem = rasterio.open(OUT / "dem_1m.tif")
     if ground_y is None:
         def ground_y(e, n):
-            return k * np.array([float(v[0]) for v in dem.sample(list(zip(np.atleast_1d(e), np.atleast_1d(n))))])
+            return engine_y(np.array([float(v[0]) for v in dem.sample(list(zip(np.atleast_1d(e), np.atleast_1d(n))))]), k)
     parts, info = [], []
     for oid, name, p in zip(pts.osm_id, pts["name"], pts.geometry):
         kind, scale, plinth, rgb = STATUES[oid]

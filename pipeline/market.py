@@ -13,12 +13,13 @@ models, one per ground plane:
                           and the sidewalk canopies.
   market_heritage_center  the small pavilion on Western Avenue.
 
-The Market stands on a bluff that k = 3 makes three times as tall, and Pike Place, First Avenue
-and Western Avenue are terraces at different heights; one tilted plane cannot carry them all,
-so each model's ground plane follows its uphill street's bare-earth profile along the street and
-is level across it (Godot y = s z + (k - s) G(e, n), s = config.structure_scale of the model's
-height). Roofs keep their true height over that street, as the city's tiles do over their uphill
-ground, and walls reach below the exaggerated ground on the downhill side.
+The Market stands on a bluff that the exaggerated ground makes about 2.5 times as tall, and Pike
+Place, First Avenue and Western Avenue are terraces at different heights; one tilted plane cannot
+carry them all, so each model's ground plane follows its uphill street's bare-earth profile along
+the street and is level across it (Godot y = E(G(e, n)) + s (z - G(e, n)), E = config.engine_y,
+s = config.structure_scale of the model's height). Roofs keep their true height over that street,
+as the city's tiles do over their uphill ground, and walls reach below the engine ground on the
+downhill side.
 
 Roofs are planar faces cut from the 2021 lidar (3x3 median DSM, rooftop units opened out):
 sequential RANSAC with connectivity, faces meeting within 0.5 m merged, small ones folded in,
@@ -33,8 +34,9 @@ matplotlib TextPath outlines (DejaVu Sans Bold) extruded as closed slabs.
 
 The Ocean Pavilion and the Overlook Walk opened in 2024, after the lidar: their own glbs, from
 OSM footprints, published heights and photographs (lidar_check False). The walk's deck runs from
-MarketFront's terrace to the pavilion's roof at an even grade; with k = 3 the bluff it crosses is
-about 85 m tall, so the deck is a steep ramp where the real walk drops 100 ft.
+MarketFront's terrace to the pavilion's roof at an even true grade, at its true clearance over
+the bare earth; the exaggerated bluff it crosses is about 75 m tall, so the deck is a steep ramp
+where the real walk drops 100 ft.
 """
 import math
 
@@ -47,7 +49,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import linemerge, unary_union
 
-from config import CRS, ROOT, WORK, structure_scale
+from config import CRS, ROOT, WORK, engine_y, structure_scale
 from lidarkit import SNOW, Patch, cells_over, fill_nearest, surface
 from meshkit import beam, export_glb, gx, gz, merge, oriented, polys, prism, triangulate
 
@@ -124,7 +126,7 @@ def flat_plane(e0, n0, z0):
 
 
 class Mapping:
-    """Godot heights for one model: y = s z + (k - s) G(e, n), s from the model's height above G."""
+    """Godot heights for one model: y = E(G(e, n)) + s (z - G(e, n)), s from the model's height above G."""
 
     def __init__(self, P, area, G, k, tower_scale):
         self.P, self.G, self.k = P, G, k
@@ -133,17 +135,18 @@ class Mapping:
         c = area.centroid
         self.s = float(structure_scale(self.top - float(G(c.x, c.y)), tower_scale))
         self.zmin = float(P.dem[P.mask(area.buffer(3)) & (P.dem != NODATA)].min())
-        self.ybot = k * self.zmin - 2.0
+        self.ybot = engine_y(self.zmin, k) - 2.0
         dem = np.where(P.dem == NODATA, np.nan, P.dem)
         dem = fill_nearest(np.nan_to_num(dem, nan=0.0), np.isfinite(dem))
         self.ground = ndimage.median_filter(dem, 5)
 
     def y(self, e, n, z):
-        return self.s * np.asarray(z) + (self.k - self.s) * self.G(e, n)
+        g = self.G(e, n)
+        return engine_y(g, self.k) + self.s * (np.asarray(z) - g)
 
     def gy(self, e, n):
-        """Godot height of the exaggerated terrain (k x bare earth) at (e, n)."""
-        return self.k * self.P.sample(self.ground, e, n)
+        """Godot height of the engine terrain (engine_y of the bare earth) at (e, n)."""
+        return engine_y(self.P.sample(self.ground, e, n), self.k)
 
 
 def roof_field(P, poly, open_w=3):
@@ -298,7 +301,7 @@ def ring_walls(poly, bottom, top, colour, step=1.0):
 
 
 class Bands:
-    """Wall colour bands in Godot metres above the exaggerated street, k x DEM at the wall:
+    """Wall colour bands in Godot metres above the engine street (engine_y of the DEM at the wall):
     spec [(top of band above the street, rgba), ...]; the last band runs to the roof."""
 
     def __init__(self, spec, M, outline=None):
@@ -646,7 +649,7 @@ def rachel(M, e, n):
     0.75 m tall on a low brick plinth; body, head, snout, ears and legs as closed low-poly solids."""
     import statues
     g = float(M.P.sample(M.ground, e, n))
-    yg = M.k * g
+    yg = engine_y(g, M.k)
     fwd = np.array([math.sin(math.radians(63.0)), math.cos(math.radians(63.0))])   # she faces up Pike Street
 
     def place(V):
@@ -821,12 +824,13 @@ def dem_patch(poly):
 
 def ocean_pavilion(pav, k):
     """The Ocean Pavilion (LMN Architects, opened 29 Aug 2024): its OSM footprint at 50 ft on the
-    exaggerated ground; cedar on the curved water side, dark metal on the land side, the glass
+    engine ground; cedar on the curved water side, dark metal on the land side, the glass
     south end with the white SEATTLE AQUARIUM letters, the glass lift tower, a railed roof (the
     Overlook Walk's last terrace), snow on top."""
     P, dem = dem_patch(pav)
     g = float(np.median(P.sample(dem, *np.asarray(pav.exterior.coords).T)))
-    yb, yt = k * g, k * g + PAVILION_H
+    yb = engine_y(g, k)
+    yt = yb + PAVILION_H
 
     def skin(out, *_):
         brg = (np.degrees(np.arctan2(out[:, 0], out[:, 1])) + 360) % 360
@@ -880,17 +884,27 @@ def ocean_pavilion(pav, k):
     return fac, paint, yt, info
 
 
-def walk_profile(walk, y_north, y_south):
-    """Deck height along the walk: from MarketFront's terrace (north tip) down to the Ocean Pavilion's
-    roof (south bulb) at an even grade, with 8 m landings at both ends."""
+def walk_profile(walk, y_north, y_south, z_north, ground, k):
+    """Deck height along the walk: from MarketFront's terrace (north tip, true z_north) down to the
+    Ocean Pavilion's roof (south bulb) at an even true grade, with 8 m landings at both ends. Like
+    every structure the deck keeps its true clearance over the bare earth under it (ground(e, n)):
+    y = E(g) + (z - g), plus a correction blending linearly to meet MarketFront and the pavilion
+    roof (y_north, y_south) exactly."""
     guide = LineString([(549373.0, 5273090.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
                         (549402.0, 5272996.0)])
     T = guide.length
+    (en, nn), (es, ns) = guide.coords[0], guide.coords[-1]
+    gn, gs = float(ground(en, nn)), float(ground(es, ns))
+    z_south = gs + (y_south - engine_y(gs, k))                       # the pavilion roof's true height
+    d_north = y_north - (engine_y(gn, k) + z_north - gn)
+    d_south = 0.0
 
     def y(e, n):
         t = shapely.line_locate_point(guide, shapely.points(np.asarray(e).ravel(), np.asarray(n).ravel()))
         f = np.clip((t - 8.0) / (T - 20.0), 0.0, 1.0)
-        return (y_north + (y_south - y_north) * f).reshape(np.shape(e))
+        z = z_north + (z_south - z_north) * f
+        g = np.asarray(ground(np.asarray(e).ravel(), np.asarray(n).ravel()), float)
+        return (engine_y(g, k) + (z - g) + d_north * (1 - f) + d_south * f).reshape(np.shape(e))
     return y, guide
 
 
@@ -899,23 +913,22 @@ WALK_PLANT = (70, 92, 72)         # the planted edge under the deck rail
 
 
 def walk_sides(a, b_, la, lb, ya, yb):
-    """The landform's sides: concrete, with the planting that spills over the deck edge in its top 4 m
-    (the exaggerated bluff makes these walls 40-50 m tall, so a plain light wall reads as a cliff)."""
+    """The landform's sides: concrete, with the planting that spills over the deck edge in its top 4 m."""
     ma, mb = np.maximum(ya - 4.0, la), np.maximum(yb - 4.0, lb)
     return [(la, lb, ma, mb, (*WALK_WALL, 255)), (ma, mb, ya, yb, (*WALK_PLANT, 255))]
 
 
-def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, k):
+def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_north, k):
     """The Overlook Walk (James Corner Field Operations / LMN, opened 4 Oct 2024): the OSM bridge
     polygon as a deck from MarketFront down to the Ocean Pavilion's roof; a solid planted landform
     over the bluff and a 1.5 m slab bridge over Elliott Way / Alaskan Way; glass rails, planting
     beds, the glass-roofed pavilion on white columns, the cafe kiosk, and the Salish Steps down
     to the Alaskan Way plaza."""
     P, dem = dem_patch(walk)
-    yd, guide = walk_profile(walk, y_north, y_south)
+    yd, guide = walk_profile(walk, y_north, y_south, z_north, lambda e, n: P.sample(dem, e, n), k)
 
     def terrain(e, n):
-        return k * P.sample(dem, e, n)
+        return engine_y(P.sample(dem, e, n), k)
     steps_zone = shapely.box(549355.0, 5272990.0, 549379.5, 5273012.0)
     steps = walk.intersection(steps_zone)
     deck_poly = walk.difference(steps_zone)
@@ -1072,7 +1085,7 @@ def build(b, k, tower_scale):
     z_top = max(zs)[1] if zs else 30.0
     c = tip.centroid
     y_north = float(west_M.y(c.x, c.y, z_top))
-    wpaint, winfo = overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_roof + 0.05, k)
+    wpaint, winfo = overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_roof + 0.05, z_top, k)
     export_glb({"overlook_walk-col": merge(wpaint)}, ASSETS / "overlook_walk.glb")
     paths.append("res://assets/overlook_walk.glb")
     gone = b.osm_way_id.isin(["1256939000", "1256939013"]).to_numpy()

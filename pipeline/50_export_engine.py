@@ -7,12 +7,13 @@ Terrain3D vertices sit exactly on the 2 m grid E = XMIN + 2j, N = YMAX - 2i
 (pixel-is-point), so the heightmap imports at (XMIN-ORIGIN_E, 0, ORIGIN_N-YMAX),
 which config places on a Terrain3D region corner.
 
-Vertical exaggeration k applies to the ground (terrain, bridges, water levels,
-tree bases). Structures stand on their exaggerated base and are stretched by
+Vertical exaggeration k applies to the ground through config.engine_y: true
+scale at the waterline, k from 20 m above sea level (terrain, bridges, water
+levels, tree bases). Structures stand on that ground and are stretched by
 config.structure_scale: true height for low-rise, tower_scale for towers and
 the Space Needle. Trees keep their true height.
 
-Writes (data/out/engine/):  heights.exr (true scale, k is applied on import),
+Writes (data/out/engine/):  heights.exr (engine y: Terrain3D imports it at scale 1),
 color.png, manifest.json; and into game/assets/: glb meshes (buildings with
 facade colour and style in the vertex colours, bridges, piers, Space Needle,
 Great Wheel, Volunteer Park water tower, the venues and statues (venues.py), the
@@ -43,7 +44,7 @@ from shapely.geometry import MultiPolygon, Point, Polygon  # noqa: E402
 from shapely.ops import unary_union  # noqa: E402
 
 from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT, SUN_ALTITUDE_AZIMUTH_DEG,  # noqa: E402
-                    WORK, XMAX, structure_scale, structure_top,
+                    WORK, XMAX, SHORE_BAND_M, PUGET_MSL, engine_y, structure_scale, structure_top,
                     XMIN, YMAX, YMIN)
 from lidarkit import pier_deck  # noqa: E402
 from meshkit import arch, beam, export_glb, flat_mesh, gx, gz, lathe, merge, polygon_mesh, wall_panel  # noqa: E402
@@ -188,7 +189,7 @@ def building_tiles(b, k, tower_scale, modelled):
             for geom, base, top, i in zip(grp.geometry[sel], grp.base[sel], grp.top[sel], grp.index[sel]):
                 polys = geom.geoms if isinstance(geom, MultiPolygon) else [geom]
                 for p in polys:
-                    parts.append(polygon_mesh(p, k * base - 2.0, top, fac[i], (*SNOW, 255)))
+                    parts.append(polygon_mesh(p, engine_y(base, k) - 2.0, top, fac[i], (*SNOW, 255)))
             out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts)
         for label in ("tall", "low"):
             f = ASSETS / "buildings" / f"{label}_{tx}_{ty}.glb"
@@ -223,7 +224,7 @@ FOOTWAYS = {"footway", "pedestrian", "steps", "path", "cycleway", "corridor"}
 def bridges(k, pier_decks=(), skip=None):
     """Bridge decks along OSM bridge lines at their lidar height.
 
-    Road bridges sit at k x deck, so each meets the exaggerated ground at its
+    Road bridges sit at engine_y(deck), so each meets the engine ground at its
     abutments. Footbridges mostly hang between buildings (skybridges, the walkways
     to the ferry slips): an end standing more than 2 m above the ground under it
     keeps its true clearance there, as the buildings it meets do, and the deck
@@ -246,15 +247,16 @@ def bridges(k, pier_decks=(), skip=None):
             zg = np.array([v[0] for v in dem.sample(xy)], float)
             zs[zs == NODATA] = np.nan
             deck = np.maximum(deck_profile(zs, zg), zg)
-            yd = k * deck
+            yd = engine_y(deck, k)
             if hw in FOOTWAYS:
-                clear = []
+                lift = []                       # how far E(deck) overshoots the true clearance at each end
                 for i in (0, -1):
                     end = Point(xy[i])
                     under = next((dz for poly, dz in pier_decks if poly.contains(end)), max(float(zg[i]), msl))
-                    clear.append(max(deck[i] - under, 0.0) if deck[i] - under > 2.0 else 0.0)
+                    lift.append(engine_y(deck[i], k) - engine_y(under, k) - (deck[i] - under)
+                                if deck[i] - under > 2.0 else 0.0)
                 t = np.linspace(0, 1, n)
-                yd = k * deck - (k - 1) * (clear[0] * (1 - t) + clear[1] * t)
+                yd = yd - (lift[0] * (1 - t) + lift[1] * t)
             w = ROAD_WIDTH.get(hw, 6) / 2
             p = np.array(xy)
             d = np.gradient(p, axis=0)
@@ -283,7 +285,7 @@ def piers(k, buildings):
     """Pier decks (OSM man_made=pier polygons). The lidar classes decks as
     non-ground, so the terrain under them is the seabed; each deck becomes a slab
     at lidarkit.pier_deck (the median lidar surface on it, buildings masked out),
-    reaching down below the water. Returns ({name: engine y}, [(polygon, true deck)])."""
+    reaching down below the water, at engine_y(deck). Returns ({name: engine y}, [(polygon, true deck)])."""
     g = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["name", "man_made"],
                       where="man_made = 'pier'").to_crs(CRS)
     g = g[g.area > 50]
@@ -295,9 +297,9 @@ def piers(k, buildings):
             continue
         polys_.append((poly, deck))
         for p in (poly.geoms if isinstance(poly, MultiPolygon) else [poly]):
-            parts.append(polygon_mesh(p, k * msl - 1.0, k * deck, (150, 140, 126, 0), (*SNOW, 255)))
+            parts.append(polygon_mesh(p, engine_y(msl, k) - 1.0, engine_y(deck, k), (150, 140, 126, 0), (*SNOW, 255)))
         if isinstance(name, str):
-            decks[name] = round(k * deck, 3)
+            decks[name] = round(engine_y(deck, k), 3)
     export_glb({"piers-col": merge(parts)}, ASSETS / "piers.glb")
     return decks, polys_
 
@@ -330,7 +332,7 @@ def space_needle_mesh(k, tower_scale=1.0):
     ax_e, ax_n = prof["axis_e"], prof["axis_n"]
 
     def y(z):
-        return k * ground + s * (z - ground)  # stretched structure above exaggerated ground
+        return engine_y(ground, k) + s * (z - ground)  # stretched structure above the engine ground
 
     white = (232, 234, 236, 255)
     parts = []
@@ -373,7 +375,7 @@ def water_tower(k, tower_scale, b):
     s = structure_scale(WATER_TOWER_TOP, tower_scale)
 
     def y(h):
-        return k * ground + s * np.asarray(h, float)
+        return engine_y(ground, k) + s * np.asarray(h, float)
 
     pts = gpd.read_file(WORK / "osm.gpkg", layer="points", columns=["other_tags"],
                         bbox=(c[0] - 15, c[1] - 15, c[0] + 15, c[1] + 15)).to_crs(CRS)
@@ -418,7 +420,7 @@ def great_wheel(k):
     """The Seattle Great Wheel on Pier 57, fitted to its own lidar returns (OSM has
     only a point). DSM cells above WHEEL_Z m NAVD88 within 45 m of the point give
     the wheel plane (principal axis), centre, radius and top; the pier deck is the
-    median surface below 10 m. Built at true size on the exaggerated deck."""
+    median surface below 10 m. Built at true size on the engine deck."""
     WHEEL_Z = 25.0
     pt = gpd.read_file(WORK / "osm.gpkg", layer="points", columns=["name"],
                        where="name = 'Seattle Great Wheel'").to_crs(CRS).geometry.iloc[0]
@@ -435,7 +437,7 @@ def great_wheel(k):
     ctr = ctr + u * (proj.max() + proj.min()) / 2
     top, deck = float(z.max()), float(np.median(z[(z > 0) & (z < 10)]))
     w_ = np.array([-u[1], u[0]])
-    hub = np.array([gx(ctr[0]), k * deck + (top - deck - radius), gz(ctr[1])])
+    hub = np.array([gx(ctr[0]), engine_y(deck, k) + (top - deck - radius), gz(ctr[1])])
     U = np.array([u[0], 0, -u[1]])           # in-plane horizontal (Godot: z = -north)
     Wn = np.array([w_[0], 0, -w_[1]])        # wheel axis
     Y = np.array([0, 1.0, 0])
@@ -458,7 +460,7 @@ def great_wheel(k):
     v, f = beam(hub - Wn * 2.5, hub + Wn * 2.5, 3.0)
     parts.append((v, f, np.tile(white, (len(v), 1))))
     foot = hub.copy()
-    foot[1] = k * deck
+    foot[1] = engine_y(deck, k)
     for su in (-1, 1):                        # A-frame legs on both sides of the wheel
         for sw in (-1, 1):
             v, f = beam(hub + Wn * 2.2 * sw, foot + U * 14 * su + Wn * 7 * sw, 1.4)
@@ -515,7 +517,7 @@ def trees(k, cleared=None):
     yaw = np.random.default_rng(11).uniform(0, 2 * math.pi, len(e))
     c, s = np.cos(yaw), np.sin(yaw)
     buf = np.column_stack([c * r, np.zeros_like(r), s * r, gx(e),
-                           np.zeros_like(r), h, np.zeros_like(r), k * g - 0.3,
+                           np.zeros_like(r), h, np.zeros_like(r), engine_y(g, k) - 0.3,
                            -s * r, np.zeros_like(r), c * r, gz(n)]).astype(np.float32)
     tx, ty = np.floor((e - XMIN) / TREE_TILE).astype(int), np.floor((YMAX - n) / TREE_TILE).astype(int)
     d = ASSETS / "trees"
@@ -543,8 +545,8 @@ def vertex_mask(geoms, shape):
     return rasterize(((g, 1) for g in geoms), out_shape=shape, transform=tr, dtype="uint8") > 0
 
 
-def engine_ground(hts, k):
-    """Godot y of the terrain at (e, n), bilinear between heightmap vertices like Terrain3D."""
+def engine_ground(hts):
+    """Godot y of the terrain at (e, n), bilinear between the engine heightmap's vertices like Terrain3D."""
     def ground_y(e, n):
         j = (np.atleast_1d(np.asarray(e, float)) - XMIN) / SPACING
         i = (YMAX - np.atleast_1d(np.asarray(n, float))) / SPACING
@@ -552,7 +554,7 @@ def engine_ground(hts, k):
         fi, fj = i - i0, j - j0
         a, b_ = hts[i0, j0], hts[i0, j0 + 1]
         c, d = hts[i0 + 1, j0], hts[i0 + 1, j0 + 1]
-        return k * ((a * (1 - fj) + b_ * fj) * (1 - fi) + (c * (1 - fj) + d * fj) * fi)
+        return (a * (1 - fj) + b_ * fj) * (1 - fi) + (c * (1 - fj) + d * fj) * fi
     return ground_y
 
 
@@ -583,7 +585,7 @@ def water_bodies(water, levels, k):
         if name.startswith("Puget") or info.get("tidal"):
             continue
         poly = water[water.name == name].union_all()
-        parts = [flat_mesh(p.simplify(1.0), k * info["surface_m"] + 0.05, (71, 97, 112))
+        parts = [flat_mesh(p.simplify(1.0), engine_y(info["surface_m"], k) + 0.05, (71, 97, 112))
                  for p in (poly.geoms if hasattr(poly, "geoms") else [poly])
                  if isinstance(p, Polygon) and p.area > 2000]
         meshes[re.sub(r"\W+", "_", name)] = merge(parts)
@@ -614,7 +616,8 @@ def main():
     print(f"terrain {hts.shape[1]}x{hts.shape[0]} vertices, {hts.min():.1f}..{hts.max():.1f} m, "
           f"{len(fills)} fill(s) in {time.time()-t0:.0f}s", flush=True)
 
-    modelled, venue_info, venue_files = venues.build(b, k, tower_scale, engine_ground(hts, k))
+    eng = engine_y(hts, k).astype(np.float32)   # what Terrain3D shows
+    modelled, venue_info, venue_files = venues.build(b, k, tower_scale, engine_ground(eng))
     print(f"4 venues ({int(modelled.sum())} building rows replaced), {len(venue_info['statues'])} statues "
           f"in {time.time()-t0:.0f}s", flush=True)
     rebuilt, landmark_info, landmark_files, cleared, paint = landmarks(b, k, tower_scale, modelled)
@@ -622,7 +625,7 @@ def main():
         color[vertex_mask(rings, hts.shape)] = (*rgb, 255)
     print(f"{len(landmark_info)} landmarks ({int(rebuilt.sum())} building rows replaced) in {time.time()-t0:.0f}s",
           flush=True)
-    cv2.imwrite(str(ENGINE / "heights.exr"), hts, [cv2.IMWRITE_EXR_TYPE, cv2.IMWRITE_EXR_TYPE_FLOAT])
+    cv2.imwrite(str(ENGINE / "heights.exr"), eng, [cv2.IMWRITE_EXR_TYPE, cv2.IMWRITE_EXR_TYPE_FLOAT])
     cv2.imwrite(str(ENGINE / "color.png"), cv2.cvtColor(color, cv2.COLOR_RGBA2BGRA))
     files = building_tiles(b, k, tower_scale, modelled | rebuilt)
     print(f"{len(b)} buildings -> {len(files)} glb tiles in {time.time()-t0:.0f}s", flush=True)
@@ -642,10 +645,11 @@ def main():
     for _, c in courses.head(6).iterrows():
         pts = np.asarray(c.geometry.coords)[::3]
         course_out.append({"name": c["name"], "drop_m": c.drop_m, "length_m": c.length_m,
-                           "points": [[gx(x), k * z + 1.0, gz(y)] for x, y, z in pts]})
+                           "points": [[gx(x), engine_y(z, k) + 1.0, gz(y)] for x, y, z in pts]})
 
     manifest = {
         "exaggeration": k,
+        "height_mapping": {"function": "config.engine_y", "msl_m": PUGET_MSL, "shore_band_m": SHORE_BAND_M},
         "tower_scale": tower_scale,
         "sun_altitude_azimuth_deg": SUN_ALTITUDE_AZIMUTH_DEG,
         "building_shader": True,
@@ -656,7 +660,7 @@ def main():
         "color": str(ENGINE / "color.png"),
         "import_position": [gx(XMIN), 0.0, gz(YMAX)],
         "aoi_godot": [gx(XMIN), gz(YMAX), gx(XMAX), gz(YMIN)],
-        "puget_sound_level": k * levels["Puget Sound (NOAA 9447130 MSL)"]["surface_m"],
+        "puget_sound_level": engine_y(levels["Puget Sound (NOAA 9447130 MSL)"]["surface_m"], k),
         "buildings": files,
         "extras": ["res://assets/bridges.glb", "res://assets/piers.glb", "res://assets/space_needle.glb",
                    "res://assets/great_wheel.glb", "res://assets/water_tower.glb"] + venue_files + landmark_files

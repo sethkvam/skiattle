@@ -50,11 +50,53 @@ def structure_top(base, uphill, height, k, tower_scale):
     """Engine roof height. The roof keeps its true height above the uphill ground
     (stretched for towers), so exaggerated slopes never bury a wall. Roofs set into
     a hillside (below their uphill ground) still clear their base by 3 m."""
-    top = k * uphill + structure_scale(height, tower_scale) * (base + height - uphill)
-    return np.maximum(top, k * base + 3.0)
+    top = engine_y(uphill, k) + structure_scale(height, tower_scale) * (base + height - uphill)
+    return np.maximum(top, engine_y(base, k) + 3.0)
 
 
 PUGET_MSL = 1.309  # NAVD88 m, NOAA 9447130 (Seattle) 1983-2001 epoch
+
+# Ground under exaggeration. The relief is exaggerated by k above a shore band and
+# kept true at the waterline, so seawalls, pier decks, docked ships and everything
+# built on the waterfront keep their real heights above the water: the local
+# stretch dE/dz rises smoothly from 1 at mean sea level to k at SHORE_BAND_M above
+# it. Above the band E(z) = k z - (k - 1) SHORE_BAND_M / 2, so the city keeps the
+# k-fold relief, 20 m lower; the Sound stays at k x MSL. Every height in the
+# engine goes through engine_y: terrain, bridge decks, water levels, tree bases
+# and the ground each structure stands on.
+SHORE_BAND_M = 20.0
+
+
+def _relief(h):
+    """f(h): the part of the height h above MSL that is exaggerated; f' = smoothstep(h / band)."""
+    h = np.asarray(h, float)
+    x = np.clip(h / SHORE_BAND_M, 0.0, 1.0)
+    return np.where(h >= SHORE_BAND_M, h - SHORE_BAND_M / 2, SHORE_BAND_M * (x ** 3 - x ** 4 / 2))
+
+
+def engine_y(z, k):
+    """Godot y of the ground at true NAVD88 height z (array or float)."""
+    out = np.asarray(z, float) + (k - 1.0) * (PUGET_MSL + _relief(np.asarray(z, float) - PUGET_MSL))
+    return float(out) if np.ndim(out) == 0 else out
+
+
+def engine_slope(z, k):
+    """dE/dz at true height z: the local vertical stretch of the ground."""
+    x = np.clip((np.asarray(z, float) - PUGET_MSL) / SHORE_BAND_M, 0.0, 1.0)
+    return 1.0 + (k - 1.0) * (3 * x ** 2 - 2 * x ** 3)
+
+
+_BAND = np.linspace(PUGET_MSL, PUGET_MSL + SHORE_BAND_M, 2001)
+
+
+def true_z(y, k):
+    """Inverse of engine_y: the true height whose ground sits at Godot y."""
+    y = np.asarray(y, float)
+    lo, hi = engine_y(_BAND[0], k), engine_y(_BAND[-1], k)
+    out = np.where(y <= lo, y - (k - 1.0) * PUGET_MSL,
+                   np.where(y >= hi, (y + (k - 1.0) * SHORE_BAND_M / 2) / k,
+                            np.interp(y, engine_y(_BAND, k), _BAND)))
+    return float(out) if np.ndim(out) == 0 else out
 # NGS SY4314 "SEATTLE SPACE NEEDLE" (third-order intersection station, NAD83(1991)).
 NEEDLE_LON_LAT = (-122.3492842417, 47.6205015806)
 

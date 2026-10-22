@@ -36,7 +36,8 @@ func _initialize() -> void:
 	var color := Terrain3DUtil.load_image(m.color, ResourceLoader.CACHE_MODE_IGNORE)
 	var images: Array[Image] = [heights, null, color]
 	var ip: Array = m.import_position
-	terrain.data.import_images(images, Vector3(ip[0], 0, ip[2]), 0.0, k)
+	# heights.exr holds engine heights (pipeline config.engine_y): import at scale 1.
+	terrain.data.import_images(images, Vector3(ip[0], 0, ip[2]), 0.0, 1.0)
 	heights = null
 	color = null
 	print("terrain imported: %d regions, %.1fs" % [terrain.data.get_region_count(), (Time.get_ticks_msec() - t0) / 1000.0])

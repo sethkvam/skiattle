@@ -23,7 +23,7 @@ A-frame buttresses.
 
 Heights stretch like every other structure (config.structure_scale of the
 venue's height), on a ground plane fitted to the bare earth under it instead of
-one uphill height: Godot y = s z + (k - s) G(e, n). 64_verify_models.py undoes
+one uphill height: Godot y = E(G(e, n)) + s (z - G(e, n)), E = config.engine_y. 64_verify_models.py undoes
 this mapping to compare the exported meshes with the lidar.
 """
 import math
@@ -455,7 +455,7 @@ def terrain_fills():
 
 def build(b, k, tower_scale, ground_y=None):
     """Venue and statue glbs; returns (building rows to drop, manifest info, extras paths).
-    ground_y(e, n): Godot y of the terrain the statues stand on (default k x DEM)."""
+    ground_y(e, n): Godot y of the terrain the statues stand on (default engine_y of the DEM)."""
     mp = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons",
                        columns=["osm_id", "osm_way_id", "name", "leisure", "building"]).to_crs(CRS)
     drop = np.zeros(len(b), bool)

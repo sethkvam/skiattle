@@ -37,7 +37,7 @@ from rasterio.features import rasterize
 from scipy import ndimage
 from shapely.geometry import MultiPoint, Point
 
-from config import CRS, ORIGIN_E, ORIGIN_N, OUT, PUGET_MSL as MSL, ROOT, WORK, structure_scale, structure_top
+from config import CRS, ORIGIN_E, ORIGIN_N, OUT, PUGET_MSL as MSL, ROOT, WORK, engine_y, structure_scale, structure_top
 
 spec = importlib.util.spec_from_file_location("preview", Path(__file__).with_name("90_preview.py"))
 pv = importlib.util.module_from_spec(spec)
@@ -113,23 +113,23 @@ class Site:
             top = structure_top(rows.base.to_numpy(), rows.uphill.to_numpy(), rows.height.to_numpy(), self.k,
                                 self.ts).max()
             c = rows.geometry.union_all().centroid
-            base = self.k * rows.base.min()
+            base = engine_y(rows.base.min(), self.k)
             return self.godot(c.x, c.y, base + spec[2] * (top - base))
         if kind == "needle":
             p = self.prof
             g = p["ground_m"]
             s = structure_scale(float(p["top_m"] - g), self.ts)
-            return self.godot(p["axis_e"], p["axis_n"], self.k * g + spec[1] * s * (p["top_m"] - g))
+            return self.godot(p["axis_e"], p["axis_n"], engine_y(g, self.k) + spec[1] * s * (p["top_m"] - g))
         if kind == "wheel":
             w = self.scene.m["great_wheel"]
-            deck = self.k * w["deck_m"]
+            deck = engine_y(w["deck_m"], self.k)
             return self.godot(w["center_e"], w["center_n"], deck + spec[1] * (w["top_m"] - w["deck_m"]))
         if kind == "peak":
             lon, lat, h = PEAKS[spec[1]]
             e, n = self.to_utm.transform(lon, lat)
             t = self.godot(e, n, 0.0)
             d = math.hypot(t[0] - eye[0], t[2] - eye[2])
-            t[1] = self.k * MSL + self.ts * (h - MSL - d * d / (2 * pv.R_EFF))  # 47_backdrop, backdrop.gdshader
+            t[1] = engine_y(h, self.ts) - self.ts * d * d / (2 * pv.R_EFF)  # 47_backdrop, backdrop.gdshader
             return t
         raise ValueError(spec)
 
@@ -264,7 +264,7 @@ class Site:
             self.scene.build(self.godot(cands[0][0], cands[0][1], 0))
             for e, n, _ in cands:
                 if anchor[0] == "water":
-                    ground_y, surface = None, self.k * self.levels[anchor[3]]
+                    ground_y, surface = None, engine_y(self.levels[anchor[3]], self.k)
                 elif anchor[0] == "deck":
                     ground_y, surface = None, self.scene.m["pier_decks_y"][anchor[1]]
                 else:

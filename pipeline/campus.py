@@ -19,7 +19,7 @@ is built to MoMA's published dimensions. The Quad's Yoshino cherries stand at th
 lidar positions with lidar heights and crown widths, in bloom (the user's request; the rest of
 the map is winter), replacing the lidar trees there.
 
-Heights: Godot y = s z + (k - s) G(e, n) per model (lidarkit.mapping), so
+Heights: Godot y = E(G(e, n)) + s (z - G(e, n)) per model (lidarkit.mapping), so
 64_verify_models.ray_check can undo it with the model's "scale" and "ground_plane".
 """
 import math
@@ -34,7 +34,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, OUT, ROOT, WORK
+from config import CRS, OUT, ROOT, WORK, engine_y
 from lidarkit import SNOW, Patch, mapping
 from meshkit import export_glb, gx, gz, merge, polys, triangulate
 from meshkit import godot_xyz as godot
@@ -1033,12 +1033,12 @@ def obelisk_parts(mp_points, P, k):
     v = np.array([-u[1], u[0]])
     m = np.hypot(*(np.stack(P.centres(), -1) - c).transpose(2, 0, 1)) < o["base"] / 2
     z_pad = float(np.median(P.dem[m]))
-    y0 = k * z_pad + o["pad_h"] * 0.25          # pad top on the exaggerated mound the lidar's pad makes
+    y0 = engine_y(z_pad, k) + o["pad_h"] * 0.25   # pad top on the engine mound the lidar's pad makes
 
     def sq(cc, half, yy):
         return [godot([cc[0] + half * (sa * u[0] + sb * v[0])], [cc[1] + half * (sa * u[1] + sb * v[1])], [yy])[0]
                 for sa, sb in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
-    parts = [convex(np.array(sq(c, o["pad"] / 2, y0) + sq(c, o["pad"] / 2, k * z_pad - 2.5)), CONCRETE)]
+    parts = [convex(np.array(sq(c, o["pad"] / 2, y0) + sq(c, o["pad"] / 2, engine_y(z_pad, k) - 2.5)), CONCRETE)]
     apex = y0 + o["pyramid_h"]
     parts.append(convex(np.array(sq(c, o["base"] / 2, y0) + [godot([c[0]], [c[1]], [apex])[0]]), CORTEN))
     tip_top = apex + o["tip_h"]
@@ -1065,9 +1065,9 @@ def benches(mp, P, k):
         m = P.mask(poly.buffer(0.5))
         z = float(np.median(P.dem[m]))
         r = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:4]
-        top = k * z + 0.45
+        top = engine_y(z, k) + 0.45
         parts.append(convex(np.vstack([godot(r[:, 0], r[:, 1], np.full(4, top - 0.12)),
-                                       godot(r[:, 0], r[:, 1], np.full(4, k * float(P.dem[m].min()) - 1.0))]),
+                                       godot(r[:, 0], r[:, 1], np.full(4, engine_y(float(P.dem[m].min()), k) - 1.0))]),
                             (112, 66, 54)))
         cap = np.asarray(Polygon(r).buffer(0.06, join_style="mitre").exterior.coords)[:4]
         parts.append(convex(np.vstack([godot(cap[:, 0], cap[:, 1], np.full(4, top)),
@@ -1184,7 +1184,7 @@ def quad_cherries(k):
         h = float(np.clip(np.percentile(chm[m], 95), 4.0, 14.0))
         r = float(np.clip(0.62 * d, 3.2, 6.8)) if h >= 8 else float(np.clip(0.55 * h, 2.8, 4.5))
         g = float(P.sample(P.dem, x, y_))
-        parts += cherry((x, y_), k * g, h, r, rng)
+        parts += cherry((x, y_), engine_y(g, k), h, r, rng)
         trees.append({"osm_id": str(osm), "e": round(float(x), 1), "n": round(float(y_), 1),
                       "height_m": round(h, 1), "crown_r_m": round(r, 1)})
     return merge(parts), trees, quad
@@ -1282,7 +1282,7 @@ def build(b, k, tower_scale):
         "why_not_in_lidar": "the Broken Obelisk's 1 m shaft and steep 3.2 m pyramid are below the 1 m lidar's "
                             "resolution, so it is built to MoMA's published dimensions (its top, 7.9 m over the pad, "
                             "matches the lidar's return); the benches, Suzzallo's steps and terraces stand on the "
-                            "exaggerated ground (Godot y = k z), not on a stretched lidar mapping",
+                            "engine ground (Godot y = config.engine_y(z)), not on a stretched lidar mapping",
         "broken_obelisk": ob, "suzzallo_steps": st, "faces": int(len(rs_mesh.faces)), "ground_paint": paint,
         "paving": {"brick": list(RS_BRICK), "bands": list(RS_BAND), "steps": list(RS_STEPS)},
         "sources": [LIDAR, OSM, NAIP] + OBELISK_SOURCES + PHOTOS["red_square"]}
@@ -1326,7 +1326,7 @@ def founders_hall(b, k, tower_scale):
     outline = rows[~rows.is_part].iloc[0]
     h = FOUNDERS_STOREYS * FOUNDERS_STOREY_M + 0.8   # parapet
     top = float(structure_top(outline.base, outline.uphill, h, k, tower_scale))
-    mesh = merge([polygon_mesh(q, k * outline.base - 2.0, top, (*FOUNDERS_BRICK, 128), (*SNOW, 255))
+    mesh = merge([polygon_mesh(q, engine_y(outline.base, k) - 2.0, top, (*FOUNDERS_BRICK, 128), (*SNOW, 255))
                   for q in polys(outline.geometry)])
     return mesh, hit, {
         "glb": "res://assets/founders_hall.glb", "lidar_check": False,
@@ -1376,14 +1376,14 @@ def suzzallo_steps(P, k):
                 pts += [(en[0], en[1], y0), (en[0], en[1], y1)]
         pts = np.array(pts)
         return convex(godot(pts[:, 0], pts[:, 1], pts[:, 2]), rgb)
-    base = k * min(z_bot, float(prof[:, 1].min())) - 1.5
+    base = engine_y(min(z_bot, float(prof[:, 1].min())), k) - 1.5
     parts = []
     for i in range(n):                                   # nested boxes, highest nearest the doors
         t_front = foot - i * run
-        y_top = k * (z_bot + (i + 1) * rise_true / n)
+        y_top = engine_y(z_bot + (i + 1) * rise_true / n, k)
         e = 0.004 * i
         parts.append(quad_box(s0 + e, s1 - e, -0.3, t_front, base, y_top, RS_STEPS))
-    y_land = k * z_top
+    y_land = engine_y(z_top, k)
     for sa, sb in ((0.6, s0 - 0.01), (s1 + 0.01, L - 0.6)):
         if sb - sa < 1.0:
             continue

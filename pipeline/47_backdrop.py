@@ -7,9 +7,9 @@ UTM 10N at RES m over the BOX around Seattle. Outside the 1 m AOI only: the
 mesh overlaps the AOI edge by OVERLAP m and sits SINK m lower there, so
 Terrain3D always draws on top of it.
 
-Engine height: y = k*MSL + k_d*(h - MSL). The exaggeration k_d tapers from the
-map's k at the AOI edge (no step where the backdrop meets the city) to the
-tower scale at TAPER m outside it. Mountains are stretched like the towers so
+Engine height: y = config.engine_y(h, k_d), the city's ground mapping with an
+exaggeration k_d that tapers from the map's k at the AOI edge (no step where the
+backdrop meets the city) to the tower scale at TAPER m outside it. Mountains are stretched like the towers so
 that, seen from the city, they keep their real order against the skyline and
 clear the exaggerated near ridges: with true-height mountains, a 3x Capitol Hill
 hides Rainier from the UW's Rainier Vista. Earth curvature with standard
@@ -21,8 +21,9 @@ Mesh: a triangulated irregular network. DEM samples are kept at 150 m within
 NEAR m of the AOI, every 2nd beyond, every 4th past FAR m, plus every sample
 whose curvature is in the top RIDGE_PCT % (ridges, peaks and cliff edges that
 form the skyline). Delaunay triangulation in plan view makes one crack-free mesh.
-Vertex colours: dark forest with snow on gentle ground, full snow above the
-winter snowline, rock on cliffs.
+Vertex colours: water on lakes (level patches of the hydro-flattened DEM), dark
+forest with snow on gentle ground, full snow above the winter snowline, rock on
+cliffs.
 """
 import json
 import sys
@@ -35,7 +36,7 @@ from pyproj import Transformer
 from scipy import ndimage
 from scipy.spatial import Delaunay
 
-from config import CRS, ORIGIN_E, ORIGIN_N, OUT, PUGET_MSL as MSL, RAW, ROOT, XMAX, XMIN, YMAX, YMIN
+from config import CRS, ORIGIN_E, ORIGIN_N, OUT, RAW, ROOT, XMAX, XMIN, YMAX, YMIN, engine_y
 
 gdal.UseExceptions()
 TILE_URL = "/vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/{t}/USGS_1_{t}.tif"
@@ -47,6 +48,8 @@ RIDGE_PCT = 2.5
 OVERLAP, SINK = 600.0, 4.0
 TAPER = 15000.0
 FOREST, SNOW, ROCK = np.array([46, 60, 52]), np.array([236, 241, 248]), np.array([104, 106, 112])
+LAKE = np.array([71, 97, 112])    # the lakes.glb water colour
+LAKE_CELLS = 20                    # 0.45 km2 at 150 m
 PEAKS = {"Mount Rainier": (-121.7603, 46.8529), "Mount Baker": (-121.8144, 48.7768),
          "Mount Olympus": (-123.7108, 47.8013), "The Brothers": (-123.1317, 47.6496),
          "Glacier Peak": (-121.1139, 48.1125)}
@@ -120,7 +123,7 @@ def main():
     print(f"TIN: {len(e)} of {h.size} samples, {len(F)} triangles in {time.time() - t0:.0f}s", flush=True)
 
     kd = far + (k - far) * np.clip(1 - outside_distance(e, n) / TAPER, 0, 1)
-    y = k * MSL + kd * (hv - MSL)
+    y = engine_y(hv, kd)
     y[hv <= 0.5] = -20.0                                # sea: under the Puget Sound plane
     y[inside_depth(e, n) > 0] -= SINK * k
     V = np.column_stack([e - ORIGIN_E, y, ORIGIN_N - n])
@@ -135,6 +138,13 @@ def main():
     col = FOREST * (1 - snow[:, None]) + SNOW * snow[:, None]
     col = col * (1 - rock[:, None]) + ROCK * rock[:, None]
     col[hv <= 0.5] = (28, 51, 69)
+    # Lakes: 3DEP DEMs are hydro-flattened, so a lake is a connected patch of exactly level
+    # ground. Patches of at least LAKE_CELLS cells above the Sound take the lakes' water colour.
+    lake = (ndimage.maximum_filter(h, 3) - ndimage.minimum_filter(h, 3) < 0.05) & (h > 2.0)
+    lab, nlab = ndimage.label(lake)
+    size = ndimage.sum(lake, lab, np.arange(1, nlab + 1))
+    lake = np.isin(lab, 1 + np.nonzero(size >= LAKE_CELLS)[0])
+    col[lake[keep]] = LAKE
     used = np.unique(F)
     remap = np.full(len(V), -1)
     remap[used] = np.arange(len(used))
@@ -157,6 +167,7 @@ def main():
                            "mesh_max_m": round(float(hv[near].max()), 0) if near.any() else None,
                            "distance_km_from_origin": round(float(np.hypot(pe - ORIGIN_E, pn - ORIGIN_N)) / 1000, 1)}
     info = {"exaggeration_at_edge": k, "mountain_scale": far, "taper_m": TAPER, "res_m": RES, "vertices": int(len(used)),
+            "lake_km2": round(float(lake.sum()) * RES * RES / 1e6, 1),
             "triangles": int(len(F)), "peaks": peaks}
     (OUT / "backdrop.json").write_text(json.dumps(info, indent=1))
     print(json.dumps(info, indent=1))

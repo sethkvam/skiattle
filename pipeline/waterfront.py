@@ -2,7 +2,7 @@
 
 Every building stands on its pier's deck slab, which stays as 50_export_engine.piers() makes
 it (OSM man_made=pier at the median lidar deck height; deck_height() repeats that measure). The
-ground plane of each model is flat at that deck: Godot y = s z + (k - s) z_deck, so the deck
+ground plane of each model is flat at that deck: Godot y = E(z_deck) + s (z - z_deck), so the deck
 itself lands at y = k z_deck like the slab. Walls start 5 cm under the deck top; where a
 footprint leaves the slab a pile-coloured skirt reaches down to the water. One glb per model,
 because neighbouring decks differ by up to 2.3 m.
@@ -40,7 +40,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, OUT, ROOT, WORK, structure_scale
+from config import CRS, OUT, ROOT, WORK, engine_y, structure_scale
 from lidarkit import SNOW, Patch, fill_nearest, pier_deck
 from meshkit import beam, export_glb, gx, gz, merge, oriented, polys, triangulate
 import meshkit
@@ -53,20 +53,20 @@ ROOF_SNOW_DEG = 40.0          # venues.py: roofs flatter than this hold snow
 # ---------------------------------------------------------------- frame ------
 
 class Model:
-    """Mesh parts of one glb on a flat ground plane at z0 (true m NAVD88): Godot y = s z + (k - s) z0."""
+    """Mesh parts of one glb on a flat ground plane at z0 (true m NAVD88): Godot y = E(z0) + s (z - z0)."""
 
     def __init__(self, name, z0, top, k, tower_scale, centre):
         self.name, self.z0, self.k = name, float(z0), float(k)
         self.s = float(structure_scale(top - z0, tower_scale))
         self.plane = [float(centre[0]), float(centre[1]), 0.0, 0.0, float(z0)]
         self.paint, self.facade = [], []
-        self.ybot = k * MSL - 1.0            # walls start in the water (models on the dock's terrain: under it)
+        self.ybot = engine_y(MSL, k) - 1.0   # walls start in the water (models on the dock's terrain: under it)
         self.feet, self.pier = [], None
 
     def on_deck(self, pier):
-        """Stand on a pier slab (50_export_engine.piers, y = k z_deck): walls start 5 cm under the deck
+        """Stand on a pier slab (50_export_engine.piers, y = E(z_deck)): walls start 5 cm under the deck
         top so they never share a plane with the slab's sides; skirt() fills under any overhang."""
-        self.pier, self.ybot = pier, self.k * self.z0 - 0.05
+        self.pier, self.ybot = pier, engine_y(self.z0, self.k) - 0.05
 
     def skirt(self, rgb=(78, 70, 62)):
         """Piles-coloured walls from the water up to the deck under footprints that leave the slab."""
@@ -74,7 +74,7 @@ class Model:
             return []
         over = unary_union(self.feet).buffer(0).difference(self.pier.buffer(0.05))
         out, yb = [], self.ybot
-        self.ybot = self.k * MSL - 1.0
+        self.ybot = engine_y(MSL, self.k) - 1.0
         for p in polys(over):
             if p.area > 1.0:
                 out += prism(self, p, self.z0, rgb, SNOW)
@@ -82,7 +82,7 @@ class Model:
         return out
 
     def y(self, z):
-        return self.s * np.asarray(z, float) + (self.k - self.s) * self.z0
+        return engine_y(self.z0, self.k) + self.s * (np.asarray(z, float) - self.z0)
 
     def p3(self, e, n, z):
         return np.column_stack([gx(np.asarray(e, float)), self.y(z), gz(np.asarray(n, float))])

@@ -8,7 +8,7 @@ import json
 
 import numpy as np
 
-from config import OUT, ROOT, structure_scale, structure_top
+from config import OUT, ROOT, engine_y, structure_scale, structure_top, true_z
 
 # NGS horizontal position classes good enough to test a 1 m DEM on slopes.
 # SCALED = digitised from a topo map (tens of metres); HD_HELD2 = autonomous
@@ -30,8 +30,8 @@ def main():
     oe, on = cp["origin_utm10n"]
     rep = {"exaggeration": k, "tower_scale": ts}
 
-    # 1. Elevation at NGS benchmarks, in-engine (true scale = engine / k).
-    eh = {e["pid"]: e["engine_h"] for e in eng["ngs"]}
+    # 1. Elevation at NGS benchmarks, in-engine (true height = config.true_z of the engine y).
+    eh = {e["pid"]: float(true_z(e["engine_y"], k)) for e in eng["ngs"]}
     by_class = {}
     for m in cp["ngs"]:
         by_class.setdefault(m["pos_source"], []).append(eh[m["pid"]] - m["ngs_h"])
@@ -47,7 +47,7 @@ def main():
 
     # 2. Horizontal registration of the engine terrain from slope residuals.
     sl = cp["slopes"]
-    r = np.array(eng["slopes"]) - np.array([p["dem_h"] for p in sl])
+    r = true_z(np.array(eng["slopes"], float), k) - np.array([p["dem_h"] for p in sl])
     A = np.column_stack([[p["ge"] for p in sl], [p["gn"] for p in sl], np.ones(len(sl))])
     (dx, dy, dz), *_ = np.linalg.lstsq(A, r, rcond=None)
     # A terrain sampled dx metres east of truth reads h(x+dx) = h + ge*dx, so this
@@ -76,7 +76,7 @@ def main():
     e, n = ax + oe, on - az
     prof = json.loads((OUT / "space_needle_profile.json").read_text())
     s_needle = structure_scale(float(prof["top_m"] - nd["ground_m"]), ts)
-    top_true = nd["ground_m"] + (ay - k * nd["ground_m"]) / s_needle  # undo exaggeration and stretch
+    top_true = nd["ground_m"] + (ay - engine_y(nd["ground_m"], k)) / s_needle  # undo the ground mapping and stretch
     rep["engine_space_needle"] = {"horizontal_offset_m": round(float(np.hypot(e - nd["ngs_e"], n - nd["ngs_n"])), 2),
                                   "apex_true_m": round(float(top_true), 2), "ngs_top_m": nd["ngs_top_h"],
                                   "criterion": "apex within 1 m horizontally and 1 m vertically of NGS",

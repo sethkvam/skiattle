@@ -23,7 +23,7 @@ import trimesh
 from scipy import ndimage
 from shapely.ops import unary_union
 
-from config import CRS, ORIGIN_E, ORIGIN_N, OUT, ROOT, WORK
+from config import CRS, ORIGIN_E, ORIGIN_N, OUT, ROOT, WORK, engine_y
 from lidarkit import NODATA, fill_nearest
 import venues
 
@@ -49,7 +49,7 @@ def ray_check(glb, v, k, rng, rays=RAYS):
     e0, n0, de, dn, z0 = v["ground_plane"]
     G = de * (e - e0) + dn * (n - n0) + z0
     s = v["scale"]
-    z_model = (y - (k - s) * G) / s
+    z_model = G + (y - engine_y(G, k)) / s
     with rasterio.open(OUT / "dsm_1m.tif") as dsm:
         win = rasterio.windows.from_bounds(e.min() - 5, n.min() - 5, e.max() + 5, n.max() + 5, dsm.transform)
         win = win.round_offsets().round_lengths()

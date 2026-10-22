@@ -33,7 +33,7 @@ Central Library (2004, OMA)  A faceted solid: below 83 m the outline at every br
     level overhanging Fifth Avenue and Madison Street) is an intersection of half-spaces.
     The diamond mullion lattice is painted as thin strips on every face.
 
-Every model maps true heights as Godot y = s z + (k - s) G(e, n) on its own ground plane
+Every model maps true heights as Godot y = E(G(e, n)) + s (z - G(e, n)) on its own ground plane
 (lidarkit.mapping), so 64_verify_models.ray_check can undo it.
 """
 import json

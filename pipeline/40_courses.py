@@ -23,7 +23,7 @@ from rasterio.features import rasterize
 from scipy import ndimage
 from shapely.geometry import LineString, Point
 
-from config import CRS, OUT, ROOT, WORK
+from config import CRS, OUT, ROOT, WORK, engine_y
 
 R = 4.0  # analysis grid, metres
 WBT = str(ROOT / ".tools/env/bin/whitebox_tools")
@@ -153,9 +153,16 @@ def main():
                for k in keep):
             keep.append(i)
     gdf = gdf.loc[keep]
-    for k in EXAGGERATIONS:
-        gdf[f"mean_slope_deg_x{k}"] = np.degrees(np.arctan(gdf.mean_gradient_pct / 100 * k)).round(1)
-        gdf[f"max_400m_slope_deg_x{k}"] = np.degrees(np.arctan(gdf.max_400m_gradient_pct / 100 * k)).round(1)
+    for k in EXAGGERATIONS:          # slopes as ridden on the engine ground (config.engine_y)
+        mean, steep = [], []
+        for g in gdf.geometry:
+            c = np.asarray(g.coords)
+            dist = np.concatenate([[0], np.cumsum(np.hypot(np.diff(c[:, 0]), np.diff(c[:, 1])))])
+            ye = engine_y(c[:, 2], k)
+            mean.append((ye[0] - ye[-1]) / dist[-1])
+            steep.append(window_gradient(dist, ye, 400))
+        gdf[f"mean_slope_deg_x{k}"] = np.degrees(np.arctan(mean)).round(1)
+        gdf[f"max_400m_slope_deg_x{k}"] = np.degrees(np.arctan(steep)).round(1)
     gdf.to_file(OUT / "courses.gpkg", layer="courses", driver="GPKG")
     table = gdf.drop(columns="geometry").to_dict("records")
     (OUT / "courses.json").write_text(json.dumps(table, indent=2))

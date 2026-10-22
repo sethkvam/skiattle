@@ -26,9 +26,9 @@ cruise_ship Norwegian Bliss sails 7-day Alaska round trips from Pier 66 every Sa
             photographs, with a fender gap off the pier's OSM outline.
 
 Heights. Below the adjacent dock's deck D (true NAVD88, from the lidar) a hull is
-exaggerated like the ground and the piers, y = k z; above D it keeps its true size,
-y = k D + (z - D), like the Great Wheel on its pier. The waterline sits on the Sound
-(y = k MSL) and the car deck meets the slip. Both models report scale 1 and the ground
+mapped like the ground and the piers, y = E(z) (config.engine_y: true scale at the
+waterline); above D it keeps its true size, y = E(D) + (z - D), like the Great Wheel on
+its pier. The waterline sits on the Sound (y = E(MSL)) and the car deck meets the slip. Both models report scale 1 and the ground
 plane [e0, n0, 0, 0, D], which undoes that mapping for every upward face above D.
 
 Frames: each ship is built in its own frame (x forward along `heading`, y to port, z true
@@ -52,7 +52,7 @@ from shapely.geometry import Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, ORIGIN_E, ORIGIN_N, OUT, PUGET_MSL, ROOT, WORK
+from config import CRS, ORIGIN_E, ORIGIN_N, OUT, PUGET_MSL, ROOT, WORK, engine_y
 from meshkit import export_glb, triangulate
 import meshkit
 from lidarkit import SNOW
@@ -404,7 +404,7 @@ FONT = {
 
 def ship_frame(e0, n0, heading_deg, k, D):
     """Ship frame (x forward, y port, z NAVD88) -> Godot, with the hull below the dock deck D
-    exaggerated like the ground (y = k z) and everything above D at true size."""
+    mapped like the ground (y = E(z)) and everything above D at true size."""
     h = math.radians(heading_deg)
     u = np.array([math.sin(h), math.cos(h)])
     p = np.array([-math.cos(h), math.sin(h)])                    # port = left of the heading
@@ -413,7 +413,7 @@ def ship_frame(e0, n0, heading_deg, k, D):
         e = e0 + V[:, 0] * u[0] + V[:, 1] * p[0]
         n = n0 + V[:, 0] * u[1] + V[:, 1] * p[1]
         z = V[:, 2]
-        y = np.where(z <= D, k * z, k * D + (z - D))
+        y = np.where(z <= D, engine_y(z, k), engine_y(D, k) + (z - D))
         return np.column_stack([e - ORIGIN_E, y, ORIGIN_N - n])
 
     def to_en(x, y):
@@ -852,9 +852,9 @@ def build_ferry(k):
         "vessel": f"Washington State Ferries Jumbo Mark II class (painted as MV {FERRY_NAME.title()}, an estimate)",
         "length_m": JMII["length"], "beam_m": JMII["beam"], "draft_m": JMII["draft"],
         "heading_deg": fit["heading_deg"], "midship_en": fit["midship_en"],
-        "waterline_m": round(wl, 3), "waterline_y": round(k * wl, 3), "keel_m": round(z_keel, 2),
-        "dock_deck_m": round(D, 3), "dock_deck_y": round(k * D, 3), "dock_osm_way": COLMAN_DECK_WAY,
-        "car_deck_m": z_car, "car_deck_y": round(k * z_car if z_car <= D else k * D + z_car - D, 3),
+        "waterline_m": round(wl, 3), "waterline_y": round(engine_y(wl, k), 3), "keel_m": round(z_keel, 2),
+        "dock_deck_m": round(D, 3), "dock_deck_y": round(engine_y(D, k), 3), "dock_osm_way": COLMAN_DECK_WAY,
+        "car_deck_m": z_car, "car_deck_y": round(engine_y(z_car, k) if z_car <= D else engine_y(D, k) + z_car - D, 3),
         "levels_m": lv, "lidar_fit": fit, "faces": faces, "winding": wind, "dock_clearance": clearance,
         "plan_ring_en": [[round(a, 1), round(b, 1)] for a, b in hull_en],
         "sources": [
@@ -1199,8 +1199,8 @@ def build_cruise(k, tower_scale, b):
         "heading_deg": round(heading, 2), "midship_en": [round(float(mid[0]), 2), round(float(mid[1]), 2)],
         "berth": "Pier 66 west face, starboard side to, bow north-west",
         "fender_gap_m": BLISS_GAP, "bow_past_pier_corner_m": BLISS_BOW_PAST,
-        "waterline_m": round(wl, 3), "waterline_y": round(k * wl, 3), "keel_m": round(wl - T, 2),
-        "dock_deck_m": round(D, 3), "dock_deck_y": round(k * D, 3), "dock_osm_id": PIER66,
+        "waterline_m": round(wl, 3), "waterline_y": round(engine_y(wl, k), 3), "keel_m": round(wl - T, 2),
+        "dock_deck_m": round(D, 3), "dock_deck_y": round(engine_y(D, k), 3), "dock_osm_id": PIER66,
         "placement_check": check, "faces": faces, "winding": wind,
         "estimates": "deck heights (2.9 m a deck), the plan of the bow and stern, the superstructure's steps, "
                      "the hull art's outline and whales, lifeboat count and spacing, slides and radomes are "

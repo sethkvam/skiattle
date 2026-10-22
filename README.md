@@ -22,7 +22,7 @@ extension. See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Smith Tower, Columbia Center, Central Library | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on (`downtown.py`) |
 | Pike Place Market | Lidar; OSM; photographs; LMN and the City for what came after 2021 | The Main and North Arcades, the Corner, Sanitary and Economy Markets, the Triangle and Soames-Dunn buildings, MarketFront and the Heritage Center, with roofs from the lidar. The PUBLIC MARKET CENTER sign and clock, FARMERS MARKET and MEET THE PRODUCER are real lettering, sized from photographs. Rachel the Pig. The Overlook Walk and the Aquarium's Ocean Pavilion (2024) come from OSM footprints and published dimensions (`market.py`) |
 | Waterfront piers and Colman Dock | Lidar; OSM; Seattle Landmarks Preservation Board report LPB 532; photographs | The pier sheds on Piers 54–57 and 70, with roof sections fitted to the lidar and their signs (Ivar's Acres of Clams, Ye Olde Curiosity Shop, Miners Landing …). The Aquarium on Piers 59/60, Pier 66 with Bell Harbor, the Edgewater, the Port of Seattle headquarters. Colman Dock's terminal and walkways, its 2023 entry building, and Pier 58's jellyfish climber (`waterfront.py`) |
-| A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls are exaggerated like the piers, so the ferry's car deck meets its slip (`ships.py`) |
+| A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls follow the ground mapping like the piers (true scale at the waterline), so the ferry's car deck meets its slip (`ships.py`) |
 | UW: Red Square, Suzzallo, Kane, Odegaard, the Quad | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys (`campus.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground |
 | Trees (895k) | Lidar canopy height model + NAIP near-infrared (NDVI) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area |
@@ -34,11 +34,15 @@ Everything uses UTM 10N with NAVD88 metres.
 
 ### Vertical exaggeration
 
-**The ground is exaggerated 3×** (terrain, water levels, road bridge decks, pier
-decks, tree bases). Footbridges keep their true clearance where an end stands
-above the ground, so skybridges and ferry walkways meet the buildings they join.
-At true scale the best runs average 4–8 % grades. At 3× they average 7–14°,
-with steepest 400 m pitches of 24–27°.
+**The ground is exaggerated 3× above a 20 m shore band** (terrain, water levels,
+bridge and pier decks, tree bases; `config.engine_y`). The stretch rises smoothly
+from true scale at mean sea level to 3× at 20 m above it. The seawall, the pier
+decks, the docked ships and everything on the waterfront keep their real heights
+above the water, and the hills keep their 3× relief, 20 m lower than a plain 3×
+would put them. Footbridges keep their true clearance where an end stands above
+the ground, so skybridges and ferry walkways meet the buildings they join. At
+true scale the best runs average 4–8 % grades. In the engine they average 6–13°,
+with steepest 400 m pitches of 24–27° (17° on High Point's long run).
 
 **Towers are stretched 2×; low-rise and trees keep their true height.** The
 stretch ramps from 1 at 15 m to 2 at 60 m and above (`config.structure_scale`).
@@ -61,23 +65,24 @@ Every roof keeps its true height above the *uphill* edge of its footprint, so
 3× slopes never bury a house's uphill wall. The downhill wall gets taller
 instead, like a daylight basement (`config.structure_top`).
 
-**Mountains are stretched 2× like the towers.** The backdrop meets the city at
-3× and tapers to 2× by 15 km out. At true height, Rainier is only about 2° above
+**Mountains are stretched 2× like the towers.** The backdrop meets the city with
+the city's ground mapping and tapers to 2× by 15 km out. At true height, Rainier is only about 2° above
 the horizon from the city, and the 3× ridges in between hide it. A 3× Capitol
 Hill blocks it from the UW's Rainier Vista. Stretched like the towers, mountains
 and skyline keep their real order.
 
 | Course (top 6 by drop) | Drop | Length | Steepest 400 m at 3× |
 |---|---|---|---|
-| High Point (Seattle's highest ground, 159 m) | 157 m | 4.1 km | 18° |
+| High Point (Seattle's highest ground, 159 m) | 157 m | 4.1 km | 17° |
 | Uptown / south Queen Anne | 143 m | 1.8 km | 26° |
 | Capitol Hill | 142 m | 2.2 km | 27° |
-| Queen Anne | 138 m | 2.3 km | 25° |
+| Queen Anne | 138 m | 2.3 km | 24° |
 | Highland Park | 136 m | 2.5 km | 25° |
-| West Seattle | 131 m | 3.0 km | 27° |
+| West Seattle | 131 m | 3.0 km | 26° |
 
 The exaggeration factor is a single argument (`50_export_engine.py 3`). The
-`*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it.
+`*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
+measured on the engine ground.
 
 ## Verification
 
@@ -130,7 +135,7 @@ read as a hospital tower. The tower now has its own model (`water_tower()` in
 of it needs new testers.
 
 `90_preview.py` renders every capture view on the CPU from the engine's own
-geometry: Terrain3D heights × k, the exported meshes and the tree instances. It
+geometry: Terrain3D's engine heights, the exported meshes and the tree instances. It
 matched the round-1 Godot capture of `blind_07` edge for edge. Shading is
 approximate, so the Godot captures remain the result that counts.
 
@@ -182,9 +187,11 @@ Known limits:
 - The 2021 lidar caught Climate Pledge Arena's West Plaza as a 6 m construction
   pit. The export levels it to the plaza round it (37.0 m), where the Wilkens and
   Sue Bird statues stand (`venues.terrain_fills`).
-- At 3× the Market's bluff is about 85 m tall, so the Overlook Walk is a steep
-  ramp between 40–50 m walls, and pier decks stand 3–7 m above Alaskan Way with
-  their slab sides showing.
+- The Market's bluff (16–38 m above sea level) lies above the shore band, so it
+  stands about 64 m tall in the engine (21.5 m real). The Overlook Walk keeps its
+  true clearance over the ground below it and ramps down the bluff. Where it meets
+  MarketFront, whose roofs keep their height over Pike Place (the uphill rule),
+  its walls are 42 m tall, falling to 12 m at the Ocean Pavilion.
 - A footbridge whose two ends sit on hillsides keeps the 3× rule, so a bridge
   over a freeway cut still clears it by three times its real height.
 - Window bays on campus follow a regular rhythm per building, not each real bay.

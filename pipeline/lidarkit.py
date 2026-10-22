@@ -3,7 +3,8 @@
 Each structure is cut from its own lidar window (Patch: data/out/dsm_1m.tif, King
 County 2021, 3x3 median; and the bare-earth DEM). Heights stretch like every other
 structure (config.structure_scale of the structure's height) on a ground plane fitted
-to the bare earth under it: Godot y = s z + (k - s) G(e, n). mapping() returns that
+to the bare earth under it: Godot y = E(G(e, n)) + s (z - G(e, n)), where E is
+config.engine_y, the exaggerated ground. mapping() returns that
 function; 64_verify_models.py undoes it to compare exported meshes with the lidar, so
 every lidar-shaped model reports its "scale" and "ground_plane" in the manifest.
 
@@ -23,7 +24,7 @@ from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, OUT, PUGET_MSL, WORK, structure_scale
+from config import CRS, OUT, PUGET_MSL, WORK, engine_y, structure_scale
 from meshkit import gx, gz, polys, triangulate
 
 NODATA = -9999.0
@@ -238,15 +239,16 @@ def mapping(P, area, k, tower_scale, top_pct=99.5):
     """Engine heights for a structure on `area`: (G, s, y, ybot, top). G is the ground plane,
     s the stretch for the structure's height (its top: the `top_pct` percentile of the lidar
     over `area`, above G at the centroid), y(e, n, z) Godot y of true height z, ybot a floor
-    2 m under the exaggerated lowest bare earth round it (walls start there)."""
+    2 m under the engine's lowest bare earth round it (walls start there)."""
     G = ground_plane(P, area)
     top = float(np.percentile(P.dsm[P.mask(area)], top_pct))
     s = float(structure_scale(top - float(G(*np.asarray(area.centroid.coords[0]))), tower_scale))
 
     def y(e, n, z):
-        return s * np.asarray(z) + (k - s) * G(e, n)
+        g = G(e, n)
+        return engine_y(g, k) + s * (np.asarray(z) - g)
     zmin = float(P.dem[P.mask(area.buffer(3)) & (P.dem != NODATA)].min())
-    return G, s, y, k * zmin - 2.0, top
+    return G, s, y, engine_y(zmin, k) - 2.0, top
 
 
 def lidar_heights(P, area, open_w=3):

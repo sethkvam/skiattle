@@ -1,7 +1,7 @@
 """CPU preview of the Godot scene for the views in game/captures.json.
 
 Godot cannot open a window inside the build sandbox, so this ray-casts the
-geometry the engine loads (heights.exr x k on Terrain3D's vertex grid, the
+geometry the engine loads (heights.exr, engine y on Terrain3D's vertex grid, the
 exported glb meshes and the tree instances) with Open3D/Embree and shades it
 with the rules of the Godot materials: sun with a shadow ray, sky ambient, the
 roof/facade split of building.gdshader, exponential fog, the procedural sky and
@@ -153,8 +153,7 @@ class Scene:
         j0, i0 = int(math.floor(j)), int(math.floor(i))
         fj, fi = j - j0, i - i0
         a = self.h[i0:i0 + 2, j0:j0 + 2].astype(float)
-        v = a[0, 0] * (1 - fi) * (1 - fj) + a[0, 1] * (1 - fi) * fj + a[1, 0] * fi * (1 - fj) + a[1, 1] * fi * fj
-        return self.k * v
+        return a[0, 0] * (1 - fi) * (1 - fj) + a[0, 1] * (1 - fi) * fj + a[1, 0] * fi * (1 - fj) + a[1, 1] * fi * fj
 
     def grid(self, cx, cz, radius, step, lower=0.0):
         """Terrain triangles within a square of `radius` around (cx, cz), every `step` vertices."""
@@ -166,7 +165,7 @@ class Scene:
         ii, jj = np.arange(i0, i1 + 1, step), np.arange(j0, j1 + 1, step)
         sub = self.h[np.ix_(ii, jj)].astype(np.float32)
         X, Z = self.ip[0] + self.sp * jj, self.ip[1] + self.sp * ii
-        V = np.column_stack([np.tile(X, len(ii)), (self.k * sub - lower).ravel(), np.repeat(Z, len(jj))])
+        V = np.column_stack([np.tile(X, len(ii)), (sub - lower).ravel(), np.repeat(Z, len(jj))])
         r, c = len(ii), len(jj)
         idx = np.arange(r * c).reshape(r, c)
         a, b, cc, d = idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, :-1].ravel(), idx[1:, 1:].ravel()
