@@ -84,15 +84,23 @@ and skyline keep their real order.
 | Highland Park | 136 m | 2.5 km | 25° |
 | West Seattle | 131 m | 3.0 km | 26° |
 
-The fall lines miss downtown, the waterfront and the landmark models, so two runs are picked by hand
-(`51_runs.py`). Each point sits on the surface a skier rides in the engine: decks, terraces and plazas
-included, under roofs and skybridges. Neither run meets a wall, that is a rise of more than 1.5 m between
-points 2 m apart, or anything a level ray 1 m above the snow hits.
+The fall lines miss downtown, the waterfront and the landmark models, so six runs are picked by hand
+(`51_runs.py`). The route between waypoints is the shortest path on OSM's streets and footpaths, where a
+metre of climb costs 30 m of distance. Each point sits on the surface a skier rides in the engine: decks,
+terraces and plazas included, under roofs and skybridges. No run meets a wall, that is a rise of more
+than 1.5 m between points 2 m apart, or anything a level ray 1 m above the snow hits, and the 15 trees whose
+trunks stood on a run's line (mostly street trees on footways) are cleared. Seattle Center's
+Space Needle and Science Center stand on a rise above Mercer Street, so the Queen Anne run ends at MoPOP
+below them.
 
 | Run | Drop | Length | Steepest 100 m | Route |
 |---|---|---|---|---|
 | First Hill to Smith Tower | 104 m | 1.3 km | 25° | Down James Street from Broadway, past Smith Tower on Second Avenue, to Pioneer Square |
-| Pike Street to the piers | 84 m | 2.1 km | 27° | Down Pike Street from Broadway to the Market, along Pike Place, through the North Arcade, over the Desimone Bridge and across MarketFront, then down the Overlook Walk and the Salish Steps to the waterfront |
+| Pike Street to the piers | 84 m | 2.1 km | 27° | Down Pike Street from Broadway to the Market, along Pike Place, through the North Arcade, over the Desimone Bridge and across MarketFront, then down the Overlook Walk and the Salish Steps |
+| Queen Anne to the Needle | 68 m | 1.7 km | 26° | From Kerry Park down Queen Anne Avenue (the Counterbalance) and Warren Avenue into Seattle Center, past the International Fountain to MoPOP at the foot of the Space Needle |
+| Beacon Hill to the stadiums | 50 m | 2.7 km | 18° | From the Jose Rizal Bridge by Dr. Jose Rizal Park down the South Lane Street steps and Dearborn Street, between T-Mobile Park and Lumen Field, along Lumen Field and King Street to King Street Station |
+| Phinney Ridge to Gas Works | 98 m | 3.4 km | 20° | Down Linden Avenue to the Fremont Troll, under the Aurora Bridge and along the Ship Canal to Gas Works Park |
+| Red Square to Husky Stadium | 36 m | 1.7 km | 13° | From the Quad's cherry trees through Red Square and down Rainier Vista to Husky Stadium and the Montlake Cut |
 
 The exaggeration factor is a single argument (`50_export_engine.py 3`). The
 `*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
@@ -118,7 +126,7 @@ numbers are in `data/out/verify_report.json`.
 | Lake levels above the Ballard Locks (5 water bodies) | all within 0.05 m of 5.63 m NAVD88, inside the USACE band of 5.12–5.73 m | ✅ |
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
-| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 28/28 views: the 10 blind-test views and 18 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 3 views down the runs | ✅ |
+| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 28/28 views: the 10 blind-test views and 18 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 7 views down the runs | ✅ |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 

@@ -4,8 +4,9 @@ The fall-line courses (40_courses.py) start on summits and follow the steepest
 descent, so none passes downtown, the waterfront or the landmark models. These
 runs are picked by hand: each is a list of waypoints, street intersections or
 points, and the route between them is the shortest path on the OSM street and
-footpath graph (streets, footways, steps, plazas; not indoor corridors), or a
-straight line where the run crosses a terrace or follows a model's deck.
+footpath graph (streets, footways, steps, plazas; not indoor corridors), weighted
+against climbing, or a straight line where the run crosses a terrace or follows a
+model's deck.
 
 Each point's height is the surface a skier would be on in the engine: a ray cast
 down from 3 m above the previous point onto the terrain, bridge and pier decks,
@@ -13,6 +14,9 @@ building tiles and every landmark model. So the run rides the Overlook Walk's
 deck and MarketFront's terrace and passes under signs and skybridges. A wall in
 the way is a step up of more than 1.5 m between points 2 m apart, or anything a
 level ray 1 m above the snow hits before the next point.
+
+Trees whose trunks stand on a run's line (street trees on a footway's centreline,
+mostly) are cleared from the exported tree and trunk-collision tiles.
 
 usage: 51_runs.py   (rewrites the hand-picked entries in game/manifest.json)
 """
@@ -24,6 +28,7 @@ import geopandas as gpd
 import networkx as nx
 import numpy as np
 import open3d as o3d
+import rasterio
 import trimesh
 from shapely.geometry import LineString, Point
 
@@ -34,6 +39,8 @@ GAME = ROOT / "game"
 STEP = 2.0
 HEAD = 2.2          # m above the last point a ray starts (a skier's height): steps up are ridden, roofs overhead are not
 WALL = 1.5          # a rise bigger than this between neighbouring points is a wall in the way
+CLIMB_COST = 30.0   # m of route a metre of climb costs when routing
+CLEAR = 0.6         # m a run keeps from a trunk; trees closer are cleared
 ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "service",
             "pedestrian", "footway", "path", "steps", "cycleway", "primary_link", "secondary_link"}
 
@@ -58,6 +65,37 @@ RUNS = {
                 ("line", 549430.0, 5273122.0), ("line", 549362.0, 5273122.0),         # arcade, bridge, plaza
                 ("line", 549362.0, 5273110.0), ("line", 549374.0, 5273096.0)]        # MarketFront's terraces
         + [("line", e, n) for e, n in WALK]},
+    "Queen Anne to the Needle": {
+        "about": "From Kerry Park down Queen Anne Avenue (the Counterbalance) and Warren Avenue into Seattle "
+                 "Center, past the International Fountain to MoPOP at the foot of the Space Needle (the Needle and "
+                 "the Science Center stand on a rise the run would have to climb)",
+        "via": [("pt", 548074.0, 5275343.0), ("x", "West Highland Drive", "2nd Avenue West"),
+                ("x", "Queen Anne Avenue North", "West Highland Drive"), ("x", "Queen Anne Avenue North", "Mercer Street"),
+                ("pt", 548530.0, 5274776.0), ("pt", 548530.0, 5274640.0), ("pt", 548640.0, 5274628.0),
+                ("line", 548690.0, 5274585.0), ("pt", 548915.0, 5274470.0)]},
+    "Beacon Hill to the stadiums": {
+        "about": "From the north end of the Jose Rizal Bridge, beside Dr. Jose Rizal Park, down the South Lane "
+                 "Street steps and Dearborn Street to Royal Brougham Way between T-Mobile Park and Lumen Field, then "
+                 "along Lumen Field and Pioneer Square's south edge on King Street to King Street Station, with "
+                 "Union Station beyond",
+        "via": [("pt", 551326.0, 5271705.0), ("pt", 551174.0, 5271651.0),
+                ("x", "South Royal Brougham Way", "Airport Way South"),
+                ("pt", 550470.0, 5271217.0), ("line", 550250.0, 5271210.0),
+                ("x", "South Royal Brougham Way", "Occidental Avenue South"), ("x", "Occidental Avenue South", "South King Street"),
+                ("line", 550326.0, 5271872.0)]},
+    "Phinney Ridge to Gas Works": {
+        "about": "From Phinney Ridge down Linden Avenue to the Fremont Troll, under the Aurora Bridge and along the "
+                 "Ship Canal to Gas Works Park",
+        "via": [("x", "Phinney Avenue North", "North 50th Street"), ("x", "Linden Avenue North", "North 50th Street"),
+                ("pt", 548916.0, 5277739.0), ("x", "North 36th Street", "Troll Avenue North"),
+                ("x", "Troll Avenue North", "North 34th Street"), ("line", 549205.0, 5277479.0),
+                ("line", 549357.0, 5277446.0), ("pt", 549935.0, 5277144.0)]},
+    "Red Square to Husky Stadium": {
+        "about": "UW: from the Quad's cherry trees through Red Square and down Rainier Vista to Husky Stadium and the "
+                 "Montlake Cut",
+        "via": [("pt", 552030.0, 5278510.0), ("pt", 552016.0, 5278449.0), ("pt", 551872.0, 5278284.0),
+                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0),
+                ("pt", 552268.0, 5277400.0)]},
 }
 
 
@@ -69,12 +107,20 @@ def streets():
 
 
 def graph(g):
-    G = nx.Graph()
+    """Directed street graph: each step costs its length plus CLIMB_COST per metre it climbs (bare earth),
+    so routes go downhill where the streets allow."""
+    segs = []
     for line in g.geometry:
         c = np.asarray(line.coords)[:, :2].round(2)
-        for a, b in zip(map(tuple, c[:-1]), map(tuple, c[1:])):
-            if a != b:
-                G.add_edge(a, b, w=float(np.hypot(b[0] - a[0], b[1] - a[1])))
+        segs += [(tuple(a), tuple(b)) for a, b in zip(c[:-1], c[1:]) if tuple(a) != tuple(b)]
+    nodes = sorted({q for s in segs for q in s})
+    with rasterio.open(ROOT / "data" / "out" / "dem_1m.tif") as dem:
+        z = dict(zip(nodes, (float(v_[0]) for v_ in dem.sample(nodes))))
+    G = nx.DiGraph()
+    for a, b in segs:
+        L = float(np.hypot(b[0] - a[0], b[1] - a[1]))
+        G.add_edge(a, b, w=L + CLIMB_COST * max(z[b] - z[a], 0.0))
+        G.add_edge(b, a, w=L + CLIMB_COST * max(z[a] - z[b], 0.0))
     return G
 
 
@@ -167,6 +213,56 @@ class Surface:
         return y, walls
 
 
+def clear_trees(m, lines):
+    """Remove trees whose trunks are within their radius + CLEAR of any run line (Godot x, z polylines,
+    0.5 m steps) from the trunk-collision tiles and the instance tiles; returns the cleared (x, z)."""
+    from scipy.spatial import cKDTree
+    qt = cKDTree(np.vstack(lines))
+    trees = m["trees"]
+    col = trees["collision"]
+    d = GAME / col["dir"].replace("res://", "")
+    cells, cm, tile = col["cells_per_tile"], col["cell_m"], trees["tile_m"]
+    ox, oz = col["origin_xz"]
+    head = (cells * cells + 1) * 4
+    gone = []
+    for t in col["tiles"]:
+        i, j = t[0], t[1]
+        f = d / col["file"].format(i=i, j=j)
+        raw = np.fromfile(f, np.uint8)
+        rec = np.frombuffer(raw[head:].tobytes(), np.float32).reshape(-1, 5)
+        dist, _ = qt.query(rec[:, [0, 2]])
+        bad = dist < rec[:, 3] + CLEAR
+        if not bad.any():
+            continue
+        gone.append(rec[bad][:, [0, 2]])
+        rec = rec[~bad]                                       # still sorted by cell
+        ci = np.clip(np.floor((rec[:, 0] - ox - i * tile) / cm), 0, cells - 1)
+        cj = np.clip(np.floor((rec[:, 2] - oz - j * tile) / cm), 0, cells - 1)
+        off = np.searchsorted(cj * cells + ci, np.arange(cells * cells + 1)).astype(np.int32)
+        with open(f, "wb") as fh:
+            fh.write(off.tobytes())
+            fh.write(rec.astype(np.float32).tobytes())
+        t[2] = int(len(rec))
+    if not gone:
+        return np.zeros((0, 2))
+    gone = np.vstack(gone)
+    gt = cKDTree(gone)
+    total = 0
+    for kd in trees["kinds"].values():
+        for t in kd["tiles"]:
+            f = GAME / t["buffer"].replace("res://", "").replace(".res", ".bin")
+            buf = np.fromfile(f, np.float32).reshape(-1, 12)
+            dist, _ = gt.query(buf[:, [3, 11]])
+            keep = dist > 0.01
+            if not keep.all():
+                buf[keep].tofile(f)
+                t["count"] = int(keep.sum())
+        kd["count"] = int(sum(t["count"] for t in kd["tiles"]))
+        total += kd["count"]
+    trees["count"] = total
+    return gone
+
+
 def window_grade(s, y, w):
     best = 0.0
     j = 0
@@ -186,7 +282,7 @@ def main():
     G = graph(g)
     nodes = np.array(list(G.nodes))
     print(f"street graph: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges in {time.time() - t0:.1f}s", flush=True)
-    out = []
+    out, lines = [], []
     for name, spec in RUNS.items():
         t1 = time.time()
         via, prev = [], None
@@ -194,6 +290,9 @@ def main():
             prev = waypoint(g, w, prev)
             via.append(prev)
         xy = route(G, nodes, via, [w[0] for w in spec["via"]])
+        s0 = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+        t0_ = np.arange(0, s0[-1], 0.5)
+        lines.append(np.column_stack([gx(np.interp(t0_, s0, xy[:, 0])), gz(np.interp(t0_, s0, xy[:, 1]))]))
         surf = Surface(m, xy)
         y, walls = surf.ride(xy)
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
@@ -214,6 +313,10 @@ def main():
               f"in {time.time() - t1:.1f}s", flush=True)
         for i in walls[:10]:
             print(f"   wall at {s[i]:.0f} m ({xy[i, 0]:.1f}, {xy[i, 1]:.1f}): {y[i - 1]:.1f} -> {y[i]:.1f}")
+    gone = clear_trees(m, lines)
+    for r, ln in zip(out, lines):
+        r["trees_cleared"] = int(sum(np.hypot(*(ln - g).T).min() < 3.0 for g in gone)) if len(gone) else 0
+    print(f"{len(gone)} trees cleared off the run lines", flush=True)
     m["courses"] = [c for c in m["courses"] if c.get("kind") != "hand-picked"] + out
     for path in (GAME / "manifest.json", ROOT / "data" / "out" / "engine" / "manifest.json"):
         path.write_text(json.dumps(m))

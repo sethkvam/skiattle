@@ -113,7 +113,11 @@ LANDMARK_VIEWS = [
 ]
 LANDMARK_CLUTTER = 0.15   # landmark shots may stand in a street canyon: nearby walls up to 15 % of the frame
 RUN_VIEWS = [("run_james_street", "First Hill to Smith Tower", None), ("run_pike_street", "Pike Street to the piers", None),
-             ("run_overlook_walk", "Pike Street to the piers", (549379.0, 5273087.0))]
+             ("run_overlook_walk", "Pike Street to the piers", (549379.0, 5273087.0)),
+             ("run_queen_anne", "Queen Anne to the Needle", (548334.0, 5275300.0)),
+             ("run_beacon_hill", "Beacon Hill to the stadiums", (550470.0, 5271217.0)),
+             ("run_fremont_troll", "Phinney Ridge to Gas Works", (548960.0, 5277725.0)),
+             ("run_rainier_vista", "Red Square to Husky Stadium", (551979.0, 5278056.0))]
 
 
 class Site:
