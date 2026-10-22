@@ -47,7 +47,8 @@ from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT
                     WORK, XMAX, SHORE_BAND_M, PUGET_MSL, engine_y, structure_scale, structure_top,
                     XMIN, YMAX, YMIN)
 from lidarkit import pier_deck  # noqa: E402
-from meshkit import arch, beam, export_glb, flat_mesh, gx, gz, lathe, merge, polygon_mesh, wall_panel  # noqa: E402
+from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, merge, polygon_mesh, prism,  # noqa: E402
+                     wall_panel)
 import campus  # noqa: E402
 import downtown  # noqa: E402
 import market  # noqa: E402
@@ -174,6 +175,13 @@ def facade(b):
     return out
 
 
+# Open below: OSM building=roof and =carport are roofs on posts (fuel-station and market canopies,
+# the Convention Center Arch over Pike Street), building=bridge a skybridge over a street. Each is a
+# slab this deep (true m) under its roof, with a blank fascia and soffit, instead of a block to the
+# ground that would wall off the street.
+HANGING = {"roof": 1.0, "carport": 1.0, "bridge": 5.0}
+
+
 def building_tiles(b, k, tower_scale, modelled):
     """modelled: rows (bool array) that venues.py rebuilds; they and the water tower are left out."""
     files = []
@@ -186,10 +194,17 @@ def building_tiles(b, k, tower_scale, modelled):
         out = {}
         for label, sel in (("tall", grp.height >= TALL), ("low", grp.height < TALL)):
             parts = []
-            for geom, base, top, i in zip(grp.geometry[sel], grp.base[sel], grp.top[sel], grp.index[sel]):
+            for geom, base, top, i, kind, h in zip(grp.geometry[sel], grp.base[sel], grp.top[sel], grp.index[sel],
+                                                   grp.building[sel], grp.height[sel]):
                 polys = geom.geoms if isinstance(geom, MultiPolygon) else [geom]
+                depth = HANGING.get(kind)
                 for p in polys:
-                    parts.append(polygon_mesh(p, engine_y(base, k) - 2.0, top, fac[i], (*SNOW, 255)))
+                    if depth is not None and h > depth + 2.0:
+                        blank = (*fac[i][:3], 0) if kind != "bridge" else fac[i]
+                        bottom = top - structure_scale(h, tower_scale) * depth
+                        parts.append(join(prism(p, bottom, top, blank, (*SNOW, 255), floor=(*fac[i][:3], 0))))
+                    else:
+                        parts.append(polygon_mesh(p, engine_y(base, k) - 2.0, top, fac[i], (*SNOW, 255)))
             out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts)
         for label in ("tall", "low"):
             f = ASSETS / "buildings" / f"{label}_{tx}_{ty}.glb"

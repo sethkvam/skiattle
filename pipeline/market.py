@@ -472,10 +472,88 @@ def building(M, poly, style, hole=None):
             if not len(T):
                 continue
             faces.append((piece, pl))
+            c = piece.centroid
+            if style in PAVILIONS and plane_at(pl, c.x, c.y) > M.G(c.x, c.y) + PAVILION_CLEAR:
+                parts += pavilion(M, piece, pl, step_rgba)
+                continue
             parts.append(surface(T, plane_at(pl, T[..., 0], T[..., 1]), M.y, roof_colour))
             parts += ring_walls(piece, lambda e, n: np.full(np.shape(e), M.ybot),
                                 lambda e, n, pl=pl: M.y(e, n, plane_at(pl, e, n)), Bands(spec, M, p.exterior), step=4.0)
     return parts, faces
+
+
+# Open at street level: MarketFront's covered pavilion and the North Arcade's market hall are roofs over
+# stalls open to the plaza and Pike Place. Their roof faces this far over the street stand on posts.
+PAVILIONS = {"marketfront", "north_arcade"}
+PAVILION_CLEAR = 2.5
+PAVILION_ROOF = 0.8             # m: the pavilion roof's depth
+PAVILION_POST = (58, 60, 64, 0)
+PAVILION_SOFFIT = (176, 170, 160, 0)
+PLAZA_WALL = (150, 92, 62, 0)
+
+
+DESIMONE = "415327716"           # OSM man_made=bridge: the Joe Desimone Bridge over Western Avenue
+
+
+def desimone_bridge(M, bbox):
+    """The Joe Desimone Bridge, the covered walkway from the North Arcade over Western Avenue to MarketFront's
+    plaza (OSM has only its outline): a 1.2 m deck flush with Pike Place, under a roof at the lidar's
+    height on posts, open to Western Avenue below."""
+    mp = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["osm_way_id"], bbox=bbox).to_crs(CRS)
+    poly = mp[mp.osm_way_id == DESIMONE].geometry
+    if poly.empty:
+        return []
+    poly = poly.iloc[0]
+    z = float(np.median(M.P.dsm[M.P.mask(poly.buffer(-0.5))]))
+    deck = street_deck(M)
+
+    def roof(e, n):
+        return M.y(e, n, np.full(np.shape(e), z))
+
+    def under(e, n):
+        return M.y(e, n, np.full(np.shape(e), z - PAVILION_ROOF))
+    parts = []
+    for piece in polys(poly):
+        parts += prism(piece, under, roof, PAVILION_SOFFIT, roof=(*SNOW, 0), floor=PAVILION_SOFFIT, step=4.0)
+        parts += prism(piece, lambda e, n: deck(e, n) - 1.2, deck, PLAZA_WALL, roof=(*SNOW, 0),
+                       floor=PAVILION_SOFFIT, step=4.0)
+        ring = piece.buffer(-0.4).exterior if not piece.buffer(-0.4).is_empty else piece.exterior
+        for t in np.arange(0.0, ring.length, 6.0):
+            q = ring.interpolate(t)
+            V, F = beam([gx(q.x), float(deck(q.x, q.y)), gz(q.y)], [gx(q.x), float(under(q.x, q.y)), gz(q.y)], 0.3)
+            parts.append((V, F, np.tile(PAVILION_POST, (len(V), 1))))
+    return parts
+
+
+def street_deck(M):
+    """Godot y of a deck flush with Pike Place: the street's bare earth at the nearest point on it."""
+    def deck(e, n):
+        q = shapely.line_interpolate_point(M.street, shapely.line_locate_point(M.street, shapely.points(
+            np.asarray(e, float).ravel(), np.asarray(n, float).ravel())))
+        z = M.P.sample(M.ground, shapely.get_x(q), shapely.get_y(q))
+        return (engine_y(z, M.k) + 0.15).reshape(np.shape(e))
+    return deck
+
+
+def pavilion(M, piece, pl, roof_rgba):
+    """MarketFront's covered market pavilion: the lidar roof face as a roof on posts every 8 m round its
+    edge, over the plaza deck flush with Pike Place, so the plaza runs on under it as it does in
+    reality."""
+    def roof(e, n):
+        return M.y(e, n, plane_at(pl, e, n))
+
+    def under(e, n):
+        return M.y(e, n, plane_at(pl, e, n) - PAVILION_ROOF)
+
+    deck = street_deck(M)
+    parts = prism(piece, under, roof, (*roof_rgba[:3], 0), roof=roof_rgba, floor=PAVILION_SOFFIT, step=4.0)
+    parts += prism(piece, M.ybot, deck, PLAZA_WALL, roof=(*SNOW, 0), step=4.0)
+    ring = piece.buffer(-0.6).exterior if not piece.buffer(-0.6).is_empty else piece.exterior
+    for t in np.arange(0.0, ring.length, 8.0):
+        q = ring.interpolate(t)
+        V, F = beam([gx(q.x), float(deck(q.x, q.y)), gz(q.y)], [gx(q.x), float(under(q.x, q.y)), gz(q.y)], 0.35)
+        parts.append((V, F, np.tile(PAVILION_POST, (len(V), 1))))
+    return parts
 
 
 CANOPY_FASCIA = (226, 220, 200, 0)
@@ -887,9 +965,9 @@ def ocean_pavilion(pav, k):
 def walk_profile(walk, y_north, y_south, z_north, ground, k):
     """Deck height along the walk: from MarketFront's terrace (north tip, true z_north) down to the
     Ocean Pavilion's roof (south bulb) at an even true grade, with 8 m landings at both ends. Like
-    every structure the deck keeps its true clearance over the bare earth under it (ground(e, n)):
-    y = E(g) + (z - g), plus a correction blending linearly to meet MarketFront and the pavilion
-    roof (y_north, y_south) exactly."""
+    every structure the deck keeps its true clearance over the bare earth under its centreline
+    (ground(e, n)), level across: y = E(g) + (z - g), plus a correction blending linearly to meet
+    MarketFront and the pavilion roof (y_north, y_south) exactly."""
     guide = LineString([(549373.0, 5273090.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
                         (549402.0, 5272996.0)])
     T = guide.length
@@ -903,7 +981,8 @@ def walk_profile(walk, y_north, y_south, z_north, ground, k):
         t = shapely.line_locate_point(guide, shapely.points(np.asarray(e).ravel(), np.asarray(n).ravel()))
         f = np.clip((t - 8.0) / (T - 20.0), 0.0, 1.0)
         z = z_north + (z_south - z_north) * f
-        g = np.asarray(ground(np.asarray(e).ravel(), np.asarray(n).ravel()), float)
+        q = shapely.line_interpolate_point(guide, t)          # the ground under the centreline: level across
+        g = np.asarray(ground(shapely.get_x(q), shapely.get_y(q)), float)
         return (engine_y(g, k) + (z - g) + d_north * (1 - f) + d_south * f).reshape(np.shape(e))
     return y, guide
 
@@ -918,12 +997,15 @@ def walk_sides(a, b_, la, lb, ya, yb):
     return [(la, lb, ma, mb, (*WALK_WALL, 255)), (ma, mb, ya, yb, (*WALK_PLANT, 255))]
 
 
-def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_north, k):
+def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_north, k, marketfront=None):
     """The Overlook Walk (James Corner Field Operations / LMN, opened 4 Oct 2024): the OSM bridge
     polygon as a deck from MarketFront down to the Ocean Pavilion's roof; a solid planted landform
     over the bluff and a 1.5 m slab bridge over Elliott Way / Alaskan Way; glass rails, planting
     beds, the glass-roofed pavilion on white columns, the cafe kiosk, and the Salish Steps down
     to the Alaskan Way plaza."""
+    if marketfront is not None:              # the deck laps 1 m onto MarketFront's terrace: no crack between them
+        lap = walk.union(walk.buffer(1.0).intersection(marketfront)).buffer(0.6, join_style="mitre")
+        walk = max(polys(lap.buffer(-0.6, join_style="mitre")), key=lambda q: q.area)
     P, dem = dem_patch(walk)
     yd, guide = walk_profile(walk, y_north, y_south, z_north, lambda e, n: P.sample(dem, e, n), k)
 
@@ -952,7 +1034,7 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_nort
         paint += ring_walls(p, lambda e, n: yd(e, n) - 1.5, yd, lambda a, b_, la, lb, ya, yb: [(la, lb, ya, yb, (*CONCRETE, 255))],
                             step=3.0)
     # rails along the free edges (not against MarketFront, the garage or the pavilion)
-    neighbours = unary_union([pav, canopy_poly, kiosk])
+    neighbours = unary_union([pav, canopy_poly, kiosk] + ([marketfront] if marketfront is not None else []))
     ring = np.asarray(shapely.segmentize(walk.exterior, 3.0).coords)
     for a, b_ in zip(ring[:-1], ring[1:]):
         mid = Point(*(a + b_) / 2)
@@ -1057,7 +1139,7 @@ def build(b, k, tower_scale):
         if name == "pike_place_market":
             p, extra, f_ = west_details(M, b, faces)
             paint += p
-            fac += f_
+            fac += f_ + desimone_bridge(M, bbox)
             west_faces, west_M = faces, M
         hit = b.osm_way_id.isin(list(ids)).to_numpy()
         drop |= hit
@@ -1085,7 +1167,8 @@ def build(b, k, tower_scale):
     z_top = max(zs)[1] if zs else 30.0
     c = tip.centroid
     y_north = float(west_M.y(c.x, c.y, z_top))
-    wpaint, winfo = overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_roof + 0.05, z_top, k)
+    wpaint, winfo = overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_roof + 0.05, z_top, k,
+                                  b[b.osm_way_id == "184870424"].geometry.iloc[0])
     export_glb({"overlook_walk-col": merge(wpaint)}, ASSETS / "overlook_walk.glb")
     paths.append("res://assets/overlook_walk.glb")
     gone = b.osm_way_id.isin(["1256939000", "1256939013"]).to_numpy()
