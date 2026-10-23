@@ -23,7 +23,9 @@ trunk collision tiles, trees/*.bin).
 
 The landmark modules replace building rows with their own models, and may clear
 lidar trees (cherry trees for conifers) or paint the terrain colour (plazas);
-venues.terrain_fills() levels terrain the 2021 lidar caught mid-construction.
+venues.terrain_fills() levels terrain the 2021 lidar caught mid-construction, and
+groom() levels the ground across the hand-picked runs where they cross slopes (their
+lines from 51_runs.py's last run).
 """
 import json
 import math
@@ -39,6 +41,7 @@ import cv2  # noqa: E402
 import geopandas as gpd  # noqa: E402
 import numpy as np  # noqa: E402
 import rasterio  # noqa: E402
+from scipy import ndimage  # noqa: E402
 from rasterio.features import rasterize  # noqa: E402
 import shapely  # noqa: E402
 from shapely.geometry import MultiPolygon, Point, Polygon  # noqa: E402
@@ -134,6 +137,58 @@ def heights_and_color(roads, buildings, water):
     color[(hts < 2.5) & (hts > 0.3) & ~wmask] = (*SHORE, 255)
     color[rmask] = (*GROOMED, 255)
     return hts, color
+
+
+GROOM_W = 4.0       # m either side of a run's line the ground is levelled where it slopes across it ...
+GROOM_BLEND = 2.0   # ... meeting the ground again over this much more
+GROOM_CROSS = 1.0   # m (true) the ground GROOM_W to one side must stand off the line for it to be levelled
+
+
+def groom(hts):
+    """Level the ground across the hand-picked runs (data/out/run_lines.json, written by 51_runs.py) where
+    it slopes across them. A path cut across a slope is level across its width, but on the 2 m grid and
+    at k-fold relief it becomes a ledge on a cliff; so wherever the ground GROOM_W to a side of a run
+    stands more than GROOM_CROSS off the line's height (and a few metres either side of that), the
+    ground within GROOM_W of the line is set to the line's height (its true height along the line, a
+    5-point running median), blending back over GROOM_BLEND. Only where the run rides the ground, not
+    a deck, a roof or water. Edits hts (true heights) in place; returns the number of vertices moved."""
+    from scipy.spatial import cKDTree
+    f = OUT / "run_lines.json"
+    if not f.exists():
+        return 0
+    runs = json.loads(f.read_text())
+
+    def at(e, n):
+        return ndimage.map_coordinates(hts, [(YMAX - np.asarray(n)) / SPACING, (np.asarray(e) - XMIN) / SPACING],
+                                       order=1, mode="nearest")
+    pts, zs = [], []
+    for r in runs.values():
+        P, on = np.asarray(r["en"], float), np.asarray(r["terrain"], bool)
+        d = np.gradient(P, axis=0)
+        d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
+        side = np.column_stack([d[:, 1], -d[:, 0]])
+        zc = ndimage.median_filter(at(*P.T), 5, mode="nearest")
+        cross = np.maximum(np.abs(at(*(P + GROOM_W * side).T) - zc), np.abs(at(*(P - GROOM_W * side).T) - zc))
+        keep = ndimage.binary_dilation(on & (cross > GROOM_CROSS), iterations=3) & on
+        for i in np.nonzero(keep[:-1] & keep[1:])[0]:            # the line between kept points, every 0.5 m
+            t = np.linspace(0, 1, max(int(np.hypot(*(P[i + 1] - P[i])) / 0.5), 1), endpoint=False)[:, None]
+            pts.append(P[i] + t * (P[i + 1] - P[i]))
+            zs.append(zc[i] + t[:, 0] * (zc[i + 1] - zc[i]))
+    if not pts:
+        return 0
+    pts, zs = np.vstack(pts), np.concatenate(zs)
+    tree = cKDTree(pts)
+    lo, hi = pts.min(0) - GROOM_W - GROOM_BLEND, pts.max(0) + GROOM_W + GROOM_BLEND
+    j0, j1 = int((lo[0] - XMIN) // SPACING), int((hi[0] - XMIN) // SPACING) + 2
+    i0, i1 = int((YMAX - hi[1]) // SPACING), int((YMAX - lo[1]) // SPACING) + 2
+    J, I = np.meshgrid(np.arange(j0, j1), np.arange(i0, i1))
+    V = np.column_stack([XMIN + SPACING * J.ravel(), YMAX - SPACING * I.ravel()])
+    dist, k = tree.query(V, distance_upper_bound=GROOM_W + GROOM_BLEND)
+    near = np.isfinite(dist)
+    w = np.clip((dist[near] - GROOM_W) / GROOM_BLEND, 0.0, 1.0)
+    ii, jj = I.ravel()[near], J.ravel()[near]
+    hts[ii, jj] = zs[k[near]] + w * (hts[ii, jj] - zs[k[near]])
+    return int(near.sum())
 
 
 # ---------------------------------------------------------------- meshes -----
@@ -693,8 +748,9 @@ def main():
     fills = venues.terrain_fills()
     for poly, z in fills:
         hts[vertex_mask([poly], hts.shape)] = z
+    groomed = groom(hts)
     print(f"terrain {hts.shape[1]}x{hts.shape[0]} vertices, {hts.min():.1f}..{hts.max():.1f} m, "
-          f"{len(fills)} fill(s) in {time.time()-t0:.0f}s", flush=True)
+          f"{len(fills)} fill(s), {groomed} vertices levelled across runs in {time.time()-t0:.0f}s", flush=True)
 
     eng = engine_y(hts, k).astype(np.float32)   # what Terrain3D shows
     modelled, venue_info, venue_files = venues.build(b, k, tower_scale, engine_ground(eng))
