@@ -16,6 +16,11 @@ func _run() -> void:
 	var keys := OS.get_cmdline_user_args()
 	if keys.is_empty():
 		keys = PackedStringArray(["baker", "stevens", "crystal"])
+	for key in keys:  # game/resorts/ is generated, so a fresh checkout has none
+		if not FileAccess.file_exists("res://resorts/%s/manifest.json" % key):
+			push_error("res://resorts/%s/manifest.json is missing: build the ski areas first (README, Running the ski areas)" % key)
+			quit(1)
+			return
 	for key in keys:
 		var dir := "res://resorts/%s" % key
 		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/manifest.json"))
