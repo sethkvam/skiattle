@@ -34,3 +34,7 @@ enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg")
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
 camera/depth/far=40000.0
+
+[autoload]
+
+Maps="*res://scripts/maps.gd"

@@ -16,7 +16,8 @@ func _run() -> void:
 		await physics_frame
 	var ride: Node = scene.get_node("Ride")
 	var ok := true
-	var n_menu: int = ride._menu_list.get_child_count()
+	var n_bus: int = ride._menu_list.find_children("Bus_*", "Button", false, false).size()  # then the buses (maps.gd)
+	var n_menu: int = ride._menu_list.get_child_count() - n_bus
 	ok = _check("menu lists every course (%d)" % n_menu, n_menu == ride.courses.size() and n_menu > 0) and ok
 	ok = _check("hand-picked runs come first", ride.courses[0].kind == "hand-picked") and ok
 	ride._start(ride.courses[0])
