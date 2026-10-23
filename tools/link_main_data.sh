@@ -1,0 +1,74 @@
+#!/bin/sh
+# Give a git worktree the untracked data and generated files the main checkout has,
+# so it can run the pipeline, build scenes and run the headless tests.
+#
+#   tools/link_main_data.sh            # from anywhere inside the worktree
+#
+# .tools (the conda environment) is symlinked. Everything else is cloned with
+# clonefile(2) (cp -c): an APFS clone takes no space until one side changes it, so
+# a worktree can rebuild its own data without touching the main checkout's. If the
+# volume can't clone, the item is symlinked instead and the script says so; it
+# never makes a full copy. Anything already in the worktree is left alone.
+set -eu
+
+here=$(git rev-parse --show-toplevel)
+main=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)
+here=$(cd "$here" && pwd -P)
+if [ "$here" = "$main" ]; then
+	echo "This is the main checkout ($main); run it from a worktree." >&2
+	exit 1
+fi
+
+cloned=0 linked=0 skipped=0 missing=0
+
+link() {
+	if [ -e "$here/$1" ] || [ -L "$here/$1" ]; then
+		skipped=$((skipped + 1))
+		return
+	fi
+	ln -s "$main/$1" "$here/$1"
+	echo "linked  $1"
+	linked=$((linked + 1))
+}
+
+clone() {
+	if [ ! -e "$main/$1" ]; then
+		echo "missing $1 (not in $main; build it there, see README)"
+		missing=$((missing + 1))
+		return
+	fi
+	if [ -e "$here/$1" ] || [ -L "$here/$1" ]; then
+		skipped=$((skipped + 1))
+		return
+	fi
+	mkdir -p "$(dirname "$here/$1")"
+	if cp -cpR "$main/$1" "$here/$1" 2>/dev/null; then
+		echo "cloned  $1"
+		cloned=$((cloned + 1))
+	else
+		echo "warning: can't clone $1 on this volume; symlinked, so writes reach the main checkout" >&2
+		ln -s "$main/$1" "$here/$1"
+		linked=$((linked + 1))
+	fi
+}
+
+start=$(date +%s)
+link .tools
+clone data
+# Godot's import cache: without it every glb and texture reimports (minutes).
+clone game/.godot
+# The generated files .gitignore lists under game/.
+for f in terrain_data assets/buildings assets/trees seattle.tscn manifest.json \
+	checkpoints.json captures.json resorts; do
+	clone "game/$f"
+done
+for f in "$main"/game/assets/*.glb "$main"/game/assets/*.glb.import; do
+	[ -e "$f" ] && clone "game/assets/${f##*/}"
+done
+
+echo "$cloned cloned, $linked linked, $skipped already present, $missing missing" \
+	"in $(($(date +%s) - start)) s"
+if [ ! -e "$here/data/out/street_spots.json" ]; then
+	echo "note: data/out/street_spots.json isn't built yet:" \
+		"(cd pipeline && ../.tools/env/bin/python 56_street_spots.py)"
+fi
