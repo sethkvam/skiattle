@@ -7,4 +7,10 @@
 - sniper rifles
 - phone a heli to elevate and fast travel
 - snowboard / split ski
-- ssx tricky
+- ssx tricky style tricks
+- better graphics / resolution
+- multiplayer
+- ideate on game loop - ssx style (races + slopestyle + big air + freeride)
+- ability to enter some secret buildings
+- ability to take off skis and climb buildings
+- snow skate with skate tricks
