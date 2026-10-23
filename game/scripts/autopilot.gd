@@ -2,12 +2,14 @@ extends RefCounted
 ## Rides a course the way a careful skier would, for the headless ride test (tools/test_runs.gd)
 ## and a demo: it steers at a point ahead on the line (pure pursuit, looking further ahead the
 ## faster it goes), brakes so that it reaches every turn ahead slow enough to hold at most a_lat of
-## sideways acceleration, tucks or skates otherwise, and jumps when it is stuck at a step.
+## sideways acceleration, tucks or skates otherwise, and jumps when it is stuck at a step. Before
+## water it lets the speed run instead, as a pond skim needs it.
 
 const Rider = preload("res://scripts/rider.gd")
 
 const PLAN_M := 160.0  # m of the course ahead it plans its speed over ...
 const PLAN_STEP := 5.0  # ... in steps of
+const RUN_IN_M := 100.0  # m before water it stops braking
 
 var course
 var a_lat := 6.0     # m/s² it holds in a turn
@@ -32,8 +34,11 @@ func drive(r, delta: float) -> void:
 	var ang: float = r.heading.signed_angle_to(want.normalized(), Vector3.UP)
 	r.steer = clampf(-ang * 2.5, -1.0, 1.0)
 	v_max = allowed(s)
-	r.brake = spd > v_max + 1.5
-	r.tuck = not r.brake and spd < v_max - 2.0
+	# A pond skim takes all the speed there is: no braking on the run-in or on the water (it would
+	# only sink the rider), tucked.
+	var skim: bool = r.on_water or course.water_ahead(s, RUN_IN_M) < INF
+	r.brake = spd > v_max + 1.5 and not skim
+	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
 	_stuck = _stuck + delta if spd < 0.6 else 0.0
 	r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
 

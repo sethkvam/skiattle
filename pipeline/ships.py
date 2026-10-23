@@ -399,6 +399,7 @@ FONT = {
     "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
     "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
 }
 
 
@@ -541,9 +542,13 @@ def rounded_rect(hl, hw, r):
     return box(-hl + r, -hw + r, hl - r, hw - r).buffer(r, quad_segs=4)
 
 
-def fit_ferry():
-    """Heading, midship and the level heights of the ferry from its own DSM returns."""
-    e, n, r = FERRY_SEED[0], FERRY_SEED[1], 130
+def fit_hull(seed, slip_e, r=130, edge_a=(-35, 45), mirror_a=(-62, 55), prof_a=80):
+    """A double-ended ferry from its own DSM returns over the water (the DEM there is seabed): the
+    heading from the hull's long edges (decks over 8 m, edge_a metres along it), the midship from the
+    mirror symmetry of the deck profile (within mirror_a), and the DSM's half length (the first column
+    within prof_a of midship over 3 m) and width. East of slip_e the slip's span and towers join the
+    hull. Returns (fit, at): at(X, Y) reads the DSM in the midship frame (x along the heading, y to port)."""
+    e, n = seed
     with rasterio.open(OUT / "dsm_1m.tif") as dsm, rasterio.open(OUT / "dem_1m.tif") as dem:
         w = from_bounds(e - r, n - r, e + r, n + r, dsm.transform).round_offsets().round_lengths()
         s = dsm.read(1, window=w).astype(float)
@@ -551,13 +556,13 @@ def fit_ferry():
         tr = dsm.window_transform(w)
     obj = (g < 0.0) & (s > 4.0)                                    # above the water, over the seabed
     lab, _ = ndimage.label(obj)
-    i0, j0 = int(tr.f - FERRY_SEED[1]), int(FERRY_SEED[0] - tr.c)
+    i0, j0 = int(tr.f - seed[1]), int(seed[0] - tr.c)
     best = np.bincount(lab[max(i0 - 30, 0):i0 + 30, max(j0 - 30, 0):j0 + 30].ravel())
     best[0] = 0
     m = lab == np.argmax(best)
     I, J = np.nonzero(m)
     E, N = tr.c + J + 0.5, tr.f - I - 0.5
-    west = E < FERRY_SLIP_E
+    west = E < slip_e
     P = np.column_stack([E[west], N[west]])
     c = P.mean(0)
     u = np.linalg.eigh(np.cov((P - c).T))[1][:, 1]
@@ -573,7 +578,7 @@ def fit_ferry():
         jj = np.clip(np.floor(EE - tr.c).astype(int), 0, S.shape[1] - 1)
         return S[ii, jj]
     ce, cn = c
-    a, b = np.arange(-35, 45, 0.25), np.arange(-30, 30, 0.25)
+    a, b = np.arange(*edge_a, 0.25), np.arange(-30, 30, 0.25)
     AA, BB = np.meshgrid(a, b)
     for _ in range(3):                                              # the hull's long edges (decks > 8 m)
         hull = np.nan_to_num(sample(brg, ce, cn, AA, BB), nan=-1) > 8.0
@@ -592,30 +597,47 @@ def fit_ferry():
         uu = np.array([math.sin(math.radians(brg)), math.cos(math.radians(brg))])
         ce, cn = ce - off * uu[1], cn + off * uu[0]
     width_dsm = float(np.median((hi - lo)[ok]))
-    a = np.arange(-80, 80, 0.5)
+    a = np.arange(-prof_a, prof_a, 0.5)
     with warnings.catch_warnings():                                  # columns off the hull are all NaN
         warnings.simplefilter("ignore", RuntimeWarning)
         prof = np.nanmedian(sample(brg, ce, cn, *np.meshgrid(a, np.arange(-10, 10.1, 0.5))), axis=0)
     scores = []
+    lo_a, hi_a = mirror_a
     for ac in np.arange(-10, 10, 0.25):                            # double-ended: the profile's mirror centre
-        sel = (a >= -62) & (a <= 55) & (2 * ac - a >= -62) & (2 * ac - a <= 55)
+        sel = (a >= lo_a) & (a <= hi_a) & (2 * ac - a >= lo_a) & (2 * ac - a <= hi_a)
         scores.append((np.nanmean(np.abs(prof[sel] - np.interp(2 * ac - a[sel], a, prof))), ac))
     ac = min(scores)[1]
     uu = np.array([math.sin(math.radians(brg)), math.cos(math.radians(brg))])
     me, mn = ce + ac * uu[0], cn + ac * uu[1]
     tip = a[np.nonzero(np.any(np.nan_to_num(sample(brg, me, mn, *np.meshgrid(a, np.arange(-6, 6.1, 0.5))),
                                             nan=-1) > 3, axis=0))[0][0]]
+    fit = {"heading_deg": round(brg % 360, 2), "midship_en": [round(me, 2), round(mn, 2)],
+           "dsm_half_length_m": round(-tip, 2), "dsm_width_m": round(width_dsm, 2),
+           "true_length_m": round(-2 * tip - 2 * DSM_OUTER, 1), "true_beam_m": round(width_dsm - 2 * DSM_OUTER, 1),
+           "mirror_misfit_m": round(min(scores)[0], 3)}
+    return fit, lambda X, Y: sample(brg, me, mn, X, Y)
 
-    def med(x0, x1, y0, y1):                                        # median DSM over a box of the ship frame
-        X, Y = np.meshgrid(np.arange(x0, x1, 0.5), np.arange(y0, y1, 0.5))
-        v = sample(brg, me, mn, X, Y)
-        return float(np.nanmedian(v))
+
+def box_median(at, x0, x1, y0, y1):
+    """Median DSM over a box of a midship frame (fit_hull's at)."""
+    X, Y = np.meshgrid(np.arange(x0, x1, 0.5), np.arange(y0, y1, 0.5))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return float(np.nanmedian(at(X, Y)))
+
+
+def fit_ferry():
+    """Heading, midship and the level heights of the ferry from its own DSM returns."""
+    fit, at = fit_hull(FERRY_SEED, FERRY_SLIP_E)
+
+    def med(x0, x1, y0, y1):
+        return box_median(at, x0, x1, y0, y1)
 
     def med2(x0, x1, y0, y1):                                       # both ends of the double-ender
         return float(np.nanmedian([med(x0, x1, y0, y1), med(-x1, -x0, y0, y1)]))
     mx, my = FERRY_X["mast"]
-    mast = np.concatenate([sample(brg, me, mn, *np.meshgrid(np.arange(s * mx - 1.5, s * mx + 1.5, 0.5),
-                                                            np.arange(my - 1.5, my + 1.5, 0.5))).ravel() for s in (-1, 1)])
+    mast = np.concatenate([at(*np.meshgrid(np.arange(s * mx - 1.5, s * mx + 1.5, 0.5),
+                                           np.arange(my - 1.5, my + 1.5, 0.5))).ravel() for s in (-1, 1)])
     lv = {"car_deck_m": med(-68.5, -65.5, -2.5, 2.5),                # west end (the east end lies under the slip)
           "end_deck_m": float(np.nanmedian([med(-63.0, -55.0, 3.0, 8.0), med(-63.0, -55.0, -8.0, -3.0)])),
           "sun_deck_m": med2(20.0, 22.5, -7.0, 7.0),
@@ -625,10 +647,6 @@ def fit_ferry():
           "pilot_roof_m": med2(44.0, 50.0, 4.0, 5.5),
           "mast_top_m": float(np.nanpercentile(mast, 75)),
           "west_box_m": med(-36.0, -34.8, 5.3, 6.3)}
-    fit = {"heading_deg": round(brg % 360, 2), "midship_en": [round(me, 2), round(mn, 2)],
-           "dsm_half_length_m": round(-tip, 2), "dsm_width_m": round(width_dsm, 2),
-           "true_length_m": round(-2 * tip - 2 * DSM_OUTER, 1), "true_beam_m": round(width_dsm - 2 * DSM_OUTER, 1),
-           "mirror_misfit_m": round(min(scores)[0], 3)}
     return fit, {k_: round(v, 2) for k_, v in lv.items()}
 
 

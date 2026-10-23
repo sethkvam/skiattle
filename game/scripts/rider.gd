@@ -9,7 +9,12 @@ extends CharacterBody3D
 ##     braking costs a lot;
 ##   - pushing (skating) when slow, so near-level stretches can be crossed;
 ##   - a jump charged while the button is held, air time with spins, and landings that bring
-##     the skis round if the rider comes down facing backwards.
+##     the skis round if the rider comes down facing backwards;
+##   - water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a
+##     spring pond skim: planing lift goes with speed squared times the trim angle, so the trim
+##     rises as the skis slow, and below V_PLANE the trim they would need stalls them and the
+##     rider sinks. Planing costs the lift tilted back by the trim, g tan(trim), and skin friction
+##     on the wetted skis; there is no pushing off water.
 ## Each physics frame the rider reads steer, tuck, brake and jump. A driver sets them first
 ## through drive(rider, delta): the keys and pad (ride.gd) or the autopilot (autopilot.gd).
 
@@ -35,6 +40,13 @@ const AIR_TURN := 4.0       # rad/s of spin in the air
 const WALL_NORMAL_Y := 0.5  # a contact with a normal flatter than this is a wall
 const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
+const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
+const V_PLANE := 6.0        # m/s (22 km/h): the slowest two alpine skis plane at, trimmed at TRIM_MAX
+const TRIM_MAX := 0.21      # rad (12°)
+const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
+const CF_WET := 0.004       # skin friction coefficient of a planing ski
+const WET_AREA := 0.2       # m², wetted area of the two skis
+const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
 
 ## Input, set by the driver each physics frame: steer -1 (left) .. 1 (right); tuck (skate when
 ## slow); brake; jump held (charging), released to jump.
@@ -48,6 +60,9 @@ var driver: Object = null
 var heading := Vector3.FORWARD
 var ground_normal := Vector3.UP
 var on_snow := false
+## Planing on water (on_snow too: it is the floor), or sunk through it until place().
+var on_water := false
+var sunk := false
 ## Seconds since the skis left the snow (0 on the snow).
 var air_s := 0.0
 var charge := 0.0
@@ -63,6 +78,9 @@ var _body: Node3D
 var _lean := 0.0
 var _crouch := 0.0
 var _up := Vector3.UP
+var _spray: CPUParticles3D
+var _splash: CPUParticles3D
+var _splashed := false
 
 
 func _ready() -> void:
@@ -81,7 +99,7 @@ func _ready() -> void:
 	max_slides = 6
 	safe_margin = 0.02
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | WATER_LAYER
 	_build_visual()
 
 
@@ -98,6 +116,9 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_was_jump = false
 	air_s = 0.0
 	on_snow = false
+	on_water = false
+	sunk = false
+	collision_mask = 1 | WATER_LAYER
 	clock = 0.0
 	impacts.clear()
 	_up = Vector3.UP
@@ -108,12 +129,19 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	if driver:
 		driver.drive(self, delta)
+	if sunk:  # in the water there is nothing to push, steer or jump off
+		steer = 0.0
+		tuck = false
+		brake = false
+		jump = false
 	_launched = false
 	var v := velocity
 	if is_on_floor():
 		v = _on_snow(v, get_floor_normal(), delta)
 	else:
 		v = _in_air(v, delta)
+	if sunk:
+		v *= exp(-SINK_DAMP * delta)
 	velocity = v
 	var was_on_snow := on_snow
 	if was_on_snow and not _launched and _step_up(v * delta):
@@ -135,7 +163,32 @@ func _physics_process(delta: float) -> void:
 		var who := wall.get_collider()
 		impacts.append({"t": clock, "loss": v.length() - velocity.length(), "pos": global_position,
 				"normal": wall.get_normal(), "collider": collider_name(who)})
+	on_water = is_on_floor() and _floor_is_water()
 	_pose(delta)
+
+
+## Whether what is under the soles is water: the first thing a short ray down meets, so a beach
+## or a deck over the water is not.
+func _floor_is_water() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.3,
+			global_position + Vector3.DOWN * 0.3, collision_mask, [get_rid()])
+	var c = get_world_3d().direct_space_state.intersect_ray(q).get("collider")
+	return c is CollisionObject3D and (c.collision_layer & WATER_LAYER) != 0
+
+
+## Deceleration (m/s²) of skis planing at speed spd. Lift goes with v² times the trim, so the trim
+## that carries the rider is TRIM_MAX (V_PLANE / spd)²; the lift tilted back by it costs g tan(trim),
+## and skin friction on the wetted skis adds the rest.
+func planing_drag(spd: float) -> float:
+	var trim := TRIM_MAX * pow(V_PLANE / maxf(spd, V_PLANE), 2.0)
+	return G * tan(trim) + 0.5 * RHO_WATER * CF_WET * WET_AREA * spd * spd / MASS
+
+
+## Too slow to plane: the water no longer holds the rider, who goes in.
+func _sink() -> void:
+	sunk = true
+	on_water = false
+	collision_mask = 1
 
 
 ## Rides up a ledge of at most STEP_UP (a curb, a stair riser, the lip of a deck) that would stop
@@ -205,10 +258,14 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		var carve := 0.0 if brake else CARVE * (1.0 - smoothstep(0.35, 0.7, skid))
 		var kept := sqrt(along * along + carve * (before - v.length_squared()))
 		v += fwd * (1.0 if along >= 0.0 else -1.0) * (kept - absf(along))
-	var mu := MU_GLIDE + (MU_BRAKE if brake else 0.0) + MU_SKID * skid
+	var mu := (0.0 if on_water else MU_GLIDE) + (MU_BRAKE if brake else 0.0) + MU_SKID * skid
 	v = _slow(v, mu * maxf(-g.dot(n), 0.0) * dt)
+	if on_water:
+		v = _slow(v, planing_drag(v.length()) * dt)
 	v = _drag(v, dt)
-	if tuck and not brake and v.dot(fwd) < SKATE_MAX:
+	if on_water and v.length() < V_PLANE:
+		_sink()
+	elif tuck and not brake and not on_water and v.dot(fwd) < SKATE_MAX:
 		v += fwd * SKATE * dt
 	if jump:
 		charge = minf(charge + dt, CHARGE_S)
@@ -264,6 +321,53 @@ func _pose(delta: float) -> void:
 	_crouch = lerpf(_crouch, crouch, 1.0 - exp(-delta * 10.0))
 	_body.scale = Vector3(1.0, 1.0 - 0.3 * _crouch, 1.0)
 	_body.rotation.x = -0.25 - 0.45 * _crouch
+	_spray.emitting = on_water
+	if sunk and not _splashed:
+		_splashed = true
+		_splash.restart()
+	elif not sunk:
+		_splashed = false
+
+
+## Spray thrown up behind skis planing on water, and a splash when the rider goes in.
+func _build_water_fx() -> void:
+	var drop := SphereMesh.new()
+	drop.radius = 0.06
+	drop.height = 0.12
+	drop.radial_segments = 6
+	drop.rings = 3
+	var foam := _paint(Color(0.93, 0.96, 1.0))
+	for k in 2:
+		var p := CPUParticles3D.new()
+		p.mesh = drop
+		p.material_override = foam
+		p.local_coords = false
+		p.gravity = Vector3(0.0, -G, 0.0)
+		if k == 0:
+			p.amount = 60
+			p.lifetime = 0.6
+			p.direction = Vector3(0.0, 1.0, 1.5)  # up and back: the visual looks along -z
+			p.spread = 20.0
+			p.initial_velocity_min = 2.0
+			p.initial_velocity_max = 4.5
+			p.emitting = false
+			_visual.add_child(p)
+			_spray = p
+		else:
+			p.amount = 120
+			p.lifetime = 1.2
+			p.one_shot = true
+			p.explosiveness = 0.9
+			p.direction = Vector3.UP
+			p.spread = 50.0
+			p.initial_velocity_min = 3.0
+			p.initial_velocity_max = 6.0
+			p.scale_amount_min = 1.0
+			p.scale_amount_max = 2.5
+			p.emitting = false
+			p.position.y = 0.3
+			_visual.add_child(p)
+			_splash = p
 
 
 func _build_visual() -> void:
@@ -287,6 +391,7 @@ func _build_visual() -> void:
 		_part(_body, _cylinder(0.01, 1.15), poles, Vector3(x * 2.9, 0.55, 0.05), Vector3(0.35, 0.0, 0.0))
 	_part(_body, _capsule(0.19, 0.7), jacket, Vector3(0.0, 1.05, 0.0))
 	_part(_body, _sphere(0.13), helmet, Vector3(0.0, 1.52, -0.04))
+	_build_water_fx()
 
 
 func _paint(c: Color) -> StandardMaterial3D:

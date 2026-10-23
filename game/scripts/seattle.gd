@@ -33,6 +33,9 @@ func _ready() -> void:
 	water.uv1_triplanar = true
 	water.uv1_scale = Vector3(0.05, 0.05, 0.05)
 	water.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pool := water.duplicate() as StandardMaterial3D  # Colman Pool: saltwater over a pale floor
+	pool.albedo_color = Color8(64, 150, 168)
+	pool.normal_scale = 0.2
 	var backdrop := ShaderMaterial.new()
 	backdrop.shader = load("res://shaders/backdrop.gdshader")
 	var aoi: Array = get_meta("aoi_godot")
@@ -47,8 +50,8 @@ func _ready() -> void:
 				_fade_out(mi, LOW_BUILDING_RANGE)
 	for mi: MeshInstance3D in $Landmarks.find_children("*", "MeshInstance3D", true, false):
 		var path := String(mi.get_path())
-		if path.contains("lakes"):
-			mi.material_override = water
+		if _in_water(mi):
+			mi.material_override = pool if path.contains("pool") else water
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
 		elif path.contains("_facade"):  # landmark walls with the facade window grid (pipeline/lidarkit.py)
@@ -63,6 +66,15 @@ func _ready() -> void:
 		mmi.material_override = painted
 		# Bare deciduous crowns (d_* tiles) are sub-pixel twigs beyond ~1.5 km: fade them sooner.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
+
+
+## Part of a water glb (the lakes, Colman Pool's water: tools/build_scene.gd puts them in "water").
+func _in_water(n: Node) -> bool:
+	while n and n != $Landmarks:
+		if n.is_in_group("water"):
+			return true
+		n = n.get_parent()
+	return false
 
 
 func _fade_out(gi: GeometryInstance3D, range_end: float) -> void:

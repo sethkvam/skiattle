@@ -10,7 +10,7 @@ model's deck or runs along a beach.
 
 Each point's height is the surface a skier would be on in the engine: a ray cast
 down from 2.2 m above the previous point onto the terrain, bridge and pier decks,
-building tiles and every landmark model. So the run rides the Overlook Walk's
+building tiles, every landmark model and Colman Pool's water. So the run rides the Overlook Walk's
 deck and MarketFront's terrace and passes under signs and skybridges. A wall in
 the way is a step up of more than 1.5 m between points 2 m apart, or anything a
 level ray 1 m above the snow hits before the next point.
@@ -20,7 +20,9 @@ mostly) are cleared from the exported tree and trunk-collision tiles.
 
 Each run's line, with where it rides the bare ground, goes to data/out/run_lines.json:
 50_export_engine.groom() levels the ground across the lines where they cross slopes,
-so the export runs again after this, and this after it.
+so the export runs again after this, and this after it. The stretches over water a
+rider skims (Colman Pool) are each run's "skim_m", in the arc length the game
+measures along the exported points.
 
 usage: 51_runs.py   (rewrites the hand-picked entries in game/manifest.json)
 """
@@ -125,16 +127,32 @@ RUNS = {
                 ("pt", 547452.0, 5274996.0)]},
     "High Point to the Fauntleroy ferry": {
         "about": "West Seattle: from the High Point library down Graham Street to Fauntleroy Way, through Morgan "
-                 "Junction, then Othello Street and the Wright Avenue stairs to Beach Drive and Lincoln Park's "
-                 "shore path, past Colman Pool and along the beach below the Fauntleroy Cove houses to the ferry "
-                 "dock (C&P Coffee, on the ridge west of the Fauntleroy valley, would take a climb the skier "
-                 "cannot skate, and the park's bluff paths are too steep at the map's exaggeration)",
+                 "Junction and into Lincoln Park at its north end, along the bluff-top trail and down the bluff "
+                 "path, off its last pitch to skim Colman Pool, round the pool's north shed and south along the "
+                 "shore path and the beach below the Fauntleroy Cove houses, up Cove Park's path and along the "
+                 "ferry dock onto the car deck of the ferry in the slip (C&P Coffee, on the ridge west of the "
+                 "Fauntleroy valley, would take a climb the skier cannot skate)",
         "via": [("pt", 546959.0, 5266259.0), ("x", "California Avenue Southwest", "Fauntleroy Way Southwest"),
-                ("pt", 545607.0, 5265135.0), ("pt", 545456.0, 5265025.0),             # Wright Ave; the shore path
-                ("pt", 545120.0, 5264225.0), ("pt", 545567.0, 5263812.0),             # Colman Pool; the south beach
+                ("pt", 545756.0, 5264996.0), ("line", 545650.0, 5265000.0),          # into the park at its north
+                ("line", 545565.0, 5264985.0), ("pt", 545542.0, 5264948.0),          # end; the bluff-top trail
+                ("pt", 545338.0, 5264494.0), ("pt", 545154.0, 5264276.0),             # down the bluff path
+                ("line", 545145.0, 5264267.0), ("line", 545135.0, 5264258.0),        # off it, down the bluff's
+                ("line", 545127.0, 5264252.0), ("line", 545117.0, 5264246.0),        # foot, round under the
+                ("line", 545103.0, 5264242.0), ("line", 545090.0, 5264243.0),        # trees and west of the
+                ("line", 545079.0, 5264247.0), ("line", 545072.0, 5264254.0),        # shed to Colman Pool's
+                ("line", 545071.2, 5264259.0), ("line", 545071.9, 5264264.3),        # south end
+                ("line", 545075.0, 5264280.0), ("line", 545076.2, 5264287.0),        # skimmed north, out over
+                ("line", 545072.5, 5264295.0), ("line", 545069.0, 5264302.0),        # the west edge and round
+                ("line", 545067.0, 5264312.0), ("line", 545066.5, 5264327.0),        # the north shed
+                ("line", 545071.0, 5264336.0), ("line", 545082.0, 5264342.0),
+                ("line", 545092.0, 5264342.0), ("pt", 545128.0, 5264313.0),          # to the service road
+                ("pt", 545567.0, 5263812.0),                                          # the shore path south
                 ("line", 545583.0, 5263790.0), ("line", 545586.0, 5263745.0),        # the beach, between the
                 ("line", 545603.0, 5263700.0), ("line", 545614.0, 5263640.0),        # tide line and the houses
-                ("line", 545616.0, 5263560.0), ("line", 545615.0, 5263510.0)]},      # Cove Park, beside the dock
+                ("line", 545616.0, 5263560.0), ("line", 545615.0, 5263510.0),        # Cove Park, beside the dock
+                ("line", 545628.0, 5263515.0), ("pt", 545685.0, 5263512.0),          # its path up to the street
+                ("pt", 545461.0, 5263483.0),                                          # along the dock
+                ("line", 545429.2, 5263483.2), ("line", 545379.7, 5263476.4)]},      # the span; the car deck
 }
 
 
@@ -209,14 +227,17 @@ class Surface:
         a, b, cc, d = idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, :-1].ravel(), idx[1:, 1:].ravel()
         self.scene = o3d.t.geometry.RaycastingScene()
         self.names = ["terrain"]          # geometry id -> what it is (for reports)
+        self.water_ids = set()            # the ids of water a rider skims
         self.scene.add_triangles(o3d.core.Tensor(V), o3d.core.Tensor(
             np.vstack([np.column_stack([a, cc, b]), np.column_stack([b, cc, d])]).astype(np.uint32)))
+        water = set(m.get("skim_water", [])) - {"res://assets/lakes.glb"}
         paths = [b_["path"] for b_ in m["buildings"]] + [p for p in m["extras"] if "backdrop" not in p and "lakes" not in p]
         n = 0
         for p in paths:
-            # Only what Godot collides with: it builds collision for mesh nodes named "-col" only.
+            # Only what Godot collides with: it builds collision for mesh nodes named "-col", and for every mesh
+            # of the water a rider skims (tools/build_scene.gd; the lakes are left out, as no run crosses one).
             parts = [g for name, g in trimesh.load(GAME / p.replace("res://", ""), force="scene").geometry.items()
-                     if name.endswith("-col")]
+                     if name.endswith("-col") or p in water]
             if not parts:
                 continue
             mesh = trimesh.util.concatenate(parts)
@@ -229,6 +250,8 @@ class Surface:
                                      o3d.core.Tensor(np.asarray(mesh.faces, np.uint32)))
             n += 1
             self.names.append(p)
+            if p in water:
+                self.water_ids.add(len(self.names) - 1)
         print(f"  surface: terrain {r}x{c} vertices + {n} meshes in {time.time() - t0:.1f}s", flush=True)
 
     def down(self, x, z, y_from):
@@ -260,7 +283,23 @@ class Surface:
                 walls.append(i)
                 y[i] = self.down(X[i], Z[i], 5000.0) if not np.isfinite(y[i]) else y[i]
         self.on_terrain = gid == 0
+        self.on_water = np.isin(gid, list(self.water_ids))
         return y, walls
+
+
+def course_s(xy):
+    """Arc length at each routed point as the game measures it: along the exported points (every third
+    and the last), interpolated between them."""
+    sub = np.unique(np.append(np.arange(0, len(xy), 3), len(xy) - 1))
+    s_sub = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy[sub], axis=0).T))])
+    return np.interp(np.arange(len(xy)), sub, s_sub)
+
+
+def spans(s, flag):
+    """[[s0, s1], ...] arc lengths (m) of the runs of True in flag."""
+    edges = np.diff(np.concatenate([[0], flag.astype(int), [0]]))
+    return [[round(float(s[a]), 1), round(float(s[b - 1]), 1)] for a, b in zip(np.nonzero(edges == 1)[0],
+                                                                                np.nonzero(edges == -1)[0])]
 
 
 def clear_trees(m, lines):
@@ -355,6 +394,7 @@ def main():
                "max_100m_slope_deg": round(float(np.degrees(np.arctan(window_grade(s, y, 100.0)))), 1),
                "mean_slope_deg": round(float(np.degrees(np.arctan((y[0] - y[-1]) / s[-1]))), 1),
                "climb_m": round(float(up[up > 0].sum()), 1), "walls": len(walls),
+               "skim_m": spans(course_s(xy), surf.on_water),
                "waypoints_en": [[round(p.x, 1), round(p.y, 1)] for p in via],
                "points": [[float(gx(x)), float(yy) + 1.0, float(gz(n_))] for (x, n_), yy in
                           zip(xy[::3], y[::3])] + [[float(gx(xy[-1, 0])), float(y[-1]) + 1.0, float(gz(xy[-1, 1]))]]}

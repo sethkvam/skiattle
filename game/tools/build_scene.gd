@@ -67,6 +67,16 @@ func _initialize() -> void:
 	sound.mesh = plane
 	sound.position = Vector3(0, m.puget_sound_level, 0)
 	_add(root, sound)
+	# Water a rider planes on (scripts/rider.gd): the Sound as a plane, and the meshes of the
+	# manifest's skim_water glbs (the lakes, Colman Pool), on their own collision layer.
+	var sound_body := StaticBody3D.new()
+	sound_body.name = "PugetSoundWater"
+	var plane_shape := CollisionShape3D.new()
+	plane_shape.shape = WorldBoundaryShape3D.new()
+	sound_body.add_child(plane_shape)
+	sound_body.position = sound.position
+	_add(root, sound_body)
+	_water_body(sound_body)
 
 	var buildings := Node3D.new()
 	buildings.name = "Buildings"
@@ -78,10 +88,25 @@ func _initialize() -> void:
 	var extras := Node3D.new()
 	extras.name = "Landmarks"
 	_add(root, extras)
+	var skim: Array = m.get("skim_water", [])
+	var skim_bodies := Node3D.new()  # beside the glbs: a node added inside an instanced glb is not saved
+	skim_bodies.name = "SkimWater"
+	_add(root, skim_bodies)
 	for path in m.extras:
 		var inst: Node3D = load(path).instantiate()
 		inst.name = path.get_file().get_basename()
 		_add(extras, inst)
+		if path in skim:
+			inst.add_to_group("water", true)
+			for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+				var body := StaticBody3D.new()
+				body.name = "%s_%s" % [inst.name, mi.name]
+				var cs := CollisionShape3D.new()
+				cs.shape = mi.mesh.create_trimesh_shape()
+				body.add_child(cs)
+				_add(skim_bodies, body)
+				body.global_transform = mi.global_transform
+				_water_body(body)
 
 	# Trees: one MultiMesh per 1 km tile and kind (t_* conifers, d_* bare deciduous), saved as
 	# its own binary resource so the scene file stays small. The buffers come straight from
@@ -134,6 +159,7 @@ func _initialize() -> void:
 		p.set_meta("about", c.get("about", ""))
 		p.set_meta("drop_m", c.drop_m)
 		p.set_meta("length_m", c.length_m)
+		p.set_meta("skim_m", c.get("skim_m", []))
 		_add(courses, p)
 
 	# The game: run picker, rider, chase camera and HUD, built at run time (scripts/ride.gd).
@@ -163,6 +189,14 @@ func _initialize() -> void:
 	err = max(err, ResourceSaver.save(scene, "res://seattle.tscn"))
 	print("seattle.tscn saved (err %d), total %.1fs" % [err, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(err)
+
+
+## On the water layer only (rider.gd WATER_LAYER), colliding with nothing itself.
+func _water_body(body: StaticBody3D) -> void:
+	body.collision_layer = 4
+	body.collision_mask = 0
+	for c in body.get_children():
+		c.owner = body.owner
 
 
 func _add(parent: Node, child: Node) -> void:

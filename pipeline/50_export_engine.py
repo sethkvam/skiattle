@@ -24,8 +24,8 @@ trunk collision tiles, trees/*.bin).
 The landmark modules replace building rows with their own models, and may clear
 lidar trees (cherry trees for conifers) or paint the terrain colour (plazas);
 venues.terrain_fills() levels terrain the 2021 lidar caught mid-construction, and
-groom() levels the ground across the hand-picked runs where they cross slopes (their
-lines from 51_runs.py's last run).
+fauntleroy.terrain_fills() lowers Colman Pool's floor. groom() levels the ground across
+the hand-picked runs where they cross slopes (their lines from 51_runs.py's last run).
 """
 import json
 import math
@@ -55,6 +55,7 @@ from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, mer
                      wall_panel)
 import campus  # noqa: E402
 import downtown  # noqa: E402
+import fauntleroy  # noqa: E402
 import fremont  # noqa: E402
 import gasworks  # noqa: E402
 import locks  # noqa: E402
@@ -67,7 +68,8 @@ import treekit  # noqa: E402
 import venues  # noqa: E402
 import waterfront  # noqa: E402
 
-LANDMARKS = [downtown, market, waterfront, ships, campus, seattle_center, stations, spheres, fremont, gasworks, locks]
+LANDMARKS = [downtown, market, waterfront, ships, campus, seattle_center, stations, spheres, fremont, gasworks, locks,
+             fauntleroy]
 
 SPACING = ENGINE_SPACING
 SEAFLOOR_CLAMP = -30.0  # deeper water is never seen and only widens the height range
@@ -474,14 +476,15 @@ def bridges(k, pier_decks=(), skip=None):
     return len(g), n_hidden, unary_union(high)
 
 
-def piers(k, buildings):
+def piers(k, buildings, drop=()):
     """Pier decks (OSM man_made=pier polygons). The lidar classes decks as
     non-ground, so the terrain under them is the seabed; each deck becomes a slab
     at lidarkit.pier_deck (the median lidar surface on it, buildings masked out),
-    reaching down below the water, at engine_y(deck). Returns ({name: engine y}, [(polygon, true deck)])."""
-    g = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["name", "man_made"],
+    reaching down below the water, at engine_y(deck). A landmark module that models a pier itself names
+    its OSM way in `drop`. Returns ({name: engine y}, [(polygon, true deck)])."""
+    g = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["name", "man_made", "osm_way_id"],
                       where="man_made = 'pier'").to_crs(CRS)
-    g = g[g.area > 50]
+    g = g[(g.area > 50) & ~g.osm_way_id.isin(list(drop))]
     msl = levels_msl()
     parts, decks, polys_ = [], {}, []
     for name, poly in zip(g["name"], g.geometry):
@@ -745,7 +748,7 @@ def main():
     hts, color = heights_and_color(roads, b, water)
     bare = treekit.crown_mask("deciduous", hts.shape) & ~treekit.crown_mask("conifer", hts.shape)
     color[bare & np.all(color[..., :3] == CANOPY, axis=-1)] = (*BARE, 255)
-    fills = venues.terrain_fills()
+    fills = venues.terrain_fills() + fauntleroy.terrain_fills()
     for poly, z in fills:
         hts[vertex_mask([poly], hts.shape)] = z
     groomed = groom(hts)
@@ -765,7 +768,7 @@ def main():
     cv2.imwrite(str(ENGINE / "color.png"), cv2.cvtColor(color, cv2.COLOR_RGBA2BGRA))
     files = building_tiles(b, k, tower_scale, modelled | rebuilt)
     print(f"{len(b)} buildings -> {len(files)} glb tiles in {time.time()-t0:.0f}s", flush=True)
-    decks, pier_decks = piers(k, b)
+    decks, pier_decks = piers(k, b, {w for m in landmark_info.values() for w in m.get("pier_drop", [])})
     skip = unary_union(list(b.geometry[rebuilt]) + [Polygon(r) for m in landmark_info.values()
                                                      for r in m.get("bridge_drop", [])])
     nb, nb_hidden, high_decks = bridges(k, pier_decks, skip)
@@ -802,6 +805,7 @@ def main():
         "extras": ["res://assets/bridges.glb", "res://assets/piers.glb", "res://assets/space_needle.glb",
                    "res://assets/great_wheel.glb", "res://assets/water_tower.glb"] + venue_files + landmark_files
         + ["res://assets/lakes.glb"] + (["res://assets/backdrop.glb"] if (ASSETS / "backdrop.glb").exists() else []),
+        "skim_water": ["res://assets/lakes.glb"] + [m["water_glb"] for m in landmark_info.values() if "water_glb" in m],
         "trees": tree_info,
         "great_wheel": wheel,
         "water_tower": tower,

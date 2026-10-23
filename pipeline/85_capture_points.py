@@ -87,6 +87,8 @@ LANDMARK_VIEWS = [
     ("overlook_walk", [("deck", "Pier 62")], ("model", "overlook_walk", 0.5), 1.7, 65),
     ("colman_ferry", [("offwater", "wsf_ferry", 225, 380, "Puget Sound")], ("model", "wsf_ferry", 0.5), 8.0, 55),
     ("pier66_bliss", [("offwater", "cruise_ship", 235, 450, "Puget Sound")], ("model", "cruise_ship", 0.45), 8.0, 55),
+    ("fauntleroy_ferry", [("offwater", "fauntleroy_ferry", 215, 320, "Puget Sound"),
+                          ("offwater", "fauntleroy_ferry", 300, 300, "Puget Sound")], ("model", "fauntleroy_ferry", 0.5), 8.0, 55),
     ("lumen_field", [("off", "lumen_field", 340, 330, 40), ("off", "lumen_field", 20, 320, 40),
                      ("off", "lumen_field", 160, 280, 40)], ("model", "lumen_field", 0.5), 1.7, 60),
     ("t_mobile_park", [("off", "t_mobile_park", 200, 330, 40), ("off", "t_mobile_park", 250, 320, 40),
@@ -121,7 +123,8 @@ RUN_VIEWS = [("run_james_street", "First Hill to Smith Tower", None), ("run_pike
              ("run_roanoke_street", "Volunteer Park to Lake Union", (550790.0, 5276866.0)),
              ("run_lander_street", "Admiral to Alki Beach", (545100.0, 5269690.0)),
              ("run_mercer_place", "Kinnear Park to Elliott Avenue", (547790.0, 5274785.0)),
-             ("run_colman_pool", "High Point to the Fauntleroy ferry", (545173.0, 5264417.0))]
+             ("run_colman_pool", "High Point to the Fauntleroy ferry", (545079.0, 5264247.0)),
+             ("run_fauntleroy_dock", "High Point to the Fauntleroy ferry", (545500.0, 5263485.0))]
 
 
 class Site:
