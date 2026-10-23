@@ -58,7 +58,7 @@ merges.
 
 ## Ready
 
-### T1. Traverse at low speed across steep slopes (Rider)
+### T1. Traverse at low speed across steep slopes (Rider) — in review on `t3/47954d47`
 The ride test fails 12 of 252 ski-area runs: Crystal's I-5, I-405 and Kelley's Gap Road,
 Stevens' Skid Road, and cliff lines like Cowboy Cliffs and Tye Cliffs/Chutes. Since
 `2724dbb` stopped carves adding speed, the rider slows to a stop on a slow traverse or
