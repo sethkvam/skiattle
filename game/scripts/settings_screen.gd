@@ -120,9 +120,11 @@ func _show_info() -> void:
 			sun_line, 1000.0 / maxf(fps, 1.0), fps, _render_size().x, _render_size().y]
 
 
+## The 3D image's size in pixels: the window's (the HUD's canvas is stretched, so not its size) times
+## the render scale.
 func _render_size() -> Vector2i:
-	var vp := get_viewport()
-	return Vector2i(Vector2(vp.get_visible_rect().size) * vp.scaling_3d_scale)
+	var w := get_tree().root
+	return Vector2i(Vector2(w.size) * w.scaling_3d_scale)
 
 
 func _process(_delta: float) -> void:
