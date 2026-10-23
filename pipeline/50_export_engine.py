@@ -72,9 +72,10 @@ import treekit  # noqa: E402
 import venues  # noqa: E402
 import volunteer_park  # noqa: E402
 import waterfront  # noqa: E402
+import west_seattle  # noqa: E402
 
 LANDMARKS = [downtown, market, waterfront, ships, campus, seattle_center, stations, spheres, fremont, gasworks, locks,
-             fauntleroy, queen_anne, volunteer_park]
+             fauntleroy, queen_anne, volunteer_park, west_seattle]
 
 SPACING = ENGINE_SPACING
 SEAFLOOR_CLAMP = -30.0  # deeper water is never seen and only widens the height range
