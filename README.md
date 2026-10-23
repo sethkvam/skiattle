@@ -7,7 +7,9 @@ ski/snowboard/splitboard game, running in Godot 4.7 with the Terrain3D C++
 extension. A skier rides ten hand-picked runs against the clock (see Playing), and a bus
 takes it to three ski areas built the same way, each its own map: Mt. Baker, Stevens Pass and Crystal
 Mountain (see Ski areas).
-See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
+See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot, and
+[docs/GAME_LOOP.md](docs/GAME_LOOP.md) for the game planned on the map: SSX-style cross,
+slopestyle, big air and freeride events on courses measured by `pipeline/game_loop_courses.py`.
 
 ## What's in the map
 
