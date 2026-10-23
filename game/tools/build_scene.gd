@@ -3,6 +3,8 @@
 #   godot --headless --path game --script res://tools/build_scene.gd
 extends SceneTree
 
+const Spots = preload("res://scripts/spots.gd")
+
 
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
@@ -161,6 +163,27 @@ func _initialize() -> void:
 		p.set_meta("length_m", c.length_m)
 		p.set_meta("skim_m", c.get("skim_m", []))
 		_add(courses, p)
+
+	# Street spots (pipeline/56_street_spots.py), placed on the terrain's heights and saved as
+	# their own binary scene (scripts/spots.gd).
+	var spots_json := Spots.data_path()
+	if FileAccess.file_exists(spots_json):
+		var sj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(spots_json))
+		var built: Dictionary = Spots.build(sj.spots, terrain.data, m.courses)
+		var packed := PackedScene.new()
+		packed.pack(built.node)
+		built.node.free()
+		DirAccess.make_dir_recursive_absolute("res://assets/spots")
+		ResourceSaver.save(packed, "res://assets/spots/spots.scn", ResourceSaver.FLAG_COMPRESS)
+		_add(root, load("res://assets/spots/spots.scn").instantiate())
+		var f := FileAccess.open("res://spots_out.json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(built.report, " "))
+		f.close()
+		print("street spots placed %s, unrideable %s (by the exaggeration %s), %d cut back from runs, %.1fs" % [
+				built.report.placed, built.report.unrideable, built.report.unrideable_by_exaggeration,
+				built.report.cut.size(), (Time.get_ticks_msec() - t0) / 1000.0])
+	else:
+		print("no %s: street spots left out (run pipeline/56_street_spots.py)" % spots_json)
 
 	# The game: run picker, rider, chase camera and HUD, built at run time (scripts/ride.gd).
 	var ride := Node.new()
