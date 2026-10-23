@@ -259,8 +259,9 @@ changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always 
 procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
 change is the sun's direction, by 0.42° (below). High's nearest cascade ends at 60 m instead of 300 m, so
 on the same atlas the shadows round the skier are five times sharper, while the far cascades still reach
-the hills 3 km off. Ultra's atlas doubles that again, and its sun, as wide as the real one (0.53°, Allen's
-Astrophysical Quantities), softens shadows with distance from what casts them and draws a sun disk.
+the hills 3 km off. Ultra's twice-as-wide atlas and 45 m first cascade make them 2.7 times sharper
+again, and its sun, as wide as the real one (0.53°, Allen's Astrophysical Quantities), softens shadows
+with distance from what casts them and draws a sun disk.
 
 No preset's frame time has been measured: headless Godot draws nothing. These are predictions for the
 owner's Mac (an M3 Pro with 18 GB; `tools/bench.gd` records the machine) at 1080p, for the bench to
@@ -269,8 +270,9 @@ confirm or overturn:
 - Low is the cheapest by a wide margin: 45 % of the pixels, two cascades over half the distance.
 - Medium's frame time is the unknown everything else adds to.
 - High costs Medium plus 1–3 ms: the ambient occlusion at half resolution, and the blend between
-  cascades. The physical sky costs nothing per frame: Godot redraws a sky only when it or the sun
-  changes. Predicted to hold 60 fps if Medium has 3 ms to spare.
+  cascades. The physical sky costs about what the procedural one does: it is drawn behind the map each
+  frame, but the radiance map it lights the map with is redrawn only when the sky or the sun changes.
+  Predicted to hold 60 fps if Medium has 3 ms to spare.
 - Ultra misses 60 fps: SSIL, full-resolution ambient occlusion, TAA, the 8192 atlas and the soft sun at once.
 
 **The sun** stands where NOAA's solar calculator puts it (`scripts/sun.gd`: NOAA's equations, after
