@@ -44,6 +44,11 @@ func _run() -> void:
 		return
 	var res := _arg("--res", "1920x1080")
 	var presets := _arg("--presets", ",".join(PRESET_ORDER)).split(",")
+	for p in presets:
+		if not p in Settings.PRESET_NAMES:
+			push_error("bench: no preset %s (%s)" % [p, ", ".join(Settings.PRESET_NAMES)])
+			quit(1)
+			return
 	var terrain_dir := _arg("--terrain", "")
 	var spacing := float(_arg("--spacing", "2"))
 	Engine.max_fps = 0
