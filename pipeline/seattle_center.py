@@ -1,4 +1,5 @@
-"""Seattle Center: MoPOP (Frank Gehry, 2000) and the Pacific Science Center (Minoru Yamasaki, 1962).
+"""Seattle Center: MoPOP (Frank Gehry, 2000), the Pacific Science Center (Minoru Yamasaki, 1962) and the
+International Fountain (1962, rebuilt 1995).
 
 Each model is shaped by its own lidar window (data/out/dsm_1m.tif, King County 2021, 3x3 median)
 and maps true heights as Godot y = E(G(e, n)) + s (z - G(e, n)) on its own ground plane
@@ -33,6 +34,16 @@ Pacific Science Center  Three models.
         returns (ARCH); the towers stretch like any 31 m structure (config.structure_scale). The
         ribs are thinner than the 1 m lidar cells, which read each tower's top as a solid diamond,
         so this glb is not ray-checked (lidar_check False, with the plan coverage measured).
+International Fountain  Two models round the bowl the 2021 lidar already gives the terrain (a flat floor
+    at 32.9 m, slopes up to the plaza 2.2 m higher at the north and 4.4 m at the south; at k = 3 a
+    pit 7-13 m deep, left under snow like the plazas round it: no ground paint).
+    international_fountain  the 1995 stainless-steel dome (replacing OSM way 394955907's building row):
+        a spherical cap on a short skirt fitted to the full-density returns (DOME), snow on its flat
+        top, the 77 fleur-de-lis nozzles in three rings and the four super shooters, on the bowl
+        floor's flat ground at true size.
+    international_fountain_rim  the granite seat wall round the bowl: its cap 0.45 m over the plaza
+        outside, a dark band under it, open at the north where the bowl meets the plaza at grade (RIM),
+        on the plaza's tilted plane (the bare earth just outside it, rms 3 cm).
 """
 import math
 
@@ -1023,6 +1034,216 @@ def pacific_science_center(b, k, tower_scale):
     return rows | r2, info, paths + p2 + p3
 
 
+# ------------------------------------------------------ International Fountain ----
+FOUNTAIN_WAY = "35352476"          # OSM amenity=fountain: the bowl inside the rim wall
+FOUNTAIN_DOME_WAY = "394955907"    # OSM building=yes, roof:shape=dome, height 3: the dome (rebuilt here)
+# Fitted to the full-density 2021 returns (USGS EPT WA_KingCo_1_2021, 65,139 over the bowl). The dome: a
+# spherical cap (344 returns, rms 0.06 m) standing on a vertical skirt where its returns stop (3.6-3.75 m
+# out; the floor's from 3.9 m). The rim wall: its centre line (810 cells of a 0.5 m grid standing over
+# the ground round them, rms 0.39 m), the cap's height over the plaza outside it (median of 36 ten-degree
+# sectors, 0.29-0.55 m) and the gap in it at the north, where the bowl meets the plaza at grade.
+DOME = dict(centre=(548688.24, 5274549.57), floor=32.94, sphere_z=31.293, sphere_r=4.737, skirt_r=3.72)
+RIM = dict(centre=(548688.32, 5274547.26), r=28.59, cap_w=0.50, base_w=0.40, cap_h=0.45, cap_t=0.12,
+           gap=(344.0, 8.5))
+STAINLESS = (190, 194, 198)        # the 1995 stainless-steel dome
+NOZZLE_RGB = (70, 74, 80)
+GRANITE = (170, 118, 108)          # the rim's pink-red granite cap (photographs)
+RIM_BASE = (64, 66, 70)            # the dark band under the cap
+FLEUR = [(26.0, 21), (36.0, 28), (46.0, 28)]   # the 77 fleur-de-lis nozzles: rings (angle from the axis, count)
+SUPER_R = 0.55                     # the four super shooters round the top (m from the axis)
+
+
+def disc_solid(c, nrm, r, h0, h1, seg=8):
+    """A short closed cylinder (Godot coordinates) on axis nrm through c, from h0 to h1 along it."""
+    nrm = np.asarray(nrm, float) / np.linalg.norm(nrm)
+    a = np.cross(nrm, [0.0, 1.0, 0.0] if abs(nrm[1]) < 0.9 else [1.0, 0.0, 0.0])
+    a /= np.linalg.norm(a)
+    bb = np.cross(nrm, a)
+    ang = np.linspace(0, 2 * math.pi, seg, endpoint=False)
+    ring = np.outer(np.cos(ang), a) + np.outer(np.sin(ang), bb)
+    V = np.vstack([c + nrm * h0 + r * ring, c + nrm * h1 + r * ring, [c + nrm * h0, c + nrm * h1]])
+    F, want = [], []
+    for j in range(seg):
+        k_ = (j + 1) % seg
+        side = ring[j] + ring[k_]
+        F += [[j, k_, seg + k_], [j, seg + k_, seg + j], [2 * seg, k_, j], [2 * seg + 1, seg + j, seg + k_]]
+        want += [side, side, -nrm, nrm]
+    from meshkit import oriented
+    return V, oriented(V, np.array(F), np.array(want))
+
+
+def fountain_dome(b, k, tower_scale):
+    """The 1995 stainless-steel dome in the middle of the bowl: a spherical cap on its skirt (the
+    lidar's), snow where flatter than SNOW_SLOPE, the 77 plate-sized fleur-de-lis nozzles on it in three
+    rings and the four super shooters round its top. On the bowl floor's own flat ground, true size."""
+    rows = rows_of(b, FOUNTAIN_DOME_WAY)
+    D = DOME
+    ce, cn = D["centre"]
+    z0, zc, rs, re = D["floor"], D["sphere_z"], D["sphere_r"], D["skirt_r"]
+    top = zc + rs
+    s = float(structure_scale(top - z0, tower_scale))
+    E0 = engine_y(z0, k)
+
+    def y(z):
+        return E0 + s * (np.asarray(z, float) - z0)
+    th_e = math.asin(re / rs)
+    th = np.linspace(th_e, 0.0, 13)[:-1]
+    prof = [(y(z0 - 0.6), re)] + [(float(y(zc + rs * math.cos(t))), rs * math.sin(t)) for t in th]
+    V, F = lathe(ce, cn, prof, apex=float(y(top)), seg=64)
+    V = np.vstack([V, [[gx(ce), prof[0][0], gz(cn)]]])                       # a floor under the skirt: closed
+    F = np.vstack([F, [[len(V) - 1, (j + 1) % 64, j] for j in range(64)]])
+    F[-64:] = face_up(V, F[-64:], up=False)
+    Vt =np.column_stack([V[:, 0], z0 + (V[:, 1] - E0) / s, V[:, 2]])          # true heights, for the slope
+    nt = np.cross(Vt[F[:, 1]] - Vt[F[:, 0]], Vt[F[:, 2]] - Vt[F[:, 0]])
+    slope = np.degrees(np.arctan2(np.hypot(nt[:, 0], nt[:, 2]), np.abs(nt[:, 1])))
+    col = np.where((slope < SNOW_SLOPE)[:, None], np.array(SNOW, float), np.array(STAINLESS, float))
+    parts = [unshared(V, F, col)]
+    centre_g = np.array([gx(ce), float(y(zc)), gz(cn)])
+
+    def on_sphere(theta, az):
+        d = np.array([math.sin(theta) * math.sin(az), math.cos(theta), -math.sin(theta) * math.cos(az)])
+        return centre_g + rs * d * np.array([1.0, s, 1.0]), d
+    nozzles = 0
+    for deg, n in FLEUR:
+        for j in range(n):
+            p, d = on_sphere(math.radians(deg), 2 * math.pi * (j + 0.5 * (deg == FLEUR[1][0])) / n)
+            Vn, Fn = disc_solid(p, d, 0.14, -0.03, 0.04)
+            parts.append(unshared(Vn, Fn, np.tile(np.asarray(NOZZLE_RGB, float), (len(Fn), 1))))
+            nozzles += 1
+    for j in range(4):
+        p, d = on_sphere(math.asin(SUPER_R / rs), math.pi / 4 + j * math.pi / 2)
+        Vn, Fn = disc_solid(p, (0.0, 1.0, 0.0), 0.12, -0.05, 0.12)
+        parts.append(unshared(Vn, Fn, np.tile(np.asarray(NOZZLE_RGB, float), (len(Fn), 1))))
+    mesh = merge(parts)
+    info = {
+        "glb": "res://assets/international_fountain.glb", "lidar_check": True, "scale": s,
+        "ground_plane": [ce, cn, 0.0, 0.0, z0],
+        "osm_way": FOUNTAIN_WAY, "dome_osm_way": FOUNTAIN_DOME_WAY, "replaced_rows": int(rows.sum()),
+        "faces": int(len(mesh.faces)),
+        "measured": {
+            "dome_centre_en": [ce, cn], "floor_m": z0, "top_m": round(top, 2), "height_m": round(top - z0, 2),
+            "diameter_m": round(2 * re, 2), "sphere_radius_m": rs, "skirt_m": round(zc + math.sqrt(rs * rs - re * re) - z0, 2),
+            "fleur_de_lis_nozzles": nozzles, "nozzle_rings_deg_from_axis": [d_ for d_, _ in FLEUR],
+            "super_shooters": 4, "snow_slope_deg": SNOW_SLOPE,
+            "note": "the lidar's returns stop at 3.6-3.75 m from the axis and the floor's begin at 3.9 m: 7.4 m across "
+                    "against the published 27 ft (8.2 m), which may count a base ring at the floor",
+        },
+        "published": {"dome": "stainless steel, 10 ft (3.0 m) tall, 27 ft (8.2 m) wide (1995; 1962: 6 ft x 30 ft, dark "
+                              "amber glass)",
+                      "jets": "77 fleur-de-lis on the dome, 4 super shooters on top (to 120 ft), 56 micro shooters in a ring "
+                              "in the floor, 137 mist nozzles",
+                      "bowl": "220 ft (67 m) across (1995; 185 ft in 1962)", "designers": "Kazuyuki Matsushita and Hideki "
+                      "Shimizu (1962); WET Design with Kenichi Nakano, landscape (1995)"},
+        "estimates": "the nozzles' layout on the dome (three rings, counts as published) and their size",
+        "sources": SOURCES["international_fountain"],
+    }
+    export_glb({"international_fountain-col": mesh}, ASSETS / "international_fountain.glb")
+    return rows, {"international_fountain": info}, [info["glb"]]
+
+
+def plaza_plane(P):
+    """Plane through the bare earth 1.2-3 m outside the rim wall (the plaza round the bowl), anchored
+    at the rim's centre: G(e, n) with G.plane = [e0, n0, de, dn, z0]."""
+    E, N = P.centres()
+    c = np.asarray(RIM["centre"])
+    dr = np.hypot(E - c[0], N - c[1]) - RIM["r"]
+    m = (dr > 1.2) & (dr < 3.0)
+    A = np.column_stack([E[m] - c[0], N[m] - c[1], np.ones(m.sum())])
+    coef, *_ = np.linalg.lstsq(A, P.dem[m], rcond=None)
+    keep = np.abs(P.dem[m] - A @ coef) < 0.3                  # benches, people, a tree's edge
+    coef, *_ = np.linalg.lstsq(A[keep], P.dem[m][keep], rcond=None)
+    plane = [float(c[0]), float(c[1]), float(coef[0]), float(coef[1]), float(coef[2])]
+
+    def G(e, n):
+        return plane[2] * (np.asarray(e) - plane[0]) + plane[3] * (np.asarray(n) - plane[1]) + plane[4]
+    G.plane = plane
+    return G, float(np.sqrt(np.mean((P.dem[m][keep] - A[keep] @ coef) ** 2)))
+
+
+def fountain_rim(k):
+    """The rim wall round the bowl: a granite cap RIM["cap_w"] wide, RIM["cap_h"] over the plaza outside,
+    on a dark band reaching under the ground, swept round the bowl but for the gap at the north. On the
+    plaza's tilted plane, true size: Godot y = E(G) + (z - G)."""
+    import json
+
+    import mapbox_earcut as earcut
+
+    from meshkit import oriented
+    R = RIM
+    ce, cn = R["centre"]
+    P = Patch((ce - R["r"] - 5, cn - R["r"] - 5, ce + R["r"] + 5, cn + R["r"] + 5))
+    G, rms = plaza_plane(P)
+    hc1, hc0, hb = R["cap_h"], R["cap_h"] - R["cap_t"], -3.0
+    a, w = R["cap_w"] / 2, R["base_w"] / 2
+    prof = np.array([(-w, hb), (w, hb), (w, hc0), (a, hc0), (a, hc1), (-a, hc1), (-a, hc0), (-w, hc0)])  # CCW (dr, h)
+    g0, g1 = R["gap"]
+    span = (g0 - g1) % 360
+    nst = int(math.ceil(math.radians(span) * R["r"] / 1.0)) + 1
+    bear = np.radians(g1 + np.linspace(0, span, nst))
+    m = len(prof)
+    secs = []
+    for bb in bear:
+        rr = np.array([math.sin(bb), math.cos(bb)])
+        en = np.asarray(R["centre"]) + (R["r"] + prof[:, :1]) * rr
+        secs.append(np.column_stack([gx(en[:, 0]), engine_y(G(en[:, 0], en[:, 1]), k) + prof[:, 1], gz(en[:, 1])]))
+    V = np.vstack(secs)
+    F, want, kind = [], [], []
+    for i in range(nst - 1):
+        rr = np.array([math.sin((bear[i] + bear[i + 1]) / 2), math.cos((bear[i] + bear[i + 1]) / 2)])
+        for j in range(m):
+            j1 = (j + 1) % m
+            a0, a1, b0, b1 = i * m + j, i * m + j1, (i + 1) * m + j, (i + 1) * m + j1
+            ddr, dh = prof[j1] - prof[j]
+            nrm = np.array([dh * rr[0], -ddr, -dh * rr[1]])            # the profile edge's outward normal, Godot
+            F += [[a0, a1, b1], [a0, b1, b0]]
+            want += [nrm, nrm]
+            hm = (prof[j, 1] + prof[j1, 1]) / 2
+            kind += [0 if (-ddr > 0.6 * np.hypot(ddr, dh)) else (1 if hm >= hc0 - 1e-6 else 2)] * 2
+    tri =earcut.triangulate_float64(prof, np.array([m], np.uint32)).reshape(-1, 3).astype(np.int64)
+    for i, sgn in ((0, -1.0), (nst - 1, 1.0)):                      # the wall's ends at the gap
+        t_ = np.array([math.cos(bear[i]), -math.sin(bear[i])]) * sgn   # along the sweep (bearing increasing), e/n
+        for t3 in tri:
+            F.append(list(i * m + t3))
+            want.append(np.array([t_[0], 0.0, -t_[1]]))
+            kind.append(1)
+    F = oriented(V, np.array(F), np.array(want))
+    rgb = np.array([SNOW, GRANITE, RIM_BASE], float)[np.array(kind)]
+    mesh = merge([unshared(V, F, rgb)])
+    line = LineString(np.asarray(json.loads((ROOT / "data" / "out" / "run_lines.json").read_text())
+                                 ["Queen Anne to the Needle"]["en"], float))
+    ring = Point(ce, cn).buffer(R["r"] + a, 128).difference(Point(ce, cn).buffer(R["r"] - a, 128))
+    ln = line.distance(ring)
+    zn, zs = float(G(ce, cn + R["r"])), float(G(ce, cn - R["r"]))
+    info = {
+        "glb": "res://assets/international_fountain_rim.glb", "lidar_check": True, "scale": 1.0,
+        "ground_plane": [round(v, 5) for v in G.plane], "faces": int(len(mesh.faces)),
+        "measured": {
+            "centre_en": list(R["centre"]), "radius_m": R["r"], "diameter_m": round(2 * R["r"], 1),
+            "cap_width_m": R["cap_w"], "cap_over_plaza_m": R["cap_h"], "cap_thickness_m": R["cap_t"],
+            "gap_bearings_deg": [g0, g1], "gap_arc_m": round(math.radians((g1 - g0) % 360) * R["r"], 1),
+            "plaza_plane_rms_m": round(rms, 3), "plaza_m": {"north": round(zn, 2), "south": round(zs, 2)},
+            "bowl": {"floor_m": DOME["floor"], "depth_below_plaza_m": [round(zn - DOME["floor"], 2), round(zs - DOME["floor"], 2)],
+                     "engine_depth_m": [round(engine_y(zn, k) - engine_y(DOME["floor"], k), 1),
+                                        round(engine_y(zs, k) - engine_y(DOME["floor"], k), 1)],
+                     "profile": "a flat floor to 17-20 m from the dome (32.9-33.2 m), terraces on the north and west sides, "
+                                "then 15-20 deg concrete slopes to the wall; no steps: the way in is over the 0.45 m seat wall "
+                                "or through the gap at the north, where the bowl meets the plaza at grade",
+                     "ground_paint": "none: the bowl is in the terrain from the lidar and lies under snow like the plazas round it"},
+        },
+        "run_clearance_m": {"run": "Queen Anne to the Needle", "line_to_rim_wall": round(ln, 2)},
+        "sources": SOURCES["international_fountain"],
+    }
+    export_glb({"international_fountain_rim-col": mesh}, ASSETS / "international_fountain_rim.glb")
+    return {"international_fountain_rim": info}, [info["glb"]]
+
+
+def international_fountain(b, k, tower_scale):
+    rows, info, paths = fountain_dome(b, k, tower_scale)
+    i2, p2 = fountain_rim(k)
+    info.update(i2)
+    return rows, info, paths + p2
+
+
 # ----------------------------------------------------------------- sources ----
 
 _LIDAR = "King County 2021 lidar (USGS 3DEP WA_KingCo_1_2021): data/out/dsm_1m.tif (3x3 median) and dem_1m.tif"
@@ -1082,16 +1303,39 @@ SOURCES = {
         "Photo: 'Pacific Science Center arches, Seattle WA.jpg', Ron Clausen, CC BY-SA 4.0, "
         "https://commons.wikimedia.org/wiki/File:Pacific_Science_Center_arches,_Seattle_WA.jpg",
     ],
+    "international_fountain": [
+        "Full-density King County 2021 returns (USGS EPT WA_KingCo_1_2021, config.EPT_URL, public domain): the dome's cap "
+        "and skirt (DOME), the rim wall's circle, cap height and north gap and the plaza's plane (RIM)",
+        _LIDAR,
+        "OSM way 35352476 (amenity=fountain, International Fountain, height 37: the jets); OSM way 394955907 (building=yes, "
+        "roof:shape=dome, roof:material=steel, height 3, start_date 1962: the dome)",
+        _NAIP + "; the rim's red granite circle and the bowl's rings",
+        "Seattle Center, 'International Fountain' (https://www.seattlecenter.com/explore/attractions/international-fountain): "
+        "dome 10 ft tall and 27 ft wide, stainless steel; bowl 220 ft; 137 mist nozzles, 77 fleur-de-lis, 56 microshooters, "
+        "4 Super Shooters; 9,000 gallons; Shimizu and Matsushita (1961-62), Kenichi Nakano & Associates and WET Design (1995)",
+        "Wikipedia, 'International Fountain' (https://en.wikipedia.org/wiki/International_Fountain): 1962 basin 185 ft, dome "
+        "6 x 30 ft in dark amber glass; 1995 bowl 220 ft, stainless dome 10 x 27 ft with jets nearly flush with it; micro "
+        "shooters in a ring in the granite floor round the dome; super shooters to 120 ft",
+        "SAH Archipedia, 'International Fountain' (https://sah-archipedia.org/buildings/WA-01-033-0080-05): the 1995 "
+        "renovation's 10 ft x 27 ft steel dome and the bowl widened to 220 ft",
+        "Photo: 'International Fountain 0176.jpg', SecretName101, CC BY-SA 4.0, "
+        "https://commons.wikimedia.org/wiki/File:International_Fountain_0176.jpg (from the Space Needle: the bowl, its rings and rim)",
+        "Photo: 'Seattle Center - International Fountain from south 01.jpg', Joe Mabel, CC BY-SA 4.0, "
+        "https://commons.wikimedia.org/wiki/File:Seattle_Center_-_International_Fountain_from_south_01.jpg (the granite seat wall)",
+        "Photo: '20201221 International Fountain.jpg', Gayest Frogs, CC BY-SA 4.0, "
+        "https://commons.wikimedia.org/wiki/File:20201221_International_Fountain.jpg (the rim's pink granite cap on its dark "
+        "band, the bowl's concrete, in winter)",
+    ],
 }
 
 
 # ------------------------------------------------------------------- entry ----
 
 def build(b, k, tower_scale):
-    """MoPOP and the Pacific Science Center glbs; returns (drop, info, paths)."""
+    """MoPOP, the Pacific Science Center and the International Fountain glbs; returns (drop, info, paths)."""
     drop = np.zeros(len(b), bool)
     info, paths = {}, []
-    for fn in (mopop, pacific_science_center):
+    for fn in (mopop, pacific_science_center, international_fountain):
         rows, mi, mpaths = fn(b, k, tower_scale)
         drop |= rows
         info.update(mi)

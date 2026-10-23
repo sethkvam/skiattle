@@ -22,9 +22,12 @@ bare deciduous mesh, per-tile instance buffers in Godot's MultiMesh layout and
 trunk collision tiles, trees/*.bin).
 
 The landmark modules replace building rows with their own models, and may clear
-lidar trees (cherry trees for conifers) or paint the terrain colour (plazas);
-venues.terrain_fills() levels terrain the 2021 lidar caught mid-construction, and
-fauntleroy.terrain_fills() lowers Colman Pool's floor. groom() levels the ground across
+lidar trees (cherry trees for conifers), name the lidar trees round them deciduous where their
+sources say so (the classifier's guess, where no inventory has the tree), or paint the terrain
+colour (plazas);
+venues.terrain_fills() levels terrain the 2021 lidar caught mid-construction,
+fauntleroy.terrain_fills() lowers Colman Pool's floor and campus.terrain_fills() Drumheller
+Fountain's. groom() levels the ground across
 the hand-picked runs where they cross slopes (their lines from 51_runs.py's last run).
 """
 import json
@@ -60,16 +63,18 @@ import fremont  # noqa: E402
 import gasworks  # noqa: E402
 import locks  # noqa: E402
 import market  # noqa: E402
+import queen_anne  # noqa: E402
 import seattle_center  # noqa: E402
 import ships  # noqa: E402
 import spheres  # noqa: E402
 import stations  # noqa: E402
 import treekit  # noqa: E402
 import venues  # noqa: E402
+import volunteer_park  # noqa: E402
 import waterfront  # noqa: E402
 
 LANDMARKS = [downtown, market, waterfront, ships, campus, seattle_center, stations, spheres, fremont, gasworks, locks,
-             fauntleroy]
+             fauntleroy, queen_anne, volunteer_park]
 
 SPACING = ENGINE_SPACING
 SEAFLOOR_CLAMP = -30.0  # deeper water is never seen and only widens the height range
@@ -707,8 +712,9 @@ def landmarks(b, k, tower_scale, taken):
         paths += pth
         print(f"  {mod.__name__}: {len(inf)} models, {int(d.sum())} building rows, {time.time() - t0:.0f}s", flush=True)
     cleared = [Polygon(r) for m in info.values() for r in m.get("tree_drop", [])]
+    leafless = [Polygon(r) for m in info.values() for r in m.get("tree_deciduous", [])]
     paint = [(rgb, [Polygon(r) for r in rings]) for m in info.values() for rgb, rings in m.get("ground_paint", [])]
-    return drop, info, paths, cleared, paint
+    return drop, info, paths, cleared, leafless, paint
 
 
 def water_bodies(water, levels, k):
@@ -748,7 +754,7 @@ def main():
     hts, color = heights_and_color(roads, b, water)
     bare = treekit.crown_mask("deciduous", hts.shape) & ~treekit.crown_mask("conifer", hts.shape)
     color[bare & np.all(color[..., :3] == CANOPY, axis=-1)] = (*BARE, 255)
-    fills = venues.terrain_fills() + fauntleroy.terrain_fills()
+    fills = venues.terrain_fills() + fauntleroy.terrain_fills() + campus.terrain_fills(k)
     for poly, z in fills:
         hts[vertex_mask([poly], hts.shape)] = z
     groomed = groom(hts)
@@ -759,7 +765,7 @@ def main():
     modelled, venue_info, venue_files = venues.build(b, k, tower_scale, engine_ground(eng))
     print(f"4 venues ({int(modelled.sum())} building rows replaced), {len(venue_info['statues'])} statues "
           f"in {time.time()-t0:.0f}s", flush=True)
-    rebuilt, landmark_info, landmark_files, cleared, paint = landmarks(b, k, tower_scale, modelled)
+    rebuilt, landmark_info, landmark_files, cleared, leafless, paint = landmarks(b, k, tower_scale, modelled)
     for rgb, rings in paint:
         color[vertex_mask(rings, hts.shape)] = (*rgb, 255)
     print(f"{len(landmark_info)} landmarks ({int(rebuilt.sum())} building rows replaced) in {time.time()-t0:.0f}s",
@@ -776,7 +782,8 @@ def main():
     wheel = great_wheel(k)
     tower = water_tower(k, tower_scale, b)
     water_bodies(water, levels, k)
-    tree_info = treekit.build(k, unary_union(cleared + [high_decks]), engine_ground(eng))
+    tree_info = treekit.build(k, unary_union(cleared + [high_decks]), engine_ground(eng),
+                              deciduous=unary_union(leafless))
     print(f"{nb} bridges ({nb_hidden} under other decks end to end), Space Needle, lakes, {tree_info['count']} trees "
           f"in {time.time()-t0:.0f}s", flush=True)
 
