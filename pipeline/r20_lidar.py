@@ -1,6 +1,7 @@
 """Bare earth and first-return surface for each ski area -> data/resorts/<key>/out/.
 
 usage: r20_lidar.py [baker|stevens|crystal ...]
+       r20_lidar.py --fetch baker     only download the LAZ tiles (resumable; hours, see below)
 
 Writes (1 m, UTM 10N, NAVD88 m, pixel corners on whole metres of the AOI):
   dem_1m.tif   bare earth
@@ -8,29 +9,42 @@ Writes (1 m, UTM 10N, NAVD88 m, pixel corners on whole metres of the AOI):
   ground_source.tif  per cell: 1 lidar ground (returns, or USGS's 1 m lidar DEM), 2 filled from the
                edges of a gap in the returns, 3 the 1/3" seamless DEM (no lidar DEM covers it), 4 a
                1/9 arc-second (about 3 m) lidar DEM
+  canopy_map_1m.tif  (ept, laz) the Meta/WRI canopy height over the whole AOI: the surface where the
+               flight has no first returns, and what r30_trees.py checks the lidar's trees against
   lidar.json   what each came from, coverage, and the elapsed time per stage
 
 Sources (resorts.RESORTS[key]["lidar"]):
   ept   Stevens Pass: the USGS 3DEP point tiles, streamed per 1 km tile as Seattle's are
         (10_lidar_tiles.py): IDW of class-2 ground returns (window 4) and the highest first
         return of classes 1 and 2. Gaps under dense canopy, where no ground return reached the
-        floor, are filled from the edges (rasterio fillnodata, as 20_merge_dem.py fills under
-        buildings). The surface is cross-checked against USGS's own 1 m DEM of the same flight.
-  dem   Mt. Baker, Crystal Mountain: the point clouds there are only downloadable from USGS
-        rockyweb and the WA DNR portal, and both refuse this machine (HTTP 429, 403), so the
-        ground is the USGS 3DEP 1 m DEM: lidar bare earth, gridded by USGS from the project's
-        own ground returns. With no first returns, the surface is that ground plus the Meta /
-        WRI 1 m global canopy height map (Tolan et al. 2024: heights from Maxar imagery, trained
-        on aircraft lidar), so trees there are an image model's, not lidar's.
+        floor, are filled from USGS's own 1 m DEM of the same flight, then from the edges (rasterio
+        fillnodata, as 20_merge_dem.py fills under buildings). The ground is cross-checked against
+        that DEM.
+  laz   Mt. Baker: the WA Western North 2016 QL1 flight has no Entwine copy over Baker (the bucket's
+        USGS_LPC_WA_Western_North_2016_LAS_2018 is an Entwine subset build stopped at subset 113 of
+        1024, with no ept.json; Baker would be subsets 899-911), so its own LAZ tiles are downloaded
+        from USGS rockyweb (raw/laz/, about 100 MB each), LAZ_CONNECTIONS at a time. rockyweb queues
+        downloads: it answers HTTP 429 until there is room, then sends about 35-90 KiB/s per
+        connection, so the 44 tiles take hours; download() waits, retries and resumes, and logs every
+        attempt to work/laz_fetch.jsonl. Each 1 km tile is then gridded from every return in the LAZ
+        tiles it overlaps, by the same PDAL writers as ept, after converting the tiles' NAD83(HARN) /
+        Washington South feet to UTM 10N and their NAVD88 feet to metres.
+  dem   Crystal Mountain: its point clouds are only downloadable from the WA DNR portal, which refuses
+        this machine (HTTP 403), so the ground is the USGS 3DEP 1 m DEM: lidar bare earth, gridded by
+        USGS from the project's own ground returns. With no first returns, the surface is that ground
+        plus the Meta / WRI 1 m global canopy height map (Tolan et al. 2024: heights from Maxar imagery,
+        trained on aircraft lidar), so trees there are an image model's, not lidar's.
 """
 import json
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 import numpy as np
 import pdal
+from numpy.lib.recfunctions import repack_fields
 import rasterio
 from osgeo import gdal
 from pyproj import Transformer
@@ -39,14 +53,17 @@ from rasterio.fill import fillnodata
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 
-from config import CRS
-from resorts import RESORTS, Resort, keys
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # run as `python -I` (it reads downloads), which drops it
+from config import CRS  # noqa: E402
+from resorts import RESORTS, Resort, keys  # noqa: E402
 
 NODATA = -9999.0
 TILE = 1000
 BUFFER = 20               # m of overlap so IDW is continuous across tile edges
 EPT_RESOLUTION = 1.5      # EPSG:3857 units (~1 m on the ground at 47.7N): forest floors need the density
 COARSE_RESOLUTION = 3.0   # Seattle's, for a tile whose finest node can't be read
+LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 KiB/s)
+LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
 DEM_1M = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects"
@@ -184,20 +201,186 @@ def ept_tile(url, x0, y0, d, resolution=EPT_RESOLUTION):
     return n
 
 
-def ept_tile_subprocess(key, x0, y0, coarse):
+def tile_subprocess(key, x0, y0, coarse):
     # One interpreter per tile (see 10_lidar_tiles.py: PDAL holds the GIL and aborts on transient HTTP errors).
     # A tile whose finest octree node is unreadable on the server (a corrupt LAZ chunk table) is read
     # again at Seattle's coarser resolution, which stops one level above it; `coarse` collects those.
-    for attempt in range(6):
+    # LAZ tiles are local files: one attempt.
+    laz = RESORTS[key]["lidar"]["kind"] == "laz"
+    for attempt in range(1 if laz else 6):
         res_m = EPT_RESOLUTION if attempt < 3 else COARSE_RESOLUTION
-        res = subprocess.run([sys.executable, __file__, "--tile", key, str(x0), str(y0), str(res_m)],
+        res = subprocess.run([sys.executable, "-I", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
                              capture_output=True, text=True)
         if res.returncode == 0:
             if res_m != EPT_RESOLUTION:
                 coarse.append([x0, y0])
             return int(res.stdout.strip().split()[-1])
-        time.sleep(3 + 5 * (attempt % 3))
+        if not laz:
+            time.sleep(3 + 5 * (attempt % 3))
     raise RuntimeError(f"tile {x0},{y0}: {res.stderr.strip().splitlines()[-1:]}")
+
+
+# ------------------------------------------------------------------ laz -----
+
+def laz_index(r):
+    """The flight's LAZ tiles that reach the AOI (plus BUFFER), nearest the runs and lifts first, from the
+    project's virtual point cloud (a STAC list of every tile with its outline) -> raw/laz_index.json."""
+    path = r.raw / "laz_index.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    import geopandas as gpd
+    from shapely.geometry import box, shape
+    from shapely.ops import transform
+    src = r.info["lidar"]
+    vpc_path = r.raw / src["index"].rsplit("/", 1)[1]
+    if not vpc_path.exists():
+        download(src["index"], vpc_path, lambda rec: None, wait0=5.0)
+    vpc = json.loads(vpc_path.read_text())
+    to_utm = Transformer.from_crs("EPSG:4326", CRS, always_xy=True).transform
+    x0, y0, x1, y1 = r.aoi
+    reach = box(x0 - BUFFER, y0 - BUFFER, x1 + BUFFER, y1 + BUFFER)
+    lines = gpd.read_file(r.work / "osm.gpkg", layer="pistes").geometry.union_all().union(
+        gpd.read_file(r.work / "osm.gpkg", layer="lifts").geometry.union_all())
+    tiles = []
+    for f in vpc["features"]:
+        g = transform(lambda x, y, z=None: to_utm(x, y), shape(f["geometry"]))
+        if g.intersects(reach):
+            assert pyproj_crs(f) == src["srs"], f"{f['id']}: {pyproj_crs(f)}, not {src['srs']}"
+            tiles.append({"name": f["id"], "href": f["assets"]["data"]["href"].removeprefix("./"),
+                          "points": f["properties"]["pc:count"], "bounds": [round(v, 1) for v in g.bounds],
+                          "to_runs_m": round(g.distance(lines), 1)})
+    tiles.sort(key=lambda t: (t["to_runs_m"], t["name"]))
+    path.write_text(json.dumps(tiles, indent=1))
+    return tiles
+
+
+def pyproj_crs(feature):
+    """The EPSG code of a VPC item's horizontal CRS, e.g. 'EPSG:2927'."""
+    from pyproj import CRS as ProjCRS
+    c = ProjCRS.from_wkt(feature["properties"]["proj:wkt2"])
+    h = c.sub_crs_list[0] if c.is_compound else c
+    return f"EPSG:{(h.source_crs if h.is_bound else h).to_epsg()}"   # bound: the header's null TOWGS84
+
+
+def download(url, dest, log, wait0=20.0, wait_max=300.0, tries=200):
+    """One file, resuming a partial .part with a Range request. rockyweb queues downloads and answers
+    HTTP 429 ("a temporary error due to queuing requirements ... please re-try") until there is room:
+    wait and ask again, longer each time. Every attempt goes into the log."""
+    import urllib.error
+    import urllib.request
+    part = dest.with_suffix(dest.suffix + ".part")
+    wait = wait0
+    for attempt in range(1, tries + 1):
+        have = part.stat().st_size if part.exists() else 0
+        rec = {"utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "file": dest.name, "attempt": attempt,
+               "from_byte": have}
+        t = time.time()
+        req = urllib.request.Request(url, headers={"User-Agent": "skiattle-pipeline (lidar for a ski game)",
+                                                   **({"Range": f"bytes={have}-"} if have else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as res:
+                if have and res.status != 206:
+                    have = 0                     # the server sent the whole file
+                total = int(res.headers["Content-Range"].split("/")[1]) if res.status == 206 else \
+                    int(res.headers["Content-Length"])
+                with open(part, "ab" if have else "wb") as f:
+                    while b := res.read(1 << 20):
+                        f.write(b)
+            got = part.stat().st_size
+            rec.update(status=res.status, bytes=got - have, s=round(time.time() - t, 1))
+            if got == total:
+                part.rename(dest)
+                log(rec)
+                return got
+            rec["status"] = f"short: {got} of {total} bytes"
+        except urllib.error.HTTPError as e:
+            rec.update(status=e.code, s=round(time.time() - t, 1))
+            if e.code not in (408, 429, 500, 502, 503, 504):
+                log(rec)
+                raise
+        except (OSError, ValueError) as e:      # resets and timeouts mid-file: resume from what arrived
+            rec.update(status=f"{type(e).__name__}: {e}", s=round(time.time() - t, 1),
+                       bytes=(part.stat().st_size if part.exists() else 0) - have)
+        log(rec)
+        if rec.get("bytes", 0) > 0:
+            wait = wait0                         # it was moving: ask again soon
+        time.sleep(wait)
+        wait = min(wait * 1.5, wait_max)
+    raise RuntimeError(f"{dest.name}: not downloaded after {tries} attempts")
+
+
+def fetch_laz(r, rep):
+    """Every LAZ tile the AOI needs into raw/laz/, LAZ_CONNECTIONS at a time; attempts -> work/laz_fetch.jsonl."""
+    import threading
+    tiles = laz_index(r)
+    d = r.raw / "laz"
+    d.mkdir(exist_ok=True)
+    todo = [t for t in tiles if not (d / f"{t['name']}.laz").exists()]
+    todo.sort(key=lambda t: not (d / f"{t['name']}.laz.part").exists())    # finish partial ones first
+    lock = threading.Lock()
+    logf = open(r.work / "laz_fetch.jsonl", "a")
+
+    def log(rec):
+        with lock:
+            logf.write(json.dumps(rec) + "\n")
+            logf.flush()
+
+    t0 = time.time()
+    done = len(tiles) - len(todo)
+    print(f"  {len(tiles)} LAZ tiles reach the AOI ({sum(t['points'] for t in tiles) / 1e9:.2f} G points); "
+          f"{done} already here, fetching {len(todo)}", flush=True)
+    with ThreadPoolExecutor(LAZ_CONNECTIONS) as ex:
+        futs = {ex.submit(download, r.info["lidar"]["url"] + t["href"], d / f"{t['name']}.laz", log): t for t in todo}
+        for f in as_completed(futs):
+            f.result()
+            done += 1
+            print(f"  {done}/{len(tiles)} LAZ tiles, {futs[f]['name']}, {(time.time() - t0) / 60:.1f} min", flush=True)
+    logf.close()
+    rep["laz_tiles"] = len(tiles)
+    rep["laz_points"] = sum(t["points"] for t in tiles)
+    rep["laz_gb"] = round(sum(p.stat().st_size for p in d.glob("*.laz")) / 1e9, 2)
+    return tiles
+
+
+def laz_tile(r, x0, y0, d):
+    """Grid one 1 km tile from the LAZ tiles that overlap it, exactly as ept_tile grids the EPT's points:
+    dtm/<x>_<y>.tif (IDW of ground, window 4), dsm/<x>_<y>.tif (max of first returns of classes 1 and 2).
+    Each tile is streamed through PDAL with the noise and the returns neither product uses dropped first,
+    so a worker holds only the points it grids."""
+    dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
+    if dtm.exists() and dsm.exists():
+        return 0
+    src = r.info["lidar"]
+    x_lo, y_lo, x_hi, y_hi = x0 - BUFFER, y0 - BUFFER, x0 + TILE + BUFFER, y0 + TILE + BUFFER
+    files = [r.raw / "laz" / f"{t['name']}.laz" for t in laz_index(r)
+             if t["bounds"][0] < x_hi and t["bounds"][2] > x_lo and t["bounds"][1] < y_hi and t["bounds"][3] > y_lo]
+    keep = ("X", "Y", "Z", "Classification", "ReturnNumber")
+    parts = []
+    for f in files:
+        p = pdal.Pipeline(json.dumps([
+            {"type": "readers.las", "filename": str(f), "override_srs": src["srs"]},
+            {"type": "filters.expression",
+             "expression": "Classification == 2 || (ReturnNumber == 1 && Classification == 1)"},
+            {"type": "filters.reprojection", "out_srs": src["utm"]},
+            {"type": "filters.crop", "bounds": f"([{x_lo},{x_hi}],[{y_lo},{y_hi}])"}]))
+        for a in p.iterator(chunk_size=1_000_000):
+            if len(a):
+                parts.append(repack_fields(a[list(keep)]))
+    if not parts:
+        return 0
+    a = np.concatenate(parts)
+    a["Z"] *= src["z_to_m"]                 # NAVD88 US survey feet -> metres
+
+    def writer(path, kind, window):
+        return {"type": "writers.gdal", "filename": str(path), "resolution": 1.0, "origin_x": x0, "origin_y": y0,
+                "width": TILE, "height": TILE, "output_type": kind, "window_size": window, "data_type": "float32",
+                "nodata": NODATA, "gdalopts": "COMPRESS=DEFLATE,PREDICTOR=3,TILED=YES"}
+
+    for sel, w in ((a["Classification"] == 2, writer(dtm, "idw", 4)),
+                   (a["ReturnNumber"] == 1, writer(dsm, "max", 1))):
+        if sel.any():
+            pdal.Pipeline(json.dumps([w]), arrays=[a[sel]]).execute()
+    return len(a)
 
 
 def merge_tiles(r, kind):
@@ -209,16 +392,23 @@ def merge_tiles(r, kind):
         return s.read(1)
 
 
-def from_ept(r, rep):
+def from_points(r, rep):
+    """Ground and surface from the flight's returns (EPT or LAZ tiles), checked against and filled from
+    USGS's 1 m DEM of the same flight."""
     for kind in ("dtm", "dsm"):
         (r.work / kind).mkdir(exist_ok=True)
+    laz = r.info["lidar"]["kind"] == "laz"
+    if laz:
+        t = time.time()
+        fetch_laz(r, rep)
+        rep["fetch_s"] = round(time.time() - t, 1)
     x0, y0, x1, y1 = r.aoi
     tiles = [(x, y) for y in range(y0, y1, TILE) for x in range(x0, x1, TILE)]
     t0 = time.time()
     pts = done = 0
     coarse = []
-    with ThreadPoolExecutor(6) as ex:
-        futs = [ex.submit(ept_tile_subprocess, r.key, x, y, coarse) for x, y in tiles]
+    with ThreadPoolExecutor(LAZ_WORKERS if laz else 6) as ex:
+        futs = [ex.submit(tile_subprocess, r.key, x, y, coarse) for x, y in tiles]
         for f in as_completed(futs):
             pts += f.result()
             done += 1
@@ -231,11 +421,11 @@ def from_ept(r, rep):
     first = dsm != NODATA
     have = dtm != NODATA
     rep["ground_cells_from_returns"] = round(float(have.mean()), 4)
-    # Cross-check: USGS's own 1 m DEM of the same 2022 flight, where both have ground from returns.
+    # Cross-check: USGS's own 1 m DEM of the same flight, where both have ground from returns.
     usgs, used, _ = usgs_dem(r)
-    same = np.zeros(usgs.shape, bool)       # cells the cross-check may use: the 2022 flight's own DEM
+    same = np.zeros(usgs.shape, bool)       # cells the cross-check may use: the flight's own DEM
     for rel in DEM_SOURCES[r.key]:
-        if "CentralWildfire" in rel:
+        if rel.startswith(r.info["lidar"]["same_flight_dem"] + "/"):
             try:
                 same |= warp_to_grid(f"{DEM_1M}/{rel}", r.aoi) != NODATA
             except rasterio.errors.RasterioIOError:
@@ -257,8 +447,11 @@ def from_ept(r, rep):
     src[dem == NODATA] = SRC_SEAMLESS
     dem = seamless_fill(r, dem, used)
     rep["ground_cells_from_usgs_1m_dem"] = round(float(from_usgs.mean()), 4)
-    # Trees where the 2022 flight has no first returns (west of the county line): the canopy map.
+    # Trees where the flight has no first returns (Stevens west of the county line, Baker's north-east
+    # ridges): the canopy map. It is kept for r30_trees.py to check the lidar's trees against.
     chm, lost = meta_chm(r)
+    with rasterio.open(r.out / "canopy_map_1m.tif", "w", **profile(r.aoi)) as dst:
+        dst.write(chm, 1)
     dsm = np.where(first, np.maximum(dsm, dem), dem + chm)
     rep["surface_from_first_returns"] = round(float(first.mean()), 4)
     rep["surface_elsewhere"] = "ground + Meta/WRI 1 m canopy height (not lidar)"
@@ -329,14 +522,21 @@ def from_dem(r, rep):
 def main():
     if sys.argv[1:2] == ["--tile"]:
         r = Resort(sys.argv[2])
-        print(ept_tile(RESORTS[r.key]["lidar"]["url"], int(sys.argv[3]), int(sys.argv[4]), r.work, float(sys.argv[5])))
+        x0, y0 = int(sys.argv[3]), int(sys.argv[4])
+        print(laz_tile(r, x0, y0, r.work) if r.info["lidar"]["kind"] == "laz" else
+              ept_tile(r.info["lidar"]["url"], x0, y0, r.work, float(sys.argv[5])))
+        return
+    if sys.argv[1:2] == ["--fetch"]:
+        for key in keys(sys.argv[2:]):
+            if RESORTS[key]["lidar"]["kind"] == "laz":
+                fetch_laz(Resort(key), {})
         return
     for key in keys(sys.argv[1:]):
         r = Resort(key)
         t0 = time.time()
         rep = {"source": r.info["lidar"], "aoi": r.aoi}
         print(f"{key}: aoi {r.aoi}, {r.info['lidar']['kind']} source", flush=True)
-        dem, dsm, src = (from_ept if r.info["lidar"]["kind"] == "ept" else from_dem)(r, rep)
+        dem, dsm, src = (from_dem if r.info["lidar"]["kind"] == "dem" else from_points)(r, rep)
         assert (dem != NODATA).all(), f"{key}: ground has holes after filling"
         prof = profile(r.aoi)
         for name, a in (("dem_1m.tif", dem), ("dsm_1m.tif", dsm)):

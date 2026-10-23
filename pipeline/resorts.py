@@ -10,12 +10,13 @@ The area of interest (aoi) is the OSM ski-area boundary, its pistes and lifts, b
 AOI_BUFFER_M and snapped out to whole kilometres (r10_osm.py writes it to
 data/resorts/<key>/aoi.json; every later script reads it from there).
 
-Lidar, per resort (see r20_lidar.py for why the two kinds):
+Lidar, per resort (see r20_lidar.py for why the three kinds):
   stevens  USGS 3DEP WA_CentralWildfire_1_D22 (2022), streamed from the Entwine point tiles
            like Seattle's King County flight: ground and first returns
-  baker    USGS 3DEP 1 m DEM of the WA Western North 2016 QL1 flight (bare earth); trees from the
+  baker    USGS 3DEP WA Western North 2016 QL1, the flight's own LAZ tiles from USGS rockyweb (it
+           has no Entwine copy over Baker): ground and first returns
+  crystal  USGS 3DEP 1 m DEM of the WA Eastern Cascades 2019 flight (bare earth); trees from the
            Meta/WRI 1 m canopy height map
-  crystal  USGS 3DEP 1 m DEM of the WA Eastern Cascades 2019 flight (bare earth); trees as Baker
 """
 import json
 import math
@@ -32,14 +33,26 @@ RESORTS = {
     "baker": {
         "title": "Mt. Baker",
         "osm": ("relation", 19108017),
-        "lidar": {"kind": "dem", "project": "WA_Western_North_2016 (USGS 3DEP 1 m DEM)", "year": 2016},
+        # The tiles are in NAD83(HARN) / Washington South, US survey feet, heights NAVD88 feet (their
+        # headers); the index is the project's virtual point cloud, with each tile's outline. They go to
+        # UTM 10N on their own datum (EPSG:3740), the frame of USGS's 1 m DEM of the flight and of the
+        # rest of the map, which takes NAD83 as WGS84 (config.py). PROJ's NAD83(HARN) -> WGS 84 path
+        # goes through the HARN grid and puts the ground 1.3 m north-west of that DEM.
+        "lidar": {"kind": "laz", "project": "WA_Western_North_2016", "year": 2016,
+                  "index": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/LPC/Projects/"
+                           "WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/WA_Western_North_2016.vpc",
+                  "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/"
+                         "WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/",
+                  "srs": "EPSG:2927", "utm": "EPSG:3740", "z_to_m": 1200 / 3937,
+                  "same_flight_dem": "WA_Western_North_2016"},
         "road": "SR 542 (Mount Baker Highway)",
     },
     "stevens": {
         "title": "Stevens Pass",
         "osm": ("way", 1564558952),
         "lidar": {"kind": "ept", "project": "WA_CentralWildfire_1_D22", "year": 2022,
-                  "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/WA_CentralWildfire_1_D22/ept.json"},
+                  "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/WA_CentralWildfire_1_D22/ept.json",
+                  "same_flight_dem": "WA_CentralWildfire_D22"},
         "road": "US 2 (Stevens Pass Highway)",
     },
     "crystal": {
