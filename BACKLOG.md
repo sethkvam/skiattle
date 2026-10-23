@@ -2,7 +2,8 @@
 
 Overnight tasks, each sized for one agent session ending in one PR. They come from
 `OWNER-TODO-THOUGHTS.md`, the owner's answers, and the README's known limits. Small
-fixes are left out. Reviewed against `main` at `f76fb99` (2026-10-22).
+fixes are left out. Reviewed against `main` at `7723d7d` (2026-10-22), which added the
+owner's ideas that became G1, V1, M1, E1, C1 and D3.
 
 ## How to pick a task
 
@@ -29,14 +30,17 @@ USGS Entwine tiles needs `s3-us-west-2.amazonaws.com` allowed in the sandbox.
 
 | Lane | Owns | Order |
 |---|---|---|
-| Rider | `game/scripts/rider.gd` | T1 → D1 → S2 → S3 → S5 → D2 |
-| Game mode | `game/scripts/ride.gd`, HUD, menu | B1 → R2 → R3 → S4 → X1 |
-| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → R4 |
+| Rider | `game/scripts/rider.gd` | T1 → D1 → S2 → S3 → D3 → S5 → D2 |
+| Game mode | `game/scripts/ride.gd`, HUD, menu | B1 → R2 → C1 → R3 → S4 → X1 → M1 |
+| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → R4 → E1 |
 | Baker | `pipeline/r*.py`, `resort_spec.json`, `build_resort_scene.gd` | K1 → K2 → K3 |
 | Research | `docs/` only | S6 |
+| Design | `docs/GAME_LOOP.md`, the order of this file | G1 |
+| Look | `project.godot` rendering, `environment.tres`, `shaders/`, settings | V1 |
 
-You can run one task per lane each night. Suggested next night: **T1, B1, S1, K1, S6**
-in parallel.
+You can run one task per lane each night. Suggested next night: **T1, B1, S1, K1, S6,
+G1** in parallel. G1 may reorder the Game mode and Rider lanes, so read it once it
+merges.
 
 ## Done since the first draft
 
@@ -127,6 +131,30 @@ photos. Write `docs/STREET_SPOT_REFERENCE.md` with:
 - **Done when:** the recall table is filled in, and each miss names the detection rule
   in `56_street_spots.py` that would find it. Fixing those rules is a follow-up task.
 
+### G1. The game loop, SSX-style (Design)
+*Owner idea: "ideate on game loop - ssx style (races + slopestyle + big air + freeride)".*
+The map has ten city runs, 252 ski-area runs and a clock, and this file plans biathlon,
+tricks, scoring and rivals, but nothing yet ties them into a game. Write
+`docs/GAME_LOOP.md` with:
+- how SSX Tricky and SSX 3 structure play (race heats, showoff events, medals, unlocks,
+  SSX 3's open mountain), and the real formats behind the four the owner named: ski and
+  snowboard cross heats, slopestyle and big air (run formats and judging criteria from
+  the FIS rules), and freeride (the Freeride World Tour's judging). Cite each.
+- one event of each kind on the map, built from existing runs, street spots and pistes
+  where they fit, with its length, vertical and pitch measured on the engine ground. Big
+  air needs a jump: say where it goes, and size it by its equivalent fall height
+  (McNeil, Hubbard and Swedberg, 2012).
+- the loop: what a player does in a 20-minute session and over ten hours, what earns
+  what, and where the bus to the ski areas fits.
+- the tasks in this file the loop needs, in order, and what it changes in each (S4, X1
+  and M1 most).
+- **Touches:** new `docs/GAME_LOOP.md`; this file (order and task text). Tasks with an
+  open PR stay as they are.
+- **Done when:** every format and figure is cited. Each of the four event kinds has a
+  course on the map whose measured numbers fit its format, or the doc names what's
+  missing and the task that supplies it. Ready and Next follow the doc's order, and each
+  task it changes is edited to match.
+
 ### D1. Rider profiles: ski and snowboard (Rider, after T1)
 *Owner idea: "snowboard / split ski".* Move the rider's constants (drag areas, μ, edge
 grip, brake, stance, planing area) into a profile resource, with a ski profile and a
@@ -151,6 +179,30 @@ reuses it.
 - **Done when:** a headless test pushes on a flat street for 60 s and reaches the cited
   speed ±10 %. A 5-minute free-ride session with the autopilot steering randomly never
   resets except off the map.
+
+### V1. Graphics settings and a look pass (Look)
+*Owner idea: "better graphics / resolution".* The game renders Forward+ in a fixed
+1920×1080 window with 4× MSAA, a procedural sky, distance fog and one sun whose shadows
+reach 3 km, and it has no settings. Add a settings screen off the run picker: window
+mode and resolution, render scale with Godot's upscalers, anti-aliasing (MSAA, TAA,
+FXAA), shadow quality and distance, and Low/Medium/High/Ultra presets, saved in user
+data like best times. Then a look pass, keeping each change only where it holds frame
+time: ambient occlusion under eaves, trees and decks; shadow cascades that stay sharp
+near the skier (3 km spreads them thin); a physical sky with the sun where it stands
+over Seattle at a stated winter date and hour. Apply the sun and shadow settings at
+runtime so the scene builders stay as they are. Measure the map side of "resolution"
+too: the ground at its 1 m master spacing instead of the engine's 2 m (memory, load
+time, frame time), and hand the switch to the City map lane if it fits. The skier is
+built from capsules; a posed figure is a follow-up that S3 and C1 need.
+- **Touches:** new `scripts/settings.gd` and its screen, `project.godot` (rendering),
+  `assets/environment.tres`, `shaders/`, new `tools/bench.gd`, one entry in the run
+  picker (coordinate with the Game mode lane).
+- **Done when:** a headless test applies each preset, reloads it from disk and reads the
+  viewport, environment and light values back. `bench.gd` flies a fixed camera path
+  (downtown, the Kerry Park view, a ski area base) and writes frame-time p50 and p95 per
+  preset; headless it checks only that the path runs. The owner runs it on a display and
+  renders `capture.gd` views before and after. High holds 60 fps (p95 under 16.7 ms) at
+  1080p on the owner's Mac, or the PR names the setting that misses.
 
 ## Next (after a dependency)
 
@@ -193,6 +245,24 @@ makes it fall"), with a recovery. A wall hit over a speed threshold crashes too.
 - **Done when:** headless tests land a 360 clean, land a 270 (sideways) as a crash, and
   crash a 20 m/s wall hit but not a 3 m/s one. Every ride test holds its count.
 
+### D3. Snowskate with skate tricks — needs D1, S3
+*Owner idea: "snow skate with skate tricks".* A snowskate is a skateboard-sized deck on a
+ski base, ridden without bindings; a bi-deck stands the deck on a short ski. Add it as a
+third D1 profile, sized from the makers' published specs: one short plank, little edge
+grip, pushed like a skateboard. Then skate tricks on top of S3's air: ollie, kickflip,
+heelflip, pop shove-it, 360 flip and manuals, and grinds through S2 if it has landed.
+With no bindings the deck turns under the rider: a landing is clean when the deck has
+come round base down within about 20° and under the feet, and otherwise the rider lands
+off it and S3's crash follows.
+- **Touches:** a snowskate profile `.tres` and deck model; `rider.gd` (the deck's
+  rotation apart from the rider's, the catch); S3's trick list, and S4's names if it has
+  landed.
+- **Done when:** `test_rider_physics` passes for the snowskate. Headless tests land a
+  kickflip clean (one turn about the deck's long axis, caught base down), count a
+  kickflip that hasn't come round as a bail, and turn the deck 180° under a pop shove-it
+  while the rider's heading holds. The autopilot rides the city's runs on it; report the
+  count and the pitches it slides out on.
+
 ### S4. Score, combos and boost — needs S3 (S2 for grinds)
 SSX-style. Each trick is named and scored, a chain lands as a combo multiplier, and the
 boost meter fills from tricks and spends as extra tuck thrust. Add a **Trick** variant
@@ -205,6 +275,26 @@ At speed, ride a facade or wall up to its height for a short time, then drop off
 transfer. Use `wall` spots and building collision with near-vertical normals.
 - **Done when:** a headless test rides a test wall at 12 m/s for a predicted distance,
   then lands back on the ground clean.
+
+### C1. Off the skis: walk and climb buildings — needs R2
+*Owner idea: "ability to take off skis and climb buildings".* In free-ride (R2, where
+leaving a line puts nobody back on it), step out of the bindings, carry the skis on your
+back, walk and climb, and click back in anywhere, a roof included, to drop off it. Climb
+what the map supports: facades with punched windows (style 0.5 in the building meshes'
+vertex alpha, read by `building.gdshader`) give a sill and a lintel each floor, while
+curtain walls and blank walls are too smooth to climb. Walk OSM steps and the stairways
+in `street_spots.json`, and mantle ledges up to arm's reach. Cite a walking pace in ski
+boots, a stair-climbing rate and a climbing rate. Towers are stretched up to 2×, so
+their floors are farther apart: climb in metres per minute, and report how long a tower
+takes.
+- **Touches:** new `scripts/walker.gd`; `ride.gd` (switching between rider and walker,
+  the camera); facade style read from the building meshes; a hand-off in `rider.gd`
+  (coordinate with the Rider lane).
+- **Done when:** a headless test steps out at the foot of the Blaine Street Stairs and
+  walks up them in the time the cited stair rate gives (±10 %). It climbs a
+  punched-window facade to the roof, is refused by a curtain wall, then clicks in on the
+  roof and rides off from a standstill with no speed jump at the switch. A 5-minute
+  random walk never leaves the walker inside a mesh or under the ground.
 
 ### R3. Phone a heli — needs R2
 *Owner idea: "phone a heli to elevate and fast travel".* From the map overlay, pick a
@@ -222,6 +312,23 @@ SSX race finish order.
 - **Done when:** a recorded run replays deterministically within 0.1 m at
   `--fixed-fps 60`, and three rivals finish each city run without a wall hit.
 
+### M1. Multiplayer: race a run together — needs X1
+*Owner idea: "multiplayer".* First slice: two to eight riders on a LAN or by IP address,
+with Godot's high-level multiplayer over ENet. The host owns the course, the countdown,
+the checkpoints and the finish order. Each player simulates their own rider and sends
+its state at 20 Hz, and the others draw it about 100 ms behind, interpolated like X1's
+ghosts. Riders pass through each other, as ghosts do. A lobby screen hosts or joins by
+address, with a name and a rider profile (D1). Internet play through NAT (a relay or
+Steam), rider collisions and the other modes follow as tasks of their own.
+- **Touches:** new `scripts/net.gd` and the lobby; `ride.gd` (shared start, results);
+  X1's snapshot format.
+- **Done when:** a headless test runs a host and two clients under the autopilot on a
+  city run, as three processes on 127.0.0.1, or as three `MultiplayerAPI` branches in
+  one process if the sandbox blocks local UDP. Each client draws every remote rider
+  within 0.5 m of where that rider was 100 ms earlier. All three agree on the finish
+  order and times to the frame. A client that quits mid-run leaves the others racing.
+  Report the bandwidth per rider.
+
 ### R4. Tree runs in the city
 *Owner idea: "trees".* Add one or two runs through dense lidar forest: Discovery Park,
 Seward Park, Schmitz Preserve or the Interlaken ravine. Fix the known limit that a skier
@@ -229,6 +336,26 @@ passes through a small conifer's low boughs: add bough colliders for conifers un
 about 6 m, streamed like the trunks, in the city and at the ski areas.
 - **Done when:** the autopilot finishes the new runs, `test_tree_collision` covers bough
   hits, and the frame-time cost of the streamed colliders is reported.
+
+### E1. Secret buildings, the Central Library first — after S1, R4 (City map lane)
+*Owner idea: "ability to enter some secret buildings".* Every building is solid, and the
+lidar sees only roofs. Make a few enterable, with their doorways unmarked until a skier
+finds them. Start with the Central Library: in from Fourth Avenue and down the Books
+Spiral, the sloping ramp that carries the nonfiction shelves up four floors. Build the
+interior from published plans, sections and photographs with each dimension cited, and
+say how the skier reaches the top of the Spiral. The tower stretch
+(`config.structure_scale`) makes the library taller in the engine than in life: keep the
+floors at true height and say where the extra goes, or stretch them and report the
+Spiral's pitch. A found building is saved like best times and becomes a run start. Each
+further building is a night of its own: Suzzallo's reading room, the Seattle Underground
+under Pioneer Square, and the Space Needle's elevator to the top house.
+- **Touches:** `pipeline/downtown.py` (the doorway and interior), `build_scene.gd`, new
+  `scripts/secrets.gd`, one entry in the run picker (coordinate with the Game mode lane).
+- **Done when:** the floor heights and the Spiral's length and pitch match their cited
+  figures within 5 %, or the stretch's effect is reported. A headless test rides the
+  autopilot in the door, down the Spiral and out with no wall hit. A find is saved and
+  survives a restart. The library's outside still passes the `64_verify_models` ray
+  checks, and the city rides 10/10.
 
 ### D2. Splitboard and skinning uphill — needs D1, R2
 Skin uphill at walking pace (cite a touring figure for a 20° slope), then a transition
@@ -242,3 +369,4 @@ free-ride and at the ski areas, from the bus stop up to runs no lift reaches.
 - **Blind recognition re-test.** The water tower needs testers who haven't seen round 2.
 - **Ski area captures vs the trail maps.** The README says nobody has compared the
   rendered trail-map views with the resorts' maps and photos yet.
+- **V1's frame times and before/after views.** `bench.gd` and `capture.gd` need a display.
