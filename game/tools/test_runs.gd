@@ -2,7 +2,7 @@
 # collision, the building and landmark trimeshes, the streamed tree trunks), headless:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd [-- <course node> ...]
 # A run passes when the rider reaches the finish, never strays more than MAX_OFFSET m from the
-# line, is never held below 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
+# line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
 # against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits
 # and the longest time in the air.
 # Writes res://ride_test_out.json; exits 1 if any run fails.
@@ -103,11 +103,12 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		s = at.s
 		var spd := rider.velocity.length()
 		top = maxf(top, spd)
-		dist_sum += rider.global_position.distance_to(last)
+		var moved := rider.global_position.distance_to(last)
+		dist_sum += moved
 		last = rider.global_position
 		max_off = maxf(max_off, at.dist)
 		max_air = maxf(max_air, rider.air_s)
-		stuck = stuck + dt if spd < 0.6 else 0.0
+		stuck = stuck + dt if moved < 0.6 * dt else 0.0  # by how far it moved, not by its velocity
 		longest_stuck = maxf(longest_stuck, stuck)
 		if trace and tick % Engine.physics_ticks_per_second == 0:
 			var touching := ""

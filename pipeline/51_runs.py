@@ -111,11 +111,13 @@ RUNS = {
                 ("pt", 544915.0, 5269694.0), ("pt", 544320.0, 5269702.0)]},           # sidewalk under its bank
     "Kinnear Park to Elliott Avenue": {
         "about": "On Queen Anne's west slope: from West Highland Drive down 7th Avenue West to Kinnear Park's "
-                 "upper lawn, along West Olympic Place and down 5th Avenue West to Mercer Street, then West "
-                 "Mercer Place to Elliott Avenue West (the stairs down the park's slope are too steep to ski "
-                 "at the map's exaggeration)",
+                 "upper lawn, along West Olympic Place and West Roy Street, down 3rd Avenue West to Mercer "
+                 "Street, then West Mercer Place to Elliott Avenue West (the stairs down the park's slope are "
+                 "too steep to ski at the map's exaggeration)",
         "via": [("x", "West Highland Drive", "7th Avenue West"), ("pt", 547757.0, 5275011.0),
-                ("x", "West Olympic Place", "5th Avenue West"), ("pt", 547798.0, 5274779.0),
+                ("x", "West Olympic Place", "5th Avenue West"), ("pt", 548037.9, 5274908.3),
+                ("line", 548039.0, 5274821.1), ("line", 548038.3, 5274775.4),        # down the street, not the
+                ("line", 548006.6, 5274775.2), ("pt", 547798.0, 5274779.0),          # sidewalks by the walls
                 ("pt", 547452.0, 5274996.0)]},
     "High Point to the Fauntleroy ferry": {
         "about": "West Seattle: from the High Point library down Graham Street to Fauntleroy Way, through Morgan "

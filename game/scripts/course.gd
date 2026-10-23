@@ -1,7 +1,7 @@
 extends RefCounted
 ## A course as a polyline on the riding surface (a Path3D under Courses, from the manifest), with
 ## the arc-length lookups the ride and the autopilot need: progress along it, a point some metres
-## ahead, the direction of travel and the sharpest turn coming up. Lengths are horizontal metres.
+## ahead and the direction of travel. Lengths are horizontal metres.
 
 var name := ""
 var kind := ""
@@ -87,16 +87,3 @@ func locate(pos: Vector3, hint := -1.0, window := 60.0) -> Dictionary:
 					"point": points[i].lerp(points[i + 1], f)}
 	return out
 
-
-## Radius (m) of the sharpest turn between arc lengths t and t + ahead, from the change of
-## direction over 10 m chords; INF on a straight.
-func min_radius(t: float, ahead: float) -> float:
-	var r := INF
-	var u := t
-	var end := minf(t + ahead, length - 5.0)
-	while u < end:
-		var ang := acos(clampf(direction_at(u).dot(direction_at(u + 10.0)), -1.0, 1.0))
-		if ang > 1e-3:
-			r = minf(r, 10.0 / ang)
-		u += 5.0
-	return r
