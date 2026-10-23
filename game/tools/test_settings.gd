@@ -172,6 +172,9 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 	if vp.scaling_3d_mode != settings.UPSCALER[v.upscaler]: bad.append("scaling_3d_mode")
 	if not is_equal_approx(vp.scaling_3d_scale, v.render_scale): bad.append("scaling_3d_scale %.2f" % vp.scaling_3d_scale)
 	if (env.sky.sky_material is PhysicalSkyMaterial) != (v.sky == "physical"): bad.append("sky")
+	if env.sky.sky_material is PhysicalSkyMaterial and not (is_equal_approx(env.sky.sky_material.turbidity,
+			settings.PHYSICAL_SKY.turbidity) and is_equal_approx(env.sky.sky_material.energy_multiplier,
+			settings.PHYSICAL_SKY.energy_multiplier)): bad.append("physical sky turbidity or energy")
 	if v.sky == "procedural" and env.sky != env.get_meta("procedural_sky", env.sky): bad.append("procedural sky not environment.tres's")
 	if env.ssao_enabled != (v.ao != "off"): bad.append("ssao_enabled")
 	if env.ssao_enabled and not is_equal_approx(env.ssao_radius, settings.AO_RADIUS_M): bad.append("ssao_radius")
