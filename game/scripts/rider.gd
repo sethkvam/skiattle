@@ -4,8 +4,9 @@ extends CharacterBody3D
 ## Ski physics, kept to a few terms that can be tuned one at a time:
 ##   - gravity along the slope, gliding friction (waxed ski on packed snow) and air drag, which
 ##     is lower in a tuck;
-##   - the edges take out sideways speed; a clean carve turns most of it into speed along the
-##     skis, so a turn costs little, while skidding sideways or braking costs a lot;
+##   - the edges take out sideways speed; a clean carve hands most of its energy back as speed
+##     along the skis, so a turn costs little (and never adds speed), while skidding sideways or
+##     braking costs a lot;
 ##   - pushing (skating) when slow, so near-level stretches can be crossed;
 ##   - a jump charged while the button is held, air time with spins, and landings that bring
 ##     the skis round if the rider comes down facing backwards.
@@ -21,7 +22,7 @@ const MU_SKID := 0.35       # added when the skis travel fully sideways
 const CDA_UP := 0.5         # m², drag area standing
 const CDA_TUCK := 0.22      # m², tucked
 const GRIP := 10.0          # 1/s, rate at which the edges take out sideways speed
-const CARVE := 0.75         # share of that speed a carve turns along the skis
+const CARVE := 0.75         # share of that speed's energy a carve turns along the skis
 const TURN_SLOW := 2.6      # rad/s the skis turn at walking pace ...
 const TURN_FAST := 0.85     # ... and at TURN_V
 const TURN_V := 30.0
@@ -164,11 +165,11 @@ func _step_up(motion: Vector3) -> bool:
 ## The velocity after a slide that ended on the floor. move_and_slide() drops the vertical part
 ## of the velocity on the floor (its reset of gravity), which on a slope is part of the speed, so
 ## the rider keeps its own: projected onto the floor, at the same speed while it slides along the
-## snow, minus the part into the snow when it lands, and Godot's slid velocity (put back on the
-## slope) after a wall.
+## snow, minus the part into the snow when it lands, and after a wall the velocity the slide
+## actually moved at (put back on the slope).
 func _along_floor(v: Vector3, n: Vector3, was_on_snow: bool, hit_wall: bool) -> Vector3:
 	if hit_wall:
-		v = velocity
+		v = get_real_velocity()  # wedged between a wall and a bank, this is zero
 		v.y = -(n.x * v.x + n.z * v.z) / n.y
 		return v
 	var t := v - n * v.dot(n)
@@ -197,9 +198,13 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		var along := v.dot(fwd)
 		skid = absf(lat) / spd
 		var removed := lat * (1.0 - exp(-GRIP * dt))
+		var before := v.length_squared()
 		v -= right * removed
+		# The carve hands the share `carve` of the kinetic energy the edges took out back to the
+		# speed along the skis, so a turn costs a little and never adds speed.
 		var carve := 0.0 if brake else CARVE * (1.0 - smoothstep(0.35, 0.7, skid))
-		v += fwd * (1.0 if along >= 0.0 else -1.0) * absf(removed) * carve
+		var kept := sqrt(along * along + carve * (before - v.length_squared()))
+		v += fwd * (1.0 if along >= 0.0 else -1.0) * (kept - absf(along))
 	var mu := MU_GLIDE + (MU_BRAKE if brake else 0.0) + MU_SKID * skid
 	v = _slow(v, mu * maxf(-g.dot(n), 0.0) * dt)
 	v = _drag(v, dt)

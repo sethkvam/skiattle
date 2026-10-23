@@ -3,6 +3,8 @@
 # A straight run down a 20° plane, tucked, from rest: after t seconds the speed is set by gravity
 # along the slope, gliding friction, drag and the push below SKATE_MAX (integrated here
 # independently of the rider). Run on a box and on a heightmap, the shape Terrain3D uses.
+# A steady carve on the flat never comes out faster than coasting straight: turning hands back
+# at most the energy the edges take.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -60,4 +62,47 @@ func _run() -> void:
 		rider.queue_free()
 		body.queue_free()
 		await physics_frame
+	ok = await _carve(world) and ok
 	quit(0 if ok else 1)
+
+
+## A flat box on `layer`, top at y = 0.
+func _flat(world: Node3D, size: Vector3, layer: int) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	cs.position.y = -0.5 * size.y
+	body.add_child(cs)
+	body.collision_layer = layer
+	world.add_child(body)
+	return body
+
+
+## The rider on the flat at v0 along -z, standing up; steer held for 6 s. Returns its speed.
+func _coast(world: Node3D, steer: float, v0: float) -> float:
+	var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+	var rider: CharacterBody3D = Rider.new()
+	world.add_child(rider)
+	await physics_frame
+	rider.place(Vector3(0, 0.05, 60.0), Vector3.FORWARD)
+	rider.velocity = Vector3.FORWARD * v0
+	rider.steer = steer
+	for i in 6 * Engine.physics_ticks_per_second:
+		await physics_frame
+	var v := rider.velocity.length()
+	rider.queue_free()
+	body.queue_free()
+	await physics_frame
+	return v
+
+
+func _carve(world: Node3D) -> bool:
+	var straight: float = await _coast(world, 0.0, 12.0)
+	var carved: float = await _coast(world, 0.3, 12.0)
+	var ok := carved <= straight + 0.05
+	print("carve     12 m/s for 6 s: straight %.2f, carving %.2f m/s  -> %s" % [straight, carved,
+			"PASS" if ok else "FAIL (a turn added speed)"])
+	return ok
+
