@@ -6,6 +6,8 @@
 # A steady carve on the flat never comes out faster than coasting straight: turning hands back
 # at most the energy the edges take. And skis on water slow as planing drag and air drag say
 # (integrated here), until below V_PLANE the rider sinks.
+# On a 30° side slope a stopped rider with its skis across the fall line holds its edges and
+# stays put, and pushing with the skis pointing straight up, it steps up at CLIMB_V.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -65,6 +67,7 @@ func _run() -> void:
 		await physics_frame
 	ok = await _carve(world) and ok
 	ok = await _skim(world) and ok
+	ok = await _side_slope(world) and ok
 	quit(0 if ok else 1)
 
 
@@ -145,5 +148,36 @@ func _skim(world: Node3D) -> bool:
 			"PASS" if ok else "FAIL", worst * 100.0, "sunk" if sank_in_time else "still up", t - t_sink, Rider.V_PLANE])
 	rider.queue_free()
 	water.queue_free()
+	await physics_frame
+	return ok
+
+
+## A rider stopped on a 30° slope for 5 s, skis across the fall line and standing, then skis
+## pointing up it and pushing. Returns whether it held still and then climbed at CLIMB_V.
+func _side_slope(world: Node3D) -> bool:
+	var slope := deg_to_rad(30.0)
+	var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+	body.rotation.z = slope  # rises towards +x
+	var rider: CharacterBody3D = Rider.new()
+	world.add_child(rider)
+	await physics_frame
+	rider.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+	for i in 30:  # down onto the snow
+		await physics_frame
+	var p0 := rider.global_position
+	for i in 5 * Engine.physics_ticks_per_second:
+		await physics_frame
+	var slid := rider.global_position.distance_to(p0)
+	rider.heading = Vector3.RIGHT
+	rider.tuck = true
+	var y0 := rider.global_position.y
+	for i in 5 * Engine.physics_ticks_per_second:
+		await physics_frame
+	var climb := (rider.global_position.y - y0) / 5.0
+	var ok := slid < 0.01 and absf(climb - Rider.CLIMB_V) < 0.05
+	print("side slope 30°: stopped across it 5 s, slid %.3f m; stepping up it %.2f m/s up (CLIMB_V %.2f)  -> %s"
+			% [slid, climb, Rider.CLIMB_V, "PASS" if ok else "FAIL"])
+	rider.queue_free()
+	body.queue_free()
 	await physics_frame
 	return ok
