@@ -7,6 +7,10 @@ extends Node
 ## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
 ## skimmed) returns to. Best times are kept in user://best_times.json.
 ##
+## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
+## carry their trail-map rating. Below the runs the menu lists the buses to the other maps
+## (scripts/maps.gd); B at a bus stop boards too.
+##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
 ## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride.
@@ -24,6 +28,8 @@ const OFF_WARN_M := 30.0
 const OFF_RESET_M := 60.0
 const SUNK_S := 2.0         # s in the water before the rider is back at the checkpoint
 const BEST_FILE := "user://best_times.json"
+## Trail-map marks in front of a ski area's runs (course.gd rating).
+const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
 
 enum State { MENU, COUNT, RIDE, DONE, FREE }
 
@@ -54,6 +60,8 @@ var _progress: ProgressBar
 var _distance: Label
 var _low_y := 0.0
 var _sunk_s := 0.0
+var _maps: Node            # the Maps autoload (scripts/maps.gd): buses between the maps
+var _title: Label
 
 
 class Keys:
@@ -94,6 +102,9 @@ func _setup() -> void:
 	root.add_child(_markers)
 	_load_best()
 	_build_hud()
+	_maps = get_node_or_null("/root/Maps")
+	if _maps:
+		_maps.setup(root)
 	_show_menu()
 
 
@@ -275,18 +286,30 @@ func _show_menu() -> void:
 	_hud.get_node("Riding").visible = false
 	_menu.visible = true
 	for b in _menu_list.get_children():
+		_menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
 		b.queue_free()
 	for i in courses.size():
 		var c = courses[i]
 		var b := Button.new()
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		var bt: float = best.get(c.name, INF)
-		b.text = "%s%s   %.0f m drop, %.1f km%s" % [key, c.name, c.points[0].y - c.points[-1].y, c.length / 1000.0,
-				"   best %s" % _time(bt) if bt < INF else ""]
+		b.text = "%s%s%s   %.0f m drop, %.1f km%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, "   best %s" % _time(bt) if bt < INF else ""]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 22 if c.kind == "hand-picked" else 16)
+		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(_start.bind(c))
 		_menu_list.add_child(b)
+	if _maps:
+		var where: String = get_parent().get_meta("title", "Seattle")
+		_title.text = "Skiattle: %s: pick a run" % where
+		for r in _maps.departures():
+			var b := Button.new()
+			b.name = "Bus_%s" % r.key
+			b.text = "Bus to %s\n    %s" % [r.title, _maps.describe(r)]
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 18)
+			b.pressed.connect(_maps.board.bind(r))
+			_menu_list.add_child(b)
 	if _menu_list.get_child_count() > 0:
 		(_menu_list.get_child(0) as Button).grab_focus.call_deferred()
 
@@ -442,10 +465,10 @@ func _build_hud() -> void:
 	_hud.add_child(_menu)
 	var box := VBoxContainer.new()
 	_menu.add_child(box)
-	var title := Label.new()
-	title.text = "Skiattle: pick a run"
-	title.add_theme_font_size_override("font_size", 34)
-	box.add_child(title)
+	_title = Label.new()
+	_title.text = "Skiattle: pick a run"
+	_title.add_theme_font_size_override("font_size", 34)
+	box.add_child(_title)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(760, 640)
 	box.add_child(scroll)
