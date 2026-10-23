@@ -21,7 +21,8 @@ fixes are left out. Reviewed against `main` at `f76fb99` (2026-10-22).
 
 Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrain_data/`,
 `game/assets/*.glb`, `game/resorts/`) live only in the main checkout,
-`~/.t3/projects/skiattle`. A worktree has none of them until P0 lands. Lidar from the
+`~/.t3/projects/skiattle`. In a new worktree, run `tools/link_main_data.sh` first (about
+2 s): it links `.tools` and clones the rest. Lidar from the
 USGS Entwine tiles needs `s3-us-west-2.amazonaws.com` allowed in the sandbox.
 
 ## Lanes
@@ -30,12 +31,12 @@ USGS Entwine tiles needs `s3-us-west-2.amazonaws.com` allowed in the sandbox.
 |---|---|---|
 | Rider | `game/scripts/rider.gd` | T1 → D1 → S2 → S3 → S5 → D2 |
 | Game mode | `game/scripts/ride.gd`, HUD, menu | B1 → R2 → R3 → S4 → X1 |
-| City map | Seattle `pipeline/*`, `build_scene.gd` | P0 → S1 → R4 |
+| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → R4 |
 | Baker | `pipeline/r*.py`, `resort_spec.json`, `build_resort_scene.gd` | K1 → K2 → K3 |
 | Research | `docs/` only | S6 |
 
-You can run one task per lane each night. Suggested next night: **P0** first, then
-**T1, B1, S1, K1, S6** in parallel.
+You can run one task per lane each night. Suggested next night: **T1, B1, S1, K1, S6**
+in parallel.
 
 ## Done since the first draft
 
@@ -44,23 +45,14 @@ You can run one task per lane each night. Suggested next night: **P0** first, th
 - Ten city runs, with eleven landmarks along them.
 - Mt. Baker, Stevens Pass and Crystal Mountain as their own maps, with 252 runs from OSM,
   checks against what the resorts publish, and buses from Seattle (`5f35168`).
+- P0, worktrees that can build and test: `environment.yml` rebuilt the main checkout's
+  `.tools/env` (open3d from conda-forge, `5ae1a92`), `56_street_spots.py` wrote
+  `street_spots.json`, and `tools/link_main_data.sh` gives a worktree the same
+  environment and data (`0037564`).
 
 ---
 
 ## Ready
-
-### P0. Worktrees that can build and test — script landed, environment pending
-`tools/link_main_data.sh` symlinks `.tools` and clones `data/`, Godot's import cache and
-the generated game files into a worktree; there, `test_runs.gd` rode the city's 10/10.
-The pipeline can't run anywhere yet. PR #1 committed `.tools` as a symlink to the main
-checkout's own `.tools`, and the main checkout's pull replaced its ignored conda
-environment with that self-link. `environment.yml` rebuilds it.
-- **Left (owner, in the main checkout, after this merges and is pulled):**
-  `micromamba create -y -p .tools/env -f environment.yml`, then
-  `(cd pipeline && ../.tools/env/bin/python 56_street_spots.py)`. `street_spots.json`
-  still doesn't exist.
-- **Done when:** `.tools/env/bin/python -c "import pdal, rasterio, open3d"` works in the
-  main checkout and in a linked worktree, and `street_spots.json` loads.
 
 ### T1. Traverse at low speed across steep slopes (Rider)
 The ride test fails 12 of 252 ski-area runs: Crystal's I-5, I-405 and Kelley's Gap Road,
@@ -102,7 +94,6 @@ cliff. Measure each spot's drop and pitch on the engine ground, not the true one
 flag the spots the exaggeration made unrideable rather than placing them as found.
 - **Touches:** `build_scene.gd`, new `scripts/spots.gd`, `56_street_spots.py` if fields
   are missing.
-- **Needs:** P0.
 - **Done when:** a headless probe finds the Blaine Street Stairs rails at their exported
   line (±0.2 m) and in their collision group. Every placed spot's collider lies within
   0.3 m of its line, and the unrideable ones are counted in the README. The city's runs
@@ -131,7 +122,7 @@ photos. Write `docs/STREET_SPOT_REFERENCE.md` with:
   wall, roof drop, stair set), their typical dimensions and the speeds they're hit at;
 - at least 20 known Seattle spots with coordinates, each checked against
   `street_spots.json`: found, found with the wrong dimensions, or missed.
-- **Touches:** `docs/` only. Needs `street_spots.json` (P0), or run `56_street_spots.py`
+- **Touches:** `docs/` only. Needs `street_spots.json`, or run `56_street_spots.py`
   into `$TMPDIR`.
 - **Done when:** the recall table is filled in, and each miss names the detection rule
   in `56_street_spots.py` that would find it. Fixing those rules is a follow-up task.
@@ -231,7 +222,7 @@ SSX race finish order.
 - **Done when:** a recorded run replays deterministically within 0.1 m at
   `--fixed-fps 60`, and three rivals finish each city run without a wall hit.
 
-### R4. Tree runs in the city — needs P0
+### R4. Tree runs in the city
 *Owner idea: "trees".* Add one or two runs through dense lidar forest: Discovery Park,
 Seward Park, Schmitz Preserve or the Interlaken ravine. Fix the known limit that a skier
 passes through a small conifer's low boughs: add bough colliders for conifers under
