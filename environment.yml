@@ -29,6 +29,5 @@ dependencies:
   - trimesh
   - mapbox_earcut
   - whitebox_tools
-  - pip
-  - pip:
-      - open3d
+  - open3d  # conda-forge's; PyPI's macOS wheel (0.20) links Homebrew's libusb
+  - pyflakes
