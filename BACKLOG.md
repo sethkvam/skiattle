@@ -3,7 +3,8 @@
 Overnight tasks, each sized for one agent session ending in one PR. They come from
 `OWNER-TODO-THOUGHTS.md`, the owner's answers, and the README's known limits. Small
 fixes are left out. Reviewed against `main` at `7723d7d` (2026-10-22), which added the
-owner's ideas that became G1, V1, M1, E1, C1 and D3.
+owner's ideas that became G1, V1, M1, E1, C1 and D3. G1's [game loop](docs/GAME_LOOP.md) set
+the order of Ready and Next and added L1 and J1.
 
 ## How to pick a task
 
@@ -30,17 +31,16 @@ USGS Entwine tiles needs `s3-us-west-2.amazonaws.com` allowed in the sandbox.
 
 | Lane | Owns | Order |
 |---|---|---|
-| Rider | `game/scripts/rider.gd` | T1 → D1 → S2 → S3 → D3 → S5 → D2 |
-| Game mode | `game/scripts/ride.gd`, HUD, menu | B1 → R2 → C1 → R3 → S4 → X1 → M1 |
-| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → R4 → E1 |
+| Rider | `game/scripts/rider.gd` | T1 → S3 → D1 → S2 → D3 → S5 → D2 |
+| Game mode | `game/scripts/ride.gd`, HUD, menu | L1 → B1 → X1 → R2 → S4 → M1 → C1 → R3 |
+| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → J1 → R4 → E1 |
 | Baker | `pipeline/r*.py`, `resort_spec.json`, `build_resort_scene.gd` | K1 → K2 → K3 |
 | Research | `docs/` only | S6 |
-| Design | `docs/GAME_LOOP.md`, the order of this file | G1 |
+| Design | `docs/GAME_LOOP.md`, the order of this file | (G1 done) |
 | Look | `project.godot` rendering, `environment.tres`, `shaders/`, settings | V1 |
 
-You can run one task per lane each night. Suggested next night: **T1, B1, S1, K1, S6,
-G1** in parallel. G1 may reorder the Game mode and Rider lanes, so read it once it
-merges.
+You can run one task per lane each night. T1 and S1 are under way. Suggested next night:
+**L1, K1, S6, V1**, plus **S3** once T1 merges and **J1** once S1 merges.
 
 ## Done since the first draft
 
@@ -53,6 +53,8 @@ merges.
   `.tools/env` (open3d from conda-forge, `5ae1a92`), `56_street_spots.py` wrote
   `street_spots.json`, and `tools/link_main_data.sh` gives a worktree the same
   environment and data (`0037564`).
+- G1, the game loop: `docs/GAME_LOOP.md` puts a cross, a slopestyle, a big air and a freeride
+  event on the map, measured by `pipeline/game_loop_courses.py`, and sets the order below.
 
 ---
 
@@ -72,22 +74,6 @@ bringing back free speed.
   slide. The ski areas ride at least 250/252, and any still failing are listed with the
   reason. The city stays at 10/10.
 
-### B1. Biathlon: ski and shoot (Game mode)
-*Owner: "sniper rifles", as biathlon.* Add a biathlon mode. Ski a loop, stop at a range,
-and shoot five targets at 50 m, prone and standing. Each miss sends you round a penalty
-loop. Use the IBU rules for distances, target sizes (prone 45 mm, standing 115 mm) and
-the 150 m penalty loop, and cite them. Aim sways with the rider's heart rate, which rises
-with recent effort (skating, climbing, speed) and falls while you hold still; breathing
-steadies it for a moment. The rifle rides on the skier's back and comes off at the mat.
-Choose the first range site and justify it: flat, open, a clear 50 m sight line, on or
-next to an existing run. A park in the city or a flat at a ski area base both work.
-- **Touches:** `ride.gd` (mode, HUD), new `biathlon.gd`, new range and rifle models, a
-  heart-rate value read from the rider (read only; leave rider physics to the Rider lane).
-- **Done when:** a headless test fires scripted shots and scores hits and misses against
-  the target geometry. Sway amplitude rises after a hard climb and settles at rest, at a
-  rate set by a cited heart-rate recovery figure. Each miss adds one penalty loop that
-  the course enforces. A biathlon run finishes under the autopilot with scripted shooting.
-
 ### S1. Street spots in the game (City map)
 Put `street_spots.json` (942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks,
 22 skateparks) into the scene as collidable features. Rails become thin colliders in a
@@ -102,6 +88,101 @@ flag the spots the exaggeration made unrideable rather than placing them as foun
   line (±0.2 m) and in their collision group. Every placed spot's collider lies within
   0.3 m of its line, and the unrideable ones are counted in the README. The city's runs
   still ride 10/10, or any spot that blocks a run is reported and moved off it.
+
+### L1. Events, heats and medals (Game mode)
+*From G1 ([docs/GAME_LOOP.md](docs/GAME_LOOP.md)).* Turn runs into events. An event is a
+course on the map plus a format:
+- **Timed run:** today's runs.
+- **Cross:** one timed qualification run seeds a knockout. Heats are 4 riders, the top 2
+  go through, and it ends in a big and a small final (FIS ICR 5501.1.1, 5502.1, 5702.1).
+- **Judged run:** best of 2 (ICR 3502.1).
+- **Big air:** best 2 of 3 jumps, and the two counting jumps must be different tricks
+  (ICR 3502.3.1).
+- **Freeride:** one run down a face from a start gate to a finish, with no line to follow
+  and no reset for leaving one.
+
+Cross medals go by place in the big final. Judged medals go by score thresholds, as in SSX
+Tricky's Showoff (Garibaldi's gold, silver and bronze: 55,000, 40,000 and 25,000 points).
+A career file keeps medals and best results, like best times, and the run menu lists events
+by venue.
+
+Place the doc's four events as data, from the stretches in
+`data/out/game_loop_courses.json`:
+- the Admiral Way cross (the run's first 1296 m);
+- the Kinnear Park slopestyle (its first 696 m);
+- the Lumen Field big air (J1 builds it);
+- the Cowboy Cliffs freeride face at Stevens.
+
+Until X1, a heat's other riders are the autopilot at three speed caps. Until S4, judged
+events take their scores from a hook.
+- **Touches:** `ride.gd` (events, the menu, the HUD's heat positions), new
+  `scripts/events.gd`, new `game/events.json`.
+- **Done when:** a headless test runs the Admiral Way cross end to end under the autopilot:
+  - a qualification time, and a bracket seeded from it;
+  - heats where the top 2 go through, then a big and a small final;
+  - a medal saved to the career file and read back after a restart.
+
+  Scripted score lists come out ranked by slopestyle's best-of-2 and big air's best 2 of 3
+  different tricks. The Cowboy Cliffs event starts at its gate and finishes at its arch
+  with no line reset. Every existing ride test holds its count.
+
+### S3. Air tricks, landings and crashes (Rider, after T1)
+*Owner ideas: "Tony Hawk / skate style", "SSX Tricky".* Spins, flips and grabs on input
+while airborne. A landing within about 30° of the travel direction and the slope normal
+is clean. Outside that you crash, which adds the fall state the rider lacks today ("Nothing
+makes it fall"), with a recovery. A wall hit over a speed threshold crashes too. Every
+judged event and freeride needs this, so it comes before D1, and D1 gives the board its own
+tricks.
+
+Measure each landing's equivalent fall height (EFH): v⊥²/2g, where v⊥ is the speed into
+the landing surface (McNeil, Hubbard and Swedberg 2012). Up to 1.5 m is clean, and over 3 m
+is a crash (`docs/GAME_LOOP.md`). The charged jump adds up to 7 m/s off the snow. Off J1's
+big air kicker, that lands every speed at 5.4–7.6 m EFH, so cap the pop off a lip near the
+1.2 m/s McNeil et al. measured.
+- **Done when:** headless tests land a 360 clean, land a 270 (sideways) as a crash, and
+  crash a 20 m/s wall hit but not a 3 m/s one. A drop onto flat snow from 1.5 m reads an
+  EFH of 1.5 m (±0.1) and lands clean, and a drop from 4 m crashes. Every ride test holds
+  its count.
+
+### B1. Biathlon: ski and shoot (Game mode, after L1)
+*Owner: "sniper rifles", as biathlon.* Add biathlon as an L1 event with its own format. Ski a loop, stop at a range,
+and shoot five targets at 50 m, prone and standing. Each miss sends you round a penalty
+loop. Use the IBU rules for distances, target sizes (prone 45 mm, standing 115 mm) and
+the 150 m penalty loop, and cite them. Aim sways with the rider's heart rate, which rises
+with recent effort (skating, climbing, speed) and falls while you hold still; breathing
+steadies it for a moment. The rifle rides on the skier's back and comes off at the mat.
+Choose the first range site and justify it: flat, open, a clear 50 m sight line, on or
+next to an existing run. A park in the city or a flat at a ski area base both work.
+- **Touches:** `ride.gd` (mode, HUD), new `biathlon.gd`, new range and rifle models, a
+  heart-rate value read from the rider (read only; leave rider physics to the Rider lane).
+- **Done when:** a headless test fires scripted shots and scores hits and misses against
+  the target geometry. Sway amplitude rises after a hard climb and settles at rest, at a
+  rate set by a cited heart-rate recovery figure. Each miss adds one penalty loop that
+  the course enforces. A biathlon run finishes under the autopilot with scripted shooting.
+
+### X1. Ghosts and rivals (Game mode, after B1; needs L1)
+Record every run and race your best as a ghost. Then add rivals: autopilot riders on
+racing lines faster than the autopilot's current limits (6 m/s² and 26 m/s), with an
+SSX race finish order. Rivals take the plain autopilot's place in L1's cross heats of 4
+(FIS ICR 5102.1.2.1). As in SSX Tricky, a rival you knock down rides harder against you in
+later events.
+- **Done when:** a recorded run replays deterministically within 0.1 m at
+  `--fixed-fps 60`, and three rivals finish each city run without a wall hit. A 16-rider
+  cross on Admiral Way runs from qualification to its final with rivals and no wall hit.
+
+### R2. Free-ride and cross-country (Game mode, after X1)
+*Owner idea: "cross country skiing / pushing off course".* A mode with no course: start
+anywhere on the city or a ski area map, with no reset for leaving a line (falling off
+the map still resets you to the nearest street or piste). Tune skating and poling on
+the flat to real cross-country speeds; cite the figure. B1's heart rate should rise
+with the effort. Add a map overlay with your position, run starts and bus stops. R3
+reuses it. Free-ride is the loop's hub (`docs/GAME_LOOP.md`). The overlay also marks L1's
+event gates, and riding into one starts its event.
+- **Touches:** `ride.gd` (mode, overlay). Hand the skate tuning to the Rider lane as a
+  profile value if D1 has landed.
+- **Done when:** a headless test pushes on a flat street for 60 s and reaches the cited
+  speed ±10 %. A 5-minute free-ride session with the autopilot steering randomly never
+  resets except off the map.
 
 ### K1. Baker from its own point cloud (Baker)
 *Owner: Baker first.* Baker's ground is USGS's gridded 1 m DEM, and its trees come from
@@ -131,55 +212,6 @@ photos. Write `docs/STREET_SPOT_REFERENCE.md` with:
 - **Done when:** the recall table is filled in, and each miss names the detection rule
   in `56_street_spots.py` that would find it. Fixing those rules is a follow-up task.
 
-### G1. The game loop, SSX-style (Design)
-*Owner idea: "ideate on game loop - ssx style (races + slopestyle + big air + freeride)".*
-The map has ten city runs, 252 ski-area runs and a clock, and this file plans biathlon,
-tricks, scoring and rivals, but nothing yet ties them into a game. Write
-`docs/GAME_LOOP.md` with:
-- how SSX Tricky and SSX 3 structure play (race heats, showoff events, medals, unlocks,
-  SSX 3's open mountain), and the real formats behind the four the owner named: ski and
-  snowboard cross heats, slopestyle and big air (run formats and judging criteria from
-  the FIS rules), and freeride (the Freeride World Tour's judging). Cite each.
-- one event of each kind on the map, built from existing runs, street spots and pistes
-  where they fit, with its length, vertical and pitch measured on the engine ground. Big
-  air needs a jump: say where it goes, and size it by its equivalent fall height
-  (McNeil, Hubbard and Swedberg, 2012).
-- the loop: what a player does in a 20-minute session and over ten hours, what earns
-  what, and where the bus to the ski areas fits.
-- the tasks in this file the loop needs, in order, and what it changes in each (S4, X1
-  and M1 most).
-- **Touches:** new `docs/GAME_LOOP.md`; this file (order and task text). Tasks with an
-  open PR stay as they are.
-- **Done when:** every format and figure is cited. Each of the four event kinds has a
-  course on the map whose measured numbers fit its format, or the doc names what's
-  missing and the task that supplies it. Ready and Next follow the doc's order, and each
-  task it changes is edited to match.
-
-### D1. Rider profiles: ski and snowboard (Rider, after T1)
-*Owner idea: "snowboard / split ski".* Move the rider's constants (drag areas, μ, edge
-grip, brake, stance, planing area) into a profile resource, with a ski profile and a
-snowboard profile. The board rides sideways: heelside and toeside edges with different
-grip, a single plank's drag and wetted area, and a sideways-stance model. Add a rider
-picker to the run menu. Every later rider task builds on these profiles.
-- **Touches:** `rider.gd`, new `rider_profile.gd` + two `.tres`, a board model, the
-  picker in `ride.gd`. Coordinate with the Game mode lane on the menu.
-- **Done when:** `test_rider_physics` passes for both profiles, including the check
-  against free speed and the T1 check. With each profile the city rides 10/10 and the
-  ski areas hold T1's count.
-
-### R2. Free-ride and cross-country (Game mode, after B1)
-*Owner idea: "cross country skiing / pushing off course".* A mode with no course: start
-anywhere on the city or a ski area map, with no reset for leaving a line (falling off
-the map still resets you to the nearest street or piste). Tune skating and poling on
-the flat to real cross-country speeds; cite the figure. B1's heart rate should rise
-with the effort. Add a map overlay with your position, run starts and bus stops. R3
-reuses it.
-- **Touches:** `ride.gd` (mode, overlay). Hand the skate tuning to the Rider lane as a
-  profile value if D1 has landed.
-- **Done when:** a headless test pushes on a flat street for 60 s and reaches the cited
-  speed ±10 %. A 5-minute free-ride session with the autopilot steering randomly never
-  resets except off the map.
-
 ### V1. Graphics settings and a look pass (Look)
 *Owner idea: "better graphics / resolution".* The game renders Forward+ in a fixed
 1920×1080 window with 4× MSAA, a procedural sky, distance fog and one sun whose shadows
@@ -206,27 +238,71 @@ built from capsules; a posed figure is a follow-up that S3 and C1 need.
 
 ## Next (after a dependency)
 
-### K2. Baker's trail map, lifts and lodges — needs K1
-Twelve of Baker's 37 trail-map runs aren't found by name in OSM. Several are naming
-splits (Upper and Lower Easy Money vs OSM's Easy Money, Honkers, Mitzi's Mother);
-match those with an alias table. The rest (Bobcat, Roly Poly, 8 to 5, the cat tracks)
-need lines: trace them from the trail map against the lidar's groomed surface, and mark
-them as traced. Give Baker's lifts chairs on the haul rope at the published spacing.
-Model the Heather Meadows and White Salmon lodges from the lidar and photos, not as
-plain blocks.
-- **Done when:** at least 33/37 trail-map runs are found, and each remaining miss is
-  explained. Baker rides 38/38 (or more with the traced runs). The lodges pass
-  `64_verify_models`-style ray checks against the lidar.
+### J1. Built features: kickers, berms and the Lumen Field big air (City map, after S1)
+*From G1.* Build the features the terrain doesn't give, as data: a `features.json` gives
+each feature's type, frame and profile, and `build_scene.gd` builds them as collision.
+- **The Lumen Field big air.** Build it to `docs/GAME_LOOP.md`'s design, on the field's
+  north–south axis:
+  - **In-run:** a 30° in-run with 22 m of vertical, starting 39 m over the field.
+  - **Kicker:** an 8 m flat, then a 3 m kicker at 25°.
+  - **Deck:** the lip stands 20 m over the field, with the knuckle 20 m out and 3 m down.
+  - **Landing:** a constant-EFH landing (1.5 m) from 17.5° to 38°, then straight at 38° to
+    the field.
+  - **Finish:** a 30 m flat finish.
+  - **Overall:** 131 m long and at least 20 m wide.
 
-### K3. The Legendary Banked Slalom at Baker — needs K2, D1
-Mt. Baker has held the Legendary Banked Slalom since 1985, a snowboard race down a
-natural halfpipe gully. Build its course from published sources: location, length,
-vertical and number of turns, with each figure cited. Cut the banked turns into the
-gully. Score it the event's way, with the best of the timed runs. Snowboard by default
-(D1); skis allowed.
-- **Done when:** the course's length and vertical on the map match the cited figures
-  within 5 %. The autopilot finishes it on the board and the skis, and best times keep
-  per profile.
+  Shape the landing with the game's air drag. `pipeline/game_loop_courses.py` has the
+  method and the drag-free version.
+- **Kinnear Park slopestyle.** FIS Level A asks for three jump sections and six judged
+  hits. S1 gives the course one rail and one stair set, so build three kickers sized the
+  same way for the speeds the course gives there, and one more jib.
+- **Admiral Way cross.** Build berms, rollers and two jumps (ICR 5102.1.2.1). Measure the
+  street's width against the 20 m track.
+- **Touches:** `build_scene.gd`, new `pipeline/features.py` and `game/features.json`.
+  `build_resort_scene.gd` comes later, for ski-area features.
+- **Done when:**
+  - A headless test sends the rider off the big air lip at 15, 16.5 and 18 m/s. It reads
+    each touchdown's EFH from the contact normal and the velocity: all ≤ 1.8 m. It
+    reports the EFH of a 13 m/s knuckle landing.
+  - Every feature's built profile matches `features.json` within 0.1 m.
+  - The autopilot rides the cross and slopestyle courses with no wall hit, and the city
+    still rides 10/10.
+
+### D1. Rider profiles: ski and snowboard (Rider, after S3)
+*Owner idea: "snowboard / split ski".* Move the rider's constants (drag areas, μ, edge
+grip, brake, stance, planing area) into a profile resource, with a ski profile and a
+snowboard profile. The board rides sideways: heelside and toeside edges with different
+grip, a single plank's drag and wetted area, and a sideways-stance model. Add a rider
+picker to the run menu. Every later rider task builds on these profiles. Give S3's tricks
+the board's set: frontside and backside spins, and switch.
+- **Touches:** `rider.gd`, new `rider_profile.gd` + two `.tres`, a board model, the
+  picker in `ride.gd`. Coordinate with the Game mode lane on the menu.
+- **Done when:** `test_rider_physics` passes for both profiles, including the check
+  against free speed and the T1 check. With each profile the city rides 10/10 and the
+  ski areas hold T1's count.
+
+### S4. Score, combos, boost and judging — needs S3, L1 (S2 for grinds)
+SSX-style. Each trick is named and scored, a chain lands as a combo multiplier, and the
+boost meter fills from tricks and spends as extra tuck thrust in races. Add a **Trick**
+variant of each run, scored instead of timed, with its best score kept next to the best
+time. This is SSX Tricky's Showoff, with gold, silver and bronze at score thresholds.
+
+Then judge L1's events the way `docs/GAME_LOOP.md` sets out.
+- **Slopestyle and big air.** Six simulated judges each give a 0–100 overall impression
+  (FIS ICR 3403). Drop the high and low scores (3403.2). Judges weigh difficulty,
+  execution (S3's landing angle and EFH), amplitude (height, and landing in the sweet
+  spot), variety and progression equally. Big air counts the best 2 of 3 jumps, and those
+  two must be different tricks (ICR 3502.3.1).
+- **Freeride.** Score it the Freeride World Tour's way.
+  - Start each judge at 50.
+  - Judge line, control, technique (carve against skid), fluidity, and air & style.
+  - Apply the FWT's deductions: −1 a second stopped or side-slipping, −1 to −3 for a hand
+    drag, −15 to −20 for a crash.
+- **Done when:** a scripted trick sequence produces a fixed score, boost is spent and
+  refilled as specified, and best scores persist like best times (`test_ride_mode`). A
+  scripted big air final scores the same every time from a seed, with the high and low
+  judges dropped, and a repeated trick counts once. A scripted freeride run that stops for
+  3 s loses 3 points.
 
 ### S2. Grinds — needs S1, D1
 Land on or ride into a `rail` or `ledge` aligned within 30° and you lock onto its line.
@@ -236,14 +312,6 @@ not crash.
 - **Done when:** a headless test drops the rider onto a test rail at 8 m/s and it slides
   the length the friction predicts (±5 %). It grinds a real OSM rail from
   `street_spots.json` end to end, and at 45° off it misses the lock.
-
-### S3. Air tricks, landings and crashes — needs D1
-*Owner ideas: "Tony Hawk / skate style", "SSX Tricky".* Spins, flips and grabs on input
-while airborne. A landing within about 30° of the travel direction and the slope normal
-is clean. Outside that you crash, which adds the fall state the rider lacks today ("Nothing
-makes it fall"), with a recovery. A wall hit over a speed threshold crashes too.
-- **Done when:** headless tests land a 360 clean, land a 270 (sideways) as a crash, and
-  crash a 20 m/s wall hit but not a 3 m/s one. Every ride test holds its count.
 
 ### D3. Snowskate with skate tricks — needs D1, S3
 *Owner idea: "snow skate with skate tricks".* A snowskate is a skateboard-sized deck on a
@@ -263,18 +331,29 @@ off it and S3's crash follows.
   while the rider's heading holds. The autopilot rides the city's runs on it; report the
   count and the pitches it slides out on.
 
-### S4. Score, combos and boost — needs S3 (S2 for grinds)
-SSX-style. Each trick is named and scored, a chain lands as a combo multiplier, and the
-boost meter fills from tricks and spends as extra tuck thrust. Add a **Trick** variant
-of each run, scored instead of timed, with its best score kept next to the best time.
-- **Done when:** a scripted trick sequence produces a fixed score, boost is spent and
-  refilled as specified, and best scores persist like best times (`test_ride_mode`).
-
 ### S5. Wallrides and banks up buildings — needs S3
 At speed, ride a facade or wall up to its height for a short time, then drop off or
 transfer. Use `wall` spots and building collision with near-vertical normals.
 - **Done when:** a headless test rides a test wall at 12 m/s for a predicted distance,
   then lands back on the ground clean.
+
+### M1. Multiplayer: race a cross heat together — needs X1
+*Owner idea: "multiplayer".* First slice: a heat of two to six riders on L1's Admiral Way
+cross course (FIS snowboard cross runs heats of 4 or 6), on a LAN or by IP address,
+with Godot's high-level multiplayer over ENet. The host owns the course, the countdown,
+the checkpoints and the finish order. Each player simulates their own rider and sends
+its state at 20 Hz, and the others draw it about 100 ms behind, interpolated like X1's
+ghosts. Riders pass through each other, as ghosts do. A lobby screen hosts or joins by
+address, with a name and a rider profile (D1). Internet play through NAT (a relay or
+Steam), rider collisions and the other modes follow as tasks of their own.
+- **Touches:** new `scripts/net.gd` and the lobby; `ride.gd` (shared start, results);
+  X1's snapshot format.
+- **Done when:** a headless test runs a host and two clients under the autopilot on the
+  Admiral Way cross, as three processes on 127.0.0.1, or as three `MultiplayerAPI` branches in
+  one process if the sandbox blocks local UDP. Each client draws every remote rider
+  within 0.5 m of where that rider was 100 ms earlier. All three agree on the finish
+  order and times to the frame. A client that quits mid-run leaves the others racing.
+  Report the bandwidth per rider.
 
 ### C1. Off the skis: walk and climb buildings — needs R2
 *Owner idea: "ability to take off skis and climb buildings".* In free-ride (R2, where
@@ -300,34 +379,33 @@ takes.
 *Owner idea: "phone a heli to elevate and fast travel".* From the map overlay, pick a
 point and a helicopter takes you there: a short flight, then a drop onto the highest
 safe collidable surface nearby (a hilltop, a roof, a run start or a ski area summit).
-Shot as a scripted camera move, not a flight sim.
+Shot as a scripted camera move, not a flight sim. It is the reward for meeting the city's
+goal in `docs/GAME_LOOP.md`.
 - **Done when:** a headless test heli-drops to each city run start, each ski area's top
   lift, and 50 random points. Every drop lands on a collidable surface, with nothing
   inside a mesh or under the terrain, and no drop higher than a cited safe cap.
 
-### X1. Ghosts and rivals — needs S4 (shares `ride.gd`)
-Record every run and race your best as a ghost. Then add rivals: autopilot riders on
-racing lines faster than the autopilot's current limits (6 m/s² and 26 m/s), with an
-SSX race finish order.
-- **Done when:** a recorded run replays deterministically within 0.1 m at
-  `--fixed-fps 60`, and three rivals finish each city run without a wall hit.
+### K2. Baker's trail map, lifts and lodges — needs K1
+Twelve of Baker's 37 trail-map runs aren't found by name in OSM. Several are naming
+splits (Upper and Lower Easy Money vs OSM's Easy Money, Honkers, Mitzi's Mother);
+match those with an alias table. The rest (Bobcat, Roly Poly, 8 to 5, the cat tracks)
+need lines: trace them from the trail map against the lidar's groomed surface, and mark
+them as traced. Give Baker's lifts chairs on the haul rope at the published spacing.
+Model the Heather Meadows and White Salmon lodges from the lidar and photos, not as
+plain blocks.
+- **Done when:** at least 33/37 trail-map runs are found, and each remaining miss is
+  explained. Baker rides 38/38 (or more with the traced runs). The lodges pass
+  `64_verify_models`-style ray checks against the lidar.
 
-### M1. Multiplayer: race a run together — needs X1
-*Owner idea: "multiplayer".* First slice: two to eight riders on a LAN or by IP address,
-with Godot's high-level multiplayer over ENet. The host owns the course, the countdown,
-the checkpoints and the finish order. Each player simulates their own rider and sends
-its state at 20 Hz, and the others draw it about 100 ms behind, interpolated like X1's
-ghosts. Riders pass through each other, as ghosts do. A lobby screen hosts or joins by
-address, with a name and a rider profile (D1). Internet play through NAT (a relay or
-Steam), rider collisions and the other modes follow as tasks of their own.
-- **Touches:** new `scripts/net.gd` and the lobby; `ride.gd` (shared start, results);
-  X1's snapshot format.
-- **Done when:** a headless test runs a host and two clients under the autopilot on a
-  city run, as three processes on 127.0.0.1, or as three `MultiplayerAPI` branches in
-  one process if the sandbox blocks local UDP. Each client draws every remote rider
-  within 0.5 m of where that rider was 100 ms earlier. All three agree on the finish
-  order and times to the frame. A client that quits mid-run leaves the others racing.
-  Report the bandwidth per rider.
+### K3. The Legendary Banked Slalom at Baker — needs K2, D1
+Mt. Baker has held the Legendary Banked Slalom since 1985, a snowboard race down a
+natural halfpipe gully. Build its course from published sources: location, length,
+vertical and number of turns, with each figure cited. Cut the banked turns into the
+gully. Score it the event's way, with the best of the timed runs. Snowboard by default
+(D1); skis allowed.
+- **Done when:** the course's length and vertical on the map match the cited figures
+  within 5 %. The autopilot finishes it on the board and the skis, and best times keep
+  per profile.
 
 ### R4. Tree runs in the city
 *Owner idea: "trees".* Add one or two runs through dense lidar forest: Discovery Park,
@@ -337,7 +415,7 @@ about 6 m, streamed like the trunks, in the city and at the ski areas.
 - **Done when:** the autopilot finishes the new runs, `test_tree_collision` covers bough
   hits, and the frame-time cost of the streamed colliders is reported.
 
-### E1. Secret buildings, the Central Library first — after S1, R4 (City map lane)
+### E1. Secret buildings, the Central Library first — after S1, J1, R4 (City map lane)
 *Owner idea: "ability to enter some secret buildings".* Every building is solid, and the
 lidar sees only roofs. Make a few enterable, with their doorways unmarked until a skier
 finds them. Start with the Central Library: in from Fourth Avenue and down the Books
