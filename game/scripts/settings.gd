@@ -78,6 +78,12 @@ const AO := {
 	"medium": {"quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM, "half": true},
 	"high": {"quality": RenderingServer.ENV_SSAO_QUALITY_HIGH, "half": false},
 }
+## The physical sky: Godot's scattering at a clear day's turbidity (3 on Preetham's scale, where 2 is
+## very clear and 10, Godot's default, hazy), brightened so the sky lights an upward face as much as
+## environment.tres's procedural sky does. At the game's sun Godot's physical sky gives 0.055 (linear
+## luminance, cosine-weighted over the sky) to the procedural sky's 0.210: tools/sky_radiance.py, from
+## the 4.7 shader code. Unbrightened, every shadow and sky-lit face would fall to a quarter.
+const PHYSICAL_SKY := {"turbidity": 3.0, "energy_multiplier": 3.8}
 const AO_RADIUS_M := 2.0
 const AO_INTENSITY := 2.0
 const AO_FADE_M := [50.0, 300.0]
@@ -281,12 +287,14 @@ func _apply_environment(env: Environment) -> void:
 	env.ssil_enabled = values.ssil
 
 
-## Godot's physical sky (Rayleigh and Mie scattering, Preetham's turbidity) at its default settings,
-## lit by the map's Sun.
+## Godot's physical sky (Rayleigh and Mie scattering, Preetham's turbidity), lit by the map's Sun.
 func physical_sky() -> Sky:
 	if _physical_sky == null:
+		var mat := PhysicalSkyMaterial.new()
+		mat.turbidity = PHYSICAL_SKY.turbidity
+		mat.energy_multiplier = PHYSICAL_SKY.energy_multiplier
 		_physical_sky = Sky.new()
-		_physical_sky.sky_material = PhysicalSkyMaterial.new()
+		_physical_sky.sky_material = mat
 	return _physical_sky
 
 
