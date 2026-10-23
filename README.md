@@ -4,7 +4,9 @@
 
 Seattle built from survey data as the map for an SSX Tricky–style
 ski/snowboard/splitboard game, running in Godot 4.7 with the Terrain3D C++
-extension. A skier rides ten hand-picked runs against the clock (see Playing).
+extension. A skier rides ten hand-picked runs against the clock (see Playing), and a bus
+takes it to three ski areas built the same way, each its own map: Mt. Baker, Stevens Pass and Crystal
+Mountain (see Ski areas).
 See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 
 ## What's in the map
@@ -327,6 +329,131 @@ Known limits:
 - Gas Works' thin piping and fence, the Spheres' steep glass sides, the arches and the troll aren't checkable
   against the lidar; `verify_models.json` gives each one's reason.
 
+## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
+
+Each ski area is its own map, at true scale (no exaggeration), with every named run in OSM as a
+course and a bus from Seattle (see Buses). The pipeline is the `r*.py` scripts; each takes
+`baker`, `stevens`, `crystal` or none for all three, and writes `data/resorts/<key>/` and
+`game/resorts/<key>/` (all generated).
+
+Before any map was built, `pipeline/resort_spec.json` wrote down what each resort publishes about
+itself: summit and base elevations, vertical, the lift table and every named run on the official
+trail map (transcribed by hand from Baker's 2025-26 map, Stevens' 2024/2025 guide and Crystal's
+VistaMap map), each figure with its source. `r60_verify.py` checks the maps against it.
+
+| Layer | Source | How |
+|---|---|---|
+| Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
+| Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground; the streamed ground matches USGS's own 1 m DEM of the same flight to a median 0.05 m (`r20_lidar.py`) |
+| Ground, Baker | USGS 3DEP 1 m DEM of the Western North 2016 QL1 flight | 85 % of the map, every run on it; the rest (ridges to the north and east) from the 1/3″ DEM |
+| Ground, Crystal | USGS 3DEP 1 m DEM of Eastern Cascades 2019 (the valley east of the area); USGS 1/9″ DEM of Pierce County's 2011 lidar (the ski area itself) | 37 % 1 m and 40 % 3 m lidar ground; 98 % of the runs' length on lidar ground |
+| Trees | Stevens: first returns (CHM). Baker and Crystal, and Stevens west of the county line: the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 71k, 212k and 244k trees |
+| Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
+| Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
+| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
+| Mountains | USGS 3DEP 1″ DEM, 60 km round each map | Seattle's backdrop method at 40 m and true scale (`r45_backdrop.py`): Mount Baker 3281 m and Shuksan 2762 m from Baker, Glacier Peak and the Stuart Range from Stevens, Rainier 4380 m from Crystal |
+
+The runs are checked against the ground because OSM runs are drawn by hand over imagery:
+
+- **Lane.** The mean distance from a run's line to the nearest open cell (canopy under 2 m). Over 10 m
+  the line is snapped onto the least-cost path through a 60 m corridor where forest costs 25 times open
+  snow; glades are kept as drawn. No run needed it: every line sits a median 0–1 m from its lane. At
+  Baker and Crystal that is weaker evidence than it looks, because the canopy map and the OSM lines both
+  come from imagery.
+- **Rideable.** A line through a building, a lift tower or a terminal post (OSM's own positions, 2 m
+  clear) or over ground steeper than 50° (the rider's floor limit is 55°) takes the least-cost path
+  round it through the same corridor: 13, 21 and 32 runs, typically moved 5–30 m. Three lines have no way
+  round and stay as drawn (Baker's Gunners Bowl, Stevens' Gemini and South Park).
+- **Start.** A course starts where its line first falls down the slope: 0.6 m in the next 6 m, 1 m in
+  20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rider can't push off
+  from a standstill across a side slope, and a skier skates that bit off the unload ramp anyway.
+- **Slope.** Steepness over 30 m against the trail-map rating: a green should have under 10 % of its
+  length over 25°, a double black a pitch over 35°. Seven runs miss (`runs.json` lists them); they stay.
+
+### Checks against what the resorts publish
+
+| Check | Baker | Stevens | Crystal | Pass? |
+|---|---|---|---|---|
+| Published elevations, measured at the OSM feature each names, within 10 m | 4/4 (0.1–8.9 m) | 3/4 | 6/7 (2 unanchored) | ✅ but two, see below |
+| Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.7 % | ✅ |
+| Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
+| Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 37/38 | 69/75 | 134/139 | ❌ 240/252 |
+| The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
+
+The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
+Mtn. 5,600′"; Big Chief's summit is 1786 m (5,860 ft) on the lidar and in OSM's `ele`, and 5,600 ft is
+the top of the Double Diamond chair, 2.3 m off on the map. Crystal's map labels The Throne 6,600′; the
+lidar and OSM's `ele` both put it at 2091–2094 m (6,870 ft).
+
+Trail-map runs not found by name in OSM: Baker's Bobcat, Mitzi's (OSM: Mitzi's Mother), Roly Poly,
+8 to 5, Upper and Lower Easy Money (OSM: Easy Money), Upper White Salmon, Honkers Cat Track, Holiday,
+Blueberry Cat Track, Upper and Lower Honkers (OSM: Honkers); Stevens' Walls St., Hog Wild, Barrier
+Bowl, Midway, Upper and Lower Mavericks (terrain parks), Lower Diamond, Lower Rock Garden, Little
+Tree; Crystal's Upper and Lower Chappelle's, Sheppard, Sluiceway, Right, Left, Gun Tower Ridge,
+Northway, Powder Bowl, Southback, Ivor's Trees, Left and Right Angle Trees. `verify_report.json` gives
+each the closest OSM name. The runs OSM has and the trail maps don't (113, mostly glades and named
+lines through the bowls) are courses too.
+
+**The ride test fails 12 of 252 runs.** On the rider and autopilot this branch started from, 251 of
+252 finished. Main's "Keep turns from adding speed to the skier" changed that. On a line that climbs
+or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap Road, Stevens' Skid Road,
+cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes), the rider now slows to a stop and slides off
+down the fall line. Letting the autopilot keep the speed a rise ahead needs fixed one of the twelve,
+so the cause is the rider's traverse at low speed, not the braking plan. The rider is the main game
+code's, so it is left as it is here.
+
+### Buses
+
+The routes are in `resort_spec.json` with their sources; `r50_export.py` writes `game/resorts/buses.json`
+with each Seattle stop placed at its OSM building. The Maps autoload (`scripts/maps.gd`) puts a sign
+at each stop, and the run menu lists the buses. A rider or the free camera within 15 m of a stop
+boards with B. The ski area loads behind a screen that shows the trip, and the map starts at the bus
+stop by the base lodge, with a bus back.
+
+| To | Leaves from | Times | Operator |
+|---|---|---|---|
+| Crystal Mountain | Grand Hyatt Seattle, 721 Pine Street | 6:30, at Crystal 9:00; back 3:30 pm | Seattle Ski Shuttle (its schedule page carries no season date) |
+| Stevens Pass | Executive Hotel Pacific, 400 Spring Street | 6:30, at Stevens 9:00; back 3:30 pm | Seattle Ski Shuttle |
+| Mt. Baker | Executive Hotel Pacific | none | No bus runs from Seattle to Baker; the game's is made up and says so |
+
+### Running the ski areas
+
+```sh
+cd pipeline
+../.tools/env/bin/python r10_osm.py        # Overpass -> data/resorts/<key>/raw/osm.json, work/osm.gpkg, aoi.json
+../.tools/env/bin/python r20_lidar.py      # ground and surface, 1 m (~1 min each; Stevens streams ~5 min)
+../.tools/env/bin/python r30_trees.py      # canopy -> trees (~20 s each)
+../.tools/env/bin/python r40_runs.py       # OSM runs -> checked courses, runs.json (~10-25 s each)
+../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
+../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
+cd .. && godot --headless --path game --import
+godot --headless --path game --script res://tools/build_resort_scene.gd          # -> game/resorts/<key>/<key>.tscn
+for k in baker stevens crystal; do
+  godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --scene res://resorts/$k/$k.tscn
+done                                                                              # ~45, 95 and 100 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd     # needs seattle.tscn, ~20 s
+(cd pipeline && ../.tools/env/bin/python r60_verify.py)    # -> data/resorts/verify_report.json
+(cd pipeline && ../.tools/env/bin/python r65_preview.py)   # CPU previews of the capture views -> data/resorts/<key>/preview/
+/Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture_resorts.gd  # needs a display
+```
+
+The capture views are each trail map's painted view (from the north over Baker and Stevens, from the
+east over Crystal) and the view from the top lift toward Shuksan, Glacier Peak and Rainier. They are
+meant to sit beside the trail maps and photographs for a person to compare; that comparison hasn't
+been made yet.
+
+Known limits:
+
+- Baker's and Crystal's point clouds could not be downloaded: USGS rockyweb answered HTTP 429 and the
+  WA DNR lidar portal HTTP 403 to every request from the build machine. Their ground is USGS's own
+  gridded lidar DEMs. Their trees, and Stevens' west of the county line, come from the canopy map, not
+  lidar.
+- One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
+  canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
+- Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
+- Three run lines cross steep ground with no way round inside their corridor, and stay as drawn.
+
 ## Running it
 
 Data and tools live outside git (`.tools/`, `data/`). Rebuilding from scratch
@@ -443,5 +570,12 @@ redistributed. Each landmark model's sources, with URLs, are in
 - **Gas Works Park and the Locks:** Joe Mabel (CC BY-SA 3.0/4.0), Almdudler26 (CC BY-SA 3.0), Ciar (public
   domain), Burley Packwood (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0).
   - Facts: Wikipedia, PCAD, the Seattle Landmarks Preservation Board's Gas Works Park report.
+
+- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 lidar, and the USGS 1 m DEMs of Western North 2016,
+  King County 2021 and Eastern Cascades 2019, and the 1/9″ DEM of Pierce County 2011 (public domain) ·
+  Meta and World Resources Institute, High Resolution Canopy Height Maps (Tolan et al. 2024, CC BY 4.0) ·
+  © OpenStreetMap contributors (ODbL) · the resorts' own stats pages and trail maps (Mt. Baker Ski Area
+  2025-26, Stevens Pass 2024/2025, Crystal Mountain's VistaMap map), used for the figures in
+  `resort_spec.json` only and not redistributed · Seattle Ski Shuttle's schedule.
 
 Terrain3D (MIT) · Godot (MIT).

@@ -5,7 +5,8 @@
 # line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
 # against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits
 # and the longest time in the air.
-# Writes res://ride_test_out.json; exits 1 if any run fails.
+# With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead.
+# Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json); exits 1 if any run fails.
 extends SceneTree
 
 const Course = preload("res://scripts/course.gd")
@@ -24,7 +25,15 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var scene: Node3D = load("res://seattle.tscn").instantiate()
+	# `-- --scene res://resorts/<key>/<key>.tscn` rides a ski area's runs (kind "piste") instead of Seattle's.
+	var args := Array(OS.get_cmdline_user_args())
+	var scene_path := "res://seattle.tscn"
+	var at := args.find("--scene")
+	if at >= 0:
+		scene_path = args[at + 1]
+		args.remove_at(at + 1)
+		args.remove_at(at)
+	var scene: Node3D = load(scene_path).instantiate()
 	var ride := scene.get_node_or_null("Ride")
 	if ride:
 		scene.remove_child(ride)
@@ -41,11 +50,11 @@ func _run() -> void:
 	if trees:
 		trees.target = rider
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
-	var only := OS.get_cmdline_user_args()
+	var only := args
 	var results := []
 	var all_pass := true
 	for p: Path3D in scene.get_node("Courses").get_children():
-		if String(p.get_meta("kind", "")) != "hand-picked" or (only.size() > 0 and not String(p.name) in only):
+		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste"] or (only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
 		var res: Dictionary = await _ride(Course.from_path(p), rider, cam, trees, only.size() > 0)
@@ -57,7 +66,8 @@ func _run() -> void:
 				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s, res.wall_s])
 		for h in res.hits:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
-	var f := FileAccess.open("res://ride_test_out.json", FileAccess.WRITE)
+	var out_path := "res://ride_test_out.json" if at < 0 else scene_path.get_base_dir() + "/ride_test_out.json"
+	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(results, " "))
 	f.close()
 	print("%d runs, %s; total %.1fs" % [results.size(), "all pass" if all_pass else "FAILURES",

@@ -1,0 +1,514 @@
+{
+ "_about": "What each resort publishes about itself, written down before any map was built. r60_verify.py checks the maps against it. Elevations are feet as published (NAVD88 is assumed; resorts don't say). Each figure carries the source it came from. Run lists are transcribed by hand from each official trail map; difficulty is the trail-map symbol (green, blue, black, double = double black; null where the map shows a name without a symbol). Names the maps call reference-only (bowls, faces, meadows) are listed under reference_names, not runs. Each point's 'at' names the OSM feature it is measured at: the highest ground within 30 m of a peak node, the ground at a lift's top or bottom end, or the lowest ground under a lodge's footprint (its downhill door); null where OSM has nothing to anchor it. 'also_at' names a second place a figure may mean (Big Chief's 5,600 ft is far below the summit; the top of the Double Diamond chair is the ski area's top on Big Chief); both readings are reported, the 'at' one decides.",
+ "baker": {
+  "sources": {
+   "stats": "https://www.mtbaker.us/the-mountain/mountain-stats/ (fetched 2026-10-22)",
+   "faq": "https://www.mtbaker.us/the-mountain/mountain-info-faq/ (fetched 2026-10-22)",
+   "trail_map": "https://www.mtbaker.us/wp-content/uploads/2025/12/Baker_TrailMap_2025-26.pdf (2025-26, painting by James Niehues; labels read from the embedded 2100x1403 image)"
+  },
+  "points": [
+   {
+    "name": "Top of Chair 8 (Shuksan side)",
+    "ft": 5089,
+    "source": "stats page 'Top of Chair 8 Elevation 5,089 ft.'; trail map 'Chair 8 / Shuksan Side Elev. 5089 ft.'",
+    "lift_top": "Chair 8",
+    "at": {
+     "lift_top": "Chair 8"
+    }
+   },
+   {
+    "name": "Panorama Dome",
+    "ft": 5011,
+    "alt_ft": 5000,
+    "source": "trail map 'Panorama Dome Elev. 5011 ft.'; stats page 'Panorama Dome Elevation 5,000 ft.'",
+    "lift_top": "Chair 1",
+    "at": {
+     "peak": "Panorama Dome"
+    }
+   },
+   {
+    "name": "Heather Meadows base area",
+    "ft": 4210,
+    "alt_ft": 4300,
+    "source": "trail map 'Heather Meadows Base Area Elev. 4210 ft.'; FAQ 'The elevation at Heather Meadows Base Area is 4,300 ft.'",
+    "base": true,
+    "at": {
+     "building": "Heather Meadows Day Lodge"
+    }
+   },
+   {
+    "name": "White Salmon base area",
+    "ft": 3600,
+    "alt_ft": 3500,
+    "source": "trail map 'White Salmon Base Area Elev. 3600 ft.'; FAQ 'The elevation at White Salmon Base Area is 3,500 ft.'",
+    "base": true,
+    "at": {
+     "building": "White Salmon Day Lodge"
+    }
+   }
+  ],
+  "summit_ft": 5089,
+  "base_ft": 3600,
+  "vertical_ft": 1500,
+  "vertical_source": "stats page 'Ski Area Vertical Rise 1,500 ft.' (Wikipedia and OnTheSnow give 1,589 ft = 5,089 - 3,500)",
+  "acres": 1000,
+  "lifts": {
+   "count": 10,
+   "source": "FAQ 'There are 8 quad chairs at the ski area along with 2 handle tows.'",
+   "named": [
+    "Chair 1",
+    "Chair 2",
+    "Chair 3",
+    "Chair 4",
+    "Chair 5",
+    "Chair 6",
+    "Chair 7",
+    "Chair 8"
+   ]
+  },
+  "runs_published": {
+   "count": null,
+   "note": "the resort publishes no run count; Wikipedia 31, OnTheSnow 38"
+  },
+  "runs": {
+   "Bobcat": "green",
+   "Expresso": "green",
+   "Big Creek": "green",
+   "Mitzi's": "green",
+   "Roly Poly": "green",
+   "Heather": "green",
+   "7 Hills": "green",
+   "Home Run": "green",
+   "Oh Zone": "blue",
+   "8 to 5": "blue",
+   "Daytona": "blue",
+   "Big Hemi": "blue",
+   "Otto Bahn": "blue",
+   "Upper Easy Money": "blue",
+   "Lower Easy Money": "blue",
+   "Upper White Salmon": "blue",
+   "White Salmon": "blue",
+   "Lower White Salmon": "blue",
+   "Nose Dive": "blue",
+   "Diehl's": "blue",
+   "Sneaky Pete": "blue",
+   "Border": "blue",
+   "Honkers Cat Track": "blue",
+   "Natural Halfpipe": "black",
+   "Gabl's": "black",
+   "The Canyon": "black",
+   "Gunners Bowl": "double",
+   "Lower Canuck's": "black",
+   "Canuck's Delux": "black",
+   "Holiday": "black",
+   "North Face": "black",
+   "The Chute": "black",
+   "Pan Face": "black",
+   "Austin": "black",
+   "Blueberry Cat Track": "black",
+   "Upper Honkers": "black",
+   "Lower Honkers": "black"
+  },
+  "reference_names": [
+   "Hemispheres",
+   "Shuksan Arm",
+   "Freestyle Feature Zone",
+   "The Sticks"
+  ],
+  "bus": {
+   "real": false,
+   "operator": null,
+   "seattle_stop": "Executive Hotel Pacific",
+   "seattle_stop_osm": {
+    "name": "Executive Hotel Pacific"
+   },
+   "address": "400 Spring Street",
+   "depart": null,
+   "arrive": null,
+   "road": "I-5 north to Bellingham, SR 542 (Mount Baker Highway)",
+   "resort_stop_osm": {
+    "name": "Heather Meadows Day Lodge"
+   },
+   "source": "No bus runs from Seattle to Mt. Baker: https://www.mtbaker.us/getting-here/ lists none (fetched 2026-10-22). The game's Baker bus is invented; it leaves from the Stevens bus's stop."
+  }
+ },
+ "stevens": {
+  "sources": {
+   "stats": "https://www.stevenspass.com/the-mountain/about-the-mountain/mountain-info.aspx (fetched 2026-10-22)",
+   "trail_map": "https://www.stevenspass.com/-/aemasset/sitecore/stevens-pass/maps/winter-2024-2025/20241115_SV_winter-trail_map_001.pdf (2024/2025 trail map & resort guide; facts and lift table are text in the PDF, run names read from a 200 dpi render of page 2)"
+  },
+  "points": [
+   {
+    "name": "Cowboy Mountain (top)",
+    "ft": 5845,
+    "source": "trail map 'Top elevation Cowboy Mtn. 5,845''; stats page 'Highest Elevation 5,845 ft (1,782 m)'",
+    "lift_top": "7th Heaven",
+    "at": {
+     "peak": "Cowboy Mountain"
+    }
+   },
+   {
+    "name": "Big Chief Mountain (top)",
+    "ft": 5600,
+    "source": "trail map 'Top Elevation Big Chief Mtn. 5,600''",
+    "lift_top": "Double Diamond",
+    "at": {
+     "peak": "Big Chief Mountain"
+    },
+    "also_at": {
+     "lift_top": "Double Diamond"
+    }
+   },
+   {
+    "name": "Base area",
+    "ft": 4061,
+    "source": "trail map 'Base area elevation 4,061''; stats page 'Base Elevation 4,061 ft (1,238 m)'",
+    "base": true,
+    "at": {
+     "building": "Granite Peaks Lodge"
+    }
+   },
+   {
+    "name": "Mill Valley base",
+    "ft": 3821,
+    "source": "trail map 'Mill Valley base elevation 3,821''",
+    "base": true,
+    "at": {
+     "lift_bottom": "Jupiter Express"
+    }
+   }
+  ],
+  "summit_ft": 5845,
+  "base_ft": 4061,
+  "vertical_ft": 1800,
+  "vertical_source": "trail map '1,800 vertical feet on 3 sides of two different mountains' (5,845 - 4,061 = 1,784)",
+  "acres": 1125,
+  "lifts": {
+   "count": 13,
+   "source": "stats page 'Lifts 13'; the trail map's lift table lists the 10 chairs below (the rest are carpets and the rope tow)",
+   "vertical_ft": {
+    "Brooks Express": 813,
+    "Daisy": 310,
+    "Double Diamond": 682,
+    "Hogsback Express": 789,
+    "Jupiter Express": 1345,
+    "Kehr's Chair": 831,
+    "7th Heaven": 444,
+    "Skyline Express": 1202,
+    "Southern Cross": 1773,
+    "Tye Mill": 708
+   },
+   "vertical_source": "trail map 'Lift Information' table, 'Vertical Rise'"
+  },
+  "runs_published": {
+   "count": 52,
+   "source": "trail map 'Total terrain includes 52 named runs'"
+  },
+  "runs": {
+   "Promenade": "green",
+   "76 Road": "green",
+   "Tye Creek": "green",
+   "Easy Street": "green",
+   "Skid Road": "blue",
+   "Crest Trail": "blue",
+   "Hagen Hill": "blue",
+   "Slow Poke": "blue",
+   "Hoot 'N Holler": "blue",
+   "Walls St.": "blue",
+   "Rock 'N Blue": "blue",
+   "Blue Trail": "blue",
+   "International": "blue",
+   "Hog Wild": "blue",
+   "Hog Heaven": "blue",
+   "Skyline": "blue",
+   "Marmot Meadows": "blue",
+   "Barrier Bowl": "blue",
+   "Barrier Ridge": "blue",
+   "Broadway": "blue",
+   "One Light": "blue",
+   "Brennan's Trail": "blue",
+   "Showcase": "blue",
+   "Waterfall": null,
+   "Midway": null,
+   "Upper Mavericks": null,
+   "Lower Mavericks": null,
+   "Roller Coaster": "black",
+   "Parachute 1": "black",
+   "Parachute 2": "black",
+   "Panorama": "black",
+   "Exhibition": "black",
+   "Lower Terminal": "black",
+   "I-5": "black",
+   "Lower Diamond": "black",
+   "Trapper": "black",
+   "Lower Rock Garden": "black",
+   "Double Diamond": "double",
+   "Bobby Chute": "double",
+   "Nancy Chute": "double",
+   "Solitude": "double",
+   "Rock Garden": "double",
+   "Little Tree": "double",
+   "Cloud 9": "double",
+   "Wild Katz": "double",
+   "South Divide": "blue",
+   "Aquarius": "blue",
+   "Gemini": "blue",
+   "Lower Aquarius": "blue",
+   "Outer Limits": "blue",
+   "Aquarius Face": "black",
+   "Orion": "black",
+   "Pegasus": "black",
+   "Lower Gemini": "black",
+   "Shooting Star": "black",
+   "Borealis": null,
+   "Lower Voltage": "black",
+   "Corona Bowl": "double"
+  },
+  "reference_names": [
+   "Big Chief Bowl",
+   "Court's Meadow",
+   "Schim's Meadow",
+   "Tye Bowl",
+   "Winnie Chutes",
+   "Pegasus Gulch",
+   "Andromeda Face",
+   "Waybacks",
+   "Orion Chutes",
+   "South Park",
+   "Polaris Bowl",
+   "Elevator"
+  ],
+  "bus": {
+   "real": true,
+   "operator": "Seattle Ski Shuttle",
+   "seattle_stop": "Executive Hotel Pacific",
+   "seattle_stop_osm": {
+    "name": "Executive Hotel Pacific"
+   },
+   "address": "400 Spring Street",
+   "depart": "6:30",
+   "arrive": "9:00",
+   "back": "3:30 pm",
+   "fare": "$65 round trip",
+   "road": "I-5, SR 522 through Monroe, US 2",
+   "resort_stop_osm": {
+    "name": "Granite Peaks Lodge"
+   },
+   "source": "https://seattleskishuttle.com/schedule-routes/ (fetched 2026-10-22; the page carries no season date): 'Executive Hotel, Downtown. Departs at 6:30am.' / 'Arrive at Stevens Ski Area at 9am.'"
+  }
+ },
+ "crystal": {
+  "sources": {
+   "stats": "https://www.crystalmountainresort.com/media/mountain-stats-and-facts and /the-mountain/facts-statistics/ (read through a fetch tool on 2026-10-22; the site blocks plain HTTP clients)",
+   "trail_map": "official trail map by VistaMap (Gary Milton, (c) 2017 in the artwork) as re-hosted by OnTheSnow: https://cdn.bfldr.com/WIENNW6Q/as/h8xz9hk9sfnrznhxffh4ksb/Crystal_Mountain?width=4096 (the resort's own page could not be fetched)"
+  },
+  "points": [
+   {
+    "name": "Summit (top of the Mt. Rainier Gondola, Summit House)",
+    "ft": 6872,
+    "source": "stats 'Summit (top of the gondola) - 6,872 feet.'; trail map 'Summit 6,872''",
+    "lift_top": "Mt. Rainier Gondola",
+    "at": {
+     "building": "Summit House"
+    }
+   },
+   {
+    "name": "Silver King",
+    "ft": 7012,
+    "source": "stats 'Silver King - 7,012 feet.'; trail map 'Silver King 7,012''",
+    "hike_to": true,
+    "at": {
+     "peak": "Silver King"
+    }
+   },
+   {
+    "name": "Silver Queen",
+    "ft": 7002,
+    "source": "trail map 'Silver Queen 7,002''",
+    "lift_top": "Chair 6",
+    "at": {
+     "peak": "Silver Queen"
+    }
+   },
+   {
+    "name": "The Throne",
+    "ft": 6600,
+    "source": "trail map 'The Throne 6,600''",
+    "hike_to": true,
+    "at": {
+     "peak": "The Throne"
+    }
+   },
+   {
+    "name": "Northway Peak",
+    "ft": 6776,
+    "source": "trail map 'Northway Peak 6,776''",
+    "lift_top": "Northway",
+    "at": {
+     "peak": "Northway Peak"
+    }
+   },
+   {
+    "name": "Elk Pass",
+    "ft": 6620,
+    "source": "trail map 'Elk Pass 6,620''",
+    "at": null
+   },
+   {
+    "name": "Grubstake Point",
+    "ft": 6872,
+    "source": "trail map 'Grubstake Point 6,872'' (the same figure as the summit; may be a label error)",
+    "at": {
+     "peak": "Grubstake Peak"
+    }
+   },
+   {
+    "name": "Powder Pass",
+    "ft": 6466,
+    "source": "trail map 'Powder Pass 6,466''",
+    "at": null
+   },
+   {
+    "name": "Base",
+    "ft": 4400,
+    "source": "stats 'Base - 4,400 feet.'",
+    "base": true,
+    "at": {
+     "lift_bottom": "Mt. Rainier Gondola"
+    }
+   }
+  ],
+  "summit_ft": 6872,
+  "base_ft": 4400,
+  "vertical_ft": 2472,
+  "vertical_source": "summit minus base as the resort publishes them (6,872 - 4,400); Wikipedia's 3,100 ft uses a 3,912 ft base the resort does not publish",
+  "acres": 2600,
+  "lifts": {
+   "count": 11,
+   "source": "stats 'Lifts 11'; the lift table lists the 10 below",
+   "vertical_ft": {
+    "Mt. Rainier Gondola": 2400,
+    "Chinook Express": 850,
+    "Forest Queen Express": 1147,
+    "Rainier Express": 1584,
+    "Green Valley Express": 920,
+    "Quicksilver": 717,
+    "Discovery": 162,
+    "Gold Hills": 588,
+    "Northway": 1870,
+    "Chair 6": 912
+   },
+   "vertical_source": "resort lift table (verticals as printed, via a fetch tool; check in a browser)"
+  },
+  "runs_published": {
+   "count": 57,
+   "source": "stats '57 Designated Trails' (also '85 Named Runs')"
+  },
+  "runs": {
+   "Queens": "green",
+   "Snow Garden": "green",
+   "Tinkerbell": "green",
+   "Quicksilver": "green",
+   "Broadway": "green",
+   "Lower Arwine's": "green",
+   "Discovery Meadow": "green",
+   "Upper Chappelle's": "blue",
+   "Lower Chappelle's": "blue",
+   "Mr. Magoo": "blue",
+   "Little Magoo": "blue",
+   "Lower Magoo": "blue",
+   "Downhill": "blue",
+   "Rolling Knolls": "blue",
+   "Wally's Way": "blue",
+   "Sideburn": "blue",
+   "After Burn": "blue",
+   "Stump Farm": "blue",
+   "Gandy's Run": "blue",
+   "Mel's Right": "blue",
+   "Mel's Left": "blue",
+   "Howerds": "blue",
+   "Upper Arwine's": "blue",
+   "Lucky Shot": "blue",
+   "Little Shot": "blue",
+   "Pro Course": "blue",
+   "Upper Ferk's": "blue",
+   "Green Valley": "blue",
+   "Bill's Face": "blue",
+   "Huckleberry": "blue",
+   "Buck": "blue",
+   "Sheppard": "blue",
+   "Kelly's Gap Road": "blue",
+   "Gold Hills": "blue",
+   "Little Portillo": "black",
+   "The Doors": "black",
+   "Sunnyside": "black",
+   "Memorial Forest": "black",
+   "Middle Ferk's": "black",
+   "Melby's": "black",
+   "Deer Fly": "black",
+   "Lower Ferk's": "black",
+   "Sled Face": "black",
+   "West Face": "black",
+   "Grubstake": "black",
+   "Blazing Elk": "black",
+   "Snorting Elk": "black",
+   "Upper Otto Bahn": "black",
+   "Willie's Run": "black",
+   "Upper Northway": "black",
+   "Right Angle": "black",
+   "Sluiceway": "black",
+   "Berry Patch": "black",
+   "Right": null,
+   "Left": null,
+   "Gun Tower Ridge": "black",
+   "Northway": "black",
+   "I-5": "black",
+   "13F": "black",
+   "Boondoggle": "black",
+   "Exterminator": "double",
+   "Bull Run": "double",
+   "Powder Bowl": "double",
+   "Bear Pits": "double",
+   "Southback": "double",
+   "Snorting Elk Bowl": "double",
+   "Morning Glory Bowl": "double",
+   "Penny Dawg's": "double",
+   "Pucker's Gulch": "double",
+   "Brand X": "double",
+   "Ivor's Trees": "double",
+   "Left Angle Trees": "double",
+   "Right Angle Trees": "double",
+   "Employee Housing": "double",
+   "Niagaras": "double",
+   "O-Meadows": "double"
+  },
+  "reference_names": [
+   "Silver Basin",
+   "A-Basin",
+   "Campbell Basin",
+   "Northway Notch",
+   "Morning Glory Peak",
+   "Rockface (permanently closed)",
+   "Waterfall (permanently closed)",
+   "Kempers (permanently closed)"
+  ],
+  "bus": {
+   "real": true,
+   "operator": "Seattle Ski Shuttle",
+   "seattle_stop": "Grand Hyatt Seattle",
+   "seattle_stop_osm": {
+    "name": "Grand Hyatt Seattle"
+   },
+   "address": "721 Pine Street (meet at the hotel's Starbucks)",
+   "depart": "6:30",
+   "arrive": "9:00",
+   "back": "3:30 pm",
+   "fare": "$65 round trip",
+   "road": "I-90, SR 18, SR 164 through Auburn and Enumclaw, SR 410",
+   "resort_stop_osm": {
+    "name": "Quicksilver Lodge"
+   },
+   "source": "https://seattleskishuttle.com/schedule-routes/ (fetched 2026-10-22; the page carries no season date): 'Grand Hyatt Hotel, Downtown/Capital Hill. (Meet at the Starbucks at hotel) Departs at 6:30am.' / 'Arrive at Crystal Mountain Ski Area at 9am.'"
+  }
+ }
+}
