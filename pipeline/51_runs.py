@@ -9,7 +9,7 @@ against climbing, or a straight line where the run crosses a terrace, follows a
 model's deck or runs along a beach.
 
 Each point's height is the surface a skier would be on in the engine: a ray cast
-down from 3 m above the previous point onto the terrain, bridge and pier decks,
+down from 2.2 m above the previous point onto the terrain, bridge and pier decks,
 building tiles and every landmark model. So the run rides the Overlook Walk's
 deck and MarketFront's terrace and passes under signs and skybridges. A wall in
 the way is a step up of more than 1.5 m between points 2 m apart, or anything a
@@ -17,6 +17,10 @@ level ray 1 m above the snow hits before the next point.
 
 Trees whose trunks stand on a run's line (street trees on a footway's centreline,
 mostly) are cleared from the exported tree and trunk-collision tiles.
+
+Each run's line, with where it rides the bare ground, goes to data/out/run_lines.json:
+50_export_engine.groom() levels the ground across the lines where they cross slopes,
+so the export runs again after this, and this after it.
 
 usage: 51_runs.py   (rewrites the hand-picked entries in game/manifest.json)
 """
@@ -228,18 +232,23 @@ class Surface:
         print(f"  surface: terrain {r}x{c} vertices + {n} meshes in {time.time() - t0:.1f}s", flush=True)
 
     def down(self, x, z, y_from):
+        return self.down_on(x, z, y_from)[0]
+
+    def down_on(self, x, z, y_from):
+        """Engine y of the first surface under (x, z) below y_from, and its geometry id (0: the terrain)."""
         r = self.scene.cast_rays(o3d.core.Tensor(np.array([[x, y_from, z, 0, -1, 0]], np.float32)))
         t = float(r["t_hit"].numpy()[0])
-        return y_from - t if np.isfinite(t) else np.nan
+        return (y_from - t, int(r["geometry_ids"].numpy()[0])) if np.isfinite(t) else (np.nan, -1)
 
     def ride(self, xy):
         """Engine y of the riding surface at each point, and the rises that are walls."""
         X, Z = gx(xy[:, 0]), gz(xy[:, 1])
         y = np.empty(len(xy))
-        y[0] = self.down(X[0], Z[0], 5000.0)
+        gid = np.full(len(xy), -1)
+        y[0], gid[0] = self.down_on(X[0], Z[0], 5000.0)
         walls, self.blockers = [], []
         for i in range(1, len(xy)):
-            y[i] = self.down(X[i], Z[i], y[i - 1] + HEAD)
+            y[i], gid[i] = self.down_on(X[i], Z[i], y[i - 1] + HEAD)
             d = np.array([X[i] - X[i - 1], 0.0, Z[i] - Z[i - 1]])
             L = float(np.linalg.norm(d))
             r = self.scene.cast_rays(o3d.core.Tensor(np.array([[X[i - 1], y[i - 1] + 1.0, Z[i - 1], *(d / L)]],
@@ -250,6 +259,7 @@ class Surface:
             if not np.isfinite(y[i]) or y[i] - y[i - 1] > WALL or blocked:
                 walls.append(i)
                 y[i] = self.down(X[i], Z[i], 5000.0) if not np.isfinite(y[i]) else y[i]
+        self.on_terrain = gid == 0
         return y, walls
 
 
@@ -322,7 +332,7 @@ def main():
     G = graph(g)
     nodes = np.array(list(G.nodes))
     print(f"street graph: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges in {time.time() - t0:.1f}s", flush=True)
-    out, lines = [], []
+    out, lines, ground = [], [], {}
     for name, spec in RUNS.items():
         t1 = time.time()
         via, prev = [], None
@@ -335,6 +345,7 @@ def main():
         lines.append(np.column_stack([gx(np.interp(t0_, s0, xy[:, 0])), gz(np.interp(t0_, s0, xy[:, 1]))]))
         surf = Surface(m, xy)
         y, walls = surf.ride(xy)
+        ground[name] = {"en": xy.round(2).tolist(), "terrain": surf.on_terrain.tolist()}
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
         zt = true_z(y, k)
         up = np.diff(y)
@@ -360,6 +371,7 @@ def main():
     m["courses"] = [c for c in m["courses"] if c.get("kind") != "hand-picked"] + out
     for path in (GAME / "manifest.json", ROOT / "data" / "out" / "engine" / "manifest.json"):
         path.write_text(json.dumps(m))
+    (ROOT / "data" / "out" / "run_lines.json").write_text(json.dumps(ground))   # 50_export_engine.groom
     (ROOT / "data" / "out" / "runs.json").write_text(json.dumps([{k_: v for k_, v in r.items() if k_ != "points"}
                                                                 for r in out], indent=1))
     print(f"Total runtime: {time.time() - t0:.0f}s")
