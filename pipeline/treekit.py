@@ -224,18 +224,22 @@ def load_kinds(n_trees):
     return t["kind"].astype(np.uint8)
 
 
-def build(k, cleared, ground_y, out_dir=None):
+def build(k, cleared, ground_y, out_dir=None, deciduous=None):
     """Write the meshes, the per-tile instance buffers per kind and the trunk collision tiles.
 
     k: vertical exaggeration (kept for the call signature; tree heights stay true, the ground_y
        function carries the exaggeration). cleared: shapely geometry (or None); the lidar trees inside
        it are left out (a landmark's own trees stand there). ground_y(e, n): Godot y of the engine
-       terrain (50_export_engine.engine_ground). Returns the manifest "trees" dict."""
+       terrain (50_export_engine.engine_ground). deciduous: shapely geometry (or None); the lidar trees
+       inside it are deciduous whatever tree_kinds.npz says (a landmark's sources give their kind).
+       Returns the manifest "trees" dict."""
     assets = ASSETS if out_dir is None else out_dir
     t = np.load(OUT / "trees.npz")
     e, n = t["e"], t["n"]
     h, r = t["height"].astype(float), t["radius"].astype(float)
     kind = load_kinds(len(e))
+    if deciduous is not None and not deciduous.is_empty:
+        kind[shapely.contains_xy(deciduous, e, n)] = KINDS.index("deciduous")
     keep = np.ones(len(e), bool)
     if cleared is not None and not cleared.is_empty:
         keep &= ~shapely.contains_xy(cleared, e, n)

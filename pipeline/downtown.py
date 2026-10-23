@@ -1,4 +1,5 @@
-"""Three downtown landmarks: Smith Tower, Columbia Center and the Seattle Central Library.
+"""Downtown landmarks: Smith Tower, Columbia Center, the Seattle Central Library and the Pioneer
+Square pergola.
 
 Each replaces its extruded OSM rows in the building tiles and is shaped by its own lidar
 (data/out/dsm_1m.tif, King County 2021, 3x3 median): positions, outlines, setbacks and
@@ -32,6 +33,12 @@ Central Library (2004, OMA)  A faceted solid: below 83 m the outline at every br
     faces; above 83 m the top block (the reading room under its sloped roof, the headquarters
     level overhanging Fifth Avenue and Madison Street) is an intersection of half-spaces.
     The diamond mullion lattice is painted as thin strips on every face.
+Pioneer Square pergola (1909, Julian F. Everett; rebuilt 2002)  The cast-iron and glass shelter at
+    First Avenue and Yesler Way. Maples hide it from the 1 m surface, but the full-density
+    returns under their crowns give its curved plan, length, width, flat top and cornice deck;
+    photographs and published facts give the rest: twelve Corinthian columns in pairs, sixteen
+    arches (ten along the sides, six across), the glass vault, the cresting and the globe lamps.
+    Thin ironwork is closed solids (rings, bars, lathed columns), painted dark green.
 
 Every model maps true heights as Godot y = E(G(e, n)) + s (z - G(e, n)) on its own ground plane
 (lidarkit.mapping), so 64_verify_models.ray_check can undo it.
@@ -39,6 +46,7 @@ Every model maps true heights as Godot y = E(G(e, n)) + s (z - G(e, n)) on its o
 import json
 import math
 
+import geopandas as gpd
 import mapbox_earcut as earcut
 import numpy as np
 import shapely
@@ -50,9 +58,10 @@ from shapely.geometry import Polygon, shape
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, OUT, RAW, ROOT
-from lidarkit import SNOW, SNOW_SLOPE, Band, Facade, Patch, cells_over, fill_nearest, flat, lidar_heights, mapping, surface, walls
-from meshkit import export_glb, gx, gz, lathe, merge, polys, triangulate
+from config import CRS, OUT, RAW, ROOT, WORK, engine_y, structure_scale
+from lidarkit import (SNOW, SNOW_SLOPE, Band, Facade, Patch, cells_over, fill_nearest, flat, ground_plane, lidar_heights,
+                      mapping, surface, walls)
+from meshkit import export_glb, gx, gz, lathe, merge, oriented, polys, triangulate
 
 ASSETS = ROOT / "game" / "assets"
 FLAT = 1e9          # walls(): one quad per polygon edge
@@ -875,10 +884,286 @@ SOURCES = {
 }
 
 
+# --------------------------------------------------- Pioneer Square pergola ----
+# Julian F. Everett's cast-iron and glass pergola (1909) at First Avenue and Yesler Way, rebuilt from its own
+# ironwork on a steel core by Seidelhuber Iron & Bronze Works after a truck knocked it down on 15 January 2001.
+# The maples over it are the first-return surface there (the DSM stands 21-26 m over the ground), but the
+# full-density 2021 returns under their crowns show its roof, level along an arc: a flat top and a cornice deck
+# round it. Frame: u along the arc's centre line (the ridge) from its west end, v across it toward the arc's
+# centre (north); heights z are true metres NAVD88.
+PERGOLA_WAY = "52782041"
+PIONEER_PLACE_WAY = "52781879"                  # OSM Pioneer Square (the place round the pergola): its trees are Acer
+PERGOLA_ARC = (550062.26, 5272286.68, 22.87)    # the ridge line's centre of curvature (E, N) and radius
+PERGOLA_ENDS = (-103.54, -52.46)                # its ends, deg from east (the roof returns' 0.5 and 99.5 percentiles)
+PERGOLA_W = 2.33                                # the cornice's face either side of the ridge line (returns: 2.32, 2.33)
+PERGOLA_TOP = (13.21, 0.90)                     # the flat top: height (median of 416 returns), half width
+PERGOLA_DECK = (12.29, 1.50)                    # the cornice deck: height (364 returns) and inner edge, where the glass
+                                                # hips rise to the top's edge
+PERGOLA_FASCIA = 11.70                          # the entablature's foot, 0.6 m under the deck (photographs, estimate)
+PERGOLA_VAULT = (1.75, 12.85)                   # the glass vault: springing half width, crown (estimates)
+PERGOLA_COLS = (6, 1.88, 10.80, 0.45)           # columns a row; rows at v = +-1.88; capital tops; the end columns' inset
+                                                # (12 columns: Seattle Times; the rest photographs, estimates)
+PERG_IRON = (44, 56, 50)                        # dark green paint (photographs)
+PERG_GLASS = (150, 168, 172)                    # the glass hips from outside, the sky in them
+PERG_VAULT_RGB = (214, 220, 212)                # the glass vault from below, lit through it
+PERG_GLOBE = (240, 236, 222)
+PERGOLA_SOURCES = [
+    "Full-density 2021 returns (USGS 3DEP WA_KingCo_1_2021, public domain) under the trees' crowns: the roof's arc "
+    "(centre E 550062.26 N 5272286.68, ridge radius 22.87 m, 51.1 deg, 20.4 m), cornice face +-2.33 m (4.66 m wide), "
+    "flat top 13.21 m (1.8 m wide), cornice deck 12.29 m; bare earth 8.05-8.52 m under it (dem_1m.tif)",
+    "OSM way 52782041 (amenity=shelter, historic, start_date 1909, NRHP 71000875; its outline agrees within 0.2 m)",
+    "Wikipedia, 'Pioneer Square pergola' (https://en.wikipedia.org/wiki/Pioneer_Square_pergola): Julian F. Everett, "
+    "opened 23 September 1909; 60 ft (18 m) long, 16 ft (4.9 m) high; cast iron and glass; destroyed by a semi-truck "
+    "15 January 2001, reopened 17 August 2002 with twelve Corinthian columns and sixteen arches on a steel skeleton",
+    "Seattle Times, 15 Aug 2002 (https://archive.seattletimes.com/archive/20020815/pergola15m/pergola-gets-finishing-"
+    "touches-before-its-restoration-party): 12 ornate Corinthian-style columns, 16 arches, a 60-foot glass-paned "
+    "canopy, light globes; column lengths varied",
+    "Seattle Times, 18 Aug 2002 (https://archive.seattletimes.com/archive/20020818/pergola18m/rebuilt-pergola-a-gift-"
+    "to-history-and-civic-pride): cast- and wrought-iron, copper rosettes, a 40,000-pound steel skeleton",
+    "HistoryLink (https://historylink.org/File/3920): rebuilt by Seidelhuber Iron & Bronze Works from the wreckage",
+    "Photo: 'Pioneer Square Pergola 01.jpg', Joe Mabel, CC BY-SA 3.0, "
+    "https://commons.wikimedia.org/wiki/File:Pioneer_Square_Pergola_01.jpg (end arch, vault, cresting, finials, globes)",
+    "Photo: 'Pioneer Square Pergola 03.jpg', Joe Mabel, CC BY-SA 3.0, "
+    "https://commons.wikimedia.org/wiki/File:Pioneer_Square_Pergola_03.jpg (columns, side arches, paint)",
+    "Photo: 'Pioneer Square pergola, 1910 (3441568843).gif', Seattle Municipal Archives, CC BY 2.0, "
+    "https://commons.wikimedia.org/wiki/File:Pioneer_Square_pergola,_1910_(3441568843).gif (plan, end arches)",
+]
+
+
+def hull_painted(P, paint):
+    """Closed convex solid round Godot points P, wound outward; paint(unit normal) -> rgb, one per face."""
+    P = np.asarray(P, float)
+    F = ConvexHull(P).simplices.copy()
+    n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    flip = np.einsum("ij,ij->i", n, P[F].mean(1) - P.mean(0)) < 0
+    F[flip] = F[flip][:, ::-1]
+    n[flip] *= -1
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    return P[F].reshape(-1, 3), np.arange(3 * len(F)).reshape(-1, 3), np.repeat([paint(m) for m in n], 3, axis=0)
+
+
+def iron_ring(c, along, r_out, r_in, thick, rgb, seg=8):
+    """An upright ring (cresting, scrollwork): centre c (Godot), in the plane of the horizontal `along` and up."""
+    along = np.asarray(along, float) / np.linalg.norm(along)
+    nrm = np.cross(along, [0.0, 1.0, 0.0])
+    a = np.linspace(0, 2 * math.pi, seg, endpoint=False)
+    d = np.outer(np.cos(a), along) + np.outer(np.sin(a), [0.0, 1.0, 0.0])
+    V = np.vstack([c + r * d + side * thick / 2 * nrm for side in (1, -1) for r in (r_out, r_in)])
+    F, want = [], []
+    for j in range(seg):
+        j2 = (j + 1) % seg
+        mid = d[j] + d[j2]
+        for a0, b0, w in ((0, 1, nrm), (2, 3, -nrm), (0, 2, mid), (1, 3, -mid)):   # front, back, outside, inside
+            F += [[a0 * seg + j, a0 * seg + j2, b0 * seg + j2], [a0 * seg + j, b0 * seg + j2, b0 * seg + j]]
+            want += [w, w]
+    return V, oriented(V, F, np.array(want)), np.tile(rgb, (len(V), 1))
+
+
+def pergola(b, k, tower_scale):
+    ce, cn, R = PERGOLA_ARC
+    t0, t1 = np.radians(PERGOLA_ENDS)
+    L = R * (t1 - t0)
+    W = PERGOLA_W
+    zt, half_t = PERGOLA_TOP
+    zd, foot = PERGOLA_DECK
+    zf = PERGOLA_FASCIA
+    vs, crown = PERGOLA_VAULT
+    n_col, v_row, zk, inset = PERGOLA_COLS
+
+    def en(u, v):
+        th = t0 + np.asarray(u, float) / R
+        rho = R - np.asarray(v, float)
+        return ce + rho * np.cos(th), cn + rho * np.sin(th)
+
+    def along(u):                                          # Godot direction of +u
+        th = t0 + u / R
+        return np.array([-math.sin(th), 0.0, -math.cos(th)])
+
+    def across(u):                                         # Godot direction of +v
+        th = t0 + u / R
+        return np.array([-math.cos(th), 0.0, math.sin(th)])
+    us = np.linspace(0, L, 81)
+    (eo, no), (ei, ni) = en(us, -W), en(us[::-1], W)
+    plan = Polygon(np.column_stack([np.r_[eo, ei], np.r_[no, ni]]))
+    P = Patch(plan.bounds, pad=10)
+    G = ground_plane(P, plan)
+    s = float(structure_scale(zt - float(G(*plan.centroid.coords[0])), tower_scale))   # its own height, not the trees'
+
+    def y(e, n, z):
+        g = G(e, n)
+        return engine_y(g, k) + s * (np.asarray(z, float) - g)
+    ybot = engine_y(float(P.dem[P.mask(plan.buffer(3)) & (P.dem > -1000)].min()), k) - 2.0
+
+    def p3(u, v, z):
+        u, v, z = np.broadcast_arrays(*(np.atleast_1d(np.asarray(q, float)) for q in (u, v, z)))
+        e, n = en(u, v)
+        return np.column_stack([gx(e), y(e, n, z), gz(n)])
+
+    def iron(_):
+        return PERG_IRON
+
+    def edge(u, v):
+        return np.minimum(W - np.abs(v), np.minimum(u, L - u))
+
+    def z_top(u, v):                                       # flat top, glass hips (ends too), cornice deck
+        return zd + (zt - zd) * np.clip((edge(u, v) - (W - foot)) / (foot - half_t), 0, 1)
+
+    def z_under(u, v):                                     # the vault, easing to the cornice at the ends
+        ramp = np.clip((np.minimum(u, L - u) - (W - vs)) / 1.32, 0, 1)
+        return zf + (crown - zf) * np.clip(1 - (np.asarray(v) / vs) ** 2, 0, 1) * ramp
+
+    # The roof: convex pieces between the breaklines of its top and underside.
+    ends = np.array([0.0, W - vs, W - foot, W - half_t])
+    ub = np.unique(np.round(np.r_[ends, np.linspace(W - half_t, L - W + half_t, 30), L - ends], 6))
+    vb = np.array([-W, -vs, -foot, -1.2, -half_t, -0.45, 0.0, 0.45, half_t, 1.2, foot, vs, W])
+    parts = []
+    for ua, ub_ in zip(ub[:-1], ub[1:]):
+        for va, vb_ in zip(vb[:-1], vb[1:]):
+            U, V = np.array([ua, ub_, ub_, ua]), np.array([va, va, vb_, vb_])
+            vault = max(abs(va), abs(vb_)) <= vs + 1e-6 and W - vs - 1e-6 <= ua and ub_ <= L - W + vs + 1e-6
+            under = PERG_VAULT_RGB if vault else PERG_IRON
+
+            def paint(m, under=under):
+                return SNOW if m[1] > 0.75 else PERG_GLASS if m[1] > 0.2 else under if m[1] < -0.2 else PERG_IRON
+            parts.append(hull_painted(np.vstack([p3(U, V, z_top(U, V)), p3(U, V, z_under(U, V))]), paint))
+    for u in ub[(ub > W - vs + 0.3) & (ub < L - W + vs - 0.3)]:      # glazing bars under the vault
+        for va, vb_ in zip(vb[1:-2], vb[2:-1]):
+            U, V = np.array([u - 0.025, u + 0.025] * 2), np.array([va, va, vb_, vb_])
+            zu = z_under(U, V)
+            parts.append(hull_painted(np.vstack([p3(U, V, zu + 0.01), p3(U, V, zu - 0.05)]), iron))
+
+    # Columns: an octagonal plinth, a fluted shaft with an acanthus collar and a bell capital under its abacus.
+    u_cols = np.linspace(inset, L - inset, n_col)
+    oct_a = np.pi / 8 + np.arange(8) * np.pi / 4
+    for u_c in u_cols:
+        for side in (-1, 1):
+            e, n = (float(q[0]) for q in en([u_c], [side * v_row]))
+            g = float(P.sample(P.dem, e, n))
+            for r_, z0, z1 in ((0.336, None, g + 0.50), (0.38, g + 0.50, g + 0.58)):
+                y0 = ybot if z0 is None else float(y(e, n, z0))
+                ring = np.column_stack([gx(e + r_ * np.cos(oct_a)), np.zeros(8), gz(n + r_ * np.sin(oct_a))])
+                parts.append(hull_painted(np.vstack([ring + [0, y0, 0], ring + [0, float(y(e, n, z1)), 0]]), iron))
+            rows = [(g + 0.58, 0.0), (g + 0.58, 0.19), (g + 1.25, 0.19), (g + 1.25, 0.23), (g + 1.42, 0.23),
+                    (g + 1.42, 0.155), (zk - 0.40, 0.135), (zk - 0.40, 0.17), (zk - 0.35, 0.17), (zk - 0.35, 0.15),
+                    (zk - 0.10, 0.29)]
+            Vl, Fl = lathe(e, n, [(float(y(e, n, z_)), r_) for z_, r_ in rows], apex=float(y(e, n, zk - 0.10)), seg=12)
+            parts.append((Vl, Fl, np.tile(PERG_IRON, (len(Vl), 1))))
+            c0 = p3(u_c, side * v_row, zk)[0]
+            box = [c0 + du * 0.3 * along(u_c) + dv * 0.3 * across(u_c) + [0, dz, 0]
+                   for du in (-1, 1) for dv in (-1, 1) for dz in (-0.10, 0.0)]
+            parts.append(hull_painted(box, iron))                       # abacus
+            parts.append(iron_ring(p3(u_c, side * v_row, zk + 0.5)[0], along(u_c), 0.2, 0.16, 0.04, PERG_IRON))
+
+    def arch_band(pts_at, n_seg):
+        """Convex pieces of an arch: pts_at(t) -> its section's 4 Godot points at t in [0, 1]."""
+        ts = np.linspace(0, 1, n_seg + 1)
+        return [hull_painted(np.vstack([pts_at(a), pts_at(b_)]), iron) for a, b_ in zip(ts[:-1], ts[1:])]
+
+    # Arches: ten along the sides (column to column, crown at the entablature's foot) and six across, under the
+    # vault (the end ones under the end cornice).
+    for side in (-1, 1):
+        for ua, ub_ in zip(u_cols[:-1], u_cols[1:]):
+            def side_pts(t, ua=ua, ub_=ub_, side=side):
+                zi = zk + (zf - zk) * math.sqrt(max(0.0, 1 - (2 * t - 1) ** 2))
+                u = ua + t * (ub_ - ua)
+                return np.vstack([p3(u, side * v_row + dv, z_) for dv in (-0.06, 0.06) for z_ in (zi, zi + 0.14)])
+            parts += arch_band(side_pts, 10)
+    for i, u_c in enumerate(u_cols):
+        top_ = zf if i in (0, n_col - 1) else crown - 0.2
+
+        def cross_pts(t, u_c=u_c, top_=top_):
+            phi = math.pi * t
+            v, zi = -v_row * math.cos(phi), zk + (top_ - zk) * math.sin(phi)
+            return np.vstack([p3(u_c + du, v, z_) for du in (-0.06, 0.06) for z_ in (zi, zi + 0.15)])
+        parts += arch_band(cross_pts, 14)
+
+    # Globe lamps: one under the vault in each bay, one under each side arch's crown.
+    def globe(u, v, zc, r, z_hang):
+        e, n = (float(q[0]) for q in en([u], [v]))
+        prof = [(float(y(e, n, zc + r * math.sin(a))), r * math.cos(a)) for a in np.linspace(-math.pi / 2, math.pi / 3, 6)]
+        Vg, Fg = lathe(e, n, [(prof[0][0], 0.0)] + prof[1:], apex=float(y(e, n, zc + r)), seg=8)
+        rod = [p3(u, v, z_)[0] + dx * 0.02 * along(u) + dz_ * 0.02 * across(u)
+               for z_ in (zc + r * 0.8, z_hang + 0.05) for dx in (-1, 1) for dz_ in (-1, 1)]
+        return [(Vg, Fg, np.tile(PERG_GLOBE, (len(Vg), 1))), hull_painted(rod, iron)]
+    for ua, ub_ in zip(u_cols[:-1], u_cols[1:]):
+        um = (ua + ub_) / 2
+        parts += globe(um, 0.0, 12.0, 0.2, float(z_under(np.array([um]), np.array([0.0]))[0]))
+        for side in (-1, 1):
+            parts += globe(um, side * v_row, 11.39, 0.16, zf)
+
+    # Urn finials on the deck's corners; cresting: rings on a rail round the deck's edge and the top's edge.
+    for u in (0.22, L - 0.22):
+        for side in (-1, 1):
+            e, n = (float(q[0]) for q in en([u], [side * (W - 0.22)]))
+            Vu, Fu = lathe(e, n, [(float(y(e, n, zd + dz)), r_) for dz, r_ in
+                                  ((0, 0.0), (0, 0.10), (0.10, 0.10), (0.16, 0.15), (0.30, 0.07), (0.40, 0.12), (0.50, 0.05))],
+                           apex=float(y(e, n, zd + 0.66)), seg=8)
+            parts.append((Vu, Fu, np.tile(PERG_IRON, (len(Vu), 1))))
+
+    def cresting(v_edge, u0, u1, z0, r, pitch, top_rail):
+        """Rings standing on a rail round the rectangle u0..u1 x -v_edge..v_edge (in the frame) at height z0."""
+        out = []
+        for side in (-1, 1):                               # the long sides, rings spaced `pitch` along each arc
+            v = side * v_edge
+            du = pitch * R / (R - v)
+            for u in np.arange(u0 + du / 2, u1, du):
+                out.append(iron_ring(p3(u, v, z0 + 0.03 + r)[0], along(u), r, r - 0.03, 0.03, PERG_IRON))
+        for u in (u0, u1):                                 # the ends
+            for v in np.arange(-v_edge + pitch / 2, v_edge, pitch):
+                out.append(iron_ring(p3(u, v, z0 + 0.03 + r)[0], across(u), r, r - 0.03, 0.03, PERG_IRON))
+        for zr in (z0, z0 + 2 * r + 0.03) if top_rail else (z0,):
+            cu = np.linspace(u0, u1, max(2, int((u1 - u0) / 1.0) + 1))
+            for side in (-1, 1):
+                for a, b_ in zip(cu[:-1], cu[1:]):
+                    out.append(hull_painted(p3([a, b_, a, b_] * 2, [side * v_edge + dv for dv in (-0.02, -0.02, 0.02, 0.02)] * 2,
+                                               [zr] * 4 + [zr + 0.03] * 4), iron))
+            for u in (u0, u1):
+                out.append(hull_painted(p3([u - 0.02, u + 0.02] * 4, [-v_edge, -v_edge, v_edge, v_edge] * 2,
+                                           [zr] * 4 + [zr + 0.03] * 4), iron))
+        return out
+    parts += cresting(W - 0.06, 0.06, L - 0.06, zd, 0.13, 0.28, True)
+    parts += cresting(half_t - 0.03, W - half_t + 0.03, L - W + half_t - 0.03, zt, 0.085, 0.2, False)
+
+    mesh = merge(parts)
+    export_glb({"pioneer_square_pergola-col": mesh}, ASSETS / "pioneer_square_pergola.glb")
+    rows = b.intersects(plan).to_numpy() & b.osm_way_id.eq(PERGOLA_WAY).to_numpy()   # no building row stands for it
+    place = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["osm_way_id"],
+                          where=f"osm_way_id = '{PIONEER_PLACE_WAY}'").to_crs(CRS).geometry.iloc[0]
+    place = max(polys(place), key=lambda p: p.area)
+    g_mid = float(P.sample(P.dem, *plan.centroid.coords[0]))
+    bay = (u_cols[1] - u_cols[0])
+    info = {
+        "glb": "res://assets/pioneer_square_pergola.glb", "lidar_check": False,
+        "why_not_in_lidar": "the maples' crowns over it are the 1 m surface (21-26 m over the ground); its roof, "
+                            "under them, is in the full-density returns, which set its plan, size and heights",
+        "scale": s, "ground_plane": G.plane, "osm_way": PERGOLA_WAY, "replaced_rows": int(rows.sum()),
+        "faces": int(len(mesh.faces)),
+        "plan_ring_en": [[round(float(e), 2), round(float(n), 2)] for e, n in np.asarray(plan.exterior.coords)[::8]],
+        "measured": {
+            "length_along_ridge_m": round(L, 2), "width_m": 2 * W, "arc_radius_m": R, "arc_deg": round(PERGOLA_ENDS[1] - PERGOLA_ENDS[0], 1),
+            "top_m": zt, "top_width_m": 2 * half_t, "cornice_deck_m": zd, "ground_mid_m": round(g_mid, 2),
+            "top_over_ground_m": round(zt - g_mid, 2), "deck_over_ground_m": round(zd - g_mid, 2),
+            "osm_outline_m2": 92.4, "plan_m2": round(plan.area, 1)},
+        "built": {"columns": 2 * n_col, "arches": 2 * (n_col - 1) + n_col, "bay_on_ridge_line_m": round(bay, 2),
+                  "column_rows_apart_m": 2 * v_row, "capital_top_m": zk, "entablature_foot_m": zf,
+                  "vault_crown_m": crown, "globes": 3 * (n_col - 1), "finials": 4},
+        "published": {"length_ft": 60, "height_ft": 16, "columns": 12, "arches": 16, "built": 1909, "rebuilt": 2002},
+        "estimates": "column spacing and rows, capital and entablature heights, vault, arch rises, cresting and finials "
+                     "from photographs",
+        "colours": {"iron": list(PERG_IRON), "glass": list(PERG_GLASS), "vault": list(PERG_VAULT_RGB)},
+        # The city's inventories leave out the place's trees, so the classifier guessed their kind and made four of
+        # its eight crowns conifers, one of them through the pergola's roof. OSM maps them all as deciduous maples.
+        "tree_deciduous": [[[round(float(e), 2), round(float(n), 2)] for e, n in place.exterior.coords]],
+        "sources": PERGOLA_SOURCES + [
+            "OSM way 52781879 (Pioneer Square): its natural=tree nodes are genus Acer, leaf_cycle deciduous"],
+    }
+    return rows, {"pioneer_square_pergola": info}, [info["glb"]]
+
+
 # ------------------------------------------------------------------- entry ----
 
 def build(b, k, tower_scale):
-    """Smith Tower, Columbia Center (+ plaza) and Central Library glbs; returns (drop, info, paths)."""
+    """Smith Tower, Columbia Center (+ plaza), Central Library and pergola glbs; returns (drop, info, paths)."""
     drop = np.zeros(len(b), bool)
     info, paths = {}, []
     for fn in (smith_tower, columbia_center, central_library):
@@ -888,4 +1173,8 @@ def build(b, k, tower_scale):
         drop |= rows
         info.update(mi)
         paths += mpaths
+    rows, mi, mpaths = pergola(b, k, tower_scale)           # no tree_drop: the maples stand over it
+    drop |= rows
+    info.update(mi)
+    paths += mpaths
     return drop, info, paths

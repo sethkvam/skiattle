@@ -20,20 +20,22 @@ See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Volunteer Park Water Tower | Its own lidar returns, photographs, OSM entrances | Drum (radius 10.3 m), granite bands, eave and conical roof measured in the point cloud; arched deck windows, cornice and doorways from photographs |
 | Lumen Field, T-Mobile Park, Husky Stadium, Climate Pledge Arena | Their own lidar surface; OSM outlines and pitches; NAIP, photographs and published sections | Bowls cut from the lidar. Wherever the stands step up more than 8 m, that step is an upper deck: its lidar top with a fascia lip overhanging the stands below by the published depth, over the lower rake and a back wall of suites. Under the roofs, the stands are sections from published figures. Video boards stand on their legs with the stands running on beneath. Roofs over open space are shells on the lidar, with the trusses and arches the lidar shows rebuilt in steel at their measured width. Each bowl and roof stretches by its own height. Pitches are painted from OSM, including T-Mobile's infield, mound and warning track. The arena is modelled from outside: its 1962 roof overhangs a glass wall, with the A-frame buttresses (`venues.py`) |
 | 12 statues outside the venues | OSM points, photographs, published sizes and descriptions | Bronze figures posed from photographs: limbs by two-bone IK, torsos as hulls of elliptical rings, outfits and caps per statue. The Mitt, Vital Spirit and La Diab Pish are cut-out solids. Plinths span the engine terrain under them (12.4k triangles, `statues.py`) |
-| Smith Tower, Columbia Center, Central Library | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on (`downtown.py`) |
+| Smith Tower, Columbia Center, Central Library, Pioneer Square pergola | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on. The 1909 iron pergola at First Avenue and Yesler Way stands under maples, so its curved plan, flat top and cornice come from the full-density returns under their crowns; its twelve Corinthian columns, sixteen arches, glass vault and globe lamps from photographs (`downtown.py`) |
 | Pike Place Market | Lidar; OSM; photographs; LMN and the City for what came after 2021 | The Main and North Arcades, the Corner, Sanitary and Economy Markets, the Triangle and Soames-Dunn buildings, MarketFront and the Heritage Center, with roofs from the lidar. The PUBLIC MARKET CENTER sign and clock, FARMERS MARKET and MEET THE PRODUCER are real lettering, sized from photographs. Rachel the Pig. The Overlook Walk and the Aquarium's Ocean Pavilion (2024) come from OSM footprints and published dimensions. MarketFront's covered pavilion and the North Arcade are roofs on posts over floors at Pike Place's level, and the Desimone Bridge, which OSM has only as an outline, crosses Western Avenue to MarketFront's plaza (`market.py`) |
 | Waterfront piers and Colman Dock | Lidar; OSM; Seattle Landmarks Preservation Board report LPB 532; photographs | The pier sheds on Piers 54–57 and 70, with roof sections fitted to the lidar and their signs (Ivar's Acres of Clams, Ye Olde Curiosity Shop, Miners Landing …). The Aquarium on Piers 59/60, Pier 66 with Bell Harbor, the Edgewater, the Port of Seattle headquarters. Colman Dock's terminal and walkways, its 2023 entry building, and Pier 58's jellyfish climber (`waterfront.py`) |
 | A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls follow the ground mapping like the piers (true scale at the waterline), so the ferry's car deck meets its slip (`ships.py`) |
 | Colman Pool, the Fauntleroy ferry terminal and its ferry | Their own lidar returns; OSM; WSDOT and Wikipedia (the Issaquah class), Westside Seattle (the pool's depth); photographs | The 50 m saltwater pool on Point Williams was full when the lidar was flown: its water lies 0.21 m under the deck. It is water a skier can skim (see Playing), over a basin from 3.5 ft to 12.5 ft deep. The terminal's trestle stands at its roadway where the lidar sees it bare, because cars waiting in the holding lanes lift the median by up to 1.4 m. Its transfer span is lowered onto the ferry's car deck between the span's two towers, and the five dolphins stand at their own returns. The boat in the slip is fitted to its returns like the one at Colman Dock: 101 × 23 m, an Issaquah-class ferry (100 × 24 m), lettered *Cathlamet* (`fauntleroy.py`) |
-| UW: Red Square, Suzzallo, Kane, Odegaard, the Quad | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys (`campus.py`) |
-| Seattle Center: MoPOP, Pacific Science Center | Lidar (the DSM and full-density returns); OSM; NAIP; photographs | MoPOP's sheet-metal masses are the lidar surface, coloured per mass from photographs, with its ribs and the Monorail's passage through it. The Science Center's white courtyard buildings, pools and walkways, and its five arches fitted to 70k full-density returns (`seattle_center.py`) |
+| UW: Red Square, Suzzallo, Kane, Odegaard, the Quad, Drumheller Fountain | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; UW Facilities (the fountain's volume); photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys. Drumheller Fountain at the head of Rainier Vista is water a skier can skim: the 58 m pond on the circle its full-density returns give, its capstone 0.69 m over the water, and a floor at the depth its published million gallons gives, 1.44 m on average (`campus.py`) |
+| Seattle Center: MoPOP, Pacific Science Center, International Fountain | Lidar (the DSM and full-density returns); OSM; NAIP; photographs | MoPOP's sheet-metal masses are the lidar surface, coloured per mass from photographs, with its ribs and the Monorail's passage through it. The Science Center's white courtyard buildings, pools and walkways, and its five arches fitted to 70k full-density returns. The International Fountain's dome is a cap fitted to 344 full-density returns, 7.44 m across and 3.09 m tall on a 1.29 m skirt, with the published 77 nozzles and 4 super shooters; its bowl is the lidar terrain, inside a granite seat wall open to the north (`seattle_center.py`) |
+| Kerry Park's *Changing Form* | Lidar (full-density returns); Seattle Office of Arts & Culture; photographs | Doris Chase's 1971 Cor-ten sculpture, 4.55 m on its three-step brick plinth: a triangular base with an oval opening in each face under the hollow top that once turned. Its position, lid height and the base's bearing come from 23 returns off its top (`queen_anne.py`) |
+| Volunteer Park: Seattle Asian Art Museum, *Black Sun* | Lidar; the museum's 2016 National Register nomination and 1932 drawings; the Office of Arts & Culture; conservators' drawings; photographs | Carl Gould's 1933 museum: its roof split into 12 zones from the lidar, the hipped gallery skylights fitted to it, and the sandstone west front in its alternating courses, with the entry's aluminium diamond screens, the fluted ends, their fountains and the two camels; the 2020 addition behind. Noguchi's *Black Sun* (1969) is a faceted ring of black granite 2.79 m wide, 2.74 m tall and 0.94 m thick, its hole turned toward the Space Needle (`volunteer_park.py`) |
 | King Street Station, Union Station, Amazon Spheres | Lidar; NGS SY4467 (the tower top); photographs; published facts | The station's hip roofs and campanile, its finial on the NGS station. Union Station's head house and great window. The three Spheres fitted to the full-density returns, with their pentagonal-hexecontahedron frame (`stations.py`, `spheres.py`) |
 | Aurora Bridge, Fremont Troll | The lidar deck; the bridge's NRHP nomination (spans); NAIP (deck joints); photographs | The 1932 cantilever truss: its 800 ft main span, anchor arms, Warren spans and concrete approaches, with true-depth trusses on piers down to the ground. The troll under the north end, clutching its VW Beetle (`fremont.py`) |
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
-| Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes and Colman Pool carry a skier fast enough to plane on them |
+| Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
 | Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
 
 Everything uses UTM 10N with NAVD88 metres.
@@ -90,7 +92,7 @@ The fall lines miss downtown, the waterfront and the landmark models, so ten run
 (`51_runs.py`). The route between waypoints is the shortest path on OSM's streets and footpaths, where a
 metre of climb costs 30 m of distance. Each point sits on the surface a skier rides in the engine: decks,
 terraces and plazas included, under roofs and skybridges, and only surfaces Godot collides with (the
-mesh nodes named `-col`, and Colman Pool's water), so a cherry crown is not a floor. No run meets a
+mesh nodes named `-col`, and the water of Colman Pool and Drumheller Fountain), so a cherry crown is not a floor. No run meets a
 wall, that is a rise of more than 1.5 m between points 2 m apart, or anything a level ray 1 m above the
 snow hits, and the 39 trees whose trunks stood on a run's line (mostly street trees on footways) are
 cleared. The rider rides all ten under the game's own physics (see Verification). Seattle Center's Space
@@ -167,12 +169,14 @@ skidded stop of 0.65 g. Ledges up to 0.5 m (curbs, stair risers, the lip of a de
 anything taller needs a jump. It tops out near 30 m/s on the steepest blocks. The chase camera
 (`scripts/chase_camera.gd`) pulls in front of anything between it and the rider.
 
-Water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a spring pond
+Water (the Sound, the lakes, Colman Pool, Drumheller Fountain) carries the skis while they plane on it, as in a spring pond
 skim. Planing lift goes with speed squared times the trim angle, so the skis trim up as they slow; below
 6 m/s (22 km/h) the trim they would need stalls them, and the skier sinks. Planing costs the lift tilted
 back by the trim (g tan τ, 12° at 6 m/s) and skin friction on 0.2 m² of wetted ski, and there is no
 pushing off water. From 10 m/s the skier skims about 20 m, from 13 m/s about 43 m, and from 14 m/s the
-length of Colman Pool. The West Seattle run skims the pool on its way to the Fauntleroy ferry.
+length of Colman Pool. The West Seattle run skims the pool on its way to the Fauntleroy ferry. Drumheller
+Fountain's capstone stands 0.69 m over its water, too high to ride out over, so a skier can skim into the
+pond but not out of it.
 
 ## Verification
 
@@ -287,6 +291,18 @@ Known limits:
   lidar by design: up to 4 m either side of the line, it stands at the line's height.
 - Colman Pool opens only in summer. The map keeps it full, as the lidar found it, as plain water: no
   lane ropes, slide or diving board, and the floor is in steps of 5 m from its shallow end to its deep end.
+- Drumheller Fountain's capstone stands 0.69 m over the water, more than the 0.5 m a skier steps up, so a
+  skier who rides into the pond cannot skim out of it; the Red Square run passes beside it. No depth is
+  published: the floor is at the mean depth the published million gallons give (1.44 m). The jets are off,
+  as they are from the last home football game to April.
+- The International Fountain's bowl is the lidar terrain, 2.3–4.3 m deep, so at 3× it is a pit 7–13 m deep
+  inside its seat wall. The dome's nozzle rings are an estimate of their layout.
+- The Seattle Asian Art Museum stands on a ground plane through its front terrace and back lawn, 7 m
+  lower; at 3× its flat roofs tilt about 16° down to the east. Black Sun's granite platform, 1–1.6 m tall
+  on its downhill side, shows about 3.5 m tall there.
+- The city's tree inventories leave out Pioneer Square's trees, and the classifier made four of its eight
+  crowns conifers, one of them through the pergola. OSM maps them as maples, so the pergola names them
+  deciduous (`tree_deciduous`); elsewhere the classifier's guess stands.
 - The Fauntleroy ferry has one funnel, where the lidar has its exhaust; photographs of the class show two
   casings near midships. The lidar caught the transfer span raised 1.3 m over the car deck; the model has it
   down on the deck. The West Seattle run's last 1.5 km, along the shore path and the beach, is flat, and
@@ -324,8 +340,10 @@ Known limits:
 - The tower rule stretches the Pacific Science Center arches 1.36× (42 m in the engine) and the Spheres 1.26×; the
   Spheres also lean about 7° on their tilted ground plane.
 - Both lock chambers hold water at the lake's level; the drop to the Sound shows at the lower gates and the dam.
-- Gas Works' thin piping and fence, the Spheres' steep glass sides, the arches and the troll aren't checkable
-  against the lidar; `verify_models.json` gives each one's reason.
+- Gas Works' thin piping and fence, the Spheres' steep glass sides, the arches, the troll, Black Sun,
+  Changing Form and the Pioneer Square pergola aren't checkable against the 1 m lidar;
+  `verify_models.json` gives each one's reason. The pergola stands under its trees' crowns; against the
+  675 full-density returns off its roof its median error is 0.04 m.
 
 ## Running it
 
@@ -405,6 +423,8 @@ redistributed. Each landmark model's sources, with URLs, are in
   (CC BY-SA 4.0), SounderBruce (CC BY-SA 4.0), Ww7021 (public domain), Oikema 0
   (CC BY-SA 4.0), Dietmar Rabich (CC BY-SA 4.0), Guilhem Vellut (CC BY 2.0), DVD R W
   (CC BY-SA 3.0), Ɱ (CC BY-SA 4.0).
+  - The pergola: Joe Mabel (CC BY-SA 3.0), Seattle Municipal Archives (CC BY 2.0). Facts: Wikipedia, the
+    Seattle Times (15 and 18 Aug 2002), HistoryLink.
 - **Pike Place Market:** Kissmykumbaya (CC0), Joe Mabel (CC BY-SA 3.0/4.0),
   Seattle Municipal Archives (CC BY 2.0), Mack Male (CC BY-SA 2.0), James Hertan
   (CC BY 3.0), Chris Light (CC BY-SA 4.0), Iiii I I I (CC BY-SA 4.0), Rootology
@@ -425,11 +445,18 @@ redistributed. Each landmark model's sources, with URLs, are in
   Chetsford (CC BY-SA 4.0), HMPinnsvinet (CC BY-SA 3.0), Dennis Bratland
   (CC BY-SA 3.0).
   - Facts: MoMA (Broken Obelisk), the UW (29 Yoshino cherries), LMN and AIA
-    (Founders Hall).
+    (Founders Hall), UW Facilities and UW News (Drumheller Fountain's volume, liner and jets).
 - **Seattle Center:** USGS 2002 orthophoto (public domain), David Herrera (CC BY 2.0), Zach Chisholm (CC BY 2.0),
   Joe Mabel (CC BY-SA 3.0), Reywas92 (CC BY-SA 3.0), Jet Lowe / HAER (public domain), Dietmar Rabich
   (CC BY-SA 4.0), Ron Clausen (CC BY-SA 4.0), 2005-Fan (public domain), Seattle Municipal Archives (CC BY 2.0).
   - Facts: Wikipedia (MoPOP, Pacific Science Center), PCAD, TCLF, Docomomo WEWA.
+  - The International Fountain and Changing Form: Joe Mabel (CC BY-SA 4.0), Atomic Taco (CC BY-SA 2.0), Seattle
+    Municipal Archives (CC BY 2.0), Another Believer (CC BY-SA 4.0), SecretName101 (CC BY-SA 4.0), Gayest Frogs
+    (CC BY-SA 4.0). Facts: Seattle Center, the Office of Arts & Culture (GCK74.048), SAH Archipedia, Wikipedia.
+- **Volunteer Park:** Ɱ (CC BY-SA 4.0), Joe Mabel (CC BY-SA 3.0), Miguel Hermoso Cuesta (CC BY-SA 4.0), Another
+  Believer (CC BY-SA 3.0).
+  - Facts: the NRHP nomination "Seattle Art Museum" (BOLA, 2016) and its 1932 drawings, PCAD, LMN; the Office of
+    Arts & Culture (GCK74.081) and the AIC Objects Specialty Group Postprints 5 (1997) for Black Sun.
 - **Stations and Spheres:** Joe Mabel (CC BY-SA 3.0), Loco Steve (CC BY 3.0), Steve Morgan (CC BY-SA 4.0),
   SounderBruce (CC BY-SA 4.0), Sea Cow (CC BY-SA 4.0), Onthewings (CC0), Asahel Curtis (public domain).
   - Facts: HistoryLink, NRHP 74001960, Dezeen, MKA, NGS SY4467.

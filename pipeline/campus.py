@@ -19,6 +19,15 @@ is built to MoMA's published dimensions. The Quad's Yoshino cherries stand at th
 lidar positions with lidar heights and crown widths, in bloom (the user's request; the rest of
 the map is winter), replacing the lidar trees there.
 
+Drumheller Fountain ("Frosh Pond", the 1909 exposition's Geyser Basin) at the head of Rainier
+Vista is water a rider skims (rider.gd): its surface at the lidar's water level in its own glb
+(drumheller_fountain_water, the dark lake material), the cast-stone capstone round it and a ring
+of paving as drumheller_fountain-col, on the circle the full-density 2021 returns give, and
+terrain_fills(k) lowering the terrain inside the wall to the floor (the published volume over the
+water's area) and under the capstone and paving ring to just below the paving. The basin is a
+structure on the paving: the water and the floor keep their true depth under it, so the capstone
+stands 0.69 m over the water as it does. Its jets are off: the fountain runs from April to the last home football game.
+
 Heights: Godot y = E(G(e, n)) + s (z - G(e, n)) per model (lidarkit.mapping), so
 64_verify_models.ray_check can undo it with the model's "scale" and "ground_plane".
 """
@@ -34,9 +43,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import CRS, OUT, ROOT, WORK, engine_y
+from config import CRS, OUT, ROOT, WORK, engine_y, true_z
 from lidarkit import SNOW, Patch, mapping
-from meshkit import export_glb, gx, gz, merge, polys, triangulate
+from meshkit import export_glb, flat_mesh, gx, gz, merge, polys, prism, triangulate
 from meshkit import godot_xyz as godot
 
 ASSETS = ROOT / "game" / "assets"
@@ -1309,6 +1318,10 @@ def build(b, k, tower_scale):
     drop |= hit
     info["founders_hall"] = fi
     paths.append(fi["glb"])
+
+    di = drumheller_fountain(k)
+    info["drumheller_fountain"] = di
+    paths += [di["glb"], di["water_glb"]]
     return drop, info, paths
 
 
@@ -1396,3 +1409,116 @@ def suzzallo_steps(P, k):
             parts.append(quad_box(s_ - 0.3, s_ + 0.3, 3.35, 3.95, y_land, y_land + 1.35, SUZ_CAST))
     return parts, {"risers": n, "rise_m": round(rise_true, 2), "run_m": round(run, 2), "width_m": round(s1 - s0, 1),
                    "landing_m": round(z_top, 2), "square_m": round(z_bot, 2)}
+
+
+# ------------------------------------------------------ Drumheller Fountain --
+
+DRUM_WAY = "8097377"                     # OSM natural=water, amenity=fountain, alt_name Frosh Pond, kerb:height 0.4
+# The circle is the full-density 2021 returns' (USGS EPT WA_KingCo_1_2021): fitted to the 2,183 returns off the
+# capstone's top (37.5-37.85 m), 1.5 m east of the OSM outline's centroid (OSM traces the same circle, r 29.6 m).
+DRUM_CENTRE = (551980.57, 5278055.61)
+DRUM_R = (28.95, 30.10)                  # m: the wall's water face (the returns off the water reach r 28.8-29.0) and
+                                         # the capstone's outer edge (its top's returns span r 29.0-30.1)
+DRUM_CAP_TOP = 37.64                     # m NAVD88: the capstone's top, the median of those returns
+DRUM_CAP = (0.25, 0.06)                  # m: the capstone's depth and its nose over the water (photographs, estimates)
+DRUM_VOLUME = 3785.0                     # m3: "approximately one million gallons" (UW Facilities, UW News)
+DRUM_PAVE_W = 2.1                        # m of paving slab round the capstone, over the terrain cells that fall to the
+                                         # floor inside the wall (a 2 m cell's diagonal reaches 1.7 m past the capstone)
+DRUM_SEG = 128
+DRUM_WATER_RGB = (52, 66, 70)            # dark water over the black liner (photographs)
+DRUM_LINER = (34, 36, 40)                # black polypropylene liner, up to the capstone's underside (UW News, 2005)
+DRUM_STONE = (204, 194, 180)             # the buff cast-stone capstone (photographs)
+DRUM_SOURCES = [
+    "Full-density 2021 returns (USGS EPT WA_KingCo_1_2021, public domain): circle fitted to 2,183 returns off the "
+    "capstone, centre E 551980.57 N 5278055.61, water to r 28.9, capstone top 37.64 m over r 29.0-30.1, paving "
+    "37.27 m; no return within 8 m of the centre stands more than 0.12 m over the water (no island)",
+    "https://facilities.uw.edu/blog/node/174 (UW Facilities, 'Draining Drumheller Fountain', 2019): about one million "
+    "gallons; three banks of jets, the centre jet up to 100 ft, the others outward 10-30 ft; on April 1, off after the "
+    "last home football game; steel infrastructure last replaced 1962",
+    "https://washington.edu/news/2005/12/08/drumheller-fountain-off-frosh-pond-drained-in-preparation-for-repairs "
+    "(1 million gallons; a polypropylene liner, black, up to the underside of the decorative capstone)",
+    "https://www.washington.edu/news/2006/03/09/all-those-concrete-trucks-will-spell-a-new-life-for-frosh-pond/",
+    "https://en.wikipedia.org/wiki/Drumheller_Fountain (Geyser Basin, 1909 AYP Exposition; named 1961 for Regent "
+    "Joseph Drumheller, who gave the central fountain machinery)",
+    "File:MK03244 University of Washington Drumheller Fountain.jpg, Martin Kraft, CC BY-SA 3.0 (capstone, water, jets)",
+]
+
+
+def drum_circle(r):
+    a = np.linspace(0, 2 * math.pi, DRUM_SEG, endpoint=False)
+    return Polygon(np.column_stack([DRUM_CENTRE[0] + r * np.cos(a), DRUM_CENTRE[1] + r * np.sin(a)]))
+
+
+def drum_levels():
+    """(water, paving) true heights: the median bare earth 3 m and more inside the wall (the lidar's returns off
+    the water) and 1.5-5 m outside the capstone."""
+    P = Patch(drum_circle(DRUM_R[1] + 6).bounds, pad=2)
+    E, N = P.centres()
+    r = np.hypot(E - DRUM_CENTRE[0], N - DRUM_CENTRE[1])
+    ok = P.dem > -1000
+    water = float(np.median(P.dem[ok & (r < DRUM_R[0] - 3)]))
+    paving = float(np.median(P.dem[ok & (r > DRUM_R[1] + 1.5) & (r < DRUM_R[1] + 5)]))
+    return water, paving
+
+
+def drum_depth():
+    """Mean depth (m): the published volume over the water's area (no published depth)."""
+    return DRUM_VOLUME / (math.pi * DRUM_R[0] ** 2)
+
+
+def terrain_fills(k):
+    """[(polygon, true height m)] where the export lowers the terrain: Drumheller Fountain's floor, at the height
+    whose engine ground meets the model's true-depth floor, and the ring under the capstone and the paving slab, 2 cm
+    under the paving (the bare earth has the capstone in it, 0.4 m over the paving: tripled, it would stand through
+    the model's true-height capstone)."""
+    water, paving = drum_levels()
+    r0, r1 = DRUM_R
+    floor_y = engine_y(paving, k) + (water - drum_depth() - paving)
+    return [(drum_circle(r0), true_z(floor_y, k)),
+            (drum_circle(r1 + DRUM_PAVE_W).difference(drum_circle(r0)), paving - 0.02)]
+
+
+def drumheller_fountain(k):
+    """The water (its own glb, the lidar's level) and the rim: the basin wall from the floor, under the black liner,
+    to the capstone, and a slab of paving round it at the paving's height. The basin keeps its true size under and
+    over the paving (y = E(paving) + z - paving), the water included."""
+    water, paving = drum_levels()
+    floor = water - drum_depth()
+
+    def y(z):
+        return engine_y(paving, k) + (z - paving)
+    yw = y(water)
+    r0, r1 = DRUM_R
+    c = np.asarray(DRUM_CENTRE)
+    cap0 = DRUM_CAP_TOP - DRUM_CAP[0]
+
+    def wall(out, mid, lo, hi):                        # the face toward the water is the liner, the outer one stone
+        inner = ((mid - c) * out).sum(1) < 0
+        return np.where(inner[:, None], np.array(DRUM_LINER, float), np.array(DRUM_STONE, float))
+    parts = prism(drum_circle(r1).difference(drum_circle(r0)), y(floor) - 0.3, y(cap0), wall,
+                  roof=DRUM_STONE, floor=DRUM_LINER)
+    parts += prism(drum_circle(r1).difference(drum_circle(r0 - DRUM_CAP[1])), y(cap0), y(DRUM_CAP_TOP), DRUM_STONE,
+                   roof=SNOW, floor=DRUM_STONE)
+    parts += prism(drum_circle(r1 + DRUM_PAVE_W).difference(drum_circle(r1)), y(paving) - 1.0, y(paving + 0.03),
+                   SNOW, roof=SNOW, floor=SNOW)
+    rim = merge(parts)
+    export_glb({"drumheller_fountain-col": rim}, ASSETS / "drumheller_fountain.glb")
+    surface_ = merge([flat_mesh(drum_circle(r0 + 0.1), yw, DRUM_WATER_RGB)])
+    export_glb({"drumheller_fountain_water": surface_}, ASSETS / "drumheller_fountain_water.glb")
+    return {
+        "glb": "res://assets/drumheller_fountain.glb", "lidar_check": True, "scale": 1.0,
+        "ground_plane": [DRUM_CENTRE[0], DRUM_CENTRE[1], 0.0, 0.0, round(paving, 3)],
+        "water_glb": "res://assets/drumheller_fountain_water.glb", "osm_way": DRUM_WAY,
+        "centre_en": list(DRUM_CENTRE), "water_radius_m": r0, "capstone_radii_m": [round(r0 - DRUM_CAP[1], 2), r1],
+        "paving_slab_radii_m": [r1, round(r1 + DRUM_PAVE_W, 2)],
+        "water_m": round(water, 3), "water_y": round(float(yw), 3),
+        "rim_m": DRUM_CAP_TOP, "rim_y": round(float(y(DRUM_CAP_TOP)), 3),
+        "paving_m": round(paving, 3), "paving_y": round(float(engine_y(paving, k)), 3),
+        "rim_over_water_m": round(DRUM_CAP_TOP - water, 2), "rim_over_water_y": round(float(y(DRUM_CAP_TOP) - yw), 2),
+        "rim_over_paving_m": round(DRUM_CAP_TOP - paving, 2),
+        "floor_m": round(floor, 3), "floor_y": round(float(y(floor)), 3), "depth_m": round(drum_depth(), 2),
+        "depth_source": "an estimate: the published volume (one million gallons, 3,785 m3) over the water's area",
+        "jets": "off (winter); three banks, the centre jet up to 100 ft (30 m); nothing stands above the water",
+        "faces": int(len(rim.faces) + len(surface_.faces)),
+        "ground_paint": [[list(DRUM_LINER), ring_list(drum_circle(r0))]],
+        "sources": [LIDAR, OSM] + DRUM_SOURCES}
