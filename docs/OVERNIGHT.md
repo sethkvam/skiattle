@@ -1,0 +1,116 @@
+# The overnight dispatcher
+
+The owner's usage limit comes in five-hour windows. By day they fill a window with one
+task and start the next when the window resets; by night the windows go unused. The
+dispatcher does the same job unattended: a T3 scheduled task that wakes every 40 minutes,
+reads [`tasks/queue.md`](../tasks/queue.md), starts workers while there is room, nudges
+workers a rate limit paused, reviews finished PRs, and writes a morning report.
+
+It is deliberately dumb. All judgment lives in the queue order and the task files; the
+dispatcher only sequences them. The worker does the work, the gate decides, the reviewer
+reads.
+
+## Pieces
+
+| Piece | What | Where |
+|---|---|---|
+| Queue | tonight's order and settings | `tasks/queue.md` |
+| Tasks | one file each, with `Needs:` and `## Done when` | `tasks/*.md`, `tools/tracker.sh ready` |
+| Gate | every headless check in one command | `tools/validate.sh` |
+| Dispatcher | the scheduled T3 task; one fresh thread per tick | T3 scheduler, prompt below |
+| Workers | one T3 thread per task, in its own worktree off `main` | `t3_thread_launch` with `workspaceStrategy: worktree` |
+| Night log | what happened, for the morning | `tasks/night-log.md` (ignored by git) |
+
+State lives in three places the dispatcher can always read: the task files and queue
+(what should happen), T3's thread list and GitHub's PR list (what is happening), and the
+night log (what happened). No tick depends on remembering the previous one.
+
+## A tick
+
+1. **Window.** Read `hours` in `queue.md`. Outside it, append one line to the night log
+   and stop.
+2. **Inventory.** List this project's threads whose titles start with `Night:`. For each
+   running one, note its task id. For each that stopped with a rate-limit error, parse the
+   reset time from the error text. For each with a linked PR, note the PR state and checks.
+3. **Resume.** If the current time is past a paused worker's reset time, send it
+   "continue from where you stopped" with `t3_thread_send`. Count it as running. Never
+   launch a replacement for a paused worker.
+4. **Review.** For each worker whose PR is open and whose thread has finished: run the
+   review (below). With `auto_merge: on`, merge a PR whose gate passed and whose review
+   found nothing; otherwise post the verdict as a PR comment and leave it. Close the
+   worker's task file only through the PR, never from the dispatcher.
+5. **Launch.** While running workers are fewer than `max_parallel`, tonight's launches
+   are fewer than `max_launches_per_night`, and `tools/tracker.sh ready` has a task whose
+   lane has no open PR: launch one. Title `Night: <id> <title>`, a new worktree on branch
+   `night/<id>-<slug>` from `main`, provider from `worker_provider`, and the message below.
+6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
+   time, action, task id, thread or PR link, and the reset time if a limit was hit.
+
+A tick that hits the rate limit itself writes the reset time to the log and stops. The
+next tick is 40 minutes away; nothing is lost.
+
+## The worker's message
+
+> You are working on task `<id>` in this worktree. Run `tools/link_main_data.sh`, then
+> read `AGENTS.md` and `tasks/<file>`. Set the task's `Branch:` line in your first commit.
+> Do the task. Tick a **Done when** box only when its check has run. Run
+> `tools/validate.sh` before opening the PR. Open the PR against `main` with the task id in
+> the title, link it to this thread, and stop. Leave the task `State: open`; the review
+> closes it. If the task is too big, ship the first slice that passes and add the rest as a
+> new task file. If you hit a usage limit, stop; you will be resumed.
+
+## Review
+
+The reviewer reads the diff and the task file, then answers three questions: does every
+ticked box have a check in the diff or the log that ran it, did the gate pass in the PR's
+last run, and does the change touch `rider.gd`, `autopilot.gd` or `ride.gd` without a
+before-and-after trace. A change to the rider is one coupled system with the autopilot and
+the ride tests, so the reviewer traces the knock-on effects the way Windfall's
+`sim-reviewer` does: a rule that chatters at a boundary, a fix that moves a failure to
+another run, a test that passes by loosening its own threshold.
+
+With pstack installed, `interrogate` runs here as a second reviewer on a different model.
+Until then it is one `delegate_task` on the `reviewer` model from `queue.md`.
+
+## Budget
+
+- Each tick costs a small call; the dispatcher runs on the cheapest model that can follow
+  the steps. Workers and the reviewer are where the budget goes.
+- `max_launches_per_night` caps the spend. Six workers is about two windows. Filling every
+  window every night would exhaust the weekly limit mid-week and lock the owner out by
+  day, which is worse than idle windows.
+- `worker_provider: alternate` sends the next task to Codex after Claude's limit hits,
+  and back after Codex's. The two budgets are independent, so this nearly doubles the
+  night.
+- A paused worker is resumed, never replaced: its context and worktree are paid for.
+
+## The first night
+
+`auto_merge` is `off`. The dispatcher launches, resumes, reviews and reports, and the
+owner merges by hand in the morning after reading the verdicts. Turn it on in `queue.md`
+once a week of verdicts has matched the owner's own.
+
+## Scheduling
+
+Registered on 2026-10-23 as a T3 scheduled task, interval 40 minutes, a fresh thread per
+run in the project root. `list_scheduled_tasks` shows it; `update_scheduled_task` changes
+the interval or disables it. The two older tasks that only resume limited threads
+("Resume limited threads Skiattle 4hs", "Resume claude threads") do a subset of step 3
+and can be deleted once the dispatcher has run a night.
+
+## The dispatcher prompt
+
+The text registered with the scheduler. It is reproduced here so the repo is the source
+of truth; change it here first, then update the scheduled task.
+
+```
+You are the overnight dispatcher for Skiattle. Follow docs/OVERNIGHT.md in the project
+root exactly; it is the procedure, this message is only the trigger. Read
+tasks/queue.md for settings and order. Do one tick: window, inventory, resume, review,
+launch, log. Launch workers with t3_thread_launch (title "Night: <id> <title>",
+workspaceStrategy worktree from main on branch night/<id>-<slug>, the worker message from
+the doc). Resume paused workers with t3_thread_send. With auto_merge off, never merge;
+post the review verdict as a PR comment. Append every action to tasks/night-log.md.
+Reply with the log lines you added and nothing else. If you hit a usage limit, write the
+reset time to the log and stop.
+```

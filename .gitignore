@@ -16,3 +16,6 @@ game/captures/
 __pycache__/
 game/ride_test_out.json
 game/resorts/
+
+# The overnight dispatcher's log (docs/OVERNIGHT.md)
+tasks/night-log.md

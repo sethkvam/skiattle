@@ -1,0 +1,120 @@
+#!/bin/sh
+# The task tracker: one markdown file per task under tasks/. See tasks/README.md.
+#
+#   tools/tracker.sh open     one line per open task: id, status, lane, needs, done-when
+#                             ticked/total, "pr" when a commit subject on HEAD names it, title
+#   tools/tracker.sh ready    the open ready-for-agent or blocked tasks whose Needs have all
+#                             closed, in queue order ("blocked" only means Needs are open)
+#   tools/tracker.sh check    exit 1 when a task file breaks the rules below
+#
+# Rules (check): each file is tasks/<ID>-<slug>.md with a "# <ID>: title" first line,
+# "State: open|closed", an open task has exactly one "Status:" from the five roles,
+# a closed task has none (or "Status: wontfix"), "Lane:", "Needs:" and "Branch:" lines,
+# a "## Done when" section with at least one checkbox, and every id in Needs exists.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+field() { # field <file> <name> -> value, or "-"
+	v=$(sed -n "s/^$2: *//p" "$1" | head -1)
+	printf '%s' "${v:--}"
+}
+
+title() { sed -n '1s/^# [A-Z][0-9]*: *//p' "$1"; }
+
+id_of() { b=$(basename "$1"); printf '%s' "${b%%-*}"; }
+
+boxes() { # boxes <file> -> "ticked total" inside ## Done when
+	awk '/^## /{on=($0 ~ /^## Done when/)} on && /^- \[[ x]\] /{t++; if ($0 ~ /^- \[x\]/) k++} END{printf "%d %d", k, t}' "$1"
+}
+
+cmd_open() {
+	subjects=$(git log --format=%s 2>/dev/null || true)
+	for f in tasks/[A-Z][0-9]-*.md; do
+		[ "$(field "$f" State)" = closed ] && continue
+		id=$(id_of "$f")
+		pr=""
+		case "$subjects" in *"($id)"*) pr="pr" ;; esac
+		set -- $(boxes "$f")
+		printf '%-3s %-16s %-9s %-7s %5s %-2s %s\n' "$id" "$(field "$f" Status)" \
+			"$(field "$f" Lane)" "$(field "$f" Needs | tr -d ' ')" "$1/$2" "$pr" "$(title "$f")"
+	done
+}
+
+closed_ids() {
+	for f in tasks/[A-Z][0-9]-*.md; do
+		if [ "$(field "$f" State)" = closed ]; then id_of "$f"; printf '\n'; fi
+	done
+}
+
+cmd_ready() {
+	closed=$(closed_ids)
+	order=$(sed -n 's/^[0-9]*\. *\([A-Z][0-9]\)[^A-Za-z0-9].*/\1/p' tasks/queue.md 2>/dev/null || true)
+	for f in tasks/[A-Z][0-9]-*.md; do
+		[ "$(field "$f" State)" = closed ] && continue
+		case "$(field "$f" Status)" in ready-for-agent | blocked) ;; *) continue ;; esac
+		ok=1
+		for n in $(field "$f" Needs | tr ',' ' '); do
+			[ "$n" = "-" ] && continue
+			case "
+$closed
+" in *"
+$n
+"*) ;; *) ok=0 ;; esac
+		done
+		if [ $ok = 1 ]; then id_of "$f"; printf '\n'; fi
+	done >"${TMPDIR:-/tmp}/tracker-ready.$$"
+	# Queue order first, then the rest in id order.
+	for id in $order; do grep -qx "$id" "${TMPDIR:-/tmp}/tracker-ready.$$" && echo "$id"; done
+	for id in $(sort "${TMPDIR:-/tmp}/tracker-ready.$$"); do
+		printf '%s\n' "$order" | grep -qx "$id" || echo "$id"
+	done
+	rm -f "${TMPDIR:-/tmp}/tracker-ready.$$"
+}
+
+cmd_check() {
+	failed=0
+	fail() { echo "$1: $2" >&2; failed=1; }
+	ids=""
+	for f in tasks/[A-Z][0-9]-*.md; do ids="$ids $(id_of "$f")"; done
+	for f in tasks/[A-Z][0-9]-*.md; do
+		id=$(id_of "$f")
+		head -1 "$f" | grep -q "^# $id: ." || fail "$f" "first line must be '# $id: <title>'"
+		state=$(field "$f" State)
+		status=$(field "$f" Status)
+		case "$state" in
+		open)
+			case "$status" in
+			needs-triage | needs-info | ready-for-agent | ready-for-human | blocked) ;;
+			*) fail "$f" "open task needs one Status of needs-triage, needs-info, ready-for-agent, ready-for-human, blocked (got '$status')" ;;
+			esac
+			;;
+		closed)
+			case "$status" in - | wontfix) ;; *) fail "$f" "closed task must drop its Status line (got '$status')" ;; esac
+			;;
+		*) fail "$f" "State must be open or closed (got '$state')" ;;
+		esac
+		[ "$(grep -c '^Status:' "$f")" -le 1 ] || fail "$f" "more than one Status line"
+		for k in Lane Needs Branch; do grep -q "^$k:" "$f" || fail "$f" "missing '$k:' line"; done
+		set -- $(boxes "$f")
+		[ "$2" -ge 1 ] || fail "$f" "needs a '## Done when' section with at least one '- [ ]' item"
+		for n in $(field "$f" Needs | tr ',' ' '); do
+			[ "$n" = "-" ] && continue
+			case " $ids " in *" $n "*) ;; *) fail "$f" "Needs names unknown task '$n'" ;; esac
+		done
+		if [ "$state" = open ] && [ "$status" = blocked ]; then
+			[ "$(field "$f" Needs)" != "-" ] || fail "$f" "blocked with nothing in Needs"
+		fi
+	done
+	[ -f tasks/queue.md ] || fail tasks/queue.md "missing"
+	[ $failed = 0 ] && echo "tracker: ok ($(ls tasks/[A-Z][0-9]-*.md | wc -l | tr -d ' ') tasks)"
+	return $failed
+}
+
+case "${1:-}" in
+open) cmd_open ;;
+ready) cmd_ready ;;
+check) cmd_check ;;
+*) sed -n '2,13p' "$0" >&2; exit 2 ;;
+esac
