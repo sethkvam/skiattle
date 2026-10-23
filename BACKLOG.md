@@ -25,6 +25,12 @@ owner's ideas that became G1, V1, M1, E1, C1 and D3.
    rebase: a rebase needs a force push, and the agents' bash-guard hook blocks them.
    Then run the checks in step 3 again, and update any numbers in the README and the
    PR description that the merge changed.
+7. After you open your PR, and after each later push to it, start its T3 review guide:
+   call `write_pull_request_guides` with the PR's URL. T3 writes the guide itself, in
+   its own checkout, with the model chosen in T3, so don't hand it to a subagent. A push
+   marks the old guide stale. If you're still working when the guide is written, read
+   it with `read_pull_request_guide` and tell the owner about any stop that gets the
+   change wrong.
 
 Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrain_data/`,
 `game/assets/*.glb`, `game/resorts/`) live only in the main checkout,
