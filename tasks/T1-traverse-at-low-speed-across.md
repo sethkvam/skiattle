@@ -28,3 +28,9 @@ bringing back free speed.
 - [ ] The city stays at 10/10.
 
 ## Comments
+
+### 2026-10-23
+
+The gate (`tools/validate.sh`) holds the ski areas to baselines of 37/38, 69/75 and
+134/139. Raise `baseline_baker`, `baseline_stevens` and `baseline_crystal` in the PR that
+fixes the runs.

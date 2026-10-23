@@ -10,7 +10,9 @@ are working from (`tasks/`) before anything else.
 you work and the full `tools/validate.sh` before you open a PR. It runs the tracker check,
 the rider physics check, the ride-mode check, the ten city runs, the bus, the tree
 collision probe and the three ski areas, each under a timeout, and fails on any Godot
-script error in a log.
+script error in a log. The ski areas pass against baselines (37/38, 69/75, 134/139) at the
+top of the script, because 12 runs are known to fail until T1 lands. A PR that fixes
+runs raises its baseline; nothing lowers one.
 
 ## Known issues, so nobody rediscovers them
 
