@@ -12,6 +12,10 @@
 # Headless it only checks that the path runs (scenes load, every frame's eye above the ground):
 #   godot --headless --path game --script res://tools/bench.gd
 # Writes res://bench/bench-<time>.md (the table to paste back) and .json (every frame).
+#   -- --presets high,ultra        only these presets (Medium first and last is the default order)
+#   -- --terrain <dir> --spacing 1 Seattle's stops on another Terrain3D data directory, such as the 1 m
+#                                  block from tools/terrain_block.py and tools/bench_terrain.gd; compare
+#                                  with that block's terrain_2m at --spacing 2, which has the same edges
 extends SceneTree
 
 const Settings = preload("res://scripts/settings.gd")
@@ -38,16 +42,17 @@ func _run() -> void:
 		push_error("bench: the Settings autoload is missing (project.godot)")
 		quit(1)
 		return
-	var res := "1920x1080"
-	var args := OS.get_cmdline_user_args()
-	var i := args.find("--res")
-	if i >= 0 and i + 1 < args.size():
-		res = args[i + 1]
+	var res := _arg("--res", "1920x1080")
+	var presets := _arg("--presets", ",".join(PRESET_ORDER)).split(",")
+	var terrain_dir := _arg("--terrain", "")
+	var spacing := float(_arg("--spacing", "2"))
 	Engine.max_fps = 0
 	var vp_rid := get_root().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 	var passes := []
 	for stop in _stops():
+		if terrain_dir != "" and stop.scene != "res://seattle.tscn":
+			continue
 		var t_load := Time.get_ticks_msec()
 		var scene: Node3D = load(stop.scene).instantiate()
 		var ride := scene.get_node_or_null("Ride")  # no game, no menu over the view
@@ -56,6 +61,9 @@ func _run() -> void:
 			ride.free()
 		get_root().add_child(scene)
 		var terrain: Terrain3D = scene.get_node("Terrain3D")
+		if terrain_dir != "":
+			terrain.vertex_spacing = spacing
+			terrain.data_directory = terrain_dir
 		var cam := Camera3D.new()
 		cam.far = 300000.0
 		scene.add_child(cam)
@@ -67,7 +75,7 @@ func _run() -> void:
 			if not is_nan(terrain.data.get_height(path.eye.call(0.0))):
 				break
 		print("%s: %s loaded in %.1fs" % [stop.name, stop.scene, (Time.get_ticks_msec() - t_load) / 1000.0])
-		for p in PRESET_ORDER:
+		for p in presets:
 			var v: Dictionary = Settings.preset_values(p)
 			v.window_mode = "windowed"
 			v.resolution = res
@@ -81,7 +89,7 @@ func _run() -> void:
 		scene.queue_free()
 		await process_frame
 		await process_frame
-	var out := _write(passes, res)
+	var out := _write(passes, res, "%s at %s m" % [terrain_dir, spacing] if terrain_dir != "" else "the game's")
 	if _headless:
 		print("bench (headless: the path runs; frame times need a display): %s, %.1fs, %s" % [
 				"PASS" if _ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0, out])
@@ -196,20 +204,21 @@ static func _pct(sorted: PackedFloat64Array, q: float) -> float:
 
 
 ## The table to paste back (Markdown) and every frame (JSON), under res://bench/.
-func _write(passes: Array, res: String) -> String:
+func _write(passes: Array, res: String, terrain: String) -> String:
 	var now := Time.get_datetime_string_from_system().replace(":", "").replace("-", "")
 	var vp := get_root()
 	var info := {"when": Time.get_datetime_string_from_system(), "godot": Engine.get_version_info().string,
 			"driver": RenderingServer.get_current_rendering_driver_name(), "gpu": RenderingServer.get_video_adapter_name(),
 			"cpu": OS.get_processor_name(), "model": OS.get_model_name(), "os": OS.get_name() + " " + OS.get_version(),
 			"window_px": [vp.size.x, vp.size.y], "asked": res, "screen_scale": DisplayServer.screen_get_scale(),
-			"headless": _headless, "path_s": PATH_S, "warmup_frames": WARMUP_FRAMES}
+			"headless": _headless, "path_s": PATH_S, "warmup_frames": WARMUP_FRAMES, "terrain": terrain,
+			"ram_gb": OS.get_memory_info().physical / 1073741824.0}
 	var md := PackedStringArray()
 	md.append("### Bench, %s" % info.when)
 	md.append("")
-	md.append("Godot %s (%s), %s, %s, %s; window %d × %d px asked as %s (screen scale %.1f), vsync off.%s" % [
-			info.godot, info.driver, info.gpu, info.cpu, info.model, vp.size.x, vp.size.y, res, info.screen_scale,
-			" Headless: frame times mean nothing." if _headless else ""])
+	md.append("Godot %s (%s), %s, %s, %s, %.0f GB; window %d × %d px asked as %s (screen scale %.1f), vsync off; %s terrain.%s" % [
+			info.godot, info.driver, info.gpu, info.cpu, info.model, info.ram_gb, vp.size.x, vp.size.y, res,
+			info.screen_scale, terrain, " Headless: frame times mean nothing." if _headless else ""])
 	md.append("")
 	md.append("| Preset | Stop | Frame p50 ms | Frame p95 ms | GPU p50 ms | GPU p95 ms | Frames | Draw calls | 60 fps |")
 	md.append("|---|---|---|---|---|---|---|---|---|")
@@ -229,14 +238,17 @@ func _write(passes: Array, res: String) -> String:
 				seen[p.stop] = true
 				if pname == "medium":
 					first_medium[p.stop] = p
+		if all.is_empty():
+			continue
 		var st := _stats(all)
 		md.append("| %s | %.2f | %.2f | %s |" % [pname, st.p50, st.p95, _verdict(st.p95)])
 	md.append("")
 	var drift := PackedStringArray()
 	for p in passes:
-		if p.preset == "medium" and first_medium.has(p.stop) and first_medium[p.stop] != p:
+		if p.preset == "medium" and first_medium.has(p.stop) and not is_same(first_medium[p.stop], p):
 			drift.append("%s %.2f → %.2f ms" % [p.stop, first_medium[p.stop].frame_ms.p50, p.frame_ms.p50])
-	md.append("Medium first and last pass, frame p50 (drift from heat): %s." % ", ".join(drift))
+	if not drift.is_empty():
+		md.append("Medium first and last pass, frame p50 (drift from heat): %s." % ", ".join(drift))
 	DirAccess.make_dir_recursive_absolute("res://bench")
 	if not FileAccess.file_exists("res://bench/.gdignore"):
 		FileAccess.open("res://bench/.gdignore", FileAccess.WRITE).close()
@@ -255,3 +267,9 @@ func _verdict(p95_ms: float) -> String:
 	if _headless:
 		return "-"
 	return "yes" if p95_ms < BUDGET_MS else "no"
+
+
+func _arg(name: String, default: String) -> String:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find(name)
+	return args[i + 1] if i >= 0 and i + 1 < args.size() else default
