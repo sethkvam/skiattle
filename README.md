@@ -484,8 +484,16 @@ Known limits:
 Data and tools live outside git (`.tools/`, `data/`). Rebuilding from scratch
 takes about 35 minutes, most of it the lidar stream.
 
+A git worktree starts with none of them. From inside it, `tools/link_main_data.sh` symlinks
+`.tools` to the main checkout's and clones `data/`, Godot's import cache and the generated game
+files from it (about 2 s). APFS clones share their blocks until one side writes, so a worktree can
+rebuild its data without touching the main checkout's and without using disk for the files it
+leaves alone. Never commit `.tools` or `data`: a checkout that pulls a tracked `.tools` loses the
+ignored environment it replaces.
+
 ```sh
-# one-time: conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …) in .tools/env
+# one-time, in the main checkout: the conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …)
+micromamba create -y -p .tools/env -f environment.yml
 cd pipeline
 ../.tools/env/bin/python 10_lidar_tiles.py 8     # stream lidar -> 1 km DTM/DSM tiles (~25 min, resumable)
 ../.tools/env/bin/python 20_merge_dem.py         # + CUDEM -> data/out/dem_1m.tif, dsm_1m.tif
