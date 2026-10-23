@@ -332,8 +332,13 @@ def walls(ground, k):
         if not np.isfinite(h) or h < LEDGE_M[0]:
             continue
         kind = "ledge" if h <= LEDGE_M[1] else "wall"
+        # A parapet on a bridge or deck (I-5's raised lanes): the ground model runs under the deck, so a
+        # height read off the lidar is mostly the deck's.
+        layer = tag(r.other_tags, "layer") or "0"
+        on_structure = tag(r.other_tags, "bridge") is not None or (layer.isdigit() and int(layer) > 0)
         out.append({"kind": kind, "barrier": r.barrier, "name": r["name"] if isinstance(r["name"], str) else None,
                     "osm_ids": [int(r.osm_id)], "height_m": round(h, 2), "height_from": source,
+                    "on_structure": on_structure,
                     "length_m": round(r.geometry.length, 1),
                     "utm": [[round(e, 1), round(n, 1), round(float(v), 2)] for (e, n), v in zip(xy, z)],
                     "line": engine_line(xy, z, k)})
@@ -450,6 +455,8 @@ def skateparks(ground, k):
     for _, r in g.iterrows():
         c = r.geometry.representative_point()
         z = float(ground([(c.x, c.y)])[0])
+        if not np.isfinite(z):  # off the lidar survey
+            continue
         osm = r.osm_id if isinstance(r.osm_id, str) else r.osm_way_id
         out.append({"kind": "skatepark", "name": r["name"] if isinstance(r["name"], str) else None,
                     "osm_ids": [int(osm)], "area_m2": round(r.geometry.area),

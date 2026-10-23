@@ -1,6 +1,8 @@
 # Renders the views in res://captures.json to res://captures/*.png.
 # Needs a real display (it cannot run headless):
 #   /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture.gd
+# With `-- --spots` it renders the street spots 56_street_spots.py checks against known ones
+# instead (res://captures/spot_<id>.png), each from 10 m to its side at mid-length.
 #
 # Cameras are absolute (eye, target, horizontal fov), placed and checked by
 # pipeline/85_capture_points.py. Each shot also records the Terrain3D height
@@ -8,6 +10,7 @@
 # scene and the pipeline disagree, and the shot is reported, not trusted.
 extends SceneTree
 
+const Spots = preload("res://scripts/spots.gd")
 const SETTLE_FRAMES := 60  # let Terrain3D LODs, shadows and visibility ranges settle
 
 var _scene: Node3D
@@ -16,7 +19,9 @@ var _cam: Camera3D
 
 
 func _initialize() -> void:
-	var shots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json"))
+	var shots: Array = []
+	if not "--spots" in OS.get_cmdline_user_args():
+		shots = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json"))
 	_scene = load("res://seattle.tscn").instantiate()
 	var ride := _scene.get_node_or_null("Ride")  # no game: its menu would be in every shot
 	if ride:
@@ -36,6 +41,8 @@ func _initialize() -> void:
 		await process_frame
 		if not is_nan(_terrain.data.get_height(probe)):
 			break
+	if "--spots" in OS.get_cmdline_user_args():
+		shots = _spot_shots()
 	var report := {}
 	for shot in shots:
 		_place(shot)
@@ -58,6 +65,28 @@ func _initialize() -> void:
 	f.store_string(JSON.stringify(report, " "))
 	f.close()
 	quit()
+
+
+## A view of each known spot the scene placed: from 10 m to its side at mid-length, 3 m up.
+func _spot_shots() -> Array:
+	var sj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Spots.data_path()))
+	var out := []
+	for k: Dictionary in sj.known_spots:
+		if not k.has("biggest"):
+			continue
+		var node := _scene.get_node_or_null("Spots/%s_%d" % [k.biggest.kind, int(k.biggest.id)])
+		if node == null or not node.has_meta("placed"):
+			continue
+		var piece: PackedVector3Array = node.get_meta("placed")[0]
+		var mid := piece[piece.size() / 2]
+		var a := piece[maxi(piece.size() / 2 - 1, 0)]
+		var b := piece[mini(piece.size() / 2 + 1, piece.size() - 1)]
+		var side := Vector3(a.z - b.z, 0, b.x - a.x).normalized()
+		var eye := mid + side * 10.0
+		eye.y = maxf(mid.y, _terrain.data.get_height(eye)) + 3.0
+		out.append({"file": "spot_%d.png" % int(k.biggest.id), "eye": [eye.x, eye.y, eye.z],
+				"target": [mid.x, mid.y, mid.z], "hfov": 70.0, "spot": k.spot})
+	return out
 
 
 func _place(shot: Dictionary) -> void:

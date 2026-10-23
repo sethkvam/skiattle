@@ -88,7 +88,7 @@ next to an existing run. A park in the city or a flat at a ski area base both wo
   rate set by a cited heart-rate recovery figure. Each miss adds one penalty loop that
   the course enforces. A biathlon run finishes under the autopilot with scripted shooting.
 
-### S1. Street spots in the game (City map)
+### S1. Street spots in the game (City map) — `work-s1`
 Put `street_spots.json` (942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks,
 22 skateparks) into the scene as collidable features. Rails become thin colliders in a
 `rail` group, ledges and walls become boxes in a `ledge` group, and banks become ramps.
