@@ -1,0 +1,92 @@
+"""The three ski-area maps: Mt. Baker, Stevens Pass and Crystal Mountain.
+
+Each resort is its own map, built by the r*.py scripts into data/resorts/<key>/ and
+game/resorts/<key>/. The frame is the same as Seattle's: UTM 10N metres with NAVD88 heights,
+and in Godot x = east, y = up, z = south from the resort's own origin. The ground is at true
+scale (no exaggeration): real mountains don't need it, and the checks against the resorts'
+published elevations read straight off the engine heights.
+
+The area of interest (aoi) is the OSM ski-area boundary, its pistes and lifts, buffered by
+AOI_BUFFER_M and snapped out to whole kilometres (r10_osm.py writes it to
+data/resorts/<key>/aoi.json; every later script reads it from there).
+
+Lidar, per resort (see r20_lidar.py for why the two kinds):
+  stevens  USGS 3DEP WA_CentralWildfire_1_D22 (2022), streamed from the Entwine point tiles
+           like Seattle's King County flight: ground and first returns
+  baker    USGS 3DEP 1 m DEM of the WA Western North 2016 QL1 flight (bare earth); trees from the
+           Meta/WRI 1 m canopy height map
+  crystal  USGS 3DEP 1 m DEM of the WA Eastern Cascades 2019 flight (bare earth); trees as Baker
+"""
+import json
+import math
+
+from config import DATA, ROOT
+
+RESORT_DATA = DATA / "resorts"
+GAME_RESORTS = ROOT / "game" / "resorts"
+AOI_BUFFER_M = 1500.0   # past the outermost run or lift: the ridges a rider sees from the lifts
+SPACING = 2.0           # engine vertex spacing, as Seattle
+REGION_M = 1024 * SPACING
+
+RESORTS = {
+    "baker": {
+        "title": "Mt. Baker",
+        "osm": ("relation", 19108017),
+        "lidar": {"kind": "dem", "project": "WA_Western_North_2016 (USGS 3DEP 1 m DEM)", "year": 2016},
+        "road": "SR 542 (Mount Baker Highway)",
+    },
+    "stevens": {
+        "title": "Stevens Pass",
+        "osm": ("way", 1564558952),
+        "lidar": {"kind": "ept", "project": "WA_CentralWildfire_1_D22", "year": 2022,
+                  "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/WA_CentralWildfire_1_D22/ept.json"},
+        "road": "US 2 (Stevens Pass Highway)",
+    },
+    "crystal": {
+        "title": "Crystal Mountain",
+        "osm": ("relation", 11518092),
+        "lidar": {"kind": "dem", "project": "WA_EasternCascades_2019_B19 (USGS 3DEP 1 m DEM)", "year": 2019},
+        "road": "SR 410 (Chinook Pass Highway) and Crystal Mountain Boulevard",
+    },
+}
+
+
+class Resort:
+    """One resort's paths, area and Godot frame."""
+
+    def __init__(self, key):
+        self.key = key
+        self.info = RESORTS[key]
+        self.title = self.info["title"]
+        self.data = RESORT_DATA / key
+        self.raw = self.data / "raw"
+        self.work = self.data / "work"
+        self.out = self.data / "out"
+        self.game = GAME_RESORTS / key
+        for d in (self.raw, self.work, self.out):
+            d.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def aoi(self):
+        """(xmin, ymin, xmax, ymax), UTM 10N metres, whole kilometres."""
+        return tuple(json.loads((self.data / "aoi.json").read_text())["utm"])
+
+    @property
+    def origin(self):
+        """(E, N) of Godot's origin: the AOI centre, put on a Terrain3D region corner measured from the
+        AOI's north-west corner (Terrain3D snaps its import position to the region grid)."""
+        x0, y0, x1, y1 = self.aoi
+        return (x0 + math.ceil((x1 - x0) / 2 / REGION_M) * REGION_M,
+                y1 - math.ceil((y1 - y0) / 2 / REGION_M) * REGION_M)
+
+    def gx(self, e):
+        return e - self.origin[0]
+
+    def gz(self, n):
+        return self.origin[1] - n
+
+
+def keys(argv):
+    """Resort keys named on the command line, or all three."""
+    ks = [a for a in argv if a in RESORTS]
+    return ks or list(RESORTS)

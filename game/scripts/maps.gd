@@ -1,0 +1,230 @@
+extends Node
+## Getting between the maps by bus (autoload "Maps"): Seattle and the three ski areas.
+##
+## The routes come from res://resorts/buses.json (pipeline/r50_export.py): for each ski area its
+## Seattle stop (an OSM building's position in Seattle's frame), the operator, departure and arrival
+## times, the road, and whether a real bus runs at all (none runs to Mt. Baker; the game's is made up
+## and says so). In Seattle each stop stands at its address as a sign; a rider or the free camera
+## within STOP_RADIUS m of one can board with B. The run menu (ride.gd) lists the same buses.
+## Boarding shows the trip while the other map loads on a thread, then swaps the scene.
+
+signal travelled(key: String)
+
+const BUSES := "res://resorts/buses.json"
+const STOP_RADIUS := 15.0
+const SIGN_RGB := Color(0.1, 0.3, 0.65)
+
+var routes: Array = []
+var seattle_scene := "res://seattle.tscn"
+## Key of the map now loaded ("seattle", "baker", "stevens", "crystal").
+var current := "seattle"
+## The route the player can board here and now (near a stop), or {}.
+var nearby: Dictionary = {}
+var _loading := ""
+var _boarding: Dictionary = {}
+var _screen: CanvasLayer
+var _title: Label
+var _detail: Label
+var _bar: ProgressBar
+var _prompt: Label
+var _stops: Array = []   # [[Vector3 position, route]] on this map
+
+
+func _ready() -> void:
+	if FileAccess.file_exists(BUSES):
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BUSES))
+		routes = d.routes
+		seattle_scene = d.get("seattle_scene", seattle_scene)
+	_build_screen()
+	if not InputMap.has_action("ride_bus"):
+		InputMap.add_action("ride_bus")
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_B
+		InputMap.action_add_event("ride_bus", e)
+
+
+## Called by the map's Ride node once the map is up: which map this is, and its bus stops.
+func setup(root: Node3D) -> void:
+	current = String(root.get_meta("map_key", "seattle"))
+	_stops.clear()
+	if current == "seattle":
+		var terrain = root.get_node_or_null("Terrain3D")
+		for r in routes:
+			var p := Vector3(r.seattle_xz[0], 0.0, r.seattle_xz[1])
+			if terrain:
+				var h: float = terrain.data.get_height(p)
+				p.y = h if not is_nan(h) else 0.0
+			# Two routes can share a stop (Baker's bus leaves from Stevens'); one sign lists both.
+			var shared := false
+			for s in _stops:
+				if s[0].distance_to(p) < 1.0:
+					shared = true
+			_stops.append([p, r])
+			if not shared:
+				root.add_child(_sign(p, r))
+	else:
+		for r in routes:
+			if r.key == current and r.get("arrival"):
+				var a: Array = r.arrival.position
+				var back := _back_route(r)
+				var p := Vector3(a[0], a[1] - 1.0, a[2])
+				_stops.append([p, back])
+				root.add_child(_sign(p, back))
+
+
+## The buses that leave this map: every ski area from Seattle, Seattle from a ski area.
+func departures() -> Array:
+	if current == "seattle":
+		return routes
+	for r in routes:
+		if r.key == current:
+			return [_back_route(r)]
+	return []
+
+
+func _back_route(r: Dictionary) -> Dictionary:
+	return {"key": "seattle", "title": "Seattle", "scene": seattle_scene, "seattle_stop": r.seattle_stop,
+			"address": r.address, "real": r.real, "operator": r.operator, "depart": r.get("back", null),
+			"arrive": null, "road": r.road, "from": r.title}
+
+
+## One line about a route for the menu and the loading screen.
+static func describe(r: Dictionary) -> String:
+	var who: String = r.operator if r.operator else "No real bus runs here; this one is made up"
+	var when := ""
+	if r.get("depart") and r.get("arrive"):
+		when = ", %s to %s" % [r.depart, r.arrive]
+	var stop := "from %s, %s" % [r.seattle_stop, r.address] if r.key != "seattle" else "to %s, %s" % [r.seattle_stop, r.address]
+	return "%s%s, %s, via %s" % [who, when, stop, r.road]
+
+
+func _process(_delta: float) -> void:
+	if _loading != "":
+		var progress := []
+		var status := ResourceLoader.load_threaded_get_status(_loading, progress)
+		_bar.value = 100.0 * (progress[0] if progress.size() > 0 else 0.0)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var packed: PackedScene = ResourceLoader.load_threaded_get(_loading)
+			_loading = ""
+			get_tree().change_scene_to_packed(packed)
+			_screen.visible = false
+			var key: String = _boarding.key
+			_boarding = {}
+			travelled.emit(key)
+		elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_detail.text = "The bus broke down: %s did not load." % _loading
+			_loading = ""
+		return
+	nearby = {}
+	var who := _who()
+	if who:
+		for s in _stops:
+			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS:
+				nearby = s[1]
+	_prompt.visible = not nearby.is_empty()
+	if _prompt.visible:
+		_prompt.text = "B: take the bus to %s" % nearby.title
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ride_bus") and not nearby.is_empty() and _loading == "":
+		board(nearby)
+
+
+## Take the bus: show the trip, load the other map on a thread, then swap to it.
+func board(route: Dictionary) -> void:
+	if _loading != "":
+		return
+	_boarding = route
+	_title.text = "Bus to %s" % route.title
+	_detail.text = describe(route)
+	_bar.value = 0.0
+	_screen.visible = true
+	_prompt.visible = false
+	_loading = route.scene
+	ResourceLoader.load_threaded_request(_loading)
+
+
+func _who() -> Node3D:
+	var tree := get_tree()
+	if not tree.current_scene:
+		return null
+	var rider = tree.current_scene.get_node_or_null("Rider")
+	if rider and rider.visible:
+		return rider
+	return get_viewport().get_camera_3d()
+
+
+func _sign(p: Vector3, r: Dictionary) -> Node3D:
+	var s := Node3D.new()
+	s.name = "BusStop_%s" % String(r.key)
+	s.position = p
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = SIGN_RGB
+	var post := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.05
+	cyl.bottom_radius = 0.05
+	cyl.height = 3.0
+	post.mesh = cyl
+	post.position.y = 1.5
+	post.material_override = mat
+	s.add_child(post)
+	var lines := ["BUS"]
+	for q in (routes if current == "seattle" else [r]):
+		if current != "seattle" or Vector2(q.seattle_xz[0], q.seattle_xz[1]).distance_to(Vector2(p.x, p.z)) < 1.0:
+			lines.append(q.title)
+	var l := Label3D.new()
+	l.text = "\n".join(lines)
+	l.font_size = 72
+	l.pixel_size = 0.008
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	l.modulate = Color.WHITE
+	l.outline_modulate = SIGN_RGB
+	l.outline_size = 24
+	l.position.y = 3.6
+	s.add_child(l)
+	return s
+
+
+func _build_screen() -> void:
+	_screen = CanvasLayer.new()
+	_screen.layer = 10
+	_screen.visible = false
+	add_child(_screen)
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.08, 0.14)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_screen.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.offset_left = -600
+	box.offset_right = 600
+	box.offset_top = -120
+	_screen.add_child(box)
+	_title = Label.new()
+	_title.add_theme_font_size_override("font_size", 48)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_title)
+	_detail = Label.new()
+	_detail.add_theme_font_size_override("font_size", 22)
+	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(_detail)
+	_bar = ProgressBar.new()
+	_bar.custom_minimum_size = Vector2(1200, 24)
+	box.add_child(_bar)
+	var hud := CanvasLayer.new()
+	hud.layer = 5
+	add_child(hud)
+	_prompt = Label.new()
+	_prompt.add_theme_font_size_override("font_size", 30)
+	_prompt.add_theme_color_override("font_outline_color", Color.BLACK)
+	_prompt.add_theme_constant_override("outline_size", 6)
+	_prompt.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_prompt.offset_left = -400
+	_prompt.offset_right = 400
+	_prompt.offset_top = 70
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.visible = false
+	hud.add_child(_prompt)

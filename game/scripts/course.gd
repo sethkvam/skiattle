@@ -5,6 +5,7 @@ extends RefCounted
 
 var name := ""
 var kind := ""
+var rating := ""   # a ski area's run: green, blue, black or double (its trail-map mark)
 var points := PackedVector3Array()
 var s := PackedFloat32Array()  # arc length at each point
 var length := 0.0
@@ -16,6 +17,7 @@ static func from_path(p: Path3D):
 	var c = load("res://scripts/course.gd").new()
 	c.name = String(p.get_meta("title", p.name))
 	c.kind = String(p.get_meta("kind", ""))
+	c.rating = String(p.get_meta("rating", ""))
 	c.skim = p.get_meta("skim_m", [])
 	for i in p.curve.point_count:
 		c.points.append(p.global_transform * p.curve.get_point_position(i))
