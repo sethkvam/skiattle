@@ -37,8 +37,10 @@ RESORTS = {
         # headers); the index is the project's virtual point cloud, with each tile's outline. They go to
         # UTM 10N on their own datum (EPSG:3740), the frame of USGS's 1 m DEM of the flight and of the
         # rest of the map, which takes NAD83 as WGS84 (config.py). PROJ's NAD83(HARN) -> WGS 84 path
-        # goes through the HARN grid and puts the ground 1.3 m north-west of that DEM.
-        "lidar": {"kind": "laz", "project": "WA_Western_North_2016", "year": 2016,
+        # goes through the HARN grid and puts the ground 1.3 m north-west of that DEM. Only the tiles
+        # within reach_m of a run or lift are used: all 44 are 8.2 GB, hours at rockyweb's pace; past
+        # them the ground is that DEM and the trees the canopy map, as at Stevens past its flight.
+        "lidar": {"kind": "laz", "project": "WA_Western_North_2016", "year": 2016, "reach_m": 600,
                   "index": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/LPC/Projects/"
                            "WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/WA_Western_North_2016.vpc",
                   "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/"

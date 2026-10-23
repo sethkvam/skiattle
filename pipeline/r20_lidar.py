@@ -254,6 +254,11 @@ def laz_index(r):
     return tiles
 
 
+def laz_tiles(r):
+    """The index's tiles within the source's reach_m of a run or lift: the ones fetched and gridded."""
+    return [t for t in laz_index(r) if t["to_runs_m"] <= r.info["lidar"]["reach_m"]]
+
+
 def pyproj_crs(feature):
     """The EPSG code of a VPC item's horizontal CRS, e.g. 'EPSG:2927'."""
     from pyproj import CRS as ProjCRS
@@ -310,9 +315,9 @@ def download(url, dest, log, wait0=20.0, wait_max=300.0, tries=200):
 
 
 def fetch_laz(r, rep):
-    """Every LAZ tile the AOI needs into raw/laz/, LAZ_CONNECTIONS at a time; attempts -> work/laz_fetch.jsonl."""
+    """Every tile laz_tiles names into raw/laz/, LAZ_CONNECTIONS at a time; attempts -> work/laz_fetch.jsonl."""
     import threading
-    tiles = laz_index(r)
+    tiles = laz_tiles(r)
     d = r.raw / "laz"
     d.mkdir(exist_ok=True)
     todo = [t for t in tiles if not (d / f"{t['name']}.laz").exists()]
@@ -327,7 +332,8 @@ def fetch_laz(r, rep):
 
     t0 = time.time()
     done = len(tiles) - len(todo)
-    print(f"  {len(tiles)} LAZ tiles reach the AOI ({sum(t['points'] for t in tiles) / 1e9:.2f} G points); "
+    print(f"  {len(tiles)} of the {len(laz_index(r))} LAZ tiles over the AOI are within "
+          f"{r.info['lidar']['reach_m']} m of a run or lift ({sum(t['points'] for t in tiles) / 1e9:.2f} G points); "
           f"{done} already here, fetching {len(todo)}", flush=True)
     with ThreadPoolExecutor(LAZ_CONNECTIONS) as ex:
         futs = {ex.submit(download, r.info["lidar"]["url"] + t["href"], d / f"{t['name']}.laz", log): t for t in todo}
@@ -336,7 +342,7 @@ def fetch_laz(r, rep):
             done += 1
             print(f"  {done}/{len(tiles)} LAZ tiles, {futs[f]['name']}, {(time.time() - t0) / 60:.1f} min", flush=True)
     logf.close()
-    rep["laz_tiles"] = len(tiles)
+    rep["laz_tiles"] = [len(tiles), len(laz_index(r))]
     rep["laz_points"] = sum(t["points"] for t in tiles)
     rep["laz_gb"] = round(sum(p.stat().st_size for p in d.glob("*.laz")) / 1e9, 2)
     return tiles
@@ -352,13 +358,18 @@ def laz_tile(r, x0, y0, d):
         return 0
     src = r.info["lidar"]
     x_lo, y_lo, x_hi, y_hi = x0 - BUFFER, y0 - BUFFER, x0 + TILE + BUFFER, y0 + TILE + BUFFER
-    files = [r.raw / "laz" / f"{t['name']}.laz" for t in laz_index(r)
+    files = [r.raw / "laz" / f"{t['name']}.laz" for t in laz_tiles(r)
              if t["bounds"][0] < x_hi and t["bounds"][2] > x_lo and t["bounds"][1] < y_hi and t["bounds"][3] > y_lo]
     keep = ("X", "Y", "Z", "Classification", "ReturnNumber")
+    # the tile in the LAZ's own coordinates, a little larger, so only its points are reprojected
+    xs, ys = Transformer.from_crs(src["utm"], src["srs"], always_xy=True).transform(
+        [x_lo, x_hi, x_lo, x_hi], [y_lo, y_lo, y_hi, y_hi])
+    native = f"([{min(xs) - 10:.1f},{max(xs) + 10:.1f}],[{min(ys) - 10:.1f},{max(ys) + 10:.1f}])"
     parts = []
     for f in files:
         p = pdal.Pipeline(json.dumps([
             {"type": "readers.las", "filename": str(f), "override_srs": src["srs"]},
+            {"type": "filters.crop", "bounds": native},
             {"type": "filters.expression",
              "expression": "Classification == 2 || (ReturnNumber == 1 && Classification == 1)"},
             {"type": "filters.reprojection", "out_srs": src["utm"]},
