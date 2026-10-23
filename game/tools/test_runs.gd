@@ -123,6 +123,9 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		if s >= course.length - 3.0:
 			result = "finished"
 			break
+		if rider.sunk:
+			result = "sank at %.0f m" % s
+			break
 		if stuck > ABANDON_S:
 			result = "stuck at %.0f m" % s
 			break

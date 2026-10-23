@@ -1,19 +1,22 @@
 extends RefCounted
 ## A course as a polyline on the riding surface (a Path3D under Courses, from the manifest), with
 ## the arc-length lookups the ride and the autopilot need: progress along it, a point some metres
-## ahead and the direction of travel. Lengths are horizontal metres.
+## ahead, the direction of travel and the water coming up. Lengths are horizontal metres.
 
 var name := ""
 var kind := ""
 var points := PackedVector3Array()
 var s := PackedFloat32Array()  # arc length at each point
 var length := 0.0
+## [[s0, s1], ...]: the stretches skimmed over water (Colman Pool).
+var skim: Array = []
 
 
 static func from_path(p: Path3D):
 	var c = load("res://scripts/course.gd").new()
 	c.name = String(p.get_meta("title", p.name))
 	c.kind = String(p.get_meta("kind", ""))
+	c.skim = p.get_meta("skim_m", [])
 	for i in p.curve.point_count:
 		c.points.append(p.global_transform * p.curve.get_point_position(i))
 	c._measure()
@@ -87,3 +90,10 @@ func locate(pos: Vector3, hint := -1.0, window := 60.0) -> Dictionary:
 					"point": points[i].lerp(points[i + 1], f)}
 	return out
 
+
+## Metres from arc length t to the start of the next stretch over water within `ahead`, or INF.
+func water_ahead(t: float, ahead: float) -> float:
+	for w in skim:
+		if w[1] >= t and w[0] - t <= ahead:
+			return maxf(w[0] - t, 0.0)
+	return INF

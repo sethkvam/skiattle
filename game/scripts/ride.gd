@@ -4,8 +4,8 @@ extends Node
 ## The runs are the Path3D nodes under Courses (built from the manifest by tools/build_scene.gd),
 ## the hand-picked ones first. A run starts with a three-second count at its start banner; the
 ## clock runs until the rider crosses the finish. Gate poles every 25 m mark the line, and every
-## 100 m passed is a checkpoint that R (or a fall off the course) returns to. Best times are kept
-## in user://best_times.json.
+## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
+## skimmed) returns to. Best times are kept in user://best_times.json.
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
@@ -22,6 +22,7 @@ const GATE_HALF_W := 5.0
 const CHECKPOINT_M := 100.0
 const OFF_WARN_M := 30.0
 const OFF_RESET_M := 60.0
+const SUNK_S := 2.0         # s in the water before the rider is back at the checkpoint
 const BEST_FILE := "user://best_times.json"
 
 enum State { MENU, COUNT, RIDE, DONE, FREE }
@@ -52,6 +53,7 @@ var _middle: Label
 var _progress: ProgressBar
 var _distance: Label
 var _low_y := 0.0
+var _sunk_s := 0.0
 
 
 class Keys:
@@ -170,6 +172,12 @@ func _follow(delta: float) -> void:
 		if s >= course.length - 3.0:
 			_finish()
 			return
+		if rider.sunk:
+			_sunk_s += delta
+			_middle.text = "Sunk: too slow to skim"
+			if _sunk_s > SUNK_S:
+				_respawn(checkpoint)
+			return
 		if at.dist > OFF_RESET_M or rider.global_position.y < _low_y - 30.0:
 			_respawn(checkpoint)
 			return
@@ -202,6 +210,8 @@ func _respawn(at: float) -> void:
 	var p: Vector3 = course.point_at(at)
 	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
 	s = at
+	_sunk_s = 0.0
+	_middle.text = ""
 	if _autopilot:
 		_autopilot.s = at
 	chase.make_current()

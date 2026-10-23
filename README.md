@@ -24,6 +24,7 @@ See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Pike Place Market | Lidar; OSM; photographs; LMN and the City for what came after 2021 | The Main and North Arcades, the Corner, Sanitary and Economy Markets, the Triangle and Soames-Dunn buildings, MarketFront and the Heritage Center, with roofs from the lidar. The PUBLIC MARKET CENTER sign and clock, FARMERS MARKET and MEET THE PRODUCER are real lettering, sized from photographs. Rachel the Pig. The Overlook Walk and the Aquarium's Ocean Pavilion (2024) come from OSM footprints and published dimensions. MarketFront's covered pavilion and the North Arcade are roofs on posts over floors at Pike Place's level, and the Desimone Bridge, which OSM has only as an outline, crosses Western Avenue to MarketFront's plaza (`market.py`) |
 | Waterfront piers and Colman Dock | Lidar; OSM; Seattle Landmarks Preservation Board report LPB 532; photographs | The pier sheds on Piers 54–57 and 70, with roof sections fitted to the lidar and their signs (Ivar's Acres of Clams, Ye Olde Curiosity Shop, Miners Landing …). The Aquarium on Piers 59/60, Pier 66 with Bell Harbor, the Edgewater, the Port of Seattle headquarters. Colman Dock's terminal and walkways, its 2023 entry building, and Pier 58's jellyfish climber (`waterfront.py`) |
 | A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls follow the ground mapping like the piers (true scale at the waterline), so the ferry's car deck meets its slip (`ships.py`) |
+| Colman Pool, the Fauntleroy ferry terminal and its ferry | Their own lidar returns; OSM; WSDOT and Wikipedia (the Issaquah class), Westside Seattle (the pool's depth); photographs | The 50 m saltwater pool on Point Williams was full when the lidar was flown: its water lies 0.21 m under the deck. It is water a skier can skim (see Playing), over a basin from 3.5 ft to 12.5 ft deep. The terminal's trestle stands at its roadway where the lidar sees it bare, because cars waiting in the holding lanes lift the median by up to 1.4 m. Its transfer span is lowered onto the ferry's car deck between the span's two towers, and the five dolphins stand at their own returns. The boat in the slip is fitted to its returns like the one at Colman Dock: 101 × 23 m, an Issaquah-class ferry (100 × 24 m), lettered *Cathlamet* (`fauntleroy.py`) |
 | UW: Red Square, Suzzallo, Kane, Odegaard, the Quad | Lidar; OSM (the Quad's 28 *Prunus × yedoensis*); MoMA; photographs | Roofs split into planes from the lidar. Suzzallo's west front with its 11 Gothic bays, portals and pinnacles; Kane Hall's portico; Red Square's brick shafts from the lidar and the Broken Obelisk to MoMA's dimensions. Red Square's brick and granite bands are painted on the terrain. The Quad's eight Collegiate Gothic halls, and its cherry trees in bloom, as asked, in a winter map. Founders Hall (2022) stands at its five storeys (`campus.py`) |
 | Seattle Center: MoPOP, Pacific Science Center | Lidar (the DSM and full-density returns); OSM; NAIP; photographs | MoPOP's sheet-metal masses are the lidar surface, coloured per mass from photographs, with its ribs and the Monorail's passage through it. The Science Center's white courtyard buildings, pools and walkways, and its five arches fitted to 70k full-density returns (`seattle_center.py`) |
 | King Street Station, Union Station, Amazon Spheres | Lidar; NGS SY4467 (the tower top); photographs; published facts | The station's hip roofs and campanile, its finial on the NGS station. Union Station's head house and great window. The three Spheres fitted to the full-density returns, with their pentagonal-hexecontahedron frame (`stations.py`, `spheres.py`) |
@@ -32,8 +33,8 @@ See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
-| Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m |
-| Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine (`51_runs.py`) |
+| Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes and Colman Pool carry a skier fast enough to plane on them |
+| Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
 
 Everything uses UTM 10N with NAVD88 metres.
 
@@ -89,23 +90,36 @@ The fall lines miss downtown, the waterfront and the landmark models, so ten run
 (`51_runs.py`). The route between waypoints is the shortest path on OSM's streets and footpaths, where a
 metre of climb costs 30 m of distance. Each point sits on the surface a skier rides in the engine: decks,
 terraces and plazas included, under roofs and skybridges, and only surfaces Godot collides with (the
-mesh nodes named `-col`), so a cherry crown is not a floor. No run meets a wall, that is a rise of more
-than 1.5 m between points 2 m apart, or anything a level ray 1 m above the snow hits, and the 36 trees whose
-trunks stood on a run's line (mostly street trees on footways) are cleared. The rider rides all ten under
-the game's own physics (see Verification). Seattle Center's Space Needle and Science Center stand on a rise
-above Mercer Street, so the Queen Anne run ends at MoPOP below them. The plaza south of Husky Stadium
-climbs, so the Red Square run ends at the light rail station in front of the stadium.
+mesh nodes named `-col`, and Colman Pool's water), so a cherry crown is not a floor. No run meets a
+wall, that is a rise of more than 1.5 m between points 2 m apart, or anything a level ray 1 m above the
+snow hits, and the 39 trees whose trunks stood on a run's line (mostly street trees on footways) are
+cleared. The rider rides all ten under the game's own physics (see Verification). Seattle Center's Space
+Needle and Science Center stand on a rise above Mercer Street, so the Queen Anne run ends at MoPOP below
+them. The plaza south of Husky Stadium climbs, so the Red Square run ends at the light rail station in
+front of the stadium.
 
 Three times the relief turns some stairs and paths into cliffs and ledges. A flight of 15–25° stairs becomes
-about 40–55°, and a path cut across a slope keeps its width while the slope beside it triples. In the
-ride test the skier flew down the Blaine Street stairs, crashed on the West Mercer Street stairs, scraped
-the sides of Kinnear Park's switchback stairs, and fell off Harvard Avenue's west edge and off the trail
-along Lincoln Park's bluff, so those runs take streets round them. The West Seattle run was asked to
-pass C&P Coffee, but C&P stands on the ridge west of the Fauntleroy valley: from the valley the run
-would climb at least 8 m, 25 m at about 14° in the engine, steeper than the skier can skate. The run passes Morgan Junction instead, 750 m south of it. It reaches Lincoln Park's shore
-path at the park's north end, down the Wright Avenue stairs, which run straight down the slope. Its last
-300 m follow the beach below the Fauntleroy Cove houses, between the tide line and their yards, to Cove Park
-beside the ferry dock, because the path from the park climbs back up to Fauntleroy Way.
+about 40–55°, and a path cut across a slope keeps its width while the slope beside it triples: on the 2 m
+grid it is a knife edge. A real path is level across its width, so wherever the ground 4 m to one side of a
+run stands more than 1 m off the line's height, the export levels the ground within 4 m of the line to the
+line's height, blending back over 2 m more (`groom` in `50_export_engine.py`, 4,158 vertices on the ten runs;
+not under decks, roofs or water). The path becomes an 8 m piste with the slope's cliff beyond it. Stairs
+are along the line, not across it, so the ride test still sent the skier flying down the Blaine Street
+stairs, crashing on the West Mercer Street stairs and scraping the sides of Kinnear Park's switchback
+stairs; those runs take streets round them. Kinnear Park's run keeps to the street on 3rd Avenue West and
+Mercer Street, where the router had taken the sidewalks, a metre or two from the building walls.
+
+The West Seattle run was asked to pass C&P Coffee, but C&P stands on the ridge west of the Fauntleroy
+valley: from the valley the run would climb at least 8 m, 25 m at about 14° in the engine, steeper than the
+skier can skate. The run passes Morgan Junction instead, 750 m south of it. It enters Lincoln Park at its
+north-east corner, where the lawn meets Fauntleroy Way without the bank that edges the rest of the park
+(17° in the engine). It follows the trail along the bluff top and the path down the bluff, and leaves the
+path for its last 20 m drop to come round under the trees to Colman Pool's south end. A pond skim needs
+speed (see Playing). After 70 m of flat the skier meets the water at about 13 m/s, skims 26 m up the pool
+to 9 m/s and leaves it over the west edge, at an angle so it steps up onto the deck instead of scraping
+along it. Then it rounds the north shed, goes south along the shore path and the beach below the Fauntleroy
+Cove houses to Cove Park, up the park's path to Fauntleroy Way, along the ferry dock and over the transfer
+span onto the ferry's car deck, where the run ends at midships.
 
 | Run | Drop | Length | Steepest 100 m | Route |
 |---|---|---|---|---|
@@ -117,8 +131,8 @@ beside the ferry dock, because the path from the park climbs back up to Fauntler
 | Red Square to Husky Stadium | 38 m | 1.4 km | 13° | From the Quad's cherry trees through Red Square and down Rainier Vista, then along Husky Stadium's west side to the UW light rail station |
 | Volunteer Park to Lake Union | 130 m | 2.7 km | 20° | From the Water Tower out onto Prospect Street, north along 10th Avenue East and over its bridge at Roanoke Park, then down Roanoke Street over I-5 to the Roanoke Street Mini Park on the lake |
 | Admiral to Alki Beach | 96 m | 2.1 km | 24° | From the Admiral Junction west along Admiral Way, down Lander Street and Lander Place to Alki Beach and along it to Little Liberty, the Statue of Liberty replica |
-| Kinnear Park to Elliott Avenue | 99 m | 1.6 km | 25° | From West Highland Drive down 7th Avenue West to Kinnear Park's upper lawn, along West Olympic Place and down 5th Avenue West, then West Mercer Place to Elliott Avenue |
-| High Point to the Fauntleroy ferry | 113 m | 4.8 km | 27° | From the High Point library down Graham Street to Fauntleroy Way and Morgan Junction, down the Wright Avenue stairs to Beach Drive, then Lincoln Park's shore path past Colman Pool and the beach to the ferry dock |
+| Kinnear Park to Elliott Avenue | 99 m | 1.6 km | 25° | From West Highland Drive down 7th Avenue West to Kinnear Park's upper lawn, along West Olympic Place and West Roy Street, down 3rd Avenue West to Mercer Street, then West Mercer Place to Elliott Avenue |
+| High Point to the Fauntleroy ferry | 112 m | 4.9 km | 25° | From the High Point library down Graham Street to Fauntleroy Way and Morgan Junction, into Lincoln Park at its north end, along the bluff-top trail and down the bluff path to skim Colman Pool, then the shore path and the beach to Cove Park, and along the ferry dock onto the car deck of the ferry in the slip |
 
 The exaggeration factor is a single argument (`50_export_engine.py 3`). The
 `*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
@@ -130,9 +144,9 @@ Open `game/` in Godot and press Play, or run
 `/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the ten
 hand-picked runs, then the fall lines: press 1–9 or 0, or click one. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
-every 100 m you pass is a checkpoint. Straying more than 60 m from the line, or falling off the map,
-puts you back at the last one. Best times are kept per run in `best_times.json` in Godot's user data
-folder.
+every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
+you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
+run in `best_times.json` in Godot's user data folder.
 
 | Keys | Pad | |
 |---|---|---|
@@ -147,11 +161,18 @@ folder.
 
 The skier (`scripts/rider.gd`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
-Its edges take out sideways speed, and a clean carve turns most of it into speed along the skis, so
-turning costs little while skidding costs a lot. The brake is a skidded stop of 0.65 g. Ledges up to
-0.5 m (curbs, stair risers, the lip of a deck) are ridden up; anything taller needs a jump. It tops
-out near 30 m/s on the steepest blocks. The chase camera (`scripts/chase_camera.gd`) pulls in front
-of anything between it and the rider.
+Its edges take out sideways speed, and a clean carve hands most of that energy back as speed along the
+skis, never more than the edges took, so turning costs little while skidding costs a lot. The brake is a
+skidded stop of 0.65 g. Ledges up to 0.5 m (curbs, stair risers, the lip of a deck) are ridden up;
+anything taller needs a jump. It tops out near 30 m/s on the steepest blocks. The chase camera
+(`scripts/chase_camera.gd`) pulls in front of anything between it and the rider.
+
+Water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a spring pond
+skim. Planing lift goes with speed squared times the trim angle, so the skis trim up as they slow; below
+6 m/s (22 km/h) the trim they would need stalls them, and the skier sinks. Planing costs the lift tilted
+back by the trim (g tan τ, 12° at 6 m/s) and skin friction on 0.2 m² of wetted ski, and there is no
+pushing off water. From 10 m/s the skier skims about 20 m, from 13 m/s about 43 m, and from 14 m/s the
+length of Colman Pool. The West Seattle run skims the pool on its way to the Fauntleroy ferry.
 
 ## Verification
 
@@ -164,7 +185,7 @@ numbers are in `data/out/verify_report.json`.
 | In-engine terrain registration from 3,000 slope points | shift 0.006 m E, 0.029 m N | ✅ ≤ 0.5 m |
 | Buildings: 300 physics rays onto the imported collision meshes | 300/300 hit the expected roof (±0.5 m) | ✅ |
 | Space Needle apex in engine vs NGS station SY4314 | 0.72 m horizontal; 226.24 m vs 226.9 m | ✅ ≤ 1 m |
-| Venues and landmarks: 4,000 vertical rays onto each of the 54 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the 1 m DSM; a model the DSM fails is checked again against the full-density first returns (the highest within 0.35 m of each hit) | 53 pass on the DSM: median 0.01–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower fails the DSM (24 % within 2 m) and passes on the returns: median 0.09 m, 89.1 % (see Known limits) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
+| Venues and landmarks: 4,000 vertical rays onto each of the 57 models shaped from the lidar (each with its own seed), heights mapped back to true scale, vs the 1 m DSM; a model the DSM fails is checked again against the full-density first returns (the highest within 0.35 m of each hit) | 56 pass on the DSM: median 0.01–0.44 m, 86.3–100 % within 2 m (lowest: the Play Barn 86.3 %, Aurora Bridge 86.8 %, T-Mobile Park 87.4 %). King Street Station's tower fails the DSM (24 % within 2 m) and passes on the returns: median 0.09 m, 89.1 % (see Known limits) | ✅ every model: median ≤ 0.5 m, ≥ 85 % within 2 m |
 | Lumen Field's two roofs cut from the lidar vs the roofs OSM mappers traced from imagery | IoU 0.89 and 0.91 | ✅ IoU ≥ 0.85 |
 | Lidar apexes vs 15 NGS tower/spire/tank intersection stations (apex: the DSM peak nearest the station, highest within 6 m) | median 0.54 m, 15/15 within 1.25 m (Harborview's tower apex 0.5 m; the old global-maximum search took a rooftop 8 m away). Stations moved 3 m read 3.07 m off, so the nearest-peak rule cannot pass by itself. Magnolia Presbyterian's spire stands 11.7 m over its ground, under the 12 m floor, and is reported, not scored | ✅ median ≤ 1 m, every station ≤ 2 m |
 | OSM buildings vs lidar (10 neighbourhoods, phase correlation) | median 0.68 m, worst 1.04 m | ✅ ≤ 2 m |
@@ -173,9 +194,9 @@ numbers are in `data/out/verify_report.json`.
 | Lake levels above the Ballard Locks (5 water bodies) | all within 0.05 m of 5.63 m NAVD88, inside the USACE band of 5.12–5.73 m | ✅ |
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
-| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 28/28 views: the 10 blind-test views and 18 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 11 views down the runs | ✅ |
-| The rider's physics on a 20° plane, from rest and tucked, vs the same terms integrated independently (`test_rider_physics.gd`; on a box and on a heightmap, the shape Terrain3D uses) | within 0.1 m/s over 6 s on both | ✅ within 5 % |
-| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks) | 10/10 finish in 74–304 s, mean 9.0–17.9 m/s, top 23.6–28.5 m/s, at most 4.9 m off the line, no wall hit | ✅ every run finishes, ≤ 12 m off the line, never held under 0.6 m/s for 3 s, no hit costing over 8 m/s |
+| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 29/29 views: the 10 blind-test views and 19 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
+| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s |
+| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks) | 10/10 finish in 95–613 s, mean 7.2–13.9 m/s, top 17.7–27.9 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run skims Colman Pool from 13.7 to 9 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
@@ -257,11 +278,19 @@ Known limits:
   supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
 - The rider's physics is a few terms (above). Nothing makes it fall: a wall costs speed and no
   more. The skier is a figure built from primitives, and a board is a model swap away.
-- The autopilot holds 6 m/s² in turns and at most 26 m/s, so its times are not targets. It shows a
-  run can be ridden, not how fast.
-- Colman Pool is flat snow at the height of its deck, as the ground model reads it, and the game has no
-  water a skier could skim. The map has no ferry at Fauntleroy, and the West Seattle run ends on the beach
-  beside the dock, not on it.
+- The autopilot holds 6 m/s² in turns and at most 26 m/s, and lets its speed run in the last 100 m before
+  water, so its times are not targets. It shows a run can be ridden, not how fast.
+- The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
+  alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
+  to the floor of the pool or the seabed and is put back at the checkpoint.
+- Where the export levels the ground across a run (4,158 vertices), the engine terrain departs from the
+  lidar by design: up to 4 m either side of the line, it stands at the line's height.
+- Colman Pool opens only in summer. The map keeps it full, as the lidar found it, as plain water: no
+  lane ropes, slide or diving board, and the floor is in steps of 5 m from its shallow end to its deep end.
+- The Fauntleroy ferry has one funnel, where the lidar has its exhaust; photographs of the class show two
+  casings near midships. The lidar caught the transfer span raised 1.3 m over the car deck; the model has it
+  down on the deck. The West Seattle run's last 1.5 km, along the shore path and the beach, is flat, and
+  the skier skates most of it.
 - The Muckleshoot welcome figures at Lumen Field's north end aren't modelled.
   They stand inside the gates, and no map gives their position. Neither is Dave
   Niehaus, who is inside T-Mobile Park.
@@ -280,8 +309,8 @@ Known limits:
   over a freeway cut still clears it by three times its real height.
 - Window bays on campus follow a regular rhythm per building, not each real bay.
   The downtown towers have no doors.
-- The ferry's name is an estimate: the lidar can't tell the three Jumbo Mark IIs
-  apart. A cruise ship sails from Pier 66 only April to October; it is moored
+- The ferries' names are estimates: the lidar can't tell the three Jumbo Mark IIs, or the
+  Issaquah-class boats, apart. A cruise ship sails from Pier 66 only April to October; it is moored
   there year-round here.
 - The cherry blossom is a step pinker than Yoshino's near-white, so it reads
   against the snow.
@@ -316,7 +345,9 @@ cd pipeline
 ../.tools/env/bin/python 45_space_needle.py
 ../.tools/env/bin/python 47_backdrop.py 3 2      # USGS 1" DEM -> mountain backdrop (k, tower scale)
 ../.tools/env/bin/python 50_export_engine.py 3 2 # terrain, glb tiles, trees, manifest (k, tower scale)
-../.tools/env/bin/python 51_runs.py             # hand-picked runs -> manifest courses
+../.tools/env/bin/python 51_runs.py             # hand-picked runs -> manifest courses, data/out/run_lines.json
+../.tools/env/bin/python 50_export_engine.py 3 2 # again: levels the ground across the runs' lines
+../.tools/env/bin/python 51_runs.py             # again, on the levelled ground (clears the trees on the lines)
 ../.tools/env/bin/python 55_snow_textures.py
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn
@@ -324,7 +355,7 @@ godot --headless --path game --script res://tools/build_scene.gd   # -> game/sea
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
-godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~45 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~80 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
@@ -406,6 +437,9 @@ redistributed. Each landmark model's sources, with URLs, are in
   (CC BY-SA 4.0), Runner1928 (CC BY-SA 4.0), Visitor7 (CC BY-SA 3.0), Seattle City Engineering (CC BY 2.0),
   Sambusak74 (CC BY-SA 4.0), Eli Duke (CC BY-SA 2.0), Kingofthedead (CC BY-SA 4.0).
   - Facts: NRHP nomination 82004230, HistoryLink, WSDOT.
+- **Colman Pool and Fauntleroy:** Joe Mabel (CC BY-SA 3.0), Gordon Leggett (CC BY-SA 4.0), NTSB (public
+  domain).
+  - Facts: WSDOT and Wikipedia (the Issaquah class), Westside Seattle (Colman Pool's depth), Seattle Parks.
 - **Gas Works Park and the Locks:** Joe Mabel (CC BY-SA 3.0/4.0), Almdudler26 (CC BY-SA 3.0), Ciar (public
   domain), Burley Packwood (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0).
   - Facts: Wikipedia, PCAD, the Seattle Landmarks Preservation Board's Gas Works Park report.

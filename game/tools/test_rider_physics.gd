@@ -4,7 +4,8 @@
 # along the slope, gliding friction, drag and the push below SKATE_MAX (integrated here
 # independently of the rider). Run on a box and on a heightmap, the shape Terrain3D uses.
 # A steady carve on the flat never comes out faster than coasting straight: turning hands back
-# at most the energy the edges take.
+# at most the energy the edges take. And skis on water slow as planing drag and air drag say
+# (integrated here), until below V_PLANE the rider sinks.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -63,6 +64,7 @@ func _run() -> void:
 		body.queue_free()
 		await physics_frame
 	ok = await _carve(world) and ok
+	ok = await _skim(world) and ok
 	quit(0 if ok else 1)
 
 
@@ -106,3 +108,42 @@ func _carve(world: Node3D) -> bool:
 			"PASS" if ok else "FAIL (a turn added speed)"])
 	return ok
 
+
+func _skim(world: Node3D) -> bool:
+	var water := _flat(world, Vector3(60.0, 1.0, 600.0), Rider.WATER_LAYER)
+	var rider: CharacterBody3D = Rider.new()
+	world.add_child(rider)
+	await physics_frame
+	rider.place(Vector3(0, 0.05, 250.0), Vector3.FORWARD)
+	rider.velocity = Vector3.FORWARD * 13.0
+	rider.tuck = true
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var k: float = 0.5 * Rider.RHO * Rider.CDA_TUCK / Rider.MASS
+	var v_ref := 13.0
+	var worst := 0.0
+	var line := "skim    "
+	var t := 0.0
+	var t_sink := -1.0
+	while t < 12.0:
+		await physics_frame
+		t += dt
+		if v_ref >= Rider.V_PLANE:
+			var trim: float = Rider.TRIM_MAX * pow(Rider.V_PLANE / v_ref, 2.0)
+			v_ref -= (Rider.G * tan(trim) + 0.5 * Rider.RHO_WATER * Rider.CF_WET * Rider.WET_AREA * v_ref * v_ref
+					/ Rider.MASS + k * v_ref * v_ref) * dt
+			if not rider.sunk and t > 0.1:
+				worst = maxf(worst, absf(rider.velocity.length() - v_ref) / v_ref)
+			if int(t / dt + 0.5) % 60 == 0:
+				line += "  t%d %.1f/%.1f" % [roundi(t), rider.velocity.length(), v_ref]
+		elif t_sink < 0.0:
+			t_sink = t
+		if t_sink > 0.0 and t > t_sink + 1.0:
+			break
+	var sank_in_time: bool = rider.sunk and rider.global_position.y < -0.5
+	var ok := worst < 0.05 and sank_in_time
+	print(line, "  -> %s (%.0f%% off while planing; %s %.1f s after the model's %.1f m/s)" % [
+			"PASS" if ok else "FAIL", worst * 100.0, "sunk" if sank_in_time else "still up", t - t_sink, Rider.V_PLANE])
+	rider.queue_free()
+	water.queue_free()
+	await physics_frame
+	return ok
