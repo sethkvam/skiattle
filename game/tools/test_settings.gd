@@ -1,0 +1,239 @@
+# Headless check of the graphics settings (scripts/settings.gd, the Settings autoload) and the sun
+# (scripts/sun.gd):
+#   - the sun against NOAA's published day spreadsheet (its own Boulder table) and, for Seattle at the
+#     game's date and hour, against that spreadsheet's equations and the US Naval Observatory;
+#   - each preset applied, saved, read back from disk and applied again, then the root viewport's,
+#     the environment's and the sun's values read back off Seattle's scene and a ski area's;
+#   - Medium against the scene as built (the look before the settings), a missing, unreadable or
+#     partly wrong file, SKIATTLE_PRESET, and the screen off the run picker.
+# The file it writes is in the temp folder, never the player's user://settings.json.
+#   godot --headless --path game --script res://tools/test_settings.gd
+extends SceneTree
+
+const Sun = preload("res://scripts/sun.gd")
+const SettingsScript = preload("res://scripts/settings.gd")
+
+## NOAA_Solar_Calculations_day.xls (gml.noaa.gov/grad/solcalc/calcdetails.html) as published: lat 40° N,
+## lon 105° W, UTC-6, 21 Jun 2010. [local hour, refraction-corrected elevation, azimuth] from its cached
+## rows 40, 120, 140 and 200: before sunrise, the morning, the afternoon, and low in the evening.
+const NOAA_BOULDER := [
+	[4.0, -14.162842484891089, 41.610438695108826],
+	[12.0, 68.93006236231442, 137.16999990870255],
+	[14.0, 69.39572003656708, 220.8776070929954],
+	[20.0, 4.7227734573545925, 297.0049381701285],
+]
+## Seattle (the Space Needle) at Sun.DATE and HOUR: the spreadsheet's equations evaluated there (a Python
+## transcription of every column, which reproduces its 240 cached rows to 1e-12°), and USNO's
+## celestial navigation API (aa.usno.navy.mil/api/celnav, 2027-02-20 22:00 UT): Hc, geometric, and Zn.
+const NOAA_SEATTLE := {"elevation": 27.8120675194, "azimuth": 207.1098958419}
+const USNO_SEATTLE := {"elevation_geometric": 27.779598, "azimuth": 207.115698}
+
+var _ok := true
+var settings: Node
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var t0 := Time.get_ticks_msec()
+	_sun_checks()
+	settings = get_root().get_node_or_null("Settings")
+	if not _check("Settings autoload present", settings != null):
+		quit(1)
+		return
+	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
+	settings.path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_settings.json")
+	_file_checks()
+	settings.values = SettingsScript.preset_values("high")
+	settings.apply()
+
+	var packed: PackedScene = load("res://seattle.tscn")
+	_medium_is_as_built(packed.instantiate())
+	var scene: Node3D = packed.instantiate()
+	get_root().add_child(scene)
+	for i in 5:
+		await process_frame
+	_check("Seattle loaded (%.1fs)" % ((Time.get_ticks_msec() - t0) / 1000.0), scene.get_node_or_null("Ride") != null)
+	_check("the map entering the tree was lit with the settings it started with (%s)" % settings.matching_preset(settings.values),
+			_matches(scene, settings.values, "seattle", false))
+	for p in settings.PRESET_NAMES:
+		settings.use_preset(p)
+		var saved = JSON.parse_string(FileAccess.get_file_as_string(settings.path))
+		settings.values = {}
+		settings.load_file()
+		settings.apply()
+		_check("%s: saved as %s, read back (%s), applied" % [p, saved.preset if saved is Dictionary else "?", settings.load_status],
+				saved is Dictionary and saved.preset == p and settings.load_status == "ok"
+				and settings.matching_preset(settings.values) == p and _matches(scene, settings.PRESETS[p], "seattle", true))
+	await _screen_checks(scene)
+	scene.queue_free()
+	await process_frame
+
+	settings.use_preset("ultra")
+	var resort: Node3D = load("res://resorts/baker/baker.tscn").instantiate()
+	get_root().add_child(resort)
+	for i in 3:
+		await process_frame
+	_check("Baker loaded and lit with Ultra, the sun at Heather Meadows (%.2f° up, from %.2f°)" % [
+			settings.sun.get("elevation", NAN), settings.sun.get("azimuth", NAN)],
+			settings.sun.get("map", "") == "baker" and _matches(resort, settings.PRESETS.ultra, "baker", true))
+	DirAccess.remove_absolute(settings.path)
+	print("settings: %s, %.1fs" % ["PASS" if _ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
+	quit(0 if _ok else 1)
+
+
+func _sun_checks() -> void:
+	var worst := 0.0
+	for row in NOAA_BOULDER:
+		var s := Sun.position(40.0, -105.0, 2010, 6, 21, row[0], -6.0)
+		worst = maxf(worst, maxf(absf(s.elevation - row[1]), absf(s.azimuth - row[2])))
+	_check("sun vs NOAA's published Boulder table, 4 hours: worst %s°" % String.num_scientific(worst), worst < 1e-6)
+	var p: Array = Sun.PLACES.seattle
+	var s := Sun.position(p[0], p[1], Sun.DATE[0], Sun.DATE[1], Sun.DATE[2], Sun.HOUR, Sun.UTC_OFFSET)
+	_check("Seattle %s vs NOAA's equations: %.4f° up (%.4f), from %.4f° (%.4f)" % [Sun.LABEL, s.elevation,
+			NOAA_SEATTLE.elevation, s.azimuth, NOAA_SEATTLE.azimuth],
+			absf(s.elevation - NOAA_SEATTLE.elevation) < 1e-6 and absf(s.azimuth - NOAA_SEATTLE.azimuth) < 1e-6)
+	_check("Seattle vs USNO: geometric %.4f° (%.4f), from %.4f° (%.4f)" % [s.elevation_geometric,
+			USNO_SEATTLE.elevation_geometric, s.azimuth, USNO_SEATTLE.azimuth],
+			absf(s.elevation_geometric - USNO_SEATTLE.elevation_geometric) < 0.01 and absf(s.azimuth - USNO_SEATTLE.azimuth) < 0.01)
+	var m := Sun.for_map("seattle")
+	_check("on the map grid: from %.3f°, %.3f° of grid convergence west of true" % [m.grid_azimuth, m.azimuth - m.grid_azimuth],
+			absf(m.azimuth - m.grid_azimuth - 0.4806) < 0.001)
+
+
+func _file_checks() -> void:
+	DirAccess.remove_absolute(settings.path)
+	settings.load_file()
+	_check("no file: the %s preset (%s)" % [settings.DEFAULT_PRESET, settings.load_status],
+			settings.load_status == "missing" and settings.values == SettingsScript.preset_values(settings.DEFAULT_PRESET))
+	_write("{ not json")
+	settings.load_file()
+	_check("a file that isn't JSON: the default preset (%s)" % settings.load_status,
+			settings.load_status == "unreadable" and settings.values == SettingsScript.preset_values(settings.DEFAULT_PRESET))
+	_write(JSON.stringify({"version": 1, "values": {"msaa": "16x", "ao": "low", "shadow_distance": 2000, "sky": 3}}))
+	settings.load_file()
+	var v: Dictionary = settings.values
+	_check("a partly wrong file keeps what's valid (ao low, 2 km) and defaults the rest (MSAA %s, sky %s)" % [v.msaa, v.sky],
+			v.ao == "low" and is_equal_approx(v.shadow_distance, 2000.0) and v.msaa == "4x" and v.sky == "physical"
+			and settings.matching_preset(v) == "custom")
+	OS.set_environment("SKIATTLE_PRESET", "Medium")
+	settings.load_initial()
+	OS.unset_environment("SKIATTLE_PRESET")
+	_check("SKIATTLE_PRESET=Medium overrides the file (%s)" % settings.load_status,
+			settings.load_status == "env" and settings.matching_preset(settings.values) == "medium")
+
+
+func _write(text: String) -> void:
+	var f := FileAccess.open(settings.path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+## Medium reproduces the look before the settings: the project's MSAA, environment.tres untouched, and
+## the Sun as tools/build_scene.gd saved it, apart from the sun's direction (sun.gd's grid azimuth).
+func _medium_is_as_built(built: Node3D) -> void:
+	var light: DirectionalLight3D = built.get_node("Sun")
+	var env: Environment = (built.get_node("Environment") as WorldEnvironment).environment
+	var m: Dictionary = settings.PRESETS.medium
+	var sh: Dictionary = settings.SHADOW[m.shadows]
+	var ok: bool = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") == settings.MSAA[m.msaa] \
+			and ProjectSettings.get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0) == settings.SCREEN_AA[m.screen_aa] \
+			and not ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa", false) and not m.taa \
+			and ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size") == sh.atlas \
+			and ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality") == sh.filter \
+			and env.sky.sky_material is ProceduralSkyMaterial and m.sky == "procedural" \
+			and not env.ssao_enabled and m.ao == "off" and not env.ssil_enabled and not m.ssil \
+			and light.directional_shadow_mode == sh.mode and is_equal_approx(light.directional_shadow_max_distance, m.shadow_distance) \
+			and is_equal_approx(light.directional_shadow_split_1, sh.splits[0]) \
+			and is_equal_approx(light.directional_shadow_split_2, sh.splits[1]) \
+			and is_equal_approx(light.directional_shadow_split_3, sh.splits[2]) \
+			and light.directional_shadow_blend_splits == sh.blend and light.light_angular_distance == sh.angular
+	var old_dir := -light.transform.basis.z  # the Sun hangs off the root, which isn't in the tree
+	var new_dir := -Sun.toward(Sun.for_map("seattle"))
+	_check("Medium is the scene as built; the sun turns %.2f° (grid convergence)" % rad_to_deg(old_dir.angle_to(new_dir)), ok
+			and rad_to_deg(old_dir.angle_to(new_dir)) < 0.6)
+	built.free()
+
+
+## The viewport, environment and sun of a map match the setting values v (and the sun stands where
+## sun.gd puts it for map_key). With check_globals, the shadow atlas and filter the renderer was given.
+func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -> bool:
+	var vp := get_root()
+	var light: DirectionalLight3D = root.get_node("Sun")
+	var env: Environment = (root.get_node("Environment") as WorldEnvironment).environment
+	var sh: Dictionary = settings.SHADOW[v.shadows]
+	var want_dir := -Sun.toward(Sun.for_map(map_key))
+	var bad := []
+	if vp.msaa_3d != settings.MSAA[v.msaa]: bad.append("msaa_3d %d" % vp.msaa_3d)
+	if vp.use_taa != v.taa: bad.append("use_taa")
+	if vp.screen_space_aa != settings.SCREEN_AA[v.screen_aa]: bad.append("screen_space_aa")
+	if vp.scaling_3d_mode != settings.UPSCALER[v.upscaler]: bad.append("scaling_3d_mode")
+	if not is_equal_approx(vp.scaling_3d_scale, v.render_scale): bad.append("scaling_3d_scale %.2f" % vp.scaling_3d_scale)
+	if (env.sky.sky_material is PhysicalSkyMaterial) != (v.sky == "physical"): bad.append("sky")
+	if v.sky == "procedural" and env.sky != env.get_meta("procedural_sky", env.sky): bad.append("procedural sky not environment.tres's")
+	if env.ssao_enabled != (v.ao != "off"): bad.append("ssao_enabled")
+	if env.ssao_enabled and not is_equal_approx(env.ssao_radius, settings.AO_RADIUS_M): bad.append("ssao_radius")
+	if env.ssil_enabled != v.ssil: bad.append("ssil_enabled")
+	if not light.shadow_enabled or light.directional_shadow_mode != sh.mode: bad.append("shadow mode")
+	if not is_equal_approx(light.directional_shadow_max_distance, v.shadow_distance): bad.append("shadow distance")
+	if not (is_equal_approx(light.directional_shadow_split_1, sh.splits[0]) and is_equal_approx(light.directional_shadow_split_2, sh.splits[1])
+			and is_equal_approx(light.directional_shadow_split_3, sh.splits[2])): bad.append("splits")
+	if light.directional_shadow_blend_splits != sh.blend: bad.append("blend splits")
+	if not is_equal_approx(light.light_angular_distance, sh.angular): bad.append("angular distance")
+	if rad_to_deg((-light.global_basis.z).angle_to(want_dir)) > 0.01: bad.append("sun direction")
+	if check_globals and settings.SHADOW[settings.values.shadows] != sh: bad.append("global shadow settings")
+	if not bad.is_empty():
+		print("    mismatched: %s" % ", ".join(bad))
+	return bad.is_empty()
+
+
+## The Settings button under the runs opens the screen in the picker's place; number keys don't start
+## a run behind it; a pick on the screen applies and saves; Esc goes back.
+func _screen_checks(scene: Node3D) -> void:
+	var ride: Node = scene.get_node("Ride")
+	var button: Button = ride._hud.find_child("SettingsButton", true, false)
+	var screen: Control = ride._hud.find_child("SettingsScreen", true, false)
+	if not _check("run picker has a Settings button and its screen", button != null and screen != null):
+		return
+	settings.use_preset("high")
+	button.pressed.emit()
+	await process_frame
+	_check("Settings: screen up, run picker hidden", screen.visible and not ride._menu.visible)
+	_key(KEY_1)
+	for i in 3:
+		await process_frame
+	_check("1 on the screen doesn't start a run (%s)" % ride.State.keys()[ride.state], ride.state == ride.State.MENU)
+	var pick: OptionButton = screen.find_child("Pick_ao", true, false)
+	pick.select(3)
+	pick.item_selected.emit(3)
+	var saved = JSON.parse_string(FileAccess.get_file_as_string(settings.path))
+	_check("picking High AO on the screen applies and saves it as a custom preset", settings.values.ao == "high"
+			and saved is Dictionary and saved.values.ao == "high" and saved.preset == "custom"
+			and (scene.get_node("Environment") as WorldEnvironment).environment.ssao_enabled)
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check("Esc: back to the run picker", not screen.visible and ride._menu.visible and ride.state == ride.State.MENU)
+	_key(KEY_1)
+	for i in 3:
+		await process_frame
+	_check("and there 1 starts the first run (%s)" % ride.State.keys()[ride.state], ride.state == ride.State.COUNT)
+	ride._show_menu()
+
+
+func _key(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
+	var up := e.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+func _check(what: String, cond: bool) -> bool:
+	print("  %s: %s" % [what, "ok" if cond else "FAIL"])
+	_ok = _ok and cond
+	return cond
