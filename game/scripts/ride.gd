@@ -13,7 +13,9 @@ extends Node
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
-## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride.
+## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride. In the air, J/L
+## spin and I/K flip (right stick), Shift grabs (right shoulder); the HUD names the tricks and how
+## each landing went (rider.gd's `landed` and `crashed`).
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -70,6 +72,9 @@ class Keys:
 		r.tuck = Input.is_action_pressed("ride_tuck")
 		r.brake = Input.is_action_pressed("ride_brake")
 		r.jump = Input.is_action_pressed("ride_jump")
+		r.spin = Input.get_axis("ride_spin_left", "ride_spin_right")
+		r.flip = Input.get_axis("ride_flip_back", "ride_flip_front")
+		r.grab = Input.is_action_pressed("ride_grab")
 
 
 func _ready() -> void:
@@ -78,6 +83,7 @@ func _ready() -> void:
 
 func _setup() -> void:
 	_add_actions()
+	_add_trick_actions()
 	var root := get_parent()
 	_terrain = root.get_node_or_null("Terrain3D")
 	_trees = root.get_node_or_null("TreeCollision")
@@ -102,6 +108,7 @@ func _setup() -> void:
 	root.add_child(_markers)
 	_load_best()
 	_build_hud()
+	_build_trick_hud()
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
@@ -324,6 +331,7 @@ func _update_hud() -> void:
 	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
 	_progress.value = 100.0 * s / course.length
 	_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, "   autopilot" if _autopilot else ""]
+	_update_trick_hud()
 
 
 static func _time(t: float) -> String:
@@ -489,3 +497,75 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
+
+
+## The trick keys: J/L spin, I/K flip forward and back, Shift grabs (with W the tips, with S the
+## tails); on a pad the right stick and the right shoulder.
+func _add_trick_actions() -> void:
+	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
+			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT}
+	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
+			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
+	for action in keys:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action, 0.2)
+		var e := InputEventKey.new()
+		e.physical_keycode = keys[action]
+		InputMap.action_add_event(action, e)
+		if pad_axes.has(action):
+			var m := InputEventJoypadMotion.new()
+			m.axis = pad_axes[action][0]
+			m.axis_value = pad_axes[action][1]
+			InputMap.action_add_event(action, m)
+		else:
+			var b := InputEventJoypadButton.new()
+			b.button_index = JOY_BUTTON_RIGHT_SHOULDER
+			InputMap.action_add_event(action, b)
+
+
+var _trick: Label
+var _trick_text := ""
+var _trick_until := 0         # physics frame the landing line shows until
+
+
+## One line under the clock: the tricks while in the air, then for a moment how the landing went.
+func _build_trick_hud() -> void:
+	var riding: Control = _hud.get_node("Riding")
+	_trick = _label(riding, 28, Vector2.ZERO)
+	_trick.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_trick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_trick.offset_left = -500
+	_trick.offset_right = 500
+	_trick.offset_top = 64
+	var keys := _label(riding, 16, Vector2.ZERO)
+	keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	keys.offset_top = -62
+	keys.offset_left = 24
+	keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W tips, +S tails)"
+	rider.landed.connect(_on_landed)
+	rider.crashed.connect(_on_crashed)
+
+
+func _update_trick_hud() -> void:
+	var names: Array = rider.air_tricks()
+	if not names.is_empty():
+		_trick.text = " + ".join(PackedStringArray(names))
+	else:
+		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
+
+
+func _on_landed(l: Dictionary) -> void:
+	if l.result == "clean" and l.tricks.is_empty():
+		return
+	var what: String = {"clean": "Landed", "hard": "Hard landing", "crash": "Crashed"}[l.result]
+	var tricks := ": " + " + ".join(PackedStringArray(l.tricks)) if not l.tricks.is_empty() else ""
+	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "efh": ", too hard"}.get(l.why, "")
+	_trick_text = "%s%s   EFH %.1f m%s" % [what, tricks, l.efh, why]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _on_crashed(c: Dictionary) -> void:
+	if c.why == "wall":
+		_trick_text = "Crashed into a wall at %d km/h" % roundi(c.into * 3.6)
+		_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
