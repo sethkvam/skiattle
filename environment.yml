@@ -1,0 +1,34 @@
+# The pipeline's conda-forge environment, built into .tools/env in the main checkout:
+#   micromamba create -y -p .tools/env -f environment.yml
+# (micromamba: `brew install micromamba`). Worktrees link to it with
+# tools/link_main_data.sh. Versions are left to the solver; the environment this
+# replaces ran Python 3.12.
+name: skiattle
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pdal
+  - python-pdal
+  - gdal
+  - rasterio
+  - geopandas
+  - pyogrio
+  - shapely
+  - pyproj
+  - affine
+  - numpy
+  - scipy
+  - pandas
+  - scikit-image
+  - scikit-learn
+  - networkx
+  - matplotlib
+  - pillow
+  - opencv
+  - trimesh
+  - mapbox_earcut
+  - whitebox_tools
+  - pip
+  - pip:
+      - open3d
