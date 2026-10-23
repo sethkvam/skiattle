@@ -93,8 +93,10 @@ once a week of verdicts has matched the owner's own.
 ## Scheduling
 
 Registered on 2026-10-23 as a T3 scheduled task, interval 40 minutes, a fresh thread per
-run in the project root. `list_scheduled_tasks` shows it; `update_scheduled_task` changes
-the interval or disables it. The two older tasks that only resume limited threads
+run in the project root. It was created disabled, because every tick reads this file,
+`tasks/queue.md` and `tools/validate.sh` from `main`; enable it once the PR that adds them
+has merged. `list_scheduled_tasks` shows it; `update_scheduled_task` changes the interval,
+the prompt, or the enabled flag. The two older tasks that only resume limited threads
 ("Resume limited threads Skiattle 4hs", "Resume claude threads") do a subset of step 3
 and can be deleted once the dispatcher has run a night.
 
