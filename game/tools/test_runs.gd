@@ -3,8 +3,9 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd [-- <course node> ...]
 # A run passes when the rider reaches the finish, never strays more than MAX_OFFSET m from the
 # line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
-# against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits
-# and the longest time in the air.
+# against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits,
+# the longest time in the air, the hardest landing (EFH) and the falls (rider.gd's crashes), which
+# the rider gets up from and rides on.
 # With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead.
 # Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json); exits 1 if any run fails.
 extends SceneTree
@@ -61,11 +62,14 @@ func _run() -> void:
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
 		results.append(res)
 		all_pass = all_pass and res.pass
-		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  [%.1fs]"
+		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  [%.1fs]"
 				% [res.name, "PASS" if res.pass else "FAIL", res.result, res.time_s, res.top_ms, res.mean_ms,
-				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s, res.wall_s])
+				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s,
+				res.worst_efh_m, res.falls.size(), res.wall_s])
 		for h in res.hits:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
+		for c in res.falls:
+			print("    fell at %.0f m (%.1f s): %s" % [c.s, c.t, c.what])
 	var out_path := "res://ride_test_out.json" if at < 0 else scene_path.get_base_dir() + "/ride_test_out.json"
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(results, " "))
@@ -154,8 +158,16 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 				"normal": "(%.2f, %.2f, %.2f)" % [h.normal.x, h.normal.y, h.normal.z],
 				"pos": [h.pos.x, h.pos.y, h.pos.z]})
 		worst = maxf(worst, h.loss)
+	var falls := []
+	for c in rider.crashes:
+		falls.append({"t": c.t, "s": course.locate(c.pos).s, "why": c.why, "pos": [c.pos.x, c.pos.y, c.pos.z],
+				"what": "%.1f m/s into %s" % [c.into, c.collider] if c.why == "wall" else "%s landing, EFH %.1f m" % [c.why, c.efh]})
+	var worst_efh := 0.0
+	for l in rider.landings:
+		worst_efh = maxf(worst_efh, l.efh)
 	var ok := result == "finished" and max_off <= MAX_OFFSET and longest_stuck < STUCK_S and worst <= CRASH_MS
 	return {"name": course.name, "pass": ok, "result": result, "time_s": t, "length_m": course.length,
 			"end": [rider.global_position.x, rider.global_position.y, rider.global_position.z],
 			"top_ms": top, "mean_ms": dist_sum / maxf(t, dt), "max_offset_m": max_off,
-			"longest_stuck_s": longest_stuck, "max_air_s": max_air, "hits": hits, "worst_hit_ms": worst}
+			"longest_stuck_s": longest_stuck, "max_air_s": max_air, "hits": hits, "worst_hit_ms": worst,
+			"landings": rider.landings.size(), "worst_efh_m": worst_efh, "falls": falls}
