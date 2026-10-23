@@ -176,7 +176,7 @@ at true scale. The Blaine Street Stairs drop 53 m at up to 33° in reality and 1
 Left out: 91 walls OSM puts on a bridge or deck (`layer` 1 or more, or `bridge`), most on I-5's raised
 lanes. The ground model runs under the deck, so their lidar heights, 5–14 m, are mostly the deck's. One
 skatepark of 22 lies outside the lidar. Wherever a spot comes within 3 m of a hand-picked run's line (the
-autopilot keeps within 2.7 m of it), between 0.5 m under the line and 2.2 m over it, the stretch is cut
+autopilot keeps within 2.4 m of it), between 0.5 m under the line and 2.2 m over it, the stretch is cut
 out. Three rails lose 1–15 m, on the Red Square, Kinnear Park and Admiral runs, and an 11 m rail on Red
 Square's run is gone. With the spots in place the ten runs still ride 10/10 with no hits.
 
@@ -334,10 +334,6 @@ Known limits:
   probably not walls that tall. A stair set is the terrain's 2 m grid, a slope without steps.
 - The 40° and 45° limits on rideable spots are judgments from the building codes and skatepark banks,
   not measured from riders.
-- Adding the street spots changes the Pike Street run's ride though it touches none of them: 217 s and
-  3.6 m off its line at most, against 228 s and 2.7 m without them. No spot lies within 15 m of where it
-  strays most, and with the spots lifted 10 km out of reach it takes 218 s and strays 2.7 m: more bodies
-  change the order Jolt resolves contacts in, and a long run diverges.
 - The rider's physics is a few terms (above). Nothing makes it fall: a wall costs speed and no
   more. The skier is a figure built from primitives, and a board is a model swap away.
 - The autopilot holds 6 m/s² in turns and at most 26 m/s, and lets its speed run in the last 100 m before
