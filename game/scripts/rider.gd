@@ -7,7 +7,10 @@ extends CharacterBody3D
 ##   - the edges take out sideways speed; a clean carve hands most of its energy back as speed
 ##     along the skis, so a turn costs little (and never adds speed), while skidding sideways or
 ##     braking costs a lot;
-##   - pushing (skating) when slow, so near-level stretches can be crossed;
+##   - a set edge holds the skis against the pull of the slope across them, so a skier stands
+##     still across a steep slope, and only a braking skid lets them slip down it;
+##   - pushing (skating) when slow, so near-level stretches can be crossed, and with the skis
+##     pointing up a rise, stepping up it (herringbone or side-step) at walking pace;
 ##   - a jump charged while the button is held, air time with spins, and landings that bring
 ##     the skis round if the rider comes down facing backwards;
 ##   - water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a
@@ -33,6 +36,8 @@ const TURN_FAST := 0.85     # ... and at TURN_V
 const TURN_V := 30.0
 const SKATE := 2.0          # m/s², pushing below SKATE_MAX
 const SKATE_MAX := 6.0
+const WALK_V := 1.0         # m/s, stepping up a rise ...
+const CLIMB_V := 0.4        # ... gaining at most this much height a second
 const JUMP_MIN := 3.0       # m/s off the snow, tapped ...
 const JUMP_MAX := 7.0       # ... and fully charged
 const CHARGE_S := 0.6
@@ -40,6 +45,7 @@ const AIR_TURN := 4.0       # rad/s of spin in the air
 const WALL_NORMAL_Y := 0.5  # a contact with a normal flatter than this is a wall
 const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
+const RADIUS := 0.3         # m, of the body's capsule
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
 const V_PLANE := 6.0        # m/s (22 km/h): the slowest two alpine skis plane at, trimmed at TRIM_MAX
 const TRIM_MAX := 0.21      # rad (12°)
@@ -49,7 +55,7 @@ const WET_AREA := 0.2       # m², wetted area of the two skis
 const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
 
 ## Input, set by the driver each physics frame: steer -1 (left) .. 1 (right); tuck (skate when
-## slow); brake; jump held (charging), released to jump.
+## slow, step up a rise); brake; jump held (charging), released to jump.
 var steer := 0.0
 var tuck := false
 var brake := false
@@ -85,7 +91,7 @@ var _splashed := false
 
 func _ready() -> void:
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.3
+	shape.radius = RADIUS
 	shape.height = 1.7
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
@@ -93,7 +99,10 @@ func _ready() -> void:
 	add_child(cs)
 	floor_max_angle = deg_to_rad(55.0)
 	floor_snap_length = 0.6
-	floor_stop_on_slope = false
+	# Otherwise each slide pushes the body off a slope by the safe margin and the snap puts it back
+	# straight down: a creep down the fall line of margin × tan(slope) a frame, about 0.6 m/s at 30°,
+	# whatever the rider's own velocity.
+	floor_stop_on_slope = true
 	floor_block_on_wall = false
 	floor_constant_speed = false
 	max_slides = 6
@@ -205,14 +214,18 @@ func _step_up(motion: Vector3) -> bool:
 	if test_move(global_transform, lift):
 		return false
 	var raised := global_transform.translated(lift)
-	if test_move(raised, h):
-		return false
-	var drop := KinematicCollision3D.new()
-	if not test_move(raised.translated(h), Vector3.DOWN * (STEP_UP + 0.1), drop) \
-			or drop.get_normal().y < cos(floor_max_angle):
-		return false
-	global_position = raised.origin + h + drop.get_travel()
-	return true
+	# Met at a glancing angle, this frame's motion only takes the soles to the ledge's edge, so the
+	# step is carried on into the ledge by the capsule's radius to come down on its top.
+	var into := -Vector3(hit.get_normal().x, 0.0, hit.get_normal().z).normalized() * RADIUS
+	for across in [h, h + into]:
+		if test_move(raised, across):
+			continue
+		var drop := KinematicCollision3D.new()
+		if test_move(raised.translated(across), Vector3.DOWN * (STEP_UP + 0.1), drop) \
+				and drop.get_normal().y >= cos(floor_max_angle):
+			global_position = raised.origin + across + drop.get_travel()
+			return true
+	return false
 
 
 ## The velocity after a slide that ended on the floor. move_and_slide() drops the vertical part
@@ -243,7 +256,13 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	var right := fwd.cross(n)
 	var g := Vector3(0.0, -G, 0.0)
 	v -= n * v.dot(n)
-	v += (g - n * g.dot(n)) * dt
+	var pull := g - n * g.dot(n)
+	# The edges take the pull across the skis: the snow pushes back on them as hard as the slope
+	# pulls, and the reaction does no work along the skis, so it adds no speed. Braking skids the
+	# skis and lets them slip; water has no edge to hold.
+	if not brake and not on_water:
+		pull -= right * pull.dot(right)
+	v += pull * dt
 	var spd := v.length()
 	var skid := 0.0
 	if spd > 0.05:
@@ -267,6 +286,10 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		_sink()
 	elif tuck and not brake and not on_water and v.dot(fwd) < SKATE_MAX:
 		v += fwd * SKATE * dt
+		# Up a rise the push can't hold, the rider steps up it instead of sliding back.
+		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3))
+		if fwd.y > 0.0 and v.dot(fwd) < walk:
+			v += fwd * (walk - v.dot(fwd))
 	if jump:
 		charge = minf(charge + dt, CHARGE_S)
 	elif _was_jump:

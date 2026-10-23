@@ -20,6 +20,18 @@ the order of Ready and Next and added L1 and J1.
 4. Screenshots need a display and can't be taken headless. Leave `capture.gd` or
    `capture_resorts.gd` views in the PR for the owner to render; use `90_preview.py` or
    `r65_preview.py` if a CPU render is enough.
+5. Write the PR description in the sections of `.github/pull_request_template.md`.
+   GitHub's web form fills them in; `gh pr create --body-file` doesn't, so copy them.
+6. If `main` moves while your PR is open, merge `main` into your branch and push. Don't
+   rebase: a rebase needs a force push, and the agents' bash-guard hook blocks them.
+   Then run the checks in step 3 again, and update any numbers in the README and the
+   PR description that the merge changed.
+7. After you open your PR, and after each later push to it, start its T3 review guide:
+   call `write_pull_request_guides` with the PR's URL. T3 writes the guide itself, in
+   its own checkout, with the model chosen in T3, so don't hand it to a subagent. A push
+   marks the old guide stale. If you're still working when the guide is written, read
+   it with `read_pull_request_guide` and tell the owner about any stop that gets the
+   change wrong.
 
 Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrain_data/`,
 `game/assets/*.glb`, `game/resorts/`) live only in the main checkout,
@@ -60,7 +72,7 @@ You can run one task per lane each night. T1 and S1 are under way. Suggested nex
 
 ## Ready
 
-### T1. Traverse at low speed across steep slopes (Rider)
+### T1. Traverse at low speed across steep slopes (Rider) — in review on `t3/47954d47`
 The ride test fails 12 of 252 ski-area runs: Crystal's I-5, I-405 and Kelley's Gap Road,
 Stevens' Skid Road, and cliff lines like Cowboy Cliffs and Tye Cliffs/Chutes. Since
 `2724dbb` stopped carves adding speed, the rider slows to a stop on a slow traverse or
@@ -74,7 +86,7 @@ bringing back free speed.
   slide. The ski areas ride at least 250/252, and any still failing are listed with the
   reason. The city stays at 10/10.
 
-### S1. Street spots in the game (City map)
+### S1. Street spots in the game (City map) — `work-s1`
 Put `street_spots.json` (942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks,
 22 skateparks) into the scene as collidable features. Rails become thin colliders in a
 `rail` group, ledges and walls become boxes in a `ledge` group, and banks become ramps.
