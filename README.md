@@ -39,7 +39,7 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
-| Street spots: 942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks, 22 skateparks | OSM steps, handrails, walls and skateparks; the lidar ground; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, with each spot's line in the Godot frame. Not yet placed in the game (`56_street_spots.py` → `data/out/street_spots.json`) |
+| Street spots: 942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls and skateparks; the lidar ground; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
 | Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
@@ -123,11 +123,11 @@ skier can skate. The run passes Morgan Junction instead, 750 m south of it. It e
 north-east corner, where the lawn meets Fauntleroy Way without the bank that edges the rest of the park
 (17° in the engine). It follows the trail along the bluff top and the path down the bluff, and leaves the
 path for its last 20 m drop to come round under the trees to Colman Pool's south end. A pond skim needs
-speed (see Playing). After 70 m of flat the skier meets the water at about 13 m/s, skims 26 m up the pool
-to 9 m/s and leaves it over the west edge, at an angle so it steps up onto the deck instead of scraping
-along it. Then it rounds the north shed, goes south along the shore path and the beach below the Fauntleroy
-Cove houses to Cove Park, up the park's path to Fauntleroy Way, along the ferry dock and over the transfer
-span onto the ferry's car deck, where the run ends at midships.
+speed (see Playing). After 70 m of flat the skier meets the water at about 14 m/s, skims 28 m up the pool
+to 10.5 m/s and steps up over the west edge onto the deck. Then it rounds the north shed, goes south along
+the shore path and the beach below the Fauntleroy Cove houses to Cove Park, up the park's path to
+Fauntleroy Way, along the ferry dock and over the transfer span onto the ferry's car deck, where the run
+ends at midships.
 
 | Run | Drop | Length | Steepest 100 m | Route |
 |---|---|---|---|---|
@@ -146,6 +146,42 @@ The exaggeration factor is a single argument (`50_export_engine.py 3`). The
 `*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
 measured on the engine ground.
 
+### Street spots
+
+`tools/build_scene.gd` places the spots of `street_spots.json` on the engine ground (`scripts/spots.gd`,
+saved as `assets/spots/spots.scn`, 1.6 s):
+
+| Kind | In the game | Placed | Too steep on the engine ground | Of those, rideable at true scale |
+|---|---|---|---|---|
+| Rails (stairway handrails, OSM handrails) | A 5 cm bar 0.9 m over the ground, on posts every 2 m; group `rail` | 941 | 631 | 570 |
+| Stair sets without a rail | A marker: the terrain is the stairs; group `stairs` | 807 | 542 | 515 |
+| Ledges (0.25–1.2 m) | A 0.4 m concrete box; group `ledge` | 356 | 30 | 22 |
+| Walls | A 0.3 m box; group `ledge` | 487 | 116 | 82 |
+| Banks | A slab from the bank's top to its foot; group `bank` | 11 | 4 | 4 |
+| Skateparks | A marker; group `skatepark` | 21 | | |
+
+Each spot carries its id, kind, name, OSM ids and the pipeline's line as metadata, with the line it was
+placed on and its drop and pitch on the engine ground. Its collider is on the rider's layer and on a layer
+of its own (8), so a query can find spots alone. Spots stand on Terrain3D's 2 m grid, not on their line's
+own heights, which lie 0.29 m under to 0.39 m over the grid (10th–90th percentile). A rail's bar is 0.9 m
+over the ground (IBC 1014.2: 34–38 in), a free-standing wall its measured height. A retaining wall's line
+runs along its upper side, so its box is flush with the upper ground (a 5 cm coping) and drops to the lower.
+The 30 rails on decks and bridges keep the lidar surface's line.
+
+A spot's pitch is the steepest over 4 m (two grid cells) along it. A rail, stair set, ledge or wall steeper
+than 40° is flagged (meta `rideable` false, with `why`): no stair is that steep, since the steepest the US
+codes allow is 7¾ in risers on 10 in treads, 37.8° (IRC R311.7.5). A bank steeper than 45°, the top of a
+skatepark bank, is flagged too; beyond that it is a wallride. Flagged spots are placed all the same, so a
+skier still meets them. The exaggeration made almost all of them: 1,193 of the 1,323 are within those limits
+at true scale. The Blaine Street Stairs drop 53 m at up to 33° in reality and 158 m at up to 63° in the engine.
+
+Left out: 91 walls OSM puts on a bridge or deck (`layer` 1 or more, or `bridge`), most on I-5's raised
+lanes. The ground model runs under the deck, so their lidar heights, 5–14 m, are mostly the deck's. One
+skatepark of 22 lies outside the lidar. Wherever a spot comes within 3 m of a hand-picked run's line (the
+autopilot keeps within 2.4 m of it), between 0.5 m under the line and 2.2 m over it, the stretch is cut
+out. Three rails lose 1–15 m, on the Red Square, Kinnear Park and Admiral runs, and an 11 m rail on Red
+Square's run is gone. With the spots in place the ten runs still ride 10/10 with no hits.
+
 ## Playing
 
 Open `game/` in Godot and press Play, or run
@@ -159,7 +195,7 @@ run in `best_times.json` in Godot's user data folder.
 | Keys | Pad | |
 |---|---|---|
 | A / D or ← / → | left stick | steer |
-| W or ↑ | right trigger | tuck; push (skate) when slow |
+| W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise |
 | S or ↓ | left trigger | brake (a skidded stop) |
 | Space | A | jump; hold to charge it |
 | R | Y | back to the last checkpoint |
@@ -170,10 +206,15 @@ run in `best_times.json` in Godot's user data folder.
 The skier (`scripts/rider.gd`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
 Its edges take out sideways speed, and a clean carve hands most of that energy back as speed along the
-skis, never more than the edges took, so turning costs little while skidding costs a lot. The brake is a
-skidded stop of 0.65 g. Ledges up to 0.5 m (curbs, stair risers, the lip of a deck) are ridden up;
-anything taller needs a jump. It tops out near 30 m/s on the steepest blocks. The chase camera
-(`scripts/chase_camera.gd`) pulls in front of anything between it and the rider.
+skis, never more than the edges took, so turning costs little while skidding costs a lot. A set edge
+also holds the skis against the part of the slope's pull that lies across them. The snow's push back
+does no work along the skis, so it adds no speed, and a skier stands still across a slope as steep as
+the floor allows. Only the brake, a skidded stop of 0.65 g, lets the skis slip down it. Pushing when
+slow skates at 2 m/s² up to 6 m/s; with the skis pointing up a rise the push can't hold, the skier
+steps up it (herringbone or side-step) at 1 m/s, gaining at most 0.4 m of height a second, instead of
+sliding back. Both paces are estimates, not measurements. Ledges up to 0.5 m (curbs, stair risers, the
+lip of a deck) are ridden up, even met at a glancing angle; anything taller needs a jump. It tops out
+near 30 m/s on the steepest blocks. The chase camera (`scripts/chase_camera.gd`) pulls in front of anything between it and the rider.
 
 Water (the Sound, the lakes, Colman Pool, Drumheller Fountain) carries the skis while they plane on it, as in a spring pond
 skim. Planing lift goes with speed squared times the trim angle, so the skis trim up as they slow; below
@@ -205,8 +246,9 @@ numbers are in `data/out/verify_report.json`.
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
-| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s |
-| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks) | 10/10 finish in 95–612 s, mean 7.2–13.9 m/s, top 17.7–27.9 m/s, at most 2.7 m off the line, no wall hit; the West Seattle run skims Colman Pool from 13.7 to 9 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s; across the slope it moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
+| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 95–611 s, mean 7.2–14.0 m/s, top 17.6–28.0 m/s, at most 2.4 m off the line, no wall hit; the West Seattle run skims Colman Pool from 14.2 to 10.5 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
@@ -286,6 +328,14 @@ Known limits:
   tops, so a roof (2×) stands higher over its stands than it does in reality; back
   walls close the gap at Lumen Field and Husky Stadium, with no extra roof
   supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
+- Street rails follow OSM's stair line, the middle of the stair, not its sides: OSM seldom says which side
+  a handrail is on. Where a run takes a stair, its rail is cut back from the run, not moved to one side.
+  Nothing grinds yet: a rail or ledge top is a floor or a wall like any other.
+- 60 of the placed walls stand over 8 m. The lidar surface over a free-standing wall also takes in hedges,
+  trees and buildings beside it (0.24 m high at the median against OSM's heights), so the tallest are
+  probably not walls that tall. A stair set is the terrain's 2 m grid, a slope without steps.
+- The 40° and 45° limits on rideable spots are judgments from the building codes and skatepark banks,
+  not measured from riders.
 - The rider's physics is a few terms (above). Nothing makes it fall: a wall costs speed and no
   more. The skier is a figure built from primitives, and a board is a model swap away.
 - The autopilot holds 6 m/s² in turns and at most 26 m/s, and lets its speed run in the last 100 m before
@@ -392,8 +442,8 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
   round it through the same corridor: 13, 21 and 32 runs, typically moved 5–30 m. Three lines have no way
   round and stay as drawn (Baker's Gunners Bowl, Stevens' Gemini and South Park).
 - **Start.** A course starts where its line first falls down the slope: 0.6 m in the next 6 m, 1 m in
-  20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rider can't push off
-  from a standstill across a side slope, and a skier skates that bit off the unload ramp anyway.
+  20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rule dates from when the rider
+  couldn't push off from a standstill across a side slope; it can now, but a skier skates that bit off the unload ramp anyway.
 - **Slope.** Steepness over 30 m against the trail-map rating: a green should have under 10 % of its
   length over 25°, a double black a pitch over 35°. Seven runs miss (`runs.json` lists them); they stay.
 
@@ -405,7 +455,7 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
 | Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.7 % | ✅ |
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
-| The autopilot rides every run under the game's physics (`test_runs.gd`) | 37/38 | 69/75 | 134/139 | ❌ 240/252 |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -422,13 +472,28 @@ Northway, Powder Bowl, Southback, Ivor's Trees, Left and Right Angle Trees. `ver
 each the closest OSM name. The runs OSM has and the trail maps don't (113, mostly glades and named
 lines through the bowls) are courses too.
 
-**The ride test fails 12 of 252 runs.** On the rider and autopilot this branch started from, 251 of
-252 finished. Main's "Keep turns from adding speed to the skier" changed that. On a line that climbs
-or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap Road, Stevens' Skid Road,
-cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes), the rider now slows to a stop and slides off
-down the fall line. Letting the autopilot keep the speed a rise ahead needs fixed one of the twelve,
-so the cause is the rider's traverse at low speed, not the braking plan. The rider is the main game
-code's, so it is left as it is here.
+**Every run rides, 252/252.** After "Keep turns from adding speed to the skier" (`2724dbb`) twelve
+failed: on a line that climbs or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap
+Road, Stevens' Skid Road, cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes) the rider slowed to a
+stop and slid off down the fall line. Two faults in the rider caused it:
+
+- The edges took out sideways speed at a fixed rate (10/s), so the slope's pull across the skis always
+  left a sideslip of g sin θ over that rate, 0.5 m/s at 30°. A stopped rider slid down the fall line, and one
+  slowing on a rise slid back down it. A set edge now holds that pull, and pushing steps up a rise.
+- Godot's `floor_stop_on_slope` was off. Each slide then pushes the body off a slope by the safe margin
+  and the floor snap puts it back straight down, a creep down the fall line of about 0.6 m/s at 30°
+  whatever the rider's velocity: a rider stepping up a 30° slope at 0.6 m/s stayed where it was. With
+  it on, the body moves at the rider's velocity on any slope.
+
+The edge hold also means a traverse no longer turns part of the slope's sideways pull into speed, so the
+West Seattle run reached Colman Pool about 1 m/s slower and met its west edge a few tenths of a metre
+further along. There the step-up came down on the deck's edge, too steep to stand on, and the skier
+scraped along the wall and sank. A step met at a glancing angle now carries on into the ledge by the
+body's radius, and the run skims the pool and steps out as before.
+
+Several lines still climb steeply, which a skier would step up or walk round: I-405 climbs 25 m between
+220 and 320 m at up to 25°, and Cowboy Cliffs climbs at up to 37° near 840 and 930 m. The rider steps up
+them at 0.66 m/s or more, above the ride test's 0.6 m/s stall limit.
 
 ### Buses
 
@@ -511,14 +576,16 @@ cd pipeline
 ../.tools/env/bin/python 50_export_engine.py 3 2 # again: levels the ground across the runs' lines
 ../.tools/env/bin/python 51_runs.py             # again, on the levelled ground (clears the trees on the lines)
 ../.tools/env/bin/python 55_snow_textures.py
+../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~1.5 min)
 cd .. && godot --headless --path game --import
-godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn
+godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~80 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
+godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
 ```
@@ -529,7 +596,9 @@ Screenshots need a display. They can't be rendered headless:
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture.gd
 ```
 
-That writes `game/captures/` with the Kerry Park view, a top-down capture of
+With `-- --spots` it renders the known street spots placed with a collider instead (`spot_<id>.png`: the
+Blaine Street Stairs, Harbor Steps and Pike Street Hillclimb rails and the International Fountain's bowl).
+Without it, it writes `game/captures/` with the Kerry Park view, a top-down capture of
 Seattle Center, `blind_01…10.png` for the recognition test, and
 `capture_report.json`. The report confirms that Terrain3D's height under each eye
 matches the pipeline's to 0.5 m. The answers are in `data/out/blind_test_key.json`

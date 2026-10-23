@@ -5,6 +5,7 @@
 game/terrain_data/
 game/assets/buildings/
 game/assets/trees/
+game/assets/spots/
 game/assets/*.glb
 game/assets/*.glb.import
 game/seattle.tscn
@@ -15,4 +16,6 @@ game/verify_engine_out.json
 game/captures/
 __pycache__/
 game/ride_test_out.json
+game/spots_out.json
+game/spots_probe_out.json
 game/resorts/
