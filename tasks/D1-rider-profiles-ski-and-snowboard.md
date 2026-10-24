@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Rider
 Needs: S3
-Branch: -
+Branch: night/D1-rider-profiles-ski-and-snowboard
 Model: claude-fable-5-1, effort high
 
 ## Task
