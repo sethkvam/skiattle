@@ -29,7 +29,7 @@ Sources (resorts.RESORTS[key]["lidar"]):
               re-delivery of the same returns as COPC, in NAD83 / UTM 10N and NAVD88 metres on the
               points' own datum, so taken as they are. All 44 tiles over the AOI are streamed, each
               1 km tile reading only the octree nodes it needs (readers.copc over HTTPS with a SAS
-              token from pckit; no local copy), about 9 min for the AOI.
+              token from pckit; no local copy), about 25 min for the AOI.
         laz   (--rockyweb, or when Planetary Computer doesn't answer) the LAZ tiles within reach_m of
               a run or lift, downloaded from USGS rockyweb (raw/laz/, about 100-300 MB each),
               LAZ_CONNECTIONS at a time. rockyweb queues downloads: it answers HTTP 429 until there
@@ -76,7 +76,7 @@ COARSE_RESOLUTION = 3.0   # Seattle's, for a tile whose finest node can't be rea
 LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 KiB/s)
 LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
 COPC_THREADS = 8          # node requests at once per COPC tile read (each blob connection gets ~4 MB/s)
-COPC_TILE_S = 600         # a 1 km tile streamed from COPC takes 0.5-2 min; one that takes this long has hung
+COPC_TILE_S = 300         # a 1 km tile streamed from COPC takes 0.5-2.5 min; one that takes this long has hung
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
 POINTS_ENV = "R20_POINTS"  # laz kind: "copc" or "laz", from point_source(), for the tile subprocesses
