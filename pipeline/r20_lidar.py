@@ -11,6 +11,8 @@ Writes (1 m, UTM 10N, NAVD88 m, pixel corners on whole metres of the AOI):
                1/9 arc-second (about 3 m) lidar DEM
   canopy_map_1m.tif  (ept, laz) the Meta/WRI canopy height over the whole AOI: the surface where the
                flight has no first returns, and what r30_trees.py checks the lidar's trees against
+  first_returns_1m.tif  (ept, laz) per cell, band 1 the first returns of classes 1 and 2, band 2 those of
+               them with more returns behind (COUNTS): r30_trees.py tells crowns from rock with them
   lidar.json   what each came from, coverage, and the elapsed time per stage
 
 Sources (resorts.RESORTS[key]["lidar"]):
@@ -80,6 +82,12 @@ COPC_TILE_S = 300         # a 1 km tile streamed from COPC takes 0.5-2.5 min; on
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
 POINTS_ENV = "R20_POINTS"  # laz kind: "copc" or "laz", from point_source(), for the tile subprocesses
+# Per-tile counts beside dtm and dsm (ept and laz): the first returns of classes 1 and 2 in each cell, and
+# those with more returns behind them. A crown lets part of each pulse through to what is under it; rock
+# stops it, so r30_trees.py drops Baker's "trees" whose first returns within 2 m are nearly all single.
+COUNTS = {"first_n": "ReturnNumber == 1 && (Classification == 1 || Classification == 2)",
+          "first_multi_n": "ReturnNumber == 1 && NumberOfReturns > 1 && (Classification == 1 || Classification == 2)"}
+BIN = {"count": {"binmode": True}, "idw": {}, "max": {}}   # counts: the returns inside each cell, not within its radius
 DEM_1M = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects"
 NED19 = "/vsizip//vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/19/IMG/{0}.zip/{0}.img"
 DEM_SOURCES = {
@@ -189,10 +197,18 @@ def seamless_fill(r, dem, used):
 
 # ------------------------------------------------------------------ ept -----
 
+def tile_paths(d, x0, y0):
+    """Each per-tile product's path, for those not written yet (a tile written before the return counts
+    existed gets just those: its dtm and dsm stay as they were)."""
+    paths = {k: d / k / f"{x0}_{y0}.tif" for k in ("dtm", "dsm", *COUNTS)}
+    return {k: p for k, p in paths.items() if not p.exists()}
+
+
 def ept_tile(url, x0, y0, d, resolution=EPT_RESOLUTION):
-    """Grid one 1 km tile from the EPT: dtm/<x>_<y>.tif (IDW of ground), dsm/<x>_<y>.tif (max of first returns)."""
-    dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
-    if dtm.exists() and dsm.exists():
+    """Grid one 1 km tile from the EPT: dtm/<x>_<y>.tif (IDW of ground), dsm/<x>_<y>.tif (max of first returns)
+    and the COUNTS of first returns."""
+    todo = tile_paths(d, x0, y0)
+    if not todo:
         return 0
     to3857 = Transformer.from_crs(CRS, "EPSG:3857", always_xy=True)
     xs, ys = to3857.transform([x0 - BUFFER, x0 + TILE + BUFFER, x0 - BUFFER, x0 + TILE + BUFFER],
@@ -212,11 +228,15 @@ def ept_tile(url, x0, y0, d, resolution=EPT_RESOLUTION):
     if n == 0:
         return 0
     a = p.arrays[0]
-    for expr, sel, w in (("Classification == 2", a["Classification"] == 2, writer(dtm, "idw", 4)),
-                         ("ReturnNumber == 1 && (Classification == 1 || Classification == 2)",
-                          (a["ReturnNumber"] == 1) & np.isin(a["Classification"], (1, 2)), writer(dsm, "max", 1))):
-        if sel.any():
-            pdal.Pipeline(json.dumps([{"type": "filters.expression", "expression": expr}, w]), arrays=p.arrays).execute()
+    first = (a["ReturnNumber"] == 1) & np.isin(a["Classification"], (1, 2))
+    for name, expr, sel, kind, window in (
+            ("dtm", "Classification == 2", a["Classification"] == 2, "idw", 4),
+            ("dsm", COUNTS["first_n"], first, "max", 1),
+            ("first_n", COUNTS["first_n"], first, "count", 0),
+            ("first_multi_n", COUNTS["first_multi_n"], first & (a["NumberOfReturns"] > 1), "count", 0)):
+        if name in todo and sel.any():
+            pdal.Pipeline(json.dumps([{"type": "filters.expression", "expression": expr},
+                                      {**writer(todo[name], kind, window), **BIN[kind]}]), arrays=p.arrays).execute()
     return n
 
 
@@ -462,13 +482,13 @@ def tile_readers(r, points, x_lo, y_lo, x_hi, y_hi, only=None):
 def laz_tile(r, x0, y0, d, points="copc", only=None):
     """Grid one 1 km tile from the flight's tiles that overlap it (tile_readers: COPC or LAZ), exactly as
     ept_tile grids the EPT's points: dtm/<x>_<y>.tif (IDW of ground, window 4), dsm/<x>_<y>.tif (max of
-    first returns of classes 1 and 2). Each tile is streamed through PDAL with the noise and the returns
-    neither product uses dropped first, so a worker holds only the points it grids."""
-    dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
-    if dtm.exists() and dsm.exists():
+    first returns of classes 1 and 2) and the COUNTS of first returns. Each tile is streamed through PDAL
+    with the noise and the returns no product uses dropped first, so a worker holds only the points it grids."""
+    todo = tile_paths(d, x0, y0)
+    if not todo:
         return 0
     x_lo, y_lo, x_hi, y_hi = x0 - BUFFER, y0 - BUFFER, x0 + TILE + BUFFER, y0 + TILE + BUFFER
-    keep = ("X", "Y", "Z", "Classification", "ReturnNumber")
+    keep = ("X", "Y", "Z", "Classification", "ReturnNumber", "NumberOfReturns")
     parts = []
     for stages, z_to_m in tile_readers(r, points, x_lo, y_lo, x_hi, y_hi, only):
         p = pdal.Pipeline(json.dumps(stages + [
@@ -489,10 +509,13 @@ def laz_tile(r, x0, y0, d, points="copc", only=None):
                 "width": TILE, "height": TILE, "output_type": kind, "window_size": window, "data_type": "float32",
                 "nodata": NODATA, "gdalopts": "COMPRESS=DEFLATE,PREDICTOR=3,TILED=YES"}
 
-    for sel, w in ((a["Classification"] == 2, writer(dtm, "idw", 4)),
-                   (a["ReturnNumber"] == 1, writer(dsm, "max", 1))):
-        if sel.any():
-            pdal.Pipeline(json.dumps([w]), arrays=[a[sel]]).execute()
+    first = a["ReturnNumber"] == 1
+    for name, sel, kind, window in (("dtm", a["Classification"] == 2, "idw", 4),
+                                    ("dsm", first, "max", 1),
+                                    ("first_n", first, "count", 0),
+                                    ("first_multi_n", first & (a["NumberOfReturns"] > 1), "count", 0)):
+        if name in todo and sel.any():
+            pdal.Pipeline(json.dumps([{**writer(todo[name], kind, window), **BIN[kind]}]), arrays=[a[sel]]).execute()
     return len(a)
 
 
@@ -508,7 +531,7 @@ def merge_tiles(r, kind):
 def from_points(r, rep):
     """Ground and surface from the flight's returns (EPT or LAZ tiles), checked against and filled from
     USGS's 1 m DEM of the same flight."""
-    for kind in ("dtm", "dsm"):
+    for kind in ("dtm", "dsm", *COUNTS):
         (r.work / kind).mkdir(exist_ok=True)
     laz = r.info["lidar"]["kind"] == "laz"
     if laz:
@@ -533,6 +556,10 @@ def from_points(r, rep):
     rep["tiles_read_coarse"] = coarse
     rep["stream_s"] = round(time.time() - t0, 1)
     dtm, dsm = merge_tiles(r, "dtm"), merge_tiles(r, "dsm")
+    counts = np.stack([np.where(c == NODATA, 0, c) for c in (merge_tiles(r, k) for k in COUNTS)])
+    with rasterio.open(r.out / "first_returns_1m.tif", "w", **{**profile(r.aoi), "count": 2, "dtype": "uint16",
+                                                               "nodata": None, "predictor": 2}) as dst:
+        dst.write(np.clip(counts, 0, 65535).astype(np.uint16))
     first = dsm != NODATA
     have = dtm != NODATA
     rep["ground_cells_from_returns"] = round(float(have.mean()), 4)
