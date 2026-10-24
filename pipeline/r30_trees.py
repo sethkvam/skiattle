@@ -116,11 +116,15 @@ def check_vs_canopy_map(r, dem, mask_all, t):
     d, k = cKDTree(b[:, :2]).query(a[:, :2], distance_upper_bound=3.0)
     hit = np.isfinite(d)
     dh = b[k[hit], 2] - a[hit, 2]
+    # the map's tallest within 3 m of each lidar tree top: does it see a tree there, and how tall?
+    tall = ndimage.maximum_filter(canopy, 7)[(y1 - a[:, 1]).astype(int), (a[:, 0] - x0).astype(int)]
     return {"area_km2": round(float(first.sum()) / 1e6, 1),
             "trees_lidar": int(len(a)), "trees_canopy_map": int(len(b)),
             "median_height_m": [round(float(np.median(a[:, 2])), 1), round(float(np.median(b[:, 2])), 1)],
             "p95_height_m": [round(float(np.percentile(a[:, 2], 95)), 1), round(float(np.percentile(b[:, 2], 95)), 1)],
             "cover_over_2m": [round(float((chm_lidar[first] > 2).mean()), 3), round(float((canopy[first] > 2).mean()), 3)],
+            "map_at_lidar_tops": {"median_map_minus_lidar_m": round(float(np.median(tall - a[:, 2])), 1),
+                                  "share_map_under_2m": round(float((tall < 2).mean()), 3)},
             "lidar_trees_with_a_map_tree_within_3m": round(float(hit.mean()), 3),
             "matched_height_map_minus_lidar_m": {"median": round(float(np.median(dh)), 1),
                                                  "mad": round(float(np.median(np.abs(dh - np.median(dh)))), 1)},
