@@ -20,3 +20,6 @@ game/spots_out.json
 game/spots_probe_out.json
 game/resorts/
 game/bench/
+
+# The overnight dispatcher's log (docs/OVERNIGHT.md)
+tasks/night-log.md
