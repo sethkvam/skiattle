@@ -486,6 +486,28 @@ func _build_hud() -> void:
 	var help := Label.new()
 	help.text = "1-9 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
+	_add_settings_entry(box)
+
+
+## A Settings button under the runs, opening the graphics settings (scripts/settings.gd, the Settings
+## autoload) in place of the run picker.
+func _add_settings_entry(box: VBoxContainer) -> void:
+	var settings := get_node_or_null("/root/Settings")
+	if settings == null:
+		return
+	var screen: Control = settings.make_screen()
+	_hud.add_child(screen)
+	var b := Button.new()
+	b.name = "SettingsButton"
+	b.text = "Settings: graphics"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(func() -> void:
+		_menu.visible = false
+		screen.open())
+	screen.closed.connect(func() -> void:
+		_menu.visible = state == State.MENU
+		b.grab_focus())
+	box.add_child(b)
 
 
 func _label(parent: Control, size: int, pos: Vector2) -> Label:
