@@ -72,6 +72,7 @@ LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 Ki
 LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 FEATHER_M = 5             # the returns' ground blends into the DEM over this much next to a gap (see from_points)
+FILL_SMOOTH = 10          # passes of GDAL's 3 x 3 smoothing over the cells filled from the edges
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
 DEM_1M = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects"
 NED19 = "/vsizip//vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/19/IMG/{0}.zip/{0}.img"
@@ -512,6 +513,7 @@ def swath_report(r):
 SMRF = {"slope": 0.3, "window": 18.0, "threshold": 0.5, "scalar": 1.25, "cell": 1.0}   # see swath_tile
 SWATH_BUFFER = 60   # m of points round a tile for SMRF's opening (window 18 m) and the noise filter
 MAX_TREE_M = 100    # returns this far above the ground are noise (r30_trees.py drops canopy over 100 m too)
+GUIDE_M, GUIDE_SLOPE_M = 1.5, 2.0   # SMRF ground over GUIDE_M + GUIDE_SLOPE_M x tan(slope) above the DEMs is not ground
 
 
 def swath_tile(r, x0, y0, d):
@@ -545,8 +547,11 @@ def swath_tile(r, x0, y0, d):
     a = np.concatenate(parts)
     a["Classification"] = 1
     p = pdal.Pipeline(json.dumps([{"type": "filters.elm"},
-                                  {"type": "filters.smrf", "ignore": "Classification[7:7]", **SMRF},
-                                  {"type": "filters.hag_nn"}]), arrays=[a])
+                                  {"type": "filters.smrf", "ignore": "Classification[7:7]", **SMRF}]), arrays=[a])
+    p.execute()
+    a = p.arrays[0]
+    guide_ground(r, a, (x_lo, y_lo, x_hi, y_hi))
+    p = pdal.Pipeline(json.dumps([{"type": "filters.hag_nn"}]), arrays=[a])
     p.execute()
     a = p.arrays[0]
     a["Classification"][(a["HeightAboveGround"] > MAX_TREE_M) & (a["Classification"] != 2)] = 7
@@ -561,6 +566,30 @@ def swath_tile(r, x0, y0, d):
         if sel.any():
             pdal.Pipeline(json.dumps([w]), arrays=[a[sel]]).execute()
     return len(a)
+
+
+def guide_ground(r, a, box):
+    """SMRF keeps the crowns of dense subalpine clumps as ground on steep slopes (Silver Basin: 3-5 m above the
+    vendor's ground, under 4-10 m of canopy). The USGS DEMs over the map (work/guide_dem.tif, written by
+    from_points) are bare earth from classified returns, Pierce County's own among them: ground returns more than
+    GUIDE_M + GUIDE_SLOPE_M x tan(slope) above them go back to unclassified. In place; -> how many."""
+    from rasterio.windows import from_bounds
+    from scipy.ndimage import map_coordinates
+    guide = r.work / "guide_dem.tif"
+    g = a["Classification"] == 2
+    if not guide.exists() or not g.any():
+        return 0
+    x_lo, y_lo, x_hi, y_hi = box
+    with rasterio.open(guide) as src:
+        win = from_bounds(x_lo, y_lo, x_hi, y_hi, src.transform)
+        d = src.read(1, window=win, boundless=True, fill_value=NODATA)
+    d = np.where(d == NODATA, np.nan, d)
+    gy, gx = np.gradient(d)
+    tol = GUIDE_M + GUIDE_SLOPE_M * np.hypot(gx, gy)
+    ij = [y_hi - a["Y"][g] - 0.5, a["X"][g] - x_lo - 0.5]
+    over = a["Z"][g] - map_coordinates(d, ij, order=1, cval=np.nan) > map_coordinates(tol, ij, order=1, cval=np.nan)
+    a["Classification"][np.flatnonzero(g)[over]] = 1
+    return int(over.sum())
 
 
 def merge_tiles(r, kind):
@@ -625,6 +654,11 @@ def from_points(r, rep):
         rep.update(swath_report(r))
     x0, y0, x1, y1 = r.aoi
     tiles = [(x, y) for y in range(y0, y1, TILE) for x in range(x0, x1, TILE)]
+    # USGS's DEMs of the flights over the map: the cross-check and the fill below, and swath_tile's guide
+    usgs, used, code, same = usgs_dem(r)  # same: the cells the cross-check may use, the flight's own DEM
+    if r.info["lidar"]["kind"] == "swath":
+        with rasterio.open(r.work / "guide_dem.tif", "w", **profile(r.aoi)) as dst:
+            dst.write(usgs, 1)
     t0 = time.time()
     pts = done = 0
     coarse = []
@@ -643,7 +677,6 @@ def from_points(r, rep):
     have = dtm != NODATA
     rep["ground_cells_from_returns"] = round(float(have.mean()), 4)
     # Cross-check: USGS's own 1 m DEM of the same flight, where both have ground from returns.
-    usgs, used, code, same = usgs_dem(r)  # same: the cells the cross-check may use, the flight's own DEM
     both = have & same
     dz = (dtm - usgs)[both]
     rep["check_vs_usgs_1m_dem"] = {"tiles": used, "cells": int(both.sum()), "median_m": round(float(np.median(dz)), 3),
@@ -666,10 +699,20 @@ def from_points(r, rep):
     dem[band] = w * dtm[band] + (1 - w) * usgs[band]
     rep["seam_after_feather"] = seam(dem, usgs, have, from_usgs)
     src = np.where(have, SRC_LIDAR, np.where(from_usgs, code, SRC_FILLED)).astype(np.uint8)
-    known = dem != NODATA
-    dem = fillnodata(dem, mask=known.astype("uint8"), max_search_distance=FILL_M, smoothing_iterations=0)
-    src[dem == NODATA] = SRC_SEAMLESS
+    # Cells no lidar covers: interpolated from the edges of the lidar ground, blending into the 1/3" DEM by
+    # FILL_M from them. GDAL's edge fill alone leaves terraces (it takes the nearest edge cell in each of four
+    # directions), and where a gap opens past the flight's edge it ended in a step to the 1/3" DEM at FILL_M:
+    # walls of 4-5 m where Crystal's flight lines end inside the map.
+    from scipy.ndimage import distance_transform_edt
+    gap = dem == NODATA
+    edge = fillnodata(dem.copy(), mask=(~gap).astype("uint8"), max_search_distance=FILL_M,
+                      smoothing_iterations=FILL_SMOOTH)
     dem = seamless_fill(r, dem, used)
+    near = gap & (edge != NODATA) & (dem != NODATA)
+    w = np.clip(1 - distance_transform_edt(gap)[near] / FILL_M, 0, 1)
+    dem[near] = w * edge[near] + (1 - w) * dem[near]
+    dem[gap & (edge != NODATA) & (dem == NODATA)] = edge[gap & (edge != NODATA) & (dem == NODATA)]
+    src[gap & (edge == NODATA)] = SRC_SEAMLESS
     rep["ground_cells_from_usgs_1m_dem"] = round(float(from_usgs.mean()), 4)
     # Trees where the flight has no first returns (Stevens west of the county line, Baker's north-east
     # ridges): the canopy map. It is kept for r30_trees.py to check the lidar's trees against.
