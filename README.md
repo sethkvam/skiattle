@@ -225,6 +225,128 @@ length of Colman Pool. The West Seattle run skims the pool on its way to the Fau
 Fountain's capstone stands 0.69 m over its water, too high to ride out over, so a skier can skim into the
 pond but not out of it.
 
+## Graphics settings
+
+**Settings: graphics**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
+Settings autoload, and `scripts/settings_screen.gd`). A change applies at once and is saved in
+`settings.json` beside `best_times.json`. With no file, or one that isn't a settings file, the game starts
+on High, and a setting the file gets wrong takes High's value. Everything is applied at run time: the
+window and the 3D viewport when a setting changes, and each map's sun, shadows and environment as the map
+loads, Seattle and the three ski areas alike. The scene files and `assets/environment.tres` are never
+changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always did.
+
+| Setting | Choices | |
+|---|---|---|
+| Window, resolution, vsync | windowed at 1280×720 to 3840×2160, fullscreen, exclusive fullscreen | Fullscreen draws at the screen's own size, which on a Retina screen is far over 1080p. The HUD scales with the window |
+| Render scale, upscaler | 50, 59, 67, 77, 100 %; bilinear, AMD FSR 1 and 2, MetalFX spatial and temporal | The 3D image's resolution and how it is scaled up to the window. MetalFX needs Godot's Metal driver, the default on macOS |
+| MSAA, TAA, screen-space AA | off to 8×; off, on; off, FXAA, SMAA | |
+| Shadow quality, distance | Low to Ultra (below); 1 to 5 km | |
+| Ambient occlusion | off, low, medium, high | Godot's SSAO over 2 m (an eave, a deck over the street, a crown over the snow), fading out from 50 to 300 m. It darkens the sky's light, not the sun's |
+| Indirect light | off, on | Godot's SSIL: light off sunlit snow and walls onto what faces them |
+| Sky | procedural, physical | `environment.tres`'s sky, or Godot's physical sky (below) |
+
+| Preset | Low | Medium | High (the default) | Ultra |
+|---|---|---|---|---|
+| 3D resolution | 67 %, FSR 1 | 100 % | 100 % | 100 % |
+| Anti-aliasing | FXAA | 4× MSAA | 4× MSAA | 4× MSAA and TAA |
+| Shadow cascades | 2 over 1.5 km, the first to 300 m | 4 over 3 km, the first to 300 m | 4 over 3 km, the first to 60 m, blended | 4 over 3 km, the first to 45 m, blended |
+| Shadow atlas, filter | 2048, hard | 4096, soft low | 4096, soft low | 8192, soft high, a sun 0.53° wide |
+| Ambient occlusion | off | off | medium, half resolution | high, full resolution |
+| Indirect light | off | off | off | on |
+| Sky | procedural | procedural | physical | physical |
+
+**Medium is the game as it looked before the settings**: 4× MSAA, Godot's default cascades, the
+procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
+change is the sun's direction, by 0.42° (below). High's nearest cascade ends at 60 m instead of 300 m, so
+on the same atlas the shadows round the skier are five times sharper, while the far cascades still reach
+the hills 3 km off. Ultra's twice-as-wide atlas and 45 m first cascade make them 2.7 times sharper
+again, and its sun, as wide as the real one (0.53°, Allen's Astrophysical Quantities), softens shadows
+with distance from what casts them and draws a sun disk.
+
+No preset's frame time has been measured: headless Godot draws nothing. These are predictions for the
+owner's Mac (an M3 Pro with 18 GB; `tools/bench.gd` records the machine) at 1080p, for the bench to
+confirm or overturn:
+
+- Low is the cheapest by a wide margin: 45 % of the pixels, two cascades over half the distance.
+- Medium's frame time is the unknown everything else adds to.
+- High costs Medium plus 1–3 ms: the ambient occlusion at half resolution, and the blend between
+  cascades. The physical sky costs about what the procedural one does: it is drawn behind the map each
+  frame, but the radiance map it lights the map with is redrawn only when the sky or the sun changes.
+  Predicted to hold 60 fps if Medium has 3 ms to spare.
+- Ultra misses 60 fps: SSIL, full-resolution ambient occlusion, TAA, the 8192 atlas and the soft sun at once.
+
+**The sun** stands where NOAA's solar calculator puts it (`scripts/sun.gd`: NOAA's equations, after
+Meeus, with its refraction) on 20 Feb 2027 at 14:00 PST, the date and hour the pipeline already uses
+(`config.SUN_ALTITUDE_AZIMUTH_DEG`): over the Space Needle, 27.81° up, from 207.11°. The maps' −z is UTM
+zone 10's grid north, 0.48° east of true north at the Needle (grid convergence, Snyder, Map Projections:
+A Working Manual, 1987), so on the map the sun comes from 206.63°, 0.42° off where the scene builders
+point it. Each ski area is lit from its base lodge at the same date and hour: Baker 26.51° up from 207.52°
+(206.53° on its grid), Stevens 27.31° from 208.40° (206.99°), Crystal 28.14° from 208.20° (207.09°).
+
+**The physical sky** is Godot's (Rayleigh and Mie scattering, with Preetham's turbidity) at a clear
+day's turbidity of 3, brightened 3.8×. At Godot's own settings it gives an upward face 0.055 of sky
+light (linear luminance, cosine-weighted over the sky) where `environment.tres`'s procedural sky gives
+0.210, so High would have dimmed every shadow and sky-lit face to a quarter. `tools/sky_radiance.py`
+runs both skies' shader code from Godot 4.7's source to find the factor. It isn't the procedural sky's
+colour: paler at the zenith, bright toward the sun, darker away from it.
+
+### The ground at 1 m
+
+The ground is surveyed at 1 m (`dem_1m.tif`) and drawn at 2 m. To see what 1 m would cost,
+`tools/terrain_block.py` cuts an 8 × 8 km block (downtown, the waterfront, Queen Anne, Capitol Hill and
+part of Elliott Bay) at 2 m from the game's own heights, and at 1 m from the master DEM through the same
+`engine_y`. The two agree exactly on the vertices they share, since both average the four 1 m cells round
+a vertex. `game/tools/bench_terrain.gd` imports each into Terrain3D, then loads it in a fresh process,
+twice each, from a warm disk cache:
+
+| | Regions | Disk | Load | Memory | GPU copy |
+|---|---|---|---|---|---|
+| The block at 2 m | 16 | 58 MB | 0.33–0.42 s | 213 MB | 213 MB |
+| The block at 1 m | 64 | 211 MB | 1.19–1.34 s | 854 MB | 853 MB |
+| Seattle as built, 2 m | 150 | 415 MB | 3.14–3.17 s | 2,001 MB | 2,000 MB |
+| Seattle at 1 m, from the block | 600 | about 1.5 GB | about 12 s | about 8.0 GB | about 8.0 GB |
+
+A region is 1024 × 1024 vertices at any spacing and holds 13.3 MB in memory: the 32-bit height and
+control maps, and the colour map with its mipmaps. So 1 m costs four times as much for the same ground.
+Terrain3D 1.0 keeps every region in memory and on the GPU. The GPU column is those same maps, since
+headless Godot makes no GPU copies to measure. The whole map at 1 m would need about 16 GB of the M3
+Pro's 18 GB of unified memory for the ground alone. It doesn't fit, so the switch stays with the City
+map lane. Frame time at 1 m is for the bench, on the same block at both spacings (commands below).
+
+### Running the bench and the captures
+
+On a display, in a worktree of this branch (`tools/link_main_data.sh` first):
+
+```sh
+G=/Applications/Godot_mono.app/Contents/MacOS/Godot
+$G --path game --script res://tools/bench.gd                 # ~4 min, vsync off, 1920x1080 window
+cat game/bench/bench-*.md                                     # the table to paste back
+# frame time on the 8 km block at 2 m and at 1 m (under a minute to cut and import, about 1 min each to time)
+.tools/env/bin/python tools/terrain_block.py /tmp/skiattle-block
+$G --headless --path game --script res://tools/bench_terrain.gd -- import /tmp/skiattle-block
+$G --path game --script res://tools/bench.gd -- --presets high --terrain /tmp/skiattle-block/terrain_2m --spacing 2
+$G --path game --script res://tools/bench.gd -- --presets high --terrain /tmp/skiattle-block/terrain_1m --spacing 1
+# before and after: main's captures, then this branch's at Medium (main's look, the sun 0.42° round) and High
+(cd ~/.t3/projects/skiattle && $G --path game --script res://tools/capture.gd)   # main: game/captures there
+for p in medium high; do SKIATTLE_PRESET=$p $G --path game --script res://tools/capture.gd && mv game/captures game/captures-$p; done
+SKIATTLE_PRESET=high $G --path game --script res://tools/capture_resorts.gd -- crystal
+```
+
+The bench flies three stops: the Elliott Bay waterfront from Pier 66 to Colman Dock, 40 m up, facing the
+towers; the Kerry Park view, panning 12° either way; and Crystal Mountain's base lodge, rising 40 m toward
+the summit. At each stop it runs Medium, Low, High, Ultra and Medium again, for 10 s each after 120
+frames to settle. The two Medium passes show any slowdown from heat. It writes frame and GPU p50 and p95
+per preset and stop, and over all stops, to `game/bench/`. Headless it only checks that the path runs.
+`SKIATTLE_PRESET` sets a preset for one run of any tool without saving it.
+
+Known limits:
+
+- No frame has been seen or timed. The presets' costs, the physical sky's colour and the ambient
+  occlusion's radius wait for the bench and the captures.
+- The resolution sets the window. Fullscreen draws at the screen's size, and the render scale brings
+  it down.
+- The skier is still built from capsules.
+
 ## Verification
 
 Each check below compares against something other than this pipeline. The full
@@ -248,6 +370,7 @@ numbers are in `data/out/verify_report.json`.
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s; across the slope it moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 95–611 s, mean 7.2–14.0 m/s, top 17.6–28.0 m/s, at most 2.4 m off the line, no wall hit; the West Seattle run skims Colman Pool from 14.2 to 10.5 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
@@ -653,6 +776,8 @@ godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~80 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
+godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
+godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
