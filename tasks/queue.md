@@ -12,7 +12,9 @@ file by day; the dispatcher reads it at every tick and never edits it.
 | max_launches_per_night | 6 | new workers per night, so two usage windows at most are spent |
 | auto_merge | off | `on` merges a PR whose gate and review both pass; `off` leaves every PR open with a verdict comment |
 | worker_provider | claude | `claude`, `codex`, or `alternate` (switch after each rate limit) |
-| reviewer | claude-opus-5-5 | model that reviews each finished PR |
+| dispatcher_model | claude-sonnet-5-5, effort low | what each tick runs on; set by the thread that registers the scheduled task (`docs/OVERNIGHT.md`, "Scheduling") |
+| worker_model | claude-opus-5-5, effort xhigh, fast mode off | what each Claude worker is launched with; passed explicitly, because a launched thread otherwise inherits the dispatcher's model |
+| reviewer | claude-opus-5-5, effort high | model and effort that review each finished PR |
 
 ## Order
 
