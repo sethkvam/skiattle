@@ -10,7 +10,7 @@ its highest to its lowest point inside the area.
 Two checks against the ground, because OSM runs are often drawn by hand over imagery:
 
   Lane. A run is cut through forest, so its line should sit in the open lane the canopy shows:
-  cells under 2 m of canopy (r20_lidar.py: Stevens' first returns, else the canopy map). Each run's
+  cells under 2 m of canopy (r20_lidar.py: Stevens' and Baker's first returns, else the canopy map). Each run's
   offset is the mean distance from its line (every 2 m) to the nearest open cell. Over LANE_M the
   line is snapped: the least-cost path from its top to its bottom through a corridor of CORRIDOR_M
   either side, where forest costs FOREST_COST times open snow. A snapped line still over LANE_M off

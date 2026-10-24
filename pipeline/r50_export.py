@@ -355,7 +355,7 @@ def main():
         lift_info = lifts(r, g)
         src = json.loads((r.out / "lidar.json").read_text())
         has_returns = lambda X, Y: False  # noqa: E731
-        if src["source"]["kind"] == "ept":
+        if src["source"]["kind"] in ("ept", "laz"):
             import rasterio
             with rasterio.open(r.work / "dsm.vrt") as v:    # the first-return mosaic r20 made
                 first = (v.read(1) != -9999.0).astype(np.float32)
