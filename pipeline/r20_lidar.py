@@ -1,7 +1,7 @@
 """Bare earth and first-return surface for each ski area -> data/resorts/<key>/out/.
 
-usage: r20_lidar.py [baker|stevens|crystal ...]
-       r20_lidar.py --fetch baker     only download the LAZ tiles (resumable; hours, see below)
+usage: r20_lidar.py [baker|stevens|crystal ...] [--rockyweb]
+       r20_lidar.py --fetch baker     only download the LAZ tiles from rockyweb (resumable; hours, see below)
 
 Writes (1 m, UTM 10N, NAVD88 m, pixel corners on whole metres of the AOI):
   dem_1m.tif   bare earth
@@ -22,20 +22,30 @@ Sources (resorts.RESORTS[key]["lidar"]):
         that DEM.
   laz   Mt. Baker: the WA Western North 2016 QL1 flight has no Entwine copy over Baker (the bucket's
         USGS_LPC_WA_Western_North_2016_LAS_2018 is an Entwine subset build stopped at subset 113 of
-        1024, with no ept.json; Baker would be subsets 899-911), so its own LAZ tiles are downloaded
-        from USGS rockyweb (raw/laz/, about 100 MB each), LAZ_CONNECTIONS at a time. rockyweb queues
-        downloads: it answers HTTP 429 until there is room, then sends about 35-90 KiB/s per
-        connection, so the 44 tiles take hours; download() waits, retries and resumes, and logs every
-        attempt to work/laz_fetch.jsonl. Each 1 km tile is then gridded from every return in the LAZ
-        tiles it overlaps, by the same PDAL writers as ept, after converting the tiles' NAD83(HARN) /
-        Washington South feet to UTM 10N and their NAVD88 feet to metres.
+        1024, with no ept.json; Baker would be subsets 899-911), so it is read from the flight's own
+        tiles. Each 1 km tile is gridded from every return in the tiles it overlaps, by the same PDAL
+        writers as ept. The tiles come from one of two places:
+        copc  (the default) Microsoft Planetary Computer's 3dep-lidar-copc collection: USGS's 2018
+              re-delivery of the same returns as COPC, in NAD83 / UTM 10N and NAVD88 metres on the
+              points' own datum, so taken as they are. All 44 tiles over the AOI are streamed, each
+              1 km tile reading only the octree nodes it needs (readers.copc over HTTPS with a SAS
+              token from pckit; no local copy), about 9 min for the AOI.
+        laz   (--rockyweb, or when Planetary Computer doesn't answer) the LAZ tiles within reach_m of
+              a run or lift, downloaded from USGS rockyweb (raw/laz/, about 100-300 MB each),
+              LAZ_CONNECTIONS at a time. rockyweb queues downloads: it answers HTTP 429 until there
+              is room, then sends about 35-106 KiB/s per connection, so the 35 tiles take 5 h;
+              download() waits, retries and resumes, and logs every attempt to work/laz_fetch.jsonl.
+              The tiles' NAD83(HARN) / Washington South feet go to UTM 10N on their datum and their
+              NAVD88 feet to metres.
   dem   Crystal Mountain: its point clouds are only downloadable from the WA DNR portal, which refuses
         this machine (HTTP 403), so the ground is the USGS 3DEP 1 m DEM: lidar bare earth, gridded by
         USGS from the project's own ground returns. With no first returns, the surface is that ground
         plus the Meta / WRI 1 m global canopy height map (Tolan et al. 2024: heights from Maxar imagery,
         trained on aircraft lidar), so trees there are an image model's, not lidar's.
 """
+import http.client
 import json
+import os
 import subprocess
 import sys
 import time
@@ -54,6 +64,7 @@ from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # run as `python -I` (it reads downloads), which drops it
+import pckit  # noqa: E402
 from config import CRS  # noqa: E402
 from resorts import RESORTS, Resort, keys  # noqa: E402
 
@@ -64,8 +75,11 @@ EPT_RESOLUTION = 1.5      # EPSG:3857 units (~1 m on the ground at 47.7N): fores
 COARSE_RESOLUTION = 3.0   # Seattle's, for a tile whose finest node can't be read
 LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 KiB/s)
 LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
+COPC_THREADS = 8          # node requests at once per COPC tile read (each blob connection gets ~4 MB/s)
+COPC_TILE_S = 600         # a 1 km tile streamed from COPC takes 0.5-2 min; one that takes this long has hung
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
+POINTS_ENV = "R20_POINTS"  # laz kind: "copc" or "laz", from point_source(), for the tile subprocesses
 DEM_1M = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects"
 NED19 = "/vsizip//vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/19/IMG/{0}.zip/{0}.img"
 DEM_SOURCES = {
@@ -210,19 +224,27 @@ def tile_subprocess(key, x0, y0, coarse):
     # One interpreter per tile (see 10_lidar_tiles.py: PDAL holds the GIL and aborts on transient HTTP errors).
     # A tile whose finest octree node is unreadable on the server (a corrupt LAZ chunk table) is read
     # again at Seattle's coarser resolution, which stops one level above it; `coarse` collects those.
-    # LAZ tiles are local files: one attempt.
-    laz = RESORTS[key]["lidar"]["kind"] == "laz"
-    for attempt in range(1 if laz else 6):
+    # LAZ tiles are local files: one attempt. COPC tiles are streamed: retried as the EPT's are, each
+    # attempt with a fresh SAS token in its environment, and stopped after COPC_TILE_S (a read can hang
+    # on connections the network has closed).
+    points = os.environ.get(POINTS_ENV)
+    local = RESORTS[key]["lidar"]["kind"] == "laz" and points == "laz"
+    for attempt in range(1 if local else 6):
         res_m = EPT_RESOLUTION if attempt < 3 else COARSE_RESOLUTION
-        res = subprocess.run([sys.executable, "-I", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
-                             capture_output=True, text=True)
+        env = pckit.env(RESORTS[key]["lidar"]["copc"]["collection"]) if points == "copc" else None
+        try:
+            res = subprocess.run([sys.executable, "-I", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
+                                 capture_output=True, text=True, env=env,
+                                 timeout=COPC_TILE_S if points == "copc" else None)
+        except subprocess.TimeoutExpired:
+            res = subprocess.CompletedProcess([], 1, "", f"no answer in {COPC_TILE_S} s")
         if res.returncode == 0:
-            if res_m != EPT_RESOLUTION:
+            if res_m != EPT_RESOLUTION and points != "copc":
                 coarse.append([x0, y0])
             return int(res.stdout.strip().split()[-1])
-        if not laz:
+        if not local:
             time.sleep(3 + 5 * (attempt % 3))
-    raise RuntimeError(f"tile {x0},{y0}: {res.stderr.strip().splitlines()[-1:]}")
+    raise RuntimeError(pckit.scrub(f"tile {x0},{y0}: {res.stderr.strip().splitlines()[-1:]}"))
 
 
 # ------------------------------------------------------------------ laz -----
@@ -270,6 +292,60 @@ def pyproj_crs(feature):
     c = ProjCRS.from_wkt(feature["properties"]["proj:wkt2"])
     h = c.sub_crs_list[0] if c.is_compound else c
     return f"EPSG:{(h.source_crs if h.is_bound else h).to_epsg()}"   # bound: the header's null TOWGS84
+
+
+def copc_index(r):
+    """Planetary Computer's COPC copies of the flight's tiles that reach the AOI (plus BUFFER), from its
+    STAC API -> raw/copc_index.json (hrefs unsigned; a token is added when a tile is read). Each tile's
+    bounds are its points' extent (proj:bbox), in the COPC's own NAD83 / UTM 10N metres."""
+    path = r.raw / "copc_index.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    import geopandas as gpd
+    from pyproj import CRS as ProjCRS
+    from shapely.geometry import box
+    src = r.info["lidar"]["copc"]
+    x0, y0, x1, y1 = r.aoi
+    reach = box(x0 - BUFFER, y0 - BUFFER, x1 + BUFFER, y1 + BUFFER)
+    lon, lat = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True).transform(
+        [x0 - BUFFER, x1 + BUFFER, x0 - BUFFER, x1 + BUFFER], [y0 - BUFFER, y0 - BUFFER, y1 + BUFFER, y1 + BUFFER])
+    lines = gpd.read_file(r.work / "osm.gpkg", layer="pistes").geometry.union_all().union(
+        gpd.read_file(r.work / "osm.gpkg", layer="lifts").geometry.union_all())
+    tiles = []
+    for it in pckit.search(src["collection"], (min(lon), min(lat), max(lon), max(lat))):
+        p = it["properties"]
+        if p.get("3dep:usgs_id") != src["project"]:
+            continue
+        g = box(*p["proj:bbox"][:2], *p["proj:bbox"][3:5])
+        if not g.intersects(reach):
+            continue
+        h, v = ProjCRS.from_json_dict(p["proj:projjson"]).sub_crs_list
+        assert f"EPSG:{h.to_epsg()}" == src["srs"] and v.axis_info[0].unit_name == src["z_unit"], \
+            f"{it['id']}: {h.name} + {v.name}, not {src['srs']} with heights in {src['z_unit']}"
+        tiles.append({"name": it["id"], "href": it["assets"]["data"]["href"], "points": p["pc:count"],
+                      "bounds": [round(c, 1) for c in g.bounds], "to_runs_m": round(g.distance(lines), 1)})
+    tiles.sort(key=lambda t: (t["to_runs_m"], t["name"]))
+    path.write_text(json.dumps(tiles, indent=1))
+    return tiles
+
+
+def point_source(r, rep):
+    """Where Baker's tiles come from this run: 'copc' (Planetary Computer, streamed), or 'laz' (rockyweb,
+    downloaded) with --rockyweb or when Planetary Computer's STAC search or token service doesn't answer."""
+    if "--rockyweb" in sys.argv:
+        return "laz"
+    try:
+        tiles = copc_index(r)
+        pckit.token(r.info["lidar"]["copc"]["collection"])
+    except (OSError, ValueError, http.client.HTTPException) as e:   # ValueError: a bad JSON answer
+        print(f"  Planetary Computer: {pckit.scrub(repr(e))}; downloading the LAZ tiles from rockyweb", flush=True)
+        rep["copc_unavailable"] = pckit.scrub(repr(e))
+        return "laz"
+    rep["copc_tiles"] = len(tiles)
+    rep["copc_points"] = sum(t["points"] for t in tiles)
+    print(f"  {len(tiles)} COPC tiles over the AOI from Planetary Computer "
+          f"({rep['copc_points'] / 1e9:.2f} G points), streamed", flush=True)
+    return "copc"
 
 
 def download(url, dest, log, wait0=20.0, wait_max=300.0, tries=200):
@@ -353,39 +429,60 @@ def fetch_laz(r, rep):
     return tiles
 
 
-def laz_tile(r, x0, y0, d):
-    """Grid one 1 km tile from the LAZ tiles that overlap it, exactly as ept_tile grids the EPT's points:
-    dtm/<x>_<y>.tif (IDW of ground, window 4), dsm/<x>_<y>.tif (max of first returns of classes 1 and 2).
-    Each tile is streamed through PDAL with the noise and the returns neither product uses dropped first,
-    so a worker holds only the points it grids."""
+def tile_readers(r, points, x_lo, y_lo, x_hi, y_hi, only=None):
+    """PDAL reader stages for the flight's tiles that overlap the box (UTM metres), each with the factor
+    that turns its Z into metres: COPC streamed from Planetary Computer and cropped to the box as it is
+    read, already in the frame's metres; or the rockyweb LAZ tiles, cropped in their own feet and then
+    converted. `only`: the tile names (quarter-quad codes, e.g. q48121G6208) to use, all if None."""
+    src = r.info["lidar"]
+    box_utm = f"([{x_lo},{x_hi}],[{y_lo},{y_hi}])"
+    tiles = copc_index(r) if points == "copc" else laz_tiles(r)
+    out = []
+    for t in tiles:
+        b = t["bounds"]
+        if not (b[0] < x_hi and b[2] > x_lo and b[1] < y_hi and b[3] > y_lo):
+            continue
+        if only is not None and not any(f"_{q}" in t["name"] for q in only):
+            continue
+        if points == "copc":
+            out.append(([{"type": "readers.copc", "filename": pckit.sign(t["href"], src["copc"]["collection"]),
+                          "bounds": box_utm, "threads": COPC_THREADS}], 1.0))
+        else:
+            # the box in the LAZ's own coordinates, a little larger, so only its points are reprojected
+            xs, ys = Transformer.from_crs(src["utm"], src["srs"], always_xy=True).transform(
+                [x_lo, x_hi, x_lo, x_hi], [y_lo, y_lo, y_hi, y_hi])
+            native = f"([{min(xs) - 10:.1f},{max(xs) + 10:.1f}],[{min(ys) - 10:.1f},{max(ys) + 10:.1f}])"
+            out.append(([{"type": "readers.las", "filename": str(r.raw / "laz" / f"{t['name']}.laz"),
+                          "override_srs": src["srs"]},
+                         {"type": "filters.crop", "bounds": native},
+                         {"type": "filters.reprojection", "out_srs": src["utm"]}], src["z_to_m"]))
+    return out
+
+
+def laz_tile(r, x0, y0, d, points="copc", only=None):
+    """Grid one 1 km tile from the flight's tiles that overlap it (tile_readers: COPC or LAZ), exactly as
+    ept_tile grids the EPT's points: dtm/<x>_<y>.tif (IDW of ground, window 4), dsm/<x>_<y>.tif (max of
+    first returns of classes 1 and 2). Each tile is streamed through PDAL with the noise and the returns
+    neither product uses dropped first, so a worker holds only the points it grids."""
     dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
     if dtm.exists() and dsm.exists():
         return 0
-    src = r.info["lidar"]
     x_lo, y_lo, x_hi, y_hi = x0 - BUFFER, y0 - BUFFER, x0 + TILE + BUFFER, y0 + TILE + BUFFER
-    files = [r.raw / "laz" / f"{t['name']}.laz" for t in laz_tiles(r)
-             if t["bounds"][0] < x_hi and t["bounds"][2] > x_lo and t["bounds"][1] < y_hi and t["bounds"][3] > y_lo]
     keep = ("X", "Y", "Z", "Classification", "ReturnNumber")
-    # the tile in the LAZ's own coordinates, a little larger, so only its points are reprojected
-    xs, ys = Transformer.from_crs(src["utm"], src["srs"], always_xy=True).transform(
-        [x_lo, x_hi, x_lo, x_hi], [y_lo, y_lo, y_hi, y_hi])
-    native = f"([{min(xs) - 10:.1f},{max(xs) + 10:.1f}],[{min(ys) - 10:.1f},{max(ys) + 10:.1f}])"
     parts = []
-    for f in files:
-        p = pdal.Pipeline(json.dumps([
-            {"type": "readers.las", "filename": str(f), "override_srs": src["srs"]},
-            {"type": "filters.crop", "bounds": native},
+    for stages, z_to_m in tile_readers(r, points, x_lo, y_lo, x_hi, y_hi, only):
+        p = pdal.Pipeline(json.dumps(stages + [
             {"type": "filters.expression",
              "expression": "Classification == 2 || (ReturnNumber == 1 && Classification == 1)"},
-            {"type": "filters.reprojection", "out_srs": src["utm"]},
             {"type": "filters.crop", "bounds": f"([{x_lo},{x_hi}],[{y_lo},{y_hi}])"}]))
         for a in p.iterator(chunk_size=1_000_000):
             if len(a):
-                parts.append(repack_fields(a[list(keep)]))
+                a = repack_fields(a[list(keep)])
+                a["Z"] *= z_to_m            # NAVD88 US survey feet (LAZ) -> metres; COPC is in metres
+                parts.append(a)
     if not parts:
         return 0
     a = np.concatenate(parts)
-    a["Z"] *= src["z_to_m"]                 # NAVD88 US survey feet -> metres
 
     def writer(path, kind, window):
         return {"type": "writers.gdal", "filename": str(path), "resolution": 1.0, "origin_x": x0, "origin_y": y0,
@@ -416,7 +513,9 @@ def from_points(r, rep):
     laz = r.info["lidar"]["kind"] == "laz"
     if laz:
         t = time.time()
-        fetch_laz(r, rep)
+        os.environ[POINTS_ENV] = rep["points_from"] = point_source(r, rep)    # the tile subprocesses read it
+        if rep["points_from"] == "laz":
+            fetch_laz(r, rep)
         rep["fetch_s"] = round(time.time() - t, 1)
     x0, y0, x1, y1 = r.aoi
     tiles = [(x, y) for y in range(y0, y1, TILE) for x in range(x0, x1, TILE)]
@@ -532,8 +631,8 @@ def main():
     if sys.argv[1:2] == ["--tile"]:
         r = Resort(sys.argv[2])
         x0, y0 = int(sys.argv[3]), int(sys.argv[4])
-        print(laz_tile(r, x0, y0, r.work) if r.info["lidar"]["kind"] == "laz" else
-              ept_tile(r.info["lidar"]["url"], x0, y0, r.work, float(sys.argv[5])))
+        print(laz_tile(r, x0, y0, r.work, os.environ.get(POINTS_ENV, "copc")) if r.info["lidar"]["kind"] == "laz"
+              else ept_tile(r.info["lidar"]["url"], x0, y0, r.work, float(sys.argv[5])))
         return
     if sys.argv[1:2] == ["--fetch"]:
         for key in keys(sys.argv[2:]):
