@@ -973,7 +973,7 @@ Known limits:
   and takes out 3 of the 105 labelled trees on steep ground; 6.2 % of its trees still stand on the 4.1 %
   of its map over 55°, the vegetation on ledges among them. The rule is off at Stevens, where dense
   leafy canopy has as few multiple returns as rock (1.4 % of its trees stand on the 1.1 % of its map over
-  55°). The labels are one person's reading of NAIP; a quarter of the steep tops were too shaded to
+  55°). The labels are one person's reading of NAIP; 29 of the 180 steep tops were too shaded or mixed to
   call.
 - Stevens' streamed ground sits 1.0–1.25 m east and 0.5–0.75 m south of USGS's 1 m DEM of the same
   flight (three 1 km tiles: MAD 0.12–0.42 m as it is, 0.03–0.09 m shifted), and half of its map's ground
