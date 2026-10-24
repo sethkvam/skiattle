@@ -43,9 +43,11 @@ night log (what happened). No tick depends on remembering the previous one.
    are fewer than `max_launches_per_night`, and `tools/tracker.sh ready` has a task whose
    lane has no open PR and no taken task (an open task with its `Branch:` set, which an
    agent is working on without a PR yet): launch one. Title `Night: <id> <title>`, a new worktree on branch
-   `night/<id>-<slug>` from `main`, provider from `worker_provider`, `modelSelection` from
-   `worker_model`, and the message below. Without `modelSelection` the worker inherits the
-   dispatcher's own model.
+   `night/<id>-<slug>` from `main`, `modelSelection` from `tools/tracker.sh model <id>`,
+   and the message below. That prints the task's `Model:` line, or `worker_model` when it
+   has none; without `modelSelection` the worker inherits the dispatcher's own model. A
+   `claude-` model runs on Claude and a `gpt-` model on Codex. A task with no `Model:`
+   line takes its provider from `worker_provider`.
 6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
    time, action, task id, thread or PR link, and the reset time if a limit was hit.
 
@@ -86,6 +88,10 @@ effort in `target.options`.
   (`$2/$10` against `$10/$50` and `$4/$20` per million tokens in and out, Anthropic's API
   list prices on 2026-10-06). Haiku 5.5 is the next step down once a week of Sonnet's
   night logs reads clean. Workers and the reviewer are where the budget goes.
+- The reviewer runs on Fable 5.1, at 2.5 times Opus 5.5's per-token price. A review
+  reads one diff and one task file, so the price lands on a short job, and it is the
+  call the owner's morning, and later `auto_merge`, rests on. A task that needs Fable
+  for the work itself says so in its `Model:` line.
 - `max_launches_per_night` caps the spend. Six workers is about two windows. Filling every
   window every night would exhaust the weekly limit mid-week and lock the owner out by
   day, which is worse than idle windows.
@@ -128,7 +134,7 @@ root exactly; it is the procedure, this message is only the trigger. Read
 tasks/queue.md for settings and order. Do one tick: window, inventory, resume, review,
 launch, log. Launch workers with t3_thread_launch (title "Night: <id> <title>",
 workspaceStrategy worktree from main on branch night/<id>-<slug>, modelSelection from
-worker_model in tasks/queue.md, the worker message from the doc). Resume paused workers with t3_thread_send. With auto_merge off, never merge;
+tools/tracker.sh model <id>, the worker message from the doc). Resume paused workers with t3_thread_send. With auto_merge off, never merge;
 post the review verdict as a PR comment. Append every action to tasks/night-log.md.
 Reply with the log lines you added and nothing else. If you hit a usage limit, write the
 reset time to the log and stop.
