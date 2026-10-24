@@ -168,7 +168,7 @@ Freeride needs a face, not a line, so the candidate faces were measured on the 1
 |---|---|---|---|---|---|
 | Stevens: Cowboy Cliffs | 388 m | 38.3° | 25 % | 16 % | 1 m lidar |
 | Stevens: Double Diamond | 381 m | 33.8° | 13 % | 6 % | 1 m lidar |
-| Baker: Gabl's | 356 m | 32.4° | 16 % | 10 % | 1 m lidar |
+| Baker: Gabl's | 353 m | 32.6° | 20 % | 12 % | 1 m lidar |
 | Crystal: Crystal peak face | 446 m | 35.8° | 11 % | 6 % | 10 m DEM |
 | Crystal: Bear Pits | 361 m | 34.8° | 11 % | 4 % | 3 m lidar DEM |
 
