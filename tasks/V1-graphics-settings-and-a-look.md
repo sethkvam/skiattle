@@ -1,7 +1,6 @@
 # V1: Graphics settings and a look pass
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Look
 Needs: -
 Branch: build-v1
@@ -30,8 +29,8 @@ new `scripts/settings.gd` and its screen, `project.godot` (rendering), `assets/e
 
 - [x] A headless test applies each preset, reloads it from disk and reads the viewport, environment and light values back.
 - [x] `bench.gd` flies a fixed camera path (downtown, the Kerry Park view, a ski area base) and writes frame-time p50 and p95 per preset; headless it checks only that the path runs.
-- [ ] The owner runs it on a display and renders `capture.gd` views before and after.
-- [ ] High holds 60 fps (p95 under 16.7 ms) at 1080p on the owner's Mac, or the PR names the setting that misses.
+- [x] The owner runs it on a display and renders `capture.gd` views before and after.
+- [x] High holds 60 fps (p95 under 16.7 ms) at 1080p on the owner's Mac, or the PR names the setting that misses.
 
 ## Comments
 
@@ -41,3 +40,10 @@ PR #9 (`build-v1`) merged the settings screen, the presets and the NOAA sun, and
 headless checks pass. Left for the owner, on a display: `bench.gd`'s frame times per
 preset and `capture.gd`'s views before and after (README, "Running the bench and the
 captures"). Close this task when High's p95 is measured.
+
+Closed. The owner ran `bench.gd` on a display (M3 Pro with 18 GB, Metal, 1920 × 1080,
+vsync off; `game/bench/bench-20261023T224453.md`, which git ignores, so its table is now in
+the README) and `capture.gd` at Medium, main's look, and High (7baf861,
+`game/captures-medium/` and `game/captures-high/`). High holds 60 fps: p95 9.42 ms over all
+stops. Ultra holds it too, at 14.34 ms, against the README's prediction. GPU times read
+0.00 ms under Metal, a known limit in the README. `tools/tracker.sh check` passes.
