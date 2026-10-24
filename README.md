@@ -321,17 +321,29 @@ the hills 3 km off. Ultra's twice-as-wide atlas and 45 m first cascade make them
 again, and its sun, as wide as the real one (0.53°, Allen's Astrophysical Quantities), softens shadows
 with distance from what casts them and draws a sun disk.
 
-No preset's frame time has been measured: headless Godot draws nothing. These are predictions for the
-owner's Mac (an M3 Pro with 18 GB; `tools/bench.gd` records the machine) at 1080p, for the bench to
-confirm or overturn:
+The owner's bench on 2026-10-23 (`tools/bench.gd` on an M3 Pro with 18 GB, under Metal, in a 1920 × 1080
+window with vsync off, over the three stops below) put every preset under 60 fps's 16.7 ms frame at p95:
 
-- Low is the cheapest by a wide margin: 45 % of the pixels, two cascades over half the distance.
-- Medium's frame time is the unknown everything else adds to.
-- High costs Medium plus 1–3 ms: the ambient occlusion at half resolution, and the blend between
-  cascades. The physical sky costs about what the procedural one does: it is drawn behind the map each
-  frame, but the radiance map it lights the map with is redrawn only when the sky or the sun changes.
-  Predicted to hold 60 fps if Medium has 3 ms to spare.
-- Ultra misses 60 fps: SSIL, full-resolution ambient occlusion, TAA, the 8192 atlas and the soft sun at once.
+| Preset | Frame p50, all stops | Frame p95, all stops | 60 fps |
+|---|---|---|---|
+| Low | 4.13 ms | 8.70 ms | yes |
+| Medium | 6.96 ms | 8.80 ms | yes |
+| High | 7.92 ms | 9.42 ms | yes |
+| Ultra | 12.79 ms | 14.34 ms | yes |
+
+Against the predictions it was run to test:
+
+- Low is the cheapest, as predicted (45 % of the pixels, two cascades over half the distance): 59 % of
+  Medium's median frame.
+- High costs Medium plus 0.96 ms at the median, just under the predicted 1–3 ms for the ambient
+  occlusion at half resolution and the blend between cascades. It holds 60 fps with 7.3 ms to spare at
+  p95. The physical sky is redrawn behind the map each frame, but the radiance map it lights the map with
+  is redrawn only when the sky or the sun changes.
+- Ultra holds 60 fps, which overturns the prediction that SSIL, full-resolution ambient occlusion, TAA,
+  the 8192 atlas and the soft sun together would miss it. Its slowest stop, downtown, has 1.9 ms to spare
+  at p95 (14.77 ms), so it is the preset a busier scene would push over first.
+- At every stop the second Medium pass ran faster than the first (downtown's median 8.15 → 6.90 ms), so
+  the first pass carries warm-up rather than slowdown from heat.
 
 **The sun** stands where NOAA's solar calculator puts it (`scripts/sun.gd`: NOAA's equations, after
 Meeus, with its refraction) on 20 Feb 2027 at 14:00 PST, the date and hour the pipeline already uses
@@ -399,8 +411,11 @@ per preset and stop, and over all stops, to `game/bench/`. Headless it only chec
 
 Known limits:
 
-- No frame has been seen or timed. The presets' costs, the physical sky's colour and the ambient
-  occlusion's radius wait for the bench and the captures.
+- GPU times read 0.00 ms under Metal, so the bench's numbers are whole frames and don't say whether
+  the CPU or the GPU sets them.
+- The captures at Medium (main's look) and High are rendered, in `game/captures-medium/` and
+  `game/captures-high/`, each with its `capture_report.json`. The physical sky's colour and the ambient
+  occlusion's radius haven't been tuned against them.
 - The resolution sets the window. Fullscreen draws at the screen's size, and the render scale brings
   it down.
 - The skier is still built from capsules.
@@ -606,12 +621,13 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 19 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). "Off the line" means the lip the autopilot slowed for: along the
-line's own profile some speed lands under 2 m, but the rider's flight a metre or two to the side, on a
-steep face, comes down harder. "Tilted" means the body was more than 30° off the slope's normal: in the
-air the body lines up with the snow straight below it, which over a cliff edge or a cross-slope is not the
-snow it lands on.
+are the 18 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). Baker's 7 are on its lidar ground (Baker's point cloud); on the
+gridded DEM before it, Baker fell 8 times, The Chute among them. "Off the line" means the lip the
+autopilot slowed for: along the line's own profile some speed lands under 2 m, but the rider's flight a
+metre or two to the side, on a steep face, comes down harder. "Tilted" means the body was more than 30°
+off the slope's normal: in the air the body lines up with the snow straight below it, which over a cliff
+edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
@@ -620,11 +636,12 @@ snow it lands on.
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
 | Kinnear Park to Elliott Avenue | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
-| Pan Face (Baker) | 424 m | 4.4 m EFH | a cliff band, off the line | Autopilot |
-| The Canyon (Baker) | 245, 301, 402 m | 3.2, 3.1, 3.5 m EFH | a cliff band, off the line | Autopilot |
-| The Canyon (Baker) | 309, 338 m | tilted, 0.8 and 2.2 m EFH | tilted | Rider |
-| The Chute (Baker) | 168 m | 3.3 m EFH | a cliff band, off the line | Autopilot |
-| Gunners Bowl (Baker) | 55 m | 4.6 m EFH | a cliff band, off the line | Autopilot |
+| Lower Canuck's (Baker) | 194 m | 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 290 m | tilted, 1.0 m EFH | tilted | Rider |
+| The Canyon (Baker) | 353 m | 8.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
+| The Canyon (Baker) | 452 m | 4.1 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Gunners Bowl (Baker) | 57 m, 68 m | 5.4 m, 5.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
 | Parachute 2 (Stevens) | 379 m | tilted, 3.6 m EFH | tilted | Rider |
 | Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
@@ -781,7 +798,7 @@ from the lidar's (Verification), a smaller offset of another kind.
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 8 falls | 2 runs, 3 falls | 1 run, 1 fall | reported |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 7 falls | 2 runs, 3 falls | 1 run, 1 fall | reported |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
