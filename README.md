@@ -656,7 +656,7 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 | Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground; the streamed ground matches USGS's own 1 m DEM of the same flight to a median 0.05 m (`r20_lidar.py`) |
 | Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), all 44 of the flight's tiles over the map, streamed as COPC from Microsoft Planetary Computer (see Baker's point cloud); USGS's 1 m DEM of the same flight where no ground return reached; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 84.6 % of the map is ground from returns (every run: 23.1 km), 0.6 % the flight's 1 m DEM (its lakes, and a hole in one tile's returns), 1.1 % filled from the edges, 13.7 % the 1/3″ DEM (ridges to the north and east, past the flight); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.07 m, p95 0.73 m over 35.5 M cells) |
 | Ground, Crystal | USGS 3DEP 1 m DEM of Eastern Cascades 2019 (the valley east of the area); USGS 1/9″ DEM of Pierce County's 2011 lidar (the ski area itself) | 37 % 1 m and 40 % 3 m lidar ground; 98 % of the runs' length on lidar ground |
-| Trees | Stevens and Baker: first returns (CHM). Crystal, and where the flights' returns stop (Stevens west of the county line, Baker's ridges past its flight): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 211k, 212k and 244k trees. Baker's against the canopy map they replace: see Baker's point cloud |
+| Trees | Stevens and Baker: first returns (CHM). Crystal, and where the flights' returns stop (Stevens west of the county line, Baker's ridges past its flight): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift, and at Baker the tops on rock faces taken out (`r30_trees.py`): 202k, 212k and 244k trees. Baker's against the canopy map they replace: see Baker's point cloud and Rock faces among Baker's trees |
 | Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
 | Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
 | Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
@@ -768,22 +768,99 @@ ground, the ground matches that DEM to a median −0.002 m, MAD 0.07 m and p95 0
 0.06 and 0.72 m over 30.7 M).
 
 The trees, over the 35.5 km² with first returns, against the trees the same detector finds in the canopy
-map they replace (`trees_check.json`):
+map they replace (`trees_check.json`; the lidar's after the rock faces are taken out, see below):
 
 | | Lidar (CHM) | Canopy map |
 |---|---|---|
-| Trees | 200,699 | 61,053 |
-| Height, median / p95 | 23.1 / 48.6 m | 19.9 / 38.4 m |
+| Trees | 192,302 | 61,053 |
+| Height, median / p95 | 24.1 / 48.8 m | 19.9 / 38.4 m |
 | Cover over 2 m | 63.1 % | 47.7 % |
-| At the lidar's tree tops: the map's tallest within 3 m | | a median 6.8 m lower; under 2 m at 11.9 % |
+| At the lidar's tree tops: the map's tallest within 3 m | | a median 6.9 m lower; under 2 m at 8.8 % |
 
 The map's smoother canopy merges neighbouring crowns, so it finds under a third as many trees and only
-6.8 % of the lidar's tops have one of its tops within 3 m. The first build's 30.7 km² gave 161,599
+7.1 % of the lidar's tops have one of its tops within 3 m. The first build's 30.7 km² gave 161,599
 against 46,634, medians 19.1 and 17.9 m and 14.3 % under 2 m; the 4.9 km² the nine tiles add hold 39k
 trees, median 35.0 m, on ground a median 1,140 m high: the forested slopes round the ski area. The whole
-map now has 211k trees (186k with 35 tiles, 71k from the canopy map before), median 22.4 m. Their heights
-fall with the ground: a median 31.3 m (p95 52.8 m) between 700 and 1000 m, 26.6 m at 1000–1300 m, 12.2 m
-at 1300–1600 m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
+map now has 202k trees (211k before the rock faces came out, 186k with 35 tiles, 71k from the canopy map
+before that), median 23.3 m. Their heights fall with the ground: a median 31.3 m (p95 52.8 m) between
+700 and 1000 m, 26.8 m at 1000–1300 m, 13.2 m at 1300–1600 m and 10.3 m above 1600 m, valley old growth
+giving way to subalpine parkland.
+
+### Rock faces among Baker's trees
+
+Neither flight has a vegetation class, so on a cliff the returns off the rock stay unclassified (class
+1) and the detector finds "trees" where the rock stands over the ground gridded from the class-2 returns.
+On the 44-tile build, 8.8 % of Baker's trees stood on ground steeper than 55° (5 m slope), which is
+4.1 % of its map. `r31_rock_faces.py` measured what tells them apart on a sample labelled by eye, and
+`r30_trees.py` now takes out the tops the best measure calls rock.
+
+NAIP came from Planetary Computer's `naip` collection, through the same token service: its STAC search
+over Baker's AOI (2026-10-24, 06:45 UTC) lists 32 quarter-quads, 2011–2017 at 1 m and 2019 (two of
+them) and 2023 at 0.6 m; the 2023 mosaic over the AOI is 331 MB and took 83 s. The crops of other years
+are read from the blobs as they are drawn.
+
+**The sample.** 180 tree tops drawn at random from the lidar trees on ground over 50° and 50 on ground
+under 30° as a control, shuffled together (seed 20261024), each labelled tree, rock or unsure from its
+NAIP crops: 2023 (21 September, 0.6 m) in natural colour and colour infrared and 2013 (31 August and 10
+September, 1 m) in colour infrared, 40 m across with the top ringed at 3 m, each stretched to its own
+1st–99th percentile so a north face's shadow shows (`work/rock_crops/`, 20 sheets). In a stretched
+infrared crop, shaded vegetation reads dark red and shaded rock dark teal; a top in shadow that shows
+neither is unsure. NAIP lines up with the lidar canopy: the best shift of its NDVI is 1 m west and 1 m
+north (correlation 0.421, 0.419 unshifted). Steep: 105 trees, 46 rock, 29 unsure (151 labelled); gentle:
+49 trees, 1 unsure. The locations, labels and measurements are in `data/resorts/baker/work/rock_sample.json`,
+the labels as written in `rock_labels.txt`.
+
+**The ideas, measured at the 151 labelled steep tops** (`work/rock_eval.json`): each one's median at
+trees and at rock, and the rule that takes out the most rock with 90 % of what it takes out rock, with
+5-fold cross-validated precision and recall of choosing that threshold.
+
+| Measure | Trees | Rock | Best rule at 90 % precision (cross-validated) |
+|---|---|---|---|
+| First returns within 2 m with more returns behind them | 0.61 | 0.12 | under 0.21: precision 0.93, recall 0.85 (0.93, 0.85) |
+| Returns per first return within 3 m | 1.90 | 1.12 | under 1.22: 0.91, 0.87 (0.88, 0.80) |
+| NAIP 2023 NDVI, highest within 3 m | 0.38 | 0.08 | under 0.13: 0.97, 0.65 (0.91, 0.63) |
+| NAIP NDVI, mean within 1.5 m | 0.27 | 0.02 | under 0.04: 0.91, 0.70 (0.86, 0.52) |
+| First returns within 3 m: spread off their best plane | 0.90 m | 0.57 m | under 0.40 m: 0.90, 0.20 (0.77, 0.22) |
+| The canopy map's tallest within 3 m | 10 m | 0 m | none reaches 90 % |
+| The surface at the top over the highest 2–4 m away | −2.0 m | −4.6 m | none |
+| The top over a plane through the first returns 2–5 m away | 10.5 m | 4.9 m | none |
+| Ground returns within 3 m | 37 | 74 | none |
+| The lowest return within 1.5 m, over the ground | −0.01 m | −0.31 m | none |
+| First-return intensity within 1.5 m | 23,108 | 20,065 | none |
+
+Rock stops the pulse; a crown lets part of it through to the branches and ground under it. That is the
+measure, and it needs nothing but the flight. The ground under the rock tops is not missing: they have
+twice the ground returns within 3 m that trees have, and half their returns within 2 m of the ground.
+Their false heights (median 8.8 m, on slopes of median 64°) fit faces steeper than a 1 m cell holds: a
+cell at a face's upper edge takes its highest return off the rock and its ground from the returns at the
+face's foot and top. A ground that followed those faces would raise them by that much under the riders,
+so the fix is on the trees.
+
+**The rule** (`r30_trees.py`): a top is rock where under 0.2 of the first returns within 2 m of it have
+more returns behind them (at least 10 first returns; the 1 m counts are `out/first_returns_1m.tif`). On
+the labelled sample it takes out 39 steep tops, 36 of them rock: **92 % of what it removes is rock, and it
+removes 78 % of the rock** (36 of 46). It takes out none of the 49 trees on gentle ground, and 12 of the
+29 unsure tops. Over the whole map it takes out 8,397 of 210,756 tops:
+
+| Ground under the top | Trees before | After | Removed |
+|---|---|---|---|
+| Under 40° | 155,699 | 154,745 | 0.61 % |
+| 40–50° | 28,471 | 27,792 | 2.4 % |
+| 50–55° | 8,101 | 7,210 | 11 % |
+| Over 55° | 18,485 | 12,612 | 32 % |
+
+**Baker's share of trees on ground over 55° goes from 8.8 % to 6.2 %, against 4.1 % of its map.** Where
+it took tops out, the canopy map has nothing over 2 m within 3 m at 83–87 % of them (at 6–23 % of the
+trees kept, by slope) and NAIP's NDVI is a median 0.11–0.18 (0.34–0.45 at the trees kept), on gentle
+ground as on steep. 48 of the tops it took out, drawn at random and looked at the same way (not blind:
+every crop was a removed top; `work/rock_audit.json`), are 35 rock, 2 trees and 11 unsure.
+
+At Stevens the same share is not rock. Its 2022 flight's returns would lose 1,356 of 212,092 trees,
+1,197 of them on ground under 40°, and 48 of the 1,356 drawn at random are 11 rock (talus, roads, roofs),
+35 vegetation (mostly dense leafy canopy, which stops the pulse as rock does) and 2 unsure (NAIP 2015, 6
+July and 7 August; four of Stevens' six 2023 quarter-quads were flown on 29 October, under snow). So the
+rule is on for Baker only (`ROCK_SHARE`), and Stevens' trees are as they were: 1.4 % of them on the 1.1 %
+of its map over 55°.
 
 ### Checks against what the resorts publish
 
@@ -857,7 +934,9 @@ cd pipeline
                                            #   streams 44 COPC tiles from Planetary Computer ~25 min; with --rockyweb it
                                            #   downloads 35 LAZ tiles instead, 6.1 GB, ~5 h, resumable)
 ../.tools/env/bin/python -I r20_copc_check.py baker G5116 G6208   # COPC vs rockyweb LAZ, point by point (~2 min a tile)
-../.tools/env/bin/python r30_trees.py      # canopy -> trees (~20 s each)
+../.tools/env/bin/python r30_trees.py      # canopy -> trees, Baker's rock faces out (~40 s each)
+../.tools/env/bin/python -I r31_rock_faces.py naip baker   # the rock-face study: NAIP (331 MB, ~1.5 min), then register,
+                                           #   draw, sheets, label, measure (~16 min), evaluate, apply, audit
 ../.tools/env/bin/python r40_runs.py       # OSM runs -> checked courses, runs.json (~10-25 s each)
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
 ../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
@@ -890,12 +969,12 @@ Known limits:
   hangs on connections the network has closed; each tile has 300 s and six tries.
 - Planetary Computer's copy, USGS's 2018 re-delivery, lacks 0.1–0.3 % of the returns of four tiles, which
   leaves a 4,151 m² hole in G6208's ground returns, filled from USGS's 1 m DEM of the same flight.
-- On ground steeper than 55° (5 m slope), which is 4.1 % of Baker's map, stand 8.8 % of its trees
-  (Stevens: 1.4 % of trees on 1.1 % of its map). At 42 % of the lidar trees there the canopy map has
-  nothing over 2 m within 3 m (9 % on gentler ground), so some are probably rock faces, unclassified
-  returns standing over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
-  most, 19–21 % of the first returns at those tops have more returns behind them, 14 % on bare steep
-  ground, 56 % at trees on gentle slopes.
+- Baker's rock-face rule (see Rock faces among Baker's trees) leaves 22 % of the labelled rock standing
+  and takes out 3 of the 105 labelled trees on steep ground; 6.2 % of its trees still stand on the 4.1 %
+  of its map over 55°, the vegetation on ledges among them. The rule is off at Stevens, where dense
+  leafy canopy has as few multiple returns as rock (1.4 % of its trees stand on the 1.1 % of its map over
+  55°). The labels are one person's reading of NAIP; a quarter of the steep tops were too shaded to
+  call.
 - Stevens' streamed ground sits 1.0–1.25 m east and 0.5–0.75 m south of USGS's 1 m DEM of the same
   flight (three 1 km tiles: MAD 0.12–0.42 m as it is, 0.03–0.09 m shifted), and half of its map's ground
   comes from that DEM, so the two grids meet about 1.2 m apart. Baker's points are converted on their
@@ -1054,6 +1133,8 @@ redistributed. Each landmark model's sources, with URLs, are in
 - **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 and WA Western North 2016 QL1 lidar (the latter as COPC from
   Microsoft Planetary Computer's `3dep-lidar-copc` collection), and the USGS 1 m DEMs of Western North 2016,
   King County 2021 and Eastern Cascades 2019, and the 1/9″ DEM of Pierce County 2011 (public domain) ·
+  USDA NAIP imagery of 2013, 2015 and 2023 via Planetary Computer's `naip` collection, for labelling Baker's
+  rock faces (public domain) ·
   Meta and World Resources Institute, High Resolution Canopy Height Maps (Tolan et al. 2024, CC BY 4.0) ·
   © OpenStreetMap contributors (ODbL) · the resorts' own stats pages and trail maps (Mt. Baker Ski Area
   2025-26, Stevens Pass 2024/2025, Crystal Mountain's VistaMap map), used for the figures in
