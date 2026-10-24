@@ -1,7 +1,7 @@
 # S5: Wallrides and banks up buildings
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Rider
 Needs: S3
 Branch: -

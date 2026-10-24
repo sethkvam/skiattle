@@ -1,9 +1,9 @@
 # D1: Rider profiles: ski and snowboard
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Rider
-Needs: T1
+Needs: S3
 Branch: -
 
 ## Task
@@ -12,7 +12,8 @@ Branch: -
 grip, brake, stance, planing area) into a profile resource, with a ski profile and a
 snowboard profile. The board rides sideways: heelside and toeside edges with different
 grip, a single plank's drag and wetted area, and a sideways-stance model. Add a rider
-picker to the run menu. Every later rider task builds on these profiles.
+picker to the run menu. Every later rider task builds on these profiles. Give S3's tricks
+the board's set: frontside and backside spins, and switch.
 
 ## Touches
 

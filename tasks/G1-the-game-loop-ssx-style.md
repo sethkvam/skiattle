@@ -1,10 +1,9 @@
 # G1: The game loop, SSX-style
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Design
 Needs: -
-Branch: -
+Branch: build-g1
 
 ## Task
 
@@ -32,8 +31,14 @@ new `docs/GAME_LOOP.md`; this file (order and task text). Tasks with an open PR 
 
 ## Done when
 
-- [ ] Every format and figure is cited.
-- [ ] Each of the four event kinds has a course on the map whose measured numbers fit its format, or the doc names what's missing and the task that supplies it.
-- [ ] Ready and Next follow the doc's order, and each task it changes is edited to match.
+- [x] Every format and figure is cited.
+- [x] Each of the four event kinds has a course on the map whose measured numbers fit its format, or the doc names what's missing and the task that supplies it.
+- [x] Ready and Next follow the doc's order, and each task it changes is edited to match.
 
 ## Comments
+
+### 2026-10-23
+
+Closed by PR #5 (`build-g1`): `docs/GAME_LOOP.md` and `pipeline/game_loop_courses.py`.
+Its order is `queue.md`'s, and its task edits are in the task files: L1 and J1 are new, and
+S3, B1, X1, R2, D1, S4, M1 and R3 changed.

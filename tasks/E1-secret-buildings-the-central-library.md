@@ -3,7 +3,7 @@
 State: open
 Status: blocked
 Lane: City map
-Needs: S1, R4
+Needs: S1, J1, R4
 Branch: -
 
 ## Task

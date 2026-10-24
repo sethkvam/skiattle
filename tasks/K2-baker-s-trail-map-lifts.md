@@ -1,7 +1,7 @@
 # K2: Baker's trail map, lifts and lodges
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Baker
 Needs: K1
 Branch: -

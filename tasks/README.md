@@ -28,7 +28,8 @@ Branch: -                        your branch, set in the PR that takes the task
 ## How to take a task
 
 1. Take the first line of `tools/tracker.sh ready` whose **Touches** doesn't overlap a task
-   with an open PR. Set `Branch:` in your first commit so the next agent sees it taken.
+   with an open PR. Set `Branch:` in your first commit so the next agent sees it taken;
+   `tracker.sh ready` leaves out any task whose `Branch:` is set.
 2. If the task is too big, ship the first slice that passes its checks and add the rest
    as a new task file with its own `Needs:`.
 3. Tick each **Done when** box as its check passes. The PR title names the task as
@@ -39,6 +40,18 @@ Branch: -                        your branch, set in the PR that takes the task
    **Comments** naming the commits and checks.
 5. A check that needs a person (a playtest, a visual check, a display) stays unticked;
    set `Status: ready-for-human` and say in a comment what they should look at.
+6. Write the PR description in the sections of `.github/pull_request_template.md`.
+   GitHub's web form fills them in; `gh pr create --body-file` doesn't, so copy them.
+7. If `main` moves while your PR is open, merge `main` into your branch and push. Don't
+   rebase: a rebase needs a force push, and the agents' bash-guard hook blocks them.
+   Then run the checks in step 4 again, and update any numbers in the README and the
+   PR description that the merge changed.
+8. After you open your PR, and after each later push to it, start its T3 review guide:
+   call `write_pull_request_guides` with the PR's URL. T3 writes the guide itself, in
+   its own checkout, with the model chosen in T3, so don't hand it to a subagent. A push
+   marks the old guide stale. If you're still working when the guide is written, read
+   it with `read_pull_request_guide` and tell the owner about any stop that gets the
+   change wrong.
 
 Screenshots need a display and can't be taken headless. Leave `capture.gd` or
 `capture_resorts.gd` views in the PR for the owner to render; use `90_preview.py` or
@@ -54,16 +67,18 @@ Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrai
 
 | Lane | Owns | Order |
 |---|---|---|
-| Rider | `game/scripts/rider.gd` | T1 → D1 → S2 → S3 → D3 → S5 → D2 |
-| Game mode | `game/scripts/ride.gd`, HUD, menu | B1 → R2 → C1 → R3 → S4 → X1 → M1 |
-| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → R4 → E1 |
-| Baker | `pipeline/r*.py`, `resort_spec.json`, `build_resort_scene.gd` | K1 → K2 → K3 |
+| Rider | `game/scripts/rider.gd` | T1 → S3 → D1 → S2 → D3 → S5 → D2 |
+| Game mode | `game/scripts/ride.gd`, HUD, menu | L1 → B1 → X1 → R2 → S4 → M1 → C1 → R3 |
+| City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → J1 → R4 → E1 |
+| Baker | `pipeline/r*.py`, `resort_spec.json`, `build_resort_scene.gd` | K1 → K7 → K6 → K5 → K4 → K2 → K3 |
 | Research | `docs/` only | S6 |
 | Design | `docs/GAME_LOOP.md`, `queue.md` | G1 |
 | Look | `project.godot` rendering, `environment.tres`, `shaders/`, settings | V1 |
 
-One task per lane per night. G1 may reorder the Game mode and Rider lanes, so read
-`docs/GAME_LOOP.md` once it merges.
+One task per lane per night: tasks in a lane share files. G1 set the order of the Game
+mode and Rider lanes (`docs/GAME_LOOP.md`). On 2026-10-23 the owner asked for K4–K7
+together, so the Baker lane ran two agents with two tasks each, in order (K7 then K6,
+K5 then K4), and the parent agent merges their branches.
 
 ## Done since the first draft
 
@@ -76,6 +91,14 @@ One task per lane per night. G1 may reorder the Game mode and Rider lanes, so re
   `.tools/env` (open3d from conda-forge, `5ae1a92`), `56_street_spots.py` wrote
   `street_spots.json`, and `tools/link_main_data.sh` gives a worktree the same
   environment and data (`0037564`).
+- G1, the game loop: `docs/GAME_LOOP.md` puts a cross, a slopestyle, a big air and a freeride
+  event on the map, measured by `pipeline/game_loop_courses.py`, and set the order in
+  `queue.md` (PR #5).
+- S1, street spots as collidable features in the city (PR #4); T1, edges held on side
+  slopes and rises stepped up (PR #6); V1, graphics settings, presets and a NOAA sun
+  (PR #9); S3, air tricks, landings judged by EFH, and crashes (PR #10); K1, Baker from its
+  own LAZ tiles (PR #11). On `main` at `9815b02` every run rides: the city 10/10, Baker
+  38/38, Stevens 75/75, Crystal 139/139.
 - The backlog became this directory, with `tools/tracker.sh`, `tools/validate.sh` and the
   overnight dispatcher in `docs/OVERNIGHT.md` (2026-10-23).
 
@@ -83,5 +106,8 @@ One task per lane per night. G1 may reorder the Game mode and Rider lanes, so re
 
 - **Blind recognition re-test.** The water tower needs testers who haven't seen round 2.
 - **Ski area captures vs the trail maps.** The README says nobody has compared the
-  rendered trail-map views with the resorts' maps and photos yet.
-- **V1's frame times and before/after views.** `bench.gd` and `capture.gd` need a display.
+  rendered trail-map views with the resorts' maps and photos yet. K1 rebuilt Baker's
+  trees from its lidar, so its trail-map view and the view from Chair 8 toward Shuksan
+  have changed.
+- **V1's frame times and before/after views.** `bench.gd` and `capture.gd` need a display
+  (task V1, `ready-for-human`).
