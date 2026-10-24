@@ -55,7 +55,7 @@ func _run() -> void:
 	var results := []
 	var all_pass := true
 	for p: Path3D in scene.get_node("Courses").get_children():
-		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste"] or (only.size() > 0 and not String(p.name) in only):
+		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
 		var res: Dictionary = await _ride(Course.from_path(p), rider, cam, trees, only.size() > 0)

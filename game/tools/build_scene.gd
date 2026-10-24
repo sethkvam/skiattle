@@ -4,6 +4,7 @@
 extends SceneTree
 
 const Spots = preload("res://scripts/spots.gd")
+const Features = preload("res://scripts/features.gd")
 
 
 func _initialize() -> void:
@@ -147,6 +148,10 @@ func _initialize() -> void:
 		_add(root, tc)
 	print("%d trees in %d tiles, %.1fs" % [m.trees.count, n_tiles, (Time.get_ticks_msec() - t0) / 1000.0])
 
+	# Built features (pipeline/features.py, scripts/features.gd): a course that rides over one is lifted
+	# onto it, and its event courses (kind "event") come first after the hand-picked runs in the picker.
+	var fj := Features.load_data()
+	var runs := Features.runs_of(m.courses)
 	var courses := Node3D.new()
 	courses.name = "Courses"
 	_add(root, courses)
@@ -154,8 +159,13 @@ func _initialize() -> void:
 		var p := Path3D.new()
 		p.name = String(c.name).validate_node_name()
 		p.curve = Curve3D.new()
+		var pts := PackedVector3Array()
 		for pt in c.points:
-			p.curve.add_point(Vector3(pt[0], pt[1], pt[2]))
+			pts.append(Vector3(pt[0], pt[1], pt[2]))
+		if not fj.is_empty():
+			pts = Features.lift(pts, fj, runs, c.name if c.get("kind", "") == "hand-picked" else "")
+		for q in pts:
+			p.curve.add_point(q)
 		p.set_meta("title", c.name)
 		p.set_meta("kind", c.get("kind", "fall line"))
 		p.set_meta("about", c.get("about", ""))
@@ -163,12 +173,34 @@ func _initialize() -> void:
 		p.set_meta("length_m", c.length_m)
 		p.set_meta("skim_m", c.get("skim_m", []))
 		_add(courses, p)
+	for i in fj.get("courses", []).size():
+		var c: Dictionary = fj.courses[i]
+		var p := Path3D.new()
+		p.name = String(c.name).validate_node_name()
+		p.curve = Curve3D.new()
+		var pts := Features.course_points(c, fj, runs)
+		var plan := 0.0
+		for j in pts.size():
+			p.curve.add_point(pts[j])
+			if j > 0:
+				plan += Vector2(pts[j].x - pts[j - 1].x, pts[j].z - pts[j - 1].z).length()
+		p.set_meta("title", c.name)
+		p.set_meta("kind", "event")
+		p.set_meta("event", c.event)
+		p.set_meta("about", "%s on %s" % [c.event.capitalize(), c.get("run", "Lumen Field")])
+		p.set_meta("drop_m", snappedf(pts[0].y - pts[pts.size() - 1].y, 0.1))
+		p.set_meta("length_m", snappedf(plan, 0.1))
+		p.set_meta("skim_m", [])
+		_add(courses, p)
+		courses.move_child(p, i)
+	print("%d courses, %d event courses, %.1fs" % [m.courses.size(), fj.get("courses", []).size(),
+			(Time.get_ticks_msec() - t0) / 1000.0])
 
 	# Street spots (pipeline/56_street_spots.py), placed on the terrain's heights and saved as
 	# their own binary scene (scripts/spots.gd).
 	var spots_json := Spots.data_path()
 	if FileAccess.file_exists(spots_json):
-		var sj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(spots_json))
+		var sj: Dictionary = Spots.load_data()
 		var built: Dictionary = Spots.build(sj.spots, terrain.data, m.courses)
 		var packed := PackedScene.new()
 		packed.pack(built.node)
@@ -184,6 +216,20 @@ func _initialize() -> void:
 				built.report.cut.size(), (Time.get_ticks_msec() - t0) / 1000.0])
 	else:
 		print("no %s: street spots left out (run pipeline/56_street_spots.py)" % spots_json)
+
+	# The built features, saved as their own binary scene like the spots.
+	if not fj.is_empty():
+		var built: Dictionary = Features.build(fj, terrain.data, m.courses)
+		var packed := PackedScene.new()
+		packed.pack(built.node)
+		built.node.free()
+		DirAccess.make_dir_recursive_absolute("res://assets/features")
+		ResourceSaver.save(packed, "res://assets/features/features.scn", ResourceSaver.FLAG_COMPRESS)
+		_add(root, load("res://assets/features/features.scn").instantiate())
+		print("features built: %d (%d triangles), %.1fs" % [built.report.built.size(), built.report.faces,
+				(Time.get_ticks_msec() - t0) / 1000.0])
+	else:
+		print("no %s: built features left out (run pipeline/features.py)" % Features.data_path())
 
 	# The game: run picker, rider, chase camera and HUD, built at run time (scripts/ride.gd).
 	var ride := Node.new()
