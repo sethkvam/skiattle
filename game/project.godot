@@ -20,6 +20,8 @@ config/icon="res://icon.svg"
 
 window/size/viewport_width=1920
 window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [editor_plugins]
 
@@ -38,3 +40,4 @@ camera/depth/far=40000.0
 [autoload]
 
 Maps="*res://scripts/maps.gd"
+Settings="*res://scripts/settings.gd"
