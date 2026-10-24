@@ -149,7 +149,7 @@ func _initialize() -> void:
 	print("%d trees in %d tiles, %.1fs" % [m.trees.count, n_tiles, (Time.get_ticks_msec() - t0) / 1000.0])
 
 	# Built features (pipeline/features.py, scripts/features.gd): a course that rides over one is lifted
-	# onto it, and its event courses (kind "event") come first after the hand-picked runs in the picker.
+	# onto it, and the event courses on them (kind "event") follow the hand-picked runs in the picker.
 	var fj := Features.load_data()
 	var runs := Features.runs_of(m.courses)
 	var courses := Node3D.new()
