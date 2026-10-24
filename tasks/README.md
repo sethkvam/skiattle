@@ -33,7 +33,8 @@ Model: claude-fable-5-1, effort high
 
 1. Take the first line of `tools/tracker.sh ready` whose **Touches** doesn't overlap a task
    with an open PR. Set `Branch:` in your first commit so the next agent sees it taken;
-   `tracker.sh ready` leaves out any task whose `Branch:` is set.
+   `tracker.sh ready` leaves out any task whose `Branch:` is set on `main` or on any branch
+   on this machine, and every task in that task's lane (`tracker.sh taken` lists them).
 2. If the task is too big, ship the first slice that passes its checks and add the rest
    as a new task file with its own `Needs:`.
 3. Tick each **Done when** box as its check passes. The PR title names the task as
