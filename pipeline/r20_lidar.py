@@ -239,7 +239,7 @@ def tile_subprocess(key, x0, y0, coarse):
     # A tile whose finest octree node is unreadable on the server (a corrupt LAZ chunk table) is read
     # again at Seattle's coarser resolution, which stops one level above it; `coarse` collects those.
     # LAZ tiles are local files: one attempt.
-    laz = RESORTS[key]["lidar"]["kind"] == "laz"
+    laz = RESORTS[key]["lidar"]["kind"] in ("laz", "swath")
     for attempt in range(1 if laz else 6):
         res_m = EPT_RESOLUTION if attempt < 3 else COARSE_RESOLUTION
         res = subprocess.run([sys.executable, "-I", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
@@ -427,6 +427,104 @@ def laz_tile(r, x0, y0, d):
     return len(a)
 
 
+# ---------------------------------------------------------------- swath -----
+
+def swath_index(r):
+    """The flight lines that cross the runs and lifts (plus reach_m), each with the stretch of y it is wanted
+    over, from the project's virtual point cloud -> raw/laz_index.json, which lazrange.py downloads."""
+    path = r.raw / "laz_index.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    import geopandas as gpd
+    from shapely.geometry import box, shape
+    src = r.info["lidar"]
+    vpc_path = r.raw / src["index"].rsplit("/", 1)[1]
+    if not vpc_path.exists():
+        download(src["index"], vpc_path, lambda rec: None, wait0=5.0)
+    vpc = json.loads(vpc_path.read_text())
+    x0, y0, x1, y1 = r.aoi
+    lines = gpd.read_file(r.work / "osm.gpkg", layer="pistes").geometry.union_all().union(
+        gpd.read_file(r.work / "osm.gpkg", layer="lifts").geometry.union_all())
+    reach = lines.buffer(src["reach_m"]).intersection(box(x0, y0, x1, y1))
+    items = []
+    for f in vpc["features"]:
+        g = shape(f["geometry"])            # this legacy index gives each line's box in UTM metres
+        assert g.bounds[0] > 1000, f"{f['id']}: footprint not in metres"
+        part = g.intersection(reach)
+        if not part.is_empty:
+            items.append({"name": f["id"], "href": f["assets"]["data"]["href"].removeprefix("./"),
+                          "flown": f["properties"]["datetime"][:10], "points": f["properties"]["pc:count"],
+                          "bounds": [round(g.bounds[0], 1), round(part.bounds[1], 1), round(g.bounds[2], 1),
+                                     round(part.bounds[3], 1)],
+                          "y_range": [round(part.bounds[1], 1), round(part.bounds[3], 1)]})
+    items.sort(key=lambda t: t["bounds"][0])
+    path.write_text(json.dumps(items, indent=1))
+    return items
+
+
+def swath_report(r):
+    """What lazrange.py downloaded, for lidar.json."""
+    items = swath_index(r)
+    d = r.raw / "laz"
+    have = [t for t in items if (d / f"{t['name']}.laz").exists()]
+    assert have, f"{r.key}: no flight lines in raw/laz/; run r20_lidar.py --fetch {r.key}, then lazrange.py {r.key}"
+    parts = [json.loads(line)["part"] for line in open(r.work / "laz_fetch.jsonl") if '"part"' in line]
+    return {"swaths": [len(have), len(items)], "flown": sorted({t["flown"] for t in have}),
+            "swath_points": sum(p["points"] for p in parts if (d / f"{p['name']}.laz").exists()),
+            "swath_gb": round(sum((d / f"{t['name']}.laz").stat().st_size for t in have) / 1e9, 2),
+            "swath_gb_whole_files": round(sum(p["of_bytes"] for p in parts) / 1e9, 2)}
+
+
+SMRF = {"slope": 0.3, "window": 18.0, "threshold": 0.5, "scalar": 1.25, "cell": 1.0}   # see swath_tile
+SWATH_BUFFER = 60   # m of points round a tile for SMRF's opening (window 18 m) and the noise filter
+
+
+def swath_tile(r, x0, y0, d):
+    """Grid one 1 km tile from the flight lines over it, as laz_tile does from classified tiles, but these
+    returns are as flown (all class 1): isolated returns (birds, haze, multipath below ground) are marked
+    noise by a statistical outlier test, ground is classified by SMRF (a progressive morphological filter;
+    slope 0.3 rather than 0.15 for mountain ground), then dtm = IDW of ground (window 4) and dsm = max of
+    first returns not noise."""
+    dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
+    if dtm.exists() and dsm.exists():
+        return 0
+    x_lo, y_lo, x_hi, y_hi = x0 - SWATH_BUFFER, y0 - SWATH_BUFFER, x0 + TILE + SWATH_BUFFER, y0 + TILE + SWATH_BUFFER
+    files = [r.raw / "laz" / f"{t['name']}.laz" for t in swath_index(r)
+             if t["bounds"][0] < x_hi and t["bounds"][2] > x_lo and t["bounds"][1] < y_hi and t["bounds"][3] > y_lo]
+    files = [f for f in files if f.exists()]
+    if not files:
+        return 0
+    keep = ("X", "Y", "Z", "Classification", "ReturnNumber", "NumberOfReturns")
+    parts = []
+    for f in files:
+        p = pdal.Pipeline(json.dumps([
+            {"type": "readers.las", "filename": str(f), "override_srs": r.info["lidar"]["srs"]},
+            {"type": "filters.crop", "bounds": f"([{x_lo},{x_hi}],[{y_lo},{y_hi}])"}]))
+        for a in p.iterator(chunk_size=1_000_000):
+            if len(a):
+                parts.append(repack_fields(a[list(keep)]))
+    if not parts:
+        return 0
+    a = np.concatenate(parts)
+    a["Classification"] = 1
+    p = pdal.Pipeline(json.dumps([
+        {"type": "filters.outlier", "method": "statistical", "mean_k": 12, "multiplier": 3.0},
+        {"type": "filters.smrf", "ignore": "Classification[7:7]", **SMRF}]), arrays=[a])
+    p.execute()
+    a = p.arrays[0]
+
+    def writer(path, kind, window):
+        return {"type": "writers.gdal", "filename": str(path), "resolution": 1.0, "origin_x": x0, "origin_y": y0,
+                "width": TILE, "height": TILE, "output_type": kind, "window_size": window, "data_type": "float32",
+                "nodata": NODATA, "gdalopts": "COMPRESS=DEFLATE,PREDICTOR=3,TILED=YES"}
+
+    for sel, w in ((a["Classification"] == 2, writer(dtm, "idw", 4)),
+                   ((a["ReturnNumber"] == 1) & (a["Classification"] != 7), writer(dsm, "max", 1))):
+        if sel.any():
+            pdal.Pipeline(json.dumps([w]), arrays=[a[sel]]).execute()
+    return len(a)
+
+
 def merge_tiles(r, kind):
     files = sorted(str(p) for p in (r.work / kind).glob("*.tif"))
     vrt = r.work / f"{kind}.vrt"
@@ -480,11 +578,13 @@ def from_points(r, rep):
     USGS's 1 m DEM of the same flight."""
     for kind in ("dtm", "dsm"):
         (r.work / kind).mkdir(exist_ok=True)
-    laz = r.info["lidar"]["kind"] == "laz"
-    if laz:
+    laz = r.info["lidar"]["kind"] in ("laz", "swath")
+    if r.info["lidar"]["kind"] == "laz":
         t = time.time()
         fetch_laz(r, rep)
         rep["fetch_s"] = round(time.time() - t, 1)
+    elif laz:
+        rep.update(swath_report(r))
     x0, y0, x1, y1 = r.aoi
     tiles = [(x, y) for y in range(y0, y1, TILE) for x in range(x0, x1, TILE)]
     t0 = time.time()
@@ -609,13 +709,17 @@ def main():
     if sys.argv[1:2] == ["--tile"]:
         r = Resort(sys.argv[2])
         x0, y0 = int(sys.argv[3]), int(sys.argv[4])
-        print(laz_tile(r, x0, y0, r.work) if r.info["lidar"]["kind"] == "laz" else
+        kind = r.info["lidar"]["kind"]
+        print(laz_tile(r, x0, y0, r.work) if kind == "laz" else swath_tile(r, x0, y0, r.work) if kind == "swath" else
               ept_tile(r.info["lidar"]["url"], x0, y0, r.work, float(sys.argv[5])))
         return
     if sys.argv[1:2] == ["--fetch"]:
         for key in keys(sys.argv[2:]):
             if RESORTS[key]["lidar"]["kind"] == "laz":
                 fetch_laz(Resort(key), {})
+            elif RESORTS[key]["lidar"]["kind"] == "swath":
+                n = len(swath_index(Resort(key)))
+                print(f"{key}: {n} flight lines in raw/laz_index.json; download them with lazrange.py {key}")
         return
     for key in keys(sys.argv[1:]):
         r = Resort(key)
