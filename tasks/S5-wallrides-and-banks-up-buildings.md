@@ -5,6 +5,7 @@ Status: ready-for-agent
 Lane: Rider
 Needs: S3
 Branch: -
+Model: claude-fable-5-1, effort high
 
 ## Task
 

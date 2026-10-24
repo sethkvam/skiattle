@@ -19,6 +19,10 @@ Status: ready-for-agent          one of needs-triage, needs-info, ready-for-agen
 Lane: Rider                      tasks in one lane share files and never run the same night
 Needs: K1, D1                    tasks that must be closed first, or -
 Branch: -                        your branch, set in the PR that takes the task
+Model: claude-fable-5-1, effort high
+                                 optional: the worker's model and effort, for a task
+                                 that needs more or less than queue.md's worker_model
+                                 (tools/tracker.sh model T1 prints the one to use)
 ## Task                          what and why, with the owner's words where there are any
 ## Touches                       the files it changes; the lane rule follows from these
 ## Done when                     - [ ] one checkbox per headless check
