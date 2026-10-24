@@ -7,8 +7,8 @@
 #
 # A tick that waits (on an approval, a rate limit, a sleeping Mac) wakes up holding a
 # thread list and a ready list from when it started. On 2026-10-24 about ten such ticks
-# resumed together at 10:24 and launched duplicate workers. Each tick runs in its own
-# worktree, so one tick's start never overwrites another's.
+# resumed together at 10:24 and launched duplicate workers. Ticks take turns in one
+# dispatcher thread, so each tick's start replaces the last one's.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)

@@ -17,9 +17,9 @@ reads.
 | Queue | tonight's order and settings | `tasks/queue.md` |
 | Tasks | one file each, with `Needs:` and `## Done when` | `tasks/*.md`, `tools/tracker.sh ready` |
 | Gate | every headless check in one command | `tools/validate.sh` |
-| Dispatcher | the scheduled T3 task; one fresh thread per tick | T3 scheduler, prompt below |
+| Dispatcher | the scheduled T3 task; every tick is a new turn in one thread in the project root | T3 scheduler, prompt below |
 | Workers | one T3 thread per task, in its own worktree off `main` | `t3_thread_launch` with `workspaceStrategy: worktree` |
-| Night log | what happened, for the morning | `tasks/night-log.md` (ignored by git) |
+| Night log | what happened, for the morning | `tasks/night-log.md` in the main checkout (ignored by git), and each tick's reply |
 
 State lives in three places the dispatcher can always read: the task files and queue
 (what should happen), T3's thread list and this machine's branches (what is happening),
@@ -63,7 +63,9 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    launch fails because the branch exists, another tick launched that task: log it and
    launch nothing more this tick. Run `tools/tracker.sh ready` again before each launch.
 6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
-   time, action, task id, thread or PR link, and the reset time if a limit was hit.
+   time, action, task id, thread or PR link, and the reset time if a limit was hit. Reply
+   with the same lines, so the dispatcher thread holds the log even where the file can't
+   be written.
 
 A tick that hits the rate limit itself writes the reset time to the log and stops. The
 next tick is 40 minutes away; nothing is lost.
@@ -127,14 +129,45 @@ once a week of verdicts has matched the owner's own.
 
 ## Scheduling
 
-A T3 scheduled task, interval 40 minutes, a fresh thread per run in the project root.
+A T3 scheduled task, interval 40 minutes, bound to one dispatcher thread in the project
+root, so every tick is a new turn in that thread.
 Every tick reads this file, `tasks/queue.md` and `tools/` from `main`, so it waited,
 disabled, for the PRs that add them (#8 and #13). The owner registered it from a Sonnet
 5.5 thread at low effort and full access, and enabled it on 2026-10-23; the first tick was
 due at 00:29 on the 24th. `list_scheduled_tasks` shows it; `update_scheduled_task` changes the interval,
-the prompt, or the enabled flag. The two older tasks that only resume limited threads
-("Resume limited threads Skiattle 4hs", "Resume claude threads") do a subset of step 3
-and can be deleted once the dispatcher has run a night.
+the prompt, or the enabled flag. The two older resume tasks are under "The resume tasks" below.
+
+### One thread, not a thread per tick
+
+The first night registered the task unbound, and T3 gave each tick a new thread in a new
+worktree (branch `overnight-dispatch-tick-N`, about 158 MB, 5.7 GB a day at one tick per
+40 minutes). A tick's sandbox couldn't write the main checkout, so each tick's night log
+stayed in its own worktree, and ten blocked ticks ran side by side. A task bound to one
+thread in the project root fixes all three: ticks run in the main checkout, so they make
+no worktree and can write `tasks/night-log.md`, and they queue in one thread, one after
+another. The thread's context grows by one tick's worth each turn and compacts on its own;
+at a few thousand tokens a tick on Sonnet that is cheaper than the worktrees.
+
+To set it up, the owner opens a new thread in the project root on `dispatcher_model` at
+full access, titled `Dispatcher`, and from it deletes the old task and registers the
+prompt below with `schedule_task` and `bindToCurrentThread: true`. Two rehearsals in a row
+check that the second tick runs after the first, in the same thread, not alongside it.
+
+### The resume tasks
+
+Two older tasks resume every rate-limited thread in the project: "Resume limited threads
+Skiattle 4hs" every seven hours and "Resume claude threads" at 01:45. The dispatcher
+resumes `Night:` workers itself, so a worker could get "continue" from both. Their prompt
+leaves `Night:` threads to the dispatcher:
+
+```
+Resume all limited Claude T3 threads in this project, if there are any, except threads
+whose titles start with "Night:"; the overnight dispatcher resumes those.
+```
+
+They have the same prompt, so one of them is enough.
+
+### Rehearsal and registration
 
 Rehearse before enabling it, and again after any change to this procedure, the registered
 prompt or the owner's `~/.claude/settings.json`: by day, with someone watching, call
