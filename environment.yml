@@ -9,6 +9,7 @@ channels:
 dependencies:
   - python=3.12
   - pdal
+  - lazrs-python  # lazrange.py: reads and writes LAZ chunk tables
   - python-pdal
   - gdal
   - rasterio
