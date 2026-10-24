@@ -34,6 +34,7 @@ var _stuck := 0.0
 var _rejoin := false
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every metre (INF: no lip)
+var _profile: Resource = null  # the rider's plank (rider_profile.gd): its brake and push set the plan
 
 
 func _init(c) -> void:
@@ -41,6 +42,7 @@ func _init(c) -> void:
 
 
 func drive(r, delta: float) -> void:
+	_profile = r.profile
 	if _snow.is_empty():
 		_read_snow(r)
 	var at: Dictionary = course.locate(r.global_position, s)
@@ -89,8 +91,8 @@ func allowed(t: float, turns := true) -> float:
 			continue
 		var sin_t := _drop(u, u + PLAN_STEP)
 		var cos_t := sqrt(maxf(1.0 - sin_t * sin_t, 0.0))
-		var decel := Rider.G * ((Rider.MU_BRAKE + Rider.MU_GLIDE) * cos_t - sin_t)
-		v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, Rider.SKATE_MAX * Rider.SKATE_MAX))
+		var decel: float = Rider.G * ((_profile.mu_brake + _profile.mu_glide) * cos_t - sin_t)
+		v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, _profile.skate_max * _profile.skate_max))
 		var turn := acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
 		if turns and turn > 1e-3:
 			v = minf(v, sqrt(a_lat * 10.0 / turn))

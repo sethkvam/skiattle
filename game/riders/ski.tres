@@ -1,0 +1,33 @@
+[gd_resource type="Resource" load_steps=2 format=3 uid="uid://rtkj20tpwdf5b"]
+
+[ext_resource type="Script" path="res://scripts/rider_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+kind = "ski"
+name = "Skis"
+stance = 0
+shoulder_open_deg = 0.0
+mu_glide = 0.035
+mu_brake = 0.65
+mu_skid = 0.35
+cda_up = 0.5
+cda_tuck = 0.22
+grip = 10.0
+grip_heel = 10.0
+carve = 0.75
+turn_slow = 2.6
+turn_fast = 0.85
+switch_keep = 0.7
+rides_switch = false
+skate = 2.0
+skate_max = 6.0
+v_plane = 6.0
+trim_max = 0.21
+wet_area = 0.2
+cf_wet = 0.004
+plank_color = Color(0.96, 0.8, 0.1, 1)
+jacket_color = Color(0.86, 0.22, 0.12, 1)
+grab_tuck = "Tip grab"
+grab_brake = "Tail grab"
+grab_plain = "Safety"

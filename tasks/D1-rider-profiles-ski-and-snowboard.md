@@ -26,3 +26,18 @@ the board's set: frontside and backside spins, and switch.
 - [ ] With each profile the city rides 10/10 and the ski areas hold T1's count.
 
 ## Comments
+
+### 2026-10-24
+
+Built on `night/D1-rider-profiles-ski-and-snowboard`. The rider's plank constants moved to
+`scripts/rider_profile.gd` with `riders/ski.tres` and `riders/snowboard.tres`; the body stays in
+`rider.gd`. The ski profile reproduces the pre-refactor ride traces exactly (`ride_test_out.json`
+identical in every field for the city and the three ski areas, 262 runs). The board's numbers and
+their sources are in the README ("Rider profiles"). Two of its first guesses failed the gate and
+were revised with reasons: a wetted area of 0.25 m² sank the board 5 m short of Colman Pool's end
+(Savitsky's lift law says a wider beam wets less, so it is the skis' 0.2), and a push cap of 5 m/s
+cased the lip at 474 m on Tye Cliffs/Chutes (no source told it from the skis' 6, so it is 6); the
+heelside grip is 8.5/s because 7/s put the board into a trunk on Out of Bounds Woods that the skis
+graze. The board model is primitives, headless; the owner's `capture.gd` views are the visual check.
+Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
+two profiles until D2 and D3 add theirs.

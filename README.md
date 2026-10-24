@@ -186,7 +186,9 @@ Square's run is gone. With the spots in place the ten runs still ride 10/10 with
 
 Open `game/` in Godot and press Play, or run
 `/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the ten
-hand-picked runs, then the fall lines: press 1–9 or 0, or click one. After a three-second count the clock
+hand-picked runs, then the fall lines: press 1–9 or 0, or click one. Over the runs, **Ride on** puts the
+rider on skis or a snowboard (Rider profiles, below); the pick is kept in `rider.json` beside the best
+times, and a board's best times are kept apart from the skis'. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
@@ -200,13 +202,13 @@ run in `best_times.json` in Godot's user data folder.
 | Space | A | jump; hold to charge it |
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
-| Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab) |
+| Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
 | R | Y | back to the last checkpoint |
 | P | | autopilot on or off |
 | Tab | | free camera: right mouse looks, WASD/QE flies, Shift is faster |
 | Esc | Start | back to the runs |
 
-The skier (`scripts/rider.gd`) weighs 80 kg with kit. Gravity pulls it along the slope against
+The skier (`scripts/rider.gd`, on `riders/ski.tres`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
 Its edges take out sideways speed, and a clean carve hands most of that energy back as speed along the
 skis, never more than the edges took, so turning costs little while skidding costs a lot. A set edge
@@ -250,7 +252,8 @@ must also be lined up, within 30°:
 
 - **The skis with the way the skier flew**, seen from above (when it flew faster than 2 m/s). A near-vertical
   drop lands as it likes, and the edges hold the slope after it. Skis within 30° of backwards are a
-  switch landing: they are brought round at a cost of 30 % of the speed, as before; there is no riding switch.
+  switch landing: they are brought round at a cost of 30 % of the speed, as before; there is no riding
+  switch on skis. A snowboard rides on switch at full speed (Rider profiles, below).
 - **The body with the slope's normal.** Without a flip held, the body lines up with the snow under it in
   the air (a ray straight down, as a skier spots the landing), so a plain jump or drop onto a steep
   landing comes down upright. A flip turns the body about its side from there.
@@ -282,6 +285,56 @@ engrXiv preprint, https://engrxiv.org/preprint/download/1585/version/2410/3268/2
 Mössner, M., Rohm, S., Schindelwig, K. and Hasler, M. (2016), Kinetic friction of sport fabrics on snow,
 *Lubricants* 4(1):7, https://doi.org/10.3390/lubricants4010007. The helmet test speeds as Sweet Protection
 states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerations-of-conformity/about-certifications
+
+### Rider profiles: skis and the snowboard
+
+What the rider stands on is a resource, `scripts/rider_profile.gd`, with one file per plank:
+`riders/ski.tres` and `riders/snowboard.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
+spin and flip rates, the landing rules, the fall and the getting up); the profile holds the plank's
+friction, drag areas, edge grip, carve share, turn rates, push, planing numbers, how a switch landing
+is taken, and the stance. The autopilot plans with the profile's brake and push, so it rides either.
+Every later rider task (D2's splitboard, D3's snowskate) adds a `.tres`, and the run menu lists them.
+
+| | Skis | Snowboard | Source |
+|---|---|---|---|
+| μ gliding, braking, skidding | 0.035, 0.65, 0.35 | the same | the same P-Tex base on the same snow (Playing, above) |
+| Drag area standing | 0.5 m² | 0.5 m² | a boarder stands sideways but with the shoulders open; taken as the same, an estimate |
+| Drag area tucked | 0.22 m² | 0.35 m² | the world records on the same Vars track (Chabrières): skis 254.958 km/h (Ivan Origone, 26 March 2016), snowboard 203.275 km/h (Edmond Plawczyk, 3 April 2015); on one slope the terminal speed squared goes with 1/drag area, and (254.958/203.275)² = 1.57 times 0.22 m² is 0.35 |
+| Edge grip, 1/s | 10 both edges | 10 toeside, 8.5 heelside | the heelside edge is held through the highback with less range than the ankle gives the toeside; the 15 % is a choice, not a measurement |
+| Carve share, turn rates, push | 0.75; 2.6 and 0.85 rad/s; 2 m/s² to 6 m/s | the same | no figure found to tell them apart; a skateboard-style push is taken as a skate |
+| Landing backwards | skis brought round, 30 % of the speed lost | rides on switch at full speed | a twin-tip board is symmetrical; the rider's chest now faces the other edge |
+| Planing stall speed | 6 m/s | 5.3 m/s | lift goes with the base area times v² at the stall trim: a 156 cm board of mean width 27 cm (a Burton Custom 156: 25.2 cm waist, 29.4 cm nose and tail) is 0.43 m², two 170 cm skis of mean width 10 cm (128–84–112 mm) 0.34 m²; 6 m/s × √(0.34/0.43) = 5.3 |
+| Wetted area while planing | 0.2 m² | 0.2 m² | Savitsky's planing lift gives a wider beam a shorter wetted length at the same lift, so the board's is no larger; taken as the same |
+| Stance | facing forward | regular (left foot forward, chest to the right edge), shoulders 25° open towards the nose | the figure, and which edge is which; goofy is `stance = -1` |
+
+The board rides sideways. Its edges are heelside and toeside rather than left and right: a sideslip
+towards the chest's side is held by the heelside edge and the other way by the toeside, so a heelside
+skid or turn sheds its sideways speed at 8.5/s against the toeside's 10/s, and from 12 m/s, 6 s of
+turning on the heelside ends at 5.90 m/s against 6.15 on the toeside and 7.70 straight. A landing
+within 30° of backwards leaves the board riding switch: the heading turns to the travel at no cost,
+and the chest faces the other edge, so heelside and toeside swap, and so do frontside and backside.
+Spins are named for the body: frontside when the chest leads the rotation round (a regular rider
+spinning left, counter-clockwise from above), backside when the back does, and "Switch" in front when
+the air was taken riding switch; flips are flips on either plank. The grabs are named for the board:
+with W a nose grab, with S a tail grab, else an Indy. A 180 lands switch at full speed; a second one
+lands regular again.
+
+What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against
+19.1 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more
+air drag tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that
+rides away rather than costing 30 % of the speed. The autopilot rides every run on it: the city 10/10, Baker 38/38,
+Stevens 75/75 and Crystal 139/139, with 6, 4, 2 and 1 falls (skis: 6, 7, 4 and 1), all on the lips and
+starts in Falls the autopilot still takes. Known limits: the figure is still primitives (one plank, two
+angled bindings, no poles, the torso turned to the stance), the heelside figure is a choice, and the
+push and turn rates are the skis'; the picker shows two profiles until D2 and D3 add theirs.
+
+Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
+reports of each meeting (Euronews, 26 March 2016, https://www.euronews.com/2016/03/26/video-italian-duo-break-speed-skiing-world-records;
+AFP in The Local, 3 April 2015, https://www.thelocal.it/20150403/italys-origone-sets-new-ski-speed-record); the
+board's widths from Burton's Custom size table as retailers print it (Blue Tomato, Custom 156: nose 29.43,
+waist 25.2, tail 29.43 cm, https://www.blue-tomato.com/en-GB/product/Burton-Custom+156+2023+Snowboard-680053);
+Savitsky, D. (1964), Hydrodynamic design of planing hulls, *Marine Technology* 1(4):71–95,
+https://doi.org/10.5957/mt1.1964.1.4.71.
 
 ## Graphics settings
 
@@ -426,9 +479,9 @@ numbers are in `data/out/verify_report.json`.
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
-| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s; across the slope it moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
-| Tricks, landings and crashes (`test_rider_physics.gd`): off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety), the 180 (switch) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
-| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 112–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
+| Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
+| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 112–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 10/10 as well, 5 runs with 6 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
@@ -521,10 +574,11 @@ Known limits:
 - The rider's physics is a few terms (above). It falls only on a landing or against a wall: a compression
   on the snow (a steep street running into a level crossing) costs nothing, and nor does an edge caught in a
   turn. A crash has no tumble: the figure lies on its side while its collision capsule stays upright. There
-  is no riding switch, so a switch landing brings the skis round, and grabs are named by the keys held, not
-  by a hand on a ski. The skier is a figure built from primitives, and a board is a model swap away.
+  is no riding switch on skis, so a switch landing brings them round (a board rides on switch), and grabs
+  are named by the keys held, not by a hand on the plank. The skier and the boarder are figures built from
+  primitives (Rider profiles).
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
-  harder: 13 of the 262 runs have a fall (Falls the autopilot still takes, below).
+  harder: 13 of the 262 runs have a fall on skis and 11 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
@@ -633,6 +687,14 @@ edge or a cross-slope is not the snow it lands on.
 | Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
 | Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
 
+On the snowboard (`--rider snowboard`) the same ride tests take 13 falls in 11 runs: the three starts
+(Red Square 9.4 m, High Point 5.7 m, First Hill's two James Street drops at 6.0 m and tilted at 6.4 m),
+Volunteer Park's tilted landing, Pan Face (5.0 m), The Canyon (tilted at 284 m, then 10.1 m/s into the
+ground at 350 m), Gunners Bowl (5.9 m, once), Cowboy Cliffs (3.0 m), Out of Bounds Woods' tilted
+landing and Brain Damage (5.2 m), plus one of its own, a 3.2 m landing at 2071 m on Pike Street to the
+piers. It misses Kinnear Park's lip, Lower Canuck's, The Canyon's third fall, Gunners Bowl's second,
+Parachute 2 and Out of Bounds Woods' trunk: a different speed at the same lips, not a better rider.
+
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
 Each ski area is its own map, at true scale (no exaggeration), with every named run in OSM as a
@@ -738,6 +800,7 @@ m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
 | Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 7 falls | 3 runs, 4 falls | 1 run, 1 fall | reported |
+| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 4 falls | 75/75, 2 runs with 2 falls | 139/139, 1 run with 1 fall | ✅ 252/252 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -878,8 +941,9 @@ godot --headless --path game --script res://tools/build_scene.gd   # -> game/sea
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
-godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
+godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd   # on skis, then on the snowboard
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~80 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
