@@ -124,9 +124,12 @@ def warp_to_grid_path(path, aoi, resampling=Resampling.bilinear, nodata_in=None)
 
 def usgs_dem(r):
     """Mosaic of the resort's USGS lidar DEM tiles on the AOI grid (first source wins).
-    -> (array, per-source share, ground_source code per cell)."""
+    -> (array, per-source share, ground_source code per cell, cells taken from the tiles of the flight
+    the lidar source names as same_flight_dem)."""
     out = np.full((r.aoi[3] - r.aoi[1], r.aoi[2] - r.aoi[0]), NODATA, np.float32)
     code = np.zeros(out.shape, np.uint8)
+    same = np.zeros(out.shape, bool)
+    flight = r.info["lidar"].get("same_flight_dem")
     used = {}
     for rel in DEM_SOURCES[r.key]:
         t = time.time()
@@ -139,10 +142,12 @@ def usgs_dem(r):
         take = (out == NODATA) & (a != NODATA) & (a > -1000)
         out[take] = a[take]
         code[take] = SRC_LIDAR_3M if "ned19" in rel else SRC_LIDAR
+        if flight and rel.startswith(flight + "/"):
+            same |= take
         used[rel.split("/")[0] + "/" + rel.rsplit("/", 1)[1] if not rel.startswith("/vsi") else
              rel.rsplit("/", 1)[1]] = round(float(take.mean()), 4)
         print(f"  {rel.rsplit('/', 1)[1]}: {take.mean() * 100:.1f}% of the AOI in {time.time() - t:.0f}s", flush=True)
-    return out, used, code
+    return out, used, code, same
 
 
 def _warp_any(url, aoi):
@@ -433,14 +438,7 @@ def from_points(r, rep):
     have = dtm != NODATA
     rep["ground_cells_from_returns"] = round(float(have.mean()), 4)
     # Cross-check: USGS's own 1 m DEM of the same flight, where both have ground from returns.
-    usgs, used, _ = usgs_dem(r)
-    same = np.zeros(usgs.shape, bool)       # cells the cross-check may use: the flight's own DEM
-    for rel in DEM_SOURCES[r.key]:
-        if rel.startswith(r.info["lidar"]["same_flight_dem"] + "/"):
-            try:
-                same |= warp_to_grid(f"{DEM_1M}/{rel}", r.aoi) != NODATA
-            except rasterio.errors.RasterioIOError:
-                pass
+    usgs, used, _, same = usgs_dem(r)     # same: the cells the cross-check may use, the flight's own DEM
     both = have & same
     dz = (dtm - usgs)[both]
     rep["check_vs_usgs_1m_dem"] = {"tiles": used, "cells": int(both.sum()), "median_m": round(float(np.median(dz)), 3),
@@ -516,7 +514,7 @@ def meta_chm(r):
 
 def from_dem(r, rep):
     t = time.time()
-    dem, used, src = usgs_dem(r)
+    dem, used, src, _ = usgs_dem(r)
     rep["ground_cells_from_lidar_dems"] = round(float((dem != NODATA).mean()), 4)
     src[src == 0] = SRC_SEAMLESS
     dem = seamless_fill(r, dem, used)
