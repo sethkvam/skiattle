@@ -43,7 +43,9 @@ night log (what happened). No tick depends on remembering the previous one.
    are fewer than `max_launches_per_night`, and `tools/tracker.sh ready` has a task whose
    lane has no open PR and no taken task (an open task with its `Branch:` set, which an
    agent is working on without a PR yet): launch one. Title `Night: <id> <title>`, a new worktree on branch
-   `night/<id>-<slug>` from `main`, provider from `worker_provider`, and the message below.
+   `night/<id>-<slug>` from `main`, provider from `worker_provider`, `modelSelection` from
+   `worker_model`, and the message below. Without `modelSelection` the worker inherits the
+   dispatcher's own model.
 6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
    time, action, task id, thread or PR link, and the reset time if a limit was hit.
 
@@ -72,12 +74,18 @@ the ride tests, so the reviewer traces the knock-on effects the way Windfall's
 another run, a test that passes by loosening its own threshold.
 
 With pstack installed, `interrogate` runs here as a second reviewer on a different model.
-Until then it is one `delegate_task` on the `reviewer` model from `queue.md`.
+Until then it is one `delegate_task` with the `reviewer` model from `queue.md` and its
+effort in `target.options`.
 
 ## Budget
 
-- Each tick costs a small call; the dispatcher runs on the cheapest model that can follow
-  the steps. Workers and the reviewer are where the budget goes.
+- Each tick costs a small call; the dispatcher runs on `dispatcher_model`, the cheapest
+  model that follows the steps reliably. A tick is about ten tool calls with a few
+  conditions, and a wrong one (a duplicate worker) costs a usage window, so it runs on
+  Sonnet 5.5 at low effort: a fifth of Fable 5.1's per-token price and half of Opus 5.5's
+  (`$2/$10` against `$10/$50` and `$4/$20` per million tokens in and out, Anthropic's API
+  list prices on 2026-10-06). Haiku 5.5 is the next step down once a week of Sonnet's
+  night logs reads clean. Workers and the reviewer are where the budget goes.
 - `max_launches_per_night` caps the spend. Six workers is about two windows. Filling every
   window every night would exhaust the weekly limit mid-week and lock the owner out by
   day, which is worse than idle windows.
@@ -102,6 +110,13 @@ the prompt, or the enabled flag. The two older tasks that only resume limited th
 ("Resume limited threads Skiattle 4hs", "Resume claude threads") do a subset of step 3
 and can be deleted once the dispatcher has run a night.
 
+A scheduled task takes its model, effort and runtime mode from the thread that registers
+it, and `update_scheduled_task` changes none of them. The first registration came from a
+Fable 5.1 thread, so its ticks would have run on the most expensive model. Register the
+dispatcher from a thread set to `dispatcher_model`, at the runtime mode the workers need
+(full access today), because a launched thread can't run with broader modes than the
+thread that launches it.
+
 ## The dispatcher prompt
 
 The text registered with the scheduler. It is reproduced here so the repo is the source
@@ -112,8 +127,8 @@ You are the overnight dispatcher for Skiattle. Follow docs/OVERNIGHT.md in the p
 root exactly; it is the procedure, this message is only the trigger. Read
 tasks/queue.md for settings and order. Do one tick: window, inventory, resume, review,
 launch, log. Launch workers with t3_thread_launch (title "Night: <id> <title>",
-workspaceStrategy worktree from main on branch night/<id>-<slug>, the worker message from
-the doc). Resume paused workers with t3_thread_send. With auto_merge off, never merge;
+workspaceStrategy worktree from main on branch night/<id>-<slug>, modelSelection from
+worker_model in tasks/queue.md, the worker message from the doc). Resume paused workers with t3_thread_send. With auto_merge off, never merge;
 post the review verdict as a PR comment. Append every action to tasks/night-log.md.
 Reply with the log lines you added and nothing else. If you hit a usage limit, write the
 reset time to the log and stop.
