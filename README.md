@@ -791,7 +791,7 @@ downloads. Where a copy could be downloaded, tried on 2026-10-24 (UTC):
 | USGS Entwine bucket `usgs-lidar-public` | the bounds of all 38 WA projects, 06:08 | two boxes reach the runs: `WA_EasternCascades_5_2019` (the valley at the map's east and south edges, as its DEM) and `WA_CentralWildfire_2_D22`, which has no points at six spots in the ski area and no 1 m DEM tiles there |
 | OpenTopography (no API key) | `otCatalog?productFormat=PointCloud` over the runs, 04:51 | HTTP 200: WA EasternCascades 5 2019 only |
 | NOAA Digital Coast | Data Access Viewer `api/v1/search/missions` over the runs, 04:52 | HTTP 200: 2019–2020 USGS Lidar: Eastern Cascades only, 10.9 km² of the runs' 36 km² box |
-| Microsoft Planetary Computer | `3dep-lidar-copc` STAC search (the parent agent, 2026-10-23 21:40 local) | nothing over Crystal |
+| Microsoft Planetary Computer | `3dep-lidar-copc` STAC search, 2026-10-24 04:40 | nothing over Crystal |
 
 The two newer flights over the ski area, White Watershed WALI 2022 and Pierce County 2026, are only on the DNR
 portal, whose downloads answer 403. Pierce County's flight is on USGS's server as raw flight lines. Its metadata
