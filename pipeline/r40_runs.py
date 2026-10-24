@@ -28,7 +28,8 @@ Two checks against the ground, because OSM runs are often drawn by hand over ima
   or, when that path climbs CLIMB_MORE_M more, only each stretch that crosses one (with SPLICE_M either
   side) replaced by the path between its ends, the rest of the line as drawn. The path ignores height,
   and on 1 m lidar ground the fresh path took cat tracks such as Crystal's I-405 up 25 m climbs to get
-  round a few cells of road bank; for cliff lines (Stevens' Cowboy Cliffs) it is the better way down. A course starts where its line first falls
+  round a few cells of road bank; for cliff lines (Stevens' Cowboy Cliffs) it is the better way down.
+  A course starts where its line first falls
   down the slope (START_STEP_M over the next 6 m and START_DROP_M over 20 m, heading within
   START_ACROSS_DEG of the fall line, on ground of START_SLOPE_DEG or more; at most START_MAX_M in): the rider can't push off from a
   standstill across a side slope, and a skier skates that bit off the unload ramp anyway. Both are logged per run.

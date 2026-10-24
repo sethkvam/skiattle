@@ -153,9 +153,9 @@ def warp_to_grid_path(path, aoi, resampling=Resampling.bilinear, nodata_in=None)
 def warp_to_grid_op(url, aoi, operation):
     """warp_to_grid through a stated PROJ pipeline from the file's coordinates to the map's."""
     x0, y0, x1, y1 = aoi
-    ds = gdal.Warp("", url if url.startswith("/vsi") else "/vsicurl/" + url, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0,
-                   dstSRS=CRS, coordinateOperation=operation, resampleAlg="bilinear", dstNodata=NODATA,
-                   outputType=gdal.GDT_Float32)
+    path = url if url.startswith("/vsi") else "/vsicurl/" + url
+    ds = gdal.Warp("", path, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0, dstSRS=CRS,
+                   coordinateOperation=operation, resampleAlg="bilinear", dstNodata=NODATA, outputType=gdal.GDT_Float32)
     if ds is None:
         raise rasterio.errors.RasterioIOError(f"{url}: {gdal.GetLastErrorMsg()}")
     return ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
@@ -507,7 +507,9 @@ def swath_report(r):
     return {"swaths": [len(have), len(items)], "flown": sorted({t["flown"] for t in have}),
             "swath_points": sum(p["points"] for p in parts if (d / f"{p['name']}.laz").exists()),
             "swath_gb": round(sum((d / f"{t['name']}.laz").stat().st_size for t in have) / 1e9, 2),
-            "swath_gb_whole_files": round(sum(p["of_bytes"] for p in parts) / 1e9, 2)}
+            "swath_lines": len({t["href"] for t in have}),
+            "swath_gb_whole_lines": round(sum({p["name"].removesuffix("_south").removesuffix("_north")
+                                              .removesuffix("_map"): p["of_bytes"] for p in parts}.values()) / 1e9, 2)}
 
 
 SMRF = {"slope": 0.3, "window": 18.0, "threshold": 0.5, "scalar": 1.25, "cell": 1.0}   # see swath_tile
