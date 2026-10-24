@@ -24,7 +24,11 @@ Two checks against the ground, because OSM runs are often drawn by hand over ima
   Rideable. A line that crosses something a skier goes around (a building, a lift tower or a
   terminal post, OSM's own positions; or ground steeper than WALL_DEG, which the rider cannot
   hold: its floor_max_angle is 55 deg) is rerouted on the least-cost path around it through the same
-  corridor, forest still costing more than open snow. A course starts where its line first falls
+  corridor, forest still costing more than open snow: each stretch that crosses one, with SPLICE_M
+  either side, is replaced by the path between its ends, and the rest of the line stays as drawn (a
+  path from top to bottom ignores height, and on 1 m lidar ground it took cat tracks such as Crystal's
+  I-405 up 25 m climbs to get round a few cells of road bank). Where a stretch has no way round, the
+  whole line is rerouted. A course starts where its line first falls
   down the slope (START_STEP_M over the next 6 m and START_DROP_M over 20 m, heading within
   START_ACROSS_DEG of the fall line, on ground of START_SLOPE_DEG or more; at most START_MAX_M in): the rider can't push off from a
   standstill across a side slope, and a skier skates that bit off the unload ramp anyway. Both are logged per run.
@@ -66,6 +70,7 @@ GREEN_MAX, GREEN_SHARE = 25.0, 0.10
 DOUBLE_MIN = 35.0
 MIN_LEN = 60.0
 WALL_DEG = 50.0
+SPLICE_M = 40.0            # a reroute replaces the line this far either side of what it crosses, not all of it
 OBSTACLE_CLEAR = 2.0       # m kept from a building or a tower
 TERMINAL_W = 9.0           # m between a terminal's posts (r50_export.py)
 START_DROP_M, START_STEP_M, START_MAX_M = 1.0, 0.6, 60.0   # over the next 20 m, the next 6 m; at most this far in
@@ -166,6 +171,29 @@ def least_cost(grid, cost_fn, a, b, area):
     e = x0 + path[:, 1] + 0.5
     n = y1 - path[:, 0] - 0.5
     return LineString(np.column_stack([e, n])).simplify(1.0)
+
+
+def splice(xy1, hit, route):
+    """The line (points every 1 m) with each stretch that crosses an obstacle, widened by SPLICE_M either side
+    and joined to the next when closer than that, replaced by route(stretch), a path between its ends ->
+    (LineString, metres of the drawn line replaced), or (None, 0) when a stretch has no way round."""
+    groups = []
+    for k in np.flatnonzero(hit):
+        if groups and k - groups[-1][1] <= 2 * SPLICE_M:
+            groups[-1][1] = k
+        else:
+            groups.append([k, k])
+    out, last, n, replaced = [], 0, len(xy1), 0
+    for g0, g1 in groups:
+        a, b = max(g0 - int(SPLICE_M), last), min(g1 + int(SPLICE_M), n - 1)
+        path = route(xy1[a:b + 1])
+        if path is None:
+            return None, 0
+        out += [xy1[last:a], np.asarray(path.coords)]
+        replaced += b - a
+        last = b + 1
+    out.append(xy1[last:])
+    return LineString(np.vstack([o for o in out if len(o)])), replaced
 
 
 def slope_profile(xy, grid, window=30.0):
@@ -340,7 +368,15 @@ def build(r):
         if hit.any():
             kinds = grid.sample(what.astype(np.float32), xy1[hit, 0], xy1[hit, 1], order=0).astype(int)
             rec["crossed"] = {k: int((kinds == v).sum()) for k, v in OBSTACLE_KINDS.items() if (kinds == v).any()}
-            around = least_cost(grid, clear_cost, free_point(xy1[0]), free_point(xy1[-1]), line.buffer(CORRIDOR_M))
+            def route(st):      # round one stretch, inside its own corridor
+                return least_cost(grid, clear_cost, free_point(st[0]), free_point(st[-1]),
+                                  LineString(st).buffer(CORRIDOR_M))
+
+            around, replaced = splice(xy1, hit, route)
+            if around is None:
+                around = least_cost(grid, clear_cost, free_point(xy1[0]), free_point(xy1[-1]), line.buffer(CORRIDOR_M))
+            else:
+                rec["rerouted_stretch_m"] = int(replaced)
             if around is None:
                 rec["reroute"] = "no way around inside the corridor; kept as drawn"
             else:
