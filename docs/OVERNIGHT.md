@@ -79,9 +79,10 @@ next tick is 40 minutes away; nothing is lost.
 > closes it. If the task is too big, ship the first slice that passes and add the rest as a
 > new task file. If you hit a usage limit, stop; you will be resumed.
 
-Under the owner's current settings a worker waits for approval at `git push` and
-`gh pr create`. It waits with its work committed, and its branch keeps the task taken, so
-no tick launches it again.
+A worker pushes its `night/` branch and opens its PR without asking, because the owner's
+settings allow those commands (see "Permissions"). With the settings missing, it waits for
+approval at `git push` instead, with its work committed, and its branch keeps the task
+taken, so no tick launches it again.
 
 ## Review
 
@@ -96,7 +97,8 @@ another run, a test that passes by loosening its own threshold.
 
 With pstack installed, `interrogate` runs here as a second reviewer on a different model.
 Until then it is one `delegate_task` with the `reviewer` model from `queue.md` and its
-effort in `target.options`. Its verdict stays in its own thread, which the morning reads.
+effort in `target.options`. It posts its verdict on the PR with `gh pr comment`, and
+the verdict also stays in its own thread.
 
 ## Budget
 
@@ -169,3 +171,36 @@ paused workers with t3_thread_send. Never merge. Append every action to tasks/ni
 Reply with the log lines you added and nothing else. If you hit a usage limit, write the
 reset time to the log and stop.
 ```
+
+## Permissions
+
+The tick runs no `gh` and needs nothing beyond full access. A worker needs three commands
+that the owner's `~/.claude/settings.json` asked about before 2026-10-24: a push of its
+branch, `gh pr create`, and, for the reviewer, `gh pr comment`. Claude Code checks deny
+rules, then ask rules, then allow rules, so an ask rule like `Bash(gh *)` beats every allow
+rule and has to go before any allow can work. The owner runs
+
+```sh
+python3 tools/overnight_permissions.py           # prints the change
+python3 tools/overnight_permissions.py --apply   # backs up the file, then writes it
+```
+
+It removes the blanket `gh` and `git push` asks, allows `git push origin night/*`,
+`gh pr create` and `gh pr comment`, denies a push whose command names `main`, and asks for
+the `gh` commands that write elsewhere (issues, releases, workflows, secrets, auth and
+others). The denies for force pushes, `gh pr merge`, `gh pr close` and `gh repo` stay. A
+push to any other branch is no longer asked about; in auto mode the classifier decides it.
+
+A pattern on the command line is a weak fence: `git -C <dir> push origin main` matches no
+rule. GitHub's branch protection on `main` is the real one, since it is checked on the
+server whatever the command looked like:
+
+```sh
+gh api -X PUT repos/sethkvam/skiattle/branches/main/protection --input - <<'JSON'
+{"required_status_checks": null, "enforce_admins": true,
+ "required_pull_request_reviews": {"required_approving_review_count": 0},
+ "restrictions": null, "allow_force_pushes": false, "allow_deletions": false}
+JSON
+```
+
+With it, every change reaches `main` through a PR, the owner's included.
