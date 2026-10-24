@@ -7,7 +7,9 @@ ski/snowboard/splitboard game, running in Godot 4.7 with the Terrain3D C++
 extension. A skier rides ten hand-picked runs against the clock (see Playing), and a bus
 takes it to three ski areas built the same way, each its own map: Mt. Baker, Stevens Pass and Crystal
 Mountain (see Ski areas).
-See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
+See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot, and
+[docs/GAME_LOOP.md](docs/GAME_LOOP.md) for the game planned on the map: SSX-style cross,
+slopestyle, big air and freeride events on courses measured by `pipeline/game_loop_courses.py`.
 
 ## What's in the map
 
@@ -37,7 +39,7 @@ See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot.
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
-| Street spots: 942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks, 22 skateparks | OSM steps, handrails, walls and skateparks; the lidar ground; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, with each spot's line in the Godot frame. Not yet placed in the game (`56_street_spots.py` → `data/out/street_spots.json`) |
+| Street spots: 942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls and skateparks; the lidar ground; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
 | Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
@@ -121,11 +123,11 @@ skier can skate. The run passes Morgan Junction instead, 750 m south of it. It e
 north-east corner, where the lawn meets Fauntleroy Way without the bank that edges the rest of the park
 (17° in the engine). It follows the trail along the bluff top and the path down the bluff, and leaves the
 path for its last 20 m drop to come round under the trees to Colman Pool's south end. A pond skim needs
-speed (see Playing). After 70 m of flat the skier meets the water at about 13 m/s, skims 26 m up the pool
-to 9 m/s and leaves it over the west edge, at an angle so it steps up onto the deck instead of scraping
-along it. Then it rounds the north shed, goes south along the shore path and the beach below the Fauntleroy
-Cove houses to Cove Park, up the park's path to Fauntleroy Way, along the ferry dock and over the transfer
-span onto the ferry's car deck, where the run ends at midships.
+speed (see Playing). After 70 m of flat the skier meets the water at about 14 m/s, skims 28 m up the pool
+to 10.5 m/s and steps up over the west edge onto the deck. Then it rounds the north shed, goes south along
+the shore path and the beach below the Fauntleroy Cove houses to Cove Park, up the park's path to
+Fauntleroy Way, along the ferry dock and over the transfer span onto the ferry's car deck, where the run
+ends at midships.
 
 | Run | Drop | Length | Steepest 100 m | Route |
 |---|---|---|---|---|
@@ -144,6 +146,42 @@ The exaggeration factor is a single argument (`50_export_engine.py 3`). The
 `*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
 measured on the engine ground.
 
+### Street spots
+
+`tools/build_scene.gd` places the spots of `street_spots.json` on the engine ground (`scripts/spots.gd`,
+saved as `assets/spots/spots.scn`, 1.6 s):
+
+| Kind | In the game | Placed | Too steep on the engine ground | Of those, rideable at true scale |
+|---|---|---|---|---|
+| Rails (stairway handrails, OSM handrails) | A 5 cm bar 0.9 m over the ground, on posts every 2 m; group `rail` | 941 | 631 | 570 |
+| Stair sets without a rail | A marker: the terrain is the stairs; group `stairs` | 807 | 542 | 515 |
+| Ledges (0.25–1.2 m) | A 0.4 m concrete box; group `ledge` | 356 | 30 | 22 |
+| Walls | A 0.3 m box; group `ledge` | 487 | 116 | 82 |
+| Banks | A slab from the bank's top to its foot; group `bank` | 11 | 4 | 4 |
+| Skateparks | A marker; group `skatepark` | 21 | | |
+
+Each spot carries its id, kind, name, OSM ids and the pipeline's line as metadata, with the line it was
+placed on and its drop and pitch on the engine ground. Its collider is on the rider's layer and on a layer
+of its own (8), so a query can find spots alone. Spots stand on Terrain3D's 2 m grid, not on their line's
+own heights, which lie 0.29 m under to 0.39 m over the grid (10th–90th percentile). A rail's bar is 0.9 m
+over the ground (IBC 1014.2: 34–38 in), a free-standing wall its measured height. A retaining wall's line
+runs along its upper side, so its box is flush with the upper ground (a 5 cm coping) and drops to the lower.
+The 30 rails on decks and bridges keep the lidar surface's line.
+
+A spot's pitch is the steepest over 4 m (two grid cells) along it. A rail, stair set, ledge or wall steeper
+than 40° is flagged (meta `rideable` false, with `why`): no stair is that steep, since the steepest the US
+codes allow is 7¾ in risers on 10 in treads, 37.8° (IRC R311.7.5). A bank steeper than 45°, the top of a
+skatepark bank, is flagged too; beyond that it is a wallride. Flagged spots are placed all the same, so a
+skier still meets them. The exaggeration made almost all of them: 1,193 of the 1,323 are within those limits
+at true scale. The Blaine Street Stairs drop 53 m at up to 33° in reality and 158 m at up to 63° in the engine.
+
+Left out: 91 walls OSM puts on a bridge or deck (`layer` 1 or more, or `bridge`), most on I-5's raised
+lanes. The ground model runs under the deck, so their lidar heights, 5–14 m, are mostly the deck's. One
+skatepark of 22 lies outside the lidar. Wherever a spot comes within 3 m of a hand-picked run's line (the
+autopilot keeps within 2.4 m of it), between 0.5 m under the line and 2.2 m over it, the stretch is cut
+out. Three rails lose 1–15 m, on the Red Square, Kinnear Park and Admiral runs, and an 11 m rail on Red
+Square's run is gone. With the spots in place the ten runs still ride 10/10 with no hits.
+
 ## Playing
 
 Open `game/` in Godot and press Play, or run
@@ -157,9 +195,12 @@ run in `best_times.json` in Godot's user data folder.
 | Keys | Pad | |
 |---|---|---|
 | A / D or ← / → | left stick | steer |
-| W or ↑ | right trigger | tuck; push (skate) when slow |
+| W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise |
 | S or ↓ | left trigger | brake (a skidded stop) |
 | Space | A | jump; hold to charge it |
+| J / L | right stick ← / → | in the air: spin left / right |
+| I / K | right stick ↑ / ↓ | in the air: flip forward / back |
+| Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab) |
 | R | Y | back to the last checkpoint |
 | P | | autopilot on or off |
 | Tab | | free camera: right mouse looks, WASD/QE flies, Shift is faster |
@@ -168,10 +209,15 @@ run in `best_times.json` in Godot's user data folder.
 The skier (`scripts/rider.gd`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
 Its edges take out sideways speed, and a clean carve hands most of that energy back as speed along the
-skis, never more than the edges took, so turning costs little while skidding costs a lot. The brake is a
-skidded stop of 0.65 g. Ledges up to 0.5 m (curbs, stair risers, the lip of a deck) are ridden up;
-anything taller needs a jump. It tops out near 30 m/s on the steepest blocks. The chase camera
-(`scripts/chase_camera.gd`) pulls in front of anything between it and the rider.
+skis, never more than the edges took, so turning costs little while skidding costs a lot. A set edge
+also holds the skis against the part of the slope's pull that lies across them. The snow's push back
+does no work along the skis, so it adds no speed, and a skier stands still across a slope as steep as
+the floor allows. Only the brake, a skidded stop of 0.65 g, lets the skis slip down it. Pushing when
+slow skates at 2 m/s² up to 6 m/s; with the skis pointing up a rise the push can't hold, the skier
+steps up it (herringbone or side-step) at 1 m/s, gaining at most 0.4 m of height a second, instead of
+sliding back. Both paces are estimates, not measurements. Ledges up to 0.5 m (curbs, stair risers, the
+lip of a deck) are ridden up, even met at a glancing angle; anything taller needs a jump. It tops out
+near 30 m/s on the steepest blocks. The chase camera (`scripts/chase_camera.gd`) pulls in front of anything between it and the rider.
 
 Water (the Sound, the lakes, Colman Pool, Drumheller Fountain) carries the skis while they plane on it, as in a spring pond
 skim. Planing lift goes with speed squared times the trim angle, so the skis trim up as they slow; below
@@ -181,6 +227,183 @@ pushing off water. From 10 m/s the skier skims about 20 m, from 13 m/s about 43 
 length of Colman Pool. The West Seattle run skims the pool on its way to the Fauntleroy ferry. Drumheller
 Fountain's capstone stands 0.69 m over its water, too high to ride out over, so a skier can skim into the
 pond but not out of it.
+
+### Tricks, landings and crashes
+
+In the air, J/L spin the skier at 540°/s and I/K flip it at 360°/s; A/D still turn the skis at 230°/s
+as before. Shift grabs, counted once held 0.2 s. A line under the clock names the tricks as they come
+round: whole flips (Backflip, Double frontflip), then the spin in half turns (180, 360, 540 …), each once
+it is within 30° of whole, then the grabs. The rates are choices, not measurements. At 540°/s a 1080 fits
+in 2 s of air, about what the big air planned at Lumen Field gives: 16 m/s off its lip lands 30.5 m out
+(`docs/GAME_LOOP.md`).
+
+Every landing after 0.15 s in the air is measured. Its equivalent fall height (EFH) is v⊥²/2g, with v⊥
+the speed into the snow at touchdown: the height of a vertical drop that meets the ground as hard
+(McNeil, Hubbard and Swedberg 2012). Up to 1.5 m the landing is clean. That is the US Terrain Park
+Council's limit, which McNeil et al. take as the most a young athlete absorbs with control. Over 3 m it
+is a crash: McNeil et al. call 3 m "probably still too large", and a 3 m fall calls out a trauma team in
+Germany (Moore et al. 2021). Between the two the landing is hard. The skier stays up but has lost
+control, which the game models as the skis skidding through the impact. Every impact takes μ·v⊥ off the
+speed along the snow, with the μ of what meets it: gliding skis (0.035) on a clean landing, a skid
+(0.035 and 0.35, so 2.1–3.0 m/s off) on a hard one, the skier's clothes (0.3) in a crash. The landing
+must also be lined up, within 30°:
+
+- **The skis with the way the skier flew**, seen from above (when it flew faster than 2 m/s). A near-vertical
+  drop lands as it likes, and the edges hold the slope after it. Skis within 30° of backwards are a
+  switch landing: they are brought round at a cost of 30 % of the speed, as before; there is no riding switch.
+- **The body with the slope's normal.** Without a flip held, the body lines up with the snow under it in
+  the air (a ray straight down, as a skier spots the landing), so a plain jump or drop onto a steep
+  landing comes down upright. A flip turns the body about its side from there.
+
+The charged jump still adds 3–7 m/s off flat or falling snow. Riding up a kicker or a rise (more than 6°
+up, faster than 6 m/s), it pops at most 1.2 m/s square off the snow, the most McNeil et al. measured.
+With the full 7 m/s, the Lumen Field big air would land every speed at 5.4–7.6 m EFH (`docs/GAME_LOOP.md`).
+
+A wall is met like a landing. Faster than 7.7 m/s into it, the speed of a fall from 3 m (and about the
+8 m/s the ride test has always counted as a crash), the skier crashes and stops where it hit. Slower,
+the wall takes only the speed into it, as before. Ski helmets are tested at 5.42 m/s (EN 1077) and
+6.2 m/s (ASTM F2040), between the clean and the crash speeds.
+
+A crashed skier is down and ignores the keys. It slides 0.5 s on its clothes (μ 0.3: Nachbauer et al.
+2016 measured 0.19–0.48 for ski fabrics on snow, and only the roughest enough to stop a sliding skier on
+beginner and intermediate slopes). Then its skis come round below it, across the slide, and the edges
+stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s after the crash, it gets up
+facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The HUD's trick line says how
+each landing went: "Landed", "Hard landing" or "Crashed", with the EFH and why.
+
+For later tasks (S4's scoring, L1's judging) the rider emits `landed(landing)` after every landing: the
+EFH and v⊥, the result (clean, hard or crash) and why, the skis' and body's angles off, whether it was
+switch, the spin and flip in degrees, the grabs held and the trick names. It emits `crashed(crash)` for
+landings and walls. Both are kept since the last placing in `rider.landings` and `rider.crashes`.
+
+Sources: McNeil, J. A., Hubbard, M. and Swedberg, A. D. (2012), Designing tomorrow's snow park jump,
+*Sports Engineering* 15(1):1–20, https://doi.org/10.1007/s12283-012-0083-x. Moore, J. K. et al. (2021),
+engrXiv preprint, https://engrxiv.org/preprint/download/1585/version/2410/3268/2398. Nachbauer, W.,
+Mössner, M., Rohm, S., Schindelwig, K. and Hasler, M. (2016), Kinetic friction of sport fabrics on snow,
+*Lubricants* 4(1):7, https://doi.org/10.3390/lubricants4010007. The helmet test speeds as Sweet Protection
+states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerations-of-conformity/about-certifications
+
+## Graphics settings
+
+**Settings: graphics**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
+Settings autoload, and `scripts/settings_screen.gd`). A change applies at once and is saved in
+`settings.json` beside `best_times.json`. With no file, or one that isn't a settings file, the game starts
+on High, and a setting the file gets wrong takes High's value. Everything is applied at run time: the
+window and the 3D viewport when a setting changes, and each map's sun, shadows and environment as the map
+loads, Seattle and the three ski areas alike. The scene files and `assets/environment.tres` are never
+changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always did.
+
+| Setting | Choices | |
+|---|---|---|
+| Window, resolution, vsync | windowed at 1280×720 to 3840×2160, fullscreen, exclusive fullscreen | Fullscreen draws at the screen's own size, which on a Retina screen is far over 1080p. The HUD scales with the window |
+| Render scale, upscaler | 50, 59, 67, 77, 100 %; bilinear, AMD FSR 1 and 2, MetalFX spatial and temporal | The 3D image's resolution and how it is scaled up to the window. MetalFX needs Godot's Metal driver, the default on macOS |
+| MSAA, TAA, screen-space AA | off to 8×; off, on; off, FXAA, SMAA | |
+| Shadow quality, distance | Low to Ultra (below); 1 to 5 km | |
+| Ambient occlusion | off, low, medium, high | Godot's SSAO over 2 m (an eave, a deck over the street, a crown over the snow), fading out from 50 to 300 m. It darkens the sky's light, not the sun's |
+| Indirect light | off, on | Godot's SSIL: light off sunlit snow and walls onto what faces them |
+| Sky | procedural, physical | `environment.tres`'s sky, or Godot's physical sky (below) |
+
+| Preset | Low | Medium | High (the default) | Ultra |
+|---|---|---|---|---|
+| 3D resolution | 67 %, FSR 1 | 100 % | 100 % | 100 % |
+| Anti-aliasing | FXAA | 4× MSAA | 4× MSAA | 4× MSAA and TAA |
+| Shadow cascades | 2 over 1.5 km, the first to 300 m | 4 over 3 km, the first to 300 m | 4 over 3 km, the first to 60 m, blended | 4 over 3 km, the first to 45 m, blended |
+| Shadow atlas, filter | 2048, hard | 4096, soft low | 4096, soft low | 8192, soft high, a sun 0.53° wide |
+| Ambient occlusion | off | off | medium, half resolution | high, full resolution |
+| Indirect light | off | off | off | on |
+| Sky | procedural | procedural | physical | physical |
+
+**Medium is the game as it looked before the settings**: 4× MSAA, Godot's default cascades, the
+procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
+change is the sun's direction, by 0.42° (below). High's nearest cascade ends at 60 m instead of 300 m, so
+on the same atlas the shadows round the skier are five times sharper, while the far cascades still reach
+the hills 3 km off. Ultra's twice-as-wide atlas and 45 m first cascade make them 2.7 times sharper
+again, and its sun, as wide as the real one (0.53°, Allen's Astrophysical Quantities), softens shadows
+with distance from what casts them and draws a sun disk.
+
+No preset's frame time has been measured: headless Godot draws nothing. These are predictions for the
+owner's Mac (an M3 Pro with 18 GB; `tools/bench.gd` records the machine) at 1080p, for the bench to
+confirm or overturn:
+
+- Low is the cheapest by a wide margin: 45 % of the pixels, two cascades over half the distance.
+- Medium's frame time is the unknown everything else adds to.
+- High costs Medium plus 1–3 ms: the ambient occlusion at half resolution, and the blend between
+  cascades. The physical sky costs about what the procedural one does: it is drawn behind the map each
+  frame, but the radiance map it lights the map with is redrawn only when the sky or the sun changes.
+  Predicted to hold 60 fps if Medium has 3 ms to spare.
+- Ultra misses 60 fps: SSIL, full-resolution ambient occlusion, TAA, the 8192 atlas and the soft sun at once.
+
+**The sun** stands where NOAA's solar calculator puts it (`scripts/sun.gd`: NOAA's equations, after
+Meeus, with its refraction) on 20 Feb 2027 at 14:00 PST, the date and hour the pipeline already uses
+(`config.SUN_ALTITUDE_AZIMUTH_DEG`): over the Space Needle, 27.81° up, from 207.11°. The maps' −z is UTM
+zone 10's grid north, 0.48° east of true north at the Needle (grid convergence, Snyder, Map Projections:
+A Working Manual, 1987), so on the map the sun comes from 206.63°, 0.42° off where the scene builders
+point it. Each ski area is lit from its base lodge at the same date and hour: Baker 26.51° up from 207.52°
+(206.53° on its grid), Stevens 27.31° from 208.40° (206.99°), Crystal 28.14° from 208.20° (207.09°).
+
+**The physical sky** is Godot's (Rayleigh and Mie scattering, with Preetham's turbidity) at a clear
+day's turbidity of 3, brightened 3.8×. At Godot's own settings it gives an upward face 0.055 of sky
+light (linear luminance, cosine-weighted over the sky) where `environment.tres`'s procedural sky gives
+0.210, so High would have dimmed every shadow and sky-lit face to a quarter. `tools/sky_radiance.py`
+runs both skies' shader code from Godot 4.7's source to find the factor. It isn't the procedural sky's
+colour: paler at the zenith, bright toward the sun, darker away from it.
+
+### The ground at 1 m
+
+The ground is surveyed at 1 m (`dem_1m.tif`) and drawn at 2 m. To see what 1 m would cost,
+`tools/terrain_block.py` cuts an 8 × 8 km block (downtown, the waterfront, Queen Anne, Capitol Hill and
+part of Elliott Bay) at 2 m from the game's own heights, and at 1 m from the master DEM through the same
+`engine_y`. The two agree exactly on the vertices they share, since both average the four 1 m cells round
+a vertex. `game/tools/bench_terrain.gd` imports each into Terrain3D, then loads it in a fresh process,
+twice each, from a warm disk cache:
+
+| | Regions | Disk | Load | Memory | GPU copy |
+|---|---|---|---|---|---|
+| The block at 2 m | 16 | 58 MB | 0.33–0.42 s | 213 MB | 213 MB |
+| The block at 1 m | 64 | 211 MB | 1.19–1.34 s | 854 MB | 853 MB |
+| Seattle as built, 2 m | 150 | 415 MB | 3.14–3.17 s | 2,001 MB | 2,000 MB |
+| Seattle at 1 m, from the block | 600 | about 1.5 GB | about 12 s | about 8.0 GB | about 8.0 GB |
+
+A region is 1024 × 1024 vertices at any spacing and holds 13.3 MB in memory: the 32-bit height and
+control maps, and the colour map with its mipmaps. So 1 m costs four times as much for the same ground.
+Terrain3D 1.0 keeps every region in memory and on the GPU. The GPU column is those same maps, since
+headless Godot makes no GPU copies to measure. The whole map at 1 m would need about 16 GB of the M3
+Pro's 18 GB of unified memory for the ground alone. It doesn't fit, so the switch stays with the City
+map lane. Frame time at 1 m is for the bench, on the same block at both spacings (commands below).
+
+### Running the bench and the captures
+
+On a display, in a worktree of this branch (`tools/link_main_data.sh` first):
+
+```sh
+G=/Applications/Godot_mono.app/Contents/MacOS/Godot
+$G --path game --script res://tools/bench.gd                 # ~4 min, vsync off, 1920x1080 window
+cat game/bench/bench-*.md                                     # the table to paste back
+# frame time on the 8 km block at 2 m and at 1 m (under a minute to cut and import, about 1 min each to time)
+.tools/env/bin/python tools/terrain_block.py /tmp/skiattle-block
+$G --headless --path game --script res://tools/bench_terrain.gd -- import /tmp/skiattle-block
+$G --path game --script res://tools/bench.gd -- --presets high --terrain /tmp/skiattle-block/terrain_2m --spacing 2
+$G --path game --script res://tools/bench.gd -- --presets high --terrain /tmp/skiattle-block/terrain_1m --spacing 1
+# before and after: main's captures, then this branch's at Medium (main's look, the sun 0.42° round) and High
+(cd ~/.t3/projects/skiattle && $G --path game --script res://tools/capture.gd)   # main: game/captures there
+for p in medium high; do SKIATTLE_PRESET=$p $G --path game --script res://tools/capture.gd && mv game/captures game/captures-$p; done
+SKIATTLE_PRESET=high $G --path game --script res://tools/capture_resorts.gd -- crystal
+```
+
+The bench flies three stops: the Elliott Bay waterfront from Pier 66 to Colman Dock, 40 m up, facing the
+towers; the Kerry Park view, panning 12° either way; and Crystal Mountain's base lodge, rising 40 m toward
+the summit. At each stop it runs Medium, Low, High, Ultra and Medium again, for 10 s each after 120
+frames to settle. The two Medium passes show any slowdown from heat. It writes frame and GPU p50 and p95
+per preset and stop, and over all stops, to `game/bench/`. Headless it only checks that the path runs.
+`SKIATTLE_PRESET` sets a preset for one run of any tool without saving it.
+
+Known limits:
+
+- No frame has been seen or timed. The presets' costs, the physical sky's colour and the ambient
+  occlusion's radius wait for the bench and the captures.
+- The resolution sets the window. Fullscreen draws at the screen's size, and the render scale brings
+  it down.
+- The skier is still built from capsules.
 
 ## Verification
 
@@ -203,8 +426,11 @@ numbers are in `data/out/verify_report.json`.
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
-| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s |
-| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks) | 10/10 finish in 95–612 s, mean 7.2–13.9 m/s, top 17.7–27.9 m/s, at most 2.7 m off the line, no wall hit; the West Seattle run skims Colman Pool from 13.7 to 9 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s; across the slope it moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
+| Tricks, landings and crashes (`test_rider_physics.gd`): off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety), the 180 (switch) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
+| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 112–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
+| Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
@@ -284,10 +510,33 @@ Known limits:
   tops, so a roof (2×) stands higher over its stands than it does in reality; back
   walls close the gap at Lumen Field and Husky Stadium, with no extra roof
   supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
-- The rider's physics is a few terms (above). Nothing makes it fall: a wall costs speed and no
-  more. The skier is a figure built from primitives, and a board is a model swap away.
-- The autopilot holds 6 m/s² in turns and at most 26 m/s, and lets its speed run in the last 100 m before
-  water, so its times are not targets. It shows a run can be ridden, not how fast.
+- Street rails follow OSM's stair line, the middle of the stair, not its sides: OSM seldom says which side
+  a handrail is on. Where a run takes a stair, its rail is cut back from the run, not moved to one side.
+  Nothing grinds yet: a rail or ledge top is a floor or a wall like any other.
+- 60 of the placed walls stand over 8 m. The lidar surface over a free-standing wall also takes in hedges,
+  trees and buildings beside it (0.24 m high at the median against OSM's heights), so the tallest are
+  probably not walls that tall. A stair set is the terrain's 2 m grid, a slope without steps.
+- The 40° and 45° limits on rideable spots are judgments from the building codes and skatepark banks,
+  not measured from riders.
+- The rider's physics is a few terms (above). It falls only on a landing or against a wall: a compression
+  on the snow (a steep street running into a level crossing) costs nothing, and nor does an edge caught in a
+  turn. A crash has no tumble: the figure lies on its side while its collision capsule stays upright. There
+  is no riding switch, so a switch landing brings the skis round, and grabs are named by the keys held, not
+  by a hand on a ski. The skier is a figure built from primitives, and a board is a model swap away.
+- The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
+  harder: 13 of the 262 runs have a fall (Falls the autopilot still takes, below).
+- The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
+  per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
+  water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
+  half a metre, it flies the profile from that lip at every speed from 3 to 27 m/s (no drag) and brakes to
+  the fastest that lands under 2.5 m EFH, half a metre short of a crash, unless braking would land less than
+  0.5 m softer (a drop onto flat lands as hard at any speed). Braking to land clean (1.5 m) was tried: it
+  braked at most lips, and Stevens' Tye Cliffs no longer carried the speed to get up a 52° rise. In the air
+  the autopilot keeps its skis on the way it flies and does no tricks. A sphere cast 0.7 s ahead steers it
+  round a tree trunk or a lift tower. After a fall it aims at the line ahead where the line runs no higher
+  than it is, rather than climbing back to it. It lets its speed run in the last 100 m before water, braking
+  there only for lips. Its times are not targets: it shows a run can be ridden, not how fast.
+
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
   to the floor of the pool or the seabed and is put back at the checkpoint.
@@ -354,6 +603,34 @@ Known limits:
   `verify_models.json` gives each one's reason. The pergola stands under its trees' crowns; against the
   675 full-density returns off its roof its median error is 0.04 m.
 
+### Falls the autopilot still takes
+
+A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
+are the 19 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). "Off the line" means the lip the autopilot slowed for: along the
+line's own profile some speed lands under 2 m, but the rider's flight a metre or two to the side, on a
+steep face, comes down harder. "Tilted" means the body was more than 30° off the slope's normal: in the
+air the body lines up with the snow straight below it, which over a cliff edge or a cross-slope is not the
+snow it lands on.
+
+| Run | At | Landing or hit | Cause | Fixed by |
+|---|---|---|---|---|
+| First Hill to Smith Tower | 593 m, 630 m | 6.1 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
+| Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
+| High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
+| Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
+| Kinnear Park to Elliott Avenue | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
+| Pan Face (Baker) | 424 m | 4.4 m EFH | a cliff band, off the line | Autopilot |
+| The Canyon (Baker) | 245, 301, 402 m | 3.2, 3.1, 3.5 m EFH | a cliff band, off the line | Autopilot |
+| The Canyon (Baker) | 309, 338 m | tilted, 0.8 and 2.2 m EFH | tilted | Rider |
+| The Chute (Baker) | 168 m | 3.3 m EFH | a cliff band, off the line | Autopilot |
+| Gunners Bowl (Baker) | 55 m | 4.6 m EFH | a cliff band, off the line | Autopilot |
+| Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
+| Parachute 2 (Stevens) | 379 m | tilted, 3.6 m EFH | tilted | Rider |
+| Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
+| Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
+| Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
+
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
 Each ski area is its own map, at true scale (no exaggeration), with every named run in OSM as a
@@ -370,30 +647,84 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
 | Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground; the streamed ground matches USGS's own 1 m DEM of the same flight to a median 0.05 m (`r20_lidar.py`) |
-| Ground, Baker | USGS 3DEP 1 m DEM of the Western North 2016 QL1 flight | 85 % of the map, every run on it; the rest (ridges to the north and east) from the 1/3″ DEM |
+| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), the flight's own LAZ tiles from USGS rockyweb (see Baker's point cloud); USGS's 1 m DEM of the same flight past the tiles used; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 73.1 % of the map is ground from returns (every run: 23.0 km), 12.0 % the flight's 1 m DEM, 1.1 % filled from the edges, 13.8 % the 1/3″ DEM (ridges to the north and east); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.06 m, p95 0.72 m over 30.7 M cells) |
 | Ground, Crystal | USGS 3DEP 1 m DEM of Eastern Cascades 2019 (the valley east of the area); USGS 1/9″ DEM of Pierce County's 2011 lidar (the ski area itself) | 37 % 1 m and 40 % 3 m lidar ground; 98 % of the runs' length on lidar ground |
-| Trees | Stevens: first returns (CHM). Baker and Crystal, and Stevens west of the county line: the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 71k, 212k and 244k trees |
+| Trees | Stevens and Baker: first returns (CHM). Crystal, and where the flights' returns stop (Stevens west of the county line, Baker past its 35 LAZ tiles): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 186k, 212k and 244k trees. Baker's against the canopy map they replace: see Baker's point cloud |
 | Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
 | Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
-| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
+| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
 | Mountains | USGS 3DEP 1″ DEM, 60 km round each map | Seattle's backdrop method at 40 m and true scale (`r45_backdrop.py`): Mount Baker 3281 m and Shuksan 2762 m from Baker, Glacier Peak and the Stuart Range from Stevens, Rainier 4380 m from Crystal |
 
 The runs are checked against the ground because OSM runs are drawn by hand over imagery:
 
 - **Lane.** The mean distance from a run's line to the nearest open cell (canopy under 2 m). Over 10 m
   the line is snapped onto the least-cost path through a 60 m corridor where forest costs 25 times open
-  snow; glades are kept as drawn. No run needed it: every line sits a median 0–1 m from its lane. At
-  Baker and Crystal that is weaker evidence than it looks, because the canopy map and the OSM lines both
-  come from imagery.
+  snow; glades are kept as drawn. No run needed it: every line sits a median 0–1 m from its lane, at
+  Baker on the lidar's canopy as at Stevens. At Crystal that is weaker evidence than it looks, because
+  the canopy map and the OSM lines both come from imagery.
 - **Rideable.** A line through a building, a lift tower or a terminal post (OSM's own positions, 2 m
   clear) or over ground steeper than 50° (the rider's floor limit is 55°) takes the least-cost path
-  round it through the same corridor: 13, 21 and 32 runs, typically moved 5–30 m. Three lines have no way
+  round it through the same corridor: 14, 21 and 32 runs, typically moved 5–30 m. Three lines have no way
   round and stay as drawn (Baker's Gunners Bowl, Stevens' Gemini and South Park).
 - **Start.** A course starts where its line first falls down the slope: 0.6 m in the next 6 m, 1 m in
-  20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rider can't push off
-  from a standstill across a side slope, and a skier skates that bit off the unload ramp anyway.
+  20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rule dates from when the rider
+  couldn't push off from a standstill across a side slope; it can now, but a skier skates that bit off the unload ramp anyway.
 - **Slope.** Steepness over 30 m against the trail-map rating: a green should have under 10 % of its
-  length over 25°, a double black a pitch over 35°. Seven runs miss (`runs.json` lists them); they stay.
+  length over 25°, a double black a pitch over 35°. Eight runs miss (`runs.json` lists them); they stay.
+  Baker's one, Inside Cliff Boundary Run (a double black whose steepest 30 m is 31.6°), came with its
+  lidar ground.
+
+### Baker's point cloud
+
+Baker is built from the Western North 2016 QL1 flight's own returns, as Stevens is from its flight's.
+Where a copy could be downloaded, tried on 2026-10-23 (UTC):
+
+| Source | Request | Answer |
+|---|---|---|
+| USGS Entwine bucket `usgs-lidar-public` (S3) | `USGS_LPC_WA_Western_North_2016_LAS_2018/ept.json`, 22:09 | HTTP 404. The project is an Entwine 2.0 subset build that stopped partway: 87 subset files up to `ept-113.json` of 1024, never merged into an `ept.json`. Baker's AOI is subsets 899–911, whose `ept-<n>.json` and hierarchy roots are HTTP 404 too (22:16) |
+| | `USGS_LPC_WA_MtBaker_2015_LAS_2017/ept.json`, 22:09 | HTTP 200, 23.8 G points, and `readers.ept` finds none in Baker's AOI (22:17): that flight is the volcano, to the south |
+| | the bounds of all 38 WA projects in the bucket, 22:19 | only WA_CentralWildfire_1_D22's box reaches Baker, with no points there |
+| OpenTopography (no API key) | `portal.opentopography.org/API/otCatalog?productFormat=PointCloud` over the ski area, 22:24 | HTTP 200: only the Mt Baker 2015 flight above |
+| USGS staged products on S3 (`prd-tnm`) | `StagedProducts/Elevation/LPC/Projects/WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/`, 22:19 | the flight's tile index (`WA_Western_North_2016.vpc`: 7,147 tiles, 44 over Baker's AOI) and its download list; the LAZ files themselves are HTTP 404 there |
+| USGS rockyweb | the same path under `rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/`, 22:21 | HEAD 200. GET HTTP 429, "a temporary error due to queuing requirements … please re-try your request"; asked again 20 s later, 200. Each connection gets 90–106 KiB/s, and most new requests are answered 429 once or twice first |
+| Microsoft Planetary Computer | `3dep-lidar-copc` STAC search, 22:26 | the same 44 tiles as COPC, which could be streamed like EPT; the blobs answer HTTP 409 (public access not permitted) without a SAS token from its token service, so not used |
+| WA DNR lidar portal | `lidarportal.dnr.wa.gov`, 22:37 | HTTP 200 (403 when the maps were first built); not needed |
+
+So `r20_lidar.py` downloads the tiles from rockyweb, four connections at a time, waiting out the 429s,
+resuming cut-off transfers with a Range request and logging every attempt (`work/laz_fetch.jsonl`).
+It takes the 35 tiles within 600 m of a run or lift: 1.03 G points, 6.13 GB, in 5 h (77 requests: 34
+answered 429, 8 transfers were cut short and resumed). All 44 would be 8.1 GB and about 1.5 h more; past
+the 35 the ground is USGS's 1 m DEM of the same flight and the trees the canopy map. Every tile was
+flown on 2016-08-19, snow-free; the classes are 1, 2, 7 (low noise), 9 (water) and 10 (ground near
+breaklines). Each 1 km tile is gridded from every return in the LAZ tiles it overlaps, with Stevens'
+writers, after converting the tiles' NAD83(HARN) / Washington South feet to UTM 10N on their own datum
+and their NAVD88 feet to metres: about 8 min for the 42 tiles on three workers, then 3 min to merge,
+check and fill.
+
+The datum matters. PROJ's NAD83(HARN) → WGS 84 path goes through the HARN grid and moves the points
+1.11 m west and 0.63 m north, which put the first test tile 1.3 m north-west of USGS's DEM of the same
+flight (MAD 0.75 m on Shuksan's west face). On their own datum the points sit on that DEM: best shift
+(0, 0) in a ±1.5 m search, and over the whole map a median −0.002 m, MAD 0.06 m and p95 0.72 m across
+30.7 M cells. The DEM is NAD83 read as WGS 84, as the rest of the map is (`config.py`), so Baker's frame
+hasn't moved and the OSM runs and lifts sit where they did. At full density the ground returns reach
+93–100 % of the cells of the 19 tiles of 1 km that lie inside the flight and use none of the nine tiles
+left out, forest floors included.
+
+The trees, over the 30.7 km² with first returns, against the trees the same detector finds in the canopy
+map they replace (`trees_check.json`):
+
+| | Lidar (CHM) | Canopy map |
+|---|---|---|
+| Trees | 161,599 | 46,634 |
+| Height, median / p95 | 19.1 / 47.1 m | 17.9 / 36.6 m |
+| Cover over 2 m | 58.4 % | 41.5 % |
+| At the lidar's tree tops: the map's tallest within 3 m | | a median 6.1 m lower; under 2 m at 14.3 % |
+
+The map's smoother canopy merges neighbouring crowns (median radius 7.1 m against the lidar's 5.2 m), so
+it finds a third as many trees and only 6.5 % of the lidar's tops have one of its tops within 3 m. The
+whole map now has 186k trees (71k from the canopy map before), median 19.6 m. Their heights fall with the
+ground: a median 29.6 m (p95 51.5 m) between 700 and 1000 m, 22.1 m at 1000–1300 m, 11.0 m at 1300–1600
+m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 
 ### Checks against what the resorts publish
 
@@ -403,7 +734,8 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
 | Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.7 % | ✅ |
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
-| The autopilot rides every run under the game's physics (`test_runs.gd`) | 37/38 | 69/75 | 134/139 | ❌ 240/252 |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 8 falls | 3 runs, 4 falls | 1 run, 1 fall | reported |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -420,13 +752,28 @@ Northway, Powder Bowl, Southback, Ivor's Trees, Left and Right Angle Trees. `ver
 each the closest OSM name. The runs OSM has and the trail maps don't (113, mostly glades and named
 lines through the bowls) are courses too.
 
-**The ride test fails 12 of 252 runs.** On the rider and autopilot this branch started from, 251 of
-252 finished. Main's "Keep turns from adding speed to the skier" changed that. On a line that climbs
-or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap Road, Stevens' Skid Road,
-cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes), the rider now slows to a stop and slides off
-down the fall line. Letting the autopilot keep the speed a rise ahead needs fixed one of the twelve,
-so the cause is the rider's traverse at low speed, not the braking plan. The rider is the main game
-code's, so it is left as it is here.
+**Every run rides, 252/252.** After "Keep turns from adding speed to the skier" (`2724dbb`) twelve
+failed: on a line that climbs or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap
+Road, Stevens' Skid Road, cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes) the rider slowed to a
+stop and slid off down the fall line. Two faults in the rider caused it:
+
+- The edges took out sideways speed at a fixed rate (10/s), so the slope's pull across the skis always
+  left a sideslip of g sin θ over that rate, 0.5 m/s at 30°. A stopped rider slid down the fall line, and one
+  slowing on a rise slid back down it. A set edge now holds that pull, and pushing steps up a rise.
+- Godot's `floor_stop_on_slope` was off. Each slide then pushes the body off a slope by the safe margin
+  and the floor snap puts it back straight down, a creep down the fall line of about 0.6 m/s at 30°
+  whatever the rider's velocity: a rider stepping up a 30° slope at 0.6 m/s stayed where it was. With
+  it on, the body moves at the rider's velocity on any slope.
+
+The edge hold also means a traverse no longer turns part of the slope's sideways pull into speed, so the
+West Seattle run reached Colman Pool about 1 m/s slower and met its west edge a few tenths of a metre
+further along. There the step-up came down on the deck's edge, too steep to stand on, and the skier
+scraped along the wall and sank. A step met at a glancing angle now carries on into the ledge by the
+body's radius, and the run skims the pool and steps out as before.
+
+Several lines still climb steeply, which a skier would step up or walk round: I-405 climbs 25 m between
+220 and 320 m at up to 25°, and Cowboy Cliffs climbs at up to 37° near 840 and 930 m. The rider steps up
+them at 0.66 m/s or more, above the ride test's 0.6 m/s stall limit.
 
 ### Buses
 
@@ -447,7 +794,8 @@ stop by the base lodge, with a bus back.
 ```sh
 cd pipeline
 ../.tools/env/bin/python r10_osm.py        # Overpass -> data/resorts/<key>/raw/osm.json, work/osm.gpkg, aoi.json
-../.tools/env/bin/python r20_lidar.py      # ground and surface, 1 m (~1 min each; Stevens streams ~5 min)
+../.tools/env/bin/python -I r20_lidar.py   # ground and surface, 1 m (Crystal ~1 min; Stevens streams ~5 min; Baker
+                                           #   downloads 35 LAZ tiles, 6.1 GB, ~5 h, resumable, then grids them ~11 min)
 ../.tools/env/bin/python r30_trees.py      # canopy -> trees (~20 s each)
 ../.tools/env/bin/python r40_runs.py       # OSM runs -> checked courses, runs.json (~10-25 s each)
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
@@ -470,10 +818,23 @@ been made yet.
 
 Known limits:
 
-- Baker's and Crystal's point clouds could not be downloaded: USGS rockyweb answered HTTP 429 and the
-  WA DNR lidar portal HTTP 403 to every request from the build machine. Their ground is USGS's own
-  gridded lidar DEMs. Their trees, and Stevens' west of the county line, come from the canopy map, not
-  lidar.
+- Crystal's point cloud hasn't been found in a form that downloads. The ski area is Pierce County's 2011
+  flight, which USGS publishes only as a 1/9″ DEM; the Entwine copy of Eastern Cascades 2019 covers only
+  the valley at the map's east and south edges, as its DEM does, and Planetary Computer has no COPC
+  there. Its ground is USGS's gridded lidar DEMs, and its trees, Stevens' west of the county line and
+  Baker's past its 35 LAZ tiles come from the canopy map, not lidar.
+- Baker's LAZ tiles take five hours to download from rockyweb (see Baker's point cloud). The nine
+  tiles more than 600 m from a run or lift were left out to keep within the build's disk and night.
+- On ground steeper than 55° (5 m slope), which is 4.0 % of Baker's map, stand 9.4 % of its lidar trees
+  (Stevens: 1.4 % of trees on 1.1 % of its map). At 41–54 % of them the canopy map has nothing over 2 m
+  within 3 m (8–11 % on gentler ground), so some are probably rock faces, unclassified returns standing
+  over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
+  most, 19–21 % of the first returns at those tops have more returns behind them, 14 % on bare steep
+  ground, 56 % at trees on gentle slopes.
+- Stevens' streamed ground sits 1.0–1.25 m east and 0.5–0.75 m south of USGS's 1 m DEM of the same
+  flight (three 1 km tiles: MAD 0.12–0.42 m as it is, 0.03–0.09 m shifted), and half of its map's ground
+  comes from that DEM, so the two grids meet about 1.2 m apart. Baker's points are converted on their
+  own datum and sit on their DEM.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
 - Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
@@ -509,14 +870,18 @@ cd pipeline
 ../.tools/env/bin/python 50_export_engine.py 3 2 # again: levels the ground across the runs' lines
 ../.tools/env/bin/python 51_runs.py             # again, on the levelled ground (clears the trees on the lines)
 ../.tools/env/bin/python 55_snow_textures.py
+../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~1.5 min)
 cd .. && godot --headless --path game --import
-godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn
+godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~80 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
+godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
+godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
+godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
 ```
@@ -527,7 +892,9 @@ Screenshots need a display. They can't be rendered headless:
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture.gd
 ```
 
-That writes `game/captures/` with the Kerry Park view, a top-down capture of
+With `-- --spots` it renders the known street spots placed with a collider instead (`spot_<id>.png`: the
+Blaine Street Stairs, Harbor Steps and Pike Street Hillclimb rails and the International Fountain's bowl).
+Without it, it writes `game/captures/` with the Kerry Park view, a top-down capture of
 Seattle Center, `blind_01…10.png` for the recognition test, and
 `capture_report.json`. The report confirms that Terrain3D's height under each eye
 matches the pipeline's to 0.5 m. The answers are in `data/out/blind_test_key.json`
@@ -619,7 +986,7 @@ redistributed. Each landmark model's sources, with URLs, are in
   domain), Burley Packwood (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0).
   - Facts: Wikipedia, PCAD, the Seattle Landmarks Preservation Board's Gas Works Park report.
 
-- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 lidar, and the USGS 1 m DEMs of Western North 2016,
+- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 and WA Western North 2016 QL1 lidar, and the USGS 1 m DEMs of Western North 2016,
   King County 2021 and Eastern Cascades 2019, and the 1/9″ DEM of Pierce County 2011 (public domain) ·
   Meta and World Resources Institute, High Resolution Canopy Height Maps (Tolan et al. 2024, CC BY 4.0) ·
   © OpenStreetMap contributors (ODbL) · the resorts' own stats pages and trail maps (Mt. Baker Ski Area
