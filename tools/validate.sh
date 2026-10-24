@@ -100,6 +100,7 @@ run_resort() { # run_resort <key> <baseline>: test_runs.gd exits 1 on any failur
 
 echo "==> tracker"
 tools/tracker.sh check
+tools/test_tracker.sh
 
 run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd

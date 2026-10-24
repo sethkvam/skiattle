@@ -23,5 +23,6 @@ game/features_test_out.json
 game/resorts/
 game/bench/
 
-# The overnight dispatcher's log (docs/OVERNIGHT.md)
+# The overnight dispatcher's log and tick start (docs/OVERNIGHT.md)
 tasks/night-log.md
+.tick-start
