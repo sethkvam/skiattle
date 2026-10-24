@@ -647,30 +647,84 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
 | Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground; the streamed ground matches USGS's own 1 m DEM of the same flight to a median 0.05 m (`r20_lidar.py`) |
-| Ground, Baker | USGS 3DEP 1 m DEM of the Western North 2016 QL1 flight | 85 % of the map, every run on it; the rest (ridges to the north and east) from the 1/3″ DEM |
+| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), the flight's own LAZ tiles from USGS rockyweb (see Baker's point cloud); USGS's 1 m DEM of the same flight past the tiles used; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 73.1 % of the map is ground from returns (every run: 23.0 km), 12.0 % the flight's 1 m DEM, 1.1 % filled from the edges, 13.8 % the 1/3″ DEM (ridges to the north and east); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.06 m, p95 0.72 m over 30.7 M cells) |
 | Ground, Crystal | USGS 3DEP 1 m DEM of Eastern Cascades 2019 (the valley east of the area); USGS 1/9″ DEM of Pierce County's 2011 lidar (the ski area itself) | 37 % 1 m and 40 % 3 m lidar ground; 98 % of the runs' length on lidar ground |
-| Trees | Stevens: first returns (CHM). Baker and Crystal, and Stevens west of the county line: the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 71k, 212k and 244k trees |
+| Trees | Stevens and Baker: first returns (CHM). Crystal, and where the flights' returns stop (Stevens west of the county line, Baker past its 35 LAZ tiles): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 186k, 212k and 244k trees. Baker's against the canopy map they replace: see Baker's point cloud |
 | Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
 | Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
-| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
+| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
 | Mountains | USGS 3DEP 1″ DEM, 60 km round each map | Seattle's backdrop method at 40 m and true scale (`r45_backdrop.py`): Mount Baker 3281 m and Shuksan 2762 m from Baker, Glacier Peak and the Stuart Range from Stevens, Rainier 4380 m from Crystal |
 
 The runs are checked against the ground because OSM runs are drawn by hand over imagery:
 
 - **Lane.** The mean distance from a run's line to the nearest open cell (canopy under 2 m). Over 10 m
   the line is snapped onto the least-cost path through a 60 m corridor where forest costs 25 times open
-  snow; glades are kept as drawn. No run needed it: every line sits a median 0–1 m from its lane. At
-  Baker and Crystal that is weaker evidence than it looks, because the canopy map and the OSM lines both
-  come from imagery.
+  snow; glades are kept as drawn. No run needed it: every line sits a median 0–1 m from its lane, at
+  Baker on the lidar's canopy as at Stevens. At Crystal that is weaker evidence than it looks, because
+  the canopy map and the OSM lines both come from imagery.
 - **Rideable.** A line through a building, a lift tower or a terminal post (OSM's own positions, 2 m
   clear) or over ground steeper than 50° (the rider's floor limit is 55°) takes the least-cost path
-  round it through the same corridor: 13, 21 and 32 runs, typically moved 5–30 m. Three lines have no way
+  round it through the same corridor: 14, 21 and 32 runs, typically moved 5–30 m. Three lines have no way
   round and stay as drawn (Baker's Gunners Bowl, Stevens' Gemini and South Park).
 - **Start.** A course starts where its line first falls down the slope: 0.6 m in the next 6 m, 1 m in
   20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rule dates from when the rider
   couldn't push off from a standstill across a side slope; it can now, but a skier skates that bit off the unload ramp anyway.
 - **Slope.** Steepness over 30 m against the trail-map rating: a green should have under 10 % of its
-  length over 25°, a double black a pitch over 35°. Seven runs miss (`runs.json` lists them); they stay.
+  length over 25°, a double black a pitch over 35°. Eight runs miss (`runs.json` lists them); they stay.
+  Baker's one, Inside Cliff Boundary Run (a double black whose steepest 30 m is 31.6°), came with its
+  lidar ground.
+
+### Baker's point cloud
+
+Baker is built from the Western North 2016 QL1 flight's own returns, as Stevens is from its flight's.
+Where a copy could be downloaded, tried on 2026-10-23 (UTC):
+
+| Source | Request | Answer |
+|---|---|---|
+| USGS Entwine bucket `usgs-lidar-public` (S3) | `USGS_LPC_WA_Western_North_2016_LAS_2018/ept.json`, 22:09 | HTTP 404. The project is an Entwine 2.0 subset build that stopped partway: 87 subset files up to `ept-113.json` of 1024, never merged into an `ept.json`. Baker's AOI is subsets 899–911, whose `ept-<n>.json` and hierarchy roots are HTTP 404 too (22:16) |
+| | `USGS_LPC_WA_MtBaker_2015_LAS_2017/ept.json`, 22:09 | HTTP 200, 23.8 G points, and `readers.ept` finds none in Baker's AOI (22:17): that flight is the volcano, to the south |
+| | the bounds of all 38 WA projects in the bucket, 22:19 | only WA_CentralWildfire_1_D22's box reaches Baker, with no points there |
+| OpenTopography (no API key) | `portal.opentopography.org/API/otCatalog?productFormat=PointCloud` over the ski area, 22:24 | HTTP 200: only the Mt Baker 2015 flight above |
+| USGS staged products on S3 (`prd-tnm`) | `StagedProducts/Elevation/LPC/Projects/WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/`, 22:19 | the flight's tile index (`WA_Western_North_2016.vpc`: 7,147 tiles, 44 over Baker's AOI) and its download list; the LAZ files themselves are HTTP 404 there |
+| USGS rockyweb | the same path under `rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/`, 22:21 | HEAD 200. GET HTTP 429, "a temporary error due to queuing requirements … please re-try your request"; asked again 20 s later, 200. Each connection gets 90–106 KiB/s, and most new requests are answered 429 once or twice first |
+| Microsoft Planetary Computer | `3dep-lidar-copc` STAC search, 22:26 | the same 44 tiles as COPC, which could be streamed like EPT; the blobs answer HTTP 409 (public access not permitted) without a SAS token from its token service, so not used |
+| WA DNR lidar portal | `lidarportal.dnr.wa.gov`, 22:37 | HTTP 200 (403 when the maps were first built); not needed |
+
+So `r20_lidar.py` downloads the tiles from rockyweb, four connections at a time, waiting out the 429s,
+resuming cut-off transfers with a Range request and logging every attempt (`work/laz_fetch.jsonl`).
+It takes the 35 tiles within 600 m of a run or lift: 1.03 G points, 6.13 GB, in 5 h (77 requests: 34
+answered 429, 8 transfers were cut short and resumed). All 44 would be 8.1 GB and about 1.5 h more; past
+the 35 the ground is USGS's 1 m DEM of the same flight and the trees the canopy map. Every tile was
+flown on 2016-08-19, snow-free; the classes are 1, 2, 7 (low noise), 9 (water) and 10 (ground near
+breaklines). Each 1 km tile is gridded from every return in the LAZ tiles it overlaps, with Stevens'
+writers, after converting the tiles' NAD83(HARN) / Washington South feet to UTM 10N on their own datum
+and their NAVD88 feet to metres: about 8 min for the 42 tiles on three workers, then 3 min to merge,
+check and fill.
+
+The datum matters. PROJ's NAD83(HARN) → WGS 84 path goes through the HARN grid and moves the points
+1.11 m west and 0.63 m north, which put the first test tile 1.3 m north-west of USGS's DEM of the same
+flight (MAD 0.75 m on Shuksan's west face). On their own datum the points sit on that DEM: best shift
+(0, 0) in a ±1.5 m search, and over the whole map a median −0.002 m, MAD 0.06 m and p95 0.72 m across
+30.7 M cells. The DEM is NAD83 read as WGS 84, as the rest of the map is (`config.py`), so Baker's frame
+hasn't moved and the OSM runs and lifts sit where they did. At full density the ground returns reach
+93–100 % of the cells of the 19 tiles of 1 km that lie inside the flight and use none of the nine tiles
+left out, forest floors included.
+
+The trees, over the 30.7 km² with first returns, against the trees the same detector finds in the canopy
+map they replace (`trees_check.json`):
+
+| | Lidar (CHM) | Canopy map |
+|---|---|---|
+| Trees | 161,599 | 46,634 |
+| Height, median / p95 | 19.1 / 47.1 m | 17.9 / 36.6 m |
+| Cover over 2 m | 58.4 % | 41.5 % |
+| At the lidar's tree tops: the map's tallest within 3 m | | a median 6.1 m lower; under 2 m at 14.3 % |
+
+The map's smoother canopy merges neighbouring crowns (median radius 7.1 m against the lidar's 5.2 m), so
+it finds a third as many trees and only 6.5 % of the lidar's tops have one of its tops within 3 m. The
+whole map now has 186k trees (71k from the canopy map before), median 19.6 m. Their heights fall with the
+ground: a median 29.6 m (p95 51.5 m) between 700 and 1000 m, 22.1 m at 1000–1300 m, 11.0 m at 1300–1600
+m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 
 ### Checks against what the resorts publish
 
@@ -740,7 +794,8 @@ stop by the base lodge, with a bus back.
 ```sh
 cd pipeline
 ../.tools/env/bin/python r10_osm.py        # Overpass -> data/resorts/<key>/raw/osm.json, work/osm.gpkg, aoi.json
-../.tools/env/bin/python r20_lidar.py      # ground and surface, 1 m (~1 min each; Stevens streams ~5 min)
+../.tools/env/bin/python -I r20_lidar.py   # ground and surface, 1 m (Crystal ~1 min; Stevens streams ~5 min; Baker
+                                           #   downloads 35 LAZ tiles, 6.1 GB, ~5 h, resumable, then grids them ~11 min)
 ../.tools/env/bin/python r30_trees.py      # canopy -> trees (~20 s each)
 ../.tools/env/bin/python r40_runs.py       # OSM runs -> checked courses, runs.json (~10-25 s each)
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
@@ -763,10 +818,23 @@ been made yet.
 
 Known limits:
 
-- Baker's and Crystal's point clouds could not be downloaded: USGS rockyweb answered HTTP 429 and the
-  WA DNR lidar portal HTTP 403 to every request from the build machine. Their ground is USGS's own
-  gridded lidar DEMs. Their trees, and Stevens' west of the county line, come from the canopy map, not
-  lidar.
+- Crystal's point cloud hasn't been found in a form that downloads. The ski area is Pierce County's 2011
+  flight, which USGS publishes only as a 1/9″ DEM; the Entwine copy of Eastern Cascades 2019 covers only
+  the valley at the map's east and south edges, as its DEM does, and Planetary Computer has no COPC
+  there. Its ground is USGS's gridded lidar DEMs, and its trees, Stevens' west of the county line and
+  Baker's past its 35 LAZ tiles come from the canopy map, not lidar.
+- Baker's LAZ tiles take five hours to download from rockyweb (see Baker's point cloud). The nine
+  tiles more than 600 m from a run or lift were left out to keep within the build's disk and night.
+- On ground steeper than 55° (5 m slope), which is 4.0 % of Baker's map, stand 9.4 % of its lidar trees
+  (Stevens: 1.4 % of trees on 1.1 % of its map). At 41–54 % of them the canopy map has nothing over 2 m
+  within 3 m (8–11 % on gentler ground), so some are probably rock faces, unclassified returns standing
+  over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
+  most, 19–21 % of the first returns at those tops have more returns behind them, 14 % on bare steep
+  ground, 56 % at trees on gentle slopes.
+- Stevens' streamed ground sits 1.0–1.25 m east and 0.5–0.75 m south of USGS's 1 m DEM of the same
+  flight (three 1 km tiles: MAD 0.12–0.42 m as it is, 0.03–0.09 m shifted), and half of its map's ground
+  comes from that DEM, so the two grids meet about 1.2 m apart. Baker's points are converted on their
+  own datum and sit on their DEM.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
 - Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
@@ -918,7 +986,7 @@ redistributed. Each landmark model's sources, with URLs, are in
   domain), Burley Packwood (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0).
   - Facts: Wikipedia, PCAD, the Seattle Landmarks Preservation Board's Gas Works Park report.
 
-- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 lidar, and the USGS 1 m DEMs of Western North 2016,
+- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 and WA Western North 2016 QL1 lidar, and the USGS 1 m DEMs of Western North 2016,
   King County 2021 and Eastern Cascades 2019, and the 1/9″ DEM of Pierce County 2011 (public domain) ·
   Meta and World Resources Institute, High Resolution Canopy Height Maps (Tolan et al. 2024, CC BY 4.0) ·
   © OpenStreetMap contributors (ODbL) · the resorts' own stats pages and trail maps (Mt. Baker Ski Area
