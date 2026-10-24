@@ -4,7 +4,8 @@
 #   tools/tracker.sh open     one line per open task: id, status, lane, needs, done-when
 #                             ticked/total, "pr" when a commit subject on HEAD names it, title
 #   tools/tracker.sh ready    the open ready-for-agent or blocked tasks whose Needs have all
-#                             closed, in queue order ("blocked" only means Needs are open)
+#                             closed and that nobody has taken (Branch: -), in queue order
+#                             ("blocked" only means Needs are open)
 #   tools/tracker.sh check    exit 1 when a task file breaks the rules below
 #
 # Rules (check): each file is tasks/<ID>-<slug>.md with a "# <ID>: title" first line,
@@ -54,6 +55,7 @@ cmd_ready() {
 	for f in tasks/[A-Z][0-9]-*.md; do
 		[ "$(field "$f" State)" = closed ] && continue
 		case "$(field "$f" Status)" in ready-for-agent | blocked) ;; *) continue ;; esac
+		[ "$(field "$f" Branch)" = "-" ] || continue
 		ok=1
 		for n in $(field "$f" Needs | tr ',' ' '); do
 			[ "$n" = "-" ] && continue

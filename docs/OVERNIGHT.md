@@ -41,7 +41,8 @@ night log (what happened). No tick depends on remembering the previous one.
    worker's task file only through the PR, never from the dispatcher.
 5. **Launch.** While running workers are fewer than `max_parallel`, tonight's launches
    are fewer than `max_launches_per_night`, and `tools/tracker.sh ready` has a task whose
-   lane has no open PR: launch one. Title `Night: <id> <title>`, a new worktree on branch
+   lane has no open PR and no taken task (an open task with its `Branch:` set, which an
+   agent is working on without a PR yet): launch one. Title `Night: <id> <title>`, a new worktree on branch
    `night/<id>-<slug>` from `main`, provider from `worker_provider`, and the message below.
 6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
    time, action, task id, thread or PR link, and the reset time if a limit was hit.
@@ -55,7 +56,8 @@ next tick is 40 minutes away; nothing is lost.
 > read `AGENTS.md` and `tasks/<file>`. Set the task's `Branch:` line in your first commit.
 > Do the task. Tick a **Done when** box only when its check has run. Run
 > `tools/validate.sh` before opening the PR. Open the PR against `main` with the task id in
-> the title, link it to this thread, and stop. Leave the task `State: open`; the review
+> the title and the description in `.github/pull_request_template.md`'s sections, link it
+> to this thread, start its review guide with `write_pull_request_guides`, and stop. Leave the task `State: open`; the review
 > closes it. If the task is too big, ship the first slice that passes and add the rest as a
 > new task file. If you hit a usage limit, stop; you will be resumed.
 
