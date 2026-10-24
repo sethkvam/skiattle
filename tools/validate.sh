@@ -3,14 +3,15 @@
 # and a scan of its log for script errors (a tool script that throws keeps the process
 # alive, so a hang is the usual symptom of a bug).
 #
-#   tools/validate.sh            everything: tracker, physics, city runs, ride mode, bus, ski areas
+#   tools/validate.sh            everything: tracker, physics, city runs, ride mode, bus, trees,
+#                                settings, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs (about 80 s more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
-# The ski areas have known failures (12 of 252 runs; task T1 is the fix), so each one
-# passes when it rides at least its baseline below. Raise a baseline in the PR that fixes
-# runs; never lower one.
+# Each ski area passes when it rides at least its baseline below. Since T1 and S3 every
+# run rides, so the baselines are the run counts; a PR that adds runs raises them, and
+# nothing lowers one.
 #
 # Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
 # tools/link_main_data.sh first. Exit 1 on the first failure; the failing log is printed.
@@ -27,11 +28,10 @@ for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/G
 done
 [ -n "$godot" ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
 
-# Runs that must pass per ski area, from the README's "Checks against what the resorts
-# publish" table (37/38, 69/75, 134/139 on 2026-10-23).
-baseline_baker=37
-baseline_stevens=69
-baseline_crystal=134
+# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23).
+baseline_baker=38
+baseline_stevens=75
+baseline_crystal=139
 
 logdir=$(mktemp -d "${TMPDIR:-/tmp}/skiattle-validate.XXXXXX")
 started=$(date +%s)
@@ -109,6 +109,7 @@ fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
 	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd
+	run_godot settings 300 --script res://tools/test_settings.gd
 	run_resort baker "$baseline_baker"
 	run_resort stevens "$baseline_stevens"
 	run_resort crystal "$baseline_crystal"

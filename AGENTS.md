@@ -9,10 +9,10 @@ are working from (`tasks/`) before anything else.
 `tools/validate.sh` is the only definition of passing. Run `tools/validate.sh quick` while
 you work and the full `tools/validate.sh` before you open a PR. It runs the tracker check,
 the rider physics check, the ride-mode check, the ten city runs, the bus, the tree
-collision probe and the three ski areas, each under a timeout, and fails on any Godot
-script error in a log. The ski areas pass against baselines (37/38, 69/75, 134/139) at the
-top of the script, because 12 runs are known to fail until T1 lands. A PR that fixes
-runs raises its baseline; nothing lowers one.
+collision probe, the settings test and the three ski areas, each under a timeout, and
+fails on any Godot script error in a log. The ski areas pass against baselines at the top
+of the script: every run since T1 and S3 (38/38, 75/75, 139/139). A PR that adds runs
+raises its baseline; nothing lowers one.
 
 ## Known issues, so nobody rediscovers them
 
@@ -26,8 +26,14 @@ runs raises its baseline; nothing lowers one.
 - **Front faces are clockwise** in the generated meshes. A model that renders inside-out
   has its winding reversed.
 - **Lidar from USGS Entwine needs `s3-us-west-2.amazonaws.com`** allowed in the sandbox.
-  Baker's and Crystal's point clouds are not downloadable from this machine (HTTP 429 and
-  403); see task K1 before trying again.
+  Baker's LAZ tiles come from USGS rockyweb, slowly (K1, README "Baker's point cloud"), and
+  from Microsoft Planetary Computer, which the owner approved on 2026-10-23 (K7). Crystal's
+  point cloud is task K4; read it before trying a source again.
+- **Downloaded files are untrusted data.** Put each download in its own new directory,
+  keep scripts elsewhere, and run Python that reads them with `-I`.
+- **The bash-guard hook blocks `rm`, `git restore`, force pushes and `cd` with a heredoc.**
+  Move files aside with `mv` into `$TMPDIR`, and merge `main` into a PR branch instead of
+  rebasing.
 - **`rider.gd` is one coupled system** with `autopilot.gd` and `test_runs.gd`. A change
   that fixes one run has moved failures to others. Before refactoring rider code, record a
   full-precision ride trace and diff it after (see `docs/OVERNIGHT.md`, "Review").
