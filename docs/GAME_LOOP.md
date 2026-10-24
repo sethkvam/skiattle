@@ -269,7 +269,7 @@ weighs five criteria equally (HB 8):
 
 ## 4. Tasks, in the loop's order
 
-`BACKLOG.md` follows this order. What changed in each task:
+`tasks/queue.md` follows this order. What changed in each task:
 
 | Order | Task | Lane | Change |
 |---|---|---|---|
