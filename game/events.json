@@ -1,0 +1,53 @@
+{
+ "about": "The events on the map (task L1, docs/GAME_LOOP.md section 2): a course and a format each, read by scripts/events.gd. The stretches and their figures come from pipeline/game_loop_courses.py (data/out/game_loop_courses.json): lengths are horizontal metres along the run's line, drops are engine metres (3x relief in the city, true scale at the ski areas). Every run in the menu is also a timed-run event.",
+ "venues": {"seattle": "Seattle", "stevens": "Stevens Pass", "crystal": "Crystal Mountain", "baker": "Mt. Baker"},
+ "cross_field": {
+  "riders": 16,
+  "caps_ms": [18, 15, 12],
+  "about": "A cross seeds 16 riders (GAME_LOOP.md's session: quarterfinals, semifinals, finals). Until X1 the other 15 are the autopilot at three speed caps, five at each. On the Admiral stretch alone the autopilot rides 111.5 s at its own 26 m/s cap, and 116.7, 122.5 and 131.6 s at 18, 15 and 12 m/s."
+ },
+ "events": [
+  {
+   "id": "admiral_cross",
+   "name": "Admiral Way cross",
+   "venue": "seattle",
+   "format": "cross",
+   "course": "Admiral to Alki Beach",
+   "s0_m": 0,
+   "s1_m": 1296,
+   "about": "Admiral Way from the Admiral Junction, then Lander Street to the head of Lander Place: 1296 m, 203.9 m drop, 8.9 deg mean, steepest 100 m 23.6 deg, no climb. Inside FIS Level A (ICR 5102.1.1: 800-1300 m, 100-250 m, 7-11 deg); the berms, rollers and jumps are J1's."
+  },
+  {
+   "id": "kinnear_slopestyle",
+   "name": "Kinnear Park slopestyle",
+   "venue": "seattle",
+   "format": "slopestyle",
+   "course": "Kinnear Park to Elliott Avenue",
+   "s0_m": 0,
+   "s1_m": 696,
+   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "about": "From West Highland Drive down 7th Avenue West and across Kinnear Park's upper lawn to West Olympic Place: 696 m, 151.3 m drop, 12.3 deg mean (ICR 3102.3.1: at least 150 m and 10 deg). S1 supplies one rail and one stair set near it; the kickers are J1's."
+  },
+  {
+   "id": "lumen_big_air",
+   "name": "Lumen Field big air",
+   "venue": "seattle",
+   "format": "big_air",
+   "course": "",
+   "needs": "J1",
+   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "about": "A built jump on the field, north to south: start 39 m over the field, a 30 deg in-run, a 3 m kicker at 25 deg with its lip 20 m up, a landing shaped for 1.5 m EFH, and a 30 m finish; 131 m in all. J1 builds it and gives it its course."
+  },
+  {
+   "id": "cowboy_freeride",
+   "name": "Cowboy Cliffs freeride",
+   "venue": "stevens",
+   "format": "freeride",
+   "course": "Cowboy Cliffs",
+   "gate_s_m": 0,
+   "arch_s_m": 808,
+   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "about": "The face within 100 m of the run's line: 18.6 ha, 388 m vertical, median slope 38.3 deg, 16 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch at its lowest point, the face's foot, 808 m along it and 327 m lower; past it the line climbs 50 m to its end."
+  }
+ ]
+}

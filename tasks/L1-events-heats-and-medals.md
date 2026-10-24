@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: night/L1-events-heats-and-medals
 
 ## Task
 
@@ -40,9 +40,16 @@ events take their scores from a hook.
 
 ## Done when
 
-- [ ] A headless test runs the Admiral Way cross end to end under the autopilot: a qualification time, and a bracket seeded from it; heats where the top 2 go through, then a big and a small final; a medal saved to the career file and read back after a restart.
-- [ ] Scripted score lists come out ranked by slopestyle's best-of-2 and big air's best 2 of 3 different tricks.
-- [ ] The Cowboy Cliffs event starts at its gate and finishes at its arch with no line reset.
-- [ ] Every existing ride test holds its count.
+- [x] A headless test runs the Admiral Way cross end to end under the autopilot: a qualification time, and a bracket seeded from it; heats where the top 2 go through, then a big and a small final; a medal saved to the career file and read back after a restart.
+- [x] Scripted score lists come out ranked by slopestyle's best-of-2 and big air's best 2 of 3 different tricks.
+- [x] The Cowboy Cliffs event starts at its gate and finishes at its arch with no line reset.
+- [x] Every existing ride test holds its count.
 
 ## Comments
+
+- 2026-10-24: `tools/test_events.gd` (in `tools/validate.sh` city and all) checks the first three
+  boxes: the cross qualifies 1st of 16 in 111.15 s, wins its quarterfinal, semifinal and big final,
+  and reads gold back after Seattle loads again; the freeride starts 0.00 m from its gate and ends
+  through its arch in 107.7 s, put back 0 times, and 100 m off the line it rides on. The full
+  `tools/validate.sh` passes (389 s): city 10/10, ride mode, Baker 38/38, Stevens 75/75, Crystal
+  139/139. The big air waits for J1's jump and every judged score for S4's hook.
