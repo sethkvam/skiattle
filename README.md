@@ -198,6 +198,9 @@ run in `best_times.json` in Godot's user data folder.
 | W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise |
 | S or ↓ | left trigger | brake (a skidded stop) |
 | Space | A | jump; hold to charge it |
+| J / L | right stick ← / → | in the air: spin left / right |
+| I / K | right stick ↑ / ↓ | in the air: flip forward / back |
+| Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab) |
 | R | Y | back to the last checkpoint |
 | P | | autopilot on or off |
 | Tab | | free camera: right mouse looks, WASD/QE flies, Shift is faster |
@@ -224,6 +227,61 @@ pushing off water. From 10 m/s the skier skims about 20 m, from 13 m/s about 43 
 length of Colman Pool. The West Seattle run skims the pool on its way to the Fauntleroy ferry. Drumheller
 Fountain's capstone stands 0.69 m over its water, too high to ride out over, so a skier can skim into the
 pond but not out of it.
+
+### Tricks, landings and crashes
+
+In the air, J/L spin the skier at 540°/s and I/K flip it at 360°/s; A/D still turn the skis at 230°/s
+as before. Shift grabs, counted once held 0.2 s. A line under the clock names the tricks as they come
+round: whole flips (Backflip, Double frontflip), then the spin in half turns (180, 360, 540 …), each once
+it is within 30° of whole, then the grabs. The rates are choices, not measurements. At 540°/s a 1080 fits
+in 2 s of air, about what the big air planned at Lumen Field gives: 16 m/s off its lip lands 30.5 m out
+(`docs/GAME_LOOP.md`).
+
+Every landing after 0.15 s in the air is measured. Its equivalent fall height (EFH) is v⊥²/2g, with v⊥
+the speed into the snow at touchdown: the height of a vertical drop that meets the ground as hard
+(McNeil, Hubbard and Swedberg 2012). Up to 1.5 m the landing is clean. That is the US Terrain Park
+Council's limit, which McNeil et al. take as the most a young athlete absorbs with control. Over 3 m it
+is a crash: McNeil et al. call 3 m "probably still too large", and a 3 m fall calls out a trauma team in
+Germany (Moore et al. 2021). Between the two the landing is hard. The skier stays up but has lost
+control, which the game models as the skis skidding through the impact. Every impact takes μ·v⊥ off the
+speed along the snow, with the μ of what meets it: gliding skis (0.035) on a clean landing, a skid
+(0.035 and 0.35, so 2.1–3.0 m/s off) on a hard one, the skier's clothes (0.3) in a crash. The landing
+must also be lined up, within 30°:
+
+- **The skis with the way the skier flew**, seen from above (when it flew faster than 2 m/s). A near-vertical
+  drop lands as it likes, and the edges hold the slope after it. Skis within 30° of backwards are a
+  switch landing: they are brought round at a cost of 30 % of the speed, as before; there is no riding switch.
+- **The body with the slope's normal.** Without a flip held, the body lines up with the snow under it in
+  the air (a ray straight down, as a skier spots the landing), so a plain jump or drop onto a steep
+  landing comes down upright. A flip turns the body about its side from there.
+
+The charged jump still adds 3–7 m/s off flat or falling snow. Riding up a kicker or a rise (more than 6°
+up, faster than 6 m/s), it pops at most 1.2 m/s square off the snow, the most McNeil et al. measured.
+With the full 7 m/s, the Lumen Field big air would land every speed at 5.4–7.6 m EFH (`docs/GAME_LOOP.md`).
+
+A wall is met like a landing. Faster than 7.7 m/s into it, the speed of a fall from 3 m (and about the
+8 m/s the ride test has always counted as a crash), the skier crashes and stops where it hit. Slower,
+the wall takes only the speed into it, as before. Ski helmets are tested at 5.42 m/s (EN 1077) and
+6.2 m/s (ASTM F2040), between the clean and the crash speeds.
+
+A crashed skier is down and ignores the keys. It slides 0.5 s on its clothes (μ 0.3: Nachbauer et al.
+2016 measured 0.19–0.48 for ski fabrics on snow, and only the roughest enough to stop a sliding skier on
+beginner and intermediate slopes). Then its skis come round below it, across the slide, and the edges
+stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s after the crash, it gets up
+facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The HUD's trick line says how
+each landing went: "Landed", "Hard landing" or "Crashed", with the EFH and why.
+
+For later tasks (S4's scoring, L1's judging) the rider emits `landed(landing)` after every landing: the
+EFH and v⊥, the result (clean, hard or crash) and why, the skis' and body's angles off, whether it was
+switch, the spin and flip in degrees, the grabs held and the trick names. It emits `crashed(crash)` for
+landings and walls. Both are kept since the last placing in `rider.landings` and `rider.crashes`.
+
+Sources: McNeil, J. A., Hubbard, M. and Swedberg, A. D. (2012), Designing tomorrow's snow park jump,
+*Sports Engineering* 15(1):1–20, https://doi.org/10.1007/s12283-012-0083-x. Moore, J. K. et al. (2021),
+engrXiv preprint, https://engrxiv.org/preprint/download/1585/version/2410/3268/2398. Nachbauer, W.,
+Mössner, M., Rohm, S., Schindelwig, K. and Hasler, M. (2016), Kinetic friction of sport fabrics on snow,
+*Lubricants* 4(1):7, https://doi.org/10.3390/lubricants4010007. The helmet test speeds as Sweet Protection
+states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerations-of-conformity/about-certifications
 
 ## Graphics settings
 
@@ -369,7 +427,8 @@ numbers are in `data/out/verify_report.json`.
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s; across the slope it moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
-| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 95–611 s, mean 7.2–14.0 m/s, top 17.6–28.0 m/s, at most 2.4 m off the line, no wall hit; the West Seattle run skims Colman Pool from 14.2 to 10.5 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| Tricks, landings and crashes (`test_rider_physics.gd`): off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety), the 180 (switch) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
+| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 112–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
@@ -459,10 +518,25 @@ Known limits:
   probably not walls that tall. A stair set is the terrain's 2 m grid, a slope without steps.
 - The 40° and 45° limits on rideable spots are judgments from the building codes and skatepark banks,
   not measured from riders.
-- The rider's physics is a few terms (above). Nothing makes it fall: a wall costs speed and no
-  more. The skier is a figure built from primitives, and a board is a model swap away.
-- The autopilot holds 6 m/s² in turns and at most 26 m/s, and lets its speed run in the last 100 m before
-  water, so its times are not targets. It shows a run can be ridden, not how fast.
+- The rider's physics is a few terms (above). It falls only on a landing or against a wall: a compression
+  on the snow (a steep street running into a level crossing) costs nothing, and nor does an edge caught in a
+  turn. A crash has no tumble: the figure lies on its side while its collision capsule stays upright. There
+  is no riding switch, so a switch landing brings the skis round, and grabs are named by the keys held, not
+  by a hand on a ski. The skier is a figure built from primitives, and a board is a model swap away.
+- The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
+  harder: 13 of the 262 runs have a fall (Falls the autopilot still takes, below).
+- The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
+  per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
+  water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
+  half a metre, it flies the profile from that lip at every speed from 3 to 27 m/s (no drag) and brakes to
+  the fastest that lands under 2.5 m EFH, half a metre short of a crash, unless braking would land less than
+  0.5 m softer (a drop onto flat lands as hard at any speed). Braking to land clean (1.5 m) was tried: it
+  braked at most lips, and Stevens' Tye Cliffs no longer carried the speed to get up a 52° rise. In the air
+  the autopilot keeps its skis on the way it flies and does no tricks. A sphere cast 0.7 s ahead steers it
+  round a tree trunk or a lift tower. After a fall it aims at the line ahead where the line runs no higher
+  than it is, rather than climbing back to it. It lets its speed run in the last 100 m before water, braking
+  there only for lips. Its times are not targets: it shows a run can be ridden, not how fast.
+
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
   to the floor of the pool or the seabed and is put back at the checkpoint.
@@ -529,6 +603,34 @@ Known limits:
   `verify_models.json` gives each one's reason. The pergola stands under its trees' crowns; against the
   675 full-density returns off its roof its median error is 0.04 m.
 
+### Falls the autopilot still takes
+
+A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
+are the 19 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). "Off the line" means the lip the autopilot slowed for: along the
+line's own profile some speed lands under 2 m, but the rider's flight a metre or two to the side, on a
+steep face, comes down harder. "Tilted" means the body was more than 30° off the slope's normal: in the
+air the body lines up with the snow straight below it, which over a cliff edge or a cross-slope is not the
+snow it lands on.
+
+| Run | At | Landing or hit | Cause | Fixed by |
+|---|---|---|---|---|
+| First Hill to Smith Tower | 593 m, 630 m | 6.1 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
+| Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
+| High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
+| Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
+| Kinnear Park to Elliott Avenue | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
+| Pan Face (Baker) | 424 m | 4.4 m EFH | a cliff band, off the line | Autopilot |
+| The Canyon (Baker) | 245, 301, 402 m | 3.2, 3.1, 3.5 m EFH | a cliff band, off the line | Autopilot |
+| The Canyon (Baker) | 309, 338 m | tilted, 0.8 and 2.2 m EFH | tilted | Rider |
+| The Chute (Baker) | 168 m | 3.3 m EFH | a cliff band, off the line | Autopilot |
+| Gunners Bowl (Baker) | 55 m | 4.6 m EFH | a cliff band, off the line | Autopilot |
+| Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
+| Parachute 2 (Stevens) | 379 m | tilted, 3.6 m EFH | tilted | Rider |
+| Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
+| Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
+| Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
+
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
 Each ski area is its own map, at true scale (no exaggeration), with every named run in OSM as a
@@ -579,6 +681,7 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 8 falls | 3 runs, 4 falls | 1 run, 1 fall | reported |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
