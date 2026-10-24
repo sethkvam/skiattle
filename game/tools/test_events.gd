@@ -1,9 +1,10 @@
 # Headless check of the events (events.json, scripts/events.gd) in the game mode (scripts/ride.gd):
 #   1. scripted score lists ranked by slopestyle's best of 2 and big air's best 2 of 3 different
 #      tricks, a judged event scored through the hook, and the medal thresholds;
-#   2. the Admiral Way cross ridden end to end under the autopilot: a qualification time and a
-#      bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big and a small final,
-#      and the medal kept in the career file and read back after Seattle is loaded again;
+#   2. the Admiral Way cross ridden end to end under the autopilot on J1's course: a qualification
+#      time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big and a
+#      small final, and the medal kept in the career file and read back after Seattle is loaded
+#      again; then the Lumen Field big air's three jumps on J1's jump, scored through the hook;
 #   3. the Cowboy Cliffs freeride at Stevens: it starts at its gate and finishes at its arch, and
 #      a rider far off the line is not put back on it.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd
@@ -87,12 +88,14 @@ func _cross() -> bool:
 	var e := _event(ride, "admiral_cross")
 	var here: Button = ride._event_list.get_node_or_null("Event_admiral_cross")
 	var away: Button = ride._event_list.get_node_or_null("Event_cowboy_freeride")
-	var j1: Button = ride._event_list.get_node_or_null("Event_lumen_big_air")
-	ok = _check("menu lists the events by venue: the cross open, Stevens' freeride and J1's big air greyed",
-			here and not here.disabled and away and away.disabled and j1 and j1.disabled
+	var air: Button = ride._event_list.get_node_or_null("Event_lumen_big_air")
+	ok = _check("menu lists the events by venue: the cross and the big air open, Stevens' freeride greyed",
+			here and not here.disabled and air and not air.disabled and away and away.disabled
 			and here.get_index() < away.get_index()) and ok
 	ride.start_event(e)
-	ok = _check("course: the run's first %.0f m" % ride.course.length, absf(ride.course.length - 1296.0) < 1.0) and ok
+	var built = ride._course_named("Admiral Way cross")
+	ok = _check("course: J1's Admiral Way cross, %.0f m" % ride.course.length,
+			built != null and built.kind == "event" and ride.course == built) and ok
 	ok = _check("ground strip under the line for the riders away from the camera (%d heightmaps)"
 			% ride._ground.get_child_count(), ride._ground != null and ride._ground.get_child_count() > 100) and ok
 	# Qualification: the rider alone on the HUD, the three caps unseen alongside for the field's times.
@@ -176,8 +179,39 @@ func _cross() -> bool:
 	var button: Button = ride2._event_list.get_node("Event_admiral_cross")
 	ok = _check("after a restart the career file has the %s medal, and the menu shows it (%s)" % [kept, button.text.strip_edges()],
 			kept == medal and button.text.contains(medal.capitalize())) and ok
+	ok = await _big_air(ride2) and ok
 	again.queue_free()
 	await process_frame
+	return ok
+
+
+## The big air on J1's jump: three runs of its course, each scored by a scripted hook. The autopilot
+## does no tricks, so its three jumps are one trick and only the best counts.
+func _big_air(ride: Node) -> bool:
+	print("Lumen Field big air")
+	var ok := true
+	var scores := [30000.0, 29000.0, 12000.0]
+	var seen := []
+	ride.score_hook = func(run: Dictionary):
+		seen.append(run)
+		return scores[run.run - 1]
+	ride.start_event(_event(ride, "lumen_big_air"))
+	await physics_frame
+	var start: Vector3 = ride.course.point_at(0.0)
+	ok = _check("starts at the top of J1's in-run: %.2f m from it, %.0f m over the finish"
+			% [_flat(ride.rider.global_position - start).length(), start.y - ride.course.point_at(ride.course.length).y],
+			ride.course.kind == "event" and _flat(ride.rider.global_position - start).length() < 1.0) and ok
+	for k in 3:
+		if k > 0:
+			ride._next()
+		ok = await _ride_stage(ride) and ok
+	var j = ride.judged
+	var medal: String = ride.career.medals.get("lumen_big_air", "")
+	var tricks: Array = j.runs.map(func(r): return "'%s'" % r.trick)
+	var falls: Array = seen.map(func(r): return r.crashes.map(func(c): return "%s %.1f m EFH" % [c.why, c.get("efh", 0.0)]))
+	ok = _check("3 jumps through the hook (tricks %s, falls %s): %.0f counts, %s" % [tricks, falls, j.result(), medal],
+			seen.size() == 3 and j.done() and ride._over and j.result() == 30000.0 and medal == "bronze"
+			and seen.all(func(r): return r.time_s < INF and r.has("landings"))) and ok
 	return ok
 
 

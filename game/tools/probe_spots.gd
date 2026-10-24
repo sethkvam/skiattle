@@ -23,7 +23,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var sj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Spots.data_path()))
+	var sj: Dictionary = Spots.load_data()
 	var scene: Node3D = load("res://seattle.tscn").instantiate()
 	var ride := scene.get_node_or_null("Ride")
 	if ride:
