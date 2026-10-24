@@ -5,6 +5,7 @@ Status: ready-for-agent
 Lane: Research
 Needs: -
 Branch: -
+Model: claude-sonnet-5-5, effort medium
 
 ## Task
 
