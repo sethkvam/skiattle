@@ -1,4 +1,4 @@
-<!-- The backlog task and its branch, as in BACKLOG.md, e.g. "S1, `work-s1`". Delete this line if there is no task. -->
+<!-- The backlog task and its branch, as in its `tasks/` file, e.g. "S1, `work-s1`". Delete this line if there is no task. -->
 Task:
 
 ## What changed
