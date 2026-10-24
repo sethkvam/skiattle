@@ -20,7 +20,7 @@ file by day; the dispatcher reads it at every tick and never edits it.
 
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane has
 no open PR or taken task is next. The order is G1's (`docs/GAME_LOOP.md`, section 4);
-T1, S1, S3, K1 and G1 itself have closed.
+T1, S1, S3, K1, V1 and G1 itself have closed.
 
 1. L1 Events, heats and medals
 2. B1 Biathlon: ski and shoot (after L1)
@@ -45,5 +45,3 @@ T1, S1, S3, K1 and G1 itself have closed.
 21. S6 Reference list of urban ski spots
 22. R4 Tree runs in the city
 23. E1 Secret buildings, the Central Library first (after J1, R4)
-
-V1 waits for the owner's display (`ready-for-human`), so the dispatcher skips it.
