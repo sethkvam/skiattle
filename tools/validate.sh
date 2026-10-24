@@ -3,10 +3,11 @@
 # and a scan of its log for script errors (a tool script that throws keeps the process
 # alive, so a hang is the usual symptom of a bug).
 #
-#   tools/validate.sh            everything: tracker, physics, city runs, ride mode, bus, trees,
-#                                settings, ski areas
+#   tools/validate.sh            everything: tracker, physics, city runs and features, ride mode, bus,
+#                                trees, settings, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
-#   tools/validate.sh city       + the ten city runs (about 80 s more)
+#   tools/validate.sh city       + the ten city runs, the three event courses and the built features
+#                                (about 2 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below. Since T1 and S3 every
@@ -105,6 +106,7 @@ run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot city_runs 900 --script res://tools/test_runs.gd
+	run_godot features 300 --script res://tools/test_features.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
