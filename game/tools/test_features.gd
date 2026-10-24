@@ -3,7 +3,10 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd
 # - Profiles: every PROBE_M along each feature, on its axis and PROBE_EDGE_M inside both edges, a physics
 #   ray straight down against the features' layer (front faces only) hits that feature's own collider
-#   within PROFILE_M of the height features.json gives there (its profile, and bank).
+#   within PROFILE_M of the height features.json gives there (its profile, and bank). Its ends (the big
+#   air's finish alone: its in-run starts in the air) meet the ground under them, the terrain or a model,
+#   within ENDS_M: features.json holds engine heights, so a terrain exported again without features.py
+#   run after it fails here.
 # - The big air: the rider (scripts/rider.gd, no input, so it flies standing up, in the drag the landing
 #   was shaped with) is sent off the lip at each of SOFT_MS along the takeoff's 25°, then at KNUCKLE_MS
 #   to come down on the deck short of the knuckle. Its flight from the lip is stepped as rider.gd flies
@@ -22,6 +25,7 @@ const PROBE_M := 0.5
 const PROBE_EDGE_M := 0.1
 const STEP_GAP_M := 0.05    # samples keep this far from a step (the lip's back face)
 const PROFILE_M := 0.1
+const ENDS_M := 0.15
 const SOFT_MS := [15.0, 16.5, 18.0]
 const KNUCKLE_MS := 13.0
 const EFH_MAX := 1.8
@@ -48,13 +52,17 @@ func _run() -> void:
 	var cam := Camera3D.new()
 	scene.add_child(cam)
 	cam.current = true
-	(scene.get_node("Terrain3D") as Terrain3D).set_camera(cam)
+	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	terrain.set_camera(cam)
 	for i in 3:
 		await physics_frame
 	var space := scene.get_world_3d().direct_space_state
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 
 	# Profiles.
+	var features_rids: Array[RID] = []
+	for body in scene.get_node("Features").get_children():
+		features_rids.append((body as StaticBody3D).get_rid())
 	var profiles := []
 	var ok := true
 	for f: Dictionary in fj.features:
@@ -94,11 +102,24 @@ func _run() -> void:
 					r.worst_at = [snappedf(u, 0.01), snappedf(v, 0.01)]
 			u += PROBE_M
 		r.worst_m = snappedf(r.worst_m, 0.001)
-		r.pass = r.missed == 0 and r.worst_m <= PROFILE_M
+		r.ends_off_ground_m = []
+		for w in ([sp.y] if f.type == "big air" else [sp.x, sp.y]):
+			var p := Features.frame_point(f, runs, w, 0.0)
+			var y := Features.profile_at(f.profile, w)
+			var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 3.0, p.y), Vector3(p.x, y - 3.0, p.y), 1,
+					features_rids)
+			var hit := space.intersect_ray(q)
+			# Terrain3D's collision is only built round the camera: the terrain's own height, or a model's.
+			var g := terrain.data.get_height(Vector3(p.x, 0.0, p.y))
+			if not hit.is_empty():
+				g = hit.position.y if is_nan(g) else maxf(g, hit.position.y)
+			r.ends_off_ground_m.append(snappedf(y - g, 0.01) if not is_nan(g) else INF)
+		r.pass = r.missed == 0 and r.worst_m <= PROFILE_M and r.ends_off_ground_m.all(
+				func(e: float) -> bool: return absf(e) <= ENDS_M)
 		ok = ok and r.pass
 		profiles.append(r)
-		print("%-18s %-8s %5d samples, %d missed, worst %.3f m at %s  %s" % [f.id, f.type, r.samples, r.missed,
-				r.worst_m, r.worst_at, "PASS" if r.pass else "FAIL"])
+		print("%-18s %-8s %5d samples, %d missed, worst %.3f m at %s, ends %s m off the ground  %s" % [f.id,
+				f.type, r.samples, r.missed, r.worst_m, r.worst_at, r.ends_off_ground_m, "PASS" if r.pass else "FAIL"])
 
 	# The big air.
 	var big: Dictionary = {}
