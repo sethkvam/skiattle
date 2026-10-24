@@ -141,7 +141,7 @@ def warp_to_grid_path(path, aoi, resampling=Resampling.bilinear, nodata_in=None)
 def warp_to_grid_op(url, aoi, operation):
     """warp_to_grid through a stated PROJ pipeline from the file's coordinates to the map's."""
     x0, y0, x1, y1 = aoi
-    ds = gdal.Warp("", "/vsicurl/" + url, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0,
+    ds = gdal.Warp("", url if url.startswith("/vsi") else "/vsicurl/" + url, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0,
                    dstSRS=CRS, coordinateOperation=operation, resampleAlg="bilinear", dstNodata=NODATA,
                    outputType=gdal.GDT_Float32)
     if ds is None:
@@ -162,7 +162,7 @@ def usgs_dem(r):
         t = time.time()
         url = rel if rel.startswith("/vsi") else f"{DEM_1M}/{rel}"
         try:
-            op = DEM_FRAME.get(rel.split("/")[0])
+            op = next((v for k, v in DEM_FRAME.items() if k in rel), None)
             a = warp_to_grid_op(url, r.aoi, op) if op else _warp_any(url, r.aoi)
         except rasterio.errors.RasterioIOError:
             print(f"  {rel}: not on the server", flush=True)
@@ -170,7 +170,7 @@ def usgs_dem(r):
         take = (out == NODATA) & (a != NODATA) & (a > -1000)
         out[take] = a[take]
         code[take] = SRC_LIDAR_3M if "ned19" in rel else SRC_LIDAR
-        if flight and rel.startswith(flight + "/"):
+        if flight and (rel.startswith(flight + "/") or (rel.startswith("/vsi") and flight in rel)):
             same |= take
         used[rel.split("/")[0] + "/" + rel.rsplit("/", 1)[1] if not rel.startswith("/vsi") else
              rel.rsplit("/", 1)[1]] = round(float(take.mean()), 4)
@@ -431,7 +431,9 @@ def laz_tile(r, x0, y0, d):
 
 def swath_index(r):
     """The flight lines that cross the runs and lifts (plus reach_m), each with the stretch of y it is wanted
-    over, from the project's virtual point cloud -> raw/laz_index.json, which lazrange.py downloads."""
+    over, from the project's virtual point cloud -> raw/laz_index.json, which lazrange.py downloads in its
+    order. With the source's rest_of_map, each line's stretches over the rest of the AOI follow, as items of
+    their own (<line>_south, <line>_north, or <line>_map for a line that misses the runs): the runs first."""
     path = r.raw / "laz_index.json"
     if path.exists():
         return json.loads(path.read_text())
@@ -458,6 +460,25 @@ def swath_index(r):
                                      round(part.bounds[3], 1)],
                           "y_range": [round(part.bounds[1], 1), round(part.bounds[3], 1)]})
     items.sort(key=lambda t: t["bounds"][0])
+    if src.get("rest_of_map"):
+        near = {t["name"]: t["y_range"] for t in items}
+        rest = []
+        whole = box(x0 - SWATH_BUFFER, y0 - SWATH_BUFFER, x1 + SWATH_BUFFER, y1 + SWATH_BUFFER)
+        for f in vpc["features"]:
+            g = shape(f["geometry"])
+            over = g.intersection(whole)
+            if over.is_empty:
+                continue
+            ya, yb = over.bounds[1], over.bounds[3]
+            ra, rb = near.get(f["id"], (None, None))
+            spans = [("_map", ya, yb)] if ra is None else [("_south", ya, ra), ("_north", rb, yb)]
+            for suffix, a, b in spans:
+                if b - a > 50:
+                    rest.append({"name": f["id"] + suffix, "href": f["assets"]["data"]["href"].removeprefix("./"),
+                                 "flown": f["properties"]["datetime"][:10], "points": f["properties"]["pc:count"],
+                                 "bounds": [round(g.bounds[0], 1), round(a, 1), round(g.bounds[2], 1), round(b, 1)],
+                                 "y_range": [round(a, 1), round(b, 1)]})
+        items += sorted(rest, key=lambda t: t["bounds"][0])
     path.write_text(json.dumps(items, indent=1))
     return items
 
@@ -477,14 +498,17 @@ def swath_report(r):
 
 SMRF = {"slope": 0.3, "window": 18.0, "threshold": 0.5, "scalar": 1.25, "cell": 1.0}   # see swath_tile
 SWATH_BUFFER = 60   # m of points round a tile for SMRF's opening (window 18 m) and the noise filter
+MAX_TREE_M = 100    # returns this far above the ground are noise (r30_trees.py drops canopy over 100 m too)
 
 
 def swath_tile(r, x0, y0, d):
     """Grid one 1 km tile from the flight lines over it, as laz_tile does from classified tiles, but these
-    returns are as flown (all class 1): isolated returns (birds, haze, multipath below ground) are marked
-    noise by a statistical outlier test, ground is classified by SMRF (a progressive morphological filter;
-    slope 0.3 rather than 0.15 for mountain ground), then dtm = IDW of ground (window 4) and dsm = max of
-    first returns not noise."""
+    returns are as flown (all class 1). Returns below the ground (multipath) are marked noise by PDAL's
+    extended local minimum filter, ground is classified by SMRF (a progressive morphological filter; slope
+    0.3 rather than 0.15 for mountain ground), and returns more than MAX_TREE_M above it (birds, haze) are
+    noise too. Then dtm = IDW of ground (window 4) and dsm = max of first returns not noise. A statistical
+    outlier test found the same ground on a test tile but also took 0.8 % of the returns, tree tips among
+    them, and took three times as long."""
     dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
     if dtm.exists() and dsm.exists():
         return 0
@@ -507,11 +531,12 @@ def swath_tile(r, x0, y0, d):
         return 0
     a = np.concatenate(parts)
     a["Classification"] = 1
-    p = pdal.Pipeline(json.dumps([
-        {"type": "filters.outlier", "method": "statistical", "mean_k": 12, "multiplier": 3.0},
-        {"type": "filters.smrf", "ignore": "Classification[7:7]", **SMRF}]), arrays=[a])
+    p = pdal.Pipeline(json.dumps([{"type": "filters.elm"},
+                                  {"type": "filters.smrf", "ignore": "Classification[7:7]", **SMRF},
+                                  {"type": "filters.hag_nn"}]), arrays=[a])
     p.execute()
     a = p.arrays[0]
+    a["Classification"][(a["HeightAboveGround"] > MAX_TREE_M) & (a["Classification"] != 2)] = 7
 
     def writer(path, kind, window):
         return {"type": "writers.gdal", "filename": str(path), "resolution": 1.0, "origin_x": x0, "origin_y": y0,
@@ -605,7 +630,7 @@ def from_points(r, rep):
     have = dtm != NODATA
     rep["ground_cells_from_returns"] = round(float(have.mean()), 4)
     # Cross-check: USGS's own 1 m DEM of the same flight, where both have ground from returns.
-    usgs, used, _, same = usgs_dem(r)     # same: the cells the cross-check may use, the flight's own DEM
+    usgs, used, code, same = usgs_dem(r)  # same: the cells the cross-check may use, the flight's own DEM
     both = have & same
     dz = (dtm - usgs)[both]
     rep["check_vs_usgs_1m_dem"] = {"tiles": used, "cells": int(both.sum()), "median_m": round(float(np.median(dz)), 3),
@@ -627,7 +652,7 @@ def from_points(r, rep):
     w = (dist[band] - 0.5) / FEATHER_M
     dem[band] = w * dtm[band] + (1 - w) * usgs[band]
     rep["seam_after_feather"] = seam(dem, usgs, have, from_usgs)
-    src = np.where(have | from_usgs, SRC_LIDAR, SRC_FILLED).astype(np.uint8)
+    src = np.where(have, SRC_LIDAR, np.where(from_usgs, code, SRC_FILLED)).astype(np.uint8)
     known = dem != NODATA
     dem = fillnodata(dem, mask=known.astype("uint8"), max_search_distance=FILL_M, smoothing_iterations=0)
     src[dem == NODATA] = SRC_SEAMLESS

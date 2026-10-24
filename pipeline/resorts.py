@@ -66,7 +66,7 @@ RESORTS = {
         # stretch of each line within reach_m of a run or lift is downloaded (lazrange.py), and ground is
         # classified here (SMRF). Its own DEM is USGS's 1/9 arc-second one of the same project, from Pierce
         # County's 3 ft bare-earth grid. NAD83 is taken as WGS84 as everywhere else (config.py).
-        "lidar": {"kind": "swath", "project": "ARRA_WA_PIERCECO_2010", "year": 2010, "reach_m": 600,
+        "lidar": {"kind": "swath", "project": "ARRA_WA_PIERCECO_2010", "year": 2010, "reach_m": 600, "rest_of_map": True,
                   "index": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/LPC/Projects/legacy/"
                            "ARRA_WA_PIERCECO_2010/ARRA_WA_PIERCECO_2010.vpc",
                   "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/legacy/"
