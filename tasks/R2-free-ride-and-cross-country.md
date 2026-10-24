@@ -3,7 +3,7 @@
 State: open
 Status: blocked
 Lane: Game mode
-Needs: B1
+Needs: X1
 Branch: -
 
 ## Task
@@ -13,7 +13,8 @@ anywhere on the city or a ski area map, with no reset for leaving a line (fallin
 the map still resets you to the nearest street or piste). Tune skating and poling on
 the flat to real cross-country speeds; cite the figure. B1's heart rate should rise
 with the effort. Add a map overlay with your position, run starts and bus stops. R3
-reuses it.
+reuses it. Free-ride is the loop's hub (`docs/GAME_LOOP.md`). The overlay also marks L1's
+event gates, and riding into one starts its event.
 
 ## Touches
 

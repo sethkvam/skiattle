@@ -16,21 +16,32 @@ file by day; the dispatcher reads it at every tick and never edits it.
 
 ## Order
 
-The first task whose `Needs` have all closed and whose lane has no open PR is next.
+The first task whose `Needs` have all closed, that nobody has taken, and whose lane has
+no open PR or taken task is next. The order is G1's (`docs/GAME_LOOP.md`, section 4);
+T1, S1, S3, K1 and G1 itself have closed.
 
-1. T1 Traverse at low speed across steep slopes
-2. G1 The game loop, SSX-style
-3. S1 Street spots in the game
-4. K1 Baker from its own point cloud
-5. S6 Reference list of urban ski spots
-6. B1 Biathlon: ski and shoot
-7. V1 Graphics settings and a look pass
-8. D1 Rider profiles (after T1)
-9. R4 Tree runs in the city
-10. K2 Baker's trail map, lifts and lodges (after K1)
-11. R2 Free-ride and cross-country (after B1)
-12. S2 Grinds (after S1, D1)
-13. S3 Air tricks, landings and crashes (after D1)
+1. L1 Events, heats and medals
+2. B1 Biathlon: ski and shoot (after L1)
+3. X1 Ghosts and rivals (after B1, L1)
+4. R2 Free-ride and cross-country (after X1)
+5. J1 Built features: kickers, berms and the Lumen Field big air
+6. D1 Rider profiles: ski and snowboard
+7. S4 Score, combos, boost and judging (after L1)
+8. S2 Grinds (after D1)
+9. D3 Snowskate with skate tricks (after D1)
+10. S5 Wallrides and banks up buildings
+11. D2 Splitboard and skinning uphill (after D1, R2)
+12. M1 Multiplayer: race a cross heat together (after X1)
+13. C1 Off the skis: walk and climb buildings (after R2)
+14. R3 Phone a heli (after R2)
+15. K7 All 44 of Baker's tiles, from Planetary Computer (taken 2026-10-23)
+16. K6 Rock faces among Baker's trees (taken, after K7)
+17. K5 Stevens' ground on its DEM's frame (taken)
+18. K4 Crystal from its own point cloud (taken)
+19. K2 Baker's trail map, lifts and lodges
+20. K3 The Legendary Banked Slalom at Baker (after K2, D1)
+21. S6 Reference list of urban ski spots
+22. R4 Tree runs in the city
+23. E1 Secret buildings, the Central Library first (after J1, R4)
 
-Everything below the line waits for G1 to confirm it belongs in the loop: D3, S4, S5, C1,
-R3, X1, M1, K3, E1, D2.
+V1 waits for the owner's display (`ready-for-human`), so the dispatcher skips it.

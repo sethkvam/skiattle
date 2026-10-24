@@ -1,14 +1,14 @@
 # B1: Biathlon: ski and shoot
 
 State: open
-Status: ready-for-agent
+Status: blocked
 Lane: Game mode
-Needs: -
+Needs: L1
 Branch: -
 
 ## Task
 
-*Owner: "sniper rifles", as biathlon.* Add a biathlon mode. Ski a loop, stop at a range,
+*Owner: "sniper rifles", as biathlon.* Add biathlon as an L1 event with its own format. Ski a loop, stop at a range,
 and shoot five targets at 50 m, prone and standing. Each miss sends you round a penalty
 loop. Use the IBU rules for distances, target sizes (prone 45 mm, standing 115 mm) and
 the 150 m penalty loop, and cite them. Aim sways with the rider's heart rate, which rises

@@ -1,10 +1,9 @@
 # T1: Traverse at low speed across steep slopes
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: -
-Branch: -
+Branch: build-t1
 
 ## Task
 
@@ -22,10 +21,10 @@ bringing back free speed.
 
 ## Done when
 
-- [ ] The check against free speed added in `2724dbb` still fails the old rule.
-- [ ] A new check holds a stopped rider on a 30° side slope with its edges set, with no slide.
-- [ ] The ski areas ride at least 250/252, and any still failing are listed with the reason.
-- [ ] The city stays at 10/10.
+- [x] The check against free speed added in `2724dbb` still fails the old rule.
+- [x] A new check holds a stopped rider on a 30° side slope with its edges set, with no slide.
+- [x] The ski areas ride at least 250/252, and any still failing are listed with the reason.
+- [x] The city stays at 10/10.
 
 ## Comments
 
@@ -34,3 +33,9 @@ bringing back free speed.
 The gate (`tools/validate.sh`) holds the ski areas to baselines of 37/38, 69/75 and
 134/139. Raise `baseline_baker`, `baseline_stevens` and `baseline_crystal` in the PR that
 fixes the runs.
+
+### 2026-10-23
+
+Closed by PR #6 (`build-t1`). On `main` at `9815b02`, with S3, the ski areas ride
+252/252 (38/38, 75/75, 139/139) and the city 10/10, so the gate's baselines are now
+38, 75 and 139.

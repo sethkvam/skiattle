@@ -1,10 +1,9 @@
 # S1: Street spots in the game
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: -
-Branch: -
+Branch: work-s1
 
 ## Task
 
@@ -22,8 +21,12 @@ flag the spots the exaggeration made unrideable rather than placing them as foun
 
 ## Done when
 
-- [ ] A headless probe finds the Blaine Street Stairs rails at their exported line (±0.2 m) and in their collision group.
-- [ ] Every placed spot's collider lies within 0.3 m of its line, and the unrideable ones are counted in the README.
-- [ ] The city's runs still ride 10/10, or any spot that blocks a run is reported and moved off it.
+- [x] A headless probe finds the Blaine Street Stairs rails at their exported line (±0.2 m) and in their collision group.
+- [x] Every placed spot's collider lies within 0.3 m of its line, and the unrideable ones are counted in the README.
+- [x] The city's runs still ride 10/10, or any spot that blocks a run is reported and moved off it.
 
 ## Comments
+
+### 2026-10-23
+
+Closed by PR #4 (`work-s1`). The city rides 10/10 on `main` at `9815b02`.

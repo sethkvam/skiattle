@@ -1,10 +1,9 @@
 # K1: Baker from its own point cloud
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Baker
 Needs: -
-Branch: -
+Branch: build-k1
 
 ## Task
 
@@ -22,8 +21,15 @@ and stop there.
 
 ## Done when
 
-- [ ] Baker's streamed ground matches USGS's 1 m DEM to a median ≤ 0.1 m.
-- [ ] Its trees come from the CHM, with a count and height check against the canopy map they replace.
-- [ ] `r60_verify` still passes Baker's elevation and vertical checks, and its ride test stays at least 37/38.
+- [x] Baker's streamed ground matches USGS's 1 m DEM to a median ≤ 0.1 m.
+- [x] Its trees come from the CHM, with a count and height check against the canopy map they replace.
+- [x] `r60_verify` still passes Baker's elevation and vertical checks, and its ride test stays at least 37/38.
 
 ## Comments
+
+### 2026-10-23
+
+Closed by PR #11 (`build-k1`): Baker from the flight's 35 LAZ tiles from rockyweb.
+Ground vs USGS's 1 m DEM of the flight: median −0.002 m. 186,036 trees from the lidar
+canopy. `r60_verify`: Baker's four elevations pass, vertical −1.6 %; it rides 38/38.
+Follow-ups: K4–K7.
