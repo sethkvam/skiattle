@@ -2,17 +2,28 @@ extends RefCounted
 ## Rides a course the way a careful skier would, for the headless ride test (tools/test_runs.gd)
 ## and a demo: it steers at a point ahead on the line (pure pursuit, looking further ahead the
 ## faster it goes), brakes so that it reaches every turn ahead slow enough to hold at most a_lat of
-## sideways acceleration, and over every knuckle ahead (where the snow steepens) slow enough to
-## land clean, tucks or skates otherwise, and jumps when it is stuck at a step. Before water it lets
-## the speed run instead, as a pond skim needs it, braking only for knuckles. In the air it does no
-## tricks and keeps its skis on the way it flies.
+## sideways acceleration and every lip ahead (where the snow steepens or drops away) slow enough to
+## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step. Before
+## water it lets the speed run instead, as a pond skim needs it, braking only for lips. In the air it
+## does no tricks and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
+## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
+## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
+## (_read_snow()).
 
 const Rider = preload("res://scripts/rider.gd")
 
 const PLAN_M := 160.0  # m of the course ahead it plans its speed over ...
 const PLAN_STEP := 5.0  # ... in steps of
-const RUN_IN_M := 100.0  # m before water it brakes only for knuckles
-const KNUCKLE_M := 15  # m past a knuckle that the landing is looked for in
+const RUN_IN_M := 100.0  # m before water it brakes only for lips
+const RES := 0.5  # m between readings of the snow under the line
+const LIP_STEEPENS := 0.14  # rad (8°) the snow steepens by within RES at a lip: less lands clean at 27 m/s
+const LIP_V_MIN := 3  # m/s, the speeds it flies off a lip at ...
+const LIP_V_MAX := 27  # ... in 1 m/s steps
+const LIP_EFH := 2.5  # m it lands off a lip at most: hard, but 0.5 m short of a crash (Rider.EFH_CRASH)
+const FLIGHT_M := 60.0  # m past a lip it looks for the landing in
+const REJOIN_M := 3.0  # m off the line it counts as back on it after a fall
+const REJOIN_AHEAD_M := 80.0  # m ahead it looks for the line below it
+const LOOK_S := 0.7  # s ahead it looks for a trunk or a lift tower to steer round
 
 var course
 var a_lat := 6.0     # m/s² it holds in a turn
@@ -20,26 +31,29 @@ var v_cap := 26.0    # m/s
 var s := 0.0         # arc length reached
 var v_max := 0.0     # the speed it allows now
 var _stuck := 0.0
-var _snow := PackedFloat32Array()  # the snow's height under the line every metre
-var _knuckle := PackedFloat32Array()  # m/s: the most that lands clean over a knuckle at each metre
+var _rejoin := false
+var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
+var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every metre (INF: no lip)
 
 
 func _init(c) -> void:
 	course = c
-	var n := int(course.length) + 2
-	_snow.resize(n)
-	_knuckle.resize(n)
-	for i in n:
-		_snow[i] = course.point_at(i).y - 1.0  # course points sit 1 m over the snow
-	for i in n:
-		_knuckle[i] = _knuckle_at(i)
 
 
 func drive(r, delta: float) -> void:
+	if _snow.is_empty():
+		_read_snow(r)
 	var at: Dictionary = course.locate(r.global_position, s)
 	s = at.s
 	var spd: float = r.velocity.length()
-	var want: Vector3 = course.point_at(s + 4.0 + 0.4 * spd) - r.global_position
+	if r.fallen:
+		_rejoin = true
+	elif _rejoin and at.dist < REJOIN_M:
+		_rejoin = false
+	var aim := s + 4.0 + 0.4 * spd
+	if _rejoin:
+		aim = _below(aim, r.global_position.y)
+	var want: Vector3 = course.point_at(aim) - r.global_position
 	if not r.on_snow:  # in the air it keeps its skis on the way it flies, to land on them
 		want = r.velocity
 	want.y = 0.0
@@ -47,8 +61,11 @@ func drive(r, delta: float) -> void:
 		return
 	var ang: float = r.heading.signed_angle_to(want.normalized(), Vector3.UP)
 	r.steer = clampf(-ang * 2.5, -1.0, 1.0)
+	var dodge := _dodge(r, spd)
+	if dodge != 0.0:
+		r.steer = dodge
 	# A pond skim takes all the speed there is: no braking on the water (it would only sink the
-	# rider) and on the run-in only for a knuckle, tucked.
+	# rider) and on the run-in only for a lip, tucked.
 	var skim: bool = r.on_water or course.water_ahead(s, RUN_IN_M) < INF
 	v_max = allowed(s, not skim)
 	r.brake = spd > v_max + 1.5 and not r.on_water
@@ -58,11 +75,11 @@ func drive(r, delta: float) -> void:
 
 
 ## The speed allowed at arc length t: the turn speeds ahead (a_lat at each turn's radius) and the
-## knuckle speeds, carried back along the course with what braking takes off on the way,
+## lip speeds (_lip_speed()), carried back along the snow with what braking takes off on the way,
 ## g (mu cos θ - sin θ) on a slope θ. Downhill steeper than the brake can hold that is negative, so
 ## the slowing has to start above it; but never below skating pace, at which a drop or such a pitch
-## is taken as it comes. The knuckle speeds are _knuckle_at()'s. Without turns (a skim's run-in)
-## only the knuckles and the brake count, not v_cap.
+## is taken as it comes. Without turns (a skim's run-in) only the lips and the brake count, not
+## v_cap.
 func allowed(t: float, turns := true) -> float:
 	var n := int(PLAN_M / PLAN_STEP)
 	var v := v_cap if turns else 1000.0
@@ -70,33 +87,154 @@ func allowed(t: float, turns := true) -> float:
 		var u := t + k * PLAN_STEP
 		if u > course.length - PLAN_STEP:
 			continue
-		var a: Vector3 = course.point_at(u)
-		var b: Vector3 = course.point_at(u + PLAN_STEP)
-		var sin_t := (a.y - b.y) / maxf(a.distance_to(b), 0.01)
+		var sin_t := _drop(u, u + PLAN_STEP)
 		var cos_t := sqrt(maxf(1.0 - sin_t * sin_t, 0.0))
 		var decel := Rider.G * ((Rider.MU_BRAKE + Rider.MU_GLIDE) * cos_t - sin_t)
 		v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, Rider.SKATE_MAX * Rider.SKATE_MAX))
 		var turn := acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
 		if turns and turn > 1e-3:
 			v = minf(v, sqrt(a_lat * 10.0 / turn))
-		for m in range(int(u), mini(int(u + PLAN_STEP), _knuckle.size())):
-			v = minf(v, _knuckle[m])
+		for m in range(int(u), mini(int(u + PLAN_STEP), _lip.size())):
+			v = minf(v, _lip[m])
 	return minf(v, v_cap) if turns else v
 
 
-## The most speed that lands clean over a knuckle at metre k. Where the snow steepens by Δ (from
-## its pitch over the PLAN_STEP before to its steepest metre in the KNUCKLE_M after, where the rider
-## comes down), the rider flies off and meets the steeper snow at about v sin Δ, which lands clean
-## (Rider.EFH_CLEAN) below √(2 g EFH) / sin Δ.
-func _knuckle_at(k: int) -> float:
+## Full steer away (-1 left, 1 right) from a tree trunk or a lift tower the rider would meet in
+## the next LOOK_S, or 0. A body-wide sphere is cast at chest height along the way it is going;
+## buildings, walls and the snow are the line's to keep it off, not this.
+func _dodge(r, spd: float) -> float:
+	if not r.on_snow or spd < 4.0:
+		return 0.0
+	var dir := Vector3(r.velocity.x, 0.0, r.velocity.z).normalized()
+	var ball := SphereShape3D.new()
+	ball.radius = Rider.RADIUS + 0.1
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.transform = Transform3D(Basis.IDENTITY, r.global_position + Vector3.UP * 1.0)
+	q.motion = dir * spd * LOOK_S
+	q.collision_mask = 1
+	q.exclude = [r.get_rid()]
+	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
+	var free := space.cast_motion(q)
+	if free.is_empty() or free[1] >= 1.0:
+		return 0.0
+	q.transform.origin += q.motion * free[1]
+	q.motion = Vector3.ZERO
+	var hit := space.get_rest_info(q)
+	if hit.is_empty():
+		return 0.0
+	var what := Rider.collider_name(instance_from_id(hit.collider_id))
+	if what != "TreeCollision" and not what.begins_with("lifts"):
+		return 0.0
+	return -1.0 if (hit.point - r.global_position).dot(dir.cross(Vector3.UP)) > 0.0 else 1.0
+
+
+## After a fall: the first point from aim on (up to REJOIN_AHEAD_M) where the snow under the line
+## is no higher than the rider, so that it skis down to the line instead of climbing to it.
+func _below(aim: float, y: float) -> float:
+	var u := aim
+	while u < minf(aim + REJOIN_AHEAD_M, course.length):
+		if _snow_at(u) <= y + 0.3:
+			return u
+		u += 2.0
+	return aim
+
+
+func _snow_at(u: float) -> float:
+	return _snow[clampi(int(u / RES), 0, _snow.size() - 1)]
+
+
+## The sine of the pitch (+ down) from arc length u to w: of the snow read under the line once it
+## has been, else of the line itself.
+func _drop(u: float, w: float) -> float:
+	var dh: float
+	if _snow.is_empty():
+		dh = course.point_at(u).y - course.point_at(w).y
+	else:
+		dh = _snow_at(u) - _snow_at(w)
+	return dh / sqrt(dh * dh + (w - u) * (w - u))
+
+
+## The snow under the line, every RES, read once: the higher of the terrain's height and what a ray
+## from just over the line meets (a deck, a roof, a bridge, water). The line's own points can be 6 m
+## apart, too far to show a bank or a ledge between them. Then the speed for every lip on it.
+func _read_snow(r) -> void:
+	var terrain: Node = r.get_parent().get_node_or_null("Terrain3D")
+	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
+	var n := int(course.length / RES) + 2
+	_snow.resize(n)
+	for i in n:
+		var p: Vector3 = course.point_at(i * RES)
+		var y := -INF
+		if terrain:
+			var h: float = terrain.data.get_height(p)
+			if not is_nan(h):
+				y = h
+		# From just over the snow, so as not to read a roof the line runs under.
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40.0,
+				r.collision_mask, [r.get_rid()])
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			y = maxf(y, hit.position.y)
+		_snow[i] = y if y > -INF else p.y - 1.0  # course points sit 1 m over the snow
+	_lip.resize(int(course.length) + 2)
+	_lip.fill(INF)
+	var face := tan(r.floor_max_angle) * RES  # a drop this steep is no floor to land on
+	for i in range(4, n - 1):
+		var before := atan((_snow[i - 4] - _snow[i]) / (4.0 * RES))  # pitch over the 2 m before, + down
+		if atan((_snow[i] - _snow[i + 1]) / RES) - before > LIP_STEEPENS:
+			var m := int(i * RES)
+			var efh := []
+			for v in range(LIP_V_MIN, LIP_V_MAX + 1):
+				efh.append(_flight_efh(i, before, float(v), face))
+			_lip[m] = minf(_lip[m], _lip_speed(efh, LIP_EFH))
+
+
+## The speed to come off a lip at, from the EFH it lands at from each speed (LIP_V_MIN up): the
+## fastest that lands within `target`, or within 0.3 m of the softest landing there is. Noisy
+## profiles make the EFH jump about with speed (a flight can graze the snow), so a speed counts only
+## if the speeds either side of it land within that too. It can only brake, so if slow is good the
+## cap is the top of the good speeds from slow up; if even slow lands hard (a cliff onto a slope,
+## which more speed carries onto steeper snow), the top of the fastest good range. A cap that lands
+## less than 0.5 m softer than riding on through (a drop onto flat, as hard at any speed) is none.
+func _lip_speed(efh: Array, target: float) -> float:
+	var n := efh.size()
+	var worst := []
+	for k in n:
+		worst.append(maxf(efh[maxi(k - 1, 0)], maxf(efh[k], efh[mini(k + 1, n - 1)])))
+	var good: float = maxf(target, efh.min() + 0.3)
+	var top := -1
+	if worst[0] <= good:
+		while top + 1 < n and worst[top + 1] <= good:
+			top += 1
+	else:
+		for k in range(n - 1, -1, -1):
+			if worst[k] <= good:
+				top = k
+				break
+	if top < 0 or top == n - 1:
+		return INF
+	var through: float = efh.slice(top + 1).max()
+	return INF if through - efh[top] < 0.5 else float(LIP_V_MIN + top)
+
+
+## The EFH of the landing flown off reading i at speed v along the pitch before it (+ down); 0 for an
+## air too short (0.15 s) to count as a landing or one that comes down past the line's end.
+func _flight_efh(i: int, before: float, v: float, face: float) -> float:
+	var vx := v * cos(before)
+	var vy0 := -v * sin(before)
 	var n := _snow.size()
-	if k < PLAN_STEP or k >= n - 1:
-		return INF
-	var before := atan((_snow[k - int(PLAN_STEP)] - _snow[k]) / PLAN_STEP)
-	var steepest := -PI
-	for j in range(k, mini(k + KNUCKLE_M, n - 1)):
-		steepest = maxf(steepest, atan(_snow[j] - _snow[j + 1]))
-	var steepens := steepest - before
-	if steepens <= 0.05:
-		return INF
-	return sqrt(2.0 * Rider.G * Rider.EFH_CLEAN) / sin(minf(steepens, PI / 2.0))
+	for j in range(1, int(FLIGHT_M / RES)):
+		if i + j >= n:
+			return 0.0
+		var t := j * RES / vx
+		if _snow[i] + vy0 * t - 0.5 * Rider.G * t * t > _snow[i + j]:
+			continue
+		if _snow[i + j - 1] - _snow[i + j] > face:  # down the face, not on floor yet
+			continue
+		if t < 0.15:
+			return 0.0
+		var a := atan((_snow[i + j - 2] - _snow[i + j]) / (2.0 * RES))  # the landing's pitch, + down
+		var vperp := -(vx * sin(a) + (vy0 - Rider.G * t) * cos(a))
+		return maxf(vperp, 0.0) ** 2 / (2.0 * Rider.G)
+	return 0.0
