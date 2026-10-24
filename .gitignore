@@ -16,6 +16,7 @@ game/verify_engine_out.json
 game/captures/
 __pycache__/
 game/ride_test_out.json
+game/ride_test_out_*.json
 game/spots_out.json
 game/spots_probe_out.json
 game/resorts/

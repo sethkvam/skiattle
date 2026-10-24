@@ -6,12 +6,12 @@
 #   tools/validate.sh            everything: tracker, physics, city runs, ride mode, bus, trees,
 #                                settings, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
-#   tools/validate.sh city       + the ten city runs (about 80 s more)
+#   tools/validate.sh city       + the ten city runs on skis and on the snowboard (about 3 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
-# Each ski area passes when it rides at least its baseline below. Since T1 and S3 every
-# run rides, so the baselines are the run counts; a PR that adds runs raises them, and
-# nothing lowers one.
+# Each ski area passes when it rides at least its baseline below, on skis and on the
+# snowboard (D1). Since T1 and S3 every run rides, so the baselines are the run counts; a
+# PR that adds runs raises them, and nothing lowers one.
 #
 # Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
 # tools/link_main_data.sh first. Exit 1 on the first failure; the failing log is printed.
@@ -70,21 +70,22 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 	echo "    $name in $(elapsed "$t0")"
 }
 
-run_resort() { # run_resort <key> <baseline>: test_runs.gd exits 1 on any failure, so count instead
-	key=$1 want=$2
+run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on any failure, so count instead
+	key=$1 want=$2 rider=$3
 	t0=$(date +%s)
-	log="$logdir/runs_$key.log"
-	printf '==> runs_%s\n' "$key"
+	name="runs_${key}_$rider"
+	log="$logdir/$name.log"
+	printf '==> %s\n' "$name"
 	perl -e 'alarm shift; exec @ARGV' 900 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
-		--script res://tools/test_runs.gd -- --scene "res://resorts/$key/$key.tscn" >"$log" 2>&1 || true
+		--script res://tools/test_runs.gd -- --scene "res://resorts/$key/$key.tscn" --rider "$rider" >"$log" 2>&1 || true
 	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
-		echo "validate: runs_$key logged a script error" >&2
+		echo "validate: $name logged a script error" >&2
 		tail -60 "$log" >&2
 		exit 1
 	fi
 	total=$(sed -n 's/^\([0-9]*\) runs,.*/\1/p' "$log" | tail -1)
 	if [ -z "$total" ]; then
-		echo "validate: runs_$key did not finish (hung or crashed)" >&2
+		echo "validate: $name did not finish (hung or crashed)" >&2
 		tail -60 "$log" >&2
 		exit 1
 	fi
@@ -92,7 +93,7 @@ run_resort() { # run_resort <key> <baseline>: test_runs.gd exits 1 on any failur
 	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /'
 	echo "    $passed/$total ride (baseline $want) in $(elapsed "$t0")"
 	if [ "$passed" -lt "$want" ]; then
-		echo "validate: runs_$key rode $passed/$total, under the baseline of $want" >&2
+		echo "validate: $name rode $passed/$total, under the baseline of $want" >&2
 		exit 1
 	fi
 }
@@ -104,15 +105,18 @@ run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
-	run_godot city_runs 900 --script res://tools/test_runs.gd
+	run_godot city_runs_ski 900 --script res://tools/test_runs.gd -- --rider ski
+	run_godot city_runs_snowboard 900 --script res://tools/test_runs.gd -- --rider snowboard
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
 	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd
 	run_godot settings 300 --script res://tools/test_settings.gd
-	run_resort baker "$baseline_baker"
-	run_resort stevens "$baseline_stevens"
-	run_resort crystal "$baseline_crystal"
+	for rider in ski snowboard; do
+		run_resort baker "$baseline_baker" "$rider"
+		run_resort stevens "$baseline_stevens" "$rider"
+		run_resort crystal "$baseline_crystal" "$rider"
+	done
 fi
 
 echo "validate: ok ($mode) in $(elapsed "$started")"

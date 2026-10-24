@@ -5,7 +5,9 @@ extends Node
 ## the hand-picked ones first. A run starts with a three-second count at its start banner; the
 ## clock runs until the rider crosses the finish. Gate poles every 25 m mark the line, and every
 ## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
-## skimmed) returns to. Best times are kept in user://best_times.json.
+## skimmed) returns to. Best times are kept in user://best_times.json, per run and, off skis, per
+## rider. The menu's rider picker puts the rider on skis or a snowboard (riders/*.tres, D1); the
+## pick is kept in user://rider.json.
 ##
 ## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
 ## carry their trail-map rating. Below the runs the menu lists the buses to the other maps
@@ -30,6 +32,9 @@ const OFF_WARN_M := 30.0
 const OFF_RESET_M := 60.0
 const SUNK_S := 2.0         # s in the water before the rider is back at the checkpoint
 const BEST_FILE := "user://best_times.json"
+const RIDER_FILE := "user://rider.json"
+## The rider profiles the menu offers, in order (scripts/rider_profile.gd); the first is the default.
+const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres"]
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
 
@@ -64,6 +69,10 @@ var _low_y := 0.0
 var _sunk_s := 0.0
 var _maps: Node            # the Maps autoload (scripts/maps.gd): buses between the maps
 var _title: Label
+var profiles: Array = []   # the loaded PROFILE_PATHS
+var profile: Resource      # the one the rider is on
+var _picker: HBoxContainer
+var _trick_keys: Label
 
 
 class Keys:
@@ -93,9 +102,12 @@ func _setup() -> void:
 	for p in root.get_node("Courses").get_children():
 		(picked if p.get_meta("kind", "") == "hand-picked" else fall_lines).append(Course.from_path(p))
 	courses = picked + fall_lines
+	for path in PROFILE_PATHS:
+		profiles.append(load(path))
 	rider = Rider.new()
 	rider.name = "Rider"
 	root.add_child(rider)
+	pick_rider(_load_rider_pick())
 	_pause_rider(true)
 	rider.visible = false
 	chase = ChaseCamera.new()
@@ -247,9 +259,9 @@ func _finish() -> void:
 	rider.steer = 0.0
 	rider.tuck = false
 	rider.brake = true
-	var prev: float = best.get(course.name, INF)
+	var prev: float = best.get(_best_key(course), INF)
 	if clock < prev:
-		best[course.name] = clock
+		best[_best_key(course)] = clock
 		_save_best()
 	_middle.text = "%s\n%s%s\nEnter: again   Esc: runs" % [course.name, _time(clock),
 			"   best!" if clock < prev else "   best %s" % _time(prev)]
@@ -292,6 +304,13 @@ func _show_menu() -> void:
 		_trees.target = null
 	_hud.get_node("Riding").visible = false
 	_menu.visible = true
+	_fill_runs()
+	if _menu_list.get_child_count() > 0:
+		(_menu_list.get_child(0) as Button).grab_focus.call_deferred()
+
+
+## The run buttons, with the best time on the rider picked, then the buses.
+func _fill_runs() -> void:
 	for b in _menu_list.get_children():
 		_menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
 		b.queue_free()
@@ -299,7 +318,7 @@ func _show_menu() -> void:
 		var c = courses[i]
 		var b := Button.new()
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
-		var bt: float = best.get(c.name, INF)
+		var bt: float = best.get(_best_key(c), INF)
 		b.text = "%s%s%s   %.0f m drop, %.1f km%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
 				c.points[0].y - c.points[-1].y, c.length / 1000.0, "   best %s" % _time(bt) if bt < INF else ""]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -317,8 +336,45 @@ func _show_menu() -> void:
 			b.add_theme_font_size_override("font_size", 18)
 			b.pressed.connect(_maps.board.bind(r))
 			_menu_list.add_child(b)
-	if _menu_list.get_child_count() > 0:
-		(_menu_list.get_child(0) as Button).grab_focus.call_deferred()
+
+
+## Put the rider on the profile of that kind ("ski", "snowboard"), remember it, and show that
+## rider's best times and grab names. An unknown kind picks the first profile.
+func pick_rider(kind: String) -> void:
+	profile = profiles[0]
+	for p in profiles:
+		if p.kind == kind:
+			profile = p
+	rider.profile = profile
+	_save_rider_pick()
+	if _picker:
+		for b in _picker.get_children():
+			if b is Button:
+				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
+	if _trick_keys:
+		_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
+				profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
+	if state == State.MENU and _menu_list:
+		_fill_runs()
+
+
+## Best times are kept by run name on skis, as before D1, and by run and rider otherwise.
+func _best_key(c) -> String:
+	return c.name if profile == profiles[0] else "%s [%s]" % [c.name, profile.name]
+
+
+func _load_rider_pick() -> String:
+	if FileAccess.file_exists(RIDER_FILE):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(RIDER_FILE))
+		if d is Dictionary and d.get("kind") is String:
+			return d.kind
+	return profiles[0].kind
+
+
+func _save_rider_pick() -> void:
+	var f := FileAccess.open(RIDER_FILE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"kind": profile.kind}))
 
 
 func _pause_rider(paused: bool) -> void:
@@ -477,6 +533,7 @@ func _build_hud() -> void:
 	_title.text = "Skiattle: pick a run"
 	_title.add_theme_font_size_override("font_size", 34)
 	box.add_child(_title)
+	_build_picker(box)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(760, 640)
 	box.add_child(scroll)
@@ -487,6 +544,29 @@ func _build_hud() -> void:
 	help.text = "1-9 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
 	_add_settings_entry(box)
+
+
+## The rider picker over the runs: one toggle per profile (Rider_ski, Rider_snowboard), the one the
+## rider is on pressed.
+func _build_picker(box: VBoxContainer) -> void:
+	_picker = HBoxContainer.new()
+	_picker.name = "RiderPicker"
+	var l := Label.new()
+	l.text = "Ride on:  "
+	l.add_theme_font_size_override("font_size", 20)
+	_picker.add_child(l)
+	var group := ButtonGroup.new()
+	for p in profiles:
+		var b := Button.new()
+		b.name = "Rider_%s" % p.kind
+		b.text = p.name
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = p == profile
+		b.add_theme_font_size_override("font_size", 20)
+		b.pressed.connect(pick_rider.bind(p.kind))
+		_picker.add_child(b)
+	box.add_child(_picker)
 
 
 ## A Settings button under the runs, opening the graphics settings (scripts/settings.gd, the Settings
@@ -560,11 +640,12 @@ func _build_trick_hud() -> void:
 	_trick.offset_left = -500
 	_trick.offset_right = 500
 	_trick.offset_top = 64
-	var keys := _label(riding, 16, Vector2.ZERO)
-	keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	keys.offset_top = -62
-	keys.offset_left = 24
-	keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W tips, +S tails)"
+	_trick_keys = _label(riding, 16, Vector2.ZERO)
+	_trick_keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_trick_keys.offset_top = -62
+	_trick_keys.offset_left = 24
+	_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
+			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	rider.landed.connect(_on_landed)
 	rider.crashed.connect(_on_crashed)
 

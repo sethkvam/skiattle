@@ -6,8 +6,10 @@
 # against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits,
 # the longest time in the air, the hardest landing (EFH) and the falls (rider.gd's crashes), which
 # the rider gets up from and rides on.
-# With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead.
-# Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json); exits 1 if any run fails.
+# With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead, and
+# with `-- --rider snowboard` on the snowboard profile (res://riders/<name>.tres) instead of skis.
+# Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json; another rider:
+# ride_test_out_<name>.json beside it); exits 1 if any run fails.
 extends SceneTree
 
 const Course = preload("res://scripts/course.gd")
@@ -34,6 +36,12 @@ func _run() -> void:
 		scene_path = args[at + 1]
 		args.remove_at(at + 1)
 		args.remove_at(at)
+	var rider_name := "ski"
+	at = args.find("--rider")
+	if at >= 0:
+		rider_name = args[at + 1]
+		args.remove_at(at + 1)
+		args.remove_at(at)
 	var scene: Node3D = load(scene_path).instantiate()
 	var ride := scene.get_node_or_null("Ride")
 	if ride:
@@ -46,11 +54,12 @@ func _run() -> void:
 	cam.current = true
 	terrain.set_camera(cam)
 	var rider: CharacterBody3D = Rider.new()
+	rider.profile = load("res://riders/%s.tres" % rider_name)
 	scene.add_child(rider)
 	var trees := scene.get_node_or_null("TreeCollision")
 	if trees:
 		trees.target = rider
-	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	print("scene loaded in %.1fs; rider: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, rider.profile.name])
 	var only := args
 	var results := []
 	var all_pass := true
@@ -70,7 +79,8 @@ func _run() -> void:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
 		for c in res.falls:
 			print("    fell at %.0f m (%.1f s): %s" % [c.s, c.t, c.what])
-	var out_path := "res://ride_test_out.json" if at < 0 else scene_path.get_base_dir() + "/ride_test_out.json"
+	var out_name := "ride_test_out.json" if rider_name == "ski" else "ride_test_out_%s.json" % rider_name
+	var out_path := scene_path.get_base_dir().path_join(out_name)
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(results, " "))
 	f.close()
