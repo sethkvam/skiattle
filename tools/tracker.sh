@@ -7,11 +7,15 @@
 #                             closed and that nobody has taken (Branch: -), in queue order
 #                             ("blocked" only means Needs are open)
 #   tools/tracker.sh check    exit 1 when a task file breaks the rules below
+#   tools/tracker.sh model ID the model to launch the task's worker with: its "Model:"
+#                             line, or worker_model in tasks/queue.md when it has none
 #
 # Rules (check): each file is tasks/<ID>-<slug>.md with a "# <ID>: title" first line,
 # "State: open|closed", an open task has exactly one "Status:" from the five roles,
 # a closed task has none (or "Status: wontfix"), "Lane:", "Needs:" and "Branch:" lines,
 # a "## Done when" section with at least one checkbox, and every id in Needs exists.
+# A "Model:" line is optional; it and queue.md's model settings read
+# "<claude-|gpt-model>[, effort <level>][, fast mode on|off]".
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,6 +29,14 @@ field() { # field <file> <name> -> value, or "-"
 title() { sed -n '1s/^# [A-Z][0-9]*: *//p' "$1"; }
 
 id_of() { b=$(basename "$1"); printf '%s' "${b%%-*}"; }
+
+model_ok() { # model_ok <value>: true when it reads "<model>[, effort <level>][, fast mode on|off]"
+	printf '%s\n' "$1" | grep -Eq '^(claude|gpt)-[a-z0-9.-]+(, effort (low|medium|high|xhigh|max))?(, fast mode (on|off))?$'
+}
+
+queue_setting() { # queue_setting <name> -> its Value column in tasks/queue.md's Settings table
+	sed -n "s/^| $1 | \([^|]*[^ |]\) *|.*/\1/p" tasks/queue.md | head -1
+}
 
 boxes() { # boxes <file> -> "ticked total" inside ## Done when
 	awk '/^## /{on=($0 ~ /^## Done when/)} on && /^- \[[ x]\] /{t++; if ($0 ~ /^- \[x\]/) k++} END{printf "%d %d", k, t}' "$1"
@@ -108,15 +120,35 @@ cmd_check() {
 		if [ "$state" = open ] && [ "$status" = blocked ]; then
 			[ "$(field "$f" Needs)" != "-" ] || fail "$f" "blocked with nothing in Needs"
 		fi
+		m=$(field "$f" Model)
+		[ "$m" = "-" ] || model_ok "$m" ||
+			fail "$f" "Model must read '<model>[, effort <level>][, fast mode on|off]' (got '$m')"
 	done
-	[ -f tasks/queue.md ] || fail tasks/queue.md "missing"
+	if [ -f tasks/queue.md ]; then
+		for k in dispatcher_model worker_model reviewer; do
+			m=$(queue_setting $k)
+			model_ok "$m" ||
+				fail tasks/queue.md "$k must read '<model>[, effort <level>][, fast mode on|off]' (got '$m')"
+		done
+	else
+		fail tasks/queue.md "missing"
+	fi
 	[ $failed = 0 ] && echo "tracker: ok ($(ls tasks/[A-Z][0-9]-*.md | wc -l | tr -d ' ') tasks)"
 	return $failed
+}
+
+cmd_model() {
+	f=$(ls tasks/"$1"-*.md 2>/dev/null | head -1)
+	[ -n "$f" ] || { echo "tracker: no task '$1'" >&2; exit 2; }
+	m=$(field "$f" Model)
+	[ "$m" != "-" ] || m=$(queue_setting worker_model)
+	printf '%s\n' "$m"
 }
 
 case "${1:-}" in
 open) cmd_open ;;
 ready) cmd_ready ;;
 check) cmd_check ;;
-*) sed -n '2,13p' "$0" >&2; exit 2 ;;
+model) cmd_model "${2:?usage: tools/tracker.sh model ID}" ;;
+*) sed -n '2,18p' "$0" >&2; exit 2 ;;
 esac
