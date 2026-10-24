@@ -53,3 +53,6 @@ events take their scores from a hook.
   through its arch in 107.7 s, put back 0 times, and 100 m off the line it rides on. The full
   `tools/validate.sh` passes (389 s): city 10/10, ride mode, Baker 38/38, Stevens 75/75, Crystal
   139/139. The big air waits for J1's jump and every judged score for S4's hook.
+- 2026-10-24, after merging main with J1: the city's three events ride J1's event courses (the
+  big air is open now), and `test_events.gd` also rides the big air's three jumps through a
+  scripted hook. Its cross qualifies in 111.72 s and wins gold on J1's course.

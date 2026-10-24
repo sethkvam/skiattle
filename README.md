@@ -40,6 +40,7 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
 | Street spots: 942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls and skateparks; the lidar ground; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
+| Built features: the Lumen Field big air, Kinnear Park's three kickers and jib, Admiral Way's four berms, rollers and two jumps | `docs/GAME_LOOP.md`'s designs; FIS ICR 3102 and 5102; McNeil, Hubbard and Swedberg (2012) | Profiles sized by equivalent fall height with the game's drag, placed on the event courses' runs and on Lumen Field's pitch, built as colliders (`features.py` → `game/features.json`, `features.gd`; see Built features) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
 | Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
@@ -182,11 +183,152 @@ autopilot keeps within 2.4 m of it), between 0.5 m under the line and 2.2 m over
 out. Three rails lose 1–15 m, on the Red Square, Kinnear Park and Admiral runs, and an 11 m rail on Red
 Square's run is gone. With the spots in place the ten runs still ride 10/10 with no hits.
 
+### Built features
+
+The terrain gives the city's runs no kickers, berms or big air, so `pipeline/features.py` (~20 s) designs
+them as data in `game/features.json`. For each feature it writes the type, a frame and a profile. The
+frame is a straight line from an origin along a bearing, or a hand-picked run's line from an arc length.
+The profile is the top's engine height along the frame, and berms add a bank across it.
+`tools/build_scene.gd` sweeps each profile across its width into a collider in the `feature` group. It is
+on the rider's layer and a layer of its own (16), and closed down to 0.3 m under the lowest ground beside
+it (`scripts/features.gd`, saved as `assets/features/features.scn`). A run that rides over a feature is
+lifted onto it, a point every 0.5 m, 1 m over its snow, so the autopilot reads it like any other snow.
+
+The three event courses of `docs/GAME_LOOP.md` are courses of their own (kind `event`), listed after the
+hand-picked runs:
+- **Lumen Field big air**, from its in-run's top to its finish.
+- **Admiral Way cross**, the first 1,296 m of Admiral to Alki Beach.
+- **Kinnear Park slopestyle**, the first 696 m of Kinnear Park to Elliott Avenue.
+
+Each feature keeps clear of the buildings, the trunks left on the map and the street spots' colliders
+(`data/out/features_report.json`).
+
+Every jump is sized by its equivalent fall height (EFH, see Tricks, landings and crashes). Its landing
+is shaped so that every takeoff speed in its range lands at 1.5 m EFH, McNeil et al.'s construction.
+Here the construction flies with the game's air drag (0.5 m², standing) the way `rider.gd` flies: at
+60 Hz, gravity, then drag, then the move. `game_loop_courses.py` has the drag-free version.
+
+**The Lumen Field big air** follows `docs/GAME_LOOP.md`'s design, on the pitch's north–south axis (OSM's
+outline). Its finish ends at the pitch's south end, on the field at engine y 8.48. It is 130.4 m long and
+20 m wide:
+
+| Part | Shape |
+|---|---|
+| In-run | 30°, 22 m of vertical, from 39.0 m over the field |
+| Flat | 8 m; the in-run and the kicker are rounded into it at 12 m and 10 m radii, which leaves 2.6 m level |
+| Kicker | 3 m at 25°; the lip stands 20 m over the field |
+| Deck | 3 m under the lip, 20 m out to the knuckle |
+| Landing | 17.4° at the knuckle, 28° 29.3 m from the lip, 38° at 41.1 m, then straight at 38° to the field 47.9 m out (rounded at 12 m) |
+| Finish | 30 m, flat |
+
+Shaped with drag, the landing holds 1.5 m from 14.4 to 18.35 m/s off the lip; the drag-free shape held it
+from 13.9 to 17.7 m/s. Nothing on Lumen Field stands within 2.5 m over its snow, checked every 2 m. The
+north stands under the in-run are at least 17 m below its top.
+
+| Off the lip | Lands from the lip | EFH (`features.py`) | EFH in the game (`test_features.gd`) |
+|---|---|---|---|
+| 13 m/s | 17.1 m (deck) | 4.34 m | 4.34 m, a crash |
+| 15 m/s | 22.3 m | 1.51 m | 1.55 m |
+| 16.5 m/s | 29.3 m | 1.54 m | 1.47 m |
+| 18 m/s | 38.6 m | 1.53 m | 1.50 m |
+| 19 m/s | 45.6 m (38° straight) | 3.92 m | |
+| 20 m/s | 49.9 m (finish) | 14.8 m | |
+
+**Kickers and jumps** are step-down tabletops on the runs' lines. A kicker rises from the ground,
+rounded into it, to its lip. A deck under the lip falls as the ground beneath it does. From the knuckle,
+a constant-EFH landing runs down to the ground and is rounded into it. Each is sized, the way the big air
+is, for the speed the course gives there: the autopilot's speed at the kicker's toe on the run without
+the features (`test_runs.gd`'s trace), less the climb to the lip.
+- **Soft band.** Every speed from a standstill to 2.5 m/s over that lands at 1.5 m EFH or less.
+- **Deck.** Its drop puts a rider 2.5 m/s slower down on it at exactly 1.5 m, at the knuckle.
+- **Takeoff and lip.** The takeoff is the steepest the site allows under a 3.5 m lip, from FIS's big-air
+  minimum of 25° down in 5° steps. The lip is the lowest that keeps the landing over the ground until
+  the band's top has landed.
+- **Landing angle.** Slopestyle landings fall at most 35° and cross landings 30°.
+
+Kinnear Park's slopestyle has three kickers and one jib. With S1's rail (spot 28) and stair set
+(spot 1324) beside the course, that makes FIS Level A's six judged hits and three jump sections
+(ICR 3102.3.3):
+
+| Feature | Along the run | Takeoff | Lip over the ground | Deck | Speed at the toe → lip | Soft up to | Long |
+|---|---|---|---|---|---|---|---|
+| Kicker 1 | 349–375 m | 20° | 3.5 m | 1.1 m under the lip, 4.9 m | 11.3 → 8.5 m/s | 11.0 m/s | 25.9 m |
+| Kicker 2 | 397–437 m | 15° | 3.25 m | level with the lip, 12.3 m | 15.5 → 14.3 m/s | 16.8 m/s | 39.8 m |
+| Jib: a box on the upper lawn | 484–497 m | | 0.5 m, from a 3 m snow ramp | 10 m long, 1 m wide | | | 13 m |
+| Kicker 3 | 558–584 m | 25° | 2.75 m | 0.95 m under the lip, 5.8 m | 12.2 → 9.8 m/s | 12.3 m/s | 25.7 m |
+
+The kickers are 8 m wide. Admiral Way's cross has four berms, a rhythm section of rollers and two jumps,
+as ICR 5102.1.2.1 asks:
+
+| Feature | Along the run | Shape |
+|---|---|---|
+| Berm 1 | 365–465 m | 49° left turn, radius 93 m, banked 14.8° for 15.5 m/s; 8.5 m wide |
+| Jump 1 | 540–584 m | 15° takeoff, lip 2.5 m, deck level with it 15.2 m; 18.6 → 17.6 m/s, soft up to 20.1 m/s; 10 m wide |
+| Berm 2 | 638–730 m | 50° right, 83 m, 19.6° for 17 m/s; 10 m wide |
+| Jump 2 | 739–780 m | 20° takeoff, lip 3.0 m, deck level 12.6 m; 16.9 → 15.4 m/s, soft up to 17.9 m/s; 10 m wide |
+| Rollers | 795–938 m | four, 1 m high and 35.8 m long: a crest that keeps a rider at 25 m/s on the snow (23 m/s, the most the course gives there, and 2 more); 10 m wide |
+| Berm 3 | 1,055–1,140 m | 37.5° left, 99 m, 20.3° for 19 m/s; 10 m wide |
+| Berm 4, the Lander Place corner | 1,147–1,178 m | 42° right, 20 m, 22° for 9 m/s; 9 m wide |
+
+A berm's bank is the angle at which its speed needs no sideways grip: tan(bank) = v²/gR, with R the
+turn's mean radius. It eases in and out over 8–10 m at each end. Its inner edge sits on the ground
+2 m inside the line, so the line rides 0.5–0.8 m up the bank, and the outer edge stands 2.2–3.7 m up.
+
+**The streets' width.** From the line's snow out to each side, `features.py` measures to the first
+thing in the way, every 10 m:
+- a wall or bank that a level ray 1 m over the snow meets (terrain, buildings or models);
+- a drop of 1.5 m;
+- a trunk within 1 m of the cross line;
+- a street spot's collider.
+
+It looks at most 20 m each way:
+- **Admiral Way** has a median of 27.5 m open, and 92 % of its 131 stations reach FIS's 20 m track.
+  The narrow ones are Lander Place, 13.6–19.0 m from 1,140 m to the course's end, and a street tree at
+  370 m (19.7 m).
+- **Kinnear Park's course** has a median of 18.2 m, and only 13 % of its 71 stations reach FIS's 30 m
+  (ICR 3102.3.1). The narrowest is 4.4 m, on the park path at 210 m between two trunks. Its kickers are
+  8 m wide.
+
+The autopilot rides the three event courses, under the gate's ride test:
+
+| Course | Time | Mean speed | Wall hits | Falls |
+|---|---|---|---|---|
+| Big air | 10.2 s | 13.7 m/s | 0 | 0 |
+| Cross | 112.1 s | 11.8 m/s | 0 | 0 |
+| Slopestyle | 80.6 s | 8.9 m/s | 0 | 1, at 269 m: the Kinnear Park run's known fall, before the features |
+
+The ten runs still ride 10/10.
+
+Known limits:
+
+- **A rider who rides up a kicker doesn't leave its lip.** `rider.gd`'s floor snap holds it to the
+  lip's edge and turns its speed down the far side (task T2, Rider lane). Sent up the big air's
+  kicker to reach the lip at 16.5 m/s, the rider leaves it 45° down and crashes on the deck at 8.3 m EFH.
+  So `test_features.gd` sets each flight going from the lip. In play, a jump pressed on the kicker pops
+  off it and flies. The autopilot never jumps a lip:
+  - it rolls both cross jumps and kicker 2;
+  - it drops onto the decks of kickers 1 and 3 at 1.3 and 2.0 m EFH;
+  - on the big air it drops onto the deck 15.5 m out at 2.9 m EFH, just short of a crash.
+- **The landings assume no pop.** `rider.gd`'s pop off a lip (1.2 m/s, square to the snow) makes them
+  harder: about 2 m EFH on the big air (`docs/GAME_LOOP.md`).
+- **The speeds are the autopilot's.** A player who brakes less comes faster. Past each band's top, the
+  EFH climbs: on the big air, 3.9 m at 19 m/s.
+- **The capsule lands early.** The rider touches down on its 0.3 m capsule, 0.08 m before its soles would
+  on 38° snow. The game lands within 0.2 m of where `features.py` predicts.
+- **Berms are shape, not grip.** `rider.gd`'s edges take the pull across the skis on any slope, so
+  a bank doesn't help a turn.
+- **The rollers are gentle,** 1 m in 35.8 m, because they are sized to keep a rider at 25 m/s on the snow.
+- **The profiles hold engine heights.** Exporting the terrain again needs `features.py` to run after it.
+  `test_features.gd` fails if a feature's ends no longer meet the ground.
+- **No frame has been seen.** `capture.gd -- --features` renders each feature and the view from the big
+  air's start; it needs a display.
+
 ## Playing
 
 Open `game/` in Godot and press Play, or run
 `/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the ten
-hand-picked runs, then the fall lines: press 1–9 or 0, or click one. After a three-second count the clock
+hand-picked runs, then the three event courses (Built features), then the fall lines: press 1–9 or 0,
+or click one. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
@@ -289,19 +431,20 @@ states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerati
 
 An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists them by venue,
 this map's first, over the runs (`game/events.json`, `scripts/events.gd`). An event at another venue is
-greyed until you take the bus there, and the big air until J1 builds its jump. Every run below them is
-still a timed run, as before. The courses are the stretches `pipeline/game_loop_courses.py` measured.
+greyed until you take the bus there. The city's three ride J1's event courses (Built features): the
+stretches `pipeline/game_loop_courses.py` measured, with their kickers, berms, rollers and jumps. Every
+run below them, those three courses included, is still a timed run, as before.
 
 | Event | Venue | Course | Format |
 |---|---|---|---|
-| Admiral Way cross | Seattle | Admiral to Alki Beach, its first 1,296 m: 203.9 m drop, 8.9° mean | Cross: one timed qualification run seeds 16 riders into heats of 4, the first 2 of each go through, and it ends in a big and a small final (FIS ICR 5501.1.1, 5502.1, 5702.1). Medals go by place in the big final |
-| Kinnear Park slopestyle | Seattle | Kinnear Park to Elliott Avenue, its first 696 m: 151.3 m drop, 12.3° mean | Judged: the better of 2 runs counts (ICR 3502.1) |
-| Lumen Field big air | Seattle | J1 builds it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
+| Admiral Way cross | Seattle | J1's Admiral Way cross: the start of Admiral to Alki Beach, 1,300 m along its line and 205.5 m down, over four berms, rollers and two jumps | Cross: one timed qualification run seeds 16 riders into heats of 4, the first 2 of each go through, and it ends in a big and a small final (FIS ICR 5501.1.1, 5502.1, 5702.1). Medals go by place in the big final |
+| Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
+| Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
 | Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
 
 **The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
-and 12 m/s, under its own 26 m/s. On the 1,296 m stretch the autopilot rides 111.5 s at 26 m/s, and
-116.7, 122.5 and 131.6 s at the three caps. FIS rides the qualification one at a time, so the rider rides
+and 12 m/s, under its own 26 m/s. On the cross course the autopilot rides 111.9 s at 26 m/s, and
+117.0, 123.3 and 132.9 s at the three caps. FIS rides the qualification one at a time, so the rider rides
 it alone; the three caps ride it unseen alongside and give the field its times. Riders at one cap ride
 alike and tie, and a draw splits them. The first round spreads the seeds as a knockout draw does: of four
 heats, heat k holds seeds k, 9 − k, 8 + k and 17 − k, so the two fastest meet only in the big final.
@@ -313,12 +456,13 @@ the bracket is decided that way. Riders out in the quarterfinals are placed 9–
 heat, then by seed.
 
 Terrain3D builds its collision only within 64 m of the camera, and the others get further off than that:
-the 12 m/s cap finishes 20 s after the uncapped autopilot, some 200 m back. So a cross lays its own ground
+the 12 m/s cap finishes 21 s after the uncapped autopilot, some 200 m back. So a cross lays its own ground
 64 m either side of its line, 248 heightmaps of 16 × 16 terrain cells from the terrain's own heights.
 Godot's HeightMapShape3D splits its cells along the other diagonal from Terrain3D's collision: laid as it
 is, it sits up to 0.50 m off it (median 0.01 m, 95th percentile 0.17 m, by 171 rays); mirrored, 0.000 m.
-With the camera left at the start, the autopilot rides the stretch on that ground in 111.5, 116.8 and
-131.7 s at 26, 18 and 12 m/s, against 111.5, 116.7 and 131.6 s with the camera following it.
+J1's features are colliders of their own, there wherever the camera is. With the camera left at the
+start, the autopilot rides the cross course on that ground in 112.2, 117.2 and 132.9 s at 26, 18 and
+12 m/s, against 111.9, 117.0 and 132.9 s with the camera following it.
 
 **Judged events.** Until S4 scores runs, a judged event takes each run's score from a hook,
 `ride.gd`'s `score_hook`. It is given the run (its time, landings, crashes and last trick) and returns a
@@ -345,8 +489,11 @@ Known limits:
   it. No trees had to be cleared from Admiral Way's line (`51_runs.py`).
 - **The bracket is predictable.** The caps decide every heat the rider isn't in, so a faster cap always
   beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
-- **No scores yet.** The slopestyle and the freeride give no score or medal until S4; the freeride keeps
-  its best time. The big air has no course until J1.
+- **No scores yet.** The slopestyle, the big air and the freeride give no score or medal until S4; the
+  freeride keeps its best time.
+- **The big air's landings are near the crash line until T2.** The rider leaves the kicker's lip turned
+  down onto the deck (T2). In the events test the autopilot's first jump lands at 3.0 m EFH and falls;
+  the next two land.
 
 ## Graphics settings
 
@@ -508,9 +655,10 @@ numbers are in `data/out/verify_report.json`.
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`): down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve on the flat against coasting straight; skis on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes; from 12 m/s, 6 s of carving ends at 6.15 m/s and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s; across the slope it moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`): off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety), the 180 (switch) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
-| The ten hand-picked runs ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots) | 10/10 finish in 112–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
-| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end with the autopilot as the rider, then Seattle loaded again; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 111.15 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (131.1, 121.9 and 116.1 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the freeride through its arch and never put back on the line |
+| The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 111.72 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.3, 122.7 and 116.6 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
+| Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
@@ -954,15 +1102,17 @@ cd pipeline
 ../.tools/env/bin/python 51_runs.py             # again, on the levelled ground (clears the trees on the lines)
 ../.tools/env/bin/python 55_snow_textures.py
 ../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~1.5 min)
+../.tools/env/bin/python features.py             # built features and event courses -> game/features.json (~20 s)
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
-godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs, ~80 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs and three event courses, ~80 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
-godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the Cowboy Cliffs freeride, ~55 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s

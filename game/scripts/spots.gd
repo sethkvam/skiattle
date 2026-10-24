@@ -54,6 +54,16 @@ static func data_path() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("../data/out/street_spots.json").simplify_path()
 
 
+## street_spots.json, without the spots that have no height (Python writes NaN, which isn't JSON, for the
+## skatepark outside the lidar): they are left out, as the README says.
+static func load_data() -> Dictionary:
+	var re := RegEx.create_from_string("(?<=[\\[,:\\s])NaN(?=[\\],}\\s])")
+	var sj: Dictionary = JSON.parse_string(re.sub(FileAccess.get_file_as_string(data_path()), "null", true))
+	sj.spots = sj.spots.filter(func(s: Dictionary) -> bool:
+		return s.line.all(func(p: Array) -> bool: return not p.has(null)))
+	return sj
+
+
 ## Places spots (the "spots" array of street_spots.json) on the terrain's heights. courses: the
 ## manifest's courses; spots are cut back from the hand-picked ones. Returns {node, report}: node
 ## is a Spots node (this script) owning everything under it, ready to pack.

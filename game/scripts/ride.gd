@@ -753,9 +753,9 @@ func _event_line(e: Dictionary) -> String:
 	match e.format:
 		"cross":
 			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
-					(e.s1_m - e.s0_m) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
+					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
 		"slopestyle":
-			return "slopestyle, best of 2, %.2f km%s" % [(e.s1_m - e.s0_m) / 1000.0,
+			return "slopestyle, best of 2, %.2f km%s" % [_event_m(e) / 1000.0,
 					"   best %d" % roundi(b.score) if b.has("score") else ""]
 		"big_air":
 			return "big air, best 2 of 3 different tricks"
@@ -771,6 +771,17 @@ func _course_named(n: String):
 	return null
 
 
+## The line event e rides: its course, or the stretch s0_m to s1_m of it if it names one.
+func _ridden_line(e: Dictionary, c):
+	return Events.slice(c, e.get("s0_m", 0.0), e.s1_m) if e.has("s1_m") else c
+
+
+## Metres along the line event e rides, or 0 when its course isn't on this map.
+func _event_m(e: Dictionary) -> float:
+	var c = _course_named(e.get("course", ""))
+	return 0.0 if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))
+
+
 ## Starts event e (events.json) at its first stage.
 func start_event(e: Dictionary) -> void:
 	var c = _course_named(e.get("course", ""))
@@ -780,7 +791,7 @@ func start_event(e: Dictionary) -> void:
 	active_event = e
 	match e.format:
 		"cross":
-			_event_course = Events.slice(c, e.s0_m, e.s1_m)
+			_event_course = _ridden_line(e, c)
 			bracket = Events.Bracket.new(Events.field(events_data.get("cross_field", {})), hash(e.id) ^ Time.get_ticks_usec())
 			stage = "qualification"
 			if _terrain:
@@ -791,7 +802,7 @@ func start_event(e: Dictionary) -> void:
 			judged = Events.Judged.new(e.format, score_hook)
 			stage = "run"
 		_:
-			_event_course = Events.slice(c, e.get("s0_m", 0.0), e.get("s1_m", c.length))
+			_event_course = _ridden_line(e, c)
 			judged = Events.Judged.new(e.format, score_hook)
 			stage = "run"
 	_start_stage()
@@ -1083,7 +1094,8 @@ func _judged_run() -> void:
 	var score = judged.add(run)
 	if active_event.format == "freeride":
 		career.keep(active_event.id, "time_s", _player_finish)
-	var line := "%s %s: %s" % [_stage_name().capitalize(), _time(_player_finish),
+	var head := _stage_name()
+	var line := "%s %s: %s" % [head.left(1).to_upper() + head.substr(1), _time(_player_finish),
 			"%d points" % roundi(score) if score != null else "no score until S4"]
 	if not judged.done():
 		career.save()
