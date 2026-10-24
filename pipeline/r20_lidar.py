@@ -2,6 +2,7 @@
 
 usage: r20_lidar.py [baker|stevens|crystal ...]
        r20_lidar.py --fetch baker     only download the LAZ tiles (resumable; hours, see below)
+       r20_lidar.py --fetch crystal   only list the flight lines (raw/laz_index.json); lazrange.py fetches them
 
 Writes (1 m, UTM 10N, NAVD88 m, pixel corners on whole metres of the AOI):
   dem_1m.tif   bare earth
@@ -31,9 +32,12 @@ Sources (resorts.RESORTS[key]["lidar"]):
         attempt to work/laz_fetch.jsonl. Each 1 km tile is then gridded from every return in the LAZ
         tiles it overlaps, by the same PDAL writers as ept, after converting the tiles' NAD83(HARN) /
         Washington South feet to UTM 10N and their NAVD88 feet to metres.
-  dem   Crystal Mountain: its point clouds are only downloadable from the WA DNR portal, which refuses
-        this machine (HTTP 403), so the ground is the USGS 3DEP 1 m DEM: lidar bare earth, gridded by
-        USGS from the project's own ground returns. With no first returns, the surface is that ground
+  swath Crystal Mountain: Pierce County's 2010 flight, which USGS keeps only as raw flight lines (one LAZ
+        per line, all class 1). lazrange.py downloads the stretches of each line over the map (the
+        ones near the runs and lifts first), listed by swath_index; swath_tile classifies ground (SMRF)
+        and grids each 1 km tile as laz_tile does. The cross-check and the fill are USGS's 1/9 arc-second
+        DEM of the same project, read back onto the returns by its measured offset (DEM_SHIFT).
+  dem   (no map uses it now) the ground from USGS's gridded lidar DEMs alone, and the surface that ground
         plus the Meta / WRI 1 m global canopy height map (Tolan et al. 2024: heights from Maxar imagery,
         trained on aircraft lidar), so trees there are an image model's, not lidar's.
 """
@@ -107,6 +111,13 @@ UNDO_EPSG1901 = ("+proj=pipeline +step +inv +proj=utm +zone=10 +ellps=GRS80 +ste
                  "+convention=coordinate_frame +step +inv +proj=cart +ellps=GRS80 +step +proj=pop +v_3 "
                  "+step +proj=utm +zone=10 +ellps=GRS80")
 DEM_FRAME = {"WA_CentralWildfire_D22": UNDO_EPSG1901}
+# USGS's 1/9 arc-second DEM of Pierce County's 2011 lidar sits 1.03 m east and 0.82 m south of the Eastern Cascades
+# 2019 1 m DEM (16 blocks of 1 km where both cover: sd 0.10 and 0.07 m), and as far from the flight's own returns,
+# which sit on that DEM. No transformation PROJ knows moves it so: the inverse of EPSG:1901 is 1.12 m east and
+# 0.62 m south; ITRF to NAD83 at any epoch from 1997 to 2012 is 1.12-1.36 m east and 0.39-0.61 m south; the WA
+# HPGN grid is 0.3 m. One cell of the 3 ft State Plane grid it was made from, 0.91 m each way, comes nearest. So
+# DEM_SHIFT reads it back by the measured offset, (east, north) in metres (README, "Crystal's point cloud").
+DEM_SHIFT = {"wa_pierceco_2011": (1.03, -0.82)}
 # Last resort for cells no 1 m tile covers: the USGS seamless 1/3 arc-second DEM (about 10 m), bilinear.
 SEAMLESS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{0}/USGS_13_{0}.tif"
 META_CHM ="https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{}.tif"
@@ -133,8 +144,8 @@ def warp_to_grid_path(path, aoi, resampling=Resampling.bilinear, nodata_in=None)
     x0, y0, x1, y1 = aoi
     with rasterio.open(path) as src:
         nd = src.nodata if nodata_in is None else nodata_in
-        with WarpedVRT(src, crs=CRS, transform=from_origin(x0, y1, 1.0, 1.0), width=int(x1 - x0),
-                       height=int(y1 - y0), resampling=resampling, src_nodata=nd, nodata=NODATA) as v:
+        with WarpedVRT(src, crs=CRS, transform=from_origin(x0, y1, 1.0, 1.0), width=round(x1 - x0),
+                       height=round(y1 - y0), resampling=resampling, src_nodata=nd, nodata=NODATA) as v:
             return v.read(1).astype(np.float32)
 
 
@@ -163,7 +174,9 @@ def usgs_dem(r):
         url = rel if rel.startswith("/vsi") else f"{DEM_1M}/{rel}"
         try:
             op = next((v for k, v in DEM_FRAME.items() if k in rel), None)
-            a = warp_to_grid_op(url, r.aoi, op) if op else _warp_any(url, r.aoi)
+            de, dn = next((v for k, v in DEM_SHIFT.items() if k in rel), (0.0, 0.0))
+            x0, y0, x1, y1 = r.aoi     # the value a feature has at (x + de, y + dn) in the file belongs at (x, y)
+            a = warp_to_grid_op(url, r.aoi, op) if op else _warp_any(url, (x0 + de, y0 + dn, x1 + de, y1 + dn))
         except rasterio.errors.RasterioIOError:
             print(f"  {rel}: not on the server", flush=True)
             continue
