@@ -139,11 +139,11 @@ def first_y(remote, h, start):
     return y * h["scale"][1] + h["offset"][1]
 
 
-def chunk_range(remote, h, chunks, y_lo, y_hi):
-    """The chunks whose points can fall between y_lo and y_hi: a binary search on their first points' y
-    (the line runs straight, north to south or south to north), widened by one chunk each side."""
+def chunk_range(remote, h, chunks, y_lo, y_hi, ys):
+    """The chunks whose points can fall between y_lo and y_hi: a search on their first points' y (the line runs
+    straight at an even pace, north to south or south to north, so y is close to linear in the chunk number and
+    an interpolation search takes a few reads), widened by one chunk each side. `ys` keeps the reads, per line."""
     n = len(chunks)
-    ys = {}
 
     def y(k):
         if k not in ys:
@@ -152,26 +152,58 @@ def chunk_range(remote, h, chunks, y_lo, y_hi):
 
     south_first = y(0) < y(n - 1)
 
+    def past(k, v):
+        return y(k) > v if south_first else y(k) < v
+
     def first_past(v):
-        """The first chunk k whose first point is past v in flying order."""
-        lo, hi = 0, n
-        while lo < hi:
-            m = (lo + hi) // 2
-            if (y(m) > v) if south_first else (y(m) < v):
+        """The first chunk k whose first point is past v in flying order (n if none)."""
+        if past(0, v):
+            return 0
+        if not past(n - 1, v):
+            return n
+        lo, hi = 0, n - 1                    # not past at lo, past at hi
+        for step in range(64):
+            if hi - lo <= 1:
+                return hi
+            if step < 8 and y(hi) != y(lo):
+                m = lo + int(round((v - y(lo)) / (y(hi) - y(lo)) * (hi - lo)))
+                m = min(max(m, lo + 1), hi - 1)
+            else:
+                m = (lo + hi) // 2
+            if past(m, v):
                 hi = m
             else:
-                lo = m + 1
-        return lo
+                lo = m
+        return hi
 
     a, b = (first_past(y_lo), first_past(y_hi)) if south_first else (first_past(y_hi), first_past(y_lo))
-    return max(a - 1, 0), min(b, n - 1), len(ys)
+    return max(a - 1, 0), min(b, n - 1)
+
+
+_LINES, _LOCK = {}, threading.Lock()
+
+
+def line(remote):
+    """chunk_layout once per line (its stretches share it), with the line's first-point reads."""
+    with _LOCK:
+        lk = _LINES.setdefault(remote.url, {"lock": threading.Lock()})["lock"]
+    with lk:
+        rec = _LINES[remote.url]
+        if "chunks" not in rec:
+            rec["header"], rec["h"], rec["chunks"] = chunk_layout(remote)
+            rec["size"], rec["ys"] = remote.size, {}
+        remote.size = rec["size"]
+        return rec
 
 
 def fetch_part(item, url, dest, log):
     """One swath's chunks over [y_lo, y_hi] -> dest (a LAZ). Returns its summary."""
     remote = Remote(url, log)
-    header, h, chunks = chunk_layout(remote)
-    a, b, probes = chunk_range(remote, h, chunks, *item["y_range"])
+    ln = line(remote)
+    header, h, chunks = ln["header"], ln["h"], ln["chunks"]
+    with ln["lock"]:
+        a, b = chunk_range(remote, h, chunks, *item["y_range"], ln["ys"])
+        probes = len(ln["ys"])
     raw = dest.with_suffix(".chunks.part")
     t = time.time()
     remote.get(chunks[a][0], chunks[b][0] + chunks[b][1] - 1, out=raw)
