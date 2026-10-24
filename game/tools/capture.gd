@@ -69,7 +69,7 @@ func _initialize() -> void:
 
 ## A view of each known spot the scene placed: from 10 m to its side at mid-length, 3 m up.
 func _spot_shots() -> Array:
-	var sj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Spots.data_path()))
+	var sj: Dictionary = Spots.load_data()
 	var out := []
 	for k: Dictionary in sj.known_spots:
 		if not k.has("biggest"):
