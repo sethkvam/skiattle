@@ -27,12 +27,12 @@ Two checks against the ground, because OSM runs are often drawn by hand over ima
   corridor, forest still costing more than open snow: the whole line on a fresh path from top to bottom,
   or, when that path climbs CLIMB_MORE_M more, only each stretch that crosses one (with SPLICE_M either
   side) replaced by the path between its ends, the rest of the line as drawn. Each metre the path
-  climbs beyond the grade the rider skates (SKATE_DEG) costs CLIMB_COST_M of open snow, and
-  STEEP_CLIMB_X times that on ground steeper than STEEP_CLIMB_DEG: ignoring height, the path had taken
-  cat tracks such as Crystal's I-405 down hollows and up 32° pitches to get round a few cells of road
-  bank. For cliff lines (Stevens' Cowboy Cliffs) the fresh path is the better way down. A way round
-  ends where the drawn line ends, which can be up a bank from the run's bottom, so a rerouted course
-  that would climb more than END_CLIMB_M after its lowest point ends there.
+  climbs on a step steeper than the grade the rider skates (SKATE_DEG) costs CLIMB_COST_M of open snow,
+  and STEEP_CLIMB_X times that on ground steeper than STEEP_CLIMB_DEG: ignoring height, the path had
+  taken cat tracks such as Crystal's I-405 down hollows and up 32° pitches to get round a few cells of
+  road bank. For cliff lines (Stevens' Cowboy Cliffs) the fresh path is the better way down. A course
+  built by the path search ends at the bottom of its final climb if that climb rises over END_CLIMB_M
+  with a pitch the rider steps up (see build()); a final climb it skates stays.
   A course starts where its line first falls
   down the slope (START_STEP_M over the next 6 m and START_DROP_M over 20 m, heading within
   START_ACROSS_DEG of the fall line, on ground of START_SLOPE_DEG or more; at most START_MAX_M in): the rider can't push off from a
@@ -79,17 +79,18 @@ MIN_LEN = 60.0
 WALL_DEG = 50.0
 SPLICE_M = 40.0            # a reroute can replace the line just this far either side of what it crosses
 CLIMB_MORE_M = 5.0         # and does, when a fresh path from top to bottom would climb this much more
-CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: the rider steps up about 0.2 m/s of
-                           # height (13 m in 71 s up a 32° pitch on Crystal's I-405) and rides at about 10 m/s
-SKATE_DEG = 10.0           # but not the rise of a grade it skates: a 2 m/s² push holds speed up asin(2/9.81),
-                           # 11.8°, less the glide's 2°
-STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much:
-STEEP_CLIMB_X = 10.0       # test_rider_physics.gd steps up 30°, the skis took I-405's 32° pitch at 0.18 m/s
-                           # and the snowboard stalled on it
+CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: rider.gd steps up at most 0.4 m/s of height
+                           # (CLIMB_V), the autopilot made 0.18 m/s up I-405's 32° pitch (13 m in 71 s), and it
+                           # rides at about 10 m/s: 25 to 55 m
+SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing: a 2 m/s² push holds speed up
+                           # asin(2/9.81), 11.8°, less the glide's 2°; steeper, it steps up the whole rise
+STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much,
+STEEP_CLIMB_X = 10.0       # a factor chosen, not measured: test_rider_physics.gd steps up 30°, the skis took
+                           # I-405's 32° pitch at 0.18 m/s and the snowboard stalled on it
 OBSTACLE_CLEAR = 2.0       # m kept from a building or a tower
 TERMINAL_W = 9.0           # m between a terminal's posts (r50_export.py)
 START_DROP_M, START_STEP_M, START_MAX_M = 1.0, 0.6, 60.0   # over the next 20 m, the next 6 m; at most this far in
-END_CLIMB_M = 2.0          # a rerouted course ends at its lowest point if it would climb more than this after it
+END_CLIMB_M = 2.0          # a path-built course ends at the bottom of a final climb higher than this (see build)
 START_ACROSS_DEG = 50.0    # and heading at most this far off the fall line
 START_SLOPE_DEG = 6.0      # on ground at least this steep (not a flat summit)
 HANGING = {"roof", "carport"}   # slabs overhead (r50_export.py); a rider passes under
@@ -163,9 +164,11 @@ def lane_offset(xy, dist_open, grid):
 def least_cost(grid, cost_fn, a, b, area):
     """Least-cost path from point a to b (east, north) over the 1 m cells inside `area` -> LineString or None.
     A step to a neighbouring cell costs its length times the mean of the two cells' costs, plus CLIMB_COST_M
-    for each metre it climbs (on the ground smoothed over 3 m) beyond a SKATE_DEG grade, STEEP_CLIMB_X times
-    that where the ground is steeper than STEEP_CLIMB_DEG (its slope over 5 m, whichever way the step goes,
-    so a zigzag up a steep face pays it too). The path is directed: down is cheaper than up."""
+    for each metre it climbs (on the ground smoothed over 3 m) if it climbs steeper than SKATE_DEG,
+    STEEP_CLIMB_X times that where the ground is steeper than STEEP_CLIMB_DEG (its slope over 5 m, whichever
+    way the step goes, so a zigzag up a steep face pays it too). The path is directed: down is cheaper than
+    up. A step climbing under SKATE_DEG is free on any ground, so a path could gain height along a steep face
+    at 9°; none of the three areas' paths does (their longest such climb is 4.4 m over 52 m)."""
     x0, y0, x1, y1 = [int(v) for v in area.bounds]
     x0, y0 = max(x0, grid.x0), max(y0, grid.y0)
     x1, y1 = min(x1 + 1, grid.x1), min(y1 + 1, grid.y1)
@@ -192,7 +195,8 @@ def least_cost(grid, cost_fn, a, b, area):
         A = (slice(max(0, -dr), R - max(0, dr)), slice(max(0, -dc), C - max(0, dc)))
         B = (slice(max(0, dr), R - max(0, -dr)), slice(max(0, dc), C - max(0, -dc)))
         length = math.hypot(dr, dc)
-        climb = np.clip(z[B] - z[A] - length * math.tan(math.radians(SKATE_DEG)), 0, None)
+        rise = z[B] - z[A]
+        climb = np.where(rise > length * math.tan(math.radians(SKATE_DEG)), rise, 0.0)
         m = ok[A] & ok[B]
         step = length * 0.5 * (cost[A] + cost[B]) + \
             CLIMB_COST_M * climb * np.where(steep[A] | steep[B], STEEP_CLIMB_X, 1.0)
@@ -456,13 +460,20 @@ def build(r):
             rec["start_trimmed_m"] = falls[0] * 2.0
             line = shapely.ops.substring(line, falls[0] * 2.0, line.length)
             xy = resample(line, 2.0)
-        # A way round ends where the drawn line did, which can be up a bank from the bottom of the run:
-        # the course ends at its lowest point when it would climb over END_CLIMB_M after it.
-        if "rerouted" in rec["action"]:
-            zz = grid.sample(grid.dem, xy[:, 0], xy[:, 1])
-            low = int(np.argmin(zz))
-            if zz[-1] - zz[low] > END_CLIMB_M and low >= 10:
+        # A path search keeps the end the line was drawn with, which can be up a bank from where the
+        # path bottoms out (Cowboy Cliffs' way round dips 11 m below it, outside its area, and stalled
+        # on the 32° bank back up). Such a course ends at the bottom of its final climb when that climb
+        # rises over END_CLIMB_M and has a pitch the rider steps up, steeper than STEEP_CLIMB_DEG over
+        # 4 m of the engine ground; a final climb it skates stays.
+        if rec["action"] != "kept" or rec.get("from_area"):
+            zz = grid.sample_verts(grid.verts, xy[:, 0], xy[:, 1])
+            low = len(zz) - 1
+            while low > 0 and zz[low - 1] <= zz[low] + 0.3:
+                low -= 1
+            pitch = np.degrees(np.arctan(np.max(zz[low + 2:] - zz[low:-2], initial=0.0) / 4.0))
+            if zz[-1] - zz[low] > END_CLIMB_M and pitch > STEEP_CLIMB_DEG and low >= 10:
                 rec["end_trimmed_m"] = round(float(line.length - low * 2.0), 1)
+                rec["end_climb"] = {"m": round(float(zz[-1] - zz[low]), 1), "steepest_4m_deg": round(float(pitch), 1)}
                 line = shapely.ops.substring(line, 0, low * 2.0)
                 xy = resample(line, 2.0)
         z, s, slope = slope_profile(xy, grid)
