@@ -200,13 +200,18 @@ def lodges(r, g, has_returns):
 
 # ---------------------------------------------------------------- trees ------
 
-def trees(r, g, cleared):
-    """treekit.build's output for the resort's frame: unit conifer, per-tile instance buffers and trunk colliders."""
+def standing(r, cleared):
+    """The trees the runs leave standing: easting, northing, height and crown radius, m."""
     t = np.load(r.out / "trees.npz")
     keep = np.ones(len(t["e"]), bool)
     keep[list(cleared)] = False
-    e, n = t["e"][keep], t["n"][keep]
-    h, rad = t["height"][keep].astype(float), t["radius"][keep].astype(float)
+    return t["e"][keep], t["n"][keep], t["height"][keep].astype(float), t["radius"][keep].astype(float)
+
+
+def trees(r, g, stand):
+    """treekit.build's output for the resort's frame from standing()'s trees: unit conifer, per-tile instance
+    buffers and trunk colliders."""
+    e, n, h, rad = stand
     yaw = np.random.default_rng(11).uniform(0, 2 * math.pi, len(e))
     tr = np.clip(treekit.TRUNK_R["conifer"] * rad, treekit.TRUNK_R_MIN, treekit.TRUNK_R_MAX)
     base = g.ground(e, n)
@@ -312,10 +317,26 @@ VIEW_FROM = {"baker": (0.0, 1.0), "stevens": (0.0, 1.0), "crystal": (1.0, 0.0)} 
 VIEW_PEAK = {"baker": ("Mount Shuksan", (-121.6033, 48.8311)), "stevens": ("Glacier Peak", (-121.1139, 48.1125)),
              "crystal": ("Mount Rainier", (-121.7603, 46.8529))}
 VIEW_BACK_M, VIEW_UP_M = 4500.0, 700.0
+# The summit eye starts SUMMIT_OUT_M past the terminal and steps on toward the peak until it stands
+# CROWN_CLEAR_M outside every crown taller than the eye: at 15 m, Stevens' eye stood 3 m from a tree
+# with a 5.9 m crown, and the top of the picture was its underside.
+SUMMIT_OUT_M, SUMMIT_MAX_M, EYE_M, CROWN_CLEAR_M = 15.0, 60.0, 1.8, 1.0
 
 
-def views(r, g, runs, lift_info):
-    """Capture cameras in the Godot frame: [{file, eye, target, hfov, eye_ground_y}]."""
+def summit_out(te, tn, d, stand):
+    """How far past the terminal (te, tn), along unit d, the summit eye stands clear of every crown, m."""
+    e, n, h, rad = stand
+    near = (np.hypot(e - te, n - tn) < SUMMIT_MAX_M + rad + CROWN_CLEAR_M) & (h > EYE_M)
+    e, n, rad = e[near], n[near], rad[near]
+    for s in np.arange(SUMMIT_OUT_M, SUMMIT_MAX_M + 0.5, 1.0):
+        if not (np.hypot(e - (te + d[0] * s), n - (tn + d[1] * s)) < rad + CROWN_CLEAR_M).any():
+            return float(s)
+    print(f"  summit eye: no spot clear of crowns within {SUMMIT_MAX_M:.0f} m; keeping {SUMMIT_OUT_M:.0f} m")
+    return SUMMIT_OUT_M
+
+
+def views(r, g, runs, lift_info, stand):
+    """Capture cameras in the Godot frame: [{file, eye, target, hfov, eye_ground_y}]. stand is standing()'s trees."""
     from pyproj import Transformer
     pts = np.array([p for d in runs for p in d["points_utm"]])
     ce, cn = pts[:, 0].mean(), pts[:, 1].mean()
@@ -328,10 +349,11 @@ def views(r, g, runs, lift_info):
     pe, pn = Transformer.from_crs(4326, "EPSG:32610", always_xy=True).transform(lon, lat)
     te, tn = top["top_utm"]
     d = np.array([pe - te, pn - tn]) / np.hypot(pe - te, pn - tn)
-    ee, en = te + d[0] * 15.0, tn + d[1] * 15.0      # out from under the terminal, toward the peak
+    s = summit_out(te, tn, d, stand)                  # out from under the terminal and the trees, toward the peak
+    ee, en = te + d[0] * s, tn + d[1] * s
     gy = float(g.ground(ee, en))
     bd = json.loads((r.out / "backdrop.json").read_text())["peaks"].get(name, {})
-    out.append({"file": "summit.png", "eye": [r.gx(ee), gy + 1.8, r.gz(en)],
+    out.append({"file": "summit.png", "eye": [r.gx(ee), gy + EYE_M, r.gz(en)],
                 "target": [r.gx(pe), float(bd.get("mesh_max_m") or gy), r.gz(pn)], "hfov": 50.0,
                 "eye_ground_y": gy, "about": f"{name} from the top of {top['name']}"})
     return out
@@ -362,7 +384,8 @@ def main():
             has_returns = lambda X, Y: g.sample(first, X, Y, order=0).mean() > 0.9  # noqa: E731
         lodge_info = lodges(r, g, has_returns)
         runs = json.loads((r.out / "runs.json").read_text())
-        tree_info = trees(r, g, set(runs["cleared_tree_ids"]))
+        stand = standing(r, set(runs["cleared_tree_ids"]))
+        tree_info = trees(r, g, stand)
         t2 = time.time()
         courses = []
         for d in runs["runs"]:
@@ -380,7 +403,7 @@ def main():
             + ([f"res://resorts/{key}/backdrop.glb"] if (r.game / "backdrop.glb").exists() else []),
             "lifts": lift_info, "lodges": lodge_info, "trees": tree_info, "courses": courses,
             "arrival": arrivals[key], "ground_source": src.get("ground_source_share"),
-            "views": views(r, g, runs["runs"], lift_info) if (r.out / "backdrop.json").exists() else [],
+            "views": views(r, g, runs["runs"], lift_info, stand) if (r.out / "backdrop.json").exists() else [],
         }
         (r.game / "manifest.json").write_text(json.dumps(manifest, allow_nan=False))
         print(f"{key}: terrain {g.verts.shape[1]}x{g.verts.shape[0]} in {t1 - t0:.1f}s; {len(lift_info)} lifts, "
