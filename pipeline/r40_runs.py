@@ -24,7 +24,16 @@ Two checks against the ground, because OSM runs are often drawn by hand over ima
   Rideable. A line that crosses something a skier goes around (a building, a lift tower or a
   terminal post, OSM's own positions; or ground steeper than WALL_DEG, which the rider cannot
   hold: its floor_max_angle is 55 deg) is rerouted on the least-cost path around it through the same
-  corridor, forest still costing more than open snow. A course starts where its line first falls
+  corridor, forest still costing more than open snow: the whole line on a fresh path from top to bottom,
+  or, when that path climbs CLIMB_MORE_M more, only each stretch that crosses one (with SPLICE_M either
+  side) replaced by the path between its ends, the rest of the line as drawn. Each metre the path
+  climbs on a step steeper than the grade the rider skates (SKATE_DEG) costs CLIMB_COST_M of open snow,
+  and STEEP_CLIMB_X times that on ground steeper than STEEP_CLIMB_DEG: ignoring height, the path had
+  taken cat tracks such as Crystal's I-405 down hollows and up 32° pitches to get round a few cells of
+  road bank. For cliff lines (Stevens' Cowboy Cliffs) the fresh path is the better way down. A course
+  built by the path search ends at the bottom of its final climb if that climb rises over END_CLIMB_M
+  with a pitch the rider steps up (see build()); a final climb it skates stays.
+  A course starts where its line first falls
   down the slope (START_STEP_M over the next 6 m and START_DROP_M over 20 m, heading within
   START_ACROSS_DEG of the fall line, on ground of START_SLOPE_DEG or more; at most START_MAX_M in): the rider can't push off from a
   standstill across a side slope, and a skier skates that bit off the unload ramp anyway. Both are logged per run.
@@ -36,6 +45,7 @@ Each kept run becomes a course for the game: points every STEP_M on the engine t
 (as Seattle's courses), from top to bottom.
 """
 import json
+import math
 import re
 import sys
 import time
@@ -47,9 +57,10 @@ import numpy as np
 import shapely
 import shapely.ops
 from scipy import ndimage
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
 from shapely.geometry import LineString, MultiLineString, Point
 from shapely.ops import linemerge, unary_union
-from skimage.graph import MCP_Geometric
 
 from config import ROOT
 from resortkit import Grid, lift_lines
@@ -66,9 +77,20 @@ GREEN_MAX, GREEN_SHARE = 25.0, 0.10
 DOUBLE_MIN = 35.0
 MIN_LEN = 60.0
 WALL_DEG = 50.0
+SPLICE_M = 40.0            # a reroute can replace the line just this far either side of what it crosses
+CLIMB_MORE_M = 5.0         # and does, when a fresh path from top to bottom would climb this much more
+CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: rider.gd steps up at most 0.4 m/s of height
+                           # (CLIMB_V), the autopilot made 0.18 m/s up I-405's 32° pitch (13 m in 71 s), and it
+                           # rides at about 10 m/s: 25 to 55 m
+SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing: a 2 m/s² push holds speed up
+                           # asin(2/9.81), 11.8°, less the glide's 2°; steeper, it steps up the whole rise
+STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much,
+STEEP_CLIMB_X = 10.0       # a factor chosen, not measured: test_rider_physics.gd steps up 30°, the skis took
+                           # I-405's 32° pitch at 0.18 m/s and the snowboard stalled on it
 OBSTACLE_CLEAR = 2.0       # m kept from a building or a tower
 TERMINAL_W = 9.0           # m between a terminal's posts (r50_export.py)
 START_DROP_M, START_STEP_M, START_MAX_M = 1.0, 0.6, 60.0   # over the next 20 m, the next 6 m; at most this far in
+END_CLIMB_M = 2.0          # a path-built course ends at the bottom of a final climb higher than this (see build)
 START_ACROSS_DEG = 50.0    # and heading at most this far off the fall line
 START_SLOPE_DEG = 6.0      # on ground at least this steep (not a flat summit)
 HANGING = {"roof", "carport"}   # slabs overhead (r50_export.py); a rider passes under
@@ -140,7 +162,13 @@ def lane_offset(xy, dist_open, grid):
 
 
 def least_cost(grid, cost_fn, a, b, area):
-    """Least-cost path from point a to b (east, north) over the 1 m cells inside `area` -> LineString or None."""
+    """Least-cost path from point a to b (east, north) over the 1 m cells inside `area` -> LineString or None.
+    A step to a neighbouring cell costs its length times the mean of the two cells' costs, plus CLIMB_COST_M
+    for each metre it climbs (on the ground smoothed over 3 m) if it climbs steeper than SKATE_DEG,
+    STEEP_CLIMB_X times that where the ground is steeper than STEEP_CLIMB_DEG (its slope over 5 m, whichever
+    way the step goes, so a zigzag up a steep face pays it too). The path is directed: down is cheaper than
+    up. A step climbing under SKATE_DEG is free on any ground, so a path could gain height along a steep face
+    at 9°; none of the three areas' paths gains 5 m that way."""
     x0, y0, x1, y1 = [int(v) for v in area.bounds]
     x0, y0 = max(x0, grid.x0), max(y0, grid.y0)
     x1, y1 = min(x1 + 1, grid.x1), min(y1 + 1, grid.y1)
@@ -155,17 +183,69 @@ def least_cost(grid, cost_fn, a, b, area):
     for i, j in (ia, ib):
         if not (0 <= i < cost.shape[0] and 0 <= j < cost.shape[1]) or not np.isfinite(cost[i, j]):
             return None
-    m = MCP_Geometric(cost)
-    m.find_costs([ia], [ib])
-    try:
-        path = np.asarray(m.traceback(ib), float)
-    except ValueError:      # the corridor has no way through
+    dem = grid.dem[r0:r1, c0:c1].astype(np.float64)
+    z = ndimage.uniform_filter(dem, 3, mode="nearest")
+    gy, gx = np.gradient(ndimage.uniform_filter(dem, 5, mode="nearest"))
+    steep = np.hypot(gx, gy) > math.tan(math.radians(STEEP_CLIMB_DEG))
+    R, C = cost.shape
+    ok = np.isfinite(cost)
+    idx = np.arange(R * C).reshape(R, C)
+    src, dst, w = [], [], []
+    for dr, dc in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
+        A = (slice(max(0, -dr), R - max(0, dr)), slice(max(0, -dc), C - max(0, dc)))
+        B = (slice(max(0, dr), R - max(0, -dr)), slice(max(0, dc), C - max(0, -dc)))
+        length = math.hypot(dr, dc)
+        rise = z[B] - z[A]
+        climb = np.where(rise > length * math.tan(math.radians(SKATE_DEG)), rise, 0.0)
+        m = ok[A] & ok[B]
+        step = length * 0.5 * (cost[A] + cost[B]) + \
+            CLIMB_COST_M * climb * np.where(steep[A] | steep[B], STEEP_CLIMB_X, 1.0)
+        src.append(idx[A][m])
+        dst.append(idx[B][m])
+        w.append(step[m])
+    g = csr_matrix((np.concatenate(w), (np.concatenate(src), np.concatenate(dst))), shape=(R * C, R * C))
+    start, end = ia[0] * C + ia[1], ib[0] * C + ib[1]
+    dist, pred = dijkstra(g, directed=True, indices=start, return_predecessors=True)
+    if not np.isfinite(dist[end]):      # the corridor has no way through
         return None
-    if len(path) < 2:
+    path = [end]
+    while path[-1] != start:
+        path.append(pred[path[-1]])
+    rr, cc = np.divmod(np.asarray(path[::-1]), C)
+    if len(rr) < 2:
         return None
-    e = x0 + path[:, 1] + 0.5
-    n = y1 - path[:, 0] - 0.5
-    return LineString(np.column_stack([e, n])).simplify(1.0)
+    return LineString(np.column_stack([x0 + cc + 0.5, y1 - rr - 0.5])).simplify(1.0)
+
+
+def ascent(line, grid):
+    """Metres the line climbs from its top to its bottom: the rises between points every STEP_M on the engine
+    ground."""
+    xy = resample(downhill(line, grid), STEP_M)
+    z = grid.sample_verts(grid.verts, xy[:, 0], xy[:, 1])
+    return float(np.clip(np.diff(z), 0, None).sum())
+
+
+def splice(xy1, hit, route):
+    """The line (points every 1 m) with each stretch that crosses an obstacle, widened by SPLICE_M either side
+    and joined to the next when closer than that, replaced by route(stretch), a path between its ends ->
+    (LineString, metres of the drawn line replaced), or (None, 0) when a stretch has no way round."""
+    groups = []
+    for k in np.flatnonzero(hit):
+        if groups and k - groups[-1][1] <= 2 * SPLICE_M:
+            groups[-1][1] = k
+        else:
+            groups.append([k, k])
+    out, last, n, replaced = [], 0, len(xy1), 0
+    for g0, g1 in groups:
+        a, b = max(g0 - int(SPLICE_M), last), min(g1 + int(SPLICE_M), n - 1)
+        path = route(xy1[a:b + 1])
+        if path is None:
+            return None, 0
+        out += [xy1[last:a], np.asarray(path.coords)]
+        replaced += b - a
+        last = b + 1
+    out.append(xy1[last:])
+    return LineString(np.vstack([o for o in out if len(o)])), replaced
 
 
 def slope_profile(xy, grid, window=30.0):
@@ -340,7 +420,25 @@ def build(r):
         if hit.any():
             kinds = grid.sample(what.astype(np.float32), xy1[hit, 0], xy1[hit, 1], order=0).astype(int)
             rec["crossed"] = {k: int((kinds == v).sum()) for k, v in OBSTACLE_KINDS.items() if (kinds == v).any()}
-            around = least_cost(grid, clear_cost, free_point(xy1[0]), free_point(xy1[-1]), line.buffer(CORRIDOR_M))
+            def route(st):      # round one stretch, inside its own corridor
+                return least_cost(grid, clear_cost, free_point(st[0]), free_point(st[-1]),
+                                  LineString(st).buffer(CORRIDOR_M))
+
+            # Two ways round: the whole line on a fresh path, or the stretches only, which are kept instead
+            # when the fresh path climbs CLIMB_MORE_M more (climbs are what stop the rider).
+            spliced, replaced = splice(xy1, hit, route)
+            whole = least_cost(grid, clear_cost, free_point(xy1[0]), free_point(xy1[-1]), line.buffer(CORRIDOR_M))
+            cands = {k: v for k, v in (("stretches", spliced), ("whole line", whole)) if v is not None}
+            around = None
+            if cands:
+                climb = {k: ascent(v, grid) for k, v in cands.items()}
+                more = climb.get("whole line", np.inf) - climb.get("stretches", np.inf)
+                pick = "stretches" if "stretches" in climb and not more <= CLIMB_MORE_M else "whole line"
+                around = cands[pick]
+                rec["reroute"] = pick
+                rec["reroute_climb_m"] = {k: round(v, 1) for k, v in climb.items()}
+                if pick == "stretches":
+                    rec["rerouted_stretch_m"] = int(replaced)
             if around is None:
                 rec["reroute"] = "no way around inside the corridor; kept as drawn"
             else:
@@ -362,6 +460,22 @@ def build(r):
             rec["start_trimmed_m"] = falls[0] * 2.0
             line = shapely.ops.substring(line, falls[0] * 2.0, line.length)
             xy = resample(line, 2.0)
+        # A path search keeps the end the line was drawn with, which can be up a bank from where the
+        # path bottoms out (Cowboy Cliffs' way round dips 11 m below it, outside its area, and stalled
+        # on the 32° bank back up). Such a course ends at the bottom of its final climb when that climb
+        # rises over END_CLIMB_M and has a pitch the rider steps up, steeper than STEEP_CLIMB_DEG over
+        # 4 m of the engine ground; a final climb it skates stays.
+        if rec["action"] != "kept" or rec.get("from_area"):
+            zz = grid.sample_verts(grid.verts, xy[:, 0], xy[:, 1])
+            low = len(zz) - 1
+            while low > 0 and zz[low - 1] <= zz[low] + 0.3:
+                low -= 1
+            pitch = np.degrees(np.arctan(np.max(zz[low + 2:] - zz[low:-2], initial=0.0) / 4.0))
+            if zz[-1] - zz[low] > END_CLIMB_M and pitch > STEEP_CLIMB_DEG and low >= 10:
+                rec["end_trimmed_m"] = round(float(line.length - low * 2.0), 1)
+                rec["end_climb"] = {"m": round(float(zz[-1] - zz[low]), 1), "steepest_4m_deg": round(float(pitch), 1)}
+                line = shapely.ops.substring(line, 0, low * 2.0)
+                xy = resample(line, 2.0)
         z, s, slope = slope_profile(xy, grid)
         rec["length_m"] = round(float(s[-1]), 1)
         rec["drop_m"] = round(float(z[0] - z[-1]), 1)
