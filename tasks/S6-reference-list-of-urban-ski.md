@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Research
 Needs: -
-Branch: -
+Branch: night/S6-reference-list-of-urban-ski
 Model: claude-sonnet-5-5, effort medium
 
 ## Task
@@ -24,7 +24,7 @@ photos. Write `docs/STREET_SPOT_REFERENCE.md` with:
 
 ## Done when
 
-- [ ] The recall table is filled in, and each miss names the detection rule in `56_street_spots.py` that would find it.
-- [ ] Fixing those rules is a follow-up task.
+- [x] The recall table is filled in, and each miss names the detection rule in `56_street_spots.py` that would find it.
+- [x] Fixing those rules is a follow-up task.
 
 ## Comments
