@@ -14,3 +14,4 @@
 - ability to enter some secret buildings
 - ability to take off skis and climb buildings
 - snow skate with skate tricks
+- spiderman web slinging
