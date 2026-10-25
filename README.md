@@ -463,17 +463,16 @@ the air was taken riding switch; flips are flips on either plank. The grabs are 
 with W a nose grab, with S a tail grab, else an Indy. A 180 lands switch at full speed; a second one
 lands regular again.
 
-What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against
-19.1 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more
-air drag tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that
-rides away rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38,
-Stevens 75/75 and Crystal 139/139, with 6, 4, 2 and 1 falls (skis: 7, 7, 4 and 1), all but one on the
-lips and starts in Falls the autopilot still takes. The one is the Lumen Field big air: the board reaches
-its lip at 18.3 m/s where the skis reach it at 18.7, both held to the lip's edge (Built features, task
-T2), and where the skis drop onto the deck at 2.9 m EFH the board comes down at 4.9 m, a crash it gets
-up from. Known limits: the figure is still primitives (one plank, two angled bindings, no poles, the torso
-turned to the stance), the heelside figure is a choice, and the push and turn rates are the skis'; the
-picker shows two profiles until D2 and D3 add theirs.
+What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against 19.1
+m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more air drag
+tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that rides away
+rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38, Stevens
+75/75 and Crystal 139/139, with 6, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
+still takes. One is the board's own, on the Lumen Field big air: the board reaches its lip at 18.3 m/s where the
+skis reach it at 18.7, both held to the lip's edge (Built features, task T2), and where the skis drop onto the
+deck at 2.9 m EFH the board comes down at 4.9 m, a crash it gets up from. Known limits: the figure is still
+primitives (one plank, two angled bindings, no poles, the torso turned to the stance), the heelside figure is a
+choice, and the push and turn rates are the skis'; the picker shows two profiles until D2 and D3 add theirs.
 
 Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
 reports of each meeting (Euronews, 26 March 2016, https://www.euronews.com/2016/03/26/video-italian-duo-break-speed-skiing-world-records;
@@ -894,11 +893,13 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 19 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). Baker's 8 are from its build on all 44 lidar tiles, with the blend
-(Stevens' ground and its DEM) and the edge fill and reroute described under Crystal's point cloud; five
-are on The Canyon's rerouted line. On the first build's 35 tiles Baker fell 8 times with them, 6 with the
-blend alone, 7 before that, and 8 on the gridded DEM, The Chute among them.
+are the 18 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
+trunks and rejoined the line after a fall). The ski areas' 11 are on K4's ground and reroute (Rideable),
+with Baker on all 44 of its lidar tiles: Baker 5, two on The Canyon; Stevens none; Crystal 6, two of them
+Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.2 m EFH. With K4's first
+reroute, which ignored height, Baker fell 8 times on its 44 tiles and 8 on the first build's 35, and
+Crystal 3; with the blend alone Baker fell 6 times on 35 tiles, before that 7, and on the gridded DEM 8,
+The Chute among them.
 
 "Off the line" means the lip the autopilot slowed for: along the line's own profile some speed lands under
 2 m, but the rider's flight a metre or two to the side, on a steep face, comes down harder. "Tilted" means
@@ -913,24 +914,27 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
 | Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
 | Lower Canuck's (Baker) | 194 m | 3.7 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| The Canyon (Baker) | 82 m, 467 m | 3.8 m, 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| The Canyon (Baker) | 199, 299 m | tilted, 5.0 and 4.4 m EFH | tilted | Rider |
-| The Canyon (Baker) | 369 m | 9.0 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
+| Pan Face (Baker) | 437 m | 4.6 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 280 m | 4.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 339 m | 9.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
 | Gunners Bowl (Baker) | 59 m | 5.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
-| Bear Pits (Crystal) | 130 m | tilted, 11.8 m EFH | tilted, off a cliff band | Rider |
-| Bear Pits (Crystal) | 189 m | 3.5 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| Northway Bowl (Crystal) | 48 m | tilted, 3.5 m EFH | tilted | Rider |
+| Bear Pits (Crystal) | 97 m | 13.8 m/s into a trunk | off a cliff band into a trunk beside the line | Autopilot |
+| Bear Pits (Crystal) | 156 m | 3.5 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Brain Damage (Crystal) | 41 m | 3.9 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Northway Bowl (Crystal) | 65 m | tilted, 10.2 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
+| Northway Bowl (Crystal) | 214 m | 12.4 m/s into a trunk | a trunk beside the line | Autopilot |
+| Snorting Elk Bowl (Crystal) | 76 m | 3.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 13 falls in 12 runs: the three starts
-(Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m), Volunteer Park's
-tilted landing, Pan Face (5.0 m), The Canyon (tilted at 284 m, then 10.1 m/s into the ground at 350 m),
-Gunners Bowl (5.9 m, once), Cowboy Cliffs (3.0 m), Out of Bounds Woods' tilted landing and Brain Damage
-(5.2 m), plus two of its own: a 3.2 m landing at 2071 m on Pike Street to the piers, and the big air's
-deck at 4.9 m EFH (Rider profiles). It misses First Hill's second drop, Kinnear Park's lip on both
-courses, Lower Canuck's, The Canyon's third fall, Gunners Bowl's second, Parachute 2 and Out of Bounds
-Woods' trunk: a different speed at the same lips, not a better rider.
+On the snowboard (`--rider snowboard`) the same ride tests take 15 falls in 12 runs. In the city: the
+three starts (Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m),
+Volunteer Park's tilted landing, a 3.2 m landing at 2071 m on Pike Street to the piers, and the big
+air's deck at 4.9 m EFH (Rider profiles). At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
+9.0 m/s into the ground at 335 m) and Gunners Bowl (5.5 m and 5.8 m, where the skis fall once). At
+Stevens a tilted landing on Tye Cliffs/Chutes (2.0 m), which the skis ride clean. At Crystal: Bear Pits
+(tilted at 10.9 m EFH off the cliff band, where the skis hit a trunk, then 3.5 m) and Northway Bowl
+(tilted, 9.3 m). It misses First Hill's second drop, Kinnear Park's lip on both courses, Lower Canuck's,
+The Canyon's lip at 280 m, Brain Damage, Snorting Elk Bowl and Northway Bowl's trunk: a different speed
+at the same lips, not a better rider.
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
@@ -1204,8 +1208,8 @@ into the DEM over the 5 m next to a gap (`FEATHER_M`), and the step along the sw
 0.10 m, p95 0.39 m. `lidar.json` reports the best shift and both steps for every map built from returns.
 
 The map's ground changed on 0.22 % of its cells (median 0.25 m, p95 2.1 m). The trees stand on the first returns
-over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rides,
-75/75, with 3 falls on 2 runs.
+over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rode,
+75/75, with 3 falls on 2 runs (with K4's fill and reroute, below, none).
 
 On the first build's 35 tiles Baker's ground needed no frame change (best shift (0, 0) m against its
 flight's 1 m DEM), but the blend applies to every map built from returns. Along the 36,859 cells where
@@ -1315,20 +1319,24 @@ As at Baker, the map's smoother canopy merges neighbouring crowns, so it finds a
 of the lidar's tops have one of its tops within 3 m (those a median 6.2 m lower). The whole map now has 565k trees
 (244k from the canopy map before), median 18.9 m, p95 38.6 m.
 
-Every Crystal run rides, 139/139, with 3 falls on 2 runs (Bear Pits drops 11.8 m off a cliff band). On the first
-build three didn't: couloir stopped against a 4–5 m wall that GDAL's edge fill had left where the flight lines end,
-and I-405 and pickhandle ridge stalled on climbs of 25–31 m that the reroute round a few cells of road bank and rock
-had taken them up (see Rideable). Against the trail map, as before: 6 of 7 published elevations within 10 m (The
-Throne is the map's own label), the vertical +0.6 %, and the lift verticals 10/10 (0.4–15.6 m).
+Every Crystal run rides, 139/139: on skis with 6 falls on 4 runs, on the board with 3 on 2 (Falls the autopilot
+still takes). On the first build three didn't: couloir stopped against a 4–5 m wall that GDAL's edge fill had left
+where the flight lines end, and I-405 and pickhandle ridge stalled on climbs of 25–31 m that the reroute round a
+few cells of road bank and rock had taken them up (see Rideable). Against the trail map, as before: 6 of 7
+published elevations within 10 m (The Throne is the map's own label), the vertical +0.6 %, and the lift verticals
+10/10 (0.4–15.6 m).
 
 The fill and the reroute are shared. Past the edge of a flight's returns GDAL's edge fill had carried the edge
 cells out flat for 50 m and then stepped to the 1/3″ DEM; now it blends into that DEM over the 50 m. Where that
-moved Baker's ground (its first build's 35 tiles) and Stevens' by over 10 m (154,587 and 31,797 cells, a median
-37 and 43 m from the returns), the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″
-DEM, the new one 8.7 m and 2.4 m (p95 24.8 m and 6.3 m). Three of their lines take the new reroute of only the
-stretches that cross an obstacle: The Canyon at Baker, Parachute 2 and Out of Bounds Woods at Stevens. On those
-35 tiles Baker rode 38/38 with 8 falls on 4 runs (6 before), four of them on The Canyon's new line; Stevens rides
-75/75 with 1 (3 before), Out of Bounds Woods' two gone.
+moved Baker's ground (its first build's 35 tiles) and Stevens' by over 10 m (154,587 and 31,797 cells, a median 37
+and 43 m from the returns), the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″ DEM,
+the new one 8.7 m and 2.4 m (p95 24.8 m and 6.3 m). The reroute that now counts climbs (Rideable) moves 10 of
+Baker's lines (on those 35 tiles), 18 of Stevens' and 26 of Crystal's from K4's first version of it, which had
+taken The Canyon, Parachute 2 and Out of Bounds Woods by their stretches only. On the 35 tiles Baker rode 38/38
+with 6 falls on 4 runs on skis (8 with that first reroute, 6 before it); on all 44 it rides with 5 on 4 (Falls
+the autopilot still takes). Stevens rides 75/75 with none (1, and 3 before). Every reroute is now a fresh path, picked whenever
+it climbs no more than 5 m above the stretches-only one, and four ride slower than the drawn lines they replaced:
+13-F 104 → 140 s, Out of Bounds Woods 78 → 88 s, Parachute 2 39 → 45 s and I-5 220 → 257 s, on skis.
 
 ### Checks against what the resorts publish
 
@@ -1339,8 +1347,8 @@ stretches that cross an obstacle: The Canyon at Baker, Parachute 2 and Out of Bo
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 8 falls | 1 run, 1 fall | 2 runs, 3 falls | reported |
-| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 4 falls | 75/75, 2 runs with 2 falls | 139/139, 1 run with 1 fall | ✅ 252/252 |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
+| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 252/252 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1376,9 +1384,10 @@ further along. There the step-up came down on the deck's edge, too steep to stan
 scraped along the wall and sank. A step met at a glancing angle now carries on into the ledge by the
 body's radius, and the run skims the pool and steps out as before.
 
-Several lines still climb steeply, which a skier would step up or walk round: I-405 climbs 25 m between
-220 and 320 m at up to 25°, and Cowboy Cliffs climbs at up to 37° near 840 and 930 m. The rider steps up
-them at 0.66 m/s or more, above the ride test's 0.6 m/s stall limit.
+Some lines still climb, which a skier would skate or step up: I-5 climbs 10.9 m between 1,331 and 1,444 m
+with 4 m pitches of up to 16°, and Skid Road 5.3 m at up to 20°. Before the reroute counted climbs (Rideable),
+I-405 climbed 25 m at up to 25° and Cowboy Cliffs at up to 37°; the rider stepped up them at 0.66 m/s or more,
+above the ride test's 0.6 m/s stall limit. Now I-405 climbs 2.4 m at most and Cowboy Cliffs not at all.
 
 ### Buses
 
