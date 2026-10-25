@@ -764,29 +764,27 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 18 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). Baker's 7 are on its lidar ground (Baker's point cloud); on the
-gridded DEM before it, Baker fell 8 times, The Chute among them. "Off the line" means the lip the
-autopilot slowed for: along the line's own profile some speed lands under 2 m, but the rider's flight a
-metre or two to the side, on a steep face, comes down harder. "Tilted" means the body was more than 30°
-off the slope's normal: in the air the body lines up with the snow straight below it, which over a cliff
-edge or a cross-slope is not the snow it lands on.
+are the 17 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). Baker's 6 are on its lidar ground blended into its DEM at the gaps
+(Stevens' ground and its DEM); unblended it fell 7 times, and on the gridded DEM before it 8 times, The
+Chute among them. "Off the line" means the lip the autopilot slowed for: along the line's own profile
+some speed lands under 2 m, but the rider's flight a metre or two to the side, on a steep face, comes
+down harder. "Tilted" means the body was more than 30° off the slope's normal: in the air the body lines
+up with the snow straight below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 593 m, 630 m | 6.1 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
+| First Hill to Smith Tower | 593 m, 630 m | 5.8 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
 | Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
-| Kinnear Park to Elliott Avenue | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
+| Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
 | Lower Canuck's (Baker) | 194 m | 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| The Canyon (Baker) | 290 m | tilted, 1.0 m EFH | tilted | Rider |
-| The Canyon (Baker) | 353 m | 8.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
-| The Canyon (Baker) | 452 m | 4.1 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 284 m | tilted, 4.2 m EFH | tilted | Rider |
+| The Canyon (Baker) | 353 m | 8.5 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
 | Gunners Bowl (Baker) | 57 m, 68 m | 5.4 m, 5.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
-| Parachute 2 (Stevens) | 379 m | tilted, 3.6 m EFH | tilted | Rider |
 | Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
 | Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
 | Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
@@ -926,6 +924,11 @@ The map's ground changed on 0.22 % of its cells (median 0.25 m, p95 2.1 m). The 
 over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rides,
 75/75, with 3 falls on 2 runs.
 
+Baker's ground needed no frame change (best shift (0, 0) m against its flight's 1 m DEM), but the blend
+applies to every map built from returns. Along the 36,859 cells where Baker's ground switches to that DEM,
+the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on 0.70 % of its cells (median 0.40 m,
+p95 3.0 m), it has 186,094 trees (186,036 before), and it rides 38/38 with 6 falls on 4 runs (7 before).
+
 Seattle's ground isn't affected. King County 2021's tiles are NAD83(2011) / Washington North (ftUS), which needs
 no datum step, and its Entwine build carried them with no shift (bounds to 0.00 m). The city's streamed ground sits
 on USGS's 1 m DEM of that flight: on four tiles of 1 km (Wallingford, Capitol Hill, Beacon Hill, Lake City) the
@@ -941,7 +944,7 @@ from the lidar's (Verification), a smaller offset of another kind.
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 7 falls | 2 runs, 3 falls | 1 run, 1 fall | reported |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 6 falls | 2 runs, 3 falls | 1 run, 1 fall | reported |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
