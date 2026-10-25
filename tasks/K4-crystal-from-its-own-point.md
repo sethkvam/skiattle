@@ -50,12 +50,12 @@ Stevens' filled cells to a median 8.7 m and 2.4 m off USGS's 1″ DEM, from 34.0
 ### 2026-10-24, after D1
 
 Merged with `main` at a948a46 (D1), the gate rides every ski area on the snowboard as well, and the
-board failed two Crystal runs. On I-405 the reroute, which ignored height, had gone down a hollow and
-46 m up pitches of up to 32° to get round a few cells of road bank; the skis stepped up them and the
-board stalled. `r40_runs.py` now counts each metre climbed as 50 m of open snow and climbs no step
-steeper than 25° (README, Rideable). `tools/validate.sh` on that build, in 772 s: everything passes
-on skis (Baker 38/38 with 6 falls on 3 runs, Stevens 75/75 with 1, Crystal 139/139 with 4 on 3), and
-on the board Baker 38/38 and Stevens 75/75, but Crystal 137/139: Northway Bowl and pickhandle ridge,
-which the board also failed on the earlier lines. T3 (Rider lane) is that work; this PR waits for it,
-and the falls figures in the README follow its gate.
-
+board failed Crystal's I-405 and Northway Bowl. On I-405 the reroute, which ignored height, had gone
+down a hollow and 46 m up pitches of up to 32° to get round a few cells of road bank; the skis stepped
+up them and the board stalled. A first fix (`14cedad`: each metre climbed at 50 m of open snow, no step
+steeper than 25°) passed I-405 but left Silver Basin with no way round and pickhandle ridge failing on
+the board, and a ride review found the 25° wall leaky to zigzags and the climb cost favouring long
+traverses. `r40_runs.py` now charges only the climb beyond a 10° grade, which the rider skates, ten
+times as much on ground steeper than 25°, and ends a rerouted course at its lowest point when it would
+climb over 2 m into the drawn line's end (README, Rideable). On that build every run rides on both
+profiles at all three areas.
