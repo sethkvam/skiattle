@@ -1,7 +1,6 @@
 # S6: Reference list of urban ski spots
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Research
 Needs: -
 Branch: night/S6-reference-list-of-urban-ski
@@ -28,3 +27,11 @@ photos. Write `docs/STREET_SPOT_REFERENCE.md` with:
 - [x] Fixing those rules is a follow-up task.
 
 ## Comments
+
+### 2026-10-25, closed
+
+Closed by the Main thread. Both boxes were ticked when #33 merged (`f42d0a9`), and
+`tools/validate.sh` passed on the branch at `c246955` (737 s). The rule fixes are S7, and the
+README's Street spots section now points at `docs/STREET_SPOT_REFERENCE.md`. The worker left
+the task open because the dispatcher's worker message told it to; `docs/OVERNIGHT.md` now
+has workers close their task in the PR.
