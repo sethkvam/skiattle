@@ -1,6 +1,7 @@
 # Headless check of the game mode (scripts/ride.gd) in the built scene: the run menu lists the
-# runs, a run counts down and starts the clock, the rider rides it (autopilot), R returns to the
-# last checkpoint, and Esc goes back to the menu.
+# runs and the rider picker puts the rider on the snowboard, a run counts down and starts the
+# clock, the rider rides it (autopilot), R returns to the last checkpoint, and Esc goes back to
+# the menu.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 extends SceneTree
 
@@ -20,6 +21,12 @@ func _run() -> void:
 	var n_menu: int = ride._menu_list.get_child_count() - n_bus
 	ok = _check("menu lists every course (%d)" % n_menu, n_menu == ride.courses.size() and n_menu > 0) and ok
 	ok = _check("hand-picked runs come first", ride.courses[0].kind == "hand-picked") and ok
+	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
+	var riders: Array = picker.find_children("Rider_*", "Button", false, false) if picker else []
+	ok = _check("menu offers the riders (%d)" % riders.size(), riders.size() == ride.profiles.size() and riders.size() >= 2) and ok
+	ride.pick_rider("snowboard")
+	ok = _check("snowboard picked: rider on it, its button down", ride.rider.profile.kind == "snowboard"
+			and picker.get_node("Rider_snowboard").button_pressed and not picker.get_node("Rider_ski").button_pressed) and ok
 	ride._start(ride.courses[0])
 	for i in 60:
 		await physics_frame
@@ -33,7 +40,7 @@ func _run() -> void:
 	Input.parse_input_event(press)
 	for i in 20 * 60:
 		await physics_frame
-	ok = _check("autopilot rode %.0f m in 20 s" % ride.s, ride.s > 100.0) and ok
+	ok = _check("autopilot rode %.0f m in 20 s on the %s" % [ride.s, ride.rider.profile.name], ride.s > 100.0) and ok
 	ok = _check("HUD shows the time and speed (%s, %s)" % [ride._top.text, ride._speed.text],
 			ride._top.text.contains(":") and ride._speed.text.ends_with("km/h")) and ok
 	var cp: float = ride.checkpoint
