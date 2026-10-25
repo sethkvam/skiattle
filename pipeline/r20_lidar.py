@@ -19,7 +19,9 @@ Sources (resorts.RESORTS[key]["lidar"]):
         return of classes 1 and 2. Gaps under dense canopy, where no ground return reached the
         floor, are filled from USGS's own 1 m DEM of the same flight, then from the edges (rasterio
         fillnodata, as 20_merge_dem.py fills under buildings). The ground is cross-checked against
-        that DEM.
+        that DEM (median, MAD and the best horizontal shift), and the returns blend into it over
+        FEATHER_M next to each gap. That DEM was published 1.27 m off the flight's frame and is read
+        back through the inverse of EPSG:1901 (DEM_FRAME).
   laz   Mt. Baker: the WA Western North 2016 QL1 flight has no Entwine copy over Baker (the bucket's
         USGS_LPC_WA_Western_North_2016_LAS_2018 is an Entwine subset build stopped at subset 113 of
         1024, with no ept.json; Baker would be subsets 899-911), so its own LAZ tiles are downloaded
@@ -65,6 +67,7 @@ COARSE_RESOLUTION = 3.0   # Seattle's, for a tile whose finest node can't be rea
 LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 KiB/s)
 LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
+FEATHER_M = 5             # the returns' ground blends into the DEM over this much next to a gap (see from_points)
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
 DEM_1M = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects"
 NED19 = "/vsizip//vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/19/IMG/{0}.zip/{0}.img"
@@ -91,6 +94,19 @@ DEM_SOURCES = {
                 # Mill Valley's southern end, past both: the Eastern Cascades 2019 flight.
                 "WA_EasternCascades_2019_B19/TIFF/USGS_1M_10_x64y529_WA_EasternCascades_2019_B19.tif"],
 }
+# USGS's 1 m DEM of WA_CentralWildfire_D22 is 1.12 m west and 0.62 m north of the flight's own returns, of the
+# vendor's DEM it was made from (USGS OPR, NAD83(HARN) / Washington North ftUS) and of the King County 2021 and
+# Eastern Cascades 2019 1 m DEMs: a displacement of the DEM, not of the returns. Warping NAD83(HARN) to NAD83 /
+# UTM 10N without NOAA's NADCON5 HARN grid, PROJ goes through WGS 84: NAD83(HARN) -> WGS 84 by EPSG:1901, the
+# 7-parameter Helmert "NAD83(HARN) to WGS 84 (3)", then WGS 84 -> NAD83 as a null (EPSG:1188), which moves every
+# point by exactly that much. DEM_FRAME undoes it: the tile's coordinates are read as WGS 84 and carried back to
+# NAD83(HARN) by the inverse of EPSG:1901 (README, "Stevens' ground and its DEM").
+UNDO_EPSG1901 = ("+proj=pipeline +step +inv +proj=utm +zone=10 +ellps=GRS80 +step +proj=push +v_3 "
+                 "+step +proj=cart +ellps=WGS84 +step +inv +proj=helmert +x=-0.991 +y=1.9072 +z=0.5129 "
+                 "+rx=-0.0257899075194932 +ry=-0.0096500989602704 +rz=-0.0116599432323421 +s=0 "
+                 "+convention=coordinate_frame +step +inv +proj=cart +ellps=GRS80 +step +proj=pop +v_3 "
+                 "+step +proj=utm +zone=10 +ellps=GRS80")
+DEM_FRAME = {"WA_CentralWildfire_D22": UNDO_EPSG1901}
 # Last resort for cells no 1 m tile covers: the USGS seamless 1/3 arc-second DEM (about 10 m), bilinear.
 SEAMLESS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{0}/USGS_13_{0}.tif"
 META_CHM ="https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{}.tif"
@@ -122,6 +138,17 @@ def warp_to_grid_path(path, aoi, resampling=Resampling.bilinear, nodata_in=None)
             return v.read(1).astype(np.float32)
 
 
+def warp_to_grid_op(url, aoi, operation):
+    """warp_to_grid through a stated PROJ pipeline from the file's coordinates to the map's."""
+    x0, y0, x1, y1 = aoi
+    ds = gdal.Warp("", "/vsicurl/" + url, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0,
+                   dstSRS=CRS, coordinateOperation=operation, resampleAlg="bilinear", dstNodata=NODATA,
+                   outputType=gdal.GDT_Float32)
+    if ds is None:
+        raise rasterio.errors.RasterioIOError(f"{url}: {gdal.GetLastErrorMsg()}")
+    return ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
+
+
 def usgs_dem(r):
     """Mosaic of the resort's USGS lidar DEM tiles on the AOI grid (first source wins).
     -> (array, per-source share, ground_source code per cell, cells taken from the tiles of the flight
@@ -135,7 +162,8 @@ def usgs_dem(r):
         t = time.time()
         url = rel if rel.startswith("/vsi") else f"{DEM_1M}/{rel}"
         try:
-            a = _warp_any(url, r.aoi)
+            op = DEM_FRAME.get(rel.split("/")[0])
+            a = warp_to_grid_op(url, r.aoi, op) if op else _warp_any(url, r.aoi)
         except rasterio.errors.RasterioIOError:
             print(f"  {rel}: not on the server", flush=True)
             continue
@@ -408,6 +436,45 @@ def merge_tiles(r, kind):
         return s.read(1)
 
 
+def best_shift(a, ref, step=6):
+    """Where the ground `a` sits against `ref` (both on the AOI grid, NODATA where empty): the (dE, dN) in metres
+    that minimise the MAD of a(x + dE, y + dN) - ref(x, y), searched over +-2 m in 0.25 m steps, then in 0.05 m
+    steps round the best, on every step-th cell each way."""
+    from scipy.ndimage import map_coordinates
+    ii, jj = np.nonzero((a != NODATA) & (ref != NODATA))
+    ii, jj = ii[::step * step], jj[::step * step]
+    if len(ii) < 1000:
+        return None
+    ref_v = ref[ii, jj]
+    f = np.where(a == NODATA, np.nan, a)
+
+    def mad(de, dn):
+        d = map_coordinates(f, [ii - dn, jj + de], order=1, cval=np.nan) - ref_v
+        d = d[np.isfinite(d)]
+        return float(np.median(np.abs(d - np.median(d))))
+
+    best = (0.0, 0.0)
+    for half, st in ((2.0, 0.25), (0.3, 0.05)):
+        grid = [(best[0] + u, best[1] + v) for u in np.arange(-half, half + 1e-9, st)
+                for v in np.arange(-half, half + 1e-9, st)]
+        best = min(grid, key=lambda c: mad(*c))
+    return {"dE_m": round(float(best[0]), 2), "dN_m": round(float(best[1]), 2), "mad_m": round(mad(*best), 3),
+            "mad_at_0_m": round(mad(0.0, 0.0), 3)}
+
+
+def seam(dtm, usgs, have, from_usgs):
+    """The step in the ground where it switches from returns to the DEM: dtm - usgs on the return cells that
+    touch a DEM-filled cell (both have a height there)."""
+    from scipy.ndimage import binary_dilation
+    edge = have & binary_dilation(from_usgs) & (usgs != NODATA)
+    d = (dtm - usgs)[edge]
+    if not len(d):
+        return None
+    return {"cells": int(edge.sum()), "median_m": round(float(np.median(d)), 3),
+            "mad_m": round(float(np.median(np.abs(d - np.median(d)))), 3),
+            "p95_abs_m": round(float(np.percentile(np.abs(d), 95)), 3)}
+
+
 def from_points(r, rep):
     """Ground and surface from the flight's returns (EPT or LAZ tiles), checked against and filled from
     USGS's 1 m DEM of the same flight."""
@@ -443,13 +510,23 @@ def from_points(r, rep):
     dz = (dtm - usgs)[both]
     rep["check_vs_usgs_1m_dem"] = {"tiles": used, "cells": int(both.sum()), "median_m": round(float(np.median(dz)), 3),
                                    "mad_m": round(float(np.median(np.abs(dz - np.median(dz)))), 3),
-                                   "p95_abs_m": round(float(np.percentile(np.abs(dz), 95)), 3)}
+                                   "p95_abs_m": round(float(np.percentile(np.abs(dz), 95)), 3),
+                                   "best_shift": best_shift(np.where(both, dtm, NODATA), usgs)}
     # Gaps in the streamed ground (forest floors no return reached at this resolution, or past the
     # flight's edge): USGS's 1 m DEM of the same flight, gridded from every ground return; then
     # interpolation from the edges; then the 1/3" seamless DEM.
     dem = dtm.copy()
     from_usgs = ~have & (usgs != NODATA)
+    rep["seam_vs_usgs_1m_dem"] = seam(dtm, usgs, have, from_usgs)
     dem[from_usgs] = usgs[from_usgs]
+    # The cells of returns next to a gap are IDW reaching up to 4 m from the nearest ground return, the least
+    # sure of the returns' ground: blend them into the DEM, which now shares their frame, over FEATHER_M.
+    from scipy.ndimage import distance_transform_cdt
+    dist = distance_transform_cdt(~from_usgs, metric="chessboard")
+    band = have & (usgs != NODATA) & (dist >= 1) & (dist <= FEATHER_M)   # dist < 0: no gap anywhere
+    w = (dist[band] - 0.5) / FEATHER_M
+    dem[band] = w * dtm[band] + (1 - w) * usgs[band]
+    rep["seam_after_feather"] = seam(dem, usgs, have, from_usgs)
     src = np.where(have | from_usgs, SRC_LIDAR, SRC_FILLED).astype(np.uint8)
     known = dem != NODATA
     dem = fillnodata(dem, mask=known.astype("uint8"), max_search_distance=FILL_M, smoothing_iterations=0)

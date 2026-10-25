@@ -835,29 +835,27 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 18 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). Baker's 7 are on its lidar ground (Baker's point cloud); on the
-gridded DEM before it, Baker fell 8 times, The Chute among them. "Off the line" means the lip the
-autopilot slowed for: along the line's own profile some speed lands under 2 m, but the rider's flight a
-metre or two to the side, on a steep face, comes down harder. "Tilted" means the body was more than 30°
-off the slope's normal: in the air the body lines up with the snow straight below it, which over a cliff
-edge or a cross-slope is not the snow it lands on.
+are the 17 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). Baker's 6 are on its lidar ground blended into its DEM at the gaps
+(Stevens' ground and its DEM); unblended it fell 7 times, and on the gridded DEM before it 8 times, The
+Chute among them. "Off the line" means the lip the autopilot slowed for: along the line's own profile
+some speed lands under 2 m, but the rider's flight a metre or two to the side, on a steep face, comes
+down harder. "Tilted" means the body was more than 30° off the slope's normal: in the air the body lines
+up with the snow straight below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 593 m, 630 m | 6.1 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
+| First Hill to Smith Tower | 593 m, 630 m | 5.8 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
 | Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
-| Kinnear Park to Elliott Avenue | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
+| Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
 | Lower Canuck's (Baker) | 194 m | 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| The Canyon (Baker) | 290 m | tilted, 1.0 m EFH | tilted | Rider |
-| The Canyon (Baker) | 353 m | 8.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
-| The Canyon (Baker) | 452 m | 4.1 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 284 m | tilted, 4.2 m EFH | tilted | Rider |
+| The Canyon (Baker) | 353 m | 8.5 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
 | Gunners Bowl (Baker) | 57 m, 68 m | 5.4 m, 5.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
-| Parachute 2 (Stevens) | 379 m | tilted, 3.6 m EFH | tilted | Rider |
 | Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
 | Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
 | Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
@@ -877,7 +875,7 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 | Layer | Source | How |
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
-| Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground; the streamed ground matches USGS's own 1 m DEM of the same flight to a median 0.05 m (`r20_lidar.py`) |
+| Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground: 49.3 % returns, 48.3 % the other two flights' DEMs, 0.3 % the flight's own 1 m DEM under the densest canopy. The returns match that DEM, put back on its frame, to a median −0.004 m (MAD 0.07 m, best shift (−0.05, −0.05) m; see Stevens' ground and its DEM) |
 | Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), the flight's own LAZ tiles from USGS rockyweb (see Baker's point cloud); USGS's 1 m DEM of the same flight past the tiles used; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 73.1 % of the map is ground from returns (every run: 23.0 km), 12.0 % the flight's 1 m DEM, 1.1 % filled from the edges, 13.8 % the 1/3″ DEM (ridges to the north and east); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.06 m, p95 0.72 m over 30.7 M cells) |
 | Ground, Crystal | USGS 3DEP 1 m DEM of Eastern Cascades 2019 (the valley east of the area); USGS 1/9″ DEM of Pierce County's 2011 lidar (the ski area itself) | 37 % 1 m and 40 % 3 m lidar ground; 98 % of the runs' length on lidar ground |
 | Trees | Stevens and Baker: first returns (CHM). Crystal, and where the flights' returns stop (Stevens west of the county line, Baker past its 35 LAZ tiles): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 186k, 212k and 244k trees. Baker's against the canopy map they replace: see Baker's point cloud |
@@ -957,6 +955,57 @@ whole map now has 186k trees (71k from the canopy map before), median 19.6 m. Th
 ground: a median 29.6 m (p95 51.5 m) between 700 and 1000 m, 22.1 m at 1000–1300 m, 11.0 m at 1300–1600
 m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 
+### Stevens' ground and its DEM
+
+Stevens' streamed returns sat 1.15 m east and 0.60 m south of USGS's 1 m DEM of the same flight in every one of
+the 24 tiles of 1 km where both have ground (best shift in a ±2 m search in 0.05 m steps; MAD 0.17–0.56 m as it
+was, 0.04–0.09 m shifted). The DEM had moved, not the returns. Checked on 2026-10-24 (UTC):
+
+| Check | Answer |
+|---|---|
+| The Entwine build: each source tile's record in `WA_CentralWildfire_1_D22/ept-sources/` | its pipeline is `readers.las`, then `filters.reprojection` to EPSG:3857 from the tiles' own CRS, NAD83(HARN) / Washington North (ftUS) with `TOWGS84[0,0,0,0,0,0,0]`. The recorded EPSG:3857 bounds of tile 58402610 match its box carried with no datum shift to 0.00 m; NAD83(HARN) → WGS 84 by EPSG:1901 would put them 1.10 m off. The returns are on the flight's own NAD83(HARN) |
+| The vendor's DEM that the 1 m DEM was made from (USGS OPR, `WA_CentralWildfire_1_D22.vrt`, EPSG:2926 with NAVD88 ftUS), carried to UTM 10N on its own datum, on three tiles | the returns sit on it: best shift (−0.05…0, +0.05…+0.10) m, MAD 0.04–0.10 m. The 1 m DEM sits at (−1.10, +0.60) m from it and matches it to a MAD of 0.011–0.015 m once shifted: a resampled copy, displaced |
+| The neighbouring flights' 1 m DEMs, where they overlap | the returns sit on King County 2021's at (−0.15, +0.05) m and on Eastern Cascades 2019's at (+0.05, +0.05) m, and those two on each other at (−0.05, 0) m. Eastern Cascades 2019's sits at (+1.10, −0.65) m from the D22 DEM |
+| PROJ 9.9 from EPSG:2926 to the 1 m DEMs' NAD83 / UTM 10N (EPSG:26910), without NOAA's NADCON5 HARN grid | its default operation goes through WGS 84: NAD83(HARN) → WGS 84 by EPSG:1901 ("NAD83(HARN) to WGS 84 (3)", a 7-parameter Helmert), then WGS 84 → NAD83 as a null (EPSG:1188). At Stevens that moves a point 1.115 m west and 0.620 m north: the displacement measured |
+
+So USGS's 1 m DEM of this flight carries EPSG:1901. `r20_lidar.py` reads its tiles back through the inverse:
+their coordinates are taken as WGS 84 and carried to NAD83(HARN) by the inverse of EPSG:1901 (`UNDO_EPSG1901`, a
+PROJ pipeline, which returns a point PROJ moved to within 0.1 mm). Moving the returns onto the DEM instead would
+have put them 1.27 m off the King County 2021 and Eastern Cascades 2019 DEMs, which give 48 % of the map's ground,
+and off the frame Baker and Seattle use. Over the 20.6 M cells where the returns and the flight's DEM both have
+ground, and on three tiles of 1 km:
+
+| | DEM as published | DEM on its frame |
+|---|---|---|
+| Best shift, whole overlap | (+1.15, −0.60) m | (−0.05, −0.05) m |
+| Median / MAD / p95 of the difference | 0.049 / 0.423 / 1.196 m | −0.004 / 0.074 / 0.476 m |
+| Tile 643000 5289000: best shift; median, MAD | (+1.15, −0.60); −0.346, 0.262 m | (−0.05, +0.05); −0.001, 0.044 m |
+| Tile 645000 5290000 | (+1.15, −0.60); 0.288, 0.212 m | (−0.10, −0.10); −0.004, 0.052 m |
+| Tile 646000 5288000 | (+1.15, −0.60); −0.549, 0.318 m | (+0.10, +0.10); −0.006, 0.103 m |
+
+Where the ground switches from returns to a DEM (gaps under the densest canopy, and the flight's edge at the
+county line), the returns' cells are IDW reaching up to 4 m from the nearest ground return, and their own error
+outweighs the frame. At the 15,464 cells along the switch the step to the DEM was a median 0.150 m, MAD 0.99 m
+and p95 3.87 m, and stays so with the DEM on its frame alone; 7–12 m inside the returns the difference falls from
+a MAD of 0.21 m to 0.08 m with it (on ground over 25°, from 0.70 m to 0.23 m). So the returns' ground now blends
+into the DEM over the 5 m next to a gap (`FEATHER_M`), and the step along the switch is a median 0.015 m, MAD
+0.10 m, p95 0.39 m. `lidar.json` reports the best shift and both steps for every map built from returns.
+
+The map's ground changed on 0.22 % of its cells (median 0.25 m, p95 2.1 m). The trees stand on the first returns
+over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rides,
+75/75, with 3 falls on 2 runs.
+
+Baker's ground needed no frame change (best shift (0, 0) m against its flight's 1 m DEM), but the blend
+applies to every map built from returns. Along the 36,859 cells where Baker's ground switches to that DEM,
+the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on 0.70 % of its cells (median 0.40 m,
+p95 3.0 m), it has 186,094 trees (186,036 before), and it rides 38/38 with 6 falls on 4 runs (7 before).
+
+Seattle's ground isn't affected. King County 2021's tiles are NAD83(2011) / Washington North (ftUS), which needs
+no datum step, and its Entwine build carried them with no shift (bounds to 0.00 m). The city's streamed ground sits
+on USGS's 1 m DEM of that flight: on four tiles of 1 km (Wallingford, Capitol Hill, Beacon Hill, Lake City) the
+best shift is within 0.15 m of (0, 0) and the MAD at (0, 0) 0.023–0.032 m. OSM's buildings sit a median 0.68 m
+from the lidar's (Verification), a smaller offset of another kind.
+
 ### Checks against what the resorts publish
 
 | Check | Baker | Stevens | Crystal | Pass? |
@@ -966,7 +1015,7 @@ m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 7 falls | 3 runs, 4 falls | 1 run, 1 fall | reported |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 6 falls | 2 runs, 3 falls | 1 run, 1 fall | reported |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1062,10 +1111,6 @@ Known limits:
   over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
   most, 19–21 % of the first returns at those tops have more returns behind them, 14 % on bare steep
   ground, 56 % at trees on gentle slopes.
-- Stevens' streamed ground sits 1.0–1.25 m east and 0.5–0.75 m south of USGS's 1 m DEM of the same
-  flight (three 1 km tiles: MAD 0.12–0.42 m as it is, 0.03–0.09 m shifted), and half of its map's ground
-  comes from that DEM, so the two grids meet about 1.2 m apart. Baker's points are converted on their
-  own datum and sit on their DEM.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
 - Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
