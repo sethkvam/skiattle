@@ -103,10 +103,21 @@ the ride tests, so the reviewer traces the knock-on effects the way Windfall's
 `sim-reviewer` does: a rule that chatters at a boundary, a fix that moves a failure to
 another run, a test that passes by loosening its own threshold.
 
+When the diff touches a file that can move a ride, the brief is the body of
+`.claude/agents/ride-reviewer.md` (everything below its front matter), followed by the
+three questions, the PR number, the branch, the worker's worktree path and the task file.
+Those files are `rider.gd`, `autopilot.gd`, `ride.gd`, `rider_profile.gd`,
+`game/riders/*.tres`, `test_runs.gd`, `pipeline/r20_lidar.py`, `r30_trees.py`,
+`r40_runs.py`, `r50_export.py`, and a baseline in `tools/validate.sh`; the agent's
+`description` line is the list to keep in step with. That brief traces the change through
+the pipeline, rider, autopilot and ride test, and rides the changed runs in the worker's
+worktree. For any other diff the brief is the three questions alone.
+
 With pstack installed, `interrogate` runs here as a second reviewer on a different model.
-Until then it is one `delegate_task` with the `reviewer` model from `queue.md` and its
-effort in `target.options`. It posts its verdict on the PR with `gh pr comment`, and
-the verdict also stays in its own thread.
+Until then it is one `delegate_task` with the `reviewer` model from `queue.md`, its effort
+in `target.options` and `clientRequestId` `review-pr<N>`, whichever brief it gets. It
+posts its verdict on the PR with `gh pr comment`, and the verdict also stays in its own
+thread.
 
 ## Budget
 
