@@ -268,9 +268,10 @@ def tile_subprocess(key, x0, y0, coarse):
     # again at Seattle's coarser resolution, which stops one level above it; `coarse` collects those.
     # LAZ tiles and Crystal's flight-line stretches are local files: one attempt. COPC tiles are
     # streamed: retried as the EPT's are, each attempt with a fresh SAS token in its environment, and
-    # stopped after COPC_TILE_S (a read can hang on connections the network has closed).
-    points = os.environ.get(POINTS_ENV)
+    # stopped after COPC_TILE_S (a read can hang on connections the network has closed). POINTS_ENV
+    # stays set after a laz resort, so the next resort in the same run reads it only if it is laz too.
     kind = RESORTS[key]["lidar"]["kind"]
+    points = os.environ.get(POINTS_ENV) if kind == "laz" else None
     local = kind == "swath" or (kind == "laz" and points == "laz")
     for attempt in range(1 if local else 6):
         res_m = EPT_RESOLUTION if attempt < 3 else COARSE_RESOLUTION
