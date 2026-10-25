@@ -966,10 +966,16 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
   clear) or over ground steeper than 50° (the rider's floor limit is 55°) goes round it through the same
   corridor: on a fresh least-cost path from top to bottom, or, where that path would climb over 5 m more,
   with only the stretches that cross one (40 m either side) replaced and the rest as drawn. The path
-  ignores height, and on Crystal's 1 m lidar ground a few cells of road bank sent I-405 up a 25 m climb on
-  it. 14, 20 and 49 runs, typically moved 3–30 m; 8 of them by their stretches only (Crystal's I-405, I-5,
-  pickhandle ridge, 13-F and Lower Employee Housing, Stevens' Parachute 2 and Out of Bounds Woods, Baker's
-  The Canyon). One line has no way round and stays as drawn (Baker's Gunners Bowl).
+  counts each metre it climbs beyond a 10° grade as 50 m of open snow, and ten times that on ground
+  steeper than 25°: the rider skates up 10° (its 2 m/s² push holds speed up 11.8°, less the glide's 2°),
+  steps up steeper ground at about 0.2 m/s of height (13 m in 71 s up a 32° pitch, which the snowboard
+  couldn't climb at all) and rides at about 10 m/s. A path that ignored height had taken Crystal's I-405
+  down a hollow and 46 m up such pitches to get round a few cells of road bank. A way round ends where
+  the drawn line did, sometimes up a bank from the bottom of the run, so a rerouted course that would
+  climb over 2 m after its lowest point ends there (five do, by 12–67 m). 14, 20 and 49 runs, typically
+  moved 4–30 m; one by its stretches only (Crystal's I-5). The reroutes climb at most 40 m (I-5), and
+  Cowboy Cliffs 21 m and I-405 16 m (82 m and 69 m before). One line has no way round and stays as drawn
+  (Baker's Gunners Bowl).
 - **Start.** A course starts where its line first falls down the slope: 0.6 m in the next 6 m, 1 m in
   20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rule dates from when the rider
   couldn't push off from a standstill across a side slope; it can now, but a skier skates that bit off the unload ramp anyway.
