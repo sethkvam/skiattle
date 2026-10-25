@@ -42,6 +42,14 @@ DENY = [
     "Bash(git * push *main)",  # git -C <dir> push origin main
     "Bash(git * push *:main *)",
     "Bash(git * push * main *)",
+    # The existing force-push and delete denies start with git push; these cover git -C <dir>,
+    # and -f straight after push, which Bash(git push * -f*) misses.
+    "Bash(git push -f*)",
+    "Bash(git * push *--force*)",
+    "Bash(git * push -f*)",
+    "Bash(git * push * -f*)",
+    "Bash(git * push * +*)",
+    "Bash(git * push *--delete*)",
 ]
 ASK = [
     "Bash(gh issue *)", "Bash(gh release *)", "Bash(gh workflow *)", "Bash(gh gist *)",

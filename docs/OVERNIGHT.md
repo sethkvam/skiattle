@@ -189,7 +189,8 @@ It removes the blanket `gh` and `git push` asks, allows `git push origin night/*
 `gh pr create` and `gh pr comment`, denies a push whose command names `main` (also after
 `git -C <dir>`, which is how J1's worker pushed to `main`), and asks for
 the `gh` commands that write elsewhere (issues, releases, workflows, secrets, auth and
-others). The denies for force pushes, `gh pr merge`, `gh pr close` and `gh repo` stay. A
+others). The denies for force pushes, branch deletes, `gh pr merge`, `gh pr close` and `gh repo`
+stay, and the force-push and delete denies gain `git * push` twins for `git -C <dir>`. A
 push to any other branch is no longer asked about; in auto mode the classifier decides it.
 
 The deny rules match `main` at the end of the command or as a word or `:main` before a flag,
