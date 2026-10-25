@@ -12,7 +12,8 @@ for tonight is in [`queue.md`](queue.md). `tools/tracker.sh open` lists them,
 # T1: Title                      first line, the id from the file name
 State: open | closed
 Status: ready-for-agent          one of needs-triage, needs-info, ready-for-agent,
-                                 ready-for-human, blocked; a closed task has no Status.
+                                 ready-for-human, blocked; a closed task has no Status,
+                                 or wontfix when it closed without its work.
                                  "blocked" only means a task in Needs is still open;
                                  tracker.sh ready works that out from Needs, so nobody
                                  has to flip it when the dependency merges
@@ -45,8 +46,9 @@ Model: claude-fable-5-1, effort high
    `.claude/agents/ride-reviewer.md` (the rider, autopilot, ride test, a profile, the
    r20 to r50 pipeline steps, a baseline in `tools/validate.sh`), it is also done only
    once a ride review has run (`AGENTS.md` says how) and the PR answers each finding:
-   fixed, with the commit, or why not. Then set `State: closed`, drop the `Status:` line, and add a dated closing note under
-   **Comments** naming the commits and checks.
+   fixed, with the commit, or why not. Then, in the same PR, set `State: closed`, drop the
+   `Status:` line, and add a dated closing note under **Comments** naming the commits and
+   checks, so the task closes when the PR merges.
 5. A check that needs a person (a playtest, a visual check, a display) stays unticked;
    set `Status: ready-for-human` and say in a comment what they should look at.
 6. Write the PR description in the sections of `.github/pull_request_template.md`.

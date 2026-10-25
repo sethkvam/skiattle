@@ -1,7 +1,7 @@
 # T3: The snowboard on steep ground
 
-State: open
-Status: needs-triage
+State: closed
+Status: wontfix
 Lane: Rider
 Needs: D1
 Branch: -
@@ -74,3 +74,11 @@ included, in the area's run and alone; it took no rider change. Two weaknesses s
 lines are unmeasured on the current ones: the board slid 18 m off a line climbing across a 45° side
 slope where the skis held, and could not slow to the autopilot's speed before a lip on steep ground.
 The owner decides whether to keep this as a board task with new checks for those, or close it.
+
+### 2026-10-25, closed
+
+Closed as `wontfix` on the owner's word, with its boxes unticked: the two failures it was filed
+for went away without a rider change, so nothing here was built. The notes above keep the two
+unmeasured weaknesses, the slide across a 45° side slope and the speed before a lip on steep
+ground, for a new task if a run shows them again. The text above predates K4's merge (#21):
+Crystal's own point cloud is on `main` now, and `.work/k4-crystal` is no longer needed.
