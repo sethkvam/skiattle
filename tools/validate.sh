@@ -1,0 +1,121 @@
+#!/bin/sh
+# The merge gate: every headless check in one command, with a timeout on each Godot run
+# and a scan of its log for script errors (a tool script that throws keeps the process
+# alive, so a hang is the usual symptom of a bug).
+#
+#   tools/validate.sh            everything: tracker, physics, city runs and features, ride mode,
+#                                events, bus, trees, settings, ski areas
+#   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
+#   tools/validate.sh city       + the ten city runs, the three event courses, the built features
+#                                and the events (about 3 min more)
+#   GODOT=/path/to/godot tools/validate.sh
+#
+# Each ski area passes when it rides at least its baseline below. Since T1 and S3 every
+# run rides, so the baselines are the run counts; a PR that adds runs raises them, and
+# nothing lowers one.
+#
+# Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
+# tools/link_main_data.sh first. Exit 1 on the first failure; the failing log is printed.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+mode=${1:-all}
+
+godot=${GODOT:-}
+for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/Godot.app/Contents/MacOS/Godot; do
+	[ -n "$godot" ] && break
+	if command -v "$c" >/dev/null 2>&1; then godot=$(command -v "$c"); elif [ -x "$c" ]; then godot=$c; fi
+done
+[ -n "$godot" ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
+
+# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23).
+baseline_baker=38
+baseline_stevens=75
+baseline_crystal=139
+
+logdir=$(mktemp -d "${TMPDIR:-/tmp}/skiattle-validate.XXXXXX")
+started=$(date +%s)
+echo "Godot: $("$godot" --version 2>/dev/null | head -1)  logs: $logdir"
+
+elapsed() { echo "$(($(date +%s) - $1)) s"; }
+
+run_godot() { # run_godot <name> <timeout-s> <args...>
+	name=$1 limit=$2
+	shift 2
+	t0=$(date +%s)
+	log="$logdir/$name.log"
+	printf '==> %s\n' "$name"
+	# perl alarm: portable timeout on macOS without coreutils.
+	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$log" 2>&1; then
+		rc=0
+	else
+		rc=$?
+	fi
+	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
+		echo "validate: $name logged a script error" >&2
+		tail -60 "$log" >&2
+		exit 1
+	fi
+	if [ $rc -eq 142 ] || [ $rc -eq 14 ]; then
+		echo "validate: $name hung past ${limit}s (a tool script that throws keeps Godot alive)" >&2
+		tail -60 "$log" >&2
+		exit 1
+	fi
+	if [ $rc -ne 0 ]; then
+		echo "validate: $name failed (exit $rc)" >&2
+		tail -60 "$log" >&2
+		exit 1
+	fi
+	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /'
+	echo "    $name in $(elapsed "$t0")"
+}
+
+run_resort() { # run_resort <key> <baseline>: test_runs.gd exits 1 on any failure, so count instead
+	key=$1 want=$2
+	t0=$(date +%s)
+	log="$logdir/runs_$key.log"
+	printf '==> runs_%s\n' "$key"
+	perl -e 'alarm shift; exec @ARGV' 900 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
+		--script res://tools/test_runs.gd -- --scene "res://resorts/$key/$key.tscn" >"$log" 2>&1 || true
+	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
+		echo "validate: runs_$key logged a script error" >&2
+		tail -60 "$log" >&2
+		exit 1
+	fi
+	total=$(sed -n 's/^\([0-9]*\) runs,.*/\1/p' "$log" | tail -1)
+	if [ -z "$total" ]; then
+		echo "validate: runs_$key did not finish (hung or crashed)" >&2
+		tail -60 "$log" >&2
+		exit 1
+	fi
+	passed=$(grep -c ' PASS ' "$log" || true)
+	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /'
+	echo "    $passed/$total ride (baseline $want) in $(elapsed "$t0")"
+	if [ "$passed" -lt "$want" ]; then
+		echo "validate: runs_$key rode $passed/$total, under the baseline of $want" >&2
+		exit 1
+	fi
+}
+
+echo "==> tracker"
+tools/tracker.sh check
+
+run_godot physics 300 --script res://tools/test_rider_physics.gd
+run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
+
+if [ "$mode" = city ] || [ "$mode" = all ]; then
+	run_godot city_runs 900 --script res://tools/test_runs.gd
+	run_godot features 300 --script res://tools/test_features.gd
+	run_godot events 600 --script res://tools/test_events.gd
+fi
+if [ "$mode" = all ]; then
+	run_godot bus 300 --script res://tools/test_bus.gd
+	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd
+	run_godot settings 300 --script res://tools/test_settings.gd
+	run_resort baker "$baseline_baker"
+	run_resort stevens "$baseline_stevens"
+	run_resort crystal "$baseline_crystal"
+fi
+
+echo "validate: ok ($mode) in $(elapsed "$started")"
