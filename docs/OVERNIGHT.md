@@ -32,9 +32,15 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
 
 ## A tick
 
-0. **Start.** Run `tools/tick.sh start`. Before every resume, review and launch below, run
-   `tools/tick.sh fresh`; when it fails, the tick has waited on something for more than
-   ten minutes and its inventory is stale, so log one line and stop.
+0. **Start.** Run `tools/tick.sh start`, then `git pull --ff-only` in the main checkout,
+   before anything reads `tasks/` or runs `tools/tracker.sh`. Nothing else updates that
+   checkout, so without the pull a PR merged on GitHub keeps its task looking open and
+   its lane busy, and new workers branch from an old `main`. If the pull fails (a dirty
+   tree or a `main` that has diverged), log the error in `tasks/night-log.md` and end the
+   tick without launching anything; the owner sorts out the checkout in the morning.
+   Before every resume, review and launch below, run `tools/tick.sh fresh`; when it
+   fails, the tick has waited on something for more than ten minutes and its inventory is
+   stale, so log one line and stop.
 1. **Window.** Read `hours` in `queue.md`. Outside it, the tick is a rehearsal: do the
    inventory and work out step 5's launches, log them as "would launch", and stop
    without resuming, reviewing or launching.
@@ -171,8 +177,8 @@ They have the same prompt, so one of them is enough.
 
 Rehearse before enabling it, and again after any change to this procedure, the registered
 prompt or the owner's `~/.claude/settings.json`: by day, with someone watching, call
-`run_scheduled_task_now`. Outside `hours` the tick only reads, so a rehearsal launches
-nothing. It passes when the tick finishes within a few minutes, asks for no approval, and
+`run_scheduled_task_now`. Outside `hours` the tick only pulls `main` and reads, so a
+rehearsal launches nothing. It passes when the tick finishes within a few minutes, asks for no approval, and
 replies with a "would launch" line that matches `tools/tracker.sh ready`. A tick that
 stops at an approval prompt by day stops at the same prompt at 01:00. The first night
 skipped this, and found the `gh` prompt nine hours late.
@@ -192,8 +198,10 @@ of truth; change it here first, then update the scheduled task.
 ```
 You are the overnight dispatcher for Skiattle. Follow docs/OVERNIGHT.md in the project
 root exactly; it is the procedure, this message is only the trigger. Run
-tools/tick.sh start first, and tools/tick.sh fresh before every resume, review and
-launch; stop when it fails. Never run gh. Read tasks/queue.md for settings and order. Do
+tools/tick.sh start first, then git pull --ff-only in the main checkout; if the pull
+fails, log the error to tasks/night-log.md and end the tick without launching. Run
+tools/tick.sh fresh before every resume, review and launch; stop when it fails. Never run
+gh. Read tasks/queue.md for settings and order. Do
 one tick: window, inventory, resume, review, launch, log. Launch the first task in
 tools/tracker.sh ready with t3_thread_launch (title "Night: <id> <title>",
 workspaceStrategy worktree from main on the branch tools/tracker.sh branch <id> prints,
