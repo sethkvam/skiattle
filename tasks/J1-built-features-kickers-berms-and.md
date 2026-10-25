@@ -1,7 +1,6 @@
 # J1: Built features: kickers, berms and the Lumen Field big air
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: S1
 Branch: night/J1-built-features-kickers-berms
@@ -64,3 +63,14 @@ courses. The README's "Built features" section has the numbers.
   `capture.gd` has `-- --features`. `spots.gd` gained `load_data()`: `street_spots.json` holds a
   bare NaN (the skatepark outside the lidar) that stopped `build_scene.gd`. The main checkout's
   `seattle.tscn` predates S1's spots, so this is the first rebuild with them.
+
+### 2026-10-24, closed
+
+Closed by the Main thread after the owner rendered `capture.gd -- --features` on `main` at
+`d7e5a87` (13 views, `game/captures/feature_*.png`). The big air from its side and from its
+start, the box, berms 1, 3 and 4 and kicker 2 show the shapes `features.json` gives them. Street
+trees stand between the camera and kickers 1 and 2, jump 1 and berm 2, and the rollers and kicker 3
+fill the frame from too close above: their cameras want moving. Berm 4's curve and berm 3's end are
+shaded as a fan of flat strips; smooth normals would show the bank. The three boxes were ticked at
+merge (PR #15), and `test_features.gd` passed again in three gate runs on branches merged with
+`main` at `a948a46` (D1).
