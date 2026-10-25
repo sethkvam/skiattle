@@ -11,12 +11,13 @@ Branch: -
 *From the K stack (K4, K7 and K6), merged with D1.* On Crystal's ground from its own point
 cloud (K4, with the climb-aware reroute added for D1), the autopilot rides every run on skis,
 and every run at Baker and Stevens on the snowboard, but the board fails two of Crystal's
-double blacks. Both fail on steep ground where the skis pass, and they fail on K4's earlier
-lines as well:
+double blacks, both on steep ground where the skis pass:
 
 - **pickhandle ridge**: the board comes to a lip near 1,220 m at 18.8 m/s where the autopilot
   allows 9.6, flies 2.6 s, and lands 16 m off the line in the area's run (21 m ridden alone).
-  The ride test allows 12 m; the skis stray 8.5 m.
+  The ride test allows 12 m; the skis stray 8.5 m. On K4's earlier line the board passed it in
+  the area's run (9.2 m off) but failed it ridden alone (17.2 m off, a fall at 1,495 m), so it
+  depends on what rode before it.
 - **Northway Bowl**: down a 40–56° pitch into a traverse across 38–40° ground, both riders
   land hard near 70 m with a tree in the landing. The skis lose 6.1 m/s to it, the board
   16 m/s; the test fails a hit over 8 m/s. On K4's earlier line the board fell at a 52–56°
@@ -35,11 +36,13 @@ act in its sideways stance), and why it slides on steep traverses where the skis
 grip isn't it: `grip_heel` raised to the skis' 10/s left I-405's slide and added falls on
 other runs (10 on 8 runs, against 5 on 4).
 
-Keep K4's lines and the ride test's limits as they are. Ride K4's built Crystal: rebuilding it
-from nothing downloads 2.9 GB from rockyweb (about 2 h 20 min), so a copy is on this machine
-in `.work/k4-crystal`; clone `game/resorts/crystal` and `data/resorts/crystal` from it into
-your worktree with `cp -cpR` after `tools/link_main_data.sh`, then run Godot's `--import`.
-`main`'s game code is the K stack's, so nothing else needs merging.
+Keep K4's lines and the ride test's limits as they are. K4's reroute is still being revised
+after a ride review of `14cedad` (#21), so start once `.work/k4-crystal/README.txt` names a
+build later than `14cedad`, and re-measure the two runs on it. Ride that copy of K4's built
+Crystal: rebuilding it from nothing downloads 2.9 GB from rockyweb (about 2 h 20 min). Clone
+`game/resorts/crystal` and `data/resorts/crystal` from it into your worktree with `cp -cpR`
+after `tools/link_main_data.sh`, then run Godot's `--import`. `main`'s game code is the K
+stack's, so nothing else needs merging.
 
 ## Touches
 
