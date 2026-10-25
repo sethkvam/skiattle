@@ -83,9 +83,17 @@ next tick is 40 minutes away; nothing is lost.
 > Do the task. Tick a **Done when** box only when its check has run. Run
 > `tools/validate.sh` before opening the PR. Open the PR against `main` with the task id in
 > the title and the description in `.github/pull_request_template.md`'s sections, link it
-> to this thread, start its review guide with `write_pull_request_guides`, and stop. Leave the task `State: open`; the review
-> closes it. If the task is too big, ship the first slice that passes and add the rest as a
-> new task file. If you hit a usage limit, stop; you will be resumed.
+> to this thread, start its review guide with `write_pull_request_guides`, and stop. Close
+> the task in the same PR once every box is ticked and the gate has passed
+> (`tasks/README.md`, step 4); a box only a person can check stays unticked and the task
+> stays open as `ready-for-human` (step 5). If the task is too big, ship the first slice
+> that passes and add the rest as a new task file. If you hit a usage limit, stop; you
+> will be resumed.
+
+Until 2026-10-25 the message told workers to leave the task open for the review to close,
+and the review never did. L1, D1 and S6 merged with every box ticked and stayed open until
+a later PR closed them (#32, #29 and #35); open, S6 kept the Research lane busy and S7 off
+the ready list. Closing with the PR means the task closes when the PR merges.
 
 A worker pushes its `night/` branch and opens its PR without asking, because the owner's
 settings allow those commands (see "Permissions"). With the settings missing, it waits for
@@ -95,23 +103,25 @@ taken, so no tick launches it again.
 ## Review
 
 The reviewer reads the diff (`git diff main...<branch>`; the branch is on this machine,
-so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers three
+so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers four
 questions: does every ticked box have a check in the diff or the log that ran it, did the
-gate pass in the worker's last `tools/validate.sh` run, and does the change touch `rider.gd`, `autopilot.gd` or `ride.gd` without a
-before-and-after trace. A change to the rider is one coupled system with the autopilot and
-the ride tests, so the reviewer traces the knock-on effects the way Windfall's
-`sim-reviewer` does: a rule that chatters at a boundary, a fix that moves a failure to
+gate pass in the worker's last `tools/validate.sh` run, does the change touch `rider.gd`,
+`autopilot.gd` or `ride.gd` without a before-and-after trace, and does the task file close
+with the PR (`State: closed` and a dated note when every box is ticked, or
+`Status: ready-for-human` and what a person should look at). A change to the rider is one
+coupled system with the autopilot and the ride tests, so the reviewer traces the knock-on
+effects the way Windfall's `sim-reviewer` does: a rule that chatters at a boundary, a fix that moves a failure to
 another run, a test that passes by loosening its own threshold.
 
 When the diff touches a file that can move a ride, the brief is the body of
 `.claude/agents/ride-reviewer.md` (everything below its front matter), followed by the
-three questions, the PR number, the branch, the worker's worktree path and the task file.
+four questions, the PR number, the branch, the worker's worktree path and the task file.
 Those files are `rider.gd`, `autopilot.gd`, `ride.gd`, `rider_profile.gd`,
 `game/riders/*.tres`, `test_runs.gd`, `pipeline/r20_lidar.py`, `r30_trees.py`,
 `r40_runs.py`, `r50_export.py`, and a baseline in `tools/validate.sh`; the agent's
 `description` line is the list to keep in step with. That brief traces the change through
 the pipeline, rider, autopilot and ride test, and rides the changed runs in the worker's
-worktree. For any other diff the brief is the three questions alone.
+worktree. For any other diff the brief is the four questions alone.
 
 With pstack installed, `interrogate` runs here as a second reviewer on a different model.
 Until then it is one `delegate_task` with the `reviewer` model from `queue.md`, its effort
