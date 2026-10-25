@@ -1,6 +1,6 @@
 ---
 name: ride-reviewer
-description: Reviews a diff that can change how a run rides, before it merges. Use for any branch or worker result that touches rider.gd, autopilot.gd, ride.gd, test_runs.gd, rider_profile.gd or riders/*.tres; the pipeline steps that make the ground, trees and lines (r20_lidar.py, r30_trees.py, r40_runs.py, r50_export.py); or a baseline in tools/validate.sh.
+description: Use proactively before opening or merging a PR, or accepting a worker's result, that touches rider.gd, autopilot.gd, ride.gd, test_runs.gd, rider_profile.gd or riders/*.tres; the pipeline steps that make the ground, trees and lines (r20_lidar.py, r30_trees.py, r40_runs.py, r50_export.py); or a baseline in tools/validate.sh. Reviews whether the diff changes how a run rides, on skis and on the board.
 tools: Read, Grep, Glob, Bash
 model: fable
 effort: high

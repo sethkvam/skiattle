@@ -41,7 +41,11 @@ Model: claude-fable-5-1, effort high
    `(T1)` so `tracker.sh open` shows it as `pr`.
 4. A task is done when its boxes are all ticked, `tools/validate.sh` passes, and the
    README describes what was added in the same style (sources, numbers, known limits).
-   Then set `State: closed`, drop the `Status:` line, and add a dated closing note under
+   If the diff touches a file in the `description` line of
+   `.claude/agents/ride-reviewer.md` (the rider, autopilot, ride test, a profile, the
+   r20 to r50 pipeline steps, a baseline in `tools/validate.sh`), it is also done only
+   once a ride review has run (`AGENTS.md` says how) and the PR answers each finding:
+   fixed, with the commit, or why not. Then set `State: closed`, drop the `Status:` line, and add a dated closing note under
    **Comments** naming the commits and checks.
 5. A check that needs a person (a playtest, a visual check, a display) stays unticked;
    set `Status: ready-for-human` and say in a comment what they should look at.
