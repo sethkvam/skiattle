@@ -193,11 +193,15 @@ others). The denies for force pushes, branch deletes, `gh pr merge`, `gh pr clos
 stay, and the force-push and delete denies gain `git * push` twins for `git -C <dir>`. A
 push to any other branch is no longer asked about; in auto mode the classifier decides it.
 
-The deny rules match `main` at the end of the command or as a word or `:main` before a flag,
-so they also deny a branch whose name ends in "main" (`night/x-domain`); name branches
-otherwise. A pattern on the command line is still a weak fence: `git push origin
-HEAD:refs/heads/main --no-verify` and a push from inside a script match no rule. GitHub's branch protection on `main` is the real one, since it is checked on the
-server whatever the command looked like:
+The deny rules match `main` at the end of the command, or as a word, `:main` or `/main`
+before a flag, so they also deny a branch whose name ends in "main" (`night/x-domain`);
+name branches otherwise. They are the only fence on `main` today, and a pattern on the
+command line is a weak one: a push from inside a script or a git alias gets through.
+
+**Branch protection is tabled (2026-10-24).** GitHub's branch protection is checked on
+the server whatever the command looked like, but on a private repo it needs GitHub Pro
+(the API answers 403, "Upgrade to GitHub Pro or make this repository public"). The owner
+has chosen neither for now. If that changes, the owner runs this from a Terminal:
 
 ```sh
 gh api -X PUT repos/sethkvam/skiattle/branches/main/protection --input - <<'JSON'
