@@ -167,7 +167,7 @@ func _off_lip(f: Dictionary, runs: Dictionary, rider: CharacterBody3D, cam: Came
 	var p := lip
 	var vel: Vector3 = l[2] * v
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var k := 0.5 * Rider.RHO * Rider.CDA_UP / Rider.MASS
+	var k: float = 0.5 * Rider.RHO * rider.profile.cda_up / Rider.MASS
 	while Vector2(p.x - lip.x, p.z - lip.z).length() < CLEAR_M:
 		vel.y -= Rider.G * dt
 		vel -= vel * minf(k * vel.length() * dt, 1.0)
@@ -191,7 +191,7 @@ func _ride_up(f: Dictionary, runs: Dictionary, rider: CharacterBody3D, cam: Came
 	var ramp: Vector3 = l[2]
 	var th := deg_to_rad(float(f.design.takeoff_deg))
 	cam.global_position = lip + Vector3.UP * 3.0
-	var v0 := sqrt(v * v + 2.0 * Rider.G * RUN_UP_M * (sin(th) + Rider.MU_GLIDE * cos(th)))
+	var v0 := sqrt(v * v + 2.0 * Rider.G * RUN_UP_M * (sin(th) + rider.profile.mu_glide * cos(th)))
 	rider.set_physics_process(false)
 	rider.place(lip - ramp * RUN_UP_M + (Vector3.UP * cos(th) - dir * sin(th)) * 0.02, dir)
 	for i in 2:
@@ -210,7 +210,7 @@ func _fly(rider: CharacterBody3D, vel: Vector3, lip: Vector3, dir: Vector3) -> D
 			"slope_deg": 0.0, "v_perp_ms": 0.0, "efh_m": 0.0, "rider_efh_m": 0.0, "result": "",
 			"v_in_matches_rider": false}
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var k := 0.5 * Rider.RHO * Rider.CDA_UP / Rider.MASS
+	var k: float = 0.5 * Rider.RHO * rider.profile.cda_up / Rider.MASS
 	var was_snow := false
 	var on_ramp := 0
 	var v_last := vel
