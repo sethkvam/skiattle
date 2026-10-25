@@ -2,6 +2,7 @@
 
 usage: r20_lidar.py [baker|stevens|crystal ...]
        r20_lidar.py --fetch baker     only download the LAZ tiles (resumable; hours, see below)
+       r20_lidar.py --fetch crystal   only list the flight lines (raw/laz_index.json); lazrange.py fetches them
 
 Writes (1 m, UTM 10N, NAVD88 m, pixel corners on whole metres of the AOI):
   dem_1m.tif   bare earth
@@ -31,9 +32,12 @@ Sources (resorts.RESORTS[key]["lidar"]):
         attempt to work/laz_fetch.jsonl. Each 1 km tile is then gridded from every return in the LAZ
         tiles it overlaps, by the same PDAL writers as ept, after converting the tiles' NAD83(HARN) /
         Washington South feet to UTM 10N and their NAVD88 feet to metres.
-  dem   Crystal Mountain: its point clouds are only downloadable from the WA DNR portal, which refuses
-        this machine (HTTP 403), so the ground is the USGS 3DEP 1 m DEM: lidar bare earth, gridded by
-        USGS from the project's own ground returns. With no first returns, the surface is that ground
+  swath Crystal Mountain: Pierce County's 2010 flight, which USGS keeps only as raw flight lines (one LAZ
+        per line, all class 1). lazrange.py downloads the stretches of each line over the map (the
+        ones near the runs and lifts first), listed by swath_index; swath_tile classifies ground (SMRF)
+        and grids each 1 km tile as laz_tile does. The cross-check and the fill are USGS's 1/9 arc-second
+        DEM of the same project, read back onto the returns by its measured offset (DEM_SHIFT).
+  dem   (no map uses it now) the ground from USGS's gridded lidar DEMs alone, and the surface that ground
         plus the Meta / WRI 1 m global canopy height map (Tolan et al. 2024: heights from Maxar imagery,
         trained on aircraft lidar), so trees there are an image model's, not lidar's.
 """
@@ -68,6 +72,7 @@ LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 Ki
 LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 FEATHER_M = 5             # the returns' ground blends into the DEM over this much next to a gap (see from_points)
+FILL_SMOOTH = 10          # passes of GDAL's 3 x 3 smoothing over the cells filled from the edges
 SRC_LIDAR, SRC_FILLED, SRC_SEAMLESS, SRC_LIDAR_3M = 1, 2, 3, 4   # ground_source.tif codes
 DEM_1M = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects"
 NED19 = "/vsizip//vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/19/IMG/{0}.zip/{0}.img"
@@ -107,6 +112,13 @@ UNDO_EPSG1901 = ("+proj=pipeline +step +inv +proj=utm +zone=10 +ellps=GRS80 +ste
                  "+convention=coordinate_frame +step +inv +proj=cart +ellps=GRS80 +step +proj=pop +v_3 "
                  "+step +proj=utm +zone=10 +ellps=GRS80")
 DEM_FRAME = {"WA_CentralWildfire_D22": UNDO_EPSG1901}
+# USGS's 1/9 arc-second DEM of Pierce County's 2011 lidar sits 1.03 m east and 0.82 m south of the Eastern Cascades
+# 2019 1 m DEM (16 blocks of 1 km where both cover: sd 0.10 and 0.07 m), and as far from the flight's own returns,
+# which sit on that DEM. No transformation PROJ knows moves it so: the inverse of EPSG:1901 is 1.12 m east and
+# 0.62 m south; ITRF to NAD83 at any epoch from 1997 to 2012 is 1.12-1.36 m east and 0.39-0.61 m south; the WA
+# HPGN grid is 0.3 m. One cell of the 3 ft State Plane grid it was made from, 0.91 m each way, comes nearest. So
+# DEM_SHIFT reads it back by the measured offset, (east, north) in metres (README, "Crystal's point cloud").
+DEM_SHIFT = {"wa_pierceco_2011": (1.03, -0.82)}
 # Last resort for cells no 1 m tile covers: the USGS seamless 1/3 arc-second DEM (about 10 m), bilinear.
 SEAMLESS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{0}/USGS_13_{0}.tif"
 META_CHM ="https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{}.tif"
@@ -133,17 +145,17 @@ def warp_to_grid_path(path, aoi, resampling=Resampling.bilinear, nodata_in=None)
     x0, y0, x1, y1 = aoi
     with rasterio.open(path) as src:
         nd = src.nodata if nodata_in is None else nodata_in
-        with WarpedVRT(src, crs=CRS, transform=from_origin(x0, y1, 1.0, 1.0), width=int(x1 - x0),
-                       height=int(y1 - y0), resampling=resampling, src_nodata=nd, nodata=NODATA) as v:
+        with WarpedVRT(src, crs=CRS, transform=from_origin(x0, y1, 1.0, 1.0), width=round(x1 - x0),
+                       height=round(y1 - y0), resampling=resampling, src_nodata=nd, nodata=NODATA) as v:
             return v.read(1).astype(np.float32)
 
 
 def warp_to_grid_op(url, aoi, operation):
     """warp_to_grid through a stated PROJ pipeline from the file's coordinates to the map's."""
     x0, y0, x1, y1 = aoi
-    ds = gdal.Warp("", "/vsicurl/" + url, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0,
-                   dstSRS=CRS, coordinateOperation=operation, resampleAlg="bilinear", dstNodata=NODATA,
-                   outputType=gdal.GDT_Float32)
+    path = url if url.startswith("/vsi") else "/vsicurl/" + url
+    ds = gdal.Warp("", path, format="MEM", outputBounds=(x0, y0, x1, y1), xRes=1.0, yRes=1.0, dstSRS=CRS,
+                   coordinateOperation=operation, resampleAlg="bilinear", dstNodata=NODATA, outputType=gdal.GDT_Float32)
     if ds is None:
         raise rasterio.errors.RasterioIOError(f"{url}: {gdal.GetLastErrorMsg()}")
     return ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
@@ -162,15 +174,17 @@ def usgs_dem(r):
         t = time.time()
         url = rel if rel.startswith("/vsi") else f"{DEM_1M}/{rel}"
         try:
-            op = DEM_FRAME.get(rel.split("/")[0])
-            a = warp_to_grid_op(url, r.aoi, op) if op else _warp_any(url, r.aoi)
+            op = next((v for k, v in DEM_FRAME.items() if k in rel), None)
+            de, dn = next((v for k, v in DEM_SHIFT.items() if k in rel), (0.0, 0.0))
+            x0, y0, x1, y1 = r.aoi     # the value a feature has at (x + de, y + dn) in the file belongs at (x, y)
+            a = warp_to_grid_op(url, r.aoi, op) if op else _warp_any(url, (x0 + de, y0 + dn, x1 + de, y1 + dn))
         except rasterio.errors.RasterioIOError:
             print(f"  {rel}: not on the server", flush=True)
             continue
         take = (out == NODATA) & (a != NODATA) & (a > -1000)
         out[take] = a[take]
         code[take] = SRC_LIDAR_3M if "ned19" in rel else SRC_LIDAR
-        if flight and rel.startswith(flight + "/"):
+        if flight and (rel.startswith(flight + "/") or (rel.startswith("/vsi") and flight in rel)):
             same |= take
         used[rel.split("/")[0] + "/" + rel.rsplit("/", 1)[1] if not rel.startswith("/vsi") else
              rel.rsplit("/", 1)[1]] = round(float(take.mean()), 4)
@@ -239,7 +253,7 @@ def tile_subprocess(key, x0, y0, coarse):
     # A tile whose finest octree node is unreadable on the server (a corrupt LAZ chunk table) is read
     # again at Seattle's coarser resolution, which stops one level above it; `coarse` collects those.
     # LAZ tiles are local files: one attempt.
-    laz = RESORTS[key]["lidar"]["kind"] == "laz"
+    laz = RESORTS[key]["lidar"]["kind"] in ("laz", "swath")
     for attempt in range(1 if laz else 6):
         res_m = EPT_RESOLUTION if attempt < 3 else COARSE_RESOLUTION
         res = subprocess.run([sys.executable, "-I", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
@@ -427,6 +441,159 @@ def laz_tile(r, x0, y0, d):
     return len(a)
 
 
+# ---------------------------------------------------------------- swath -----
+
+def swath_index(r):
+    """The flight lines that cross the runs and lifts (plus reach_m), each with the stretch of y it is wanted
+    over, from the project's virtual point cloud -> raw/laz_index.json, which lazrange.py downloads in its
+    order. With the source's rest_of_map, each line's stretches over the rest of the AOI follow, as items of
+    their own (<line>_south, <line>_north, or <line>_map for a line that misses the runs): the runs first."""
+    path = r.raw / "laz_index.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    import geopandas as gpd
+    from shapely.geometry import box, shape
+    src = r.info["lidar"]
+    vpc_path = r.raw / src["index"].rsplit("/", 1)[1]
+    if not vpc_path.exists():
+        download(src["index"], vpc_path, lambda rec: None, wait0=5.0)
+    vpc = json.loads(vpc_path.read_text())
+    x0, y0, x1, y1 = r.aoi
+    lines = gpd.read_file(r.work / "osm.gpkg", layer="pistes").geometry.union_all().union(
+        gpd.read_file(r.work / "osm.gpkg", layer="lifts").geometry.union_all())
+    reach = lines.buffer(src["reach_m"]).intersection(box(x0, y0, x1, y1))
+    items = []
+    for f in vpc["features"]:
+        g = shape(f["geometry"])            # this legacy index gives each line's box in UTM metres
+        assert g.bounds[0] > 1000, f"{f['id']}: footprint not in metres"
+        part = g.intersection(reach)
+        if not part.is_empty:
+            items.append({"name": f["id"], "href": f["assets"]["data"]["href"].removeprefix("./"),
+                          "flown": f["properties"]["datetime"][:10], "points": f["properties"]["pc:count"],
+                          "bounds": [round(g.bounds[0], 1), round(part.bounds[1], 1), round(g.bounds[2], 1),
+                                     round(part.bounds[3], 1)],
+                          "y_range": [round(part.bounds[1], 1), round(part.bounds[3], 1)]})
+    items.sort(key=lambda t: t["bounds"][0])
+    if src.get("rest_of_map"):
+        near = {t["name"]: t["y_range"] for t in items}
+        rest = []
+        whole = box(x0 - SWATH_BUFFER, y0 - SWATH_BUFFER, x1 + SWATH_BUFFER, y1 + SWATH_BUFFER)
+        for f in vpc["features"]:
+            g = shape(f["geometry"])
+            over = g.intersection(whole)
+            if over.is_empty:
+                continue
+            ya, yb = over.bounds[1], over.bounds[3]
+            ra, rb = near.get(f["id"], (None, None))
+            spans = [("_map", ya, yb)] if ra is None else [("_south", ya, ra), ("_north", rb, yb)]
+            for suffix, a, b in spans:
+                if b - a > 50:
+                    rest.append({"name": f["id"] + suffix, "href": f["assets"]["data"]["href"].removeprefix("./"),
+                                 "flown": f["properties"]["datetime"][:10], "points": f["properties"]["pc:count"],
+                                 "bounds": [round(g.bounds[0], 1), round(a, 1), round(g.bounds[2], 1), round(b, 1)],
+                                 "y_range": [round(a, 1), round(b, 1)]})
+        items += sorted(rest, key=lambda t: t["bounds"][0])
+    path.write_text(json.dumps(items, indent=1))
+    return items
+
+
+def swath_report(r):
+    """What lazrange.py downloaded, for lidar.json."""
+    items = swath_index(r)
+    d = r.raw / "laz"
+    have = [t for t in items if (d / f"{t['name']}.laz").exists()]
+    assert have, f"{r.key}: no flight lines in raw/laz/; run r20_lidar.py --fetch {r.key}, then lazrange.py {r.key}"
+    parts = [json.loads(line)["part"] for line in open(r.work / "laz_fetch.jsonl") if '"part"' in line]
+    return {"swaths": [len(have), len(items)], "flown": sorted({t["flown"] for t in have}),
+            "swath_points": sum(p["points"] for p in parts if (d / f"{p['name']}.laz").exists()),
+            "swath_gb": round(sum((d / f"{t['name']}.laz").stat().st_size for t in have) / 1e9, 2),
+            "swath_lines": len({t["href"] for t in have}),
+            "swath_gb_whole_lines": round(sum({p["name"].removesuffix("_south").removesuffix("_north")
+                                              .removesuffix("_map"): p["of_bytes"] for p in parts}.values()) / 1e9, 2)}
+
+
+SMRF = {"slope": 0.3, "window": 18.0, "threshold": 0.5, "scalar": 1.25, "cell": 1.0}   # see swath_tile
+SWATH_BUFFER = 60   # m of points round a tile for SMRF's opening (window 18 m) and the noise filter
+MAX_TREE_M = 100    # returns this far above the ground are noise (r30_trees.py drops canopy over 100 m too)
+GUIDE_M, GUIDE_SLOPE_M = 1.5, 2.0   # SMRF ground over GUIDE_M + GUIDE_SLOPE_M x tan(slope) above the DEMs is not ground
+
+
+def swath_tile(r, x0, y0, d):
+    """Grid one 1 km tile from the flight lines over it, as laz_tile does from classified tiles, but these
+    returns are as flown (all class 1). Returns below the ground (multipath) are marked noise by PDAL's
+    extended local minimum filter, ground is classified by SMRF (a progressive morphological filter; slope
+    0.3 rather than 0.15 for mountain ground), and returns more than MAX_TREE_M above it (birds, haze) are
+    noise too. Then dtm = IDW of ground (window 4) and dsm = max of first returns not noise. A statistical
+    outlier test found the same ground on a test tile but also took 0.8 % of the returns, tree tips among
+    them, and took three times as long."""
+    dtm, dsm = d / "dtm" / f"{x0}_{y0}.tif", d / "dsm" / f"{x0}_{y0}.tif"
+    if dtm.exists() and dsm.exists():
+        return 0
+    x_lo, y_lo, x_hi, y_hi = x0 - SWATH_BUFFER, y0 - SWATH_BUFFER, x0 + TILE + SWATH_BUFFER, y0 + TILE + SWATH_BUFFER
+    files = [r.raw / "laz" / f"{t['name']}.laz" for t in swath_index(r)
+             if t["bounds"][0] < x_hi and t["bounds"][2] > x_lo and t["bounds"][1] < y_hi and t["bounds"][3] > y_lo]
+    files = [f for f in files if f.exists()]
+    if not files:
+        return 0
+    keep = ("X", "Y", "Z", "Classification", "ReturnNumber", "NumberOfReturns")
+    parts = []
+    for f in files:
+        p = pdal.Pipeline(json.dumps([
+            {"type": "readers.las", "filename": str(f), "override_srs": r.info["lidar"]["srs"]},
+            {"type": "filters.crop", "bounds": f"([{x_lo},{x_hi}],[{y_lo},{y_hi}])"}]))
+        for a in p.iterator(chunk_size=1_000_000):
+            if len(a):
+                parts.append(repack_fields(a[list(keep)]))
+    if not parts:
+        return 0
+    a = np.concatenate(parts)
+    a["Classification"] = 1
+    p = pdal.Pipeline(json.dumps([{"type": "filters.elm"},
+                                  {"type": "filters.smrf", "ignore": "Classification[7:7]", **SMRF}]), arrays=[a])
+    p.execute()
+    a = p.arrays[0]
+    guide_ground(r, a, (x_lo, y_lo, x_hi, y_hi))
+    p = pdal.Pipeline(json.dumps([{"type": "filters.hag_nn"}]), arrays=[a])
+    p.execute()
+    a = p.arrays[0]
+    a["Classification"][(a["HeightAboveGround"] > MAX_TREE_M) & (a["Classification"] != 2)] = 7
+
+    def writer(path, kind, window):
+        return {"type": "writers.gdal", "filename": str(path), "resolution": 1.0, "origin_x": x0, "origin_y": y0,
+                "width": TILE, "height": TILE, "output_type": kind, "window_size": window, "data_type": "float32",
+                "nodata": NODATA, "gdalopts": "COMPRESS=DEFLATE,PREDICTOR=3,TILED=YES"}
+
+    for sel, w in ((a["Classification"] == 2, writer(dtm, "idw", 4)),
+                   ((a["ReturnNumber"] == 1) & (a["Classification"] != 7), writer(dsm, "max", 1))):
+        if sel.any():
+            pdal.Pipeline(json.dumps([w]), arrays=[a[sel]]).execute()
+    return len(a)
+
+
+def guide_ground(r, a, box):
+    """SMRF keeps the crowns of dense subalpine clumps as ground on steep slopes (Silver Basin: 3-5 m above the
+    vendor's ground, under 4-10 m of canopy). The USGS DEMs over the map (work/guide_dem.tif, written by
+    from_points) are bare earth from classified returns, Pierce County's own among them: ground returns more than
+    GUIDE_M + GUIDE_SLOPE_M x tan(slope) above them go back to unclassified. In place; -> how many."""
+    from rasterio.windows import from_bounds
+    from scipy.ndimage import map_coordinates
+    guide = r.work / "guide_dem.tif"
+    g = a["Classification"] == 2
+    if not guide.exists() or not g.any():
+        return 0
+    x_lo, y_lo, x_hi, y_hi = box
+    with rasterio.open(guide) as src:
+        win = from_bounds(x_lo, y_lo, x_hi, y_hi, src.transform)
+        d = src.read(1, window=win, boundless=True, fill_value=NODATA)
+    d = np.where(d == NODATA, np.nan, d)
+    gy, gx = np.gradient(d)
+    tol = GUIDE_M + GUIDE_SLOPE_M * np.hypot(gx, gy)
+    ij = [y_hi - a["Y"][g] - 0.5, a["X"][g] - x_lo - 0.5]
+    over = a["Z"][g] - map_coordinates(d, ij, order=1, cval=np.nan) > map_coordinates(tol, ij, order=1, cval=np.nan)
+    a["Classification"][np.flatnonzero(g)[over]] = 1
+    return int(over.sum())
+
+
 def merge_tiles(r, kind):
     files = sorted(str(p) for p in (r.work / kind).glob("*.tif"))
     vrt = r.work / f"{kind}.vrt"
@@ -480,13 +647,20 @@ def from_points(r, rep):
     USGS's 1 m DEM of the same flight."""
     for kind in ("dtm", "dsm"):
         (r.work / kind).mkdir(exist_ok=True)
-    laz = r.info["lidar"]["kind"] == "laz"
-    if laz:
+    laz = r.info["lidar"]["kind"] in ("laz", "swath")
+    if r.info["lidar"]["kind"] == "laz":
         t = time.time()
         fetch_laz(r, rep)
         rep["fetch_s"] = round(time.time() - t, 1)
+    elif laz:
+        rep.update(swath_report(r))
     x0, y0, x1, y1 = r.aoi
     tiles = [(x, y) for y in range(y0, y1, TILE) for x in range(x0, x1, TILE)]
+    # USGS's DEMs of the flights over the map: the cross-check and the fill below, and swath_tile's guide
+    usgs, used, code, same = usgs_dem(r)  # same: the cells the cross-check may use, the flight's own DEM
+    if r.info["lidar"]["kind"] == "swath":
+        with rasterio.open(r.work / "guide_dem.tif", "w", **profile(r.aoi)) as dst:
+            dst.write(usgs, 1)
     t0 = time.time()
     pts = done = 0
     coarse = []
@@ -505,7 +679,6 @@ def from_points(r, rep):
     have = dtm != NODATA
     rep["ground_cells_from_returns"] = round(float(have.mean()), 4)
     # Cross-check: USGS's own 1 m DEM of the same flight, where both have ground from returns.
-    usgs, used, _, same = usgs_dem(r)     # same: the cells the cross-check may use, the flight's own DEM
     both = have & same
     dz = (dtm - usgs)[both]
     rep["check_vs_usgs_1m_dem"] = {"tiles": used, "cells": int(both.sum()), "median_m": round(float(np.median(dz)), 3),
@@ -527,11 +700,21 @@ def from_points(r, rep):
     w = (dist[band] - 0.5) / FEATHER_M
     dem[band] = w * dtm[band] + (1 - w) * usgs[band]
     rep["seam_after_feather"] = seam(dem, usgs, have, from_usgs)
-    src = np.where(have | from_usgs, SRC_LIDAR, SRC_FILLED).astype(np.uint8)
-    known = dem != NODATA
-    dem = fillnodata(dem, mask=known.astype("uint8"), max_search_distance=FILL_M, smoothing_iterations=0)
-    src[dem == NODATA] = SRC_SEAMLESS
+    src = np.where(have, SRC_LIDAR, np.where(from_usgs, code, SRC_FILLED)).astype(np.uint8)
+    # Cells no lidar covers: interpolated from the edges of the lidar ground, blending into the 1/3" DEM by
+    # FILL_M from them. GDAL's edge fill alone leaves terraces (it takes the nearest edge cell in each of four
+    # directions), and where a gap opens past the flight's edge it ended in a step to the 1/3" DEM at FILL_M:
+    # walls of 4-5 m where Crystal's flight lines end inside the map.
+    from scipy.ndimage import distance_transform_edt
+    gap = dem == NODATA
+    edge = fillnodata(dem.copy(), mask=(~gap).astype("uint8"), max_search_distance=FILL_M,
+                      smoothing_iterations=FILL_SMOOTH)
     dem = seamless_fill(r, dem, used)
+    near = gap & (edge != NODATA) & (dem != NODATA)
+    w = np.clip(1 - distance_transform_edt(gap)[near] / FILL_M, 0, 1)
+    dem[near] = w * edge[near] + (1 - w) * dem[near]
+    dem[gap & (edge != NODATA) & (dem == NODATA)] = edge[gap & (edge != NODATA) & (dem == NODATA)]
+    src[gap & (edge == NODATA)] = SRC_SEAMLESS
     rep["ground_cells_from_usgs_1m_dem"] = round(float(from_usgs.mean()), 4)
     # Trees where the flight has no first returns (Stevens west of the county line, Baker's north-east
     # ridges): the canopy map. It is kept for r30_trees.py to check the lidar's trees against.
@@ -609,13 +792,17 @@ def main():
     if sys.argv[1:2] == ["--tile"]:
         r = Resort(sys.argv[2])
         x0, y0 = int(sys.argv[3]), int(sys.argv[4])
-        print(laz_tile(r, x0, y0, r.work) if r.info["lidar"]["kind"] == "laz" else
+        kind = r.info["lidar"]["kind"]
+        print(laz_tile(r, x0, y0, r.work) if kind == "laz" else swath_tile(r, x0, y0, r.work) if kind == "swath" else
               ept_tile(r.info["lidar"]["url"], x0, y0, r.work, float(sys.argv[5])))
         return
     if sys.argv[1:2] == ["--fetch"]:
         for key in keys(sys.argv[2:]):
             if RESORTS[key]["lidar"]["kind"] == "laz":
                 fetch_laz(Resort(key), {})
+            elif RESORTS[key]["lidar"]["kind"] == "swath":
+                n = len(swath_index(Resort(key)))
+                print(f"{key}: {n} flight lines in raw/laz_index.json; download them with lazrange.py {key}")
         return
     for key in keys(sys.argv[1:]):
         r = Resort(key)
