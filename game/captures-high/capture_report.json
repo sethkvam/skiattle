@@ -1,0 +1,222 @@
+{
+ "blind_01.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 41.3633651733398
+ },
+ "blind_02.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 392.728332519531
+ },
+ "blind_03.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 226.457382202148
+ },
+ "blind_04.png": {
+  "saved": true
+ },
+ "blind_05.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 9.39439868927002
+ },
+ "blind_06.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 78.9740524291992
+ },
+ "blind_07.png": {
+  "saved": true
+ },
+ "blind_08.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 293.009490966797
+ },
+ "blind_09.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 91.2442016601562
+ },
+ "blind_10.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 92.3424835205078
+ },
+ "kerry_park.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 291.567810058594
+ },
+ "landmark_alki_point_light.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 9.61442184448242
+ },
+ "landmark_amazon_spheres.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 80.0187149047852
+ },
+ "landmark_asian_art_museum.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 389.026611328125
+ },
+ "landmark_aurora_bridge.png": {
+  "saved": true
+ },
+ "landmark_ballard_locks.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 7.15396118164062
+ },
+ "landmark_black_sun.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 393.112030029297
+ },
+ "landmark_central_library.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 51.9260406494141
+ },
+ "landmark_changing_form.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 290.842163085938
+ },
+ "landmark_colman_ferry.png": {
+  "saved": true
+ },
+ "landmark_drumheller_fountain.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 95.2137069702148
+ },
+ "landmark_fauntleroy_ferry.png": {
+  "saved": true
+ },
+ "landmark_fremont_troll.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 86.9290161132812
+ },
+ "landmark_gas_works.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 9.83705234527588
+ },
+ "landmark_high_point_library.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 317.445617675781
+ },
+ "landmark_international_fountain.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 92.6487121582031
+ },
+ "landmark_king_street_station.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 7.4339542388916
+ },
+ "landmark_little_liberty.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 4.80680131912231
+ },
+ "landmark_lumen_field.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 8.32788753509521
+ },
+ "landmark_mopop.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 82.8336715698242
+ },
+ "landmark_overlook_walk.png": {
+  "saved": true
+ },
+ "landmark_pacific_science_center.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 113.543006896973
+ },
+ "landmark_pier66_bliss.png": {
+  "saved": true
+ },
+ "landmark_pike_place_sign.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 88.7768707275391
+ },
+ "landmark_pioneer_square_pergola.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 11.5890016555786
+ },
+ "landmark_quad_cherries.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 133.976486206055
+ },
+ "landmark_red_square.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 103.483489990234
+ },
+ "landmark_smith_tower.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 12.9471378326416
+ },
+ "landmark_t_mobile_park.png": {
+  "ok": true,
+  "saved": true,
+  "terrain_y": 8.08463478088379
+ },
+ "run_beacon_hill.png": {
+  "saved": true
+ },
+ "run_colman_pool.png": {
+  "saved": true
+ },
+ "run_fauntleroy_dock.png": {
+  "saved": true
+ },
+ "run_fremont_troll.png": {
+  "saved": true
+ },
+ "run_james_street.png": {
+  "saved": true
+ },
+ "run_lander_street.png": {
+  "saved": true
+ },
+ "run_mercer_place.png": {
+  "saved": true
+ },
+ "run_overlook_walk.png": {
+  "saved": true
+ },
+ "run_pike_street.png": {
+  "saved": true
+ },
+ "run_queen_anne.png": {
+  "saved": true
+ },
+ "run_rainier_vista.png": {
+  "saved": true
+ },
+ "run_roanoke_street.png": {
+  "saved": true
+ },
+ "top_down_seattle_center.png": {
+  "saved": true
+ }
+}
