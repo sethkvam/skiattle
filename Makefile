@@ -77,7 +77,10 @@ city: ## the city's pipeline, then its scene (~35 min from nothing)
 	$(IMPORT)
 	$(CITY_SCENE)
 
-resorts: ## the ski areas' pipeline from their downloads, then their scenes
+# r20_lidar.py keeps each 1 km tile already gridded under data/resorts/<key>/work/ and grids only what
+# is missing, so a stopped run resumes. After an area's lidar source changes, move its work/dtm, dsm,
+# first_n and first_multi_n aside first, or its old ground stays (README, Running the ski areas).
+resorts: ## the ski areas' pipeline from their downloads, then their scenes (~53 min)
 	cd pipeline && $(PY) -I r20_lidar.py $(AREAS)
 	cd pipeline && $(PY) r30_trees.py $(AREAS)
 	cd pipeline && $(PY) r40_runs.py $(AREAS)
