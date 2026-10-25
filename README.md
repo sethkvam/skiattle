@@ -835,13 +835,14 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 17 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). Baker's 6 are on its lidar ground blended into its DEM at the gaps
-(Stevens' ground and its DEM); unblended it fell 7 times, and on the gridded DEM before it 8 times, The
-Chute among them. "Off the line" means the lip the autopilot slowed for: along the line's own profile
-some speed lands under 2 m, but the rider's flight a metre or two to the side, on a steep face, comes
-down harder. "Tilted" means the body was more than 30° off the slope's normal: in the air the body lines
-up with the snow straight below it, which over a cliff edge or a cross-slope is not the snow it lands on.
+are the 19 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). Baker's 8 are on its lidar ground with the edge fill and reroute
+described under Crystal's point cloud, four of them on The Canyon's rerouted line; with the blend alone
+(Stevens' ground and its DEM) it fell 6 times, before that 7, and on the gridded DEM 8, The Chute among
+them. "Off the line" means the lip the autopilot slowed for: along the line's own profile some speed
+lands under 2 m, but the rider's flight a metre or two to the side, on a steep face, comes down harder.
+"Tilted" means the body was more than 30° off the slope's normal: in the air the body lines up with the
+snow straight below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
@@ -852,13 +853,13 @@ up with the snow straight below it, which over a cliff edge or a cross-slope is 
 | Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
 | Lower Canuck's (Baker) | 194 m | 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| The Canyon (Baker) | 284 m | tilted, 4.2 m EFH | tilted | Rider |
-| The Canyon (Baker) | 353 m | 8.5 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
+| The Canyon (Baker) | 82, 204, 299 m | tilted, 4.3, 5.7 and 3.9 m EFH | tilted | Rider |
+| The Canyon (Baker) | 467 m | 3.9 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Gunners Bowl (Baker) | 57 m, 68 m | 5.4 m, 5.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
-| Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
-| Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
-| Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
+| Bear Pits (Crystal) | 130 m | tilted, 11.8 m EFH | tilted, off a cliff band | Rider |
+| Bear Pits (Crystal) | 189 m | 3.5 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Northway Bowl (Crystal) | 48 m | tilted, 3.5 m EFH | tilted | Rider |
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
@@ -1109,6 +1110,14 @@ build three didn't: couloir stopped against a 4–5 m wall that GDAL's edge fill
 and I-405 and pickhandle ridge stalled on climbs of 25–31 m that the reroute round a few cells of road bank and rock
 had taken them up (see Rideable). Against the trail map, as before: 6 of 7 published elevations within 10 m (The
 Throne is the map's own label), the vertical +0.6 %, and the lift verticals 10/10 (0.4–15.6 m).
+
+The fill and the reroute are shared. Past the edge of a flight's returns GDAL's edge fill had carried the edge
+cells out flat for 50 m and then stepped to the 1/3″ DEM; now it blends into that DEM over the 50 m. Where that
+moved Baker's and Stevens' ground by over 10 m (154,587 and 31,797 cells, a median 37 and 43 m from the returns),
+the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″ DEM, the new one 8.7 m and 2.4
+m (p95 24.8 m and 6.3 m). Three of their lines take the new reroute of only the stretches that cross an obstacle:
+The Canyon at Baker, Parachute 2 and Out of Bounds Woods at Stevens. Baker rides 38/38 with 8 falls on 4 runs (6
+before), four of them on The Canyon's new line; Stevens 75/75 with 1 (3 before), Out of Bounds Woods' two gone.
 
 ### Checks against what the resorts publish
 
