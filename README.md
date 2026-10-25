@@ -1405,6 +1405,10 @@ stop by the base lodge, with a bus back.
 
 ### Running the ski areas
 
+`make resorts` runs the build below, from `r20_lidar.py` to the scenes. `make osm` fetches the OSM
+again and `make fetch-crystal` Crystal's flight lines; the rock-face study, the COPC check and the
+captures run as written here.
+
 ```sh
 cd pipeline
 ../.tools/env/bin/python r10_osm.py        # Overpass -> data/resorts/<key>/raw/osm.json, work/osm.gpkg, aoi.json
@@ -1462,6 +1466,12 @@ Known limits:
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
 - Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
 - Three run lines cross steep ground with no way round inside their corridor, and stay as drawn.
+- `r20_lidar.py` keeps each 1 km tile it has gridded (`work/dtm`, `dsm`, `first_n`, `first_multi_n`)
+  and grids only the products a tile lacks, so a stopped run resumes. A checkout built before an
+  area's source changed keeps its old ground: rebuilt after the K stack merged (2026-10-25), the main
+  checkout's Baker streamed all 664 M returns but kept 39 tiles gridded from rockyweb's 35 LAZ tiles
+  on 2026-10-23, and wrote only their return counts. Its ground came 76.0 % from returns, against
+  84.6 % from the COPC. Move an area's tiles aside before rebuilding it after its source changes.
 
 ## Running it
 
@@ -1474,6 +1484,21 @@ files from it (about 2 s). APFS clones share their blocks until one side writes,
 rebuild its data without touching the main checkout's and without using disk for the files it
 leaves alone. Never commit `.tools` or `data`: a checkout that pulls a tracked `.tools` loses the
 ignored environment it replaces.
+
+The `Makefile` names the steps below and those under Running the ski areas; `make` alone lists
+them. `make build` imports the assets and builds every scene from the data on disk (57 s on
+2026-10-25: the import 29 s, Seattle's scene 22 s, the ski areas' 6 s). `make resorts` reruns the
+ski areas' pipeline from their downloads and builds their scenes (52.5 min for all three, 48 min of
+it `r20_lidar.py`: Baker's stream 24.1 min, Crystal from its flight lines on disk 17.6, Stevens'
+stream 6.2; Baker alone took 17.2 min, its stream 15.7). `make city` does the same for the city,
+and `make rebuild` runs both. `AREAS=crystal` (or `AREAS="baker stevens"`) limits the ski-area
+steps to those areas. `make quick` and `make gate` run `tools/validate.sh`, and `make runs
+AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'` rides only those,
+with a trace each second). `make data` in a worktree runs `tools/link_main_data.sh`. Every headless
+Godot step goes through `tools/godot.sh`, which ends it after a time limit and fails on a script
+error in its output, since a tool script that throws keeps Godot running. The import and the scene
+builds get three tries, because a scene build now and then hangs at startup and passes when run
+again.
 
 ```sh
 # one-time, in the main checkout: the conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …)
