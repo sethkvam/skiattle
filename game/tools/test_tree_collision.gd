@@ -5,8 +5,9 @@
 #   - timings: node start-up, the first fill around the camera, the per-frame update cost while
 #     the camera skis through the densest forest, and the refill after a 3 km teleport.
 # usage:
-#   godot --headless --path game --script res://tools/test_tree_collision.gd -- <probe.json>
-# probe.json (from the pipeline dev runner) names the collision data dir and the probes.
+#   python3 tools/tree_probe.py probe.json
+#   godot --headless --path game --script res://tools/test_tree_collision.gd -- probe.json
+# probe.json names the collision data dir and the probes; tools/validate.sh writes a fresh one each run.
 extends SceneTree
 
 
@@ -16,8 +17,11 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var probe_path: String = args[0] if args.size() > 0 else "/tmp/claude-501/trees/out/probe.json"
-	var pr: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(probe_path))
+	if args.is_empty() or not FileAccess.file_exists(args[0]):
+		print("RESULT: FAIL (no probe; write one with tools/tree_probe.py and pass its path)")
+		quit(1)
+		return
+	var pr: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
 	var world := Node3D.new()
 	get_root().add_child(world)
 	var cam := Camera3D.new()
