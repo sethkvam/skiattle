@@ -1,5 +1,12 @@
 extends CharacterBody3D
-## A skier on the map's snow, terrain, decks and roofs.
+## A skier or snowboarder on the map's snow, terrain, decks and roofs.
+##
+## The body is here: its mass, how it jumps, spins, flips, lands, falls and gets up. What it stands
+## on is a `profile` (scripts/rider_profile.gd; riders/ski.tres and riders/snowboard.tres): the
+## plank's friction, drag areas, edge grip, turn rates, push, planing and stance. A board rides
+## sideways: its heelside and toeside edges grip differently, a landing come down backwards leaves
+## it riding switch (the chest towards the other edge) at no cost, and its spins are named
+## frontside or backside by which way the chest leads.
 ##
 ## Ski physics, kept to a few terms that can be tuned one at a time:
 ##   - gravity along the slope, gliding friction (waxed ski on packed snow) and air drag, which
@@ -38,21 +45,12 @@ signal landed(landing: Dictionary)
 ## wall) and collider}. Also kept in `crashes` since place().
 signal crashed(crash: Dictionary)
 
+const RiderProfile = preload("res://scripts/rider_profile.gd")
+
 const G := 9.81
 const MASS := 80.0          # kg, with kit
 const RHO := 1.25           # kg/m³, air
-const MU_GLIDE := 0.035     # waxed ski on packed snow
-const MU_BRAKE := 0.65      # skidded stop: 0.6-0.7 g on hard snow
-const MU_SKID := 0.35       # added when the skis travel fully sideways
-const CDA_UP := 0.5         # m², drag area standing
-const CDA_TUCK := 0.22      # m², tucked
-const GRIP := 10.0          # 1/s, rate at which the edges take out sideways speed
-const CARVE := 0.75         # share of that speed's energy a carve turns along the skis
-const TURN_SLOW := 2.6      # rad/s the skis turn at walking pace ...
-const TURN_FAST := 0.85     # ... and at TURN_V
-const TURN_V := 30.0
-const SKATE := 2.0          # m/s², pushing below SKATE_MAX
-const SKATE_MAX := 6.0
+const TURN_V := 30.0        # m/s, the speed the profile's turn_fast applies at
 const WALK_V := 1.0         # m/s, stepping up a rise ...
 const CLIMB_V := 0.4        # ... gaining at most this much height a second
 const JUMP_MIN := 3.0       # m/s off the snow, tapped ...
@@ -79,12 +77,22 @@ const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
 const RADIUS := 0.3         # m, of the body's capsule
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
-const V_PLANE := 6.0        # m/s (22 km/h): the slowest two alpine skis plane at, trimmed at TRIM_MAX
-const TRIM_MAX := 0.21      # rad (12°)
 const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
-const CF_WET := 0.004       # skin friction coefficient of a planing ski
-const WET_AREA := 0.2       # m², wetted area of the two skis
 const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
+
+## What it stands on: skis unless set otherwise. Setting it rebuilds the figure and puts a board back
+## in its regular stance; the physics reads it every frame.
+var profile: Resource = preload("res://riders/ski.tres"):
+	set(p):
+		profile = p
+		riding_switch = false
+		if _visual:
+			remove_child(_visual)
+			_visual.queue_free()
+			_build_visual()
+## A board ridden tail first after a switch landing: the chest faces the other edge, so the heelside
+## and toeside swap and a spin's frontside and backside with them. Skis never are.
+var riding_switch := false
 
 ## Input, set by the driver each physics frame: steer -1 (left) .. 1 (right); tuck (skate when
 ## slow, step up a rise); brake; jump held (charging), released to jump.
@@ -124,6 +132,8 @@ var crashes: Array = []
 ## the body lines up with when it isn't flipping.
 var _air_yaw := 0.0
 var _air_pitch := 0.0
+var _air_chest := 0         # which edge the chest faced at takeoff (+ right, - left, 0 skis) ...
+var _air_switch := false    # ... and whether it took off riding switch, for the tricks' names
 var _grabs: Array = []
 var _grabbing := false
 var _spot_up := Vector3.UP
@@ -134,6 +144,7 @@ var _was_jump := false
 var _launched := false
 var _visual: Node3D
 var _body: Node3D
+var _legs: Node3D           # a boarder's legs stand on the bindings, outside the turned body
 var _lean := 0.0
 var _crouch := 0.0
 var _up := Vector3.UP
@@ -186,6 +197,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	fallen = false
 	fall_s = 0.0
 	_down_s = 0.0
+	riding_switch = false
 	collision_mask = 1 | WATER_LAYER
 	clock = 0.0
 	impacts.clear()
@@ -263,12 +275,18 @@ func _floor_is_water() -> bool:
 	return c is CollisionObject3D and (c.collision_layer & WATER_LAYER) != 0
 
 
-## Deceleration (m/s²) of skis planing at speed spd. Lift goes with v² times the trim, so the trim
-## that carries the rider is TRIM_MAX (V_PLANE / spd)²; the lift tilted back by it costs g tan(trim),
-## and skin friction on the wetted skis adds the rest.
+## Deceleration (m/s²) of the plank planing at speed spd. Lift goes with v² times the trim, so the
+## trim that carries the rider is trim_max (v_plane / spd)²; the lift tilted back by it costs
+## g tan(trim), and skin friction on the wetted base adds the rest.
 func planing_drag(spd: float) -> float:
-	var trim := TRIM_MAX * pow(V_PLANE / maxf(spd, V_PLANE), 2.0)
-	return G * tan(trim) + 0.5 * RHO_WATER * CF_WET * WET_AREA * spd * spd / MASS
+	var trim: float = profile.trim_max * pow(profile.v_plane / maxf(spd, profile.v_plane), 2.0)
+	return G * tan(trim) + 0.5 * RHO_WATER * profile.cf_wet * profile.wet_area * spd * spd / MASS
+
+
+## Which edge the chest faces: + the right, - the left, 0 forward (skis). A board ridden switch
+## faces the other way from its stance.
+func chest() -> int:
+	return -profile.stance if riding_switch else profile.stance
 
 
 ## Too slow to plane: the water no longer holds the rider, who goes in.
@@ -333,7 +351,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	ground_normal = n
 	if fallen:
 		return _slide_down(v, n, dt)
-	var rate := lerpf(TURN_SLOW, TURN_FAST, clampf(v.length() / TURN_V, 0.0, 1.0))
+	var rate: float = lerpf(profile.turn_slow, profile.turn_fast, clampf(v.length() / TURN_V, 0.0, 1.0))
 	heading = heading.rotated(Vector3.UP, -steer * rate * dt)
 	var fwd := (heading - n * heading.dot(n)).normalized()
 	var right := fwd.cross(n)
@@ -352,23 +370,28 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		var lat := v.dot(right)
 		var along := v.dot(fwd)
 		skid = absf(lat) / spd
-		var removed := lat * (1.0 - exp(-GRIP * dt))
+		# The edge that holds a slide is the one on the far side from it (the uphill edge of a
+		# sideslip, the inside edge of a skidded turn): on a board, sliding towards the chest's side
+		# is held by the heelside edge, the other way by the toeside.
+		var edge: float = profile.grip_heel if lat * chest() > 0.0 else profile.grip
+		var removed := lat * (1.0 - exp(-edge * dt))
 		var before := v.length_squared()
 		v -= right * removed
 		# The carve hands the share `carve` of the kinetic energy the edges took out back to the
 		# speed along the skis, so a turn costs a little and never adds speed.
-		var carve := 0.0 if brake else CARVE * (1.0 - smoothstep(0.35, 0.7, skid))
+		var carve: float = 0.0 if brake else profile.carve * (1.0 - smoothstep(0.35, 0.7, skid))
 		var kept := sqrt(along * along + carve * (before - v.length_squared()))
 		v += fwd * (1.0 if along >= 0.0 else -1.0) * (kept - absf(along))
-	var mu := (0.0 if on_water else MU_GLIDE) + (MU_BRAKE if brake else 0.0) + MU_SKID * skid
+	var mu: float = (0.0 if on_water else profile.mu_glide) + (profile.mu_brake if brake else 0.0) \
+			+ profile.mu_skid * skid
 	v = _slow(v, mu * maxf(-g.dot(n), 0.0) * dt)
 	if on_water:
 		v = _slow(v, planing_drag(v.length()) * dt)
 	v = _drag(v, dt)
-	if on_water and v.length() < V_PLANE:
+	if on_water and v.length() < profile.v_plane:
 		_sink()
-	elif tuck and not brake and not on_water and v.dot(fwd) < SKATE_MAX:
-		v += fwd * SKATE * dt
+	elif tuck and not brake and not on_water and v.dot(fwd) < profile.skate_max:
+		v += fwd * profile.skate * dt
 		# Up a rise the push can't hold, the rider steps up it instead of sliding back.
 		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3))
 		if fwd.y > 0.0 and v.dot(fwd) < walk:
@@ -381,7 +404,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		# Riding up a kicker or a rise, the jump is a pop off its lip: square off the snow and no
 		# more than skiers manage there (McNeil et al.), so that a landing shaped for the jump's
 		# own flight stays soft.
-		if v.length() > SKATE_MAX and v.y > LIP_SIN * v.length():
+		if v.length() > profile.skate_max and v.y > LIP_SIN * v.length():
 			pop = minf(pop, POP_LIP)
 			dir = n
 		v += dir * pop
@@ -401,7 +424,7 @@ func _in_air(v: Vector3, dt: float) -> Vector3:
 	_air_yaw += yaw
 	_air_pitch += flip * FLIP_RATE * dt
 	if grab:
-		var kind := "Tip grab" if tuck else ("Tail grab" if brake else "Safety")
+		var kind: String = profile.grab_tuck if tuck else (profile.grab_brake if brake else profile.grab_plain)
 		if not _grabbing or _grabs[-1].name != kind:
 			_grabs.append({"name": kind, "s": 0.0})
 		_grabs[-1].s += dt
@@ -419,6 +442,8 @@ func _in_air(v: Vector3, dt: float) -> Vector3:
 func _start_air(n: Vector3) -> void:
 	_air_yaw = 0.0
 	_air_pitch = 0.0
+	_air_chest = chest()
+	_air_switch = riding_switch
 	_grabs = []
 	_grabbing = false
 	_spot_up = n
@@ -444,13 +469,15 @@ func body_up() -> Vector3:
 func air_tricks() -> Array:
 	if on_snow:
 		return []
-	return trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs)
+	return trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch)
 
 
 ## Names for an air's rotation and grabs: whole flips ("Backflip", "Double frontflip"), the spin
-## in half turns ("360"), each counted once it is within LAND_TOL_DEG of whole; then the grabs
-## held at least GRAB_MIN_S.
-static func trick_names(spin_deg: float, flip_deg: float, grabs: Array) -> Array:
+## in half turns ("360"; on a board "Frontside 360" or "Backside 360" by which way the chest led,
+## see rider_profile.gd), each counted once it is within LAND_TOL_DEG of whole, with "Switch" in
+## front when the air was taken riding switch; then the grabs held at least GRAB_MIN_S.
+static func trick_names(spin_deg: float, flip_deg: float, grabs: Array, prof: Resource = null,
+		chest_side := 0, switch := false) -> Array:
 	var names := []
 	var flips := int((absf(flip_deg) + LAND_TOL_DEG) / 360.0)
 	if flips > 0:
@@ -459,7 +486,9 @@ static func trick_names(spin_deg: float, flip_deg: float, grabs: Array) -> Array
 		names.append(kind.capitalize() if flips == 1 else times + kind)
 	var halves := int((absf(spin_deg) + LAND_TOL_DEG) / 180.0)
 	if halves > 0:
-		names.append(str(halves * 180))
+		names.append(prof.spin_name(halves, signf(spin_deg), chest_side) if prof else str(halves * 180))
+	if switch and not names.is_empty():
+		names[0] = "Switch " + names[0].to_lower()
 	for g in grabs:
 		if g.s >= GRAB_MIN_S and not g.name in names:
 			names.append(g.name)
@@ -491,17 +520,22 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 		why = "efh"
 	var result := "crash" if why != "" else ("hard" if efh > EFH_CLEAN else "clean")
 	# The impact's friction takes mu of the speed into the snow off the speed along it, with the mu
-	# of what meets the snow: gliding skis, skis the rider can't hold straight through a hard
+	# of what meets the snow: the gliding base, a base the rider can't hold straight through a hard
 	# landing (a skid's), or for a crash the body (its clothes').
-	v = _slow(v, {"clean": MU_GLIDE, "hard": MU_GLIDE + MU_SKID, "crash": MU_FALL}[result] * _touch_vn)
+	v = _slow(v, {"clean": profile.mu_glide, "hard": profile.mu_glide + profile.mu_skid,
+			"crash": MU_FALL}[result] * _touch_vn)
 	if backwards and result != "crash":
+		# Skis are brought round at a cost; a board rides on tail first, its chest now to the other edge.
 		heading = Vector3(travel.x, 0.0, travel.z).normalized()
-		v *= 0.7
+		v *= profile.switch_keep
+		if profile.rides_switch:
+			riding_switch = not riding_switch
 	var l := {"t": clock, "pos": global_position, "air_s": air_s, "efh": efh, "v_perp": _touch_vn,
 			"speed": v.length(), "result": result, "why": why, "tilt_deg": tilt, "yaw_deg": yaw,
-			"switch": backwards, "spin_deg": rad_to_deg(_air_yaw), "flip_deg": rad_to_deg(_air_pitch),
+			"switch": backwards, "riding_switch": riding_switch,
+			"spin_deg": rad_to_deg(_air_yaw), "flip_deg": rad_to_deg(_air_pitch),
 			"grabs": _grabs.filter(func(g): return g.s >= GRAB_MIN_S),
-			"tricks": trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs)}
+			"tricks": trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch)}
 	landings.append(l)
 	landed.emit(l)
 	if result == "crash":
@@ -533,7 +567,7 @@ func _slide_down(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		v = _slow(v, MU_FALL * maxf(-g.dot(n), 0.0) * dt)
 		v = _drag(v, dt)
 	else:
-		v *= exp(-GRIP * dt)
+		v *= exp(-minf(profile.grip, profile.grip_heel) * dt)
 	var flat := Vector3(v.x, 0.0, v.z)
 	if flat.length() > 0.5:
 		heading = flat.normalized()
@@ -556,7 +590,7 @@ func _slow(v: Vector3, dv: float) -> Vector3:
 
 
 func _drag(v: Vector3, dt: float) -> Vector3:
-	var k := 0.5 * RHO * (CDA_TUCK if tuck else CDA_UP) / MASS
+	var k: float = 0.5 * RHO * (profile.cda_tuck if tuck else profile.cda_up) / MASS
 	return v - v * minf(k * v.length() * dt, 1.0)
 
 
@@ -575,10 +609,14 @@ func _pose(delta: float) -> void:
 		lean = 1.4  # down on its side
 	_lean = lerpf(_lean, lean, 1.0 - exp(-delta * 8.0))
 	_visual.global_basis = Basis.looking_at(fwd, up * cos(_lean) + fwd.cross(up) * sin(_lean))
-	var crouch := 1.0 if (tuck and velocity.length() > SKATE_MAX) or charge > 0.0 or _grabbing else 0.0
+	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing else 0.0
 	_crouch = lerpf(_crouch, crouch, 1.0 - exp(-delta * 10.0))
 	_body.scale = Vector3(1.0, 1.0 - 0.3 * _crouch, 1.0)
 	_body.rotation.x = -0.25 - 0.45 * _crouch
+	# A boarder stands across the plank, chest to one edge, shoulders opened towards the nose.
+	_body.rotation.y = -chest() * deg_to_rad(90.0 - profile.shoulder_open_deg)
+	if _legs:
+		_legs.scale = _body.scale
 	_spray.emitting = on_water
 	if sunk and not _splashed:
 		_splashed = true
@@ -628,25 +666,41 @@ func _build_water_fx() -> void:
 			_splash = p
 
 
+## The figure, from primitives, for the profile's kind: two skis with poles, or one board with its
+## bindings (front +15°, back -6° off across the board, a common all-mountain setting) and no poles.
+## The visual looks along -z, the nose; `_body` holds what turns with the chest.
 func _build_visual() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	var jacket := _paint(Color(0.86, 0.22, 0.12))
+	var jacket := _paint(profile.jacket_color)
 	var pants := _paint(Color(0.10, 0.12, 0.18))
-	var skis := _paint(Color(0.96, 0.80, 0.10))
+	var plank := _paint(profile.plank_color)
 	var helmet := _paint(Color(0.95, 0.95, 0.97))
-	var poles := _paint(Color(0.55, 0.57, 0.60))
-	for x in [-0.13, 0.13]:
-		_part(_visual, _box(Vector3(0.09, 0.03, 1.7)), skis, Vector3(x, 0.015, -0.1))
-		_part(_visual, _box(Vector3(0.12, 0.16, 0.30)), pants, Vector3(x, 0.11, 0.0))
 	_body = Node3D.new()
 	_body.position.y = 0.18
 	_visual.add_child(_body)
-	for x in [-0.12, 0.12]:
-		_part(_body, _capsule(0.08, 0.8), pants, Vector3(x, 0.38, 0.0))
-		_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.4, 0.95, -0.12), Vector3(-0.9, 0.0, 0.0))
-		_part(_body, _cylinder(0.01, 1.15), poles, Vector3(x * 2.9, 0.55, 0.05), Vector3(0.35, 0.0, 0.0))
+	_legs = null
+	if profile.kind == "snowboard":
+		_part(_visual, _box(Vector3(0.25, 0.03, 1.56)), plank, Vector3(0.0, 0.015, 0.0))
+		_legs = Node3D.new()
+		_legs.position.y = 0.18
+		_visual.add_child(_legs)
+		for z in [-0.28, 0.28]:  # the front binding at the nose
+			var angle: float = deg_to_rad(15.0 if z < 0.0 else -6.0) * profile.stance
+			_part(_visual, _box(Vector3(0.30, 0.16, 0.12)), pants, Vector3(0.0, 0.11, z), Vector3(0.0, angle, 0.0))
+			_part(_legs, _capsule(0.08, 0.8), pants, Vector3(0.0, 0.38, z))
+		for x in [-0.12, 0.12]:
+			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.6, 0.95, 0.0), Vector3(0.0, 0.0, -x * 4.0))
+	else:
+		var poles := _paint(Color(0.55, 0.57, 0.60))
+		for x in [-0.13, 0.13]:
+			_part(_visual, _box(Vector3(0.09, 0.03, 1.7)), plank, Vector3(x, 0.015, -0.1))
+			_part(_visual, _box(Vector3(0.12, 0.16, 0.30)), pants, Vector3(x, 0.11, 0.0))
+		for x in [-0.12, 0.12]:
+			_part(_body, _capsule(0.08, 0.8), pants, Vector3(x, 0.38, 0.0))
+			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.4, 0.95, -0.12), Vector3(-0.9, 0.0, 0.0))
+			_part(_body, _cylinder(0.01, 1.15), poles, Vector3(x * 2.9, 0.55, 0.05), Vector3(0.35, 0.0, 0.0))
 	_part(_body, _capsule(0.19, 0.7), jacket, Vector3(0.0, 1.05, 0.0))
 	_part(_body, _sphere(0.13), helmet, Vector3(0.0, 1.52, -0.04))
 	_build_water_fx()

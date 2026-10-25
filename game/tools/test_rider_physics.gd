@@ -1,21 +1,26 @@
-# The rider on simple ground, headless, against the speeds its physics should give:
+# The rider on simple ground, headless, against the speeds its physics should give, once on each
+# rider profile (riders/ski.tres and riders/snowboard.tres), each with its own numbers:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
 # A straight run down a 20° plane, tucked, from rest: after t seconds the speed is set by gravity
 # along the slope, gliding friction, drag and the push below SKATE_MAX (integrated here
 # independently of the rider). Run on a box and on a heightmap, the shape Terrain3D uses.
-# A steady carve on the flat never comes out faster than coasting straight: turning hands back
-# at most the energy the edges take. And skis on water slow as planing drag and air drag say
+# A steady carve on the flat, either way (a board's heelside and toeside grip differently), never
+# comes out faster than coasting straight: turning hands back at most the energy the edges take. And skis on water slow as planing drag and air drag say
 # (integrated here), until below V_PLANE the rider sinks.
 # On a 30° side slope a stopped rider with its skis across the fall line holds its edges and
 # stays put, and pushing with the skis pointing straight up, it steps up at CLIMB_V.
 # Tricks off a 30° slope land clean when the rotation comes round (a 360 with a grab, a 180 come
-# down backwards, a backflip) and crash when it doesn't (a 270, half a backflip). Drops onto flat
+# down backwards, which leaves a board riding switch at full speed and skis brought round at a
+# cost, a backflip) and crash when it doesn't (a 270, half a backflip). Drops onto flat
 # snow read the fall height as their EFH: 1.5 m lands clean, 4 m crashes, and the rider gets up
 # and rides on. A wall met at 20 m/s crashes, at 3 m/s it doesn't. The pop off a lip is capped at
 # POP_LIP, and on flat snow the jump still gives JUMP_MAX.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
+const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres"]
+
+var _profile: Resource
 
 
 func _initialize() -> void:
@@ -25,6 +30,22 @@ func _initialize() -> void:
 func _run() -> void:
 	var world := Node3D.new()
 	get_root().add_child(world)
+	var ok := true
+	for path in PROFILES:
+		_profile = load(path)
+		print("== %s (%s)" % [_profile.name, path])
+		ok = await _suite(world) and ok
+	quit(0 if ok else 1)
+
+
+## A new rider on the profile under test.
+func _rider() -> CharacterBody3D:
+	var rider: CharacterBody3D = Rider.new()
+	rider.profile = _profile
+	return rider
+
+
+func _suite(world: Node3D) -> bool:
 	var ok := true
 	for kind in ["box", "heightmap"]:
 		var slope := deg_to_rad(20.0)
@@ -49,19 +70,19 @@ func _run() -> void:
 			cs.scale = Vector3(2.0, 1.0, 2.0)
 		body.add_child(cs)
 		world.add_child(body)
-		var rider: CharacterBody3D = Rider.new()
+		var rider: CharacterBody3D = _rider()
 		world.add_child(rider)
 		await physics_frame
 		rider.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
 		rider.tuck = true
 		var dt := 1.0 / Engine.physics_ticks_per_second
 		var v_ref := 0.0
-		var k: float = 0.5 * rider.RHO * rider.CDA_TUCK / rider.MASS
+		var k: float = 0.5 * rider.RHO * _profile.cda_tuck / rider.MASS
 		var line := "%-9s" % kind
 		for i in int(6.0 / dt):
 			await physics_frame
-			var push: float = rider.SKATE if v_ref < rider.SKATE_MAX else 0.0
-			v_ref += (rider.G * (sin(slope) - rider.MU_GLIDE * cos(slope)) - k * v_ref * v_ref + push) * dt
+			var push: float = _profile.skate if v_ref < _profile.skate_max else 0.0
+			v_ref += (rider.G * (sin(slope) - _profile.mu_glide * cos(slope)) - k * v_ref * v_ref + push) * dt
 			if (i + 1) % 60 == 0:
 				line += "  t%d %.1f/%.1f" % [(i + 1) / 60, rider.velocity.length(), v_ref]
 		var err := absf(rider.velocity.length() - v_ref) / v_ref
@@ -77,7 +98,7 @@ func _run() -> void:
 	ok = await _drops(world) and ok
 	ok = await _walls(world) and ok
 	ok = await _pops(world) and ok
-	quit(0 if ok else 1)
+	return ok
 
 
 ## A flat box on `layer`, top at y = 0.
@@ -97,7 +118,7 @@ func _flat(world: Node3D, size: Vector3, layer: int) -> StaticBody3D:
 ## The rider on the flat at v0 along -z, standing up; steer held for 6 s. Returns its speed.
 func _coast(world: Node3D, steer: float, v0: float) -> float:
 	var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
-	var rider: CharacterBody3D = Rider.new()
+	var rider: CharacterBody3D = _rider()
 	world.add_child(rider)
 	await physics_frame
 	rider.place(Vector3(0, 0.05, 60.0), Vector3.FORWARD)
@@ -114,23 +135,24 @@ func _coast(world: Node3D, steer: float, v0: float) -> float:
 
 func _carve(world: Node3D) -> bool:
 	var straight: float = await _coast(world, 0.0, 12.0)
-	var carved: float = await _coast(world, 0.3, 12.0)
-	var ok := carved <= straight + 0.05
-	print("carve     12 m/s for 6 s: straight %.2f, carving %.2f m/s  -> %s" % [straight, carved,
+	var right: float = await _coast(world, 0.3, 12.0)
+	var left: float = await _coast(world, -0.3, 12.0)
+	var ok := right <= straight + 0.05 and left <= straight + 0.05
+	print("carve     12 m/s for 6 s: straight %.2f, carving right %.2f, left %.2f m/s  -> %s" % [straight, right, left,
 			"PASS" if ok else "FAIL (a turn added speed)"])
 	return ok
 
 
 func _skim(world: Node3D) -> bool:
 	var water := _flat(world, Vector3(60.0, 1.0, 600.0), Rider.WATER_LAYER)
-	var rider: CharacterBody3D = Rider.new()
+	var rider: CharacterBody3D = _rider()
 	world.add_child(rider)
 	await physics_frame
 	rider.place(Vector3(0, 0.05, 250.0), Vector3.FORWARD)
 	rider.velocity = Vector3.FORWARD * 13.0
 	rider.tuck = true
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var k: float = 0.5 * Rider.RHO * Rider.CDA_TUCK / Rider.MASS
+	var k: float = 0.5 * Rider.RHO * _profile.cda_tuck / Rider.MASS
 	var v_ref := 13.0
 	var worst := 0.0
 	var line := "skim    "
@@ -139,9 +161,9 @@ func _skim(world: Node3D) -> bool:
 	while t < 12.0:
 		await physics_frame
 		t += dt
-		if v_ref >= Rider.V_PLANE:
-			var trim: float = Rider.TRIM_MAX * pow(Rider.V_PLANE / v_ref, 2.0)
-			v_ref -= (Rider.G * tan(trim) + 0.5 * Rider.RHO_WATER * Rider.CF_WET * Rider.WET_AREA * v_ref * v_ref
+		if v_ref >= _profile.v_plane:
+			var trim: float = _profile.trim_max * pow(_profile.v_plane / v_ref, 2.0)
+			v_ref -= (Rider.G * tan(trim) + 0.5 * Rider.RHO_WATER * _profile.cf_wet * _profile.wet_area * v_ref * v_ref
 					/ Rider.MASS + k * v_ref * v_ref) * dt
 			if not rider.sunk and t > 0.1:
 				worst = maxf(worst, absf(rider.velocity.length() - v_ref) / v_ref)
@@ -154,7 +176,7 @@ func _skim(world: Node3D) -> bool:
 	var sank_in_time: bool = rider.sunk and rider.global_position.y < -0.5
 	var ok := worst < 0.05 and sank_in_time
 	print(line, "  -> %s (%.0f%% off while planing; %s %.1f s after the model's %.1f m/s)" % [
-			"PASS" if ok else "FAIL", worst * 100.0, "sunk" if sank_in_time else "still up", t - t_sink, Rider.V_PLANE])
+			"PASS" if ok else "FAIL", worst * 100.0, "sunk" if sank_in_time else "still up", t - t_sink, _profile.v_plane])
 	rider.queue_free()
 	water.queue_free()
 	await physics_frame
@@ -167,7 +189,7 @@ func _side_slope(world: Node3D) -> bool:
 	var slope := deg_to_rad(30.0)
 	var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
 	body.rotation.z = slope  # rises towards +x
-	var rider: CharacterBody3D = Rider.new()
+	var rider: CharacterBody3D = _rider()
 	world.add_child(rider)
 	await physics_frame
 	rider.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
@@ -195,7 +217,7 @@ func _side_slope(world: Node3D) -> bool:
 ## A new rider, its first physics frame spent clear of the ground, so that it is not still on the
 ## floor where place() puts it.
 func _clear_rider(world: Node3D) -> CharacterBody3D:
-	var rider: CharacterBody3D = Rider.new()
+	var rider: CharacterBody3D = _rider()
 	rider.position = Vector3(0.0, 1000.0, 0.0)
 	world.add_child(rider)
 	await physics_frame
@@ -221,7 +243,9 @@ func _tricks(world: Node3D) -> bool:
 	var down := Vector3(0.0, -sin(slope), -cos(slope))
 	var ok := true
 	# name, spin or flip input, the rotation it is held to (°), grab held (s), result, a trick it names
-	for c in [["360 + grab", "spin", 360.0, 0.4, "clean", "360"], ["180", "spin", 180.0, 0.0, "clean", "180"],
+	# (a spin to the right: on a regular-stance board a backside one)
+	var spin_name := func(halves: int) -> String: return _profile.spin_name(halves, 1.0, _profile.stance)
+	for c in [["360 + grab", "spin", 360.0, 0.4, "clean", spin_name.call(2)], ["180", "spin", 180.0, 0.0, "clean", spin_name.call(1)],
 			["270", "spin", 270.0, 0.0, "crash", ""], ["backflip", "flip", -360.0, 0.0, "clean", "Backflip"],
 			["half backflip", "flip", -180.0, 0.0, "crash", ""]]:
 		var rider: CharacterBody3D = await _clear_rider(world)
@@ -237,16 +261,23 @@ func _tricks(world: Node3D) -> bool:
 			await physics_frame
 			t += 1.0 / Engine.physics_ticks_per_second
 		var l: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none",
-				"efh": 0.0, "yaw_deg": 0.0, "tilt_deg": 0.0, "tricks": [], "switch": false}
+				"efh": 0.0, "yaw_deg": 0.0, "tilt_deg": 0.0, "tricks": [], "switch": false, "speed": 0.0}
 		var good: bool = l.result == c[4] and (c[5] == "" or c[5] in l.tricks)
 		if c[0] == "360 + grab":
-			good = good and "Safety" in l.tricks
-		if c[0] == "180":
-			good = good and l.switch
+			good = good and _profile.grab_plain in l.tricks
+		if c[0] == "180":  # come down backwards: a board rides on switch at full speed, skis are brought round
+			good = good and l.switch and rider.riding_switch == _profile.rides_switch
+			var touch: Vector3 = rider._touch_v
+			var along_snow: float = (touch - n * touch.dot(n)).length()
+			if _profile.rides_switch:
+				good = good and l.speed > 0.9 * along_snow
+			else:
+				good = good and l.speed < 0.75 * along_snow
 		if c[4] == "crash":  # down, and up again
 			good = good and rider.fallen and await _until(func(): return not rider.fallen, 6.0)
-		print("trick %-13s EFH %.2f m, skis %2.0f° off the travel, body %3.0f° off the normal: %s %s  -> %s"
-				% [c[0], l.efh, l.yaw_deg, l.tilt_deg, l.result, l.tricks, "PASS" if good else "FAIL"])
+		print("trick %-13s EFH %.2f m, plank %2.0f° off the travel, body %3.0f° off the normal: %s %s, %.1f m/s on%s  -> %s"
+				% [c[0], l.efh, l.yaw_deg, l.tilt_deg, l.result, l.tricks, l.speed,
+				", riding switch" if rider.riding_switch else "", "PASS" if good else "FAIL"])
 		ok = ok and good
 		rider.queue_free()
 		await physics_frame
