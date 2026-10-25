@@ -42,5 +42,8 @@ graze. The board model is primitives, headless; the owner's `capture.gd` views a
 `tools/validate.sh`: ok (all) in 674 s on the branch merged with `main` at `53e1e3c` (J1's scene: the
 city is 13 courses now, 13/13 on each profile; the ski areas 38/38, 75/75, 139/139 on each). The city
 trace on skis is identical to main's rider on all 13 courses; the ski areas' traces were identical before
-the merge, which left them untouched. Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
+the merge, which left them untouched. Merged `main` again at `e9b4417` (L1's events, K5): a heat's other riders ride skis whatever the player
+picked, set in `_add_other` and said in the README's Events limits; `validate.sh` keeps L1's events step
+beside the two riders; `tools/validate.sh`: ok (all) in 775 s, and the ski traces are still identical to
+main's rider on all 265 runs. Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
 two profiles until D2 and D3 add theirs.
