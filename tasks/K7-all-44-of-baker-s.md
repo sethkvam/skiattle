@@ -47,3 +47,10 @@ over 35.5 M cells; 210,802 trees. The COPC-vs-rockyweb comparison and the 24.9 m
 an empty `raw/` are the agent's (README, Baker's point cloud). `r60_verify`: Baker's four
 elevations and vertical pass. `tools/validate.sh`: ok (all) in 422 s; Baker 38/38 with 8
 falls on 4 runs.
+
+### 2026-10-25
+
+Merged with `main` at a948a46 (D1, which rides every area on the snowboard too), a fix in
+`r20_lidar.py` for runs of several resorts (`192673d`), and K4's reroute that counts climbs
+(42d93ca). `tools/validate.sh`: ok (all) in 969 s; on all 44 tiles Baker rides 38/38 with 5
+falls on 4 runs on skis and 5 on 3 on the board.
