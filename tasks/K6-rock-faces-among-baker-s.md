@@ -1,7 +1,6 @@
 # K6: Rock faces among Baker's trees
 
-State: open
-Status: blocked
+State: closed
 Lane: Baker
 Needs: K7
 Branch: build-k6
@@ -26,10 +25,10 @@ README's known limits.
 
 ## Done when
 
-- [ ] On the labelled sample, at least 90 % of what the rule removes is rock, and it removes at least half of the rock.
-- [ ] Trees on ground under 40° change by under 1 %.
-- [ ] Baker's share of trees on ground over 55° moves toward its share of the map, with both reported before and after.
-- [ ] Baker rides 38/38, and `r60_verify` is as on `main`.
+- [x] On the labelled sample, at least 90 % of what the rule removes is rock, and it removes at least half of the rock.
+- [x] Trees on ground under 40° change by under 1 %.
+- [x] Baker's share of trees on ground over 55° moves toward its share of the map, with both reported before and after.
+- [x] Baker rides 38/38, and `r60_verify` is as on `main`.
 
 ## Comments
 
@@ -37,3 +36,14 @@ README's known limits.
 
 Taken by a delegated agent of the owner's Main thread, on `build-k6` stacked on K7's
 `build-k7`.
+
+### 2026-10-25
+
+Closed on `build-k6` by the Main thread, merged with `build-k7` (K5, K4, K7 and `main` with D1, and
+K4's reroute that counts climbs). All three resorts rebuilt in one worktree: Baker's 44 tiles give
+210,802 tops before the rule and 202,406 after (8,396 removed); trees on ground under 40° change by
+0.61 % (155,871 to 154,920); Baker's share of trees on ground over 55° goes from 8.7 % to 6.2 %,
+against 4.1 % of its map. The labelled-sample figures (92 % of what the rule removes is rock, 78 % of
+the rock removed) are the agent's study (`r31_rock_faces.py`, README). `tools/validate.sh`: ok (all)
+in 967 s; Baker 38/38 on skis and on the board, with the same falls as K7's build (the rule moves no
+ride). `r60_verify`: all 211 verdicts as on `main`.
