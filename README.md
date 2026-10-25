@@ -183,6 +183,13 @@ autopilot keeps within 2.4 m of it), between 0.5 m under the line and 2.2 m over
 out. Three rails lose 1–15 m, on the Red Square, Kinnear Park and Admiral runs, and an 11 m rail on Red
 Square's run is gone. With the spots in place the ten runs still ride 10/10 with no hits.
 
+`docs/STREET_SPOT_REFERENCE.md` (S6) checks the finder against 23 Seattle spots from written
+sources (Seattle Met, Daily Hive, skatepark listings, OSM names): 20 found, 2 with the wrong
+dimensions (the Howe Street Stairs at 257 steps against 388 published, a 15.7 m "wall" at Freeway
+Park), and Westlake Plaza's granite ledges missed. The finder reads skateparks straight from OSM, so
+their rows are found by construction and the count is not its recall. Each miss names the rule in
+`56_street_spots.py` that would find it; fixing them is task S7.
+
 ### Built features
 
 The terrain gives the city's runs no kickers, berms or big air, so `pipeline/features.py` (~20 s) designs
