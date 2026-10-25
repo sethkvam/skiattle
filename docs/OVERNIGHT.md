@@ -186,13 +186,16 @@ python3 tools/overnight_permissions.py --apply   # backs up the file, then write
 ```
 
 It removes the blanket `gh` and `git push` asks, allows `git push origin night/*`,
-`gh pr create` and `gh pr comment`, denies a push whose command names `main`, and asks for
+`gh pr create` and `gh pr comment`, denies a push whose command names `main` (also after
+`git -C <dir>`, which is how J1's worker pushed to `main`), and asks for
 the `gh` commands that write elsewhere (issues, releases, workflows, secrets, auth and
 others). The denies for force pushes, `gh pr merge`, `gh pr close` and `gh repo` stay. A
 push to any other branch is no longer asked about; in auto mode the classifier decides it.
 
-A pattern on the command line is a weak fence: `git -C <dir> push origin main` matches no
-rule. GitHub's branch protection on `main` is the real one, since it is checked on the
+The deny rules match `main` at the end of the command or as a word or `:main` before a flag,
+so they also deny a branch whose name ends in "main" (`night/x-domain`); name branches
+otherwise. A pattern on the command line is still a weak fence: `git push origin
+HEAD:refs/heads/main --no-verify` and a push from inside a script match no rule. GitHub's branch protection on `main` is the real one, since it is checked on the
 server whatever the command looked like:
 
 ```sh

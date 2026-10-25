@@ -6,7 +6,7 @@
 Claude Code checks deny, then ask, then allow, so an ask rule beats any allow rule. The
 blanket Bash(gh *) and Bash(git push *) asks stopped every overnight tick and worker at its
 first gh or push. This removes the blanket asks, allows a push to a night/ branch, gh pr
-create and gh pr comment, denies a push that names main, and asks for the other gh
+create and gh pr comment, denies a push that names main (with or without git -C), and asks for the other gh
 commands that write, which Bash(gh *) used to cover. The existing denies (force push, gh pr
 merge, gh pr close, gh repo) stay. The owner runs it; an agent's sandbox can't write the file.
 """
@@ -33,9 +33,15 @@ ALLOW = [
     "Bash(git push origin night/*)",
     "Bash(git push -u origin night/*)",
 ]
+# A push that names main, whether or not git -C <dir> comes first, and whether main ends the
+# command or a flag follows it. *main also denies a branch whose name ends in "main".
 DENY = [
-    "Bash(git push *main)",  # git push origin main, git push origin HEAD:main
-    "Bash(git push *:main *)",
+    "Bash(git push *main)",  # git push origin main, git push origin HEAD:refs/heads/main
+    "Bash(git push *:main *)",  # git push origin HEAD:main --no-verify
+    "Bash(git push * main *)",  # git push origin main --no-verify
+    "Bash(git * push *main)",  # git -C <dir> push origin main
+    "Bash(git * push *:main *)",
+    "Bash(git * push * main *)",
 ]
 ASK = [
     "Bash(gh issue *)", "Bash(gh release *)", "Bash(gh workflow *)", "Bash(gh gist *)",
