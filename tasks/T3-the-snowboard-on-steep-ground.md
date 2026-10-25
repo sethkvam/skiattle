@@ -1,7 +1,7 @@
 # T3: The snowboard on steep ground
 
 State: open
-Status: ready-for-agent
+Status: needs-triage
 Lane: Rider
 Needs: D1
 Branch: -
@@ -65,3 +65,12 @@ stack's, so nothing else needs merging.
 Filed by the Main thread while bringing K4, K7 and K6 up to date with D1. The K stack waits
 for this task: PR #21 (K4) can't merge while the board fails these runs. T2 is in the same
 lane; this one goes first.
+
+### 2026-10-25
+
+The failures this task was filed for are gone. With K4's reroute revised after three ride reviews
+(42d93ca, #21), the board rides every run at all three areas, Northway Bowl and pickhandle ridge
+included, in the area's run and alone; it took no rider change. Two weaknesses seen on the earlier
+lines are unmeasured on the current ones: the board slid 18 m off a line climbing across a 45° side
+slope where the skis held, and could not slow to the autopilot's speed before a lip on steep ground.
+The owner decides whether to keep this as a board task with new checks for those, or close it.
