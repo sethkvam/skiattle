@@ -334,7 +334,8 @@ the skis'. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
-run in `best_times.json` in Godot's user data folder.
+run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
+(Events, heats and medals, below).
 
 | Keys | Pad | |
 |---|---|---|
@@ -345,10 +346,11 @@ run in `best_times.json` in Godot's user data folder.
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
 | Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
-| R | Y | back to the last checkpoint |
-| P | | autopilot on or off |
+| R | Y | back to the last checkpoint; in a freeride, start again at the gate |
+| P | | autopilot on or off; in an event it stays so for the next heat or run |
+| Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
 | Tab | | free camera: right mouse looks, WASD/QE flies, Shift is faster |
-| Esc | Start | back to the runs |
+| Esc | Start | back to the runs (leaves an event) |
 
 The skier (`scripts/rider.gd`, on `riders/ski.tres`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
@@ -480,6 +482,76 @@ board's widths from Burton's Custom size table as retailers print it (Blue Tomat
 waist 25.2, tail 29.43 cm, https://www.blue-tomato.com/en-GB/product/Burton-Custom+156+2023+Snowboard-680053);
 Savitsky, D. (1964), Hydrodynamic design of planing hulls, *Marine Technology* 1(4):71–95,
 https://doi.org/10.5957/mt1.1964.1.4.71.
+### Events, heats and medals
+
+An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists them by venue,
+this map's first, over the runs (`game/events.json`, `scripts/events.gd`). An event at another venue is
+greyed until you take the bus there. The city's three ride J1's event courses (Built features): the
+stretches `pipeline/game_loop_courses.py` measured, with their kickers, berms, rollers and jumps. Every
+run below them, those three courses included, is still a timed run, as before.
+
+| Event | Venue | Course | Format |
+|---|---|---|---|
+| Admiral Way cross | Seattle | J1's Admiral Way cross: the start of Admiral to Alki Beach, 1,300 m along its line and 205.5 m down, over four berms, rollers and two jumps | Cross: one timed qualification run seeds 16 riders into heats of 4, the first 2 of each go through, and it ends in a big and a small final (FIS ICR 5501.1.1, 5502.1, 5702.1). Medals go by place in the big final |
+| Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
+| Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
+| Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+
+**The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
+and 12 m/s, under its own 26 m/s. On the cross course the autopilot rides 111.9 s at 26 m/s, and
+117.0, 123.3 and 132.9 s at the three caps. FIS rides the qualification one at a time, so the rider rides
+it alone; the three caps ride it unseen alongside and give the field its times. Riders at one cap ride
+alike and tie, and a draw splits them. The first round spreads the seeds as a knockout draw does: of four
+heats, heat k holds seeds k, 9 − k, 8 + k and 17 − k, so the two fastest meet only in the big final.
+In a heat the rider starts beside three of them, 2.5 m apart in lanes by seed, and the HUD lists the
+heat's places, with each rider's time once they are in. A heat ends when everyone is in; another rider
+standing still for 10 s (`test_runs.gd`'s limit) is out of it, and if all three finish first the rider
+is fourth. A heat the rider isn't in goes by qualification time, and once the rider is out the rest of
+the bracket is decided that way. Riders out in the quarterfinals are placed 9–16 by their place in their
+heat, then by seed.
+
+Terrain3D builds its collision only within 64 m of the camera, and the others get further off than that:
+the 12 m/s cap finishes 21 s after the uncapped autopilot, some 200 m back. So a cross lays its own ground
+64 m either side of its line, 248 heightmaps of 16 × 16 terrain cells from the terrain's own heights.
+Godot's HeightMapShape3D splits its cells along the other diagonal from Terrain3D's collision: laid as it
+is, it sits up to 0.50 m off it (median 0.01 m, 95th percentile 0.17 m, by 171 rays); mirrored, 0.000 m.
+J1's features are colliders of their own, there wherever the camera is. With the camera left at the
+start, the autopilot rides the cross course on that ground in 112.2, 117.2 and 132.9 s at 26, 18 and
+12 m/s, against 111.9, 117.0 and 132.9 s with the camera following it.
+
+**Judged events.** Until S4 scores runs, a judged event takes each run's score from a hook,
+`ride.gd`'s `score_hook`. It is given the run (its time, landings, crashes and last trick) and returns a
+score, or nothing, as it does until S4. Medals go by thresholds, as in SSX Tricky's Showoff: each judged
+event carries Garibaldi's, gold 55,000 points, silver 40,000 and bronze 25,000 (the game's manual,
+`docs/GAME_LOOP.md`). A slopestyle tie goes to the better other run, and a big air tie to the better
+best jump; these tie-breaks are the game's, not checked against the ICR. Big air takes two jumps as
+different tricks when their names differ (`rider.gd`'s names: 360, Backflip + Mute …), not by FIS's
+finer rules.
+
+**The freeride.** It finishes through the arch: across its plane within 20 m either side of it and
+15 m of its height. Both are choices. R starts the run again at the gate; only falling 60 m under the
+arch, out of the map, does that by itself.
+
+**The career file.** `career.json`, beside `best_times.json`, keeps each event's best medal and its best
+results: a cross's best place and qualification time, a judged event's best score, a freeride's best time.
+The picker shows them beside the event.
+
+Known limits:
+
+- **The others ride skis.** A heat's other riders are the autopilot on `riders/ski.tres` whatever the
+  rider picked (Rider profiles): the caps' times above were measured on skis, and a board field would
+  change them. X1's rivals can carry a profile each.
+- **Riders don't touch.** The others pass through each other and the rider until X1 or M1 adds contact,
+  and all four autopilots steer back to the one line.
+- **Trunks stream round the rider only** (`tree_collision.gd`), so the others ride through trees far from
+  it. No trees had to be cleared from Admiral Way's line (`51_runs.py`).
+- **The bracket is predictable.** The caps decide every heat the rider isn't in, so a faster cap always
+  beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
+- **No scores yet.** The slopestyle, the big air and the freeride give no score or medal until S4; the
+  freeride keeps its best time.
+- **The big air's landings are near the crash line until T2.** The rider leaves the kicker's lip turned
+  down onto the deck (T2). In the events test the autopilot's first jump lands at 3.0 m EFH and falls;
+  the next two land.
 
 ## Graphics settings
 
@@ -642,6 +714,7 @@ numbers are in `data/out/verify_report.json`.
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 6 runs with 6 falls, one of them on the big air's deck (Rider profiles) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 111.72 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.3, 122.7 and 116.6 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
@@ -821,29 +894,27 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 18 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). Baker's 7 are on its lidar ground (Baker's point cloud); on the
-gridded DEM before it, Baker fell 8 times, The Chute among them. "Off the line" means the lip the
-autopilot slowed for: along the line's own profile some speed lands under 2 m, but the rider's flight a
-metre or two to the side, on a steep face, comes down harder. "Tilted" means the body was more than 30°
-off the slope's normal: in the air the body lines up with the snow straight below it, which over a cliff
-edge or a cross-slope is not the snow it lands on.
+are the 17 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). Baker's 6 are on its lidar ground blended into its DEM at the gaps
+(Stevens' ground and its DEM); unblended it fell 7 times, and on the gridded DEM before it 8 times, The
+Chute among them. "Off the line" means the lip the autopilot slowed for: along the line's own profile
+some speed lands under 2 m, but the rider's flight a metre or two to the side, on a steep face, comes
+down harder. "Tilted" means the body was more than 30° off the slope's normal: in the air the body lines
+up with the snow straight below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 593 m, 630 m | 6.1 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
+| First Hill to Smith Tower | 593 m, 630 m | 5.8 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
 | Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
-| Kinnear Park to Elliott Avenue | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
+| Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
 | Lower Canuck's (Baker) | 194 m | 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| The Canyon (Baker) | 290 m | tilted, 1.0 m EFH | tilted | Rider |
-| The Canyon (Baker) | 353 m | 8.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
-| The Canyon (Baker) | 452 m | 4.1 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 284 m | tilted, 4.2 m EFH | tilted | Rider |
+| The Canyon (Baker) | 353 m | 8.5 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
 | Gunners Bowl (Baker) | 57 m, 68 m | 5.4 m, 5.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
-| Parachute 2 (Stevens) | 379 m | tilted, 3.6 m EFH | tilted | Rider |
 | Out of Bounds Woods (Stevens) | 572 m | 11.0 m/s into a trunk | a tree in thick woods the dodge didn't clear | Autopilot: plan a way through the trees |
 | Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
 | Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
@@ -872,7 +943,7 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 | Layer | Source | How |
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
-| Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground; the streamed ground matches USGS's own 1 m DEM of the same flight to a median 0.05 m (`r20_lidar.py`) |
+| Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground: 49.3 % returns, 48.3 % the other two flights' DEMs, 0.3 % the flight's own 1 m DEM under the densest canopy. The returns match that DEM, put back on its frame, to a median −0.004 m (MAD 0.07 m, best shift (−0.05, −0.05) m; see Stevens' ground and its DEM) |
 | Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), the flight's own LAZ tiles from USGS rockyweb (see Baker's point cloud); USGS's 1 m DEM of the same flight past the tiles used; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 73.1 % of the map is ground from returns (every run: 23.0 km), 12.0 % the flight's 1 m DEM, 1.1 % filled from the edges, 13.8 % the 1/3″ DEM (ridges to the north and east); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.06 m, p95 0.72 m over 30.7 M cells) |
 | Ground, Crystal | USGS 3DEP 1 m DEM of Eastern Cascades 2019 (the valley east of the area); USGS 1/9″ DEM of Pierce County's 2011 lidar (the ski area itself) | 37 % 1 m and 40 % 3 m lidar ground; 98 % of the runs' length on lidar ground |
 | Trees | Stevens and Baker: first returns (CHM). Crystal, and where the flights' returns stop (Stevens west of the county line, Baker past its 35 LAZ tiles): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 186k, 212k and 244k trees. Baker's against the canopy map they replace: see Baker's point cloud |
@@ -952,6 +1023,57 @@ whole map now has 186k trees (71k from the canopy map before), median 19.6 m. Th
 ground: a median 29.6 m (p95 51.5 m) between 700 and 1000 m, 22.1 m at 1000–1300 m, 11.0 m at 1300–1600
 m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 
+### Stevens' ground and its DEM
+
+Stevens' streamed returns sat 1.15 m east and 0.60 m south of USGS's 1 m DEM of the same flight in every one of
+the 24 tiles of 1 km where both have ground (best shift in a ±2 m search in 0.05 m steps; MAD 0.17–0.56 m as it
+was, 0.04–0.09 m shifted). The DEM had moved, not the returns. Checked on 2026-10-24 (UTC):
+
+| Check | Answer |
+|---|---|
+| The Entwine build: each source tile's record in `WA_CentralWildfire_1_D22/ept-sources/` | its pipeline is `readers.las`, then `filters.reprojection` to EPSG:3857 from the tiles' own CRS, NAD83(HARN) / Washington North (ftUS) with `TOWGS84[0,0,0,0,0,0,0]`. The recorded EPSG:3857 bounds of tile 58402610 match its box carried with no datum shift to 0.00 m; NAD83(HARN) → WGS 84 by EPSG:1901 would put them 1.10 m off. The returns are on the flight's own NAD83(HARN) |
+| The vendor's DEM that the 1 m DEM was made from (USGS OPR, `WA_CentralWildfire_1_D22.vrt`, EPSG:2926 with NAVD88 ftUS), carried to UTM 10N on its own datum, on three tiles | the returns sit on it: best shift (−0.05…0, +0.05…+0.10) m, MAD 0.04–0.10 m. The 1 m DEM sits at (−1.10, +0.60) m from it and matches it to a MAD of 0.011–0.015 m once shifted: a resampled copy, displaced |
+| The neighbouring flights' 1 m DEMs, where they overlap | the returns sit on King County 2021's at (−0.15, +0.05) m and on Eastern Cascades 2019's at (+0.05, +0.05) m, and those two on each other at (−0.05, 0) m. Eastern Cascades 2019's sits at (+1.10, −0.65) m from the D22 DEM |
+| PROJ 9.9 from EPSG:2926 to the 1 m DEMs' NAD83 / UTM 10N (EPSG:26910), without NOAA's NADCON5 HARN grid | its default operation goes through WGS 84: NAD83(HARN) → WGS 84 by EPSG:1901 ("NAD83(HARN) to WGS 84 (3)", a 7-parameter Helmert), then WGS 84 → NAD83 as a null (EPSG:1188). At Stevens that moves a point 1.115 m west and 0.620 m north: the displacement measured |
+
+So USGS's 1 m DEM of this flight carries EPSG:1901. `r20_lidar.py` reads its tiles back through the inverse:
+their coordinates are taken as WGS 84 and carried to NAD83(HARN) by the inverse of EPSG:1901 (`UNDO_EPSG1901`, a
+PROJ pipeline, which returns a point PROJ moved to within 0.1 mm). Moving the returns onto the DEM instead would
+have put them 1.27 m off the King County 2021 and Eastern Cascades 2019 DEMs, which give 48 % of the map's ground,
+and off the frame Baker and Seattle use. Over the 20.6 M cells where the returns and the flight's DEM both have
+ground, and on three tiles of 1 km:
+
+| | DEM as published | DEM on its frame |
+|---|---|---|
+| Best shift, whole overlap | (+1.15, −0.60) m | (−0.05, −0.05) m |
+| Median / MAD / p95 of the difference | 0.049 / 0.423 / 1.196 m | −0.004 / 0.074 / 0.476 m |
+| Tile 643000 5289000: best shift; median, MAD | (+1.15, −0.60); −0.346, 0.262 m | (−0.05, +0.05); −0.001, 0.044 m |
+| Tile 645000 5290000 | (+1.15, −0.60); 0.288, 0.212 m | (−0.10, −0.10); −0.004, 0.052 m |
+| Tile 646000 5288000 | (+1.15, −0.60); −0.549, 0.318 m | (+0.10, +0.10); −0.006, 0.103 m |
+
+Where the ground switches from returns to a DEM (gaps under the densest canopy, and the flight's edge at the
+county line), the returns' cells are IDW reaching up to 4 m from the nearest ground return, and their own error
+outweighs the frame. At the 15,464 cells along the switch the step to the DEM was a median 0.150 m, MAD 0.99 m
+and p95 3.87 m, and stays so with the DEM on its frame alone; 7–12 m inside the returns the difference falls from
+a MAD of 0.21 m to 0.08 m with it (on ground over 25°, from 0.70 m to 0.23 m). So the returns' ground now blends
+into the DEM over the 5 m next to a gap (`FEATHER_M`), and the step along the switch is a median 0.015 m, MAD
+0.10 m, p95 0.39 m. `lidar.json` reports the best shift and both steps for every map built from returns.
+
+The map's ground changed on 0.22 % of its cells (median 0.25 m, p95 2.1 m). The trees stand on the first returns
+over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rides,
+75/75, with 3 falls on 2 runs.
+
+Baker's ground needed no frame change (best shift (0, 0) m against its flight's 1 m DEM), but the blend
+applies to every map built from returns. Along the 36,859 cells where Baker's ground switches to that DEM,
+the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on 0.70 % of its cells (median 0.40 m,
+p95 3.0 m), it has 186,094 trees (186,036 before), and it rides 38/38 with 6 falls on 4 runs (7 before).
+
+Seattle's ground isn't affected. King County 2021's tiles are NAD83(2011) / Washington North (ftUS), which needs
+no datum step, and its Entwine build carried them with no shift (bounds to 0.00 m). The city's streamed ground sits
+on USGS's 1 m DEM of that flight: on four tiles of 1 km (Wallingford, Capitol Hill, Beacon Hill, Lake City) the
+best shift is within 0.15 m of (0, 0) and the MAD at (0, 0) 0.023–0.032 m. OSM's buildings sit a median 0.68 m
+from the lidar's (Verification), a smaller offset of another kind.
+
 ### Checks against what the resorts publish
 
 | Check | Baker | Stevens | Crystal | Pass? |
@@ -961,7 +1083,7 @@ m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–13.4 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 7 falls | 3 runs, 4 falls | 1 run, 1 fall | reported |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 6 falls | 2 runs, 3 falls | 1 run, 1 fall | reported |
 | The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 4 falls | 75/75, 2 runs with 2 falls | 139/139, 1 run with 1 fall | ✅ 252/252 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
@@ -1058,10 +1180,6 @@ Known limits:
   over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
   most, 19–21 % of the first returns at those tops have more returns behind them, 14 % on bare steep
   ground, 56 % at trees on gentle slopes.
-- Stevens' streamed ground sits 1.0–1.25 m east and 0.5–0.75 m south of USGS's 1 m DEM of the same
-  flight (three 1 km tiles: MAD 0.12–0.42 m as it is, 0.03–0.09 m shifted), and half of its map's ground
-  comes from that DEM, so the two grids meet about 1.2 m apart. Baker's points are converted on their
-  own datum and sit on their DEM.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
 - Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
@@ -1109,6 +1227,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd   
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
+godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
