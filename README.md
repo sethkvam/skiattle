@@ -464,11 +464,14 @@ lands regular again.
 What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against
 19.1 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more
 air drag tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that
-rides away rather than costing 30 % of the speed. The autopilot rides every run on it: the city 10/10, Baker 38/38,
-Stevens 75/75 and Crystal 139/139, with 6, 4, 2 and 1 falls (skis: 6, 7, 4 and 1), all on the lips and
-starts in Falls the autopilot still takes. Known limits: the figure is still primitives (one plank, two
-angled bindings, no poles, the torso turned to the stance), the heelside figure is a choice, and the
-push and turn rates are the skis'; the picker shows two profiles until D2 and D3 add theirs.
+rides away rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38,
+Stevens 75/75 and Crystal 139/139, with 6, 4, 2 and 1 falls (skis: 7, 7, 4 and 1), all but one on the
+lips and starts in Falls the autopilot still takes. The one is the Lumen Field big air: the board reaches
+its lip at 18.3 m/s where the skis reach it at 18.7, both held to the lip's edge (Built features, task
+T2), and where the skis drop onto the deck at 2.9 m EFH the board comes down at 4.9 m, a crash it gets
+up from. Known limits: the figure is still primitives (one plank, two angled bindings, no poles, the torso
+turned to the stance), the heelside figure is a choice, and the push and turn rates are the skis'; the
+picker shows two profiles until D2 and D3 add theirs.
 
 Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
 reports of each meeting (Euronews, 26 March 2016, https://www.euronews.com/2016/03/26/video-italian-duo-break-speed-skiing-world-records;
@@ -638,7 +641,7 @@ numbers are in `data/out/verify_report.json`.
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
-| The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 6 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 6 runs with 6 falls, one of them on the big air's deck (Rider profiles) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
@@ -736,7 +739,7 @@ Known limits:
   are named by the keys held, not by a hand on the plank. The skier and the boarder are figures built from
   primitives (Rider profiles).
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
-  harder: 13 of the 262 runs have a fall on skis and 11 on the snowboard (Falls the autopilot still takes, below).
+  harder: 14 of the 265 runs have a fall on skis and 12 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
@@ -845,13 +848,14 @@ edge or a cross-slope is not the snow it lands on.
 | Out of Bounds Woods (Stevens) | 669 m | tilted, 2.1 m EFH | tilted | Rider |
 | Brain Damage (Crystal) | 34 m | tilted, 5.3 m EFH | tilted, off a cliff | Rider |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 13 falls in 11 runs: the three starts
-(Red Square 9.4 m, High Point 5.7 m, First Hill's two James Street drops at 6.0 m and tilted at 6.4 m),
-Volunteer Park's tilted landing, Pan Face (5.0 m), The Canyon (tilted at 284 m, then 10.1 m/s into the
-ground at 350 m), Gunners Bowl (5.9 m, once), Cowboy Cliffs (3.0 m), Out of Bounds Woods' tilted
-landing and Brain Damage (5.2 m), plus one of its own, a 3.2 m landing at 2071 m on Pike Street to the
-piers. It misses Kinnear Park's lip, Lower Canuck's, The Canyon's third fall, Gunners Bowl's second,
-Parachute 2 and Out of Bounds Woods' trunk: a different speed at the same lips, not a better rider.
+On the snowboard (`--rider snowboard`) the same ride tests take 13 falls in 12 runs: the three starts
+(Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m), Volunteer Park's
+tilted landing, Pan Face (5.0 m), The Canyon (tilted at 284 m, then 10.1 m/s into the ground at 350 m),
+Gunners Bowl (5.9 m, once), Cowboy Cliffs (3.0 m), Out of Bounds Woods' tilted landing and Brain Damage
+(5.2 m), plus two of its own: a 3.2 m landing at 2071 m on Pike Street to the piers, and the big air's
+deck at 4.9 m EFH (Rider profiles). It misses First Hill's second drop, Kinnear Park's lip on both
+courses, Lower Canuck's, The Canyon's third fall, Gunners Bowl's second, Parachute 2 and Out of Bounds
+Woods' trunk: a different speed at the same lips, not a better rider.
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
