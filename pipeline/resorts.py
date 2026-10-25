@@ -16,8 +16,8 @@ Lidar, per resort (see r20_lidar.py for why the three kinds):
   baker    USGS 3DEP WA Western North 2016 QL1, the flight's own tiles (it has no Entwine copy over
            Baker), streamed as COPC from Microsoft Planetary Computer, or downloaded as LAZ from USGS
            rockyweb: ground and first returns
-  crystal  USGS 3DEP 1 m DEM of the WA Eastern Cascades 2019 flight (bare earth); trees from the
-           Meta/WRI 1 m canopy height map
+  crystal  Pierce County's 2010 flight lines from USGS rockyweb, the stretches within reach of the runs
+           and lifts (lazrange.py): ground classified here, and first returns
 """
 import json
 import math
@@ -66,7 +66,19 @@ RESORTS = {
     "crystal": {
         "title": "Crystal Mountain",
         "osm": ("relation", 11518092),
-        "lidar": {"kind": "dem", "project": "WA_EasternCascades_2019_B19 (USGS 3DEP 1 m DEM)", "year": 2019},
+        # Pierce County's lidar, flown over the ski area on 2010-10-19..21 by Watershed Sciences; USGS keeps it
+        # as one LAZ file per flight line (about 1.4 x 25 km, north-south), in NAD83 / UTM 10N metres with
+        # NAVD88 metres, all class 1: the returns as flown, before the vendor classified ground. Only the
+        # stretch of each line within reach_m of a run or lift is downloaded (lazrange.py), and ground is
+        # classified here (SMRF). Its own DEM is USGS's 1/9 arc-second one of the same project, from Pierce
+        # County's 3 ft bare-earth grid. NAD83 is taken as WGS84 as everywhere else (config.py).
+        "lidar": {"kind": "swath", "project": "ARRA_WA_PIERCECO_2010", "year": 2010, "reach_m": 600,
+                  "rest_of_map": True,
+                  "index": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/LPC/Projects/legacy/"
+                           "ARRA_WA_PIERCECO_2010/ARRA_WA_PIERCECO_2010.vpc",
+                  "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/legacy/"
+                         "ARRA_WA_PIERCECO_2010/",
+                  "srs": "EPSG:26910", "same_flight_dem": "wa_pierceco_2011"},
         "road": "SR 410 (Chinook Pass Highway) and Crystal Mountain Boulevard",
     },
 }
