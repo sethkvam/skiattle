@@ -168,7 +168,7 @@ def least_cost(grid, cost_fn, a, b, area):
     STEEP_CLIMB_X times that where the ground is steeper than STEEP_CLIMB_DEG (its slope over 5 m, whichever
     way the step goes, so a zigzag up a steep face pays it too). The path is directed: down is cheaper than
     up. A step climbing under SKATE_DEG is free on any ground, so a path could gain height along a steep face
-    at 9°; none of the three areas' paths does (their longest such climb is 4.4 m over 52 m)."""
+    at 9°; none of the three areas' paths gains 5 m that way."""
     x0, y0, x1, y1 = [int(v) for v in area.bounds]
     x0, y0 = max(x0, grid.x0), max(y0, grid.y0)
     x1, y1 = min(x1 + 1, grid.x1), min(y1 + 1, grid.y1)
