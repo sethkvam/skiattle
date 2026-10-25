@@ -1,7 +1,6 @@
 # D1: Rider profiles: ski and snowboard
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: S3
 Branch: night/D1-rider-profiles-ski-and-snowboard
@@ -47,3 +46,10 @@ picked, set in `_add_other` and said in the README's Events limits; `validate.sh
 beside the two riders; `tools/validate.sh`: ok (all) in 775 s, and the ski traces are still identical to
 main's rider on all 265 runs. Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
 two profiles until D2 and D3 add theirs.
+
+### 2026-10-24, closed
+
+Closed by the Main thread: both boxes were ticked and `tools/validate.sh` passed when PR #22 merged
+(`a948a46`). The look of the board is for the owner to ride: `capture.gd` takes its views with the rider
+removed, so none shows the board. Merged into K4's Crystal, the board fails two double blacks on steep
+ground that the skis pass; T3 is that work.
