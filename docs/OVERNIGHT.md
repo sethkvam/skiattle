@@ -108,20 +108,21 @@ once a week of verdicts has matched the owner's own.
 
 ## Scheduling
 
-Registered on 2026-10-23 as a T3 scheduled task, interval 40 minutes, a fresh thread per
-run in the project root. It was created disabled, because every tick reads this file,
-`tasks/queue.md` and `tools/validate.sh` from `main`; enable it once the PR that adds them
-has merged. `list_scheduled_tasks` shows it; `update_scheduled_task` changes the interval,
+A T3 scheduled task, interval 40 minutes, a fresh thread per run in the project root.
+Every tick reads this file, `tasks/queue.md` and `tools/` from `main`, so it waited,
+disabled, for the PRs that add them (#8 and #13). The owner registered it from a Sonnet
+5.5 thread at low effort and full access, and enabled it on 2026-10-23; the first tick was
+due at 00:29 on the 24th. `list_scheduled_tasks` shows it; `update_scheduled_task` changes the interval,
 the prompt, or the enabled flag. The two older tasks that only resume limited threads
 ("Resume limited threads Skiattle 4hs", "Resume claude threads") do a subset of step 3
 and can be deleted once the dispatcher has run a night.
 
 A scheduled task takes its model, effort and runtime mode from the thread that registers
-it, and `update_scheduled_task` changes none of them. The first registration came from a
-Fable 5.1 thread, so its ticks would have run on the most expensive model. Register the
-dispatcher from a thread set to `dispatcher_model`, at the runtime mode the workers need
-(full access today), because a launched thread can't run with broader modes than the
-thread that launches it.
+it, and `update_scheduled_task` changes none of them. A first registration, from a Fable
+5.1 thread, would have run every tick on the most expensive model and was replaced. To
+change `dispatcher_model` or the runtime mode, delete the task and register it again from
+a thread set to the new model, at the runtime mode the workers need (full access today),
+because a launched thread can't run with broader modes than the thread that launches it.
 
 ## The dispatcher prompt
 

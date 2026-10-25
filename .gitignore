@@ -6,6 +6,7 @@ game/terrain_data/
 game/assets/buildings/
 game/assets/trees/
 game/assets/spots/
+game/assets/features/
 game/assets/*.glb
 game/assets/*.glb.import
 game/seattle.tscn
@@ -19,6 +20,7 @@ game/ride_test_out.json
 game/ride_test_out_*.json
 game/spots_out.json
 game/spots_probe_out.json
+game/features_test_out.json
 game/resorts/
 game/bench/
 
