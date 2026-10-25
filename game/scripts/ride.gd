@@ -11,6 +11,12 @@ extends Node
 ## carry their trail-map rating. Below the runs the menu lists the buses to the other maps
 ## (scripts/maps.gd); B at a bus stop boards too.
 ##
+## Above the runs the menu lists the events by venue (events.json, scripts/events.gd): a cross
+## seeds a bracket from a timed qualification run and races heats of four against the autopilot
+## at its three caps, with the heat's places on the HUD; a judged event rides its runs and takes
+## their scores from score_hook; a freeride rides a face from a start gate to a finish arch, with
+## no line to keep to. Medals and best results go in the career file (Events.career_path).
+##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
 ## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride. In the air, J/L
@@ -21,6 +27,7 @@ const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 const ChaseCamera = preload("res://scripts/chase_camera.gd")
+const Events = preload("res://scripts/events.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -32,6 +39,11 @@ const SUNK_S := 2.0         # s in the water before the rider is back at the che
 const BEST_FILE := "user://best_times.json"
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
+const LANE_M := 2.5         # m between a heat's riders at the start
+const GROUND_HALF_W := 64.0 # m either side of a cross's line that has ground for every rider (past OFF_RESET_M)
+const FINISH_HALF_W := 20.0 # m either side of a freeride's finish arch that counts as through it
+const ARCH_Y_M := 15.0      # m over or under the arch that counts as through it
+const OUT_S := 10.0         # s another rider may stand still before it is out of the heat (test_runs.gd's ABANDON_S)
 
 enum State { MENU, COUNT, RIDE, DONE, FREE }
 
@@ -107,8 +119,13 @@ func _setup() -> void:
 	_markers.name = "CourseMarkers"
 	root.add_child(_markers)
 	_load_best()
+	events_data = Events.load_file()
+	career = Events.Career.new(Events.career_path)
+	if not score_hook.is_valid():
+		score_hook = _no_score
 	_build_hud()
 	_build_trick_hud()
+	_build_event_hud()
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
@@ -155,14 +172,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif state == State.FREE:
 		return
 	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
-		_respawn(checkpoint)
+		if active_event.get("format", "") == "freeride":
+			_start_stage()  # no checkpoints on a face: the run starts again at the gate
+		else:
+			_respawn(checkpoint)
 	elif event.is_action_pressed("ride_autopilot") and state == State.RIDE:
-		_autopilot = null if _autopilot else Autopilot.new(course)
-		if _autopilot:
-			_autopilot.s = s
-		rider.driver = _autopilot if _autopilot else _keys
+		_toggle_autopilot()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ENTER and state == State.DONE:
-		_start(course)
+		_next()
 
 
 func _physics_process(delta: float) -> void:
@@ -174,6 +191,11 @@ func _physics_process(delta: float) -> void:
 				state = State.RIDE
 				clock = 0.0
 				rider.driver = _keys
+				if _autopilot_on:  # an event keeps P's choice from stage to stage
+					_autopilot = Autopilot.new(course)
+					rider.driver = _autopilot
+				for o in others:
+					o.rider.driver = o.bot
 				_pause_rider(false)
 		State.RIDE, State.DONE:
 			_follow(delta)
@@ -184,11 +206,20 @@ func _physics_process(delta: float) -> void:
 func _follow(delta: float) -> void:
 	var at: Dictionary = course.locate(rider.global_position, s)
 	s = at.s
+	_follow_others(delta)
+	if _waiting:
+		_stage_result()
 	if state == State.RIDE:
 		clock += delta
+		if active_event.get("format", "") == "freeride":
+			_follow_freeride()
+			return
 		checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 		if s >= course.length - 3.0:
 			_finish()
+			return
+		if _riding == "heat" and _all_others_in():  # the rest are in: last, wherever the rider is
+			_finish(false)
 			return
 		if rider.sunk:
 			_sunk_s += delta
@@ -204,6 +235,8 @@ func _follow(delta: float) -> void:
 
 func _start(c) -> void:
 	course = c
+	if active_event.is_empty():
+		_autopilot_on = false  # a timed run starts on the keys
 	_menu.visible = false
 	if free_cam:
 		free_cam.set_process(false)  # its WASD would fly it about under the steering keys
@@ -218,6 +251,7 @@ func _start(c) -> void:
 	checkpoint = 0.0
 	clock = 0.0
 	_respawn(0.0)
+	respawns = 0
 	_pause_rider(true)
 	state = State.COUNT
 	count = COUNT_S
@@ -228,6 +262,7 @@ func _respawn(at: float) -> void:
 	var p: Vector3 = course.point_at(at)
 	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
 	s = at
+	respawns += 1
 	_sunk_s = 0.0
 	_middle.text = ""
 	if _autopilot:
@@ -241,12 +276,18 @@ func _respawn(at: float) -> void:
 		_trees.fill_now()
 
 
-func _finish() -> void:
+## The rider is in (crossed: over the finish; else out of a heat the others have all finished).
+func _finish(crossed := true) -> void:
 	state = State.DONE
 	rider.driver = null
 	rider.steer = 0.0
 	rider.tuck = false
 	rider.brake = true
+	if not active_event.is_empty():
+		_player_finish = clock if crossed else INF
+		_waiting = true
+		_stage_result()
+		return
 	var prev: float = best.get(course.name, INF)
 	if clock < prev:
 		best[course.name] = clock
@@ -277,6 +318,7 @@ func _toggle_free() -> void:
 
 
 func _show_menu() -> void:
+	_end_event()
 	state = State.MENU
 	_pause_rider(true)
 	if rider:
@@ -295,6 +337,7 @@ func _show_menu() -> void:
 	for b in _menu_list.get_children():
 		_menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
 		b.queue_free()
+	_fill_events()
 	for i in courses.size():
 		var c = courses[i]
 		var b := Button.new()
@@ -324,13 +367,23 @@ func _show_menu() -> void:
 func _pause_rider(paused: bool) -> void:
 	if rider:
 		rider.set_physics_process(not paused)
+	for o in others:
+		o.rider.set_physics_process(not paused)
 
 
 func _update_hud() -> void:
-	_top.text = "%s   %s" % [course.name, _time(clock)]
+	var title: String = course.name if active_event.is_empty() else "%s: %s" % [active_event.name, _stage_name()]
+	_top.text = "%s   %s" % [title, _time(clock)]
 	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
-	_progress.value = 100.0 * s / course.length
-	_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, "   autopilot" if _autopilot else ""]
+	var auto := "   autopilot" if _autopilot else ""
+	if active_event.get("format", "") == "freeride":  # how far down the face, not along a line
+		var down := clampf(_gate_y - rider.global_position.y, 0.0, _gate_y - _arch.y)
+		_progress.value = 100.0 * down / maxf(_gate_y - _arch.y, 1.0)
+		_distance.text = "%.0f / %.0f m down%s" % [down, _gate_y - _arch.y, auto]
+	else:
+		_progress.value = 100.0 * s / course.length
+		_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, auto]
+	_update_positions()
 	_update_trick_hud()
 
 
@@ -358,6 +411,10 @@ func _save_best() -> void:
 func _build_markers() -> void:
 	for c in _markers.get_children():
 		c.queue_free()
+	if active_event.get("format", "") == "freeride":  # a face has no line to mark: the gate and the arch
+		_banner(active_event.get("gate_s_m", 0.0), "START", Color(0.1, 0.6, 0.2))
+		_banner(active_event.get("arch_s_m", course.length), "FINISH", Color(0.85, 0.1, 0.1), FINISH_HALF_W)
+		return
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.05
 	pole.bottom_radius = 0.05
@@ -387,7 +444,7 @@ func _build_markers() -> void:
 	_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
 
 
-func _banner(at: float, text: String, col: Color) -> void:
+func _banner(at: float, text: String, col: Color, half_w := GATE_HALF_W) -> void:
 	var p: Vector3 = course.point_at(at) + Vector3.DOWN * 1.0
 	var d: Vector3 = course.direction_at(clampf(at, 3.0, course.length - 3.0))
 	var b := Node3D.new()
@@ -395,7 +452,7 @@ func _banner(at: float, text: String, col: Color) -> void:
 	b.basis = Basis.looking_at(d, Vector3.UP)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	for x in [-GATE_HALF_W, GATE_HALF_W]:
+	for x in [-half_w, half_w]:
 		var post := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.12
@@ -407,7 +464,7 @@ func _banner(at: float, text: String, col: Color) -> void:
 		b.add_child(post)
 	var bar := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(2.0 * GATE_HALF_W + 0.4, 0.9, 0.15)
+	box.size = Vector3(2.0 * half_w + 0.4, 0.9, 0.15)
 	bar.mesh = box
 	bar.material_override = mat
 	bar.position = Vector3(0.0, 3.8, 0.0)
@@ -480,9 +537,14 @@ func _build_hud() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(760, 640)
 	box.add_child(scroll)
+	var lists := VBoxContainer.new()  # the events over the runs, scrolled together
+	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(lists)
+	_event_list = VBoxContainer.new()
+	lists.add_child(_event_list)
 	_menu_list = VBoxContainer.new()
 	_menu_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_menu_list)
+	lists.add_child(_menu_list)
 	var help := Label.new()
 	help.text = "1-9 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
@@ -591,3 +653,460 @@ func _on_crashed(c: Dictionary) -> void:
 	if c.why == "wall":
 		_trick_text = "Crashed into a wall at %d km/h" % roundi(c.into * 3.6)
 		_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+var events_data := {}          # events.json (Events.load_file())
+var active_event: Dictionary = {}  # the event being ridden; {} on a timed run
+var stage := ""                # its stage: "qualification", "heat" or "run"
+var career                     # Events.Career: medals and best results
+var bracket                    # Events.Bracket of the cross being ridden
+var heat: Dictionary = {}      # the bracket's heat being ridden
+var judged                     # Events.Judged of the judged event being ridden
+## The other riders on the course: [{id, name, cap, rider, bot, s, t, still, done, finish}].
+var others: Array = []
+var respawns := 0              # times the rider has been put back on the line this stage
+## Scores a judged run: takes {event, run, time_s, landings, crashes, trick}, gives a score or null.
+## Until S4 nothing scores runs (_no_score).
+var score_hook: Callable
+var _event_course = null
+var _ground: StaticBody3D
+var _pool: Array = []          # Rider nodes for the others, made once
+var _autopilot_on := false
+var _player_finish := INF
+var _waiting := false          # the rider is in; the stage's result waits for the others
+var _riding := ""              # the stage the riders on the course are riding (stage moves on first)
+var _ready_next := false       # the stage's result is in: Enter rides the next
+var _over := false             # the event's result is in: Enter rides it again
+var _arch := Vector3.ZERO      # a freeride's finish arch, on the snow, and the way through it
+var _arch_dir := Vector3.FORWARD
+var _gate_y := 0.0
+var _positions: Label
+var _event_list: VBoxContainer
+
+
+func _no_score(_run: Dictionary) -> Variant:
+	return null
+
+
+## The heat's places, under the speed.
+func _build_event_hud() -> void:
+	_positions = _label(_hud.get_node("Riding"), 26, Vector2.ZERO)
+	_positions.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_positions.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_positions.offset_left = -420
+	_positions.offset_right = -24
+	_positions.offset_top = 76
+
+
+## The events by venue, this map's first, over the runs: buttons Event_<id>, those elsewhere or
+## not built yet greyed with the reason.
+func _fill_events() -> void:
+	for c in _event_list.get_children():
+		_event_list.remove_child(c)
+		c.queue_free()
+	var list: Array = events_data.get("events", [])
+	if list.is_empty():
+		return
+	var here := String(get_parent().get_meta("map_key", "seattle"))
+	var venues: Array = [here]
+	for e in list:
+		if not e.venue in venues:
+			venues.append(e.venue)
+	var names: Dictionary = events_data.get("venues", {})
+	_event_list.add_child(_heading("Events"))
+	for v in venues:
+		var at: Array = list.filter(func(e): return e.venue == v)
+		if at.is_empty():
+			continue
+		_event_list.add_child(_heading("  %s" % names.get(v, v), 18))
+		for e in at:
+			var why := ""
+			if v != here:
+				why = "by bus"
+			elif e.get("needs", "") != "":
+				why = "%s builds it" % e.needs
+			elif _course_named(e.get("course", "")) == null:
+				why = "its run isn't on this map"
+			var b := Button.new()
+			b.name = "Event_%s" % e.id
+			var medal := String(career.medals.get(e.id, ""))
+			b.text = "    %s   %s%s%s" % [e.name, _event_line(e), "   %s" % medal.capitalize() if medal != "" else "",
+					"   (%s)" % why if why != "" else ""]
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 20)
+			b.disabled = why != ""
+			b.pressed.connect(start_event.bind(e))
+			_event_list.add_child(b)
+	_event_list.add_child(_heading("Timed runs"))
+
+
+func _heading(text: String, size := 22) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	return l
+
+
+## An event's format and best result, for the menu.
+func _event_line(e: Dictionary) -> String:
+	var b: Dictionary = career.best.get(e.id, {})
+	match e.format:
+		"cross":
+			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
+					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
+		"slopestyle":
+			return "slopestyle, best of 2, %.2f km%s" % [_event_m(e) / 1000.0,
+					"   best %d" % roundi(b.score) if b.has("score") else ""]
+		"big_air":
+			return "big air, best 2 of 3 different tricks"
+		"freeride":
+			return "freeride, gate to arch%s" % ("   best %s" % _time(b.time_s) if b.has("time_s") else "")
+	return e.format
+
+
+func _course_named(n: String):
+	for c in courses:
+		if c.name == n:
+			return c
+	return null
+
+
+## The line event e rides: its course, or the stretch s0_m to s1_m of it if it names one.
+func _ridden_line(e: Dictionary, c):
+	return Events.slice(c, e.get("s0_m", 0.0), e.s1_m) if e.has("s1_m") else c
+
+
+## Metres along the line event e rides, or 0 when its course isn't on this map.
+func _event_m(e: Dictionary) -> float:
+	var c = _course_named(e.get("course", ""))
+	return 0.0 if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))
+
+
+## Starts event e (events.json) at its first stage.
+func start_event(e: Dictionary) -> void:
+	var c = _course_named(e.get("course", ""))
+	if c == null:
+		return
+	_end_event()
+	active_event = e
+	match e.format:
+		"cross":
+			_event_course = _ridden_line(e, c)
+			bracket = Events.Bracket.new(Events.field(events_data.get("cross_field", {})), hash(e.id) ^ Time.get_ticks_usec())
+			stage = "qualification"
+			if _terrain:
+				_ground = Events.ground_strip(_terrain, _event_course, GROUND_HALF_W)
+				get_parent().add_child(_ground)
+		"freeride":
+			_event_course = c  # the whole line, for the autopilot; the arch ends the run
+			judged = Events.Judged.new(e.format, score_hook)
+			stage = "run"
+		_:
+			_event_course = _ridden_line(e, c)
+			judged = Events.Judged.new(e.format, score_hook)
+			stage = "run"
+	_start_stage()
+
+
+## Rides the event's next stage: the count at the start, the rider and the others in place.
+func _start_stage() -> void:
+	_waiting = false
+	_ready_next = false
+	_player_finish = INF
+	_riding = stage
+	_clear_others()
+	_start(_event_course)
+	match stage:
+		"qualification":
+			# FIS rides it one at a time. The three caps ride it unseen alongside: the field's times.
+			for cap in events_data.get("cross_field", {}).get("caps_ms", []):
+				_add_other("cap_%d" % int(cap), "", float(cap), 0.0, false)
+		"heat":
+			heat = bracket.heat_of(Events.PLAYER)
+			var n: int = heat.riders.size()
+			for i in n:  # lanes by seed, left to right
+				var id: String = heat.riders[i]
+				var off := (i - (n - 1) / 2.0) * LANE_M
+				if id == Events.PLAYER:
+					_place(rider, 0.0, off)
+				else:
+					var r: Dictionary = bracket.riders[id]
+					_add_other(id, r.name, r.cap, off, true)
+	if active_event.format == "freeride":
+		var gate: float = active_event.get("gate_s_m", 0.0)
+		var arch: float = active_event.get("arch_s_m", course.length)
+		_respawn(gate)
+		respawns = 0
+		_gate_y = course.point_at(gate).y - 1.0
+		_arch = course.point_at(arch) + Vector3.DOWN * 1.0
+		_arch_dir = course.direction_at(arch)
+	_pause_rider(true)
+	chase.snap()
+
+
+## Puts rider r at arc length at, off m right of the line, on what is under it, facing along the line.
+func _place(r: CharacterBody3D, at: float, off: float) -> void:
+	var d: Vector3 = course.direction_at(at + 3.0)
+	var q: Vector3 = course.point_at(at) + d.cross(Vector3.UP) * off
+	var y: float = q.y - 0.85  # course points sit 1 m over the snow
+	var ray := PhysicsRayQueryParameters3D.create(q + Vector3.UP * 3.0, q + Vector3.DOWN * 10.0, 1)
+	var hit := rider.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		y = hit.position.y + 0.15
+	r.place(Vector3(q.x, y, q.z), d)
+
+
+func _add_other(id: String, who: String, cap: float, off: float, seen: bool) -> void:
+	if others.size() == _pool.size():
+		var n: CharacterBody3D = Rider.new()
+		n.name = "Rider%d" % (_pool.size() + 2)
+		get_parent().add_child(n)
+		var tag := Label3D.new()
+		tag.name = "Tag"
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.position = Vector3(0.0, 2.3, 0.0)
+		tag.font_size = 64
+		tag.pixel_size = 0.008
+		tag.outline_size = 12
+		n.add_child(tag)
+		n.set_physics_process(false)
+		_pool.append(n)
+	var r: CharacterBody3D = _pool[others.size()]
+	r.get_node("Tag").text = who
+	r.visible = seen
+	_place(r, 0.0, off)
+	var bot = Autopilot.new(course)
+	bot.v_cap = cap
+	others.append({"id": id, "name": who, "cap": cap, "rider": r, "bot": bot, "s": 0.0, "t": 0.0,
+			"still": 0.0, "done": false, "finish": INF})
+
+
+func _clear_others() -> void:
+	for o in others:
+		o.rider.set_physics_process(false)
+		o.rider.driver = null
+		o.rider.visible = false
+	others.clear()
+
+
+func _end_event() -> void:
+	_clear_others()
+	if _ground:
+		_ground.queue_free()
+		_ground = null
+	active_event = {}
+	stage = ""
+	_riding = ""
+	bracket = null
+	heat = {}
+	judged = null
+	_waiting = false
+	_ready_next = false
+	_over = false
+	_autopilot_on = false
+
+
+func _toggle_autopilot() -> void:
+	_autopilot = null if _autopilot else Autopilot.new(course)
+	if _autopilot:
+		_autopilot.s = s
+	_autopilot_on = _autopilot != null
+	rider.driver = _autopilot if _autopilot else _keys
+
+
+## Enter after a run: the same run again, the event's next stage, or the event again once it is over.
+func _next() -> void:
+	if active_event.is_empty():
+		_start(course)
+	elif _over:
+		start_event(active_event)
+	elif _ready_next:
+		_start_stage()
+
+
+## The others' progress: in at the finish, out of the heat after OUT_S standing still or past
+## test_runs.gd's time limit, and back on the line, as the rider is, after straying off it.
+func _follow_others(delta: float) -> void:
+	for o in others:
+		if o.done:
+			continue
+		var r: CharacterBody3D = o.rider
+		o.t += delta
+		var at: Dictionary = course.locate(r.global_position, o.s)
+		o.s = at.s
+		o.still = o.still + delta if r.velocity.length() < 0.6 else 0.0
+		if o.s >= course.length - 3.0:
+			o.done = true
+			o.finish = o.t
+			r.driver = null
+			r.steer = 0.0
+			r.tuck = false
+			r.brake = true
+		elif o.still > OUT_S or o.t > course.length / 2.0 + 120.0:
+			o.done = true
+		elif at.dist > OFF_RESET_M or r.global_position.y < _low_y - 30.0:
+			var back := floorf(o.s / CHECKPOINT_M) * CHECKPOINT_M
+			_place(r, back, 0.0)
+			o.bot.s = back
+			o.s = back
+
+
+func _all_others_in() -> bool:
+	for o in others:
+		if not o.done:
+			return false
+	return true
+
+
+## A freeride ends through the arch: across its plane, within FINISH_HALF_W of it and ARCH_Y_M of
+## its height. Straying from the line puts nobody back; only falling out of the map does, to the gate.
+func _follow_freeride() -> void:
+	var d := rider.global_position - _arch
+	if d.dot(_arch_dir) >= 0.0 and absf(d.dot(_arch_dir.cross(Vector3.UP))) <= FINISH_HALF_W and absf(d.y) <= ARCH_Y_M:
+		_finish()
+		return
+	if rider.global_position.y < _arch.y - 60.0:
+		_start_stage()
+		return
+	_middle.text = ""
+
+
+## The heat's riders in order: in at the finish by time, then the rest by how far along they are.
+func _heat_order() -> Array:
+	var rows := [{"id": Events.PLAYER, "finish": _player_finish, "s": s}]
+	for o in others:
+		rows.append({"id": o.id, "finish": o.finish, "s": o.s})
+	rows.sort_custom(func(a, b): return a.finish < b.finish or a.finish == b.finish and a.s > b.s)
+	return rows.map(func(r): return r.id)
+
+
+func _update_positions() -> void:
+	if _riding != "heat" or active_event.is_empty():
+		_positions.text = ""
+		return
+	var lines := []
+	var order := _heat_order()
+	for i in order.size():
+		var id: String = order[i]
+		var t: float = _player_finish if id == Events.PLAYER else _other(id).finish
+		lines.append("%d  %s%s" % [i + 1, bracket.riders[id].name, "  %s" % _time(t) if t < INF else ""])
+	_positions.text = "\n".join(PackedStringArray(lines))
+
+
+func _other(id: String) -> Dictionary:
+	for o in others:
+		if o.id == id:
+			return o
+	return {}
+
+
+func _stage_name() -> String:
+	match stage:
+		"qualification":
+			return "qualification"
+		"heat":
+			return heat.get("name", "heat").to_lower()
+		"run":
+			var k: int = mini(judged.runs.size() + (0 if state == State.DONE else 1), judged.needed)
+			return "run %d of %d" % [maxi(k, 1), judged.needed] if judged.needed > 1 else "run"
+	return ""
+
+
+## Once the rider and the others are in: the stage's result, and the event's when it is the last.
+func _stage_result() -> void:
+	if stage in ["qualification", "heat"] and not _all_others_in():
+		_middle.text = "%s\n%s" % [_time(_player_finish) if _player_finish < INF else "Out", "the others are still riding"]
+		return
+	_waiting = false
+	match stage:
+		"qualification":
+			_qualified()
+		"heat":
+			_heat_ridden()
+		"run":
+			_judged_run()
+	if _over:
+		career.save()
+		_middle.text += "\nEnter: again   Esc: events"
+	else:
+		_ready_next = true
+		_middle.text += "\nEnter: next   Esc: events"
+
+
+## The field seeded by the qualification: the rider's time, and each cap's for the riders at it.
+func _qualified() -> void:
+	var caps := {}
+	for o in others:
+		caps[o.cap] = o.finish
+	var times := {Events.PLAYER: _player_finish}
+	for id in bracket.riders:
+		if id != Events.PLAYER:
+			times[id] = caps.get(bracket.riders[id].cap, INF)
+	bracket.seed_from(times)
+	career.keep(active_event.id, "qualification_s", _player_finish)
+	career.save()
+	stage = "heat"
+	heat = bracket.heat_of(Events.PLAYER)
+	var who := []
+	for id in heat.riders:
+		who.append(bracket.riders[id].name)
+	_middle.text = "Qualified %s of %d in %s\n%s: %s" % [Events.ordinal(bracket.seeds.find(Events.PLAYER) + 1),
+			bracket.seeds.size(), _time(_player_finish), heat.name, ", ".join(PackedStringArray(who))]
+
+
+## The heat into the bracket, the other heats of the round decided, and the next round drawn. A
+## rider who is out sees the rest of the bracket decided without them.
+func _heat_ridden() -> void:
+	var order := _heat_order()
+	bracket.record(heat, order)
+	for h in bracket.current().heats:
+		if h.order.is_empty():
+			bracket.resolve(h)
+	var place := order.find(Events.PLAYER) + 1
+	var line := "%s: %s" % [heat.name, Events.ordinal(place)]
+	bracket.advance()
+	while not bracket.over() and bracket.heat_of(Events.PLAYER).is_empty():
+		for h in bracket.current().heats:
+			bracket.resolve(h)
+		bracket.advance()
+	if not bracket.over():
+		heat = bracket.heat_of(Events.PLAYER)
+		_middle.text = "%s, through to the %s" % [line, heat.name.to_lower()]
+		return
+	var final_place: int = bracket.place_of(Events.PLAYER)
+	var medal := Events.medal_for_place(final_place)
+	career.keep(active_event.id, "place", final_place)
+	if medal != "":
+		career.award(active_event.id, medal)
+	_over = true
+	_middle.text = "%s\n%s place%s" % [line, Events.ordinal(final_place),
+			": %s medal" % medal if medal != "" else ""]
+
+
+## A judged run scored by the hook; after the last run the event's score and medal.
+func _judged_run() -> void:
+	var tricks := []
+	for l in rider.landings:
+		tricks.append(" + ".join(PackedStringArray(l.tricks)))
+	var run := {"event": active_event.id, "run": judged.runs.size() + 1, "time_s": _player_finish,
+			"landings": rider.landings.duplicate(true), "crashes": rider.crashes.duplicate(true),
+			"trick": tricks[-1] if not tricks.is_empty() else ""}
+	var score = judged.add(run)
+	if active_event.format == "freeride":
+		career.keep(active_event.id, "time_s", _player_finish)
+	var head := _stage_name()
+	var line := "%s %s: %s" % [head.left(1).to_upper() + head.substr(1), _time(_player_finish),
+			"%d points" % roundi(score) if score != null else "no score until S4"]
+	if not judged.done():
+		career.save()
+		_middle.text = line
+		return
+	var result = judged.result()
+	var medal := Events.medal_for_score(result, active_event.get("medals", {}))
+	if result != null:
+		career.keep(active_event.id, "score", result, true)
+	if medal != "":
+		career.award(active_event.id, medal)
+	_over = true
+	_middle.text = "%s\n%s%s" % [line, "%d points" % roundi(result) if result != null else "Scores come with S4",
+			": %s medal" % medal if medal != "" else ""]
