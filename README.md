@@ -467,7 +467,7 @@ What a board rider gets from these numbers: 4 % slower down a 20° plane after 6
 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more air drag
 tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that rides away
 rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38, Stevens
-75/75 and Crystal 139/139, with 6, 3, 1 and 3 falls (skis: 7, 6, 0 and 6), all listed in Falls the autopilot
+75/75 and Crystal 139/139, with 6, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
 still takes. One is the board's own, on the Lumen Field big air: the board reaches its lip at 18.3 m/s where the
 skis reach it at 18.7, both held to the lip's edge (Built features, task T2), and where the skis drop onto the
 deck at 2.9 m EFH the board comes down at 4.9 m, a crash it gets up from. Known limits: the figure is still
@@ -893,16 +893,18 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 19 falls on skis in the last run of every ride test (25 before the autopilot read the snow,
-dodged trunks and rejoined the line after a fall). The ski areas' 12 are on K4's ground and reroute
-(Rideable): Baker 6, two on The Canyon; Stevens none; Crystal 6, two of them Northway Bowl's, which drops
-a 45–48° band onto a 15° bench and lands at 10.2 m EFH. With K4's first reroute, which ignored height,
-Baker fell 8 times and Crystal 3; with the blend alone Baker fell 6 times, before that 7, and on the
-gridded DEM 8, The Chute among them. "Off the line" means the lip the autopilot slowed for: along the
-line's own profile some speed lands under 2 m, but the rider's flight a metre or two to the side, on a
-steep face, comes down harder. "Tilted" means the body was more than 30° off the slope's normal: in the
-air the body lines up with the snow straight below it, which over a cliff edge or a cross-slope is not
-the snow it lands on.
+are the 18 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
+trunks and rejoined the line after a fall). The ski areas' 11 are on K4's ground and reroute (Rideable),
+with Baker on all 44 of its lidar tiles: Baker 5, two on The Canyon; Stevens none; Crystal 6, two of them
+Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.2 m EFH. With K4's first
+reroute, which ignored height, Baker fell 8 times on its 44 tiles and 8 on the first build's 35, and
+Crystal 3; with the blend alone Baker fell 6 times on 35 tiles, before that 7, and on the gridded DEM 8,
+The Chute among them.
+
+"Off the line" means the lip the autopilot slowed for: along the line's own profile some speed lands under
+2 m, but the rider's flight a metre or two to the side, on a steep face, comes down harder. "Tilted" means
+the body was more than 30° off the slope's normal: in the air the body lines up with the snow straight
+below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
@@ -911,11 +913,11 @@ the snow it lands on.
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
 | Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
-| Lower Canuck's (Baker) | 194 m | 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| Pan Face (Baker) | 436 m | tilted, 5.0 m EFH | tilted | Rider |
-| The Canyon (Baker) | 293 m | tilted, 1.1 m EFH | tilted | Rider |
-| The Canyon (Baker) | 363 m | 7.9 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
-| Gunners Bowl (Baker) | 57 m, 68 m | 5.4 m, 5.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Lower Canuck's (Baker) | 194 m | 3.7 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Pan Face (Baker) | 437 m | 4.6 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 280 m | 4.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 339 m | 9.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
+| Gunners Bowl (Baker) | 59 m | 5.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Bear Pits (Crystal) | 97 m | 13.8 m/s into a trunk | off a cliff band into a trunk beside the line | Autopilot |
 | Bear Pits (Crystal) | 156 m | 3.5 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Brain Damage (Crystal) | 41 m | 3.9 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
@@ -923,16 +925,16 @@ the snow it lands on.
 | Northway Bowl (Crystal) | 214 m | 12.4 m/s into a trunk | a trunk beside the line | Autopilot |
 | Snorting Elk Bowl (Crystal) | 76 m | 3.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 13 falls in 12 runs. In the city: the
+On the snowboard (`--rider snowboard`) the same ride tests take 15 falls in 12 runs. In the city: the
 three starts (Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m),
 Volunteer Park's tilted landing, a 3.2 m landing at 2071 m on Pike Street to the piers, and the big
-air's deck at 4.9 m EFH (Rider profiles). At Baker: Pan Face (4.6 m), The Canyon (9.1 m/s into the
-ground at 362 m) and Gunners Bowl (5.9 m, once). At Stevens a tilted landing on Tye Cliffs/Chutes (2.0
-m), which the skis ride clean. At Crystal: Bear Pits (tilted at 10.9 m EFH off the cliff band, where the
-skis hit a trunk, then 3.5 m) and Northway Bowl (tilted, 9.3 m). It misses First Hill's second drop,
-Kinnear Park's lip on both courses, Lower Canuck's, The Canyon's tilted landing, Gunners Bowl's second,
-Brain Damage, Snorting Elk Bowl and Northway Bowl's trunk: a different speed at the same lips, not a
-better rider.
+air's deck at 4.9 m EFH (Rider profiles). At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
+9.0 m/s into the ground at 335 m) and Gunners Bowl (5.5 m and 5.8 m, where the skis fall once). At
+Stevens a tilted landing on Tye Cliffs/Chutes (2.0 m), which the skis ride clean. At Crystal: Bear Pits
+(tilted at 10.9 m EFH off the cliff band, where the skis hit a trunk, then 3.5 m) and Northway Bowl
+(tilted, 9.3 m). It misses First Hill's second drop, Kinnear Park's lip on both courses, Lower Canuck's,
+The Canyon's lip at 280 m, Brain Damage, Snorting Elk Bowl and Northway Bowl's trunk: a different speed
+at the same lips, not a better rider.
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
@@ -950,9 +952,9 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
 | Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground: 49.3 % returns, 48.3 % the other two flights' DEMs, 0.3 % the flight's own 1 m DEM under the densest canopy. The returns match that DEM, put back on its frame, to a median −0.004 m (MAD 0.07 m, best shift (−0.05, −0.05) m; see Stevens' ground and its DEM) |
-| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), the flight's own LAZ tiles from USGS rockyweb (see Baker's point cloud); USGS's 1 m DEM of the same flight past the tiles used; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 73.1 % of the map is ground from returns (every run: 23.0 km), 12.0 % the flight's 1 m DEM, 1.1 % filled from the edges, 13.8 % the 1/3″ DEM (ridges to the north and east); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.06 m, p95 0.72 m over 30.7 M cells) |
+| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), all 44 of the flight's tiles over the map, streamed as COPC from Microsoft Planetary Computer (see Baker's point cloud); USGS's 1 m DEM of the same flight where no ground return reached; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 84.6 % of the map is ground from returns (every run: 23.1 km), 0.6 % the flight's 1 m DEM (its lakes, and a hole in one tile's returns), 1.1 % filled from the edges, 13.7 % the 1/3″ DEM (ridges to the north and east, past the flight); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.07 m, p95 0.73 m over 35.5 M cells) |
 | Ground, Crystal | Pierce County's lidar, flown 2010-10-19..21: its raw flight lines from USGS rockyweb (see Crystal's point cloud); USGS's 1 m DEM of Eastern Cascades 2019 south of that flight; the 1/3″ DEM past both | Ground classified from the returns (SMRF), then IDW per 1 km tile as at Stevens and Baker. 82.3 % of the map is lidar ground: 61.7 % returns (57.5 of the runs' 58.5 km), 20.6 % the 2019 DEM. The returns match USGS's 1/9″ DEM of the same flight, read back by its measured offset, to a median 0.030 m (MAD 0.13 m) |
-| Trees | First returns (CHM). Where the flights' returns stop (Stevens west of the county line, Baker past its 35 LAZ tiles, Crystal south of its flight lines): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 186k, 212k and 565k trees. Baker's and Crystal's against the canopy map they replace: see their point clouds |
+| Trees | First returns (CHM). Where the flights' returns stop (Stevens west of the county line, Baker's ridges past its flight, Crystal south of its flight lines): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift (`r30_trees.py`): 211k, 212k and 565k trees. Baker's and Crystal's against the canopy map they replace: see their point clouds |
 | Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
 | Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
 | Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
@@ -1001,44 +1003,96 @@ Where a copy could be downloaded, tried on 2026-10-23 (UTC):
 | OpenTopography (no API key) | `portal.opentopography.org/API/otCatalog?productFormat=PointCloud` over the ski area, 22:24 | HTTP 200: only the Mt Baker 2015 flight above |
 | USGS staged products on S3 (`prd-tnm`) | `StagedProducts/Elevation/LPC/Projects/WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/`, 22:19 | the flight's tile index (`WA_Western_North_2016.vpc`: 7,147 tiles, 44 over Baker's AOI) and its download list; the LAZ files themselves are HTTP 404 there |
 | USGS rockyweb | the same path under `rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/`, 22:21 | HEAD 200. GET HTTP 429, "a temporary error due to queuing requirements … please re-try your request"; asked again 20 s later, 200. Each connection gets 90–106 KiB/s, and most new requests are answered 429 once or twice first |
-| Microsoft Planetary Computer | `3dep-lidar-copc` STAC search, 22:26 | the same 44 tiles as COPC, which could be streamed like EPT; the blobs answer HTTP 409 (public access not permitted) without a SAS token from its token service, so not used |
+| Microsoft Planetary Computer | `3dep-lidar-copc` STAC search, 22:26 | the same 44 tiles as COPC, which could be streamed like EPT; the blobs answer HTTP 409 (public access not permitted) without a SAS token from its token service |
+| | with the owner's approval, its anonymous token service (`/api/sas/v1/token/3dep-lidar-copc`, no account), 2026-10-24 05:44 | HTTP 200, a token valid for 45 minutes; with it every blob answers 200: 44 tiles, 1.37 G points, 8.90 GB. Used |
 | WA DNR lidar portal | `lidarportal.dnr.wa.gov`, 22:37 | HTTP 200 (403 when the maps were first built); not needed |
 
-So `r20_lidar.py` downloads the tiles from rockyweb, four connections at a time, waiting out the 429s,
-resuming cut-off transfers with a Range request and logging every attempt (`work/laz_fetch.jsonl`).
-It takes the 35 tiles within 600 m of a run or lift: 1.03 G points, 6.13 GB, in 5 h (77 requests: 34
-answered 429, 8 transfers were cut short and resumed). All 44 would be 8.1 GB and about 1.5 h more; past
-the 35 the ground is USGS's 1 m DEM of the same flight and the trees the canopy map. Every tile was
-flown on 2016-08-19, snow-free; the classes are 1, 2, 7 (low noise), 9 (water) and 10 (ground near
-breaklines). Each 1 km tile is gridded from every return in the LAZ tiles it overlaps, with Stevens'
-writers, after converting the tiles' NAD83(HARN) / Washington South feet to UTM 10N on their own datum
-and their NAVD88 feet to metres: about 8 min for the 42 tiles on three workers, then 3 min to merge,
-check and fill.
+The first build downloaded the tiles from rockyweb, four connections at a time, waiting out the 429s,
+resuming cut-off transfers with a Range request and logging every attempt (`work/laz_fetch.jsonl`): the
+35 tiles within 600 m of a run or lift, 1.03 G points, 6.13 GB, in 5 h (77 requests: 34 answered 429, 8
+transfers were cut short and resumed). Past them the ground was USGS's 1 m DEM of the flight and the
+trees the canopy map.
+
+Now `r20_lidar.py` streams all 44 from Planetary Computer: a STAC search lists them
+(`raw/copc_index.json`), a token from the token service signs each read (fetched at run time, refreshed
+before it expires, kept in memory and in the tile subprocesses' environment, never written down), and
+each 1 km tile reads only the octree nodes inside its box (`readers.copc` over HTTPS, eight requests at
+a time, three tiles at once; no local copy). A connection to the blobs gets about 4.4 MB/s, 16 together
+24 MB/s. From an empty `raw/`, `r20_lidar.py baker` took 24.9 min (2026-10-24, 05:44–06:09 UTC): 22.9
+min to stream and grid 664 M returns, then 2 min to check and fill. Two of the 42 tiles hung on
+connections the network had closed and were read again after the per-tile limit (600 s then, 300 s
+now). With `--rockyweb`, or when Planetary Computer doesn't answer, it downloads the 35 LAZ tiles from
+rockyweb as before; that path grids a tile bit for bit as the first build did.
+
+Every tile was flown on 2016-08-19, snow-free; the classes are 1, 2, 7 (low noise), 9 (water), 10
+(ground near breaklines) and, in one tile, 17 (a bridge deck). Each 1 km tile is gridded from every
+return in the tiles it overlaps, with Stevens' writers.
+
+The COPC files are USGS's 2018 re-delivery of the same returns (`USGS_LPC_WA_Western_North_2016_LAS_2018`),
+in NAD83 / UTM 10N and NAVD88 metres where the LAZ tiles are NAD83(HARN) / Washington South and NAVD88
+in US survey feet. `r20_copc_check.py` matched four tiles return by return, by pulse (GPS time, return
+number and count, scan channel, flight line), with the LAZ points converted as `r20` converts them
+(`work/copc_vs_laz.json`):
+
+| Tile | LAZ returns | COPC returns | Matched | Furthest apart (x, y, z) | Only in the LAZ |
+|---|---|---|---|---|---|
+| G5116 | 15,482,218 | 15,482,218 | 15,482,216 | 3.0, 3.1, 2.7 mm | 2 (two COPC returns share one pulse's key) |
+| G6208 | 31,880,181 | 31,787,116 | 31,787,116 | 2.3, 2.5, 1.8 mm | 93,065 |
+| G6201 | 33,834,366 | 33,798,791 | 33,798,789 | 2.3, 2.2, 2.0 mm | 35,577 |
+| G6202 | 39,896,199 | 39,851,282 | 39,851,280 | 2.4, 2.5, 2.4 mm | 44,919 |
+
+Every matched return has the same class, intensity and flags (withheld, overlap). The COPC headers'
+bounds are the LAZ points' converted, to the centimetre (G5116 and G6208; G6208's southern edge lies
+1.06 m further north in the COPC, where its missing returns are). The COPC's label says NAD83
+(EPSG:26910), but its numbers are the LAZ points converted on their own NAD83(HARN) to 3 mm, so `r20`
+takes them as they are: reprojected from their label to EPSG:3740, every point would move 1.11 m east
+and 0.63 m south (PROJ's NAD83 → NAD83(HARN) grid). Four of the 44 COPC tiles lack 0.1–0.3 % of
+their returns (G5101, G6201, G6202, G6208: 49k, 36k, 45k and 93k, by the STAC point counts and the
+matching). They are whole pulses, mostly single returns, in runs of up to 1,152 consecutive returns, and
+their ground returns lie on the ground the others give (median 0.0–3 mm from it): good returns the 2018
+delivery left out. In G6208 they leave a 4,151 m² hole in the ground returns at the tile's southern
+edge, which USGS's 1 m DEM of the flight fills.
+
+Gridded from the COPC copies of the first build's 35 tiles, the ground matches the rockyweb grids within
+1 cm in 98.6 % of 30.7 M cells (median 0.1 mm, p99 1.4 cm) and the surface in 99.3 %. The cells with
+ground on one side only (6,968) lie 99.4 % inside the boxes that hold the missing pulses, as do 2,252 of
+the 3,057 ground cells that differ by over 1 m. The rest come from the millimetres: a return within 3 mm
+of a cell edge changes cells, which can move a cell's highest return or the returns inside the IDW's
+radius. Rounding the LAZ points to 1 cm changes 0.7 % of one tile's ground cells by over 1 cm (up to
+2.3 m) and 0.5 % of its surface (up to 26 m); the COPC changes 1.0 % and 0.6 % of the same tile. The ground
+cells that move over 10 cm lie on slopes over 50° five times as often as the map's cells do (36 % against
+7.6 %), where the IDW's neighbours are metres apart in height.
 
 The datum matters. PROJ's NAD83(HARN) → WGS 84 path goes through the HARN grid and moves the points
 1.11 m west and 0.63 m north, which put the first test tile 1.3 m north-west of USGS's DEM of the same
 flight (MAD 0.75 m on Shuksan's west face). On their own datum the points sit on that DEM: best shift
-(0, 0) in a ±1.5 m search, and over the whole map a median −0.002 m, MAD 0.06 m and p95 0.72 m across
-30.7 M cells. The DEM is NAD83 read as WGS 84, as the rest of the map is (`config.py`), so Baker's frame
-hasn't moved and the OSM runs and lifts sit where they did. At full density the ground returns reach
-93–100 % of the cells of the 19 tiles of 1 km that lie inside the flight and use none of the nine tiles
-left out, forest floors included.
+(0, 0) in a ±1.5 m search. The DEM is NAD83 read as WGS 84, as the rest of the map is (`config.py`), so
+Baker's frame hasn't moved and the OSM runs and lifts sit where they did.
 
-The trees, over the 30.7 km² with first returns, against the trees the same detector finds in the canopy
+With all 44 tiles, ground from returns covers 84.6 % of the map (73.1 % from the first build's 35) and
+99.62 % of the flight's footprint. Of the 133,849 cells in the footprint without a ground return, 95,006
+are lakes in OSM (water returns nothing) and the rest lie in 1,374 small gaps, the largest G6208's hole;
+USGS's 1 m DEM of the flight fills them (0.6 % of the map). Over the 35.5 M cells where both have
+ground, the ground matches that DEM to a median −0.002 m, MAD 0.07 m and p95 0.73 m (first build: −0.002,
+0.06 and 0.72 m over 30.7 M).
+
+The trees, over the 35.5 km² with first returns, against the trees the same detector finds in the canopy
 map they replace (`trees_check.json`):
 
 | | Lidar (CHM) | Canopy map |
 |---|---|---|
-| Trees | 161,599 | 46,634 |
-| Height, median / p95 | 19.1 / 47.1 m | 17.9 / 36.6 m |
-| Cover over 2 m | 58.4 % | 41.5 % |
-| At the lidar's tree tops: the map's tallest within 3 m | | a median 6.1 m lower; under 2 m at 14.3 % |
+| Trees | 200,699 | 61,053 |
+| Height, median / p95 | 23.1 / 48.6 m | 19.9 / 38.4 m |
+| Cover over 2 m | 63.1 % | 47.7 % |
+| At the lidar's tree tops: the map's tallest within 3 m | | a median 6.8 m lower; under 2 m at 11.9 % |
 
-The map's smoother canopy merges neighbouring crowns (median radius 7.1 m against the lidar's 5.2 m), so
-it finds a third as many trees and only 6.5 % of the lidar's tops have one of its tops within 3 m. The
-whole map now has 186k trees (71k from the canopy map before), median 19.6 m. Their heights fall with the
-ground: a median 29.6 m (p95 51.5 m) between 700 and 1000 m, 22.1 m at 1000–1300 m, 11.0 m at 1300–1600
-m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
+The map's smoother canopy merges neighbouring crowns, so it finds under a third as many trees and only
+6.8 % of the lidar's tops have one of its tops within 3 m. The first build's 30.7 km² gave 161,599
+against 46,634, medians 19.1 and 17.9 m and 14.3 % under 2 m; the 4.9 km² the nine tiles add hold 39k
+trees, median 35.0 m, on ground a median 1,140 m high: the forested slopes round the ski area. The whole
+map now has 211k trees (186k with 35 tiles, 71k from the canopy map before), median 22.4 m. Their heights
+fall with the ground: a median 31.3 m (p95 52.8 m) between 700 and 1000 m, 26.6 m at 1000–1300 m, 12.2 m
+at 1300–1600 m and 9.1 m above 1600 m, valley old growth giving way to subalpine parkland.
 
 ### Stevens' ground and its DEM
 
@@ -1080,10 +1134,12 @@ The map's ground changed on 0.22 % of its cells (median 0.25 m, p95 2.1 m). The 
 over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rode,
 75/75, with 3 falls on 2 runs (with K4's fill and reroute, below, none).
 
-Baker's ground needed no frame change (best shift (0, 0) m against its flight's 1 m DEM), but the blend
-applies to every map built from returns. Along the 36,859 cells where Baker's ground switches to that DEM,
-the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on 0.70 % of its cells (median 0.40 m,
-p95 3.0 m), it has 186,094 trees (186,036 before), and it rides 38/38 with 6 falls on 4 runs (7 before).
+On the first build's 35 tiles Baker's ground needed no frame change (best shift (0, 0) m against its
+flight's 1 m DEM), but the blend applies to every map built from returns. Along the 36,859 cells where
+Baker's ground switches to that DEM, the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on
+0.70 % of its cells (median 0.40 m, p95 3.0 m), it had 186,094 trees (186,036 before), and it rode 38/38
+with 6 falls on 4 runs (7 before). On all 44 tiles the step goes from a MAD of 1.89 m to 0.19 m along
+29,625 cells.
 
 Seattle's ground isn't affected. King County 2021's tiles are NAD83(2011) / Washington North (ftUS), which needs
 no datum step, and its Entwine build carried them with no shift (bounds to 0.00 m). The city's streamed ground sits
@@ -1195,14 +1251,15 @@ published elevations within 10 m (The Throne is the map's own label), the vertic
 
 The fill and the reroute are shared. Past the edge of a flight's returns GDAL's edge fill had carried the edge
 cells out flat for 50 m and then stepped to the 1/3″ DEM; now it blends into that DEM over the 50 m. Where that
-moved Baker's and Stevens' ground by over 10 m (154,587 and 31,797 cells, a median 37 and 43 m from the returns),
-the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″ DEM, the new one 8.7 m and 2.4 m
-(p95 24.8 m and 6.3 m). The reroute that now counts climbs (Rideable) moves 10 of Baker's lines, 18 of Stevens' and
-26 of Crystal's from K4's first version of it, which had taken The Canyon, Parachute 2 and Out of Bounds Woods by
-their stretches only. Baker rides 38/38 with 6 falls on 4 runs on skis (8 with that first reroute, 6 before it),
-two of them on The Canyon; Stevens 75/75 with none (1, and 3 before). Every reroute is now a fresh path, picked
-whenever it climbs no more than 5 m above the stretches-only one, and four ride slower than the drawn lines they
-replaced: 13-F 104 → 140 s, Out of Bounds Woods 78 → 88 s, Parachute 2 39 → 45 s and I-5 220 → 257 s, on skis.
+moved Baker's ground (its first build's 35 tiles) and Stevens' by over 10 m (154,587 and 31,797 cells, a median 37
+and 43 m from the returns), the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″ DEM,
+the new one 8.7 m and 2.4 m (p95 24.8 m and 6.3 m). The reroute that now counts climbs (Rideable) moves 10 of
+Baker's lines (on those 35 tiles), 18 of Stevens' and 26 of Crystal's from K4's first version of it, which had
+taken The Canyon, Parachute 2 and Out of Bounds Woods by their stretches only. On the 35 tiles Baker rode 38/38
+with 6 falls on 4 runs on skis (8 with that first reroute, 6 before it); on all 44 it rides with 5 on 4 (Falls
+the autopilot still takes). Stevens rides 75/75 with none (1, and 3 before). Every reroute is now a fresh path, picked whenever
+it climbs no more than 5 m above the stretches-only one, and four ride slower than the drawn lines they replaced:
+13-F 104 → 140 s, Out of Bounds Woods 78 → 88 s, Parachute 2 39 → 45 s and I-5 220 → 257 s, on skis.
 
 ### Checks against what the resorts publish
 
@@ -1213,8 +1270,8 @@ replaced: 13-F 104 → 140 s, Out of Bounds Woods 78 → 88 s, Parachute 2 39 �
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 6 falls | none | 4 runs, 6 falls | reported |
-| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 3 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 252/252 |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
+| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 252/252 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1274,8 +1331,10 @@ stop by the base lodge, with a bus back.
 ```sh
 cd pipeline
 ../.tools/env/bin/python r10_osm.py        # Overpass -> data/resorts/<key>/raw/osm.json, work/osm.gpkg, aoi.json
-../.tools/env/bin/python -I r20_lidar.py   # ground and surface, 1 m (Stevens streams ~5 min; Baker downloads 35 LAZ
-                                           #   tiles, 6.1 GB, ~5 h, resumable, then grids them ~11 min; Crystal below)
+../.tools/env/bin/python -I r20_lidar.py   # ground and surface, 1 m (Stevens streams ~5 min; Baker streams 44 COPC
+                                           #   tiles from Planetary Computer ~25 min, or with --rockyweb downloads
+                                           #   35 LAZ tiles instead, 6.1 GB, ~5 h, resumable; Crystal below)
+../.tools/env/bin/python -I r20_copc_check.py baker G5116 G6208   # COPC vs rockyweb LAZ, point by point (~2 min a tile)
 ../.tools/env/bin/python -I r20_lidar.py --fetch crystal   # Crystal's flight lines -> raw/laz_index.json
 <python with lazrs> -I lazrange.py crystal # their stretches over the map, 2.9 GB, ~2.5 h, resumable (lazrs-python)
 ../.tools/env/bin/python -I r20_lidar.py crystal           # classifies and grids them, ~18 min
@@ -1307,13 +1366,17 @@ Known limits:
   the WA DNR portal only, whose downloads answer 403. Its 1/9″ DEM is read back by a measured offset,
   with no transformation found that gives it.
 - The trees of Crystal's south 2.2 km (south of its flight lines), Stevens' west of the county line and
-  Baker's past its 35 LAZ tiles come from the canopy map, not lidar.
-- Baker's LAZ tiles take five hours to download from rockyweb (see Baker's point cloud). The nine
-  tiles more than 600 m from a run or lift were left out to keep within the build's disk and night.
-- On ground steeper than 55° (5 m slope), which is 4.0 % of Baker's map, stand 9.4 % of its lidar trees
-  (Stevens: 1.4 % of trees on 1.1 % of its map). At 41–54 % of them the canopy map has nothing over 2 m
-  within 3 m (8–11 % on gentler ground), so some are probably rock faces, unclassified returns standing
-  over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
+  Baker's on the ridges past its flight come from the canopy map, not lidar.
+- Baker's lidar is streamed from Planetary Computer at every rebuild of `r20_lidar.py`, so the build
+  needs its token service and blobs; without them it falls back to rockyweb's five-hour download of 35
+  tiles (`--rockyweb`, or the first build's `raw/laz/` where it is kept). A COPC read now and then
+  hangs on connections the network has closed; each tile has 300 s and six tries.
+- Planetary Computer's copy, USGS's 2018 re-delivery, lacks 0.1–0.3 % of the returns of four tiles, which
+  leaves a 4,151 m² hole in G6208's ground returns, filled from USGS's 1 m DEM of the same flight.
+- On ground steeper than 55° (5 m slope), which is 4.1 % of Baker's map, stand 8.8 % of its trees
+  (Stevens: 1.4 % of trees on 1.1 % of its map). At 42 % of the lidar trees there the canopy map has
+  nothing over 2 m within 3 m (9 % on gentler ground), so some are probably rock faces, unclassified
+  returns standing over a ground interpolated under the cliff. Return counts don't separate them: in the tile with the
   most, 19–21 % of the first returns at those tops have more returns behind them, 14 % on bare steep
   ground, 56 % at trees on gentle slopes.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
@@ -1471,7 +1534,8 @@ redistributed. Each landmark model's sources, with URLs, are in
   domain), Burley Packwood (CC BY-SA 4.0), Kingofthedead (CC BY-SA 4.0).
   - Facts: Wikipedia, PCAD, the Seattle Landmarks Preservation Board's Gas Works Park report.
 
-- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 and WA Western North 2016 QL1 lidar, and the USGS 1 m DEMs of Western North 2016,
+- **Ski areas:** USGS 3DEP WA_CentralWildfire 2022 and WA Western North 2016 QL1 lidar (the latter as COPC from
+  Microsoft Planetary Computer's `3dep-lidar-copc` collection), and the USGS 1 m DEMs of Western North 2016,
   King County 2021 and Eastern Cascades 2019, and the 1/9″ DEM of Pierce County 2011 (public domain) · Pierce County's
   2010–2011 lidar (Watershed Sciences for Pierce County GIS; USGS's legacy point cloud ARRA_WA_PIERCECO_2010, with
   Pierce County's disclaimer) · NRCS SNOTEL daily snow depths, for the check that Crystal's flight was snow-free ·

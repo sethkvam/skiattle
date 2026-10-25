@@ -13,8 +13,9 @@ data/resorts/<key>/aoi.json; every later script reads it from there).
 Lidar, per resort (see r20_lidar.py for why the three kinds):
   stevens  USGS 3DEP WA_CentralWildfire_1_D22 (2022), streamed from the Entwine point tiles
            like Seattle's King County flight: ground and first returns
-  baker    USGS 3DEP WA Western North 2016 QL1, the flight's own LAZ tiles from USGS rockyweb (it
-           has no Entwine copy over Baker): ground and first returns
+  baker    USGS 3DEP WA Western North 2016 QL1, the flight's own tiles (it has no Entwine copy over
+           Baker), streamed as COPC from Microsoft Planetary Computer, or downloaded as LAZ from USGS
+           rockyweb: ground and first returns
   crystal  Pierce County's 2010 flight lines from USGS rockyweb, the stretches within reach of the runs
            and lifts (lazrange.py): ground classified here, and first returns
 """
@@ -37,10 +38,15 @@ RESORTS = {
         # headers); the index is the project's virtual point cloud, with each tile's outline. They go to
         # UTM 10N on their own datum (EPSG:3740), the frame of USGS's 1 m DEM of the flight and of the
         # rest of the map, which takes NAD83 as WGS84 (config.py). PROJ's NAD83(HARN) -> WGS 84 path
-        # goes through the HARN grid and puts the ground 1.3 m north-west of that DEM. Only the tiles
-        # within reach_m of a run or lift are used: all 44 are 8.2 GB, hours at rockyweb's pace; past
-        # them the ground is that DEM and the trees the canopy map, as at Stevens past its flight.
+        # goes through the HARN grid and puts the ground 1.3 m north-west of that DEM. All 44 tiles are
+        # streamed from Planetary Computer's COPC copies ("copc"): USGS's 2018 re-delivery of the same
+        # returns in NAD83 / UTM 10N and NAVD88 metres, converted on their own datum (r20_copc_check.py:
+        # the LAZ points to 3 mm), so they are taken as they are. Without Planetary Computer (or with
+        # --rockyweb) the LAZ tiles within reach_m of a run or lift are downloaded from rockyweb instead:
+        # all 44 are 8.2 GB, hours at its pace; past them the ground is that DEM and the trees the canopy map.
         "lidar": {"kind": "laz", "project": "WA_Western_North_2016", "year": 2016, "reach_m": 600,
+                  "copc": {"collection": "3dep-lidar-copc", "project": "USGS_LPC_WA_Western_North_2016_LAS_2018",
+                           "srs": "EPSG:26910", "z_unit": "metre"},
                   "index": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/LPC/Projects/"
                            "WA_Western_WA_QL1_LiDAR_2016_B16/WA_Western_North_2016/WA_Western_North_2016.vpc",
                   "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/"
