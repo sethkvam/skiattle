@@ -835,13 +835,11 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 21 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
-and rejoined the line after a fall). Baker's ten are from its build on all 44 lidar tiles; on the first
-build's 35 tiles it fell seven times (Lower Canuck's 194 m, Pan Face 438 m, The Canyon 290, 353 and 451
-m, Gunners Bowl 57 and 68 m), and before that eight (Pan Face, The Canyon five times, The Chute, Gunners
-Bowl). The Canyon's ground is the same to 1 cm along its line, but its rerouted line takes a different
-way through its first 100 m (3–4 m to the side, and the course starts 14 m higher), where the four new
-falls are; its other three are the first build's, 14 m further along.
+are the 19 falls in the last run of every ride test (25 before the autopilot read the snow, dodged trunks
+and rejoined the line after a fall). Baker's 8 are from its build on all 44 lidar tiles, with the blend
+(Stevens' ground and its DEM) and the edge fill and reroute described under Crystal's point cloud; five
+are on The Canyon's rerouted line. On the first build's 35 tiles Baker fell 8 times with them, 6 with the
+blend alone, 7 before that, and 8 on the gridded DEM, The Chute among them.
 
 "Off the line" means the lip the autopilot slowed for: along the line's own profile some speed lands under
 2 m, but the rider's flight a metre or two to the side, on a steep face, comes down harder. "Tilted" means
@@ -855,12 +853,12 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
 | Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
-| Lower Canuck's (Baker) | 194 m | 3.7 m EFH | a cliff band, off the line | Autopilot |
-| Pan Face (Baker) | 438 m | 4.8 m EFH | a cliff band, off the line | Autopilot |
-| The Canyon (Baker) | 29, 475 m | 4.0, 3.9 m EFH | a cliff band, off the line | Autopilot |
-| The Canyon (Baker) | 93, 94, 95, 308 m | tilted, 4.9, 0.9, 1.2 and 3.8 m EFH | tilted, three times at one lip | Rider |
-| The Canyon (Baker) | 377 m | 8.4 m/s into the ground | a rock wall beside the line | Autopilot |
-| Gunners Bowl (Baker) | 59 m | 5.0 m EFH | a cliff band, off the line | Autopilot |
+| Lower Canuck's (Baker) | 194 m | 3.7 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Pan Face (Baker) | 438 m | 4.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 82 m, 467 m | 3.8 m, 3.8 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| The Canyon (Baker) | 199, 299 m | tilted, 5.0 and 4.4 m EFH | tilted | Rider |
+| The Canyon (Baker) | 369 m | 9.0 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
+| Gunners Bowl (Baker) | 59 m | 5.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Cowboy Cliffs (Stevens) | 656 m | 3.1 m EFH | a cliff band, off the line | Autopilot |
 | Bear Pits (Crystal) | 130 m | tilted, 11.8 m EFH | tilted, off a cliff band | Rider |
 | Bear Pits (Crystal) | 189 m | 3.5 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
@@ -1056,10 +1054,12 @@ The map's ground changed on 0.22 % of its cells (median 0.25 m, p95 2.1 m). The 
 over that ground, now on one frame: 212,096 (212,092 before), median 24.7 m, p95 41.3 m. Every Stevens run rides,
 75/75, with 3 falls on 2 runs.
 
-Baker's ground needed no frame change (best shift (0, 0) m against its flight's 1 m DEM), but the blend
-applies to every map built from returns. Along the 36,859 cells where Baker's ground switches to that DEM,
-the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on 0.70 % of its cells (median 0.40 m,
-p95 3.0 m), it has 186,094 trees (186,036 before), and it rides 38/38 with 6 falls on 4 runs (7 before).
+On the first build's 35 tiles Baker's ground needed no frame change (best shift (0, 0) m against its
+flight's 1 m DEM), but the blend applies to every map built from returns. Along the 36,859 cells where
+Baker's ground switches to that DEM, the step goes from a MAD of 1.92 m to 0.19 m. Its ground changed on
+0.70 % of its cells (median 0.40 m, p95 3.0 m), it had 186,094 trees (186,036 before), and it rode 38/38
+with 6 falls on 4 runs (7 before). On all 44 tiles the step goes from a MAD of 1.89 m to 0.19 m along
+29,625 cells.
 
 Seattle's ground isn't affected. King County 2021's tiles are NAD83(2011) / Washington North (ftUS), which needs
 no datum step, and its Entwine build carried them with no shift (bounds to 0.00 m). The city's streamed ground sits
@@ -1170,11 +1170,12 @@ Throne is the map's own label), the vertical +0.6 %, and the lift verticals 10/1
 
 The fill and the reroute are shared. Past the edge of a flight's returns GDAL's edge fill had carried the edge
 cells out flat for 50 m and then stepped to the 1/3″ DEM; now it blends into that DEM over the 50 m. Where that
-moved Baker's and Stevens' ground by over 10 m (154,587 and 31,797 cells, a median 37 and 43 m from the returns),
-the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″ DEM, the new one 8.7 m and 2.4
-m (p95 24.8 m and 6.3 m). Three of their lines take the new reroute of only the stretches that cross an obstacle:
-The Canyon at Baker, Parachute 2 and Out of Bounds Woods at Stevens. Baker rides 38/38 with 8 falls on 4 runs (6
-before), four of them on The Canyon's new line; Stevens 75/75 with 1 (3 before), Out of Bounds Woods' two gone.
+moved Baker's ground (its first build's 35 tiles) and Stevens' by over 10 m (154,587 and 31,797 cells, a median
+37 and 43 m from the returns), the old fill sat a median 34.0 m and 17.6 m (p95 81.7 m and 26.0 m) off USGS's 1″
+DEM, the new one 8.7 m and 2.4 m (p95 24.8 m and 6.3 m). Three of their lines take the new reroute of only the
+stretches that cross an obstacle: The Canyon at Baker, Parachute 2 and Out of Bounds Woods at Stevens. On those
+35 tiles Baker rode 38/38 with 8 falls on 4 runs (6 before), four of them on The Canyon's new line; Stevens rides
+75/75 with 1 (3 before), Out of Bounds Woods' two gone.
 
 ### Checks against what the resorts publish
 
@@ -1185,7 +1186,7 @@ before), four of them on The Canyon's new line; Stevens 75/75 with 1 (3 before),
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
 | Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 10 falls | 1 run, 1 fall | 2 runs, 3 falls | reported |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 8 falls | 1 run, 1 fall | 2 runs, 3 falls | reported |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
