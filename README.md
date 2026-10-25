@@ -1069,8 +1069,8 @@ map they replace (`trees_check.json`; the lidar's after the rock faces are taken
 
 | | Lidar (CHM) | Canopy map |
 |---|---|---|
-| Trees | 192,302 | 61,053 |
-| Height, median / p95 | 24.1 / 48.8 m | 19.9 / 38.4 m |
+| Trees | 192,349 | 61,044 |
+| Height, median / p95 | 24.0 / 48.8 m | 19.9 / 38.4 m |
 | Cover over 2 m | 63.1 % | 47.7 % |
 | At the lidar's tree tops: the map's tallest within 3 m | | a median 6.9 m lower; under 2 m at 8.8 % |
 
@@ -1079,7 +1079,7 @@ The map's smoother canopy merges neighbouring crowns, so it finds under a third 
 against 46,634, medians 19.1 and 17.9 m and 14.3 % under 2 m; the 4.9 km² the nine tiles add hold 39k
 trees, median 35.0 m, on ground a median 1,140 m high: the forested slopes round the ski area. The whole
 map now has 202k trees (211k before the rock faces came out, 186k with 35 tiles, 71k from the canopy map
-before that), median 23.3 m. Their heights fall with the ground: a median 31.3 m (p95 52.8 m) between
+before that), median 23.3 m. Their heights fall with the ground: a median 31.2 m (p95 52.7 m) between
 700 and 1000 m, 26.8 m at 1000–1300 m, 13.2 m at 1300–1600 m and 10.3 m above 1600 m, valley old growth
 giving way to subalpine parkland.
 
@@ -1087,7 +1087,7 @@ giving way to subalpine parkland.
 
 Neither flight has a vegetation class, so on a cliff the returns off the rock stay unclassified (class
 1) and the detector finds "trees" where the rock stands over the ground gridded from the class-2 returns.
-On the 44-tile build, 8.8 % of Baker's trees stood on ground steeper than 55° (5 m slope), which is
+On the 44-tile build, 8.7 % of Baker's trees stood on ground steeper than 55° (5 m slope), which is
 4.1 % of its map. `r31_rock_faces.py` measured what tells them apart on a sample labelled by eye, and
 `r30_trees.py` now takes out the tops the best measure calls rock.
 
@@ -1137,27 +1137,27 @@ so the fix is on the trees.
 more returns behind them (at least 10 first returns; the 1 m counts are `out/first_returns_1m.tif`). On
 the labelled sample it takes out 39 steep tops, 36 of them rock: **92 % of what it removes is rock, and it
 removes 78 % of the rock** (36 of 46). It takes out none of the 49 trees on gentle ground, and 12 of the
-29 unsure tops. Over the whole map it takes out 8,397 of 210,756 tops:
+29 unsure tops. Over the whole map it takes out 8,396 of 210,802 tops:
 
 | Ground under the top | Trees before | After | Removed |
 |---|---|---|---|
-| Under 40° | 155,699 | 154,745 | 0.61 % |
-| 40–50° | 28,471 | 27,792 | 2.4 % |
-| 50–55° | 8,101 | 7,210 | 11 % |
-| Over 55° | 18,485 | 12,612 | 32 % |
+| Under 40° | 155,871 | 154,920 | 0.61 % |
+| 40–50° | 28,595 | 27,918 | 2.4 % |
+| 50–55° | 8,001 | 7,109 | 11 % |
+| Over 55° | 18,335 | 12,459 | 32 % |
 
-**Baker's share of trees on ground over 55° goes from 8.8 % to 6.2 %, against 4.1 % of its map.** Where
+**Baker's share of trees on ground over 55° goes from 8.7 % to 6.2 %, against 4.1 % of its map.** Where
 it took tops out, the canopy map has nothing over 2 m within 3 m at 83–87 % of them (at 6–23 % of the
 trees kept, by slope) and NAIP's NDVI is a median 0.11–0.18 (0.34–0.45 at the trees kept), on gentle
 ground as on steep. 48 of the tops it took out, drawn at random and looked at the same way (not blind:
 every crop was a removed top; `work/rock_audit.json`), are 35 rock, 2 trees and 11 unsure.
 
-At Stevens the same share is not rock. Its 2022 flight's returns would lose 1,356 of 212,092 trees,
-1,197 of them on ground under 40°, and 48 of the 1,356 drawn at random are 11 rock (talus, roads, roofs),
-35 vegetation (mostly dense leafy canopy, which stops the pulse as rock does) and 2 unsure (NAIP 2015, 6
-July and 7 August; four of Stevens' six 2023 quarter-quads were flown on 29 October, under snow). So the
-rule is on for Baker only (`ROCK_SHARE`), and Stevens' trees are as they were: 1.4 % of them on the 1.1 %
-of its map over 55°.
+At Stevens the same share is not rock. Its 2022 flight's returns would lose 1,358 of 212,096 trees, 1,200
+of them on ground under 40°, and 48 of the 1,356 it took out of K6's first build (212,092 trees), drawn
+at random, are 11 rock (talus, roads, roofs), 35 vegetation (mostly dense leafy canopy, which stops the
+pulse as rock does) and 2 unsure (NAIP 2015, 6 July and 7 August; four of Stevens' six 2023 quarter-quads
+were flown on 29 October, under snow). So the rule is on for Baker only (`ROCK_SHARE`), and Stevens'
+trees are as they were: 1.4 % of them on the 1.1 % of its map over 55°.
 
 ### Stevens' ground and its DEM
 
