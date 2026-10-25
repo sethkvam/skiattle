@@ -42,6 +42,8 @@ DENY = [
     "Bash(git * push *main)",  # git -C <dir> push origin main
     "Bash(git * push *:main *)",
     "Bash(git * push * main *)",
+    "Bash(git push */main *)",  # git push origin HEAD:refs/heads/main --no-verify
+    "Bash(git * push */main *)",
     # The existing force-push and delete denies start with git push; these cover git -C <dir>,
     # and -f straight after push, which Bash(git push * -f*) misses.
     "Bash(git push -f*)",
