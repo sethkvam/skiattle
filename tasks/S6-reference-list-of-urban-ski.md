@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Research
 Needs: -
-Branch: -
+Branch: night/S6-reference-list-of-urban-ski
 Model: claude-sonnet-5-5, effort medium
 
 ## Task
