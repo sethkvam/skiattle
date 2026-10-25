@@ -114,7 +114,13 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
-	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd
+	# The trunk and gap the collision test probes, picked from the trunk tiles each run.
+	if ! python3 tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
+		echo "validate: tools/tree_probe.py failed" >&2
+		cat "$logdir/tree_probe.log" >&2
+		exit 1
+	fi
+	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
 	run_godot settings 300 --script res://tools/test_settings.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
