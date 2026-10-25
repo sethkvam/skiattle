@@ -4,8 +4,10 @@
 #   tools/tracker.sh open     one line per open task: id, status, lane, needs, done-when
 #                             ticked/total, "pr" when a commit subject on HEAD names it, title
 #   tools/tracker.sh ready    the open ready-for-agent or blocked tasks whose Needs have all
-#                             closed and that nobody has taken (Branch: -), in queue order
-#                             ("blocked" only means Needs are open)
+#                             closed, that nobody has taken, and whose lane has no taken
+#                             task, in queue order ("blocked" only means Needs are open)
+#   tools/tracker.sh taken    one line per taken open task: id, lane, the branch that took it
+#   tools/tracker.sh branch ID the branch a worker for the task is launched on
 #   tools/tracker.sh check    exit 1 when a task file breaks the rules below
 #   tools/tracker.sh model ID the model to launch the task's worker with: its "Model:"
 #                             line, or worker_model in tasks/queue.md when it has none
@@ -61,13 +63,44 @@ closed_ids() {
 	done
 }
 
+# A task is taken when its Branch: line is set on this checkout, when a branch named
+# night/<ID>-* exists, or when a branch's own commits set its Branch: line. Every worktree
+# on this machine shares one .git, so a worker's branch counts from the moment T3 creates
+# it, before the worker's first commit, and without asking GitHub.
+cmd_taken() {
+	{
+		for f in tasks/[A-Z][0-9]-*.md; do
+			b=$(field "$f" Branch)
+			[ "$b" = "-" ] || echo "$(id_of "$f") $b"
+		done
+		git for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null | while read -r ref; do
+			case "$ref" in night/[A-Z][0-9]-*)
+				id=${ref#night/}
+				echo "${id%%-*} $ref"
+				continue
+				;;
+			esac
+			git diff --name-only main..."$ref" -- 'tasks/[A-Z][0-9]-*.md' 2>/dev/null | while read -r f; do
+				if git show "$ref:$f" 2>/dev/null | grep -Eq '^Branch: *[^ -]'; then echo "$(id_of "$f") $ref"; fi
+			done
+		done
+	} | sort -u | while read -r id ref; do
+		f=$(ls tasks/"$id"-*.md 2>/dev/null | head -1)
+		if [ -n "$f" ] && [ "$(field "$f" State)" != closed ]; then echo "$id $(field "$f" Lane | tr ' ' _) $ref"; fi
+	done
+}
+
 cmd_ready() {
 	closed=$(closed_ids)
+	taken=$(cmd_taken)
+	taken_ids=$(printf '%s\n' "$taken" | cut -d' ' -f1)
+	busy_lanes=$(printf '%s\n' "$taken" | cut -d' ' -f2)
 	order=$(sed -n 's/^[0-9]*\. *\([A-Z][0-9]\)[^A-Za-z0-9].*/\1/p' tasks/queue.md 2>/dev/null || true)
 	for f in tasks/[A-Z][0-9]-*.md; do
 		[ "$(field "$f" State)" = closed ] && continue
 		case "$(field "$f" Status)" in ready-for-agent | blocked) ;; *) continue ;; esac
-		[ "$(field "$f" Branch)" = "-" ] || continue
+		if printf '%s\n' "$taken_ids" | grep -qx "$(id_of "$f")"; then continue; fi
+		if printf '%s\n' "$busy_lanes" | grep -qx "$(field "$f" Lane | tr ' ' _)"; then continue; fi
 		ok=1
 		for n in $(field "$f" Needs | tr ',' ' '); do
 			[ "$n" = "-" ] && continue
@@ -145,10 +178,19 @@ cmd_model() {
 	printf '%s\n' "$m"
 }
 
+cmd_branch() {
+	f=$(ls tasks/"$1"-*.md 2>/dev/null | head -1)
+	[ -n "$f" ] || { echo "tracker: no task '$1'" >&2; exit 2; }
+	b=$(basename "$f" .md)
+	printf 'night/%s\n' "$b"
+}
+
 case "${1:-}" in
 open) cmd_open ;;
 ready) cmd_ready ;;
+taken) cmd_taken ;;
+branch) cmd_branch "${2:?usage: tools/tracker.sh branch ID}" ;;
 check) cmd_check ;;
 model) cmd_model "${2:?usage: tools/tracker.sh model ID}" ;;
-*) sed -n '2,18p' "$0" >&2; exit 2 ;;
+*) sed -n '2,20p' "$0" >&2; exit 2 ;;
 esac

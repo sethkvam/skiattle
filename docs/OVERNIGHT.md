@@ -22,32 +22,46 @@ reads.
 | Night log | what happened, for the morning | `tasks/night-log.md` (ignored by git) |
 
 State lives in three places the dispatcher can always read: the task files and queue
-(what should happen), T3's thread list and GitHub's PR list (what is happening), and the
-night log (what happened). No tick depends on remembering the previous one.
+(what should happen), T3's thread list and this machine's branches (what is happening),
+and the night log (what happened). No tick depends on remembering the previous one.
+
+A tick never runs `gh`. The owner's Claude settings ask before any `gh` command, and an
+unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:09 sat on
+`gh pr list` until 10:24. T3's thread list carries each worker's PR number and state, and
+`tools/tracker.sh taken` reads the branches every worktree shares.
 
 ## A tick
 
-1. **Window.** Read `hours` in `queue.md`. Outside it, append one line to the night log
-   and stop.
+0. **Start.** Run `tools/tick.sh start`. Before every resume, review and launch below, run
+   `tools/tick.sh fresh`; when it fails, the tick has waited on something for more than
+   ten minutes and its inventory is stale, so log one line and stop.
+1. **Window.** Read `hours` in `queue.md`. Outside it, the tick is a rehearsal: do the
+   inventory and work out step 5's launches, log them as "would launch", and stop
+   without resuming, reviewing or launching.
 2. **Inventory.** List this project's threads whose titles start with `Night:`. For each
    running one, note its task id. For each that stopped with a rate-limit error, parse the
-   reset time from the error text. For each with a linked PR, note the PR state and checks.
+   reset time from the error text. For each, note the PR number and state from the
+   thread's `pullRequests`. Run `tools/tracker.sh taken` for the tasks agents hold.
 3. **Resume.** If the current time is past a paused worker's reset time, send it
    "continue from where you stopped" with `t3_thread_send`. Count it as running. Never
    launch a replacement for a paused worker.
-4. **Review.** For each worker whose PR is open and whose thread has finished: run the
-   review (below). With `auto_merge: on`, merge a PR whose gate passed and whose review
-   found nothing; otherwise post the verdict as a PR comment and leave it. Close the
+4. **Review.** For each worker whose PR is open and whose thread has finished: start the
+   review (below) with `delegate_task` and `clientRequestId` `review-pr<N>`, so a later
+   tick that sees the same PR doesn't start a second review. Never merge: the owner's
+   settings deny `gh pr merge`, so `auto_merge: on` has nothing to run yet. Close the
    worker's task file only through the PR, never from the dispatcher.
-5. **Launch.** While running workers are fewer than `max_parallel`, tonight's launches
-   are fewer than `max_launches_per_night`, and `tools/tracker.sh ready` has a task whose
-   lane has no open PR and no taken task (an open task with its `Branch:` set, which an
-   agent is working on without a PR yet): launch one. Title `Night: <id> <title>`, a new worktree on branch
-   `night/<id>-<slug>` from `main`, `modelSelection` from `tools/tracker.sh model <id>`,
-   and the message below. That prints the task's `Model:` line, or `worker_model` when it
-   has none; without `modelSelection` the worker inherits the dispatcher's own model. A
-   `claude-` model runs on Claude and a `gpt-` model on Codex. A task with no `Model:`
-   line takes its provider from `worker_provider`.
+5. **Launch.** While running workers are fewer than `max_parallel` and tonight's launches
+   are fewer than `max_launches_per_night`, launch the first task in
+   `tools/tracker.sh ready`. That list already leaves out tasks an agent has taken (a
+   `night/<id>-*` branch, or a `Branch:` line set on `main` or on the agent's own branch)
+   and every task in a lane that has one. Title `Night: <id> <title>`, a new worktree on
+   the branch `tools/tracker.sh branch <id>` prints, from `main`, `modelSelection` from
+   `tools/tracker.sh model <id>`, and the message below. That prints the task's `Model:`
+   line, or `worker_model` when it has none; without `modelSelection` the worker inherits
+   the dispatcher's own model. A `claude-` model runs on Claude and a `gpt-` model on
+   Codex. A task with no `Model:` line takes its provider from `worker_provider`. If the
+   launch fails because the branch exists, another tick launched that task: log it and
+   launch nothing more this tick. Run `tools/tracker.sh ready` again before each launch.
 6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
    time, action, task id, thread or PR link, and the reset time if a limit was hit.
 
@@ -65,11 +79,16 @@ next tick is 40 minutes away; nothing is lost.
 > closes it. If the task is too big, ship the first slice that passes and add the rest as a
 > new task file. If you hit a usage limit, stop; you will be resumed.
 
+Under the owner's current settings a worker waits for approval at `git push` and
+`gh pr create`. It waits with its work committed, and its branch keeps the task taken, so
+no tick launches it again.
+
 ## Review
 
-The reviewer reads the diff and the task file, then answers three questions: does every
-ticked box have a check in the diff or the log that ran it, did the gate pass in the PR's
-last run, and does the change touch `rider.gd`, `autopilot.gd` or `ride.gd` without a
+The reviewer reads the diff (`git diff main...<branch>`; the branch is on this machine,
+so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers three
+questions: does every ticked box have a check in the diff or the log that ran it, did the
+gate pass in the worker's last `tools/validate.sh` run, and does the change touch `rider.gd`, `autopilot.gd` or `ride.gd` without a
 before-and-after trace. A change to the rider is one coupled system with the autopilot and
 the ride tests, so the reviewer traces the knock-on effects the way Windfall's
 `sim-reviewer` does: a rule that chatters at a boundary, a fix that moves a failure to
@@ -77,7 +96,7 @@ another run, a test that passes by loosening its own threshold.
 
 With pstack installed, `interrogate` runs here as a second reviewer on a different model.
 Until then it is one `delegate_task` with the `reviewer` model from `queue.md` and its
-effort in `target.options`.
+effort in `target.options`. Its verdict stays in its own thread, which the morning reads.
 
 ## Budget
 
@@ -117,6 +136,14 @@ the prompt, or the enabled flag. The two older tasks that only resume limited th
 ("Resume limited threads Skiattle 4hs", "Resume claude threads") do a subset of step 3
 and can be deleted once the dispatcher has run a night.
 
+Rehearse before enabling it, and again after any change to this procedure, the registered
+prompt or the owner's `~/.claude/settings.json`: by day, with someone watching, call
+`run_scheduled_task_now`. Outside `hours` the tick only reads, so a rehearsal launches
+nothing. It passes when the tick finishes within a few minutes, asks for no approval, and
+replies with a "would launch" line that matches `tools/tracker.sh ready`. A tick that
+stops at an approval prompt by day stops at the same prompt at 01:00. The first night
+skipped this, and found the `gh` prompt nine hours late.
+
 A scheduled task takes its model, effort and runtime mode from the thread that registers
 it, and `update_scheduled_task` changes none of them. A first registration, from a Fable
 5.1 thread, would have run every tick on the most expensive model and was replaced. To
@@ -131,12 +158,14 @@ of truth; change it here first, then update the scheduled task.
 
 ```
 You are the overnight dispatcher for Skiattle. Follow docs/OVERNIGHT.md in the project
-root exactly; it is the procedure, this message is only the trigger. Read
-tasks/queue.md for settings and order. Do one tick: window, inventory, resume, review,
-launch, log. Launch workers with t3_thread_launch (title "Night: <id> <title>",
-workspaceStrategy worktree from main on branch night/<id>-<slug>, modelSelection from
-tools/tracker.sh model <id>, the worker message from the doc). Resume paused workers with t3_thread_send. With auto_merge off, never merge;
-post the review verdict as a PR comment. Append every action to tasks/night-log.md.
+root exactly; it is the procedure, this message is only the trigger. Run
+tools/tick.sh start first, and tools/tick.sh fresh before every resume, review and
+launch; stop when it fails. Never run gh. Read tasks/queue.md for settings and order. Do
+one tick: window, inventory, resume, review, launch, log. Launch the first task in
+tools/tracker.sh ready with t3_thread_launch (title "Night: <id> <title>",
+workspaceStrategy worktree from main on the branch tools/tracker.sh branch <id> prints,
+modelSelection from tools/tracker.sh model <id>, the worker message from the doc). Resume
+paused workers with t3_thread_send. Never merge. Append every action to tasks/night-log.md.
 Reply with the log lines you added and nothing else. If you hit a usage limit, write the
 reset time to the log and stop.
 ```
