@@ -52,10 +52,11 @@ Stevens' filled cells to a median 8.7 m and 2.4 m off USGS's 1″ DEM, from 34.0
 Merged with `main` at a948a46 (D1), the gate rides every ski area on the snowboard as well, and the
 board failed Crystal's I-405 and Northway Bowl. On I-405 the reroute, which ignored height, had gone
 down a hollow and 46 m up pitches of up to 32° to get round a few cells of road bank; the skis stepped
-up them and the board stalled. A first fix (`14cedad`: each metre climbed at 50 m of open snow, no step
-steeper than 25°) passed I-405 but left Silver Basin with no way round and pickhandle ridge failing on
-the board, and a ride review found the 25° wall leaky to zigzags and the climb cost favouring long
-traverses. `r40_runs.py` now charges only the climb beyond a 10° grade, which the rider skates, ten
-times as much on ground steeper than 25°, and ends a rerouted course at its lowest point when it would
-climb over 2 m into the drawn line's end (README, Rideable). On that build every run rides on both
-profiles at all three areas.
+up them and the board stalled. Two ride reviews shaped the fix (`14cedad`, `5c62825`, then this one):
+a 25° wall left Silver Basin no way round and let zigzags climb near 50°, a cost on every metre
+climbed favoured long traverses, and a general end trim fired on trivia and rescued one run. In
+`r40_runs.py` a step that climbs steeper than 10° (which the rider skates) now costs its whole rise at
+50 m of open snow, ten times that on ground steeper than 25°, and a course the path search built ends
+at the bottom of a final climb with a pitch over 25°: only Cowboy Cliffs. On that build every run rides
+on both profiles at all three areas. The README's falls figures follow this build's gate in the next
+commit.
