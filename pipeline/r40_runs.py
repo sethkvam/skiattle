@@ -26,9 +26,11 @@ Two checks against the ground, because OSM runs are often drawn by hand over ima
   hold: its floor_max_angle is 55 deg) is rerouted on the least-cost path around it through the same
   corridor, forest still costing more than open snow: the whole line on a fresh path from top to bottom,
   or, when that path climbs CLIMB_MORE_M more, only each stretch that crosses one (with SPLICE_M either
-  side) replaced by the path between its ends, the rest of the line as drawn. The path ignores height,
-  and on 1 m lidar ground the fresh path took cat tracks such as Crystal's I-405 up 25 m climbs to get
-  round a few cells of road bank; for cliff lines (Stevens' Cowboy Cliffs) it is the better way down.
+  side) replaced by the path between its ends, the rest of the line as drawn. Each metre the path
+  climbs costs CLIMB_COST_M of open snow and no step of it climbs steeper than STEP_UP_MAX_DEG:
+  ignoring height, it had taken cat tracks such as Crystal's I-405 down hollows and up 32° pitches to
+  get round a few cells of road bank. For cliff lines (Stevens' Cowboy Cliffs) the fresh path is the
+  better way down.
   A course starts where its line first falls
   down the slope (START_STEP_M over the next 6 m and START_DROP_M over 20 m, heading within
   START_ACROSS_DEG of the fall line, on ground of START_SLOPE_DEG or more; at most START_MAX_M in): the rider can't push off from a
@@ -41,6 +43,7 @@ Each kept run becomes a course for the game: points every STEP_M on the engine t
 (as Seattle's courses), from top to bottom.
 """
 import json
+import math
 import re
 import sys
 import time
@@ -52,9 +55,10 @@ import numpy as np
 import shapely
 import shapely.ops
 from scipy import ndimage
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
 from shapely.geometry import LineString, MultiLineString, Point
 from shapely.ops import linemerge, unary_union
-from skimage.graph import MCP_Geometric
 
 from config import ROOT
 from resortkit import Grid, lift_lines
@@ -73,6 +77,11 @@ MIN_LEN = 60.0
 WALL_DEG = 50.0
 SPLICE_M = 40.0            # a reroute can replace the line just this far either side of what it crosses
 CLIMB_MORE_M = 5.0         # and does, when a fresh path from top to bottom would climb this much more
+CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: the rider steps up about 0.2 m/s of
+                           # height (13 m in 71 s up a 32° pitch on Crystal's I-405) and rides at about 10 m/s
+STEP_UP_MAX_DEG = 25.0     # and no step climbs steeper: test_rider_physics.gd steps up 30°, the skis took
+                           # I-405's 32° pitch at 0.18 m/s, the snowboard stalled on it, and a steeper one
+                           # stopped both
 OBSTACLE_CLEAR = 2.0       # m kept from a building or a tower
 TERMINAL_W = 9.0           # m between a terminal's posts (r50_export.py)
 START_DROP_M, START_STEP_M, START_MAX_M = 1.0, 0.6, 60.0   # over the next 20 m, the next 6 m; at most this far in
@@ -147,7 +156,10 @@ def lane_offset(xy, dist_open, grid):
 
 
 def least_cost(grid, cost_fn, a, b, area):
-    """Least-cost path from point a to b (east, north) over the 1 m cells inside `area` -> LineString or None."""
+    """Least-cost path from point a to b (east, north) over the 1 m cells inside `area` -> LineString or None.
+    A step to a neighbouring cell costs its length times the mean of the two cells' costs, plus CLIMB_COST_M
+    for each metre it climbs on the ground (smoothed over 3 m), and none climbs steeper than STEP_UP_MAX_DEG,
+    so the path is directed: down is cheaper than up."""
     x0, y0, x1, y1 = [int(v) for v in area.bounds]
     x0, y0 = max(x0, grid.x0), max(y0, grid.y0)
     x1, y1 = min(x1 + 1, grid.x1), min(y1 + 1, grid.y1)
@@ -162,17 +174,33 @@ def least_cost(grid, cost_fn, a, b, area):
     for i, j in (ia, ib):
         if not (0 <= i < cost.shape[0] and 0 <= j < cost.shape[1]) or not np.isfinite(cost[i, j]):
             return None
-    m = MCP_Geometric(cost)
-    m.find_costs([ia], [ib])
-    try:
-        path = np.asarray(m.traceback(ib), float)
-    except ValueError:      # the corridor has no way through
+    z = ndimage.uniform_filter(grid.dem[r0:r1, c0:c1].astype(np.float64), 3, mode="nearest")
+    R, C = cost.shape
+    ok = np.isfinite(cost)
+    idx = np.arange(R * C).reshape(R, C)
+    src, dst, w = [], [], []
+    for dr, dc in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
+        A = (slice(max(0, -dr), R - max(0, dr)), slice(max(0, -dc), C - max(0, dc)))
+        B = (slice(max(0, dr), R - max(0, -dr)), slice(max(0, dc), C - max(0, -dc)))
+        length = math.hypot(dr, dc)
+        rise = z[B] - z[A]
+        m = ok[A] & ok[B] & (rise < length * math.tan(math.radians(STEP_UP_MAX_DEG)))
+        step = length * 0.5 * (cost[A] + cost[B]) + CLIMB_COST_M * np.clip(rise, 0, None)
+        src.append(idx[A][m])
+        dst.append(idx[B][m])
+        w.append(step[m])
+    g = csr_matrix((np.concatenate(w), (np.concatenate(src), np.concatenate(dst))), shape=(R * C, R * C))
+    start, end = ia[0] * C + ia[1], ib[0] * C + ib[1]
+    dist, pred = dijkstra(g, directed=True, indices=start, return_predecessors=True)
+    if not np.isfinite(dist[end]):      # the corridor has no way through
         return None
-    if len(path) < 2:
+    path = [end]
+    while path[-1] != start:
+        path.append(pred[path[-1]])
+    rr, cc = np.divmod(np.asarray(path[::-1]), C)
+    if len(rr) < 2:
         return None
-    e = x0 + path[:, 1] + 0.5
-    n = y1 - path[:, 0] - 0.5
-    return LineString(np.column_stack([e, n])).simplify(1.0)
+    return LineString(np.column_stack([x0 + cc + 0.5, y1 - rr - 0.5])).simplify(1.0)
 
 
 def ascent(line, grid):

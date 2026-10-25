@@ -963,10 +963,13 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
   clear) or over ground steeper than 50° (the rider's floor limit is 55°) goes round it through the same
   corridor: on a fresh least-cost path from top to bottom, or, where that path would climb over 5 m more,
   with only the stretches that cross one (40 m either side) replaced and the rest as drawn. The path
-  ignores height, and on Crystal's 1 m lidar ground a few cells of road bank sent I-405 up a 25 m climb on
-  it. 14, 20 and 49 runs, typically moved 3–30 m; 8 of them by their stretches only (Crystal's I-405, I-5,
-  pickhandle ridge, 13-F and Lower Employee Housing, Stevens' Parachute 2 and Out of Bounds Woods, Baker's
-  The Canyon). One line has no way round and stays as drawn (Baker's Gunners Bowl).
+  counts each metre it climbs as 50 m of open snow and climbs no step steeper than 25°: the rider steps up
+  about 0.2 m/s of height (13 m in 71 s up a 32° pitch) and rides at about 10 m/s, and
+  `test_rider_physics.gd` steps it up 30°. A path that ignored height had taken Crystal's I-405 down a
+  hollow and 46 m up again to get round a few cells of road bank, which the snowboard couldn't climb.
+  14, 22 and 48 runs, typically moved 4–30 m; two by their stretches only (Crystal's I-405, Stevens'
+  South Park). The reroutes climb at most 47 m (Stevens' Cowboy Cliffs, 82 m before) and I-405 35 m (69 m
+  before). Two lines have no way round and stay as drawn (Baker's Gunners Bowl, Crystal's Silver Basin).
 - **Start.** A course starts where its line first falls down the slope: 0.6 m in the next 6 m, 1 m in
   20 m, within 50° of the fall line, on ground of 6° or more, at most 60 m in. The rule dates from when the rider
   couldn't push off from a standstill across a side slope; it can now, but a skier skates that bit off the unload ramp anyway.

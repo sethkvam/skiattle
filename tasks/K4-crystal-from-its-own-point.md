@@ -46,3 +46,16 @@ map in the README. `r60_verify`: no pass or fail changes from `main`; Crystal's 
 under 3 m. `tools/validate.sh`: ok (all) in 433 s; Crystal 139/139 with 3 falls on 2 runs,
 Baker 38/38 with 8 on 4, Stevens 75/75 with 1. The shared edge fill brings Baker's and
 Stevens' filled cells to a median 8.7 m and 2.4 m off USGS's 1″ DEM, from 34.0 m and 17.6 m.
+
+### 2026-10-24, after D1
+
+Merged with `main` at a948a46 (D1), the gate rides every ski area on the snowboard as well, and the
+board failed two Crystal runs. On I-405 the reroute, which ignored height, had gone down a hollow and
+46 m up pitches of up to 32° to get round a few cells of road bank; the skis stepped up them and the
+board stalled. `r40_runs.py` now counts each metre climbed as 50 m of open snow and climbs no step
+steeper than 25° (README, Rideable). `tools/validate.sh` on that build, in 772 s: everything passes
+on skis (Baker 38/38 with 6 falls on 3 runs, Stevens 75/75 with 1, Crystal 139/139 with 4 on 3), and
+on the board Baker 38/38 and Stevens 75/75, but Crystal 137/139: Northway Bowl and pickhandle ridge,
+which the board also failed on the earlier lines. T3 (Rider lane) is that work; this PR waits for it,
+and the falls figures in the README follow its gate.
+
