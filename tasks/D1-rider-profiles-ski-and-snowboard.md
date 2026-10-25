@@ -22,8 +22,8 @@ the board's set: frontside and backside spins, and switch.
 
 ## Done when
 
-- [ ] `test_rider_physics` passes for both profiles, including the check against free speed and the T1 check.
-- [ ] With each profile the city rides 10/10 and the ski areas hold T1's count.
+- [x] `test_rider_physics` passes for both profiles, including the check against free speed and the T1 check.
+- [x] With each profile the city rides 10/10 and the ski areas hold T1's count.
 
 ## Comments
 
@@ -39,5 +39,8 @@ were revised with reasons: a wetted area of 0.25 m² sank the board 5 m short of
 cased the lip at 474 m on Tye Cliffs/Chutes (no source told it from the skis' 6, so it is 6); the
 heelside grip is 8.5/s because 7/s put the board into a trunk on Out of Bounds Woods that the skis
 graze. The board model is primitives, headless; the owner's `capture.gd` views are the visual check.
-Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
+`tools/validate.sh`: ok (all) in 674 s on the branch merged with `main` at `53e1e3c` (J1's scene: the
+city is 13 courses now, 13/13 on each profile; the ski areas 38/38, 75/75, 139/139 on each). The city
+trace on skis is identical to main's rider on all 13 courses; the ski areas' traces were identical before
+the merge, which left them untouched. Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
 two profiles until D2 and D3 add theirs.
