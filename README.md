@@ -1444,8 +1444,12 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd    
 ```
 
 The capture views are each trail map's painted view (from the north over Baker and Stevens, from the
-east over Crystal) and the view from the top lift toward Shuksan, Glacier Peak and Rainier. They are
-meant to sit beside the trail maps and photographs for a person to compare; that comparison hasn't
+east over Crystal) and the view from the top lift toward Shuksan, Glacier Peak and Rainier. The
+summit eye stands 1.8 m over the snow, 15 m past the top terminal toward the peak, and further out,
+a metre at a time, until it is 1 m outside every tree crown taller than it (`summit_out` in
+`r50_export.py`). At 15 m, Stevens' eye stood under a 10.9 m tree's crown and the top 40 % of its
+picture was the crown's underside; it now stands 23 m out. Baker's and Crystal's stay at 15 m. The views
+are meant to sit beside the trail maps and photographs for a person to compare; that comparison hasn't
 been made yet.
 
 Known limits:
