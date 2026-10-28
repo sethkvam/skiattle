@@ -35,6 +35,15 @@ raises its baseline; nothing lowers one.
 - **The bash-guard hook blocks `rm`, `git restore`, force pushes and `cd` with a heredoc.**
   Move files aside with `mv` into `$TMPDIR`, and merge `main` into a PR branch instead of
   rebasing.
+- **Each worktree costs 10–20 GB once it rebuilds its `data/`.** Stale ones filled the disk
+  on 2026-10-28. Prefer a T3 worktree (start the thread in a worktree): T3 removes those
+  when they go stale. If you make one with `git worktree add`, remove it once its PR merges
+  or the experiment ends, and leave no detached-HEAD worktrees behind. The hook lets
+  `git worktree remove <path>` through; add `--force` only when the leftovers are
+  regenerated output such as Godot's `.gd.uid` files. The sandbox stops git deleting
+  `.git/worktrees/<name>` and a worktree's `.claude/agents`, so ask the owner to finish with
+  `git worktree prune` in their Terminal. A folder moved into `$TMPDIR` still takes space
+  until the session restarts.
 - **`rider.gd` is one coupled system** with `autopilot.gd` and `test_runs.gd`. A change
   that fixes one run has moved failures to others. Before refactoring rider code, record a
   full-precision ride trace and diff it after (see `docs/OVERNIGHT.md`, "Review"). Before a
