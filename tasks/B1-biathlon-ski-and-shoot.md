@@ -1,10 +1,10 @@
 # B1: Biathlon: ski and shoot
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Game mode
 Needs: L1
-Branch: -
+Branch: t3/3e1c8e58
 
 ## Task
 
@@ -19,13 +19,13 @@ next to an existing run. A park in the city or a flat at a ski area base both wo
 
 ## Touches
 
-`ride.gd` (mode, HUD), new `biathlon.gd`, new range and rifle models, a heart-rate value read from the rider (read only; leave rider physics to the Rider lane).
+`ride.gd` (mode, HUD), `events.gd` (medals by time), `events.json`, new `biathlon.gd` (with the range and rifle models, built in code), new `test_biathlon.gd`, new `pipeline/biathlon_range.py`, `tools/validate.sh`, a heart-rate value read from the rider (read only; leave rider physics to the Rider lane).
 
 ## Done when
 
-- [ ] A headless test fires scripted shots and scores hits and misses against the target geometry.
-- [ ] Sway amplitude rises after a hard climb and settles at rest, at a rate set by a cited heart-rate recovery figure.
-- [ ] Each miss adds one penalty loop that the course enforces.
-- [ ] A biathlon run finishes under the autopilot with scripted shooting.
+- [x] A headless test fires scripted shots and scores hits and misses against the target geometry.
+- [x] Sway amplitude rises after a hard climb and settles at rest, at a rate set by a cited heart-rate recovery figure.
+- [x] Each miss adds one penalty loop that the course enforces.
+- [x] A biathlon run finishes under the autopilot with scripted shooting.
 
 ## Comments
