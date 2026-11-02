@@ -11,6 +11,8 @@ extends RefCounted
 ##   - big_air: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1).
 ##   - freeride: one run down a face from a start gate to a finish arch, with no line to follow and
 ##     no reset for leaving one.
+##   - biathlon: three loops, a bout on the range after each of the first two and a penalty loop per
+##     target left standing, against the clock (scripts/biathlon.gd). Medals by time.
 ## The judged formats take each run's score from a hook until S4 scores runs, and give medals by
 ## the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000 points, silver
 ## 40,000 and bronze 25,000).
@@ -182,6 +184,14 @@ static func medal_for_score(score: Variant, medals: Dictionary) -> String:
 		return ""
 	for m in MEDALS:
 		if medals.has(m) and float(score) >= float(medals[m]):
+			return m
+	return ""
+
+
+## A timed event's medal by its limits ({gold, silver, bronze} s), or "".
+static func medal_for_time(t: float, limits: Dictionary) -> String:
+	for m in MEDALS:
+		if limits.has(m) and t <= float(limits[m]):
 			return m
 	return ""
 
