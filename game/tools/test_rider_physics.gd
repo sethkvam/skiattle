@@ -18,7 +18,9 @@
 # Wall rides: at 12 m/s, 25° off a test wall with wall_ride held, the rider goes along it for the
 # distance its entry and flight predict (integrated here, within 5 %) and lands clean; without the
 # hold, too slow, or too square-on it doesn't ride. It tops out onto a low wall's roof, kicks off one
-# wall onto another, climbs higher off a bank, and leaves a wall it lets go of.
+# wall onto another, climbs higher off a bank, and leaves a wall it lets go of. Met going down a street
+# it doesn't turn the fall round, a brush doesn't ride, and a rise that only just reaches the top of a
+# wall rides it once.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -404,13 +406,15 @@ func _run_at_wall(world: Node3D, v0: float, deg: float, hold: bool, z_off := 1.5
 	return rider
 
 
-## The flight predicted from the velocity v as the wall is met, wall normal +z: the share carve of the
-## energy into the wall turned up it, mu_glide of it off the speed, then gravity and drag as rider.gd
+## The flight predicted from the velocity v as the wall is met, wall normal +z, by the rule the README
+## states: the share carve of the energy into the wall turned up it (met falling, the speed it gives
+## taken off the fall), mu_glide of it off the speed, then gravity and drag as rider.gd
 ## steps them, each frame's move at the new velocity, until back at the height it started. Returns
 ## {distance, height, v_down}.
 func _predict_wall_ride(v: Vector3) -> Dictionary:
 	var into := -v.z
-	var vel := Vector3(v.x, sqrt(v.y * v.y + _profile.carve * into * into), 0.0)
+	var rise: float = sqrt(v.y * v.y + _profile.carve * into * into) if v.y > 0.0 else v.y + sqrt(_profile.carve) * into
+	var vel := Vector3(v.x, rise, 0.0)
 	vel -= vel.normalized() * _profile.mu_glide * into
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	var k: float = 0.5 * Rider.RHO * _profile.cda_up / Rider.MASS
@@ -464,7 +468,8 @@ func _wall_rides(world: Node3D) -> bool:
 	ok = ok and good
 	await _free(rider)
 	for case in [["no hold", 12.0, 25.0, false, false], ["5 m/s", 5.0, 25.0, true, false],
-			["70° off it", 7.0, 70.0, true, false], ["held, 40° off it", 11.0, 40.0, true, true]]:
+			["70° off it", 7.0, 70.0, true, false], ["a brush at 3°", 12.0, 3.0, true, false],
+			["held, 40° off it", 11.0, 40.0, true, true]]:
 		rider = await _run_at_wall(world, case[1], case[2], case[3], 1.0)
 		for i in 120:
 			await physics_frame
@@ -500,6 +505,8 @@ func _wall_rides(world: Node3D) -> bool:
 	ok = await _wall_top(world) and ok
 	ok = await _wall_transfer(world) and ok
 	ok = await _wall_bank(world) and ok
+	ok = await _wall_downhill(world) and ok
+	ok = await _wall_edge(world) and ok
 	return ok
 
 
@@ -588,3 +595,62 @@ func _wall_bank(world: Node3D) -> bool:
 		b.queue_free()
 	await physics_frame
 	return good
+
+
+## Going down a 15° street beside a wall at 15 m/s, 10° towards it: the rider goes on falling on the
+## wall, slower than the street falls, and comes back to the street soft. It must not turn the fall
+## round into a rise.
+func _wall_downhill(world: Node3D) -> bool:
+	var slope := deg_to_rad(15.0)
+	var street := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	street.rotation.z = -slope  # falls towards +x
+	var wall := _flat(world, Vector3(420.0, 400.0, 4.0), 1)
+	wall.position = Vector3(0.0, 200.0, -5.0)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var a := deg_to_rad(10.0)
+	var dir := Vector3(cos(a), 0.0, -sin(a))
+	var n := Vector3(sin(slope), cos(slope), 0.0)
+	var down := (dir - n * dir.dot(n)).normalized()
+	rider.place(Vector3(-50.0, 50.0 * tan(slope) + 0.05, 0.5), dir)
+	for i in 5:
+		await physics_frame
+	rider.velocity = down * 15.0
+	rider.wall_ride = true
+	var met: Dictionary = await _meet_wall(rider)
+	var on_wall: Vector3 = rider.velocity
+	var p: float = met.v.y + sqrt(_profile.carve) * -met.v.z
+	await _until(func(): return rider.on_snow and not rider.wall_riding, 3.0)
+	var result: String = rider.landings[-1].result if not rider.landings.is_empty() else "no landing"
+	var good: bool = met.v.y < 0.0 and on_wall.y < 0.0 and absf(on_wall.y - p) < 0.3 and result == "clean" and rider.crashes.is_empty()
+	print("down a 15° street at 15 m/s, 10° towards a wall: %.2f m/s up as it met it, %.2f on it (predicted %.2f), %s  -> %s"
+			% [met.v.y, on_wall.y, p, result, "PASS" if good else "FAIL"])
+	await _free(rider)
+	street.queue_free()
+	wall.queue_free()
+	await physics_frame
+	return good
+
+
+## Rising at about what it takes to reach the top of a 3 m wall: one ride, wherever it comes down. Caught
+## on the wall's edge, as at 7 m/s, the soles meet a floor tilted past LAND_TOL_DEG and that is a crash.
+func _wall_edge(world: Node3D) -> bool:
+	var ok := true
+	var site := _wall_site(world, 3.0)
+	for rise in [6.0, 6.5, 7.0, 7.5]:
+		var rider: CharacterBody3D = await _clear_rider(world)
+		var flat := Vector3(11.0, 0.0, -1.6)
+		rider.place(Vector3(-100.0, 0.5, -2.6), flat)
+		rider.move_and_slide()
+		rider.velocity = flat + Vector3.UP * rise
+		rider.wall_ride = true
+		await _until(func(): return rider.on_snow, 4.0)
+		var whys: Array = rider.wall_rides.map(func(w): return w.why)
+		var good: bool = whys.size() == 1
+		print("rising %.1f m/s at a 3 m wall: rides %s, stands %.2f m up, %d crashes  -> %s"
+				% [rise, str(whys), rider.global_position.y, rider.crashes.size(), "PASS" if good else "FAIL"])
+		ok = ok and good
+		await _free(rider)
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	return ok

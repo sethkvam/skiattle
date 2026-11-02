@@ -442,13 +442,15 @@ states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerati
 
 Hold E and meet a wall at a shallow angle, and the rider goes on to it instead of being stopped by it. It
 takes a face within 15° of vertical on a built thing that stands at least 2 m over the soles (a `wall` spot,
-a building, a model), crossed at 5.6 m/s or more and no more than 45° off the wall, with the plank lined up
-as a landing must be (30°). The 2 m and the 20 km/h are the lower ends of the wallride row in
-`docs/STREET_SPOT_REFERENCE.md`, which are estimates; 15° and 45° are choices. Faster than 7.7 m/s into
+a building, a model), crossed at 5.6 m/s or more and no more than 45° off the wall, at 1.5 m/s or more into it
+(7° at 12 m/s, so a brush along a wall is not a ride), with the plank lined up as a landing must be (30°). The 2 m and the 20 km/h are the lower ends of the wallride row in
+`docs/STREET_SPOT_REFERENCE.md`, which are estimates; 15°, 45° and 1.5 m/s are choices. Faster than 7.7 m/s into
 the wall it is still a wall met, and a crash. Streamed tree trunks are not ridden.
 
 Going on to the wall, the plank turns up it and hands 75 % (the profile's `carve`) of the energy of the speed
-into the wall to speed up it, as a carve hands speed back along the skis. It takes μ·v⊥ off the rest, as a
+into the wall to speed up it, as a carve hands speed back along the skis. Met going down a street, that speed
+takes from the fall instead of turning it round: at 15 m/s down a 15° street, 10° towards the wall, the rider goes
+from falling 4.16 m/s to falling 1.61 m/s, and comes back to the street clean. It takes μ·v⊥ off the rest, as a
 clean landing does. So the wall never adds speed. After that nothing presses a plain wall against the plank:
 only gravity and drag act, and the rider flies along the wall as it would beside it. The share of energy turned
 up the wall is a choice. Nothing here was measured from a real wallride, and a real rider's legs and a real wall's
@@ -467,7 +469,8 @@ has kicked off onto something else or gone over the top. A jump let go on the wa
 Letting go of E drops off the wall, and a wall that bends away by a little is followed round the bend. An outside
 corner ends the ride, and an inside one is met like any wall.
 
-The rider emits `wall_rode(ride)` as each ride ends and keeps them in `rider.wall_rides`: its name (on a board,
+The rider emits `wall_rode(ride)` as each ride of 0.15 s or more ends (the air a landing counts from) and keeps
+them in `rider.wall_rides`: its name (on a board,
 frontside with the chest to the wall and backside with the back to it), the speed in and into the wall, the
 distance, the height gained, the time, what it hit and how it ended. S4 can score it from those. The HUD's trick
 line says "Wallride", then the distance and height. The autopilot never rides a wall.
@@ -475,8 +478,9 @@ line says "Wallride", then the distance and height. The autopilot never rides a 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
 headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
 wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
-city, 29 were set aside because the ground under the run-in wasn't near level. Steep Seattle makes many a
-fall: 5 of the 24 rides ended in a crash when the ground fell away beside the wall.
+city, 33 of 57 were set aside, most because the ground under the run-in wasn't near level. Steep Seattle makes
+many a fall: 3 of the 24 rides end in a crash on each profile, one at 1.04 m up where the ground falls away
+beside the wall and two where the ground meets the body more than 30° off.
 
 ### Rider profiles: skis and the snowboard
 
@@ -764,7 +768,7 @@ numbers are in `data/out/verify_report.json`.
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 111.72 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.3, 122.7 and 116.6 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less |
-| Wall rides (`test_rider_physics.gd`), on both profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the entry and flight predict (integrated independently, within 5 %) and up it, landing clean; without the hold, at 5 m/s and 70° off it no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, and off a bank. In the city (`test_wall_rides.gd`), 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on both. City 12/12 spots and 12/12 facades ridden, none gaining energy | ✅ within 5 %; ≥ 80 % of the sites |
+| Wall rides (`test_rider_physics.gd`), on both profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street. In the city (`test_wall_rides.gd`), on both profiles, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on both. City 12/12 spots and 12/12 facades ridden on each profile, none gaining energy | ✅ within 5 %; ≥ 90 % of the sites |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
@@ -1581,7 +1585,7 @@ godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd   # on skis, then on the snowboard
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs and three event courses, ~80 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
-godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, about 30 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
