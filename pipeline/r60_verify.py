@@ -154,7 +154,7 @@ def verify(key):
     on = sum(t["result"] == "on the map" for t in table)
     rep["runs"] = {"trail_map_runs": len(table), "on_the_map": on, "runs_on_the_map": len(runs["runs"]),
                    "published_count": spec["runs_published"].get("count"), "table": table,
-                   "osm_runs_not_on_the_trail_map": sorted(d["name"] for d in runs["runs"] if not d.get("trail_map_name")),
+                   "osm_runs_not_on_the_trail_map": sorted(d["name"] for d in runs["runs"] if not d.get("trail_map_name") and not d.get("event")),
                    "traced": [d["name"] for d in runs["runs"] if d.get("traced")],
                    "snapped": [d["name"] for d in runs["log"] if d["action"] == "snapped"],
                    "dropped": [(d["name"], d.get("reason")) for d in runs["log"] if d["action"] == "dropped"],

@@ -145,6 +145,26 @@
       "Holiday": {"line": [[597602, 5412654], [597690, 5412636], [597730, 5412625], [597777, 5412596], [597855, 5412580], [597900, 5412548], [597923, 5412503], [597936, 5412462], [597941, 5412403], [597948, 5412348], [597955, 5412298], [597950, 5412250]], "why": "from the top of Chair 4 under Chair 6 to the foot of The Canyon: unnamed way 1026472724, then the lane the lidar shows, which no OSM way follows"},
       "Upper Honkers": {"line": [[597777, 5412596], [597855, 5412580], [597950, 5412556], [598052, 5412532]], "why": "beside Chair 4 from Holiday down to the top of OSM's Honkers: the stretch of OSM's Gold Mine the map names Upper Honkers"}
     },
+  "banked_slalom": {
+   "_about": "The Legendary Banked Slalom's course (K3, r41_banked_slalom.py), and what is published about it. Fetched 2026-11-01. No source gives its vertical or finish, and the only length published can't be the length: see length_ft's note.",
+   "name": "Legendary Banked Slalom",
+   "osm_run": "Natural Halfpipe",
+   "rating": "black",
+   "start": {"where": "near the unloading terminal of Chair 5, on the Natural Halfpipe", "source": "https://lbs.mtbaker.us/2274-2/ 'Race course start is near the unloading terminal of Chair 5'; https://www.cascadiadaily.com/2025/feb/04/mt-baker-ski-area-prepares-for-world-famous-snowboard-race/ 'on the Natural Halfpipe run that snakes away from the top of Chair 5'"},
+   "finish": {"where": null, "source": "unpublished: https://lbs.mtbaker.us/2274-2/ says only 'To access finish, continue down east side of course'"},
+   "turns": 23,
+   "turns_source": "The Snowboarder's Journal on the 31st race, https://www.thesnowboardersjournal.com/exclusive/31st-mt-baker-banked-slalom/ 'each of the course's 23 turns', as a search result quoted it: the page itself answered 429 to every fetch. The course is set anew each year; the first race's had 15 gates (https://en.wikipedia.org/wiki/Mt._Baker_Legendary_Banked_Slalom).",
+   "length_ft": 500,
+   "length_source": "https://en.wikipedia.org/wiki/Mt._Baker_Legendary_Banked_Slalom '500-foot-long (150 m) course' (the 1985 race, citing EXPN); Seattle Times 2024, reprinted at https://www.spokesman.com/stories/2024/feb/05/36th-legendary-mt-baker-snowboarding-competition-c/ 'running the 500-foot course in around 90 seconds'",
+   "length_note": "It can't be the course's length. 152 m in the 69.19 s the 2025 winner rode is 2.2 m/s, walking pace, on ground falling 14 degrees; and the gully's walls alone run some 340 m on the lidar. Read as the course's fall it fits: vertical_m.",
+   "vertical_m": 152.4,
+   "vertical_note": "No source gives the vertical. This is the 500 ft above read as the course's fall (a reading, not a published figure), and it sets the finish, which is unpublished: it falls on the open fan below the gully's walls, above the next pitch.",
+   "tail_utm": [[598375.0, 5412030.0], [598384.0, 5412038.0]],
+   "tail_note": "Where the floor is looked for past OSM's Natural Halfpipe, which stops 137 m down, on the fan: drawn on the 1 m hillshade.",
+   "scoring": {"runs": 2, "counts": "fastest", "source": "https://lbs.mtbaker.us/racers/race-rules/ 'Finalists take 2 runs. The FASTEST time of the two runs is used to determine final placing.'"},
+   "gates": {"rule": "missing any gate is a disqualification", "source": "https://lbs.mtbaker.us/racers/race-rules/ 'You must go between innermost bamboo gates in the race order'; 'Missing any gate.' is listed among the DQ offenses"},
+   "times": {"pro_men_2025_s": 69.19, "pro_women_2025_s": 74.41, "source": "https://lbs.mtbaker.us/results (Harry Kearney 1:09.19, Mary Rand 1:14.41)", "typical_s": 90, "typical_source": "Seattle Times 2024, as length_source"}
+  },
   "bus": {
    "real": false,
    "operator": null,

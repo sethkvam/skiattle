@@ -568,6 +568,7 @@ run below them, those three courses included, is still a timed run, as before.
 | Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
 | Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
 | Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+| Legendary Banked Slalom | Mt. Baker | Its own line down the Natural Halfpipe from the top of Chair 5, 616 m and 153.7 m down, through 23 gates and banks that stand only for the race (The Legendary Banked Slalom, below) | Two timed runs and the faster counts; a missed gate disqualifies the run. On the snowboard by default, or on skis, each with its own best |
 | Hiawatha Playfield biathlon | Seattle | Its own loop and penalty line (`events.json`) by the West Seattle fall line | Biathlon: 3 loops, prone and standing, a penalty lap per target left standing (Biathlon, below) |
 
 **The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
@@ -1246,6 +1247,78 @@ fit would predict new points. Known limits: the flight is from August 2016, so a
 are spaced evenly, as nothing here places them, and the porches' log trusses and stone piers in the White Salmon photo
 aren't modelled. Nobody has looked at either lodge in the engine yet (`capture_resorts.gd` needs a display).
 
+### The Legendary Banked Slalom
+
+Mt. Baker has held its snowboard race since 1985, down a natural halfpipe from the top of Chair 5. It is an event in the
+picker (`events.json`) with its own course, built by `pipeline/r41_banked_slalom.py` from `resort_spec.json`'s
+`banked_slalom` block, which holds each figure below with its source. Sources were read on 2026-11-01.
+
+| Figure | Published | Source | On the map |
+|---|---|---|---|
+| Where | The Natural Halfpipe; the start is "near the unloading terminal of Chair 5" | [the race's site](https://lbs.mtbaker.us/2274-2/), [Cascadia Daily News](https://www.cascadiadaily.com/2025/feb/04/mt-baker-ski-area-prepares-for-world-famous-snowboard-race/) | Starts 24.9 m from the terminal, where OSM's Natural Halfpipe starts |
+| Turns | 23 on the 31st race's course; 15 gates in 1985. The course is set anew each year | [The Snowboarder's Journal](https://www.thesnowboardersjournal.com/exclusive/31st-mt-baker-banked-slalom/), as a search result quoted it: the page answered 429 to every fetch; [Wikipedia](https://en.wikipedia.org/wiki/Mt._Baker_Legendary_Banked_Slalom) | 23, a gate at each |
+| Length | "500-foot" (152 m) | Wikipedia, of 1985; the [Seattle Times in 2024](https://www.spokesman.com/stories/2024/feb/05/36th-legendary-mt-baker-snowboarding-competition-c/) | **616 m, 4.0 times it: no match** |
+| Vertical | None found | | 153.7 m, 0.9 % over the 500 ft read as the fall |
+| Finish | None found; "continue down east side of course" | the race's site | On the open fan below the gully's walls, set by that fall |
+| Runs | "Finalists take 2 runs. The FASTEST time of the two runs is used to determine final placing." | [the race's rules](https://lbs.mtbaker.us/racers/race-rules/), and the same in the [2025 press](https://www.cascadiadaily.com/2025/feb/09/riders-young-and-old-shine-at-mt-bakers-world-famous-snowboard-race/) | The same |
+| Gates | "Missing any gate" is a disqualification | the race's rules | The same, within 6 m of the line either side (a game value) |
+| A run's time | 1:09.19 and 1:14.41, the 2025 Pro winners; "around 90 seconds" | [the race's results](https://lbs.mtbaker.us/results), the Seattle Times | 1:04.95 on the board and 1:04.65 on skis, under the autopilot |
+
+**The 500 feet.** It is the only length published, and it can't be the course's. 152 m in the winner's 69.19 s is 2.2 m/s,
+walking pace, on ground falling 14°. On the lidar, the gully's walls alone run some 340 m, and OSM's Natural Halfpipe, which
+stops above the fan, is 436 m long and falls 137 m. So the figure is read as the course's fall. That is a reading, not a
+published figure, and it fixes the finish, so the fall can't check itself: only a published length or finish could, and
+none was found. The first of the task's boxes stays open for the owner. The ground only allows the finish: the walls stop
+about 130 m above it along the floor, and the fan stays open to a steeper pitch just below it. Sources disagree on the
+place too: the race's own pages and the 2025 press say Chair 5 and the
+Natural Halfpipe, the [Mount Baker Experience](https://www.mountbakerexperience.com/stories/30-years-of-the-legendary-banked-slalom,339)
+says the gully on the White Salmon run, and legendarybankedslalom.com, which isn't the organiser's, gives other rules ("Two
+runs to qualify, one run to win"). The course follows the organiser.
+
+**The course.**
+- **Axis.** The gully's floor on the 1 m ground, by least-cost path: 533 m from the start to where the ground has fallen
+  152.4 m. OSM's line runs along the west side of the trough, up to some 20 m from its floor.
+- **Line.** 23 apexes, 22 m apart along the axis, swing to alternate sides by 4 to 7 m: 7 m unless the ground rises 3.5 m
+  first. The line is 616 m long and its turns have a median radius of 17.0 m (the tightest 9.2 m). It falls 14.0° on average.
+- **Bed.** Lidar flown in August sees the gully bare, with rock and a creek in it, so the race rides a bed of snow over the
+  ground: always falling, smoothed, and a median 0.37 m over it (95th percentile 2.56 m, most 3.77 m). These are design
+  values. No source gives the snow's depth in the gully.
+- **Banks.** tan(bank) = v²/gR, as the Built features' berms, for 8.9 m/s, this line's mean in the winner's time, up to 35°:
+  they reach 34.9°. One ribbon 10 m wide carries all 23, swept by `scripts/features.gd` as `res://resorts/baker/features.scn`.
+  The line rides 1.5 m up the bank from where it meets the bed.
+- **Only for the race.** The banks are dug for race week, so they stand only while the course is ridden
+  (`Features.set_course`). Every other run rides the map as before. Five trees within 5 m of the line are gone for all runs.
+
+**The event.** The menu has a button for the snowboard, the default, and one for skis, and the career file keeps each one's
+best time and medal apart. Either way the picker's rider comes back when the event ends. A run that misses a gate shows it
+on the HUD and doesn't count, there or as a timed run. Medals go by the real race's times: gold 1:09.19, silver 1:14.41,
+bronze 1:30.
+
+| Rider | Time | Mean speed | Top speed | Off the line | Hits | Falls | Hardest landing |
+|---|---|---|---|---|---|---|---|
+| Snowboard | 64.95 s | 9.7 m/s | 13.3 m/s | 2.7 m | 0 | 0 | 1.1 m EFH |
+| Skis | 64.65 s | 9.8 m/s | 13.2 m/s | 2.6 m | 0 | 0 | 1.1 m EFH |
+
+Baker's other 44 runs ride exactly as before on each rider, by time, top speed, offset, hits and falls, with the race's
+trees gone (`test_runs.gd`, before and after). `tools/test_banked_slalom.gd` (in `tools/validate.sh`, about 20 s) checks the
+gates, the fall, the banks going up and down, both riders' events end to end with their bests read back after a restart, and
+a missed gate.
+
+Known limits:
+
+- **The course's length has no published figure that fits,** and its fall and finish rest on the reading above. A measured
+  figure from the resort would settle both.
+- **Under the winner's time.** The autopilot's 65 s beats the 2025 winner's 69 s, so it takes gold. A likely part of why:
+  this rider's edges hold on any slope (Built features: berms are shape, not grip), so a bank doesn't help a turn here and
+  nothing is lost to it. The times are the real race's, not balanced for the game.
+- **Banks to 35°.** Real ones run steeper: [one report](http://snowboardsecrets.com/Articles/mtbaker.htm) has turns
+  "chiseled by shovels and sidecuts into near vertical waves of snow".
+- **Finals only.** The real race qualifies about the top quarter of each category on Friday and Saturday, and runs a field.
+  Here one rider rides the finals' two runs, with no places.
+- **One course.** The real one is set anew each year; this is one layout, spaced evenly.
+- **No frame has been seen.** Nobody has looked at the banks, the gates or the board in the gully: pictures need a display.
+  Ride it from Baker's menu.
+
 ### Baker's point cloud
 
 Baker is built from the Western North 2016 QL1 flight's own returns, as Stevens is from its flight's.
@@ -1602,9 +1675,9 @@ it climbs no more than 5 m above the stretches-only one, and four ride slower th
 | Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.6 % | ✅ |
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
 | Trail-map runs on the map | 37/37 (25 by OSM's name, 6 by an alias, 6 named or traced from the map) | 49/58 | 63/76 | listed below |
-| The autopilot rides every run under the game's physics (`test_runs.gd`) | 44/44 | 75/75 | 139/139 | ✅ 258/258 |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 45/45, with the Legendary Banked Slalom | 75/75 | 139/139 | ✅ 259/259 |
 | Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
-| The same on the snowboard (`--rider snowboard`) | 44/44, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 258/258 |
+| The same on the snowboard (`--rider snowboard`) | 45/45, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 259/259 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1678,6 +1751,7 @@ cd pipeline
                                            #   draw, sheets, label, measure (~16 min), evaluate, apply, audit
 ../.tools/env/bin/python -I r48_lodges.py baker   # Baker's two day lodges from their first returns (~25 s, then cached)
 ../.tools/env/bin/python r40_runs.py       # OSM runs, Baker's aliases and traced runs -> checked courses, runs.json (~10-25 s each)
+../.tools/env/bin/python r41_banked_slalom.py baker   # the Legendary Banked Slalom's line, gates and banks (~3 s); after every r40
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
 ../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
 cd .. && godot --headless --path game --import
