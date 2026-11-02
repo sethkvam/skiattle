@@ -507,6 +507,7 @@ func _crest(world: Node3D, layer: int, rise_deg: float, what: String) -> bool:
 	var ok := on_at_start and passed and off == 0
 	print("crest     16 m/s over a %.0f° rise easing to 5° on %s: %d frames off the snow  -> %s" % [rise_deg, what, off,
 			"PASS" if ok else "FAIL (the crest launched it)"])
+	return ok
 
 
 ## Off the same 30° slope as _tricks, with a flick at once, or late: when the rider comes down towards
