@@ -53,6 +53,18 @@
   "vertical_source": "stats page 'Ski Area Vertical Rise 1,500 ft.' (Wikipedia and OnTheSnow give 1,589 ft = 5,089 - 3,500)",
   "acres": 1000,
   "lifts": {
+   "chairs": {
+    "_about": "Chair spacing = speed x 3600 x seats / capacity. The resort publishes no spacing or speed. capacity: OSM aerialway:capacity (Chair 2's 1500 also on lift-world.info; Chair 4 has none, so skiresort.com's 2000). speed: OSM's way length over its aerialway:duration, except Chair 3 (0.7 m/s) and Chair 7 (1.1 m/s), whose durations don't fit their lengths, and Chair 4 (none), which take skiresort.com's 2 m/s for Chair 8.",
+    "seats": 4,
+    "Chair 1": {"capacity_per_h": 1200, "speed_m_s": 2.17},
+    "Chair 2": {"capacity_per_h": 1500, "speed_m_s": 2.29},
+    "Chair 3": {"capacity_per_h": 1400, "speed_m_s": 2.0},
+    "Chair 4": {"capacity_per_h": 2000, "speed_m_s": 2.0},
+    "Chair 5": {"capacity_per_h": 2000, "speed_m_s": 2.41},
+    "Chair 6": {"capacity_per_h": 1800, "speed_m_s": 2.34},
+    "Chair 7": {"capacity_per_h": 2010, "speed_m_s": 2.0},
+    "Chair 8": {"capacity_per_h": 1800, "speed_m_s": 2.16}
+   },
    "count": 10,
    "source": "FAQ 'There are 8 quad chairs at the ski area along with 2 handle tows.'",
    "named": [
@@ -109,12 +121,30 @@
    "Upper Honkers": "black",
    "Lower Honkers": "black"
   },
-  "reference_names": [
-   "Hemispheres",
-   "Shuksan Arm",
-   "Freestyle Feature Zone",
-   "The Sticks"
-  ],
+  "reference_names": ["Hemispheres", "Shuksan Arm", "Freestyle Feature Zone", "The Sticks"],
+    "lodge_models": {
+      "_about": "Shape from the lidar (r48_lodges.py); materials read from the resort's photos, not measured. Roof colour where a facet is too steep to hold snow.",
+      "White Salmon Day Lodge": {"source": "https://www.mtbaker.us/the-mountain/day-lodges-food/white-salmon-day-lodge (photo MBSA_WSLodge; 'Northwest Cascadian architecture built with regional log and rock materials')", "wall": [126, 84, 52], "upper": [172, 122, 66], "base": [120, 114, 106], "roof": [92, 94, 98], "frame": [46, 78, 58], "trim": [96, 62, 38], "base_m": 1.0},
+      "Heather Meadows Day Lodge": {"source": "https://www.mtbaker.us/the-mountain/day-lodges-food/heather-meadows-day-lodge (photo IMG_0637; built in the 1950s)", "wall": [150, 138, 118], "upper": [150, 138, 118], "base": [112, 106, 96], "roof": [74, 54, 44], "frame": [38, 92, 86], "trim": [38, 92, 86], "base_m": 3.2}
+    },
+    "trail_map_aliases": {
+      "_about": "OSM run -> the trail-map names it carries, where the names differ. Each read off the 2025-26 map against OSM's line on the lidar (K2).",
+      "Mitzi's Mother": ["Mitzi's"],
+      "Easy Money": ["Upper Easy Money"],
+      "White Salmon": ["White Salmon", "Upper White Salmon"],
+      "Blueberry": ["Blueberry Cat Track"],
+      "Cat Track": ["Honkers Cat Track"],
+      "Honkers": ["Lower Honkers"]
+    },
+    "traced_runs": {
+      "_about": "Trail-map runs with no OSM way by that name. 'osm_way' is an unnamed or unchained OSM way the map's line follows (clip_m: only its first metres); 'line' is traced in UTM 10N from the map's line on the lidar's open lane (r40_runs.py centres it in the lane). All are marked traced in runs.json.",
+      "Bobcat": {"osm_way": [1012899433], "clip_m": 430, "why": "the head of OSM's Expresso: from the top of Chair 7 round the trees to where it crosses under the lift; the map names the rest Expresso"},
+      "8 to 5": {"osm_way": [1150066230], "why": "unnamed way from the top of Chair 8 down its west side, as the map draws 8 to 5"},
+      "Lower Easy Money": {"osm_way": [1012899450], "why": "OSM's second Easy Money way, 212 m past the first's end, too far to chain"},
+      "Roly Poly": {"line": [[596715, 5412490], [596837, 5412517], [596900, 5412542], [596967, 5412583], [597004, 5412594], [597067, 5412592], [597129, 5412592], [597179, 5412600], [597208, 5412650], [597265, 5412704], [597246, 5412767], [597252, 5412795]], "why": "the lane the lidar shows south of Chair 2, from the top of Chair 2 to its bottom; no OSM way"},
+      "Holiday": {"line": [[597602, 5412654], [597690, 5412636], [597730, 5412625], [597777, 5412596], [597855, 5412580], [597900, 5412548], [597923, 5412503], [597936, 5412462], [597941, 5412403], [597948, 5412348], [597955, 5412298], [597950, 5412250]], "why": "from the top of Chair 4 under Chair 6 to the foot of The Canyon: unnamed way 1026472724, then the lane the lidar shows, which no OSM way follows"},
+      "Upper Honkers": {"line": [[597777, 5412596], [597855, 5412580], [597950, 5412556], [598052, 5412532]], "why": "beside Chair 4 from Holiday down to the top of OSM's Honkers: the stretch of OSM's Gold Mine the map names Upper Honkers"}
+    },
   "bus": {
    "real": false,
    "operator": null,

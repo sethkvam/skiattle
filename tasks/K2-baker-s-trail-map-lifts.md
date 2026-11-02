@@ -1,10 +1,9 @@
 # K2: Baker's trail map, lifts and lodges
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Baker
 Needs: K1
-Branch: -
+Branch: build-k2
 
 ## Task
 
@@ -18,8 +17,20 @@ plain blocks.
 
 ## Done when
 
-- [ ] At least 33/37 trail-map runs are found, and each remaining miss is explained.
-- [ ] Baker rides 38/38 (or more with the traced runs).
-- [ ] The lodges pass `64_verify_models`-style ray checks against the lidar.
+- [x] At least 33/37 trail-map runs are found, and each remaining miss is explained.
+- [x] Baker rides 38/38 (or more with the traced runs).
+- [x] The lodges pass `64_verify_models`-style ray checks against the lidar.
 
 ## Comments
+
+### 2026-11-01
+
+Closed on `build-k2`: d8925d4 and b62b7eb, merged with `main` at cb186bd (T2). `r60_verify`: 37/37 trail-map
+runs on the map, none missing (25 by name, 6 by alias, 3 from OSM ways, 3 traced). Baker rides 44/44 on skis and on
+the board, with 5 falls on 4 runs and 5 on 3, none on the new runs, and its other 38 lines don't move; its baseline
+goes to 44. `r62_verify_lodges.py`: both lodges pass on the full-density returns (median |dz| 0.043 and 0.064 m) and
+fail on the 1 m grid, the fallback `64_verify_models.py` uses. `tools/validate.sh`: ok (all) in 1109 s.
+
+No source publishes Baker's chair spacing, so it is worked out from capacity and speed (README, Baker's lifts). The
+first gate run failed `test_events.gd` on the career file; it passed alone and in two full gates with a private
+`TMPDIR` (see the PR). Nobody has looked at the lodges or chairs in the engine: `capture_resorts.gd` needs a display.

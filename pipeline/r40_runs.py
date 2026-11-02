@@ -38,6 +38,10 @@ Two checks against the ground, because OSM runs are often drawn by hand over ima
   START_ACROSS_DEG of the fall line, on ground of START_SLOPE_DEG or more; at most START_MAX_M in): the rider can't push off from a
   standstill across a side slope, and a skier skates that bit off the unload ramp anyway. Both are logged per run.
 
+Baker's trail map names runs OSM doesn't (K2). resort_spec.json's trail_map_aliases gives the map's names for an OSM
+run where they differ, and traced_runs adds the rest: an OSM way the map's line follows, or a line traced from
+the map on the lidar, centred in its open lane (TRACE_M either side, lane_cost). These go through the same checks as OSM's.
+
 Trees whose trunk stands within CLEAR_M of a kept line are cleared (their ids go in runs.json; the
 export leaves them out), as Seattle's runs clear the street trees on their line.
 
@@ -93,6 +97,8 @@ START_DROP_M, START_STEP_M, START_MAX_M = 1.0, 0.6, 60.0   # over the next 20 m,
 END_CLIMB_M = 2.0          # a path-built course ends at the bottom of a final climb higher than this (see build)
 START_ACROSS_DEG = 50.0    # and heading at most this far off the fall line
 START_SLOPE_DEG = 6.0      # on ground at least this steep (not a flat summit)
+TRACE_M = 20.0             # a traced line is centred in its lane this far either side of the tracing
+LANE_EDGE_M = 5.0          # and costs more this close to the canopy, so the path keeps to the lane's middle
 HANGING = {"roof", "carport"}   # slabs overhead (r50_export.py); a rider passes under
 SPEC = json.loads((ROOT / "pipeline" / "resort_spec.json").read_text())
 OSM_RATING = {"novice": "green", "easy": "green", "intermediate": "blue", "advanced": "black", "expert": "double",
@@ -284,6 +290,9 @@ def obstacles(r, grid):
     b = gpd.read_file(r.work / "osm.gpkg", layer="buildings")
     b = b[~b.building.isin(HANGING)]
     geoms = [(g.buffer(OBSTACLE_CLEAR), OBSTACLE_KINDS["building"]) for g in b.geometry if g is not None]
+    if (r.out / "lodge_models.json").exists():      # a lodge modelled from its lidar stands where the roof does (r48_lodges.py)
+        geoms += [(shapely.Polygon(m["outline"]).buffer(OBSTACLE_CLEAR), OBSTACLE_KINDS["building"])
+                  for m in json.loads((r.out / "lodge_models.json").read_text()).values()]
     for _, _, line, s_towers, _ in lift_lines(r, grid):
         pts = shapely.get_coordinates(shapely.line_interpolate_point(line, s_towers)) if len(s_towers) else []
         geoms += [(Point(q).buffer(0.5 + OBSTACLE_CLEAR), OBSTACLE_KINDS["lift"]) for q in pts]
@@ -336,6 +345,11 @@ def build(r):
         fi, fj = free_idx[0][i, j], free_idx[1][i, j]
         return np.array([grid.x0 + fj + 0.5, grid.y1 - fi - 0.5])
 
+    def lane_cost(rs, cs):
+        edge = np.clip(1.0 - dist_forest[rs, cs] / LANE_EDGE_M, 0.0, 1.0)
+        return np.where(blocked[rs, cs], np.inf, np.where(open_[rs, cs], 1.0 + 3.0 * edge, FOREST_COST))
+
+    dist_forest = ndimage.distance_transform_edt(open_).astype(np.float32)
     runs, log, cleared = [], [], set()
     named = pist[pist.nm.notna()]
     unnamed = int(pist.nm.isna().sum())
@@ -385,17 +399,41 @@ def build(r):
             continue
         runs.append((name, downhill(line, grid), rec))
 
+    # Trail-map runs OSM has no name for (resort_spec.json).
+    traced = {k: v for k, v in spec.get("traced_runs", {}).items() if not k.startswith("_")}
+    for name, t in traced.items():
+        rec = {"name": name, "osm_ids": [f"way/{w}" for w in t.get("osm_way", [])], "osm_rating": None,
+               "traced": "osm way" if "osm_way" in t else "trail map", "why": t["why"], "parts_left_unchained": 0}
+        if "osm_way" in t:
+            ways = pist[pist.osm_id.isin(t["osm_way"])]
+            line, _ = chain([l for g in ways.geometry for l in lines_of(g)], grid)
+            if "clip_m" in t:
+                line = shapely.ops.substring(line, 0, t["clip_m"])
+        else:
+            drawn = LineString(t["line"])
+            line = least_cost(grid, lane_cost, free_point(drawn.coords[0]), free_point(drawn.coords[-1]), drawn.buffer(TRACE_M))
+            rec["traced_shift_m"] = round(float(np.mean([line.distance(Point(q)) for q in resample(drawn, 10.0)])), 1)
+        runs.append((name, downhill(line, grid), rec))
+
+    aliases = {k: v for k, v in spec.get("trail_map_aliases", {}).items() if not k.startswith("_")}
     out = []
     for name, line, rec in runs:
         xy = resample(line, 2.0)
         off = lane_offset(xy, dist_open, grid)
         rec["lane_offset_m"] = round(float(off.mean()), 1)
-        mapname, score = match(name, official)
+        if name in aliases:
+            mapname, score = aliases[name][0], 1.0
+            rec["trail_map_names"] = aliases[name]
+        else:
+            mapname, score = match(name, official)
+            rec["trail_map_names"] = [mapname] if mapname else []
         rating = spec["runs"].get(mapname) if mapname else None
         rec.update(trail_map_name=mapname, match_score=score, rating=rating or rec["osm_rating"])
         glade = is_glade(name, rec["osm_rating"]) or (mapname is not None and is_glade(mapname, None))
         rec["glade"] = glade
-        if glade or off.mean() <= LANE_M:
+        if rec.get("traced") == "trail map":
+            rec["action"] = "traced"
+        elif glade or off.mean() <= LANE_M:
             rec["action"] = "kept"
         else:
             corridor = line.buffer(CORRIDOR_M)

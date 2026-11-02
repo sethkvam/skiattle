@@ -335,14 +335,14 @@ Known limits:
 Open `game/` in Godot and press Play, or run
 `/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the ten
 hand-picked runs, then the three event courses (Built features), then the fall lines: press 1–9 or 0,
-or click one. Over the runs, **Ride on** puts the rider on skis or a snowboard (Rider profiles, below);
-the pick is kept in `rider.json` beside the best times, and a board's best times are kept apart from
+or click one. Over the runs, **Ride on** puts the rider on skis, a snowboard or a snowskate (Rider profiles, below);
+the pick is kept in `rider.json` beside the best times, and each rider's best times are kept apart from
 the skis'. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
-(Events, heats and medals, below).
+(Events, heats and medals, below) and the biathlon (Biathlon, below).
 
 | Keys | Pad | |
 |---|---|---|
@@ -353,7 +353,10 @@ run in `best_times.json` in Godot's user data folder. Above the runs the picker 
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
 | Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
-| E | left shoulder | hold to ride a wall you meet; let go to drop off it, or jump to kick off it (Wall rides, below) |
+| E | left shoulder | hold to ride a wall you meet; let go to drop off it, or jump to kick off it (Wall rides, below). On a snowskate's pad, the same button is the pop shove-it |
+| A / D, W / S | left stick, triggers | on a biathlon's mat: aim |
+| Shift | right shoulder | on a biathlon's mat: hold the breath |
+| Space | A | on a biathlon's mat: fire |
 | R | Y | back to the last checkpoint; in a freeride, start again at the gate |
 | P | | autopilot on or off; in an event it stays so for the next heat or run |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
@@ -453,7 +456,7 @@ takes from the fall instead of turning it round: at 15 m/s down a 15° street, 1
 from falling 4.16 m/s to falling 1.61 m/s, and comes back to the street clean. It takes μ·v⊥ off the rest, as a
 clean landing does. So the wall never adds speed. After that nothing presses a plain wall against the plank:
 only gravity and drag act, and the rider flies along the wall as it would beside it. The share of energy turned
-up the wall is a choice. Nothing here was measured from a real wallride, and a real rider's legs and a real wall's
+up the wall is a choice, and the snowskate's lower `carve` (40 %) gives 6.39 m along and 0.46 m up in the same test. Nothing here was measured from a real wallride, and a real rider's legs and a real wall's
 foot decide it.
 
 | In at 12 m/s, off the wall | Into it | Up the wall | Along it | Time | Landing |
@@ -466,9 +469,9 @@ from the bank, where the same speed with no rise goes 0.55 m. The height is paid
 is measured as any other, so a drop of more than 1.5 m onto flat ground is hard and of more than 3 m a crash, unless the rider
 has kicked off onto something else or gone over the top. Barely reaching the top, the soles catch the wall's edge, at
 a contact far more than 30° off the body. That is a stumble and not a crash: the rider stays up, pays a hard landing's
-friction and keeps 70 % of its speed (a choice). At a 3 m wall it takes rising at 6.8–7.2 m/s, where 7.3 m/s lands clean
-on the top. At 6.8–7.0 m/s the rider then drops back off the edge, a landing of its own at the foot of the wall; at
-7.1–7.2 m/s it ends up on the top. A stumble needs the first touchdown since the top, within 0.5 m of the height the
+friction and keeps 70 % of its speed (a choice). At a 3 m wall on skis or the board it takes rising at 6.8–7.2 m/s,
+where 7.3 m/s lands clean on the top. At 6.8–7.0 m/s the rider then drops back off the edge, a landing of its own at
+the foot of the wall; at 7.1–7.2 m/s it ends up on the top. On the snowskate the stumbles run from 6.9 to 7.4 m/s. A stumble needs the first touchdown since the top, within 0.5 m of the height the
 rider left the wall, with no flip past 30°. Flipped on the way over, it crashes on the same edge. A jump let go on the wall kicks off it at the jump's
 3–7 m/s, square off it, and the skis turn to the new travel; 3 m across, the next wall can be ridden in turn.
 Letting go of E drops off the wall, and a wall that bends away by a little is followed round the bend. An outside
@@ -485,19 +488,20 @@ headless (`capture.gd` has no wall ride view yet; a person should look at the le
 wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
 city, 33 of 57 were set aside on each profile. On 21 of them the rider found no floor at the start of its run-in,
 on 9 the ground there wasn't near level, and on 3 something stopped it before the wall. The test allows at most 25
-of a set (now 10 and 23). Steep Seattle makes many a fall: 3 of the 24 rides end in a crash on each profile (the
-test allows at most 3 of a set's 12, now 2 and 1), one at 1.04 m up where the ground falls away beside the wall and
+of a set (now 10 and 23). Steep Seattle makes many a fall: 3 of the 24 rides end in a crash on skis and on the board,
+and 1 of 24 on the snowskate, which also misses one facade with a touch too short to count (the test allows at most 3
+crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls away beside the wall and
 two where the ground meets the body more than 30° off. Two counted rides last under 0.25 s, at spot 2114 and on
 Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
-### Rider profiles: skis and the snowboard
+### Rider profiles: skis, the snowboard and the snowskate
 
 What the rider stands on is a resource, `scripts/rider_profile.gd`, with one file per plank:
-`riders/ski.tres` and `riders/snowboard.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
+`riders/ski.tres`, `riders/snowboard.tres` and `riders/snowskate.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
 spin and flip rates, the landing rules, the fall and the getting up); the profile holds the plank's
 friction, drag areas, edge grip, carve share, turn rates, push, planing numbers, how a switch landing
 is taken, and the stance. The autopilot plans with the profile's brake and push, so it rides either.
-Every later rider task (D2's splitboard, D3's snowskate) adds a `.tres`, and the run menu lists them.
+D2's splitboard will add a `.tres` of its own, and the run menu lists them.
 
 | | Skis | Snowboard | Source |
 |---|---|---|---|
@@ -530,7 +534,7 @@ rather than costing 30 % of the speed. The autopilot rides every run on it: the 
 75/75 and Crystal 139/139, with 5, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
 still takes. Known limits: the figure is still
 primitives (one plank, two angled bindings, no poles, the torso turned to the stance), the heelside figure is a
-choice, and the push and turn rates are the skis'; the picker shows two profiles until D2 and D3 add theirs.
+choice, and the push and turn rates are the skis'; the picker adds D2's profile when it lands.
 
 Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
 reports of each meeting (Euronews, 26 March 2016, https://www.euronews.com/2016/03/26/video-italian-duo-break-speed-skiing-world-records;
@@ -539,6 +543,71 @@ board's widths from Burton's Custom size table as retailers print it (Blue Tomat
 waist 25.2, tail 29.43 cm, https://www.blue-tomato.com/en-GB/product/Burton-Custom+156+2023+Snowboard-680053);
 Savitsky, D. (1964), Hydrodynamic design of planing hulls, *Marine Technology* 1(4):71–95,
 https://doi.org/10.5957/mt1.1964.1.4.71.
+### The snowskate
+
+A snowskate is a skateboard-sized deck on a ski base, ridden with no bindings. `riders/snowskate.tres` is the
+single deck (one plank); a bi-deck, which stands the deck on a short ski, isn't modelled. It stands like the
+board: sideways, chest to one edge, frontside and backside spins, and switch at full speed.
+
+| | Snowskate | Skis, for comparison | Source |
+|---|---|---|---|
+| Deck | 21.6 × 82.6 cm, 0.178 m² | 0.34 m² of base | Ambition's 8.5" × 32.5" deck, as retailers list it |
+| Planing stall speed | 8.3 m/s | 6 m/s | D1's rule: 6 m/s × √(0.34/0.178) |
+| Wetted area | 0.178 m² | 0.2 m² | its whole base, the most it can wet |
+| What the edges hold, share of the load | 0.35, so 19.3° across a slope | no limit | no steel edge, only channels in the base; a choice, not a measurement |
+| Braking μ | 0.35 | 0.65 | the same friction across the base as the hold; a choice |
+| Edge grip, carve share | 4/s, 0.4 | 10/s, 0.75 | "little edge grip"; choices |
+| Push | 2 m/s² to 3.9 m/s | 2 m/s² to 6 m/s | 14 km/h, the fastest pace Crockett and Jensen (2007) tested skateboarders pushing at; the 2 m/s² is the skis' |
+| Everything else | the board's | | |
+
+**The edges let go.** Skis and the board have steel edges, which this game treats as holding any floor. The deck's
+hold is `edge_hold` × the load. It holds a stopped rider across 16.3° and slides out across 22.3°. The plank also turns
+no faster than its edges can bring the speed round, v·rate ≤ what they hold, so from 12 m/s, 6 s of steady steer ends at
+4.81 m/s where skis end at 6.15. An edge that has let go gives only its hold, with no skid friction on top. The rider
+keeps each slide of 0.3 s or more in `rider.slides`, and `test_runs.gd` prints them and writes them to its JSON.
+
+**The deck turns apart from the rider.** In the air U is a kickflip, O a heelflip, M a pop shove-it (a half turn under
+the feet) and N a 360 shove-it; on a pad B, X, the left shoulder and d-pad up. They add up: U and N together are a 360
+flip, U and M a varial kickflip. A flicked deck turns at 900°/s, a choice that puts a kickflip in 0.4 s, inside the
+0.65 s of air a tapped jump gives on the flat. The rider's heading holds while it turns. The landing is clean when the
+deck has come round base down within 20° (task D3) and its long axis is within 20° of the feet, either way round, since
+the deck is twin-tipped. Otherwise the rider lands off it, with `why` "deck", and S3's crash follows. A plain jump is
+named an Ollie. Flipped decks are named once within 20° of a whole turn, so a bail names no trick.
+
+**Manuals.** On the snow, Shift held above 2 m/s is a manual, and with W a nose manual. It counts once held 0.5 s, and
+the end in the snow adds μ 0.05 (a choice): from 10 m/s, 2 s ends at 7.72 m/s against 8.64 coasting. It is lost when the
+snow's angle changes by 15° from where it began, or at a crash. It takes a new press after that. Each is kept in
+`rider.manuals` and emitted by `manualled`, for S4 to score.
+
+**The autopilot rides 6 of the 13 city courses on it** (skis and the board ride all 13):
+
+| Course | Result | Why |
+|---|---|---|
+| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides; First Hill falls once on a landing, at 8.2 m EFH |
+| Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
+| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.4 m off the line at worst |
+| Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
+| Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
+| Red Square to Husky Stadium | 21.2 m off the line | one fall, at its start |
+| Admiral to Alki Beach | 14.7 m off the line | one fall |
+| High Point to the Fauntleroy ferry | sinks at 3354 m | the skim stalls at 8.3 m/s |
+
+Across the 13 courses it slides out 144 times. In 82 the slope took the edge: on pitches of 19.8–52.9° (median 36°),
+with 19.7–48.2° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 55 at
+35–40° and nine steeper. 50 of the slope's slides are the two Kinnear Park runs pinned on one 36° pitch at the building, so they
+count one place many times. In the other 62 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
+some of those are its own line, and a rider choosing a wider line would do better. These seven failures are
+reported rather than passed: the limits weren't loosened, and the snowskate has no
+baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
+
+Known limits: a spin or a flip of the body carries the deck with it, as if held, where a loose deck might leave; a bailed
+deck is back under the rider when it gets up; grinds wait for S2, and S4 hasn't scored the names yet; the figure is
+primitives, headless, and nobody has looked at it. A manual has no balance to keep beyond the 15° rule.
+
+Sources: Ambition's decks (8.5" × 32.5", channelled base) as SkatePro lists them, https://www.skatepro.ca/en/327-33521.htm;
+Crockett, K. and Jensen, J. (2007), Kinematic analysis and muscular activity of skateboard propulsion in experienced
+participants, ISBS proceedings, https://ojs.ub.uni-konstanz.de/cpa/article/view/555.
+
 ### Events, heats and medals
 
 An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists them by venue,
@@ -553,6 +622,7 @@ run below them, those three courses included, is still a timed run, as before.
 | Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
 | Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
 | Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+| Hiawatha Playfield biathlon | Seattle | Its own loop and penalty line (`events.json`) by the West Seattle fall line | Biathlon: 3 loops, prone and standing, a penalty lap per target left standing (Biathlon, below) |
 
 **The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
 and 12 m/s, under its own 26 m/s. On the cross course the autopilot rides 111.9 s at 26 m/s, and
@@ -606,6 +676,103 @@ Known limits:
   beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
 - **No scores yet.** The slopestyle, the big air and the freeride give no score or medal until S4; the
   freeride keeps its best time.
+
+### Biathlon
+
+The Hiawatha Playfield biathlon (`game/events.json`, `scripts/biathlon.gd`) is an event in the IBU sprint's
+format: three loops, five shots prone after the first and five standing after the second, and a penalty
+loop for every target left standing, skied before the next loop. The clock never stops. The rifle rides on
+the skier's back; stopping on the mat takes it off, lays the rider down for prone and gives the view down
+the sights.
+
+| | Here | IBU | Source |
+|---|---|---|---|
+| To the targets | 50.00 m, due north | 50 m ± 1 m, generally northward | ECR 2026, 3.4.2.1, 3.4.1 |
+| Hit circle | 45 mm prone, 115 mm standing | the same | IBU, Rules Overview; Laaksonen et al. 2018 |
+| Target centres over the mat | 0.90 m | 0.8–1 m | ECR 3.4.4.3 |
+| Mat | 2 × 1.5 m | 2 × 1.5 m | ECR 3.4.3.2 |
+| Penalty loop | 149.8 m, passing through the mat | 150 m ± 5 m, an oval on level ground, within 60 m of the range | ECR 3.3.11, 3.3.11.1 |
+| A penalty lap, autopilot | 24.9 s | about 25 s | Laaksonen et al. 2018 |
+| Loops | 3 of 707 m, 34 m of climb each, steepest 10 m 12.7° | sprint: 3 of 2.5 km (women) or 3.3 km (men), grade at most 25 % (14°) | ECR 1.4, 1.4.10.3; IBU, Competition Formats |
+
+**The range.** `pipeline/biathlon_range.py` tried every named park and playfield within 150 m of a run for
+the flattest 64 × 24 m with no building, water or tree in it, on the engine's heights (3x relief). Flatness
+alone doesn't decide it: a loop needs room round the range.
+
+| Park | Height spread | Tilt | Beside | Why or why not |
+|---|---|---|---|---|
+| Seattle Center | 0.16 m | 0.03° | Queen Anne to the Needle, 73 m | The flattest, but paved grounds among the landmark models |
+| Pier 62 | 0.20 m | 0.12° | Pike Street to the piers, 91 m | 0.4 ha on the water: no room for a loop |
+| Alki Playground | 0.41 m | 0.17° | Admiral to Alki Beach, 67 m | 1.5 ha between buildings, at the shore: no climb |
+| Montlake Playfield | 0.42 m | 0.38° | Capitol Hill fall line, 239 m | Not next to a run |
+| **Hiawatha Playfield** | 0.62 m | 1.33° | West Seattle fall line, 63 m | 5.2 ha, open, with a climb |
+| Gas Works Park | 1.27 m | 1.31° | Phinney Ridge to Gas Works, 86 m | 8.1 ha, but a footprint with room for the oval spreads 16 m, across the Great Mound's flanks |
+
+**Hiawatha Playfield it is:** about 250 × 220 m of open grass on the West Seattle ridge, with the West
+Seattle fall line along its west edge and its ground falling about 13 m to the north, so the loop has a
+real climb. On the mat's line the ground changes 0.3 m in 50 m, the nearest trunk is 10.5 m off, and the
+test's rays from the muzzle reach all five targets, prone and standing, without meeting anything. The climb
+is the loop's west side, the last thing before the mat, so the rider arrives blowing.
+
+**The heart.** It rises towards what the rider is doing and falls towards rest. Effort is read from the
+rider, whose physics are untouched: skating, height gained and speed.
+
+| Figure | Value | Source |
+|---|---|---|
+| Arrival on the mat | 85–87 % of maximum (the autopilot: 167 bpm, 88 %) | Hoffmann and Street 1992 |
+| Lowest on the mat | 61–73 % of maximum | Hoffmann and Street 1992 |
+| Time on the mat | 27.9 s | top 10 men, 2017 World Championships, Laaksonen et al. 2018 |
+| Recovery time constant | 72.9 s, from 86 % to 67 % in that 27.9 s, towards 50 bpm | derived from the three above |
+| Rise time constant, 50 and 190 bpm | 30 s, rest and maximum | game values, not measured |
+
+**The sway.** The sight wanders on three sines per axis, two slow and one at the pulse, whose size goes
+with the heart rate: up 50 % at 90 % of maximum standing, which is what physical load can do to the hold
+(Laaksonen et al. 2018). Prone they report minimal effects; 25 % there is a game value, so that the heart
+counts there too. Holding the breath halves the sway for up to 6 s, then costs 2 s at 1.5 times it: game
+values, since the sources say only that reduced ventilation helps. Fired blind on the target's centre, one
+shot in the circle by heart rate (`test_biathlon.gd`):
+
+| Heart rate | Prone, held | Prone, free | Standing, held | Standing, free |
+|---|---|---|---|---|
+| 50 % of maximum, 95 bpm | 93 % | 43 % | 97 % | 49 % |
+| 67 %, 127 bpm | 89 % | 39 % | 91 % | 41 % |
+| 86 %, 163 bpm | 85 % | 35 % | 85 % | 34 % |
+
+The sway's sizes are set so that a held breath at 67 % gives about 9 in 10 blind. Championship medalists hit
+over 95 % (Laaksonen et al. 2018); a player gets there by waiting for the sight picture.
+
+**Medals** go by time, from what the autopilot does: clean in about 380 s, 25 s for each penalty lap. Gold
+is 395 s, silver 430 s and bronze 480 s, game values. The career file keeps the best time.
+
+Known limits:
+
+- **The loops are short.** 707 m against the sprint's 2.5 or 3.3 km, so that a run takes about 7 minutes.
+  The loop stays on the playfield and the edges of its streets.
+- **One firing point.** Real ranges have 30 lanes, prone on the right and standing on the left (ECR 3.4.2.2),
+  entered from the left and left from the right (ECR 3.4.2.3). Here one mat serves both, and both lines
+  start and end on it.
+- **Target spacing is a game value,** 0.33 m between centres: the IBU's Annex A wasn't read for it.
+- **No wind, no bullet drop or flight time, no reloading.** A shot is a straight line and counts when its
+  centre is in the circle, ignoring the width of a .22's bullet. Five shots, and no spares as a relay has.
+- **The recovery figure is a racing one.** Biathletes slow as they reach the range, so the fall from
+  arrival to the lowest rate may overstate recovery from a dead stop. The figures also come from different
+  studies, and the review disagrees with itself on whether prone or standing sits lower, so one constant
+  serves both.
+- **No opponents.** It is a run against the clock until X1.
+- **Medal limits are the skis'.** They come from the autopilot on skis; the board is slower on the loop (`test_biathlon.gd` prints its time).
+- **Nobody has seen it.** The range and rifle models and the view down the sights are built in code and need a
+  display: start the event, ride to the mat (P lets the autopilot do it), and look at the rifle on the back,
+  the prone pose and the targets through the sights.
+
+Sources: IBU Event and Competition Rules 2026, chapters 1 and 3,
+https://assets.ctfassets.net/cz0vl36hcq0x/7mkQn1kQTB7VzlUZHAcuec/c8897efcf14ccded0f82af3513c6e5ef/ECR_Rules_2026_cap03.pdf;
+IBU, Rules Overview, https://www.biathlonworld.com/discover-biathlon/how-it-works/rules-overview, and
+Competition Formats, https://www.biathlonworld.com/discover-biathlon/how-it-works/competition-formats;
+Hoffmann, M. D. and Street, G. M. (1992), Characterization of the heart rate response during biathlon,
+*Int J Sports Med* 13(5):390–394, https://doi.org/10.1055/s-2007-1021286 (abstract);
+Laaksonen, M. S., Finkenzeller, T., Holmberg, H.-C. and Sattlecker, G. (2018), The influence of
+physiobiomechanical parameters, technical aspects of shooting, and psychophysiological factors on biathlon
+performance: a review, *J Sport Health Sci* 7(4):394–404, https://doi.org/10.1016/j.jshs.2018.09.003.
 
 ## Graphics settings
 
@@ -767,11 +934,13 @@ numbers are in `data/out/verify_report.json`.
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
+| The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
-| Wall rides (`test_rider_physics.gd`), on both profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. In the city (`test_wall_rides.gd`), on both profiles, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on both. City 12/12 spots and 12/12 facades ridden on each profile, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
+| Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on skis and the board, 12/12 and 11/12 on the snowskate, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
@@ -1007,12 +1176,12 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
 | Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground: 49.3 % returns, 48.3 % the other two flights' DEMs, 0.3 % the flight's own 1 m DEM under the densest canopy. The returns match that DEM, put back on its frame, to a median −0.004 m (MAD 0.07 m, best shift (−0.05, −0.05) m; see Stevens' ground and its DEM) |
-| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), all 44 of the flight's tiles over the map, streamed as COPC from Microsoft Planetary Computer (see Baker's point cloud); USGS's 1 m DEM of the same flight where no ground return reached; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 84.6 % of the map is ground from returns (every run: 23.1 km), 0.6 % the flight's 1 m DEM (its lakes, and a hole in one tile's returns), 1.1 % filled from the edges, 13.7 % the 1/3″ DEM (ridges to the north and east, past the flight); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.07 m, p95 0.73 m over 35.5 M cells) |
+| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), all 44 of the flight's tiles over the map, streamed as COPC from Microsoft Planetary Computer (see Baker's point cloud); USGS's 1 m DEM of the same flight where no ground return reached; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 84.6 % of the map is ground from returns (every run: 25.8 km), 0.6 % the flight's 1 m DEM (its lakes, and a hole in one tile's returns), 1.1 % filled from the edges, 13.7 % the 1/3″ DEM (ridges to the north and east, past the flight); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.07 m, p95 0.73 m over 35.5 M cells) |
 | Ground, Crystal | Pierce County's lidar, flown 2010-10-19..21: its raw flight lines from USGS rockyweb (see Crystal's point cloud); USGS's 1 m DEM of Eastern Cascades 2019 south of that flight; the 1/3″ DEM past both | Ground classified from the returns (SMRF), then IDW per 1 km tile as at Stevens and Baker. 82.3 % of the map is lidar ground: 61.7 % returns (57.5 of the runs' 58.5 km), 20.6 % the 2019 DEM. The returns match USGS's 1/9″ DEM of the same flight, read back by its measured offset, to a median 0.030 m (MAD 0.13 m) |
 | Trees | First returns (CHM). Where the flights' returns stop (Stevens west of the county line, Baker's ridges past its flight, Crystal south of its flight lines): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift, and at Baker the tops on rock faces taken out (`r30_trees.py`): 202k, 212k and 565k trees. Baker's and Crystal's against the canopy map they replace: see their point clouds, and Rock faces among Baker's trees |
-| Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
-| Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
-| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
+| Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 44, 75 and 139 runs, six of Baker's named or traced from its trail map (see Baker's trail map) |
+| Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`). Baker's chairs hang on the rope (see Baker's lifts) |
+| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts. Baker's Heather Meadows and White Salmon day lodges are modelled from their returns (see Baker's lodges) |
 | Mountains | USGS 3DEP 1″ DEM, 60 km round each map | Seattle's backdrop method at 40 m and true scale (`r45_backdrop.py`): Mount Baker 3281 m and Shuksan 2762 m from Baker, Glacier Peak and the Stuart Range from Stevens, Rainier 4380 m from Crystal |
 
 The runs are checked against the ground because OSM runs are drawn by hand over imagery:
@@ -1044,6 +1213,93 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
   length over 25°, a double black a pitch over 35°. Seven runs miss (`runs.json` lists them); they stay.
   Baker's one, Inside Cliff Boundary Run (a double black whose steepest 30 m is 31.6°), came with its
   lidar ground.
+
+### Baker's trail map
+
+Twelve of the 37 runs on Baker's 2025-26 trail map (the PDF's 4200 × 2805 painting, by James Niehues) had no OSM run
+by that name. Each was read off the map against OSM's ways and the lane the lidar shows, on 1 m plans of the hillshade,
+canopy and 10 m contours. All twelve are on the map now; `verify_report.json` says how each got there, and
+`resort_spec.json` gives the reason for each.
+
+| Trail map | On the map as | How |
+|---|---|---|
+| Mitzi's | Mitzi's Mother | alias |
+| Upper Easy Money | Easy Money | alias: the course is OSM's upper way |
+| Upper White Salmon | White Salmon | alias: OSM's White Salmon chains the map's Upper White Salmon and White Salmon |
+| Blueberry Cat Track | Blueberry | alias; the map's black mark replaces OSM's `intermediate` |
+| Honkers Cat Track | Cat Track | alias: the map's only cat track there, though it paints less of it than OSM's 914 m |
+| Lower Honkers | Honkers | alias: OSM's way, 140 m beside Chair 4 into its bottom terminal |
+| Lower Easy Money | Lower Easy Money | OSM's second Easy Money way, which starts 212 m past the first's end, too far to chain |
+| 8 to 5 | 8 to 5 | unnamed OSM way 1150066230, from the top of Chair 8 |
+| Bobcat | Bobcat | the first 430 m of OSM's Expresso, to where it crosses under Chair 7; Expresso stays whole as well |
+| Holiday | Holiday | traced: top of Chair 4 to the foot of The Canyon, on an open lane no OSM way follows |
+| Upper Honkers | Upper Honkers | traced: beside Chair 4 from Holiday to the top of Honkers, the stretch of OSM's Gold Mine the map names |
+| Roly Poly | Roly Poly | traced: from the top of Chair 2 to its bottom, on the open lane south of it |
+
+The six that are new become courses marked `traced` in `runs.json`, through the same lane and rideable checks as OSM's
+runs. A traced line is the least-cost path within 20 m of the tracing, costing more within 5 m of the canopy so it holds
+the lane's middle; the paths sit 4.6 to 9.4 m from the tracings on average and all three are in the open (lane offset 0.0
+to 0.2 m). They climb at most 3.3 m. Baker's other 38 lines didn't move, and the new runs add no falls: 44/44 on skis
+with 5 falls on 4 runs, and 44/44 on the board with 5 on 3, the same falls as before K2.
+
+### Baker's lifts
+
+Chairs hang from both haul ropes, 2.6 m below, with no collision, as the ropes have none. The resort publishes no chair
+spacing, and neither does any source found, so it is worked out: speed × 3600 × 4 seats ÷ capacity per hour. These
+figures are the weakest in this section: OSM's tags come from mappers, not from the resort.
+
+| Lift | Capacity (per h) | Speed (m/s) | Spacing (m) | Chairs | Lowest chair over the snow (m) |
+|---|---|---|---|---|---|
+| Chair 1 | 1200 | 2.17 | 26.0 | 80 | 1.9 |
+| Chair 2 | 1500 | 2.29 | 22.0 | 58 | 3.6 |
+| Chair 3 | 1400 | 2.0 | 20.6 | 29 | 4.5 |
+| Chair 4 | 2000 | 2.0 | 14.4 | 89 | 3.6 |
+| Chair 5 | 2000 | 2.41 | 17.4 | 111 | 0.2 |
+| Chair 6 | 1800 | 2.34 | 18.7 | 124 | 0.6 |
+| Chair 7 | 2010 | 2.0 | 14.3 | 96 | 2.9 |
+| Chair 8 | 1800 | 2.16 | 17.3 | 153 | 3.1 |
+
+Capacities are OSM's `aerialway:capacity` ([lift-world.info](https://www.lift-world.info/en/lifts/852/datas.htm) also has
+Chair 2's 1500); Chair 4 has none, so it takes [skiresort.com](https://www.skiresort.com/en/ski-resort/mt-baker/ski-lifts/)'s
+2000. Speeds are OSM's way length over its `aerialway:duration`. Chair 4 has no duration, and Chair 3's and Chair 7's give
+0.7 and 1.1 m/s, which don't fit a fixed-grip quad, so those three take the 2 m/s
+[skiresort.com lists for Chair 8](https://www.skiresort.com/en/ski-resort/mt-baker/ski-lifts/l90285/). skiresort.com's own
+lengths and capacities disagree with OSM's and the lidar's for several lifts (Chair 3 at 926 m against 295 m), so it is used
+only for those gaps. The ropes run straight between tower heads with no sag, and the chairs don't move. Where the ground
+bulges mid-span, a chair all but touches the snow (0.2 m on Chair 5, 0.6 m on Chair 6); it has no collider, so no ride meets it.
+
+### Baker's lodges
+
+`r48_lodges.py` models the Heather Meadows and White Salmon day lodges from the flight's first returns, about 17 per m²
+on their roofs. The shape is measured; the materials and windows are not.
+
+- **Outline.** Cells 2 m over the ground, in the part that overlaps OSM's footprint, with few split returns. OSM's
+  footprints only pick the part: they sit 1.7 and 2.6 m off the roofs the lidar saw (IoU 0.84 and 0.81), so the rideable check
+  now keeps runs clear of these outlines too. No line moved.
+- **Roof.** Planes by RANSAC: 7 at Heather Meadows (pitches 9.5–62°) and 14 at White Salmon (14–27°), with a median fit
+  of 0.04 and 0.05 m. Each corner of a 0.5 m grid takes the plane round it nearest the returns, so the seams stay on their
+  lines. A dormer too small for a plane keeps the returns' own height.
+- **Walls.** Set 0.6 m in from the eaves and carried up to the roof, so the gables come from the planes.
+- **From the photos.** The [White Salmon](https://www.mtbaker.us/the-mountain/day-lodges-food/white-salmon-day-lodge) page's
+  photo gives cedar shingle and golden board walls, a stone base, grey metal roofs and green window frames; the
+  [Heather Meadows](https://www.mtbaker.us/the-mountain/day-lodges-food/heather-meadows-day-lodge) page's gives taupe walls,
+  a darker lower storey, brown shingle roofs and teal trim. Snow lies in patches, more on the shallower pitches, by eye.
+
+`r62_verify_lodges.py` is `64_verify_models.py`'s check on the resort's frame, with its pass of a median |dz| ≤ 0.5 m and
+85 % of hits within 2 m. As there, the 1 m grid's failure sends a model on to the full-density returns: the grid takes a cell's
+highest return from a window wider than the cell, which reads high on a pitched roof. Both lodges fail the grid and pass on
+the returns:
+
+| 4,000 rays | Heather Meadows | White Salmon |
+|---|---|---|
+| Against the highest first return within 0.35 m: median \|dz\|, within 2 m, p95 | 0.043 m, 97.9 %, 0.38 m ✅ | 0.064 m, 95.2 %, 1.93 m ✅ |
+| Against the 1 m surface, 3×3 median | 0.70 m, 90.6 %, 2.19 m (fails on the median) | 0.61 m, 86.7 %, 2.93 m (fails on the median) |
+| The block it replaced, against the same returns | 8.30 m, 0 % | 5.56 m, 2 % |
+
+The check runs against the returns the roof was fitted to, so it shows the mesh holds what the lidar saw, not that the
+fit would predict new points. Known limits: the flight is from August 2016, so anything added since isn't there; windows
+are spaced evenly, as nothing here places them, and the porches' log trusses and stone piers in the White Salmon photo
+aren't modelled. Nobody has looked at either lodge in the engine yet (`capture_resorts.gd` needs a display).
 
 ### Baker's point cloud
 
@@ -1400,10 +1656,10 @@ it climbs no more than 5 m above the stretches-only one, and four ride slower th
 | Published elevations, measured at the OSM feature each names, within 10 m | 4/4 (0.1–8.9 m) | 3/4 | 6/7 (2 unanchored) | ✅ but two, see below |
 | Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.6 % | ✅ |
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
-| Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
-| The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
+| Trail-map runs on the map | 37/37 (25 by OSM's name, 6 by an alias, 6 named or traced from the map) | 49/58 | 63/76 | listed below |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 44/44 | 75/75 | 139/139 | ✅ 258/258 |
 | Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
-| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 252/252 |
+| The same on the snowboard (`--rider snowboard`) | 44/44, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 258/258 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1411,16 +1667,14 @@ Mtn. 5,600′"; Big Chief's summit is 1786 m (5,860 ft) on the lidar and in OSM'
 the top of the Double Diamond chair, 2.3 m off on the map. Crystal's map labels The Throne 6,600′; the
 lidar and OSM's `ele` both put it at 2091–2094 m (6,870 ft).
 
-Trail-map runs not found by name in OSM: Baker's Bobcat, Mitzi's (OSM: Mitzi's Mother), Roly Poly,
-8 to 5, Upper and Lower Easy Money (OSM: Easy Money), Upper White Salmon, Honkers Cat Track, Holiday,
-Blueberry Cat Track, Upper and Lower Honkers (OSM: Honkers); Stevens' Walls St., Hog Wild, Barrier
+Trail-map runs not found by name in OSM: Stevens' Walls St., Hog Wild, Barrier
 Bowl, Midway, Upper and Lower Mavericks (terrain parks), Lower Diamond, Lower Rock Garden, Little
 Tree; Crystal's Upper and Lower Chappelle's, Sheppard, Sluiceway, Right, Left, Gun Tower Ridge,
 Northway, Powder Bowl, Southback, Ivor's Trees, Left and Right Angle Trees. `verify_report.json` gives
-each the closest OSM name. The runs OSM has and the trail maps don't (113, mostly glades and named
+each the closest OSM name. The runs OSM has and the trail maps don't (108, mostly glades and named
 lines through the bowls) are courses too.
 
-**Every run rides, 252/252.** After "Keep turns from adding speed to the skier" (`2724dbb`) twelve
+**Every run rides, 258/258.** After "Keep turns from adding speed to the skier" (`2724dbb`) twelve
 failed: on a line that climbs or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap
 Road, Stevens' Skid Road, cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes) the rider slowed to a
 stop and slid off down the fall line. Two faults in the rider caused it:
@@ -1477,7 +1731,8 @@ cd pipeline
 ../.tools/env/bin/python r30_trees.py      # canopy -> trees, Baker's rock faces out (~40 s each; Crystal ~80 s)
 ../.tools/env/bin/python -I r31_rock_faces.py naip baker   # the rock-face study: NAIP (331 MB, ~1.5 min), then register,
                                            #   draw, sheets, label, measure (~16 min), evaluate, apply, audit
-../.tools/env/bin/python r40_runs.py       # OSM runs -> checked courses, runs.json (~10-25 s each)
+../.tools/env/bin/python -I r48_lodges.py baker   # Baker's two day lodges from their first returns (~25 s, then cached)
+../.tools/env/bin/python r40_runs.py       # OSM runs, Baker's aliases and traced runs -> checked courses, runs.json (~10-25 s each)
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
 ../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
 cd .. && godot --headless --path game --import
@@ -1487,6 +1742,7 @@ for k in baker stevens crystal; do
 done                                                                              # ~45, 95 and 100 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd     # needs seattle.tscn, ~20 s
 (cd pipeline && ../.tools/env/bin/python r60_verify.py)    # -> data/resorts/verify_report.json
+(cd pipeline && ../.tools/env/bin/python -I r62_verify_lodges.py baker)   # the lodges against their returns, ~10 s
 (cd pipeline && ../.tools/env/bin/python r65_preview.py)   # CPU previews of the capture views -> data/resorts/<key>/preview/
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture_resorts.gd  # needs a display
 ```
@@ -1523,7 +1779,7 @@ Known limits:
   call.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
-- Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
+- Trees are all conifers. Stevens' and Crystal's lifts are towers and ropes without chairs, and their lodges, like Baker's other buildings, are plain blocks.
 - Three run lines cross steep ground with no way round inside their corridor, and stay as drawn.
 - `r20_lidar.py` keeps each 1 km tile it has gridded (`work/dtm`, `dsm`, `first_n`, `first_multi_n`)
   and grids only the products a tile lacks, so a stopped run resumes. A checkout built before an
@@ -1591,6 +1847,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
