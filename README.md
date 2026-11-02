@@ -342,7 +342,7 @@ runs until you cross the finish banner. Pairs of red and blue poles every 25 m m
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
-(Events, heats and medals, below).
+(Events, heats and medals, below) and the biathlon (Biathlon, below).
 
 | Keys | Pad | |
 |---|---|---|
@@ -353,6 +353,9 @@ run in `best_times.json` in Godot's user data folder. Above the runs the picker 
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
 | Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
+| A / D, W / S | left stick, triggers | on a biathlon's mat: aim |
+| Shift | right shoulder | on a biathlon's mat: hold the breath |
+| Space | A | on a biathlon's mat: fire |
 | R | Y | back to the last checkpoint; in a freeride, start again at the gate |
 | P | | autopilot on or off; in an event it stays so for the next heat or run |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
@@ -565,6 +568,7 @@ run below them, those three courses included, is still a timed run, as before.
 | Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
 | Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
 | Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+| Hiawatha Playfield biathlon | Seattle | Its own loop and penalty line (`events.json`) by the West Seattle fall line | Biathlon: 3 loops, prone and standing, a penalty lap per target left standing (Biathlon, below) |
 
 **The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
 and 12 m/s, under its own 26 m/s. On the cross course the autopilot rides 111.9 s at 26 m/s, and
@@ -618,6 +622,103 @@ Known limits:
   beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
 - **No scores yet.** The slopestyle, the big air and the freeride give no score or medal until S4; the
   freeride keeps its best time.
+
+### Biathlon
+
+The Hiawatha Playfield biathlon (`game/events.json`, `scripts/biathlon.gd`) is an event in the IBU sprint's
+format: three loops, five shots prone after the first and five standing after the second, and a penalty
+loop for every target left standing, skied before the next loop. The clock never stops. The rifle rides on
+the skier's back; stopping on the mat takes it off, lays the rider down for prone and gives the view down
+the sights.
+
+| | Here | IBU | Source |
+|---|---|---|---|
+| To the targets | 50.00 m, due north | 50 m ± 1 m, generally northward | ECR 2026, 3.4.2.1, 3.4.1 |
+| Hit circle | 45 mm prone, 115 mm standing | the same | IBU, Rules Overview; Laaksonen et al. 2018 |
+| Target centres over the mat | 0.90 m | 0.8–1 m | ECR 3.4.4.3 |
+| Mat | 2 × 1.5 m | 2 × 1.5 m | ECR 3.4.3.2 |
+| Penalty loop | 149.8 m, passing through the mat | 150 m ± 5 m, an oval on level ground, within 60 m of the range | ECR 3.3.11, 3.3.11.1 |
+| A penalty lap, autopilot | 24.9 s | about 25 s | Laaksonen et al. 2018 |
+| Loops | 3 of 707 m, 34 m of climb each, steepest 10 m 12.7° | sprint: 3 of 2.5 km (women) or 3.3 km (men), grade at most 25 % (14°) | ECR 1.4, 1.4.10.3; IBU, Competition Formats |
+
+**The range.** `pipeline/biathlon_range.py` tried every named park and playfield within 150 m of a run for
+the flattest 64 × 24 m with no building, water or tree in it, on the engine's heights (3x relief). Flatness
+alone doesn't decide it: a loop needs room round the range.
+
+| Park | Height spread | Tilt | Beside | Why or why not |
+|---|---|---|---|---|
+| Seattle Center | 0.16 m | 0.03° | Queen Anne to the Needle, 73 m | The flattest, but paved grounds among the landmark models |
+| Pier 62 | 0.20 m | 0.12° | Pike Street to the piers, 91 m | 0.4 ha on the water: no room for a loop |
+| Alki Playground | 0.41 m | 0.17° | Admiral to Alki Beach, 67 m | 1.5 ha between buildings, at the shore: no climb |
+| Montlake Playfield | 0.42 m | 0.38° | Capitol Hill fall line, 239 m | Not next to a run |
+| **Hiawatha Playfield** | 0.62 m | 1.33° | West Seattle fall line, 63 m | 5.2 ha, open, with a climb |
+| Gas Works Park | 1.27 m | 1.31° | Phinney Ridge to Gas Works, 86 m | 8.1 ha, but a footprint with room for the oval spreads 16 m, across the Great Mound's flanks |
+
+**Hiawatha Playfield it is:** about 250 × 220 m of open grass on the West Seattle ridge, with the West
+Seattle fall line along its west edge and its ground falling about 13 m to the north, so the loop has a
+real climb. On the mat's line the ground changes 0.3 m in 50 m, the nearest trunk is 10.5 m off, and the
+test's rays from the muzzle reach all five targets, prone and standing, without meeting anything. The climb
+is the loop's west side, the last thing before the mat, so the rider arrives blowing.
+
+**The heart.** It rises towards what the rider is doing and falls towards rest. Effort is read from the
+rider, whose physics are untouched: skating, height gained and speed.
+
+| Figure | Value | Source |
+|---|---|---|
+| Arrival on the mat | 85–87 % of maximum (the autopilot: 167 bpm, 88 %) | Hoffmann and Street 1992 |
+| Lowest on the mat | 61–73 % of maximum | Hoffmann and Street 1992 |
+| Time on the mat | 27.9 s | top 10 men, 2017 World Championships, Laaksonen et al. 2018 |
+| Recovery time constant | 72.9 s, from 86 % to 67 % in that 27.9 s, towards 50 bpm | derived from the three above |
+| Rise time constant, 50 and 190 bpm | 30 s, rest and maximum | game values, not measured |
+
+**The sway.** The sight wanders on three sines per axis, two slow and one at the pulse, whose size goes
+with the heart rate: up 50 % at 90 % of maximum standing, which is what physical load can do to the hold
+(Laaksonen et al. 2018). Prone they report minimal effects; 25 % there is a game value, so that the heart
+counts there too. Holding the breath halves the sway for up to 6 s, then costs 2 s at 1.5 times it: game
+values, since the sources say only that reduced ventilation helps. Fired blind on the target's centre, one
+shot in the circle by heart rate (`test_biathlon.gd`):
+
+| Heart rate | Prone, held | Prone, free | Standing, held | Standing, free |
+|---|---|---|---|---|
+| 50 % of maximum, 95 bpm | 93 % | 43 % | 97 % | 49 % |
+| 67 %, 127 bpm | 89 % | 39 % | 91 % | 41 % |
+| 86 %, 163 bpm | 85 % | 35 % | 85 % | 34 % |
+
+The sway's sizes are set so that a held breath at 67 % gives about 9 in 10 blind. Championship medalists hit
+over 95 % (Laaksonen et al. 2018); a player gets there by waiting for the sight picture.
+
+**Medals** go by time, from what the autopilot does: clean in about 380 s, 25 s for each penalty lap. Gold
+is 395 s, silver 430 s and bronze 480 s, game values. The career file keeps the best time.
+
+Known limits:
+
+- **The loops are short.** 707 m against the sprint's 2.5 or 3.3 km, so that a run takes about 7 minutes.
+  The loop stays on the playfield and the edges of its streets.
+- **One firing point.** Real ranges have 30 lanes, prone on the right and standing on the left (ECR 3.4.2.2),
+  entered from the left and left from the right (ECR 3.4.2.3). Here one mat serves both, and both lines
+  start and end on it.
+- **Target spacing is a game value,** 0.33 m between centres: the IBU's Annex A wasn't read for it.
+- **No wind, no bullet drop or flight time, no reloading.** A shot is a straight line and counts when its
+  centre is in the circle, ignoring the width of a .22's bullet. Five shots, and no spares as a relay has.
+- **The recovery figure is a racing one.** Biathletes slow as they reach the range, so the fall from
+  arrival to the lowest rate may overstate recovery from a dead stop. The figures also come from different
+  studies, and the review disagrees with itself on whether prone or standing sits lower, so one constant
+  serves both.
+- **No opponents.** It is a run against the clock until X1.
+- **Medal limits are the skis'.** They come from the autopilot on skis; the board is slower on the loop (`test_biathlon.gd` prints its time).
+- **Nobody has seen it.** The range and rifle models and the view down the sights are built in code and need a
+  display: start the event, ride to the mat (P lets the autopilot do it), and look at the rifle on the back,
+  the prone pose and the targets through the sights.
+
+Sources: IBU Event and Competition Rules 2026, chapters 1 and 3,
+https://assets.ctfassets.net/cz0vl36hcq0x/7mkQn1kQTB7VzlUZHAcuec/c8897efcf14ccded0f82af3513c6e5ef/ECR_Rules_2026_cap03.pdf;
+IBU, Rules Overview, https://www.biathlonworld.com/discover-biathlon/how-it-works/rules-overview, and
+Competition Formats, https://www.biathlonworld.com/discover-biathlon/how-it-works/competition-formats;
+Hoffmann, M. D. and Street, G. M. (1992), Characterization of the heart rate response during biathlon,
+*Int J Sports Med* 13(5):390–394, https://doi.org/10.1055/s-2007-1021286 (abstract);
+Laaksonen, M. S., Finkenzeller, T., Holmberg, H.-C. and Sattlecker, G. (2018), The influence of
+physiobiomechanical parameters, technical aspects of shooting, and psychophysiological factors on biathlon
+performance: a review, *J Sport Health Sci* 7(4):394–404, https://doi.org/10.1016/j.jshs.2018.09.003.
 
 ## Graphics settings
 
@@ -782,6 +883,7 @@ numbers are in `data/out/verify_report.json`.
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
@@ -1689,6 +1791,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd --
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
