@@ -1,10 +1,10 @@
 # Z1: Zombie survival: ride and shoot
 
 State: open
-Status: blocked
+Status: ready-for-human
 Lane: Game mode
 Needs: B1
-Branch: -
+Branch: night/Z1-zombie-survival-ride-and-shoot
 
 ## Task
 
