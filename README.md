@@ -300,22 +300,21 @@ The autopilot rides the three event courses, under the gate's ride test:
 
 | Course | Time | Mean speed | Wall hits | Falls |
 |---|---|---|---|---|
-| Big air | 10.2 s | 13.7 m/s | 0 | 0 |
-| Cross | 112.1 s | 11.8 m/s | 0 | 0 |
-| Slopestyle | 80.6 s | 8.9 m/s | 0 | 1, at 269 m: the Kinnear Park run's known fall, before the features |
+| Big air | 10.1 s | 14.0 m/s | 0 | 0 |
+| Cross | 112.5 s | 11.8 m/s | 0 | 0 |
+| Slopestyle | 80.9 s | 8.9 m/s | 0 | 1, at 269 m: the Kinnear Park run's known fall, before the features |
 
 The ten runs still ride 10/10.
 
 Known limits:
 
-- **A rider who rides up a kicker doesn't leave its lip.** `rider.gd`'s floor snap holds it to the
-  lip's edge and turns its speed down the far side (task T2, Rider lane). Sent up the big air's
-  kicker to reach the lip at 16.5 m/s, the rider leaves it 45° down and crashes on the deck at 8.3 m EFH.
-  So `test_features.gd` sets each flight going from the lip. In play, a jump pressed on the kicker pops
-  off it and flies. The autopilot never jumps a lip:
-  - it rolls both cross jumps and kicker 2;
-  - it drops onto the decks of kickers 1 and 3 at 1.3 and 2.0 m EFH;
-  - on the big air it drops onto the deck 15.5 m out at 2.9 m EFH, just short of a crash.
+- **Only takeoffs launch a rider who doesn't jump.** Ridden up a kicker, a jump or the big air, the rider
+  leaves the lip along the takeoff: up the big air's kicker for 15, 16.5 and 18 m/s, it leaves at 25.0° and
+  lands at 1.49, 1.49 and 1.51 m EFH (`test_features.gd`). The floor snap goes on holding it to the terrain,
+  models, rollers and berms, so a natural lip or a deck's edge ridden upward doesn't throw it. Letting every
+  crest over 8° launch threw hops off the 2 m grid's seams at about 6 m/s, each costing speed at its landing:
+  the High Point run came to Colman Pool too slow and sank at 3,362 m, and Pike Street and Volunteer Park
+  each gained a fall.
 - **The landings assume no pop.** `rider.gd`'s pop off a lip (1.2 m/s, square to the snow) makes them
   harder: about 2 m EFH on the big air (`docs/GAME_LOOP.md`).
 - **The speeds are the autopilot's.** A player who brakes less comes faster. Past each band's top, the
@@ -474,10 +473,8 @@ What a board rider gets from these numbers: 4 % slower down a 20° plane after 6
 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more air drag
 tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that rides away
 rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38, Stevens
-75/75 and Crystal 139/139, with 6, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
-still takes. One is the board's own, on the Lumen Field big air: the board reaches its lip at 18.3 m/s where the
-skis reach it at 18.7, both held to the lip's edge (Built features, task T2), and where the skis drop onto the
-deck at 2.9 m EFH the board comes down at 4.9 m, a crash it gets up from. Known limits: the figure is still
+75/75 and Crystal 139/139, with 5, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
+still takes. Known limits: the figure is still
 primitives (one plank, two angled bindings, no poles, the torso turned to the stance), the heelside figure is a
 choice, and the push and turn rates are the skis'; the picker shows two profiles until D2 and D3 add theirs.
 
@@ -555,9 +552,6 @@ Known limits:
   beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
 - **No scores yet.** The slopestyle, the big air and the freeride give no score or medal until S4; the
   freeride keeps its best time.
-- **The big air's landings are near the crash line until T2.** The rider leaves the kicker's lip turned
-  down onto the deck (T2). In the events test the autopilot's first jump lands at 3.0 m EFH and falls;
-  the next two land.
 
 ## Graphics settings
 
@@ -719,10 +713,10 @@ numbers are in `data/out/verify_report.json`.
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
-| The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 6 runs with 6 falls, one of them on the big air's deck (Rider profiles) | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
-| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 111.72 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.3, 122.7 and 116.6 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
-| Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less |
+| Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
@@ -818,7 +812,7 @@ Known limits:
   are named by the keys held, not by a hand on the plank. The skier and the boarder are figures built from
   primitives (Rider profiles).
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
-  harder: 14 of the 265 runs have a fall on skis and 12 on the snowboard (Falls the autopilot still takes, below).
+  harder: 14 of the 265 runs have a fall on skis and 11 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
