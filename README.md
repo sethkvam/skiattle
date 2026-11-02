@@ -835,8 +835,13 @@ Known limits:
 - **A checkpoint on a shared line pays twice.** Admiral Way cross is the start of Admiral to Alki Beach, so
   each 100 m there pays both, and each of their finishes a chest. The two are separate courses, so it stands.
 - **Zombies are simple.** They walk at you, along a wall the same way round when one stops them, and stop
-  beside it when that is blocked as well. A dip in the ground can wet a foot at the shore. They stay on the
-  ground, so a rider on a deck or a roof is out of reach and only the guns count.
+  beside it when that is blocked as well. They keep to ground 0.15 m over the Sound, so they stop short of a
+  rider on the water's edge. They stay on the ground, so a rider on a deck or a roof is out of reach and only
+  the guns count.
+- **The autopilot can't finish every course.** On the High Point fall line it stalls 137 m from the end, in a
+  timed run too (`Autopilot._stuck` never fires at 0.5 to 0.6 m/s), so it never reaches that shuttle. That line
+  isn't on the shuttle list. At the Admiral Way cross's steep finish it stops short for about 7 s among the
+  zombies before it rides on. A person riding has neither problem.
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
 - **Gold may come too easily.** On seeds 1, 2, 3 and 13 on both riders the autopilot dies between 11:58 and

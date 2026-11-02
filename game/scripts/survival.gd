@@ -50,7 +50,7 @@ const KIND_XP: Array[int] = [1, 2, 3, 20]
 const KIND_SCALE: Array[float] = [1.0, 1.0, 0.95, 1.6]
 const RUNNERS_S := 180.0
 const HP_RAMP_S := 300.0          # a zombie's health gains its starting health every this long
-const SWARM_POWER_S := 25.0       # touching costs this much more ...
+const SWARM_POWER_S := 15.0       # touching costs this much more ...
 const SWARM_POWER := 1.5          # ... by this factor, every SWARM_POWER_S in the swarm
 const SWARM_SPEED_MSS := 0.03     # m/s a swarm's sprinter gains per second of swarm
 const WALKER_BOWL_MS := 15.0      # above this the rider bowls a walker over, for a kill
@@ -67,6 +67,8 @@ const HEIGHT_S := 0.1             # the ground is read every this long, per zomb
 const RAY_Y := 1.0                # m over the ground the ray starts
 const RAY_END_Y := 0.2            # ... and ends, so a water surface ahead crosses it
 const BODY_R := 0.4               # m the ray runs on past the leg's end
+const SHORE_M := 0.15             # m over the Sound's level the ground along a leg must stand ...
+const SHORE_STEP_M := 1.5         # ... read every this far along it, inside the terrain's 2 m grid
 const SEPARATE_M := 1.0           # zombies closer than this lean apart
 
 const HASH_CELL := 4.0            # m
@@ -199,8 +201,12 @@ class CityWorld:
 
 	## The normal of what stops a walk from a to b: a wall or water, not a slope. null if nothing does.
 	func blocked(a: Vector3, b: Vector3) -> Variant:
-		if b.y - RAY_END_Y < _sound_y:  # the ray ends this far over the ground there
-			return Vector3.UP
+		var flat := Vector2(b.x - a.x, b.z - a.z)
+		var steps := maxi(ceili(flat.length() / SHORE_STEP_M), 1)
+		for k in range(1, steps + 1):  # a narrow dip between a leg's ends would take a zombie under
+			var f := float(k) / steps
+			if height(a.x + flat.x * f, a.z + flat.y * f) < _sound_y + SHORE_M:
+				return Vector3.UP
 		_q.from = a
 		_q.to = b
 		_q.collision_mask = LAND | WATER
@@ -358,6 +364,8 @@ class Run:
 			health = 0.0
 			dead = true
 			speed = 1.0
+			offer = []
+			pending = 0
 
 	# --- The spawner ---
 
