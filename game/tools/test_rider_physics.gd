@@ -549,7 +549,7 @@ func _grinds(world: Node3D) -> bool:
 		side_locks.append(rider.grinding)
 		rider.queue_free()
 		await physics_frame
-	var met: float = Rider.RADIUS + Spots.RAIL_W + Rider.GRIND_TOUCH + 6.0 * sin(deg_to_rad(10.0)) / Engine.physics_ticks_per_second
+	var met: float = Rider.RADIUS + Spots.RAIL_W / 2.0 + Rider.GRIND_TOUCH + 6.0 * sin(deg_to_rad(10.0)) / Engine.physics_ticks_per_second
 	pass_it = side_locks[0] and side_x[0] <= met and not side_locks[1]
 	print("into a rail's side at 10°: locks %s, free to %.3f m off the line (touch by %.3f m); at 45° locks %s  -> %s"
 			% [side_locks[0], side_x[0], met, side_locks[1], "PASS" if pass_it else "FAIL"])
