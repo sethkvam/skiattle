@@ -95,7 +95,7 @@ func allowed(t: float, turns := true) -> float:
 		v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, _profile.skate_max * _profile.skate_max))
 		var turn := acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
 		if turns and turn > 1e-3:
-			v = minf(v, sqrt(a_lat * 10.0 / turn))
+			v = minf(v, sqrt(minf(a_lat, _profile.edge_hold * Rider.G * cos_t) * 10.0 / turn))
 		for m in range(int(u), mini(int(u + PLAN_STEP), _lip.size())):
 			v = minf(v, _lip[m])
 	return minf(v, v_cap) if turns else v
