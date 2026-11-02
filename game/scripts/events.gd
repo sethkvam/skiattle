@@ -13,6 +13,8 @@ extends RefCounted
 ##     no reset for leaving one.
 ##   - biathlon: three loops, a bout on the range after each of the first two and a penalty loop per
 ##     target left standing, against the clock (scripts/biathlon.gd). Medals by time.
+##   - banked_slalom: the Legendary Banked Slalom's finals: two timed runs and the faster counts; missing
+##     a gate disqualifies the run (lbs.mtbaker.us race rules). Medals by time, best results per rider.
 ## The judged formats take each run's score from a hook until S4 scores runs, and give medals by
 ## the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000 points, silver
 ## 40,000 and bronze 25,000).
@@ -20,7 +22,8 @@ extends RefCounted
 const FILE := "res://events.json"
 const HEAT := 4
 const THROUGH := 2
-const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1}
+const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2}
+const GATE_HALF_W := 6.0  # m either side of the line a slalom's gate counts through (a game value; the rules give none)
 const MEDALS := ["gold", "silver", "bronze"]
 const PLAYER := "you"
 const GROUND_CHUNK := 16  # terrain cells a side per heightmap of ground_strip(), as Terrain3D's own
@@ -283,6 +286,30 @@ class Judged:
 		var top := -INF
 		for r in scored:
 			top = maxf(top, r.score)
+		return top
+
+
+## A race whose best timed run counts, as the Legendary Banked Slalom's finals do: each run has its time and
+## the gates it missed, and a run that missed one doesn't count.
+class TimedRuns:
+	var needed := 2
+	var runs: Array = []  # [{time_s, missed}]
+
+	func _init(n: int) -> void:
+		needed = n
+
+	func add(time_s: float, missed: int) -> void:
+		runs.append({"time_s": time_s, "missed": missed})
+
+	func done() -> bool:
+		return runs.size() >= needed
+
+	## The fastest run that missed no gate, or INF when none did.
+	func best() -> float:
+		var top := INF
+		for r in runs:
+			if r.missed == 0:
+				top = minf(top, r.time_s)
 		return top
 
 

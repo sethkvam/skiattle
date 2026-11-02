@@ -6,6 +6,8 @@
 # and a free camera, so scripts/ride.gd and the tests work on it unchanged.
 extends SceneTree
 
+const Features = preload("res://scripts/features.gd")
+
 
 func _initialize() -> void:
 	var keys := OS.get_cmdline_user_args()
@@ -105,19 +107,39 @@ func _build(key: String) -> int:
 	var courses := Node3D.new()
 	courses.name = "Courses"
 	_add(root, courses)
+	# Its built features (pipeline/r41_banked_slalom.py): a course that rides over one is lifted onto it.
+	var fj := Features.load_data(dir + "/features.json")
+	var fruns := Features.runs_of(m.courses)
 	for c in m.courses:
 		var p := Path3D.new()
 		p.name = String(c.name).validate_node_name()
 		p.curve = Curve3D.new()
+		var pts := PackedVector3Array()
 		for pt in c.points:
-			p.curve.add_point(Vector3(pt[0], pt[1], pt[2]))
+			pts.append(Vector3(pt[0], pt[1], pt[2]))
+		if not fj.is_empty():
+			pts = Features.lift(pts, fj, fruns, c.name)
+		for q in pts:
+			p.curve.add_point(q)
 		p.set_meta("title", c.name)
 		p.set_meta("kind", c.kind)
 		p.set_meta("rating", c.rating if c.rating else "")
 		p.set_meta("about", c.about)
 		p.set_meta("drop_m", c.drop_m)
 		p.set_meta("length_m", c.length_m)
+		if c.has("gates_m"):
+			p.set_meta("gates_m", c.gates_m)
 		_add(courses, p)
+
+	if not fj.is_empty():
+		var built: Dictionary = Features.build(fj, terrain.data, m.courses)
+		var packed := PackedScene.new()
+		packed.pack(built.node)
+		built.node.free()
+		var scn := dir + "/features.scn"
+		ResourceSaver.save(packed, scn, ResourceSaver.FLAG_COMPRESS)
+		_add(root, load(scn).instantiate())
+		print("%s: features built: %d (%d triangles)" % [key, built.report.built.size(), built.report.faces])
 
 	var ride := Node.new()
 	ride.name = "Ride"
