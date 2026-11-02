@@ -230,6 +230,16 @@ static func set_course(scene: Node, course_name: String) -> void:
 			_stand(body, body.get_meta("only_course") == course_name)
 
 
+## The feature that stands only for that course, as json, or {}. scene: the map's root.
+static func course_feature(scene: Node, course_name: String) -> Dictionary:
+	var root := scene.get_node_or_null("Features")
+	if root:
+		for body in root.get_children():
+			if body.get_meta("only_course", "") == course_name:
+				return body.get_meta("feature")
+	return {}
+
+
 static func _stand(body: StaticBody3D, up: bool) -> void:
 	body.collision_layer = (1 | FEATURE_LAYER) if up else 0
 	body.visible = up

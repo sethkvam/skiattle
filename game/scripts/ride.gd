@@ -531,8 +531,10 @@ func _build_markers() -> void:
 	_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
 
 
-## A pair of poles at each of a slalom's gates, red and blue by turns: what counts as through it.
+## A pair of poles at each of a slalom's gates, red and blue by turns, on the snow at the width that counts
+## as through it: on the course's banks where they stand over the ground, else on the ground.
 func _slalom_gates(c) -> void:
+	var banks := Features.course_feature(get_parent(), c.name)
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.03
 	pole.bottom_radius = 0.03
@@ -547,8 +549,15 @@ func _slalom_gates(c) -> void:
 		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
 		var col := Color(0.85, 0.1, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.85)
 		for k in 2:
-			var q: Vector3 = c.point_at(t) + side * Events.GATE_HALF_W * (1.0 if k == 0 else -1.0)
-			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, q + Vector3.UP * 0.3))
+			var v: float = Events.SLALOM_HALF_W * (1.0 if k == 0 else -1.0)
+			var q: Vector3 = c.point_at(t) + side * v
+			var y: float = q.y - 1.0  # course points sit 1 m over the snow
+			if _terrain:
+				var h: float = _terrain.data.get_height(q)
+				y = h if not is_nan(h) else y
+			if not banks.is_empty():
+				y = maxf(y, Features.top_y(banks, t, v))
+			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, Vector3(q.x, y + pole.height / 2.0, q.z)))
 			mm.set_instance_color(2 * i + k, col)
 	var inst := MultiMeshInstance3D.new()
 	inst.name = "SlalomGates"
@@ -569,10 +578,10 @@ func _gate_after(t: float) -> int:
 	return i
 
 
-## Counts the gates the rider has just gone by: through one within GATE_HALF_W of the line, else missed.
+## Counts the gates the rider has just gone by: through one within SLALOM_HALF_W of the line, else missed.
 func _pass_gates(offset: float) -> void:
 	while _next_gate < course.gates.size() and s >= course.gates[_next_gate]:
-		if absf(offset) > Events.GATE_HALF_W:
+		if absf(offset) > Events.SLALOM_HALF_W:
 			_missed += 1
 		_next_gate += 1
 
@@ -966,8 +975,7 @@ func _event_line(e: Dictionary, kind := "") -> String:
 	match e.format:
 		"banked_slalom":
 			var who := "skis" if kind == "ski" else "the %s" % kind
-			return "on %s, the faster of 2 runs, %d gates%s" % [who, _course_gates(e),
-					"   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+			return "on %s, the faster of 2 runs%s" % [who, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
 		"cross":
 			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
 					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
@@ -982,11 +990,6 @@ func _event_line(e: Dictionary, kind := "") -> String:
 			return "biathlon, %d loops of %.2f km, prone and standing%s" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0,
 					"   best %s" % _time(b.time_s) if b.has("time_s") else ""]
 	return e.format
-
-
-func _course_gates(e: Dictionary) -> int:
-	var c = _course_named(e.get("course", ""))
-	return 0 if c == null else c.gates.size()
 
 
 func _course_named(n: String):
