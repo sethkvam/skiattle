@@ -704,7 +704,7 @@ def known_spots(spots):
                                                       "length_m", "deg", "engine_deg", "height_m", "height_from",
                                                       "area_m2", "stairway") if best.get(k) is not None}
             steps = best.get("stairway", best).get("steps")
-            if published and abs(steps - published) > STEPS_OFF * published:
+            if published and steps and abs(steps - published) > STEPS_OFF * published:
                 row["result"] = "wrong dimensions"
             if tallest and best.get("height_m", 0) > tallest and best.get("height_from") != "lidar-unverified":
                 row["result"] = "wrong dimensions"

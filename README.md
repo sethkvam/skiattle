@@ -209,8 +209,12 @@ the count is not its recall. S7's three rules, with their measurements in that d
   cross Lakeview Boulevard in a 39 m gap: 3 flights, 365 steps against 388 published, 65.1 m, a 0.168 m riser
   on the published count. No rail or stair set moved.
 
-No new spot comes within 16 m of a run: the cuts above and `features.json` are unchanged. Flat bars, gaps,
-wallrides, banks to walls, roof drops and testing plaza ledges on full-density returns are task S8.
+No new spot comes within 16 m of a run, so the cuts above and `features.json` are unchanged. Four walls within
+13 m of a run got shorter, three on Queen Anne and one on High Point. Ridden in sequence on the same code, old
+spots against new, 11 of the 13 courses on skis and 10 on the board match in every field. The rest move by at
+most 0.95 s, with the same falls and hits. The Admiral Way cross, the largest, has no changed spot within 150 m
+and is identical when ridden alone, so a change in the spots can shift a sequence's timings with no spot in reach.
+Flat bars, gaps, wallrides, banks to walls, roof drops and testing plaza ledges on full-density returns are task S8.
 
 ### Built features
 

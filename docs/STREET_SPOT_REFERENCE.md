@@ -108,7 +108,7 @@ Full-density returns below are the King County 2021 flight on USGS's EPT copy (a
   - *Plazas only.* With every filter on, the walkways still give 2,558 lines against the plazas' 66. A
     look at 36 of them at random against full-density returns found garden curbs, low walls, hedges and
     a line of parked vehicles, read by eye and not counted. As `ledge` they would multiply the map's
-    colliders 2.4 times for spots nobody films, so the rule keeps to `highway=pedestrian` and
+    colliders 2.4 times for spots no source names, so the rule keeps to `highway=pedestrian` and
     `place=square` areas (344 areas, 27 ha).
 
   A line must also be at least `WALL_MIN_M` (4 m) long once the DSM's reach is off its ends, at most 4 m
@@ -148,7 +148,9 @@ Full-density returns below are the King County 2021 flight on USGS's EPT copy (a
   length and drop out under `LEDGE_M`; two of them are the ship canal's 1917 seawalls at the Montlake Cut
   (`wall=seawall`), 591 and 764 m long, whose tops are about level with the path.
   The cap comes from S6's threshold and the tags: 13 of the 14 are 2 m or under. It clips a real tall wall
-  whose top a crown hides, and the flag says so.
+  whose top a crown hides, and the flag says so. The rule steps at 3 m: a wall reading 2.99 m keeps its median
+  and one reading 3.01 m takes its percentile, so a rebuild with new OSM or lidar can move a wall near 3 m by
+  metres. Read a flipped class there as the rule, not a regression.
 - **Howe's step count (row 1).** OSM's `East Howe Street` holds three flights down the hill: 33 m and 77 m,
   which chain, then a 39 m gap, then 81 m. The gap is the crossing of Lakeview Boulevard, mapped as
   `East Howe Street` footways and a zebra crossing. So the chain stopped at `LANDING` (30 m), as S6
