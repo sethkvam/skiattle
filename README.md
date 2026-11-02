@@ -740,7 +740,7 @@ nobody has checked them against the games.
 | Weapons fire on their own; slots fill from level-ups, then level-ups upgrade what is held | Vampire Survivors holds "up to six unique weapons and six unique passive items from level-ups"; here 4 and 4 | game.guide |
 | A 10:00 timer, then a swarm that gains until it kills you | Megabonk's Final Swarm "begins after the run timer expires", with "exponential spawn rate scaling" and stats that outpace a build. Guides disagree on the trigger: one says the timer, another the final boss | RogueRanker; DTGRE |
 | Gold for 2:00 inside the swarm, silver for the 10:00 timer, bronze for 6:00 on the clock | Megabonk's "Survive the Final Swarm for 2 minutes" and "for 6 minutes". The task's bronze is 6:00 of the run, not of the swarm | RogueRanker, Bob and Soul Harvester |
-| Level 8 or 9 at 5:00 and 19 or 20 at 10:00, under the autopilot | A guide's pace of level 10 at 5:00 and 20 at 10:00. Everything is linear: 5 + 15 (L - 1) XP from level L, fitted to that | KeenGamer |
+| Level 7 to 9 at 5:00 and 12 to 20 at 10:00, under the autopilot on 4 seeds | A guide's pace of level 10 at 5:00 and 20 at 10:00. The curve is linear: 5 + 15 (L - 1) XP from level L, fitted to that | KeenGamer |
 | One wave a minute, spawned out of sight | Vampire Survivors, from the task. The searches for this work found no source for it, nor for its 30:00 clock | none |
 | Avalauncher | A real avalanche-control gun, a compressed-gas launcher. It throws its charge far beyond this game's 70 m | Avalanche Center glossary; Austin Powder; Alaska Railroad history |
 
@@ -754,7 +754,7 @@ nobody has checked them against the games.
 | Elite | 3:00, 6:00 and 9:00, one each, and it drops a chest | 3.5 | 120 | 10 | 20 |
 
 A zombie's health grows by its starting health every 5:00. In the swarm touching costs 1.5 times more every
-25 s and the spawn rate gains its starting 30 a second every 20 s. The waves are 15, 47, 79 ... 271 alive,
+15 s and the spawn rate gains its starting 30 a second every 20 s. The waves are 15, 47, 79 ... 271 alive,
 then the cap of 300. They spawn on a ring 40 to 70 m out: even at rest, and 93 % ahead of you at 20 m/s,
 since a pure ring lets a rider at that speed outrun them all. A spawn on water, on a roof or off the map is
 tried again, and past 120 m behind you a zombie goes back on the ring. Touching costs health by the second,
@@ -806,17 +806,19 @@ the nearest start and points at it.
 
 | Autopilot, seed 13 | Skis | Snowboard |
 |---|---|---|
-| Survived | 11:27.2 | 11:48.2 |
-| Kills (bowled over) | 4,628 (30) | 5,224 (27) |
-| Level at 5:00, at 10:00, at the end | 8, 19, 29 | 9, 20, 33 |
+| Survived | 11:20.9 | 11:34.0 |
+| Kills (bowled over) | 4,600 (28) | 4,827 (27) |
+| Level at 5:00, at 10:00, at the end | 8, 18, 27 | 9, 20, 31 |
 | Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
 | Medal | Silver | Silver |
 
 **The cost.** With 300 alive, every weapon and passive at its last level and on the real map, the simulation
-takes 0.245 ms a tick on average at rest (1.081 at the 99th percentile) and 0.165 riding at 15 m/s,
-against a budget of 2 ms of the 16.7 at 60 fps, on the M3 Pro in headless. The zombies are packed arrays, a 4 m spatial hash
+takes 0.286 ms a tick on average at rest and 1.247 ms at the 99th percentile, and 0.181 and 0.770 ms riding at 15
+m/s, against a budget of 2 ms of the 16.7 ms at 60 fps, headless. The check holds the average and the 99th
+percentile to the budget. The worst single tick in 1,200 at rest went over it once, at 2.189 ms, with 1.820 and
+1.837 ms in two other full runs, on a machine doing other work. The zombies are packed arrays, a 4 m spatial hash
 and one `MultiMeshInstance3D`, with no node per zombie, and each one casts a ray ahead every 0.5 s, about 10 a
-tick at the cap. The simulation has room for more than 300; drawing them hasn't been timed, so the cap stays
+tick at the cap. The average leaves room for more than 300; drawing them hasn't been timed, so the cap stays
 until it has.
 
 To time it on a display, `$G --path game --script res://tools/bench.gd -- --zombies 300 --presets high`.
@@ -844,10 +846,12 @@ Known limits:
   zombies before it rides on. A person riding has neither problem.
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
-- **Gold may come too easily.** On seeds 1, 2, 3 and 13 on both riders the autopilot dies between 11:58 and
-  13:13, 7 of the 8 past the 12:00 gold, and its health before 10:00 never falls under 33. It rides one line
-  and takes each level-up's first choice. The first balance halved here came from a sweep: with touching at
-  twice this, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop.
+- **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
+  it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best. Its health before 10:00
+  never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
+  level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
+  these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
+  every 25 s, all 8 passed the 12:00 gold.
 - **Trace equality leaves slow time out.** `test_survival.gd` compares a ride among zombies with level-ups
   taken at once, because slow time changes the step by design.
 
@@ -1025,7 +1029,7 @@ numbers are in `data/out/verify_report.json`.
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
-| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 103 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.245 ms a tick at the cap | ✅ all but the playtest, which needs a person |
+| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 103 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.286 ms a tick on average at the cap, 1.247 ms at the 99th percentile, and 2.189 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
