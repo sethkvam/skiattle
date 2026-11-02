@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Rider
 Needs: D1, S3
-Branch: -
+Branch: build-d3
 Model: claude-fable-5-1, effort high
 
 ## Task
