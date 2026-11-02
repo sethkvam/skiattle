@@ -16,3 +16,4 @@ transfer. Use `wall` spots and building collision with near-vertical normals.
 - [x] A headless test rides a test wall at 12 m/s for a predicted distance, then lands back on the ground clean.
 
 ## Comments
+2026-11-01: Closed by `5e061fe`, `14179fd` and the merge of `main` (`abc3a36`). The box's check is `_wall_rides` in `test_rider_physics.gd`: 8.78 m along a test wall against 8.79 m predicted, clean at 0.85 m EFH, on both profiles. `test_wall_rides.gd` rides 12 `wall` spots and 12 facades on each profile. `tools/validate.sh` passes at `abc3a36` in 1240 s. Before the merge, the 13 city runs matched `main` on both profiles in every field but the wall clock. A person should look at the figure's lean on a wall, which needs a display.
