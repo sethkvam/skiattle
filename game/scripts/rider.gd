@@ -1,12 +1,15 @@
 extends CharacterBody3D
-## A skier or snowboarder on the map's snow, terrain, decks and roofs.
+## A skier, snowboarder or snowskater on the map's snow, terrain, decks and roofs.
 ##
 ## The body is here: its mass, how it jumps, spins, flips, lands, falls and gets up. What it stands
-## on is a `profile` (scripts/rider_profile.gd; riders/ski.tres and riders/snowboard.tres): the
+## on is a `profile` (scripts/rider_profile.gd; riders/ski.tres, snowboard.tres, snowskate.tres): the
 ## plank's friction, drag areas, edge grip, turn rates, push, planing and stance. A board rides
 ## sideways: its heelside and toeside edges grip differently, a landing come down backwards leaves
 ## it riding switch (the chest towards the other edge) at no cost, and its spins are named
-## frontside or backside by which way the chest leads.
+## frontside or backside by which way the chest leads. A snowskate rides the same way with no
+## bindings: its deck turns under the rider in the air (kickflip, heelflip, shove-it), and a landing
+## needs the deck caught base down and under the feet, within CATCH_TOL_DEG. Its edges hold only
+## `edge_hold` of the load, so a steep side slope or a hard turn slides it out (`slides`).
 ##
 ## Ski physics, kept to a few terms that can be tuned one at a time:
 ##   - gravity along the slope, gliding friction (waxed ski on packed snow) and air drag, which
@@ -38,12 +41,16 @@ extends CharacterBody3D
 
 ## A landing after more than 0.15 s in the air: {t, pos, air_s, efh (m), v_perp (m/s into the
 ## snow), speed (m/s along it, after the landing), result ("clean", "hard" or "crash"), why ("",
-## "tilted", "sideways" or "efh"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
-## (+ forward), grabs [{name, s}], tricks [names]}. Also kept in `landings` since place().
+## "tilted", "sideways", "deck" or "efh"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
+## (+ forward), deck_roll_deg (+ kickflip), deck_yaw_deg (+ shove-it), deck_off_deg (how far the deck
+## is from being caught), grabs [{name, s}], tricks [names]}. Also kept in `landings` since place().
 signal landed(landing: Dictionary)
-## A crash: {t, pos, why ("tilted", "sideways", "efh" or "wall"), and efh, or into (m/s into the
-## wall) and collider}. Also kept in `crashes` since place().
+## A crash: {t, pos, why ("tilted", "sideways", "deck", "efh" or "wall"), and efh, or into (m/s into
+## the wall) and collider}. Also kept in `crashes` since place().
 signal crashed(crash: Dictionary)
+## A manual held at least MANUAL_MIN_S, when it ends: {t, pos, s, name ("Manual" or "Nose manual"),
+## lost (a bump knocked it down)}. Also kept in `manuals` since place().
+signal manualled(manual: Dictionary)
 
 const RiderProfile = preload("res://scripts/rider_profile.gd")
 
@@ -79,6 +86,15 @@ const RADIUS := 0.3         # m, of the body's capsule
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
 const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
 const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
+const FLICK_RATE := 5.0 * PI  # rad/s (900°/s) a flicked deck turns: a kickflip in 0.4 s; a choice
+const CATCH_TOL_DEG := 20.0 # deck off base down, or off under the feet, for a landing (task D3)
+const MANUAL_V := 2.0       # m/s, the slowest a manual holds at
+const MANUAL_MIN_S := 0.5   # s held to count as a manual
+const MANUAL_LOST_DEG := 15.0  # the snow's change of angle under a manual that knocks it down
+const MANUAL_MU := 0.05     # added by the tail or nose dragging in the snow; a choice
+const MANUAL_DEG := 12.0    # how far the deck tips up, for the figure
+const SLIDE_MIN_S := 0.3    # s the edge has let go for to count as sliding out
+const SLIDE_GAP_S := 0.2    # s it may catch for within one slide
 
 ## What it stands on: skis unless set otherwise. Setting it rebuilds the figure and puts a board back
 ## in its regular stance; the physics reads it every frame.
@@ -86,6 +102,7 @@ var profile: Resource = preload("res://riders/ski.tres"):
 	set(p):
 		profile = p
 		riding_switch = false
+		_deck_rest_yaw = 0.0
 		if _visual:
 			remove_child(_visual)
 			_visual.queue_free()
@@ -105,6 +122,12 @@ var jump := false
 var spin := 0.0
 var flip := 0.0
 var grab := false
+## On a deck with no bindings (profile.deck_free), each pressed once per flick, in the air: deck_flip
+## +1 a kickflip, -1 a heelflip; deck_shove in half turns, 1 a pop shove-it, 2 a 360 shove-it (+ the
+## way a regular rider's back leads). Together they make the rest: 1 and 2 is a 360 flip. On the
+## snow, grab held above MANUAL_V is a manual, on the nose with tuck.
+var deck_flip := 0
+var deck_shove := 0
 
 var driver: Object = null
 ## Horizontal unit vector the skis point along.
@@ -127,6 +150,11 @@ var fall_s := 0.0
 ## Landings and crashes since place() (see the signals).
 var landings: Array = []
 var crashes: Array = []
+## Manuals, and each time the edge let go of the snow for SLIDE_MIN_S since place(): {t, pos, s,
+## pitch_deg (the steepest snow it slid on), side_deg (the most of that across the plank), turn
+## (a turn took the edge, not the slope)}.
+var manuals: Array = []
+var slides: Array = []
 
 ## This air's rotation (rad, + right and + forward), its grabs [{name, s}], and the snow's normal
 ## the body lines up with when it isn't flipping.
@@ -151,6 +179,23 @@ var _up := Vector3.UP
 var _spray: CPUParticles3D
 var _splash: CPUParticles3D
 var _splashed := false
+var _deck: Node3D           # a snowskate's deck, turned apart from the rider
+var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
+var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
+var _deck_roll_to := 0.0    # ... and where the flicks so far take them
+var _deck_yaw_to := 0.0
+var _deck_rest_yaw := 0.0   # the figure's deck, tail first after an odd shove-it (rad)
+var _deck_tip := 0.0        # the figure's deck, tipped up on a manual (rad)
+var _was_flip := 0
+var _was_shove := 0
+var _popped := false        # this air began with a jump: on a deck, an ollie
+var _manual := false        # riding a manual: since when (clock), on which end, and the snow then
+var _manual_t := 0.0
+var _manual_nose := false
+var _manual_n := Vector3.UP
+var _slip_s := 0.0          # how long the edge has been letting go, and since when it last held
+var _slip_gap := 0.0
+var _slide: Dictionary = {}
 
 
 func _ready() -> void:
@@ -203,6 +248,18 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	impacts.clear()
 	landings.clear()
 	crashes.clear()
+	manuals.clear()
+	slides.clear()
+	deck_flip = 0
+	deck_shove = 0
+	_was_flip = 0
+	_was_shove = 0
+	_popped = false
+	_manual = false
+	_deck_rest_yaw = 0.0
+	_slip_s = 0.0
+	_slip_gap = 0.0
+	_slide = {}
 	_start_air(Vector3.UP)
 	_up = Vector3.UP
 	_lean = 0.0
@@ -221,6 +278,8 @@ func _physics_process(delta: float) -> void:
 		spin = 0.0
 		flip = 0.0
 		grab = false
+		deck_flip = 0
+		deck_shove = 0
 	if fallen:
 		fall_s += delta
 	_launched = false
@@ -342,10 +401,12 @@ func _along_floor(v: Vector3, n: Vector3, was_on_snow: bool, hit_wall: bool) -> 
 
 func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if not on_snow:
-		if air_s > 0.15 and not fallen:
+		if (air_s > 0.15 or _deck_off_deg() > CATCH_TOL_DEG) and not fallen:
 			v = _land(v, n)
 		_air_pitch = 0.0
 		_grabbing = false
+		_popped = false
+		_settle_deck()
 	on_snow = true
 	air_s = 0.0
 	ground_normal = n
@@ -361,9 +422,16 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	# The edges take the pull across the skis: the snow pushes back on them as hard as the slope
 	# pulls, and the reaction does no work along the skis, so it adds no speed. Braking skids the
 	# skis and lets them slip; water has no edge to hold.
-	if not brake and not on_water:
-		pull -= right * pull.dot(right)
+	# Up to what they hold: edge_hold of the load. A plank with steel edges (edge_hold far beyond any
+	# floor) always holds; a snowskate's lets the rest of the pull slide it out.
+	var hold: float = profile.edge_hold * G * maxf(n.y, 0.0)
+	var across := pull.dot(right)
+	var holding := not brake and not on_water
+	if holding:
+		pull -= right * clampf(across, -hold, hold)
 	v += pull * dt
+	var spare := hold - minf(absf(across), hold) if holding else hold
+	var turn_slip := false
 	var spd := v.length()
 	var skid := 0.0
 	if spd > 0.05:
@@ -375,6 +443,9 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		# is held by the heelside edge, the other way by the toeside.
 		var edge: float = profile.grip_heel if lat * chest() > 0.0 else profile.grip
 		var removed := lat * (1.0 - exp(-edge * dt))
+		# What the slope leaves of the edge's hold is all that can turn the rider.
+		turn_slip = holding and absf(removed) > spare * dt
+		removed = clampf(removed, -spare * dt, spare * dt)
 		var before := v.length_squared()
 		v -= right * removed
 		# The carve hands the share `carve` of the kinetic energy the edges took out back to the
@@ -382,15 +453,21 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		var carve: float = 0.0 if brake else profile.carve * (1.0 - smoothstep(0.35, 0.7, skid))
 		var kept := sqrt(along * along + carve * (before - v.length_squared()))
 		v += fwd * (1.0 if along >= 0.0 else -1.0) * (kept - absf(along))
+	# An edge that has let go is already giving all the friction it has, across the plank (above).
+	var slipping := holding and (absf(across) > hold or turn_slip)
 	var mu: float = (0.0 if on_water else profile.mu_glide) + (profile.mu_brake if brake else 0.0) \
-			+ profile.mu_skid * skid
+			+ (0.0 if slipping else profile.mu_skid * skid)
+	_ride_manual(n, spd, dt)
+	if _manual:
+		mu += MANUAL_MU
+	_track_slide(holding and absf(across) > hold, turn_slip, across, n, dt)
 	v = _slow(v, mu * maxf(-g.dot(n), 0.0) * dt)
 	if on_water:
 		v = _slow(v, planing_drag(v.length()) * dt)
 	v = _drag(v, dt)
 	if on_water and v.length() < profile.v_plane:
 		_sink()
-	elif tuck and not brake and not on_water and v.dot(fwd) < profile.skate_max:
+	elif tuck and not brake and not on_water and not _manual and v.dot(fwd) < profile.skate_max:
 		v += fwd * profile.skate * dt
 		# Up a rise the push can't hold, the rider steps up it instead of sliding back.
 		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3))
@@ -410,6 +487,8 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		v += dir * pop
 		charge = 0.0
 		_launched = true
+		_popped = true
+		_end_manual(false)
 	_was_jump = jump
 	return v
 
@@ -423,6 +502,8 @@ func _in_air(v: Vector3, dt: float) -> Vector3:
 	heading = heading.rotated(Vector3.UP, -yaw)
 	_air_yaw += yaw
 	_air_pitch += flip * FLIP_RATE * dt
+	if profile.deck_free:
+		_turn_deck(dt)
 	if grab:
 		var kind: String = profile.grab_tuck if tuck else (profile.grab_brake if brake else profile.grab_plain)
 		if not _grabbing or _grabs[-1].name != kind:
@@ -447,6 +528,92 @@ func _start_air(n: Vector3) -> void:
 	_grabs = []
 	_grabbing = false
 	_spot_up = n
+	_end_manual(false)
+	_settle_deck()
+
+
+## A flick sets where the deck is going; it turns there at FLICK_RATE, under a rider who holds its own
+## heading, and the feet come back on it when it arrives.
+func _turn_deck(dt: float) -> void:
+	if deck_flip != 0 and _was_flip == 0:
+		_deck_roll_to += deck_flip * TAU
+	if deck_shove != 0 and _was_shove == 0:
+		_deck_yaw_to += deck_shove * PI
+	_was_flip = deck_flip
+	_was_shove = deck_shove
+	_deck_roll = move_toward(_deck_roll, _deck_roll_to, FLICK_RATE * dt)
+	_deck_yaw = move_toward(_deck_yaw, _deck_yaw_to, FLICK_RATE * dt)
+
+
+## How far the deck is from being caught (°): the worse of its base off down and its long axis off
+## the feet. A deck is the same either way round, so a half turn under the feet is caught.
+func _deck_off_deg() -> float:
+	return maxf(absf(wrapf(rad_to_deg(_deck_roll), -180.0, 180.0)), absf(wrapf(rad_to_deg(_deck_yaw), -90.0, 90.0)))
+
+
+## The deck back under the feet, tail first after an odd shove-it, ready for the next air.
+func _settle_deck() -> void:
+	_deck_rest_yaw += _deck_yaw
+	_deck_roll = 0.0
+	_deck_yaw = 0.0
+	_deck_roll_to = 0.0
+	_deck_yaw_to = 0.0
+	_was_flip = 0
+	_was_shove = 0
+
+
+## A manual runs while the grab is held on a deck, above MANUAL_V and off the brake, until it is let
+## go or the snow's angle changes by MANUAL_LOST_DEG from where it began.
+func _ride_manual(n: Vector3, spd: float, _dt: float) -> void:
+	var want: bool = profile.deck_free and grab and not brake and not on_water and spd > MANUAL_V
+	if not want:
+		_end_manual(false)
+	elif not _manual:
+		_manual = true
+		_manual_t = clock
+		_manual_nose = tuck
+		_manual_n = n
+	elif rad_to_deg(_manual_n.angle_to(n)) > MANUAL_LOST_DEG:
+		_end_manual(true)
+
+
+func _end_manual(lost: bool) -> void:
+	if not _manual:
+		return
+	_manual = false
+	if clock - _manual_t < MANUAL_MIN_S:
+		return
+	var m := {"t": clock, "pos": global_position, "s": clock - _manual_t, "name": _manual_name(), "lost": lost}
+	manuals.append(m)
+	manualled.emit(m)
+
+
+func _manual_name() -> String:
+	return "Nose manual" if _manual_nose else "Manual"
+
+
+## Keeps a record of the edge letting go: a slide once it has for SLIDE_MIN_S, carried over a catch of
+## under SLIDE_GAP_S, with the steepest snow it was on.
+func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt: float) -> void:
+	if not (off_slope or off_turn):
+		_slip_gap += dt
+		if _slip_gap > SLIDE_GAP_S:
+			_slip_s = 0.0
+			_slide = {}
+		return
+	_slip_gap = 0.0
+	_slip_s += dt
+	if _slip_s < SLIDE_MIN_S:
+		return
+	var pitch := rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
+	var side := rad_to_deg(asin(minf(absf(across) / G, 1.0)))
+	if _slide.is_empty():
+		_slide = {"t": clock, "pos": global_position, "s": 0.0, "pitch_deg": pitch, "side_deg": side, "turn": not off_slope}
+		slides.append(_slide)
+	_slide.s = _slip_s
+	_slide.pitch_deg = maxf(_slide.pitch_deg, pitch)
+	_slide.side_deg = maxf(_slide.side_deg, side)
+	_slide.turn = _slide.turn and not off_slope
 
 
 ## In the air the body lines up with the snow under it, as a skier spots the landing.
@@ -468,16 +635,17 @@ func body_up() -> Vector3:
 ## The tricks in this air so far, by name (see trick_names()).
 func air_tricks() -> Array:
 	if on_snow:
-		return []
-	return trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch)
+		return [_manual_name()] if _manual and clock - _manual_t >= MANUAL_MIN_S else []
+	return trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch, _deck_tricks())
 
 
 ## Names for an air's rotation and grabs: whole flips ("Backflip", "Double frontflip"), the spin
 ## in half turns ("360"; on a board "Frontside 360" or "Backside 360" by which way the chest led,
 ## see rider_profile.gd), each counted once it is within LAND_TOL_DEG of whole, with "Switch" in
-## front when the air was taken riding switch; then the grabs held at least GRAB_MIN_S.
+## front when the air was taken riding switch; then what the deck did (deck_tricks()); then the grabs
+## held at least GRAB_MIN_S.
 static func trick_names(spin_deg: float, flip_deg: float, grabs: Array, prof: Resource = null,
-		chest_side := 0, switch := false) -> Array:
+		chest_side := 0, switch := false, deck: Array = []) -> Array:
 	var names := []
 	var flips := int((absf(flip_deg) + LAND_TOL_DEG) / 360.0)
 	if flips > 0:
@@ -489,10 +657,36 @@ static func trick_names(spin_deg: float, flip_deg: float, grabs: Array, prof: Re
 		names.append(prof.spin_name(halves, signf(spin_deg), chest_side) if prof else str(halves * 180))
 	if switch and not names.is_empty():
 		names[0] = "Switch " + names[0].to_lower()
+	names.append_array(deck)
 	for g in grabs:
 		if g.s >= GRAB_MIN_S and not g.name in names:
 			names.append(g.name)
 	return names
+
+
+## What the deck has done this air, once it is within CATCH_TOL_DEG of each whole turn: an ollie if
+## the rider popped and it turned nothing with the body, or kickflip, heelflip, shove-it and their
+## mixes, named as skaters name them (a kickflip with a 360 shove-it is a 360 flip).
+func _deck_tricks() -> Array:
+	if not profile.deck_free:
+		return []
+	var rolls := int((absf(rad_to_deg(_deck_roll)) + CATCH_TOL_DEG) / 360.0)
+	var halves := int((absf(rad_to_deg(_deck_yaw)) + CATCH_TOL_DEG) / 180.0)
+	if rolls == 0 and halves == 0:
+		var turned := absf(rad_to_deg(_air_yaw)) + LAND_TOL_DEG >= 180.0 or absf(rad_to_deg(_air_pitch)) + LAND_TOL_DEG >= 360.0
+		return ["Ollie"] if _popped and not turned else []
+	if rolls == 0:
+		return ["Pop shove-it" if halves == 1 else "%d shove-it" % (halves * 180)]
+	var flip_name := "kickflip" if _deck_roll > 0.0 else "heelflip"
+	if rolls > 1:
+		flip_name = {2: "double ", 3: "triple "}.get(rolls, "%dx " % rolls) + flip_name
+	if halves == 0:
+		return [flip_name.capitalize()]
+	if halves == 1:
+		return ["Varial " + flip_name]
+	if halves == 2 and rolls == 1:
+		return ["360 flip" if _deck_roll > 0.0 else "360 heelflip"]
+	return ["%d %s" % [halves * 180, flip_name]]
 
 
 ## Touching down after an air: the equivalent fall height from the speed into the snow, and the
@@ -512,10 +706,13 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 		if backwards:
 			yaw = 180.0 - yaw
 	var why := ""
+	var deck_off := _deck_off_deg()
 	if tilt > LAND_TOL_DEG:
 		why = "tilted"
 	elif yaw > LAND_TOL_DEG:
 		why = "sideways"
+	elif deck_off > CATCH_TOL_DEG:  # no bindings: it lands off the deck
+		why = "deck"
 	elif efh > EFH_CRASH:
 		why = "efh"
 	var result := "crash" if why != "" else ("hard" if efh > EFH_CLEAN else "clean")
@@ -534,8 +731,9 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 			"speed": v.length(), "result": result, "why": why, "tilt_deg": tilt, "yaw_deg": yaw,
 			"switch": backwards, "riding_switch": riding_switch,
 			"spin_deg": rad_to_deg(_air_yaw), "flip_deg": rad_to_deg(_air_pitch),
+			"deck_roll_deg": rad_to_deg(_deck_roll), "deck_yaw_deg": rad_to_deg(_deck_yaw), "deck_off_deg": deck_off,
 			"grabs": _grabs.filter(func(g): return g.s >= GRAB_MIN_S),
-			"tricks": trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch)}
+			"tricks": trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch, _deck_tricks())}
 	landings.append(l)
 	landed.emit(l)
 	if result == "crash":
@@ -617,12 +815,28 @@ func _pose(delta: float) -> void:
 	_body.rotation.y = -chest() * deg_to_rad(90.0 - profile.shoulder_open_deg)
 	if _legs:
 		_legs.scale = _body.scale
+	if _deck:
+		_pose_deck(delta)
 	_spray.emitting = on_water
 	if sunk and not _splashed:
 		_splashed = true
 		_splash.restart()
 	elif not sunk:
 		_splashed = false
+
+
+## The deck's turn apart from the rider: under the feet, then about its long axis, lifted clear of
+## the snow while it turns; tipped up on a manual.
+func _pose_deck(delta: float) -> void:
+	var yaw := _deck_rest_yaw + _deck_yaw
+	var turning := _deck_roll != _deck_roll_to or _deck_yaw != _deck_yaw_to
+	_deck.basis = Basis(Vector3.UP, -yaw) * Basis(Vector3.FORWARD, _deck_roll * chest())
+	var tip := 0.0
+	if _manual:
+		tip = deg_to_rad(-MANUAL_DEG if _manual_nose else MANUAL_DEG)
+	_deck_tip = lerpf(_deck_tip, tip, 1.0 - exp(-delta * 14.0))
+	_deck.basis = Basis(Vector3.RIGHT, _deck_tip) * _deck.basis
+	_deck.position.y = 0.25 if turning else 0.0
 
 
 ## Spray thrown up behind skis planing on water, and a splash when the rider goes in.
@@ -666,8 +880,9 @@ func _build_water_fx() -> void:
 			_splash = p
 
 
-## The figure, from primitives, for the profile's kind: two skis with poles, or one board with its
-## bindings (front +15°, back -6° off across the board, a common all-mountain setting) and no poles.
+## The figure, from primitives, for the profile's kind: two skis with poles, one board with its
+## bindings (front +15°, back -6° off across the board, a common all-mountain setting) and no poles,
+## or a snowskate's deck, 21.6 by 82.6 cm with its kicked nose and tail, and the feet loose on it.
 ## The visual looks along -z, the nose; `_body` holds what turns with the chest.
 func _build_visual() -> void:
 	_visual = Node3D.new()
@@ -681,7 +896,23 @@ func _build_visual() -> void:
 	_body.position.y = 0.18
 	_visual.add_child(_body)
 	_legs = null
-	if profile.kind == "snowboard":
+	_deck = null
+	if profile.kind == "snowskate":
+		_deck = Node3D.new()
+		_deck.name = "Deck"
+		_visual.add_child(_deck)
+		_part(_deck, _box(Vector3(0.216, 0.025, 0.56)), plank, Vector3(0.0, 0.05, 0.0))
+		for z in [-1.0, 1.0]:  # the kicks, nose at -z
+			_part(_deck, _box(Vector3(0.216, 0.025, 0.14)), plank, Vector3(0.0, 0.07, z * 0.343), Vector3(z * -0.3, 0.0, 0.0))
+		_legs = Node3D.new()
+		_legs.position.y = 0.18
+		_visual.add_child(_legs)
+		for z in [-0.22, 0.22]:
+			_part(_visual, _box(Vector3(0.26, 0.09, 0.11)), pants, Vector3(0.0, 0.11, z))
+			_part(_legs, _capsule(0.08, 0.8), pants, Vector3(0.0, 0.38, z))
+		for x in [-0.12, 0.12]:
+			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.6, 0.95, 0.0), Vector3(0.0, 0.0, -x * 4.0))
+	elif profile.kind == "snowboard":
 		_part(_visual, _box(Vector3(0.25, 0.03, 1.56)), plank, Vector3(0.0, 0.015, 0.0))
 		_legs = Node3D.new()
 		_legs.position.y = 0.18

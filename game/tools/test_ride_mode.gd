@@ -24,6 +24,9 @@ func _run() -> void:
 	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
 	var riders: Array = picker.find_children("Rider_*", "Button", false, false) if picker else []
 	ok = _check("menu offers the riders (%d)" % riders.size(), riders.size() == ride.profiles.size() and riders.size() >= 2) and ok
+	ride.pick_rider("snowskate")
+	ok = _check("snowskate picked: rider on it, its deck's keys shown", ride.rider.profile.kind == "snowskate"
+			and picker.get_node("Rider_snowskate").button_pressed and ride._trick_keys_text().contains("kickflip")) and ok
 	ride.pick_rider("snowboard")
 	ok = _check("snowboard picked: rider on it, its button down", ride.rider.profile.kind == "snowboard"
 			and picker.get_node("Rider_snowboard").button_pressed and not picker.get_node("Rider_ski").button_pressed) and ok
