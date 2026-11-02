@@ -1017,7 +1017,7 @@ The six that are new become courses marked `traced` in `runs.json`, through the 
 runs. A traced line is the least-cost path within 20 m of the tracing, costing more within 5 m of the canopy so it holds
 the lane's middle; the paths sit 4.6 to 9.4 m from the tracings on average and all three are in the open (lane offset 0.0
 to 0.2 m). They climb at most 3.3 m. Baker's other 38 lines didn't move, and the new runs add no falls: 44/44 on skis
-with 5 falls on 4 runs, and 44/44 on the board with 5 on 3, as on `main`.
+with 5 falls on 4 runs, and 44/44 on the board with 5 on 3, the same falls as before K2.
 
 ### Baker's lifts
 
