@@ -81,3 +81,11 @@ func spin_name(halves: int, sign: float, chest: int) -> String:
 	if chest == 0:
 		return deg
 	return ("Frontside " if sign * chest < 0.0 else "Backside ") + deg
+
+
+## A wall ride's name, with the wall on side (+1 the right) and the chest towards `chest`: on a board,
+## frontside with the chest to the wall and backside with the back to it.
+func wall_ride_name(side: int, chest: int) -> String:
+	if chest == 0:
+		return "Wallride"
+	return "Frontside wallride" if side * chest > 0 else "Backside wallride"

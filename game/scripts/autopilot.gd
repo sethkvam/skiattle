@@ -74,6 +74,7 @@ func drive(r, delta: float) -> void:
 	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
 	_stuck = _stuck + delta if spd < 0.6 else 0.0
 	r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
+	r.wall_ride = false  # it stays off walls; this lets go of one if the keys handed over on it
 
 
 ## The speed allowed at arc length t: the turn speeds ahead (a_lat at each turn's radius) and the

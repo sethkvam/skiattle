@@ -1,10 +1,9 @@
 # S5: Wallrides and banks up buildings
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: S3
-Branch: -
+Branch: build-s5
 Model: claude-fable-5-1, effort high
 
 ## Task
@@ -14,6 +13,6 @@ transfer. Use `wall` spots and building collision with near-vertical normals.
 
 ## Done when
 
-- [ ] A headless test rides a test wall at 12 m/s for a predicted distance, then lands back on the ground clean.
+- [x] A headless test rides a test wall at 12 m/s for a predicted distance, then lands back on the ground clean.
 
 ## Comments
