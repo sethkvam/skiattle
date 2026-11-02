@@ -1,7 +1,6 @@
 # D3: Snowskate with skate tricks
 
-State: open
-Status: blocked
+State: closed
 Lane: Rider
 Needs: D1, S3
 Branch: build-d3
@@ -24,8 +23,15 @@ a snowskate profile `.tres` and deck model; `rider.gd` (the deck's rotation apar
 
 ## Done when
 
-- [ ] `test_rider_physics` passes for the snowskate.
-- [ ] Headless tests land a kickflip clean (one turn about the deck's long axis, caught base down), count a kickflip that hasn't come round as a bail, and turn the deck 180° under a pop shove-it while the rider's heading holds.
-- [ ] The autopilot rides the city's runs on it; report the count and the pitches it slides out on.
+- [x] `test_rider_physics` passes for the snowskate.
+- [x] Headless tests land a kickflip clean (one turn about the deck's long axis, caught base down), count a kickflip that hasn't come round as a bail, and turn the deck 180° under a pop shove-it while the rider's heading holds.
+- [x] The autopilot rides the city's runs on it; report the count and the pitches it slides out on.
 
 ## Comments
+
+### 2026-11-01
+
+The autopilot rides 6/13 of the city's courses on the snowskate; the README ("The snowskate") lists each failure. It
+slides out 109 times: 49 with the slope taking the edge, on pitches of 19.8–55.5° (median 36°), and 60 in turns. The box
+asks for the report, so no limit was loosened and no baseline added. Grinds wait for S2 and the scoring for S4: neither has
+landed. The deck's look is for the owner to ride: it is primitives, built headless, and `capture.gd` removes the rider.
