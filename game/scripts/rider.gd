@@ -66,6 +66,7 @@ const EFH_CLEAN := 1.5      # m, the most absorbed with control (McNeil et al. 2
 const EFH_CRASH := 3.0      # m, "probably still too large" (McNeil et al.); a trauma call (Moore)
 const POP_LIP := 1.2        # m/s, the most pop off a takeoff McNeil et al. measured
 const LIP_SIN := 0.1        # riding up the snow steeper than this (6°) at over SKATE_MAX is a lip
+const SNAP_OFF := 0.14      # rad (8°, autopilot.gd's LIP_STEEPENS) off the snow below past which the rider leaves it
 const WALL_CRASH_V := 7.67  # m/s into a wall: met like a landing, the speed of a fall from EFH_CRASH
 const MU_FALL := 0.3        # a body sliding on its ski clothes (0.19-0.48, Nachbauer et al. 2016)
 const TUMBLE_S := 0.5       # s on the clothes before the skis come round and the edges dig in
@@ -238,8 +239,9 @@ func _physics_process(delta: float) -> void:
 		return
 	move_and_slide()
 	# Godot snaps to the floor only when the velocity points down; going up a slope, the rider
-	# would lift off by the safe margin and spend every other frame in the air.
-	if was_on_snow and not is_on_floor() and not _launched:
+	# would lift off by the safe margin and spend every other frame in the air. Past a lip's edge
+	# the snow falls away from the velocity, and the rider flies.
+	if was_on_snow and not is_on_floor() and not _launched and _snap_stays_on_snow(delta):
 		apply_floor_snap()
 	var wall: KinematicCollision3D = null
 	for i in get_slide_collision_count():
@@ -294,6 +296,20 @@ func _sink() -> void:
 	sunk = true
 	on_water = false
 	collision_mask = 1
+
+
+## Whether the snow the velocity reaches next frame runs with it, within SNAP_OFF. A rise's crest or
+## a terrain seam does. Past a kicker's lip there is no such snow. The capsule's contact with the
+## lip's edge is no guide: its normal swings over as the body rolls past, so the snap would turn the
+## speed by whatever it reads, level and then down the far side.
+func _snap_stays_on_snow(delta: float) -> bool:
+	var ahead := global_position + velocity * delta
+	var q := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * RADIUS,
+			ahead + Vector3.DOWN * floor_snap_length, collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
 
 
 ## Rides up a ledge of at most STEP_UP (a curb, a stair riser, the lip of a deck) that would stop
