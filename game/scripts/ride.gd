@@ -23,7 +23,8 @@ extends Node
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
 ## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride. In the air, J/L
 ## spin and I/K flip (right stick), Shift grabs (right shoulder); the HUD names the tricks and how
-## each landing went (rider.gd's `landed` and `crashed`).
+## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
+## the HUD shows, and Space jumps off.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -710,11 +711,15 @@ func _build_trick_hud() -> void:
 			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	rider.landed.connect(_on_landed)
 	rider.crashed.connect(_on_crashed)
+	rider.grinded.connect(_on_grinded)
 
 
 func _update_trick_hud() -> void:
 	var names: Array = rider.air_tricks()
-	if not names.is_empty():
+	if rider.grinding:
+		var mark := clampi(roundi(rider.grind_lean / Rider.GRIND_FALL * 5.0) + 5, 0, 10)
+		_trick.text = "Grind %d m   %s|%s" % [roundi(rider.grind_m), "-".repeat(mark), "-".repeat(10 - mark)]
+	elif not names.is_empty():
 		_trick.text = " + ".join(PackedStringArray(names))
 	else:
 		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
@@ -727,6 +732,12 @@ func _on_landed(l: Dictionary) -> void:
 	var tricks := ": " + " + ".join(PackedStringArray(l.tricks)) if not l.tricks.is_empty() else ""
 	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "efh": ", too hard"}.get(l.why, "")
 	_trick_text = "%s%s   EFH %.1f m%s" % [what, tricks, l.efh, why]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _on_grinded(g: Dictionary) -> void:
+	var how: String = {"balance": ", lost balance", "slow": ", out of speed", "blocked": ", blocked"}.get(g.end, "")
+	_trick_text = "Grind %d m%s" % [roundi(g.length_m), how]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
