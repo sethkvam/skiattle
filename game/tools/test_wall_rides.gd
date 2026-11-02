@@ -6,10 +6,11 @@
 # - building facades: a level ray to each side of the hand-picked runs, every SCAN_M along them, that
 #   meets a near-vertical face of a model, not a spot, within SCAN_OUT_M.
 # A site whose run-in isn't near level, or where something stops the rider short of the wall, is
-# counted apart, until SITES of each set have had a clear run-in. Of those, MIN_RODE must get on the
-# wall, and none may gain energy on it (more than ENERGY_M of height's worth: the follow round a bend
-# moves the body). What a ride ends in is the site's own ground and is reported: the city's slopes fall away
-# from many walls, and a fall of more than 3 m is a crash whatever came before it.
+# counted apart, up to MAX_SET_ASIDE, until SITES of each set have had a clear run-in. Of those, MIN_RODE
+# must get on the wall, and none may gain energy going on to it or on it (more than ENERGY_M of height's
+# worth, from the frame before it met the wall: the follow round a bend moves the body). What a ride ends
+# in is the site's own ground: the city's slopes fall away from many walls, and a fall of more than 3 m is
+# a crash whatever came before it. No more than MAX_CRASHED rides of a set may end so.
 # Exits 1 if a check fails.
 extends SceneTree
 
@@ -24,6 +25,8 @@ const MIN_RODE := 0.9
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres"]
 const RUN_IN_Y := 1.0  # m the run-in's ground may differ from the site's
 const ENERGY_M := 0.25
+const MAX_CRASHED := 3  # of SITES; 2 and 1 now
+const MAX_SET_ASIDE := 25  # of a set; 10 and 23 now
 
 
 func _initialize() -> void:
@@ -142,18 +145,23 @@ func _face(p: Vector3, dir: Vector3, reach: float, terrain: Terrain3D, rider: Ch
 
 
 func _ride_sites(what: String, sites: Array, rider: CharacterBody3D, cam: Camera3D, terrain: Terrain3D) -> bool:
-	var counts := {"rode": 0, "crash": 0, "missed": 0, "blocked": 0}
+	var counts := {"rode": 0, "crash": 0, "missed": 0, "gained": 0, "blocked": 0}
+	var aside := {}
 	for site: Dictionary in sites:
-		if counts.rode + counts.crash + counts.missed >= SITES:
+		if counts.rode + counts.crash + counts.missed + counts.gained >= SITES:
 			break
 		var r := await _ride_site(site, rider, cam, terrain)
 		counts[r.result] += 1
 		if r.result != "blocked":
 			print("  %-44s %s" % [site.name.left(44), r.text])
-	var tried: int = counts.rode + counts.crash + counts.missed
-	var ok: bool = tried > 0 and float(counts.rode + counts.crash) / tried >= MIN_RODE
-	print("%s: %d rode the wall of %d with a clear run-in (%d of them crashed after it), %d sites set aside  -> %s"
-			% [what, counts.rode + counts.crash, tried, counts.crash, counts.blocked, "PASS" if ok else "FAIL"])
+		else:
+			aside[r.text] = aside.get(r.text, 0) + 1
+	var tried: int = counts.rode + counts.crash + counts.missed + counts.gained
+	var ok: bool = tried == SITES and float(counts.rode + counts.crash + counts.gained) / tried >= MIN_RODE \
+			and counts.gained == 0 and counts.crash <= MAX_CRASHED and counts.blocked <= MAX_SET_ASIDE
+	print("%s: %d rode the wall of %d with a clear run-in (%d crashed after it, at most %d; %d gained energy), %d sites set aside, at most %d %s  -> %s"
+			% [what, counts.rode + counts.crash + counts.gained, tried, counts.crash, MAX_CRASHED, counts.gained,
+			counts.blocked, MAX_SET_ASIDE, str(aside), "PASS" if ok else "FAIL"])
 	return ok
 
 
@@ -187,14 +195,16 @@ func _ride_site(site: Dictionary, rider: CharacterBody3D, cam: Camera3D, terrain
 		return {"result": "blocked", "text": "no floor at the run-in"}
 	rider.velocity = dir * V0
 	rider.wall_ride = true
-	var energy := -INF  # m²/s², from the first frame on the wall: speed²/2 + g y
+	var energy := _energy(rider)  # as of the frame before the wall, so going on to it counts
+	var on_wall := false
 	var gained := 0.0
 	for i in 150:
 		await physics_frame
 		if rider.wall_riding:
-			var e: float = rider.velocity.length_squared() / 2.0 + Rider.G * rider.global_position.y
-			energy = e if energy == -INF else energy
-			gained = maxf(gained, (e - energy) / Rider.G)
+			on_wall = true
+			gained = maxf(gained, (_energy(rider) - energy) / Rider.G)
+		elif not on_wall:
+			energy = _energy(rider)
 		if not rider.wall_rides.is_empty() and rider.on_snow:
 			break
 	rider.wall_ride = false
@@ -205,8 +215,13 @@ func _ride_site(site: Dictionary, rider: CharacterBody3D, cam: Camera3D, terrain
 	var w: Dictionary = rider.wall_rides[0]
 	var line := "%s: %.1f m along, %.2f m up, %.2f s, ends %s" % [w.name, w.distance_m, w.height_m, w.s, w.why]
 	if gained > ENERGY_M:
-		return {"result": "missed", "text": "GAINED %.2f m of height's energy on %s" % [gained, line]}
+		return {"result": "gained", "text": "GAINED %.2f m of height's energy on %s" % [gained, line]}
 	if not rider.crashes.is_empty():
 		return {"result": "crash", "text": "CRASH after %s: %s" % [line, rider.crashes[0].why]}
 	var l: String = rider.landings[-1].result if not rider.landings.is_empty() else "no landing"
 	return {"result": "rode", "text": "%s, %s" % [line, l]}
+
+
+## m²/s²: speed²/2 + g y.
+func _energy(rider: CharacterBody3D) -> float:
+	return rider.velocity.length_squared() / 2.0 + Rider.G * rider.global_position.y

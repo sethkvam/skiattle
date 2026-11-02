@@ -727,9 +727,9 @@ func _update_trick_hud() -> void:
 func _on_landed(l: Dictionary) -> void:
 	if l.result == "clean" and l.tricks.is_empty():
 		return
-	var what: String = {"clean": "Landed", "hard": "Hard landing", "crash": "Crashed"}[l.result]
+	var what: String = {"clean": "Landed", "hard": "Hard landing", "stumble": "Stumbled", "crash": "Crashed"}[l.result]
 	var tricks := ": " + " + ".join(PackedStringArray(l.tricks)) if not l.tricks.is_empty() else ""
-	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "efh": ", too hard"}.get(l.why, "")
+	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "efh": ", too hard", "edge": " on the wall's edge"}.get(l.why, "")
 	_trick_text = "%s%s   EFH %.1f m%s" % [what, tricks, l.efh, why]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
