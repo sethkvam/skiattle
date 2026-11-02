@@ -1,10 +1,10 @@
 # S2: Grinds
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Rider
 Needs: S1, D1
-Branch: -
+Branch: build-s2
 
 ## Task
 

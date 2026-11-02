@@ -488,6 +488,46 @@ board's widths from Burton's Custom size table as retailers print it (Blue Tomat
 waist 25.2, tail 29.43 cm, https://www.blue-tomato.com/en-GB/product/Burton-Custom+156+2023+Snowboard-680053);
 Savitsky, D. (1964), Hydrodynamic design of planing hulls, *Marine Technology* 1(4):71–95,
 https://doi.org/10.5957/mt1.1964.1.4.71.
+### Grinds
+
+Land on a rail or ledge, or ride into its end or side, with the travel and the plank within 30° of its
+line, and the rider locks on (`rider.gd`, `_try_grind()`); 45° off misses, and the spot stays a wall or
+a floor as before. Only spots S1 marks rideable lock (40° or less on the engine ground; 310 rails), and
+not a retaining wall's 5 cm coping, which is the ground. A landing that would crash on snow, too hard
+or tilted, misses too; one that locks is judged like any other landing.
+
+On the line the rider slides under gravity, friction and air drag, m v' = -m g sin θ - μ m g cos θ -
+½ ρ CdA v²:
+
+| | μ | Source |
+|---|---|---|
+| Base on a steel rail | 0.2 | polyethylene on clean, dry steel in the [Engineering ToolBox friction table](https://engineeringtoolbox.com/friction-coefficients-d_778.html). A ski base is sintered polyethylene. The table cites no source of its own, and its value could not be pinned to the static or the sliding column, so this is a handbook figure taken as sliding |
+| Base on a concrete ledge | 0.3 | a choice, not a measurement: no bench figure for polyethylene on concrete was found, and the slab-on-sheeting values of 0.5–1.0 are not for a sliding base |
+
+Skis and the snowboard carry the same two numbers (`mu_steel`, `mu_concrete` in the profile), since they
+have the same base. From 8 m/s on a level steel rail the rider stops sliding after 15 m, and at 20°
+it speeds up, since tan 20° is more than 0.2.
+
+A/D lean. Balance is lean' = 1.2 lean + wobble + 1.0 steer (rad/s), and the HUD shows the lean. The
+rates are tuned for play, not measured: full steer can save any lean short of the fall at 35°, and with
+hands off the rider is gone in about a second. The approach angle and each bend in the line add half
+their angle to the lean. A lean past 35°, or under 1 m/s, drops the rider off the side on its feet with
+no crash, and the same rail won't lock again for a second. Only the drop's own height can make that a
+crash. The end of the line sends the rider on with its speed; so does a corner sharper than 30°, where
+it flies straight on. Space jumps off. `rider.grinds` and the `grinded` signal report each one.
+
+Known limits:
+
+- The line is OSM's, the middle of the stair, so a rail's bends are the mapper's. 83 of the 310 rideable
+  rails have a corner sharper than the lock and end there.
+- Anything solid on the line stops the grind (`blocked`). That includes another bar: OSM often has two
+  handrails on one stair, closer than the 0.3 m body, and they stand for 12 of the 24 rails blocked in
+  the check below.
+- Rail friction leaves out what a bend adds to the normal force, and the rider never leaves the line
+  over a crest, however fast.
+- The 3× relief makes rails steep, so most of them speed the rider up where the real rail wouldn't.
+- The autopilot balances if it happens onto a rail, but doesn't seek one out.
+
 ### Events, heats and medals
 
 An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists them by venue,
@@ -805,7 +845,7 @@ Known limits:
   supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
 - Street rails follow OSM's stair line, the middle of the stair, not its sides: OSM seldom says which side
   a handrail is on. Where a run takes a stair, its rail is cut back from the run, not moved to one side.
-  Nothing grinds yet: a rail or ledge top is a floor or a wall like any other.
+  A grind follows that line (Grinds), so a rider on a stair's rail is over the middle of the stair.
 - 60 of the placed walls stand over 8 m. The lidar surface over a free-standing wall also takes in hedges,
   trees and buildings beside it (0.24 m high at the median against OSM's heights), so the tallest are
   probably not walls that tall. A stair set is the terrain's 2 m grid, a slope without steps.
