@@ -1261,7 +1261,7 @@ picker (`events.json`) with its own course, built by `pipeline/r41_banked_slalom
 | Vertical | None found | | 153.7 m, 0.9 % over the 500 ft read as the fall |
 | Finish | None found; "continue down east side of course" | the race's site | On the open fan below the gully's walls, set by that fall |
 | Runs | "Finalists take 2 runs. The FASTEST time of the two runs is used to determine final placing." | [the race's rules](https://lbs.mtbaker.us/racers/race-rules/), and the same in the [2025 press](https://www.cascadiadaily.com/2025/feb/09/riders-young-and-old-shine-at-mt-bakers-world-famous-snowboard-race/) | The same |
-| Gates | "Missing any gate" is a disqualification | the race's rules | The same, within 6 m of the line either side (a game value) |
+| Gates | "Missing any gate" is a disqualification | the race's rules | The same, within 5 m of the line either side, the banks' own width (a game value) |
 | A run's time | 1:09.19 and 1:14.41, the 2025 Pro winners; "around 90 seconds" | [the race's results](https://lbs.mtbaker.us/results), the Seattle Times | 1:04.95 on the board and 1:04.65 on skis, under the autopilot |
 
 **The 500 feet.** It is the only length published, and it can't be the course's. 152 m in the winner's 69.19 s is 2.2 m/s,
@@ -1316,6 +1316,9 @@ Known limits:
 - **Finals only.** The real race qualifies about the top quarter of each category on Friday and Saturday, and runs a field.
   Here one rider rides the finals' two runs, with no places.
 - **One course.** The real one is set anew each year; this is one layout, spaced evenly.
+- **A run's time depends a little on what rode before it.** On one board, 64.83 s on a fresh scene and 65.00 to 65.33 s after
+  another run; the two differ from the first second after the rider is placed, and the cause isn't pinned down. The medals'
+  margins are over 4 s.
 - **No frame has been seen.** Nobody has looked at the banks, the gates or the board in the gully: pictures need a display.
   Ride it from Baker's menu.
 

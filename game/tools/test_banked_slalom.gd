@@ -163,11 +163,11 @@ func _missed_gate(ride: Node) -> bool:
 	var c = ride.course
 	ride.s = c.gates[0] + 0.5
 	ride._next_gate = 0
-	ride._pass_gates(Events.GATE_HALF_W + 2.0)
+	ride._pass_gates(Events.SLALOM_HALF_W + 2.0)
 	var ok := _check("off the line at gate 1: missed", ride._missed == 1 and ride._next_gate == 1)
 	ride._next_gate = 1
 	ride.s = c.gates[1] + 0.5
-	ride._pass_gates(Events.GATE_HALF_W - 1.0)
+	ride._pass_gates(Events.SLALOM_HALF_W - 1.0)
 	ok = _check("through gate 2 inside its width: not missed", ride._missed == 1 and ride._next_gate == 2) and ok
 	ride.s = 0.0
 	ride._autopilot.s = 0.0
