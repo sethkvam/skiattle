@@ -13,10 +13,15 @@ and into game/resorts/<key>/ (all generated, ignored by git):
   lifts.glb                each chairlift and the gondola: a tower at each OSM pylon (else evenly;
                            resortkit.lift_lines), its head TOWER_H over the snow, the haul rope either
                            side, and at each end a terminal housing overhead on two posts; towers and
-                           terminals collide (node names "-col"), ropes don't
+                           terminals collide (node names "-col"), ropes don't; where resort_spec.json's
+                           lifts have a "chairs" table, chairs hang on the rope at the spacing it gives
+                           (no collision, like the ropes)
   lodges.glb               OSM buildings as blocks with snow roofs (height: the first returns over the
                            footprint where there are any, else 9 m for a lodge over 500 m2, else 5 m);
-                           building=roof and carport are slabs on posts, open underneath
+                           building=roof and carport are slabs on posts, open underneath. The lodges
+                           in resort_spec.json's lodge_models are modelled from their lidar instead
+                           (r48_lodges.py): the roof's facets over eaves, walls up to the roof, and,
+                           from the resort's photos, materials and windows ("lodge_details", no collision)
   tree.glb, trees/*.bin    the trees (r30_trees.py) as Seattle's: per 1024 m tile instance buffers and
                            trunk colliders (treekit's formats); trees on a run's line are left out
   manifest.json            what build_resort_scene.gd needs: terrain, assets, the runs as courses, the
@@ -39,9 +44,10 @@ import numpy as np  # noqa: E402
 import shapely  # noqa: E402
 from rasterio.features import rasterize  # noqa: E402
 from rasterio.transform import from_origin  # noqa: E402
+from scipy import ndimage  # noqa: E402
 
 from config import ORIGIN_E, ORIGIN_N, ROOT, SUN_ALTITUDE_AZIMUTH_DEG  # noqa: E402
-from meshkit import export_glb, merge, prism  # noqa: E402
+from meshkit import export_glb, merge, oriented, prism  # noqa: E402
 from resortkit import Grid, lift_lines  # noqa: E402
 from resorts import GAME_RESORTS, REGION_M, SPACING, Resort, keys  # noqa: E402
 import treekit  # noqa: E402
@@ -60,6 +66,16 @@ TERMINAL_W, TERMINAL_CLEAR = 9.0, 4.0       # terminal posts this far apart; its
 STEEL, TERMINAL, ROPE = (92, 96, 104), (150, 64, 52), (40, 40, 44)
 WALL, ROOF = (112, 82, 62), SNOW
 HANGING, HANGING_H = {"roof", "carport"}, 4.5
+HANGER_M, SEAT_M, BACK_M = 2.6, 0.12, 0.7        # a chair below the rope: hanger, seat board, back
+SEAT_W_PER_RIDER, SEAT_D = 0.55, 0.5
+CHAIR_END_CLEAR = 7.0                            # none inside a terminal's housing (10 m long, r50 lifts)
+CHAIR_RGB, HANGER_RGB = (46, 52, 66), (70, 72, 78)
+EAVE_M = 0.6                                     # the walls stand this far in from the roof's outline
+EAVE_THICK_M = 0.25
+ROOF_FIT_M = 0.5
+ROOF_INSET_M = 1.5
+SNOW_SHARE = ((15.0, 30.0, 45.0), (0.9, 0.4, 0.1))   # share of a roof holding snow at these pitches, by eye from the resort's photos
+STOREY_M, SILL_M, WIN_W, WIN_H, WIN_BAY_M = 3.6, 1.1, 1.5, 1.5, 4.0
 OVERPASS = "https://overpass-api.de/api/interpreter"
 
 
@@ -123,9 +139,33 @@ def rope_part(a, b, half, rgb):
     return V, F, np.tile(rgb, (8, 1))
 
 
+def chair_parts(tops, side, off, spacing, phase, seats, to3):
+    """Chairs hanging from one rope, tops [(e, n, y)] with the rope `off` to `side`: every `spacing` m along the
+    rope from `phase`, clear of the terminals -> (mesh parts, chairs, lowest chair over the ground is left to
+    the caller: the chairs' plan points and seat heights)."""
+    t = np.asarray(tops, float)
+    t[:, :2] += side * off
+    ds = np.linalg.norm(np.diff(t, axis=0), axis=1)
+    s = np.concatenate([[0.0], np.cumsum(ds)])
+    at = np.arange(CHAIR_END_CLEAR + phase, s[-1] - CHAIR_END_CLEAR, spacing)
+    parts, where = [], []
+    w = seats * SEAT_W_PER_RIDER
+    for q in at:
+        k = min(int(np.searchsorted(s, q, side="right")) - 1, len(ds) - 1)
+        p = t[k] + (t[k + 1] - t[k]) * (q - s[k]) / ds[k]
+        d = (t[k + 1, :2] - t[k, :2]) / np.linalg.norm(t[k + 1, :2] - t[k, :2])
+        c = p[:2]
+        parts += box_part(c, d, (0.08, 0.08), HANGER_M, p[2] - HANGER_M, HANGER_RGB, to3)
+        parts += box_part(c, d, (SEAT_D, w), SEAT_M, p[2] - HANGER_M - SEAT_M, CHAIR_RGB, to3)
+        parts += box_part(c - d * SEAT_D / 2, d, (SEAT_M, w), BACK_M, p[2] - HANGER_M, CHAIR_RGB, to3)
+        where.append((c[0], c[1], p[2] - HANGER_M - SEAT_M))
+    return parts, where
+
+
 def lifts(r, g):
     to3 = frame(r)
-    solid, ropes, info = [], [], []
+    solid, ropes, chairs, info = [], [], [], []
+    table = SPEC[r.key]["lifts"].get("chairs", {})
     for name, kind, line, s_towers, from_osm in lift_lines(r, g):
         head = GONDOLA_H if kind == "gondola" else TOWER_H
         s = np.concatenate([[0.0], s_towers, [line.length]])
@@ -152,24 +192,192 @@ def lifts(r, g):
                 a_ = to3([e0 + side[0] * off], [n0 + side[1] * off], [y0])[0]
                 b_ = to3([e1 + side[0] * off], [n1 + side[1] * off], [y1])[0]
                 ropes.append(rope_part(a_, b_, 0.05, ROPE))
+        extra = {}
+        if name in table:
+            spec = table[name]
+            spacing = spec["speed_m_s"] * 3600.0 * table["seats"] / spec["capacity_per_h"]
+            hung = []
+            for off, phase in ((-2.5, 0.0), (2.5, spacing / 2)):
+                parts, where = chair_parts(tops, side, off, spacing, phase, table["seats"], to3)
+                chairs += parts
+                hung += where
+            w = np.asarray(hung)
+            extra = {"chairs": len(hung), "chair_spacing_m": round(spacing, 1),
+                     "chair_lowest_clear_m": round(float((w[:, 2] - g.ground(w[:, 0], w[:, 1])).min()), 1)}
         xy = np.asarray(line.coords)
         zb, zt = g.ground(*xy[0]), g.ground(*xy[-1])
-        info.append({"name": name, "kind": kind, "length_m": round(line.length, 1),
+        info.append({"name": name, "kind": kind, "length_m": round(line.length, 1), **extra,
                      "towers": len(pts) - 2, "towers_from_osm_pylons": from_osm,
                      "bottom_utm": [round(float(xy[0, 0]), 1), round(float(xy[0, 1]), 1)],
                      "top_utm": [round(float(xy[-1, 0]), 1), round(float(xy[-1, 1]), 1)],
                      "vertical_m": round(float(zt - zb), 1)})
-    export_glb({"lift_towers-col": merge(solid), "lift_ropes": merge(ropes)}, r.game / "lifts.glb")
+    export_glb({"lift_towers-col": merge(solid), "lift_ropes": merge(ropes), "lift_chairs": merge(chairs)},
+               r.game / "lifts.glb")
     return info
 
 
 # ---------------------------------------------------------------- lodges -----
 
+def roof_surface(m):
+    """The lodge's roof on the corners of r48_lodges.py's grid: labels, the corners' east, north and height, and their
+    plan positions before the eaves moved them. A corner takes the plane, of the cells round it, nearest what the returns
+    say there (the median of the 3x3 highest returns), so a seam stays on its true line whichever way the cells step
+    across it, and the roof is one surface: a real step between two wings is a steep strip one cell wide. Where no plane
+    comes within ROOF_FIT_M (a dormer too small to be a plane) the corner is the returns' own height. Corners on the
+    roof's edge move to the outline, so the eaves are straight."""
+    labels = np.asarray(m["labels"])
+    H, W = labels.shape
+    c = m["cell_m"]
+    E, N = np.meshgrid(m["origin"][0] + np.arange(W + 1) * c, m["north"] - np.arange(H + 1) * c)
+    X, Y = E - m["origin"][0], N - m["origin"][1]
+    seen = ndimage.median_filter(np.asarray(m["top"], float), 3)
+    pad = np.pad(seen, 1, mode="edge")
+    near_top = np.median([pad[:-1, :-1], pad[:-1, 1:], pad[1:, :-1], pad[1:, 1:]], axis=0)
+    best, gap, count = np.full(E.shape, np.nan), np.full(E.shape, np.inf), np.zeros(E.shape)
+    for k, pl in enumerate(m["planes"]):
+        a, b, z0 = pl["z"]
+        z = a * X + b * Y + z0
+        cells = labels == k
+        around = np.zeros(E.shape, bool)
+        for di, dj in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            mask = np.zeros(E.shape, bool)
+            mask[di:di + H, dj:dj + W] = cells
+            around |= mask
+            count[mask] += 1
+        closer = around & (np.abs(z - near_top) < gap)
+        best[closer], gap[closer] = z[closer], np.abs(z - near_top)[closer]
+    # By the eaves the 3x3 median reaches the ground below them: there a corner keeps its plane.
+    inner = ndimage.binary_erosion(count == 4, iterations=int(ROOF_INSET_M / c))
+    Z = np.where((gap <= ROOF_FIT_M) | ~inner, best, near_top)
+    on = count > 0
+    Z = np.where(on, Z, np.nan)
+    idx = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True)
+    Z = Z[tuple(idx)]
+    edge = on & (count < 4)
+    ring = shapely.Polygon(m["outline"]).exterior
+    pts = shapely.line_interpolate_point(ring, ring.project(shapely.points(E[edge], N[edge])))
+    q = shapely.get_coordinates(pts)
+    near = np.hypot(q[:, 0] - E[edge], q[:, 1] - N[edge]) < 2.0 * c
+    E2, N2 = E.copy(), N.copy()
+    E2[edge] = np.where(near, q[:, 0], E[edge])
+    N2[edge] = np.where(near, q[:, 1], N[edge])
+    return labels, E2, N2, Z, (E, N)
+
+
+def roof_colours(m, labels, look):
+    """Cell colours: the roof with snow lying on it in patches, as in the resort's photos. A facet's share of snow goes
+    down with its pitch (SNOW_SHARE); which cells hold it is smooth noise, a few metres across."""
+    noise = ndimage.gaussian_filter(np.random.default_rng(int(m["origin"][0]) % 1000).standard_normal(labels.shape), 3.0 / m["cell_m"])
+    noise = np.argsort(np.argsort(noise.ravel())).reshape(noise.shape) / noise.size
+    pitch = np.array([p["pitch_deg"] for p in m["planes"]])
+    share = np.interp(pitch, *SNOW_SHARE)[np.clip(labels, 0, None)]
+    return np.where((noise < share)[..., None], np.asarray(SNOW, float), np.asarray(look["roof"], float))
+
+
+def modelled_lodge(r, g, m, look, to3):
+    """A lodge from r48_lodges.py's model and its materials -> (solid parts, detail parts)."""
+    labels, E, N, Z, (E0, N0) = roof_surface(m)
+    H, W = labels.shape
+    c = m["cell_m"]
+    outline = shapely.Polygon(m["outline"])
+
+    def surface(a, b):
+        i = (m["north"] - np.asarray(a * 0 + b)) / c
+        j = (np.asarray(a) - m["origin"][0]) / c
+        return ndimage.map_coordinates(Z, [np.ravel(i), np.ravel(j)], order=1, mode="nearest").reshape(np.shape(a))
+
+    def corner(i, j):
+        return i * (W + 1) + j
+
+    ii, jj = np.nonzero(labels >= 0)
+    V = to3(E.ravel(), N.ravel(), Z.ravel())
+    a, b, cc, d = corner(ii, jj), corner(ii, jj + 1), corner(ii + 1, jj), corner(ii + 1, jj + 1)
+    colours = roof_colours(m, labels, look)[ii, jj]
+    # One vertex set per cell: colours stay per cell, and flat_shaded keeps each plane's normal.
+    tri = np.arange(len(ii) * 4).reshape(-1, 4)
+    roof_v = V[np.column_stack([a, b, cc, d]).ravel()]
+    F = np.vstack([tri[:, [0, 2, 1]], tri[:, [1, 2, 3]]])
+    solid = [(roof_v, oriented(roof_v, F, np.array([0.0, 1.0, 0.0])), np.repeat(colours, 4, axis=0))]
+    # The eaves: a fascia down each outer edge of the roof, and the underside where it overhangs the walls.
+    grown = np.pad(labels >= 0, 1)
+    quads, want = [], []
+    for (di, dj), pick in (((-1, 0), lambda i, j: (corner(i, j + 1), corner(i, j))),
+                           ((1, 0), lambda i, j: (corner(i + 1, j), corner(i + 1, j + 1))),
+                           ((0, -1), lambda i, j: (corner(i, j), corner(i + 1, j))),
+                           ((0, 1), lambda i, j: (corner(i + 1, j + 1), corner(i, j + 1)))):
+        out_cells = ~grown[ii + 1 + di, jj + 1 + dj]
+        p, q = pick(ii[out_cells], jj[out_cells])
+        quads.append(np.column_stack([p, q]))
+        want.append(np.tile(to3(np.array([float(dj)]), np.array([float(-di)]), np.array([0.0]))[0] - to3(np.array([0.0]), np.array([0.0]), np.array([0.0]))[0], (len(p), 1)))
+    quads, want = np.vstack(quads), np.vstack(want)
+    drop = np.array([0.0, EAVE_THICK_M, 0.0])
+    fv = np.stack([V[quads[:, 0]], V[quads[:, 1]], V[quads[:, 1]] - drop, V[quads[:, 0]] - drop], 1).reshape(-1, 3)
+    t4 = np.arange(len(quads)).reshape(-1, 1) * 4
+    ff = np.vstack([np.hstack([t4, t4 + 1, t4 + 2]), np.hstack([t4, t4 + 2, t4 + 3])])
+    solid.append((fv, oriented(fv, ff, np.vstack([want, want])), np.tile(look["trim"], (len(fv), 1))))
+    body = outline.buffer(-EAVE_M, join_style="mitre")
+    body = max(body.geoms, key=lambda p_: p_.area) if body.geom_type == "MultiPolygon" else body
+    centres_e, centres_n = E0[ii, jj] + c / 2, N0[ii, jj] - c / 2
+    under = ~shapely.contains_xy(body, centres_e, centres_n)
+    uv = V[np.column_stack([a, b, cc, d])[under].ravel()] - drop
+    ut = np.arange(int(under.sum()) * 4).reshape(-1, 4)
+    uf = np.vstack([ut[:, [0, 2, 1]], ut[:, [1, 2, 3]]])
+    solid.append((uv, oriented(uv, uf, np.array([0.0, -1.0, 0.0])), np.tile(look["trim"], (len(uv), 1))))
+    # The walls, up to the roof: gables come out of the planes, not from a drawn shape.
+    base = float(np.min(g.ground(*np.asarray(body.exterior.coords).T)))
+    noise = np.random.default_rng(int(m["origin"][0]) % 1000)
+
+    def wall(out_, mid, lo, hi):
+        over = lo - g.ground(mid[:, 0], mid[:, 1])
+        col = np.tile(np.asarray(look["wall"], float), (len(mid), 1))
+        col[over >= 2 * STOREY_M] = look["upper"]
+        col[over < look["base_m"]] = look["base"]
+        return np.clip(col * noise.uniform(0.97, 1.03, (len(mid), 1)), 0, 255)
+
+    cuts = np.arange(base, m["top_m"], 1.0).tolist()
+    solid += prism(body, base - 1.0, lambda a_, b_: surface(a_, b_) - EAVE_THICK_M, wall, cuts=cuts, step=0.5, to3=to3)
+    # Windows: a dark pane in a frame, every WIN_BAY_M along each straight wall, a row per storey that fits under the
+    # roof. Where they fall is representative: the lidar sees roofs, and the photos show one side of each lodge.
+    detail = []
+    ring = np.asarray(shapely.geometry.polygon.orient(body).exterior.coords)[:, :2]
+    for A, B in zip(ring[:-1], ring[1:]):
+        L = np.linalg.norm(B - A)
+        if L < WIN_W + 2.0:
+            continue
+        along = (B - A) / L
+        out_ = np.array([along[1], -along[0]])
+        n = int((L - 1.0) // WIN_BAY_M) or 1
+        for k in range(n):
+            mid_ = A + along * (L / 2 + (k - (n - 1) / 2) * WIN_BAY_M) + out_ * 0.06
+            foot = float(g.ground(mid_[0], mid_[1]))
+            ends = np.array([mid_ - along * WIN_W / 2, mid_ + along * WIN_W / 2])
+            eave = float(surface(ends[:, 0], ends[:, 1]).min())
+            for storey in range(4):
+                sill = foot + max(SILL_M, look["base_m"] + 0.4) + storey * STOREY_M
+                if sill + WIN_H + 0.4 > eave:
+                    break
+                detail += box_part(mid_, along, (WIN_W + 0.2, 0.1), WIN_H + 0.2, sill - 0.1, look["frame"], to3)
+                detail += box_part(mid_ + out_ * 0.03, along, (WIN_W, 0.1), WIN_H, sill, (38, 46, 54), to3)
+    return solid, detail
+
+
 def lodges(r, g, has_returns):
     to3 = frame(r)
     b = gpd.read_file(r.work / "osm.gpkg", layer="buildings")
-    parts, out = [], []
+    parts, details, out = [], [], []
+    looks = SPEC[r.key].get("lodge_models", {})
+    models = {}
+    if (r.out / "lodge_models.json").exists():
+        models = json.loads((r.out / "lodge_models.json").read_text())
     for name, kind, geom in zip(b.name, b.building, b.geometry):
+        if name in models:
+            m = models[name]
+            solid, detail = modelled_lodge(r, g, m, looks[name], to3)
+            parts += solid
+            details += detail
+            out.append({"name": name, "height_m": round(m["top_m"] - float(np.min(g.ground(*np.asarray(m["outline"]).T))), 1),
+                         "modelled": True, "roof_planes": len(m["planes"]), "area_m2": m["area_m2"]})
+            continue
         poly = geom.buffer(0)
         if poly.is_empty or not g.inside(*np.asarray(poly.exterior.coords if poly.geom_type == "Polygon" else
                                                        poly.convex_hull.exterior.coords).T, 2).all():
@@ -194,7 +402,7 @@ def lodges(r, g, has_returns):
         else:
             parts += prism(poly, base - 1.0, top, WALL, ROOF, to3=to3)
         out.append({"name": name if isinstance(name, str) else None, "height_m": round(h, 1)})
-    export_glb({"lodges-col": merge(parts)}, r.game / "lodges.glb")
+    export_glb({"lodges-col": merge(parts), "lodge_details": merge(details)}, r.game / "lodges.glb")
     return out
 
 
@@ -205,6 +413,9 @@ def standing(r, cleared):
     t = np.load(r.out / "trees.npz")
     keep = np.ones(len(t["e"]), bool)
     keep[list(cleared)] = False
+    if (r.out / "lodge_models.json").exists():    # the lidar's roof can reach past OSM's footprint, which masked the trees
+        for m in json.loads((r.out / "lodge_models.json").read_text()).values():
+            keep &= ~shapely.contains_xy(shapely.Polygon(m["outline"]).buffer(1.0), t["e"], t["n"])
     return t["e"][keep], t["n"][keep], t["height"][keep].astype(float), t["radius"][keep].astype(float)
 
 
