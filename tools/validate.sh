@@ -4,7 +4,7 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs and features, ride mode,
-#                                events, biathlon, bus, trees, settings, ski areas
+#                                events, biathlon, bus, trees, settings, the banked slalom, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, the events and the biathlon (about 6 min more)
@@ -29,8 +29,8 @@ for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/G
 done
 [ -n "$godot" ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
 
-# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23), and Baker's six from K2.
-baseline_baker=44
+# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23), Baker's six from K2, and K3's race.
+baseline_baker=45
 baseline_stevens=75
 baseline_crystal=139
 
@@ -123,6 +123,7 @@ if [ "$mode" = all ]; then
 	fi
 	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
 	run_godot settings 300 --script res://tools/test_settings.gd
+	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
 		run_resort stevens "$baseline_stevens" "$rider"
