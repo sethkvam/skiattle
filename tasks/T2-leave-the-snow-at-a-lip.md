@@ -1,7 +1,6 @@
 # T2: Leave the snow at a lip
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: -
 Branch: night/T2-leave-the-snow-at-a-lip
@@ -56,3 +55,8 @@ Point in Colman Pool at 3,362 m and added falls on Pike Street and Volunteer Par
 rollers and berms keep the snap; the README's Known limits say so. J1's "reach 16.5 m/s" actually reached
 the lip at 14.9: the test's first step used the last landing's stale floor normal, which took speed off the
 ramp. `_ride_up` now clears it, and the check requires the lip speed within 0.2 m/s.
+
+Closed by `634e66a`, `5b6a00d` and `3d6cf7d`, with this note's commit. `tools/validate.sh` passed on merge `bb87b94`
+(1238 s); the commits after it change only the README and this file. Compared run by run with `main`'s
+rides: all 252 ski-area runs identical on both profiles; in the city only the five runs that cross
+features moved, with falls 7 to 7 on skis and 6 to 5 on the board. The ride review found no ride-breaking defect.

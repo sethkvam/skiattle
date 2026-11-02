@@ -314,7 +314,8 @@ Known limits:
   models, rollers and berms, so a natural lip or a deck's edge ridden upward doesn't throw it. Letting every
   crest over 8° launch threw hops off the 2 m grid's seams at about 6 m/s, each costing speed at its landing:
   the High Point run came to Colman Pool too slow and sank at 3,362 m, and Pike Street and Volunteer Park
-  each gained a fall.
+  each gained a fall. The rule holds across a whole takeoff, so a rider who comes down short on the
+  big air's deck also leaves its knuckle in the air, not snapped down the landing (inferred, not ridden).
 - **The landings assume no pop.** `rider.gd`'s pop off a lip (1.2 m/s, square to the snow) makes them
   harder: about 2 m EFH on the big air (`docs/GAME_LOOP.md`).
 - **The speeds are the autopilot's.** A player who brakes less comes faster. Past each band's top, the
@@ -926,10 +927,9 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Northway Bowl (Crystal) | 214 m | 12.4 m/s into a trunk | a trunk beside the line | Autopilot |
 | Snorting Elk Bowl (Crystal) | 76 m | 3.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 15 falls in 12 runs. In the city: the
+On the snowboard (`--rider snowboard`) the same ride tests take 14 falls in 11 runs. In the city: the
 three starts (Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m),
-Volunteer Park's tilted landing, a 3.2 m landing at 2071 m on Pike Street to the piers, and the big
-air's deck at 4.9 m EFH (Rider profiles). At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
+Volunteer Park's tilted landing, and a 3.2 m landing at 2071 m on Pike Street to the piers. At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
 9.0 m/s into the ground at 335 m) and Gunners Bowl (5.5 m and 5.8 m, where the skis fall once). At
 Stevens a tilted landing on Tye Cliffs/Chutes (2.0 m), which the skis ride clean. At Crystal: Bear Pits
 (tilted at 10.9 m EFH off the cliff band, where the skis hit a trunk, then 3.5 m) and Northway Bowl
