@@ -146,7 +146,8 @@ func _carve(world: Node3D) -> bool:
 	var straight: float = await _coast(world, 0.0, 12.0)
 	var right: float = await _coast(world, 0.3, 12.0)
 	var left: float = await _coast(world, -0.3, 12.0)
-	var ok := right <= straight + 0.05 and left <= straight + 0.05
+	# A plank whose edges let go still has to come round, at what they hold, rather than spin out.
+	var ok := right <= straight + 0.05 and left <= straight + 0.05 and minf(right, left) > 1.0
 	print("carve     12 m/s for 6 s: straight %.2f, carving right %.2f, left %.2f m/s  -> %s" % [straight, right, left,
 			"PASS" if ok else "FAIL (a turn added speed)"])
 	return ok
@@ -489,7 +490,8 @@ func _ollie_flip(world: Node3D) -> bool:
 
 
 ## On the flat from 10 m/s for 2 s: a manual held that long counts and costs speed against coasting,
-## on the nose with tuck, and one let go early doesn't count.
+## on the nose with tuck, and one let go early doesn't count. Held into a wall it ends at the crash,
+## and held down to MANUAL_V with the push on it ends once rather than chattering against the push.
 func _manual(world: Node3D) -> bool:
 	var body := _flat(world, Vector3(100.0, 1.0, 200.0), 1)
 	var ok := true
@@ -521,6 +523,33 @@ func _manual(world: Node3D) -> bool:
 		ok = ok and good
 		rider.queue_free()
 		await physics_frame
+	var slow: CharacterBody3D = await _clear_rider(world)
+	slow.place(Vector3(0.0, 0.05, 80.0), Vector3.FORWARD)
+	await _until(func(): return slow.on_snow, 1.0)
+	slow.velocity = Vector3.FORWARD * 4.0
+	slow.grab = true
+	slow.tuck = true
+	for i in 8 * Engine.physics_ticks_per_second:
+		await physics_frame
+	var once: bool = slow.manuals.size() == 1 and not slow._manual
+	print("manual held down to %.1f m/s for 8 s with the push on: counted %d  -> %s" % [Rider.MANUAL_V, slow.manuals.size(), "PASS" if once else "FAIL"])
+	ok = ok and once
+	slow.queue_free()
+	await physics_frame
+	var wall := _flat(world, Vector3(20.0, 6.0, 1.0), 1)
+	wall.position = Vector3(0.0, 6.0, 40.0)
+	var into: CharacterBody3D = await _clear_rider(world)
+	into.place(Vector3(0.0, 0.05, 60.0), Vector3.FORWARD)
+	await _until(func(): return into.on_snow, 1.0)
+	into.velocity = Vector3.FORWARD * 15.0
+	into.grab = true
+	await _until(func(): return into.fallen, 3.0)
+	var ended: bool = into.fallen and not into._manual and into.manuals.size() == 1 and into.manuals[0].lost and into.air_tricks().is_empty()
+	print("manual into a wall at 15 m/s: fallen %s, manual over and counted lost  -> %s" % [into.fallen, "PASS" if ended else "FAIL"])
+	ok = ok and ended
+	into.queue_free()
+	wall.queue_free()
+	await physics_frame
 	body.queue_free()
 	await physics_frame
 	return ok
