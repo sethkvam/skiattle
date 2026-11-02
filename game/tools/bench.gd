@@ -16,9 +16,13 @@
 #   -- --terrain <dir> --spacing 1 Seattle's stops on another Terrain3D data directory, such as the 1 m
 #                                  block from tools/terrain_block.py and tools/bench_terrain.gd; compare
 #                                  with that block's terrain_2m at --spacing 2, which has the same edges
+#   -- --zombies 300               only the survival stop: 3 m up, riding north across Hiawatha Playfield at
+#                                  10 m/s, with that many zombies (scripts/survival.gd) walked and drawn each
+#                                  frame round a point 8 m ahead of the eye (task Z1)
 extends SceneTree
 
 const Settings = preload("res://scripts/settings.gd")
+const Survival = preload("res://scripts/survival.gd")
 
 const PRESET_ORDER := ["medium", "low", "high", "ultra", "medium"]
 const WARMUP_FRAMES := 120   # pipelines compile, Terrain3D LODs and shadows settle at the new preset
@@ -29,6 +33,9 @@ const BUDGET_MS := 1000.0 / 60.0
 var _settings: Node
 var _headless := DisplayServer.get_name() == "headless"
 var _ok := true
+var _zombies := 0        # -- --zombies: how many
+var _horde = null        # the Survival.Run walking them, on the stop being flown
+var _horde_view: Node3D
 
 
 func _initialize() -> void:
@@ -51,6 +58,7 @@ func _run() -> void:
 			return
 	var terrain_dir := _arg("--terrain", "")
 	var spacing := float(_arg("--spacing", "2"))
+	_zombies = mini(int(_arg("--zombies", "0")), Survival.CAP)
 	Engine.max_fps = 0
 	var vp_rid := get_root().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
@@ -75,11 +83,14 @@ func _run() -> void:
 		cam.make_current()
 		terrain.set_camera(cam)
 		var path := _path(stop, scene)
+		_horde = null
 		for f in 600:  # Terrain3D loads its regions over the first frames
 			await process_frame
 			if not is_nan(terrain.data.get_height(path.eye.call(0.0))):
 				break
 		print("%s: %s loaded in %.1fs" % [stop.name, stop.scene, (Time.get_ticks_msec() - t_load) / 1000.0])
+		if _zombies > 0:
+			_make_horde(scene, terrain, path)
 		for p in presets:
 			var v: Dictionary = Settings.preset_values(p)
 			v.window_mode = "windowed"
@@ -105,6 +116,10 @@ func _run() -> void:
 
 ## The stops, from the scenes' own data so they follow a rebuilt map.
 func _stops() -> Array:
+	if _zombies > 0:
+		return [{"name": "survival", "scene": "res://seattle.tscn", "kind": "line", "hfov": 75.0,
+			"from": Vector3(-4030.0, 0.0, 2088.0), "to": Vector3(-4030.0, 0.0, 1988.0), "up_m": [3.0, 3.0],
+			"look": Vector3(-4030.0, 0.0, 1900.0), "look_up_m": 1.0}]
 	var kerry := {}
 	for shot in JSON.parse_string(FileAccess.get_file_as_string("res://captures.json")):
 		if shot.file == "kerry_park.png":
@@ -146,6 +161,9 @@ func _path(stop: Dictionary, scene: Node3D) -> Dictionary:
 		var p: Vector3 = stop.from.lerp(to, t)
 		p.y = ground.call(p) + lerpf(stop.up_m[0], stop.up_m[1], t)
 		return p
+	if stop.has("look_up_m"):
+		return {"eye": eye, "look": func(_t: float) -> Vector3:
+			return Vector3(stop.look.x, ground.call(stop.look) + stop.look_up_m, stop.look.z)}
 	return {"eye": eye, "look": func(_t: float) -> Vector3: return stop.look}
 
 
@@ -166,6 +184,8 @@ func _fly(stop: Dictionary, preset: String, cam: Camera3D, terrain: Terrain3D, p
 		if _headless:
 			t = float(frame_ms.size()) / HEADLESS_FRAMES
 		_place(cam, path, t)
+		if _horde:
+			_walk_horde(cam, terrain)
 		var h := terrain.data.get_height(cam.global_position)
 		if not is_nan(h) and cam.global_position.y < h:
 			below += 1
@@ -188,6 +208,39 @@ func _fly(stop: Dictionary, preset: String, cam: Camera3D, terrain: Terrain3D, p
 			"video_mem_mb": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0,
 			"viewport_px": [vp.size.x, vp.size.y], "scale_3d": vp.scaling_3d_scale,
 			"samples_ms": Array(frame_ms)}
+
+
+## The zombies: on the ring round where the stop starts, with no guns to thin them out and a rider who
+## can't die.
+func _make_horde(scene: Node3D, terrain: Terrain3D, path: Dictionary) -> void:
+	var world = Survival.CityWorld.new(terrain, scene.get_world_3d().direct_space_state, Survival.sound_y(scene))
+	_horde = Survival.Run.new(world, 1)
+	_horde.spawning = false
+	_horde.weapons = {}
+	_horde.health = INF
+	_horde.max_health = INF
+	var at: Vector3 = path.eye.call(0.0)
+	at.y = terrain.data.get_height(at)
+	_horde._pos = at
+	var tries := 0
+	while _horde.n < _zombies and tries < 20 * _zombies:
+		tries += 1
+		_horde._spawn_one(Survival.WALKER + tries % 3)
+	_horde_view = Survival.View.new()
+	scene.add_child(_horde_view)
+	print("  %d zombies on the ring" % _horde.n)
+
+
+## A step of the zombies at 60 Hz, whatever the frame rate, and drawing them: what ride.gd does each tick.
+func _walk_horde(cam: Camera3D, terrain: Terrain3D) -> void:
+	var ahead := -cam.global_transform.basis.z
+	ahead.y = 0.0
+	var at := cam.global_position + ahead.normalized() * 8.0
+	var h := terrain.data.get_height(at)
+	at.y = cam.global_position.y - 3.0 if is_nan(h) else h
+	var vel := ahead.normalized() * 10.0
+	_horde.tick(1.0 / 60.0, at, vel, true, 0.0, 0.0)
+	_horde_view.sync(_horde, 1.0 / 60.0, at, -vel.normalized())
 
 
 func _place(cam: Camera3D, path: Dictionary, t: float) -> void:

@@ -13,6 +13,8 @@ extends RefCounted
 ##     no reset for leaving one.
 ##   - biathlon: three loops, a bout on the range after each of the first two and a penalty loop per
 ##     target left standing, against the clock (scripts/biathlon.gd). Medals by time.
+##   - survival: ride while zombies come in growing waves and the guns fire on their own, until they
+##     kill you (scripts/survival.gd). Medals by time survived.
 ## The judged formats take each run's score from a hook until S4 scores runs, and give medals by
 ## the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000 points, silver
 ## 40,000 and bronze 25,000).
@@ -196,6 +198,14 @@ static func medal_for_time(t: float, limits: Dictionary) -> String:
 	return ""
 
 
+## A survival event's medal by the time survived ({gold, silver, bronze} s), or "".
+static func medal_for_survival(t: float, limits: Dictionary) -> String:
+	for m in MEDALS:
+		if limits.has(m) and t >= float(limits[m]):
+			return m
+	return ""
+
+
 static func ordinal(n: int) -> String:
 	if n % 100 in [11, 12, 13]:
 		return "%dth" % n
@@ -203,7 +213,7 @@ static func ordinal(n: int) -> String:
 
 
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
-## "bronze"}, "best": {id: {place, qualification_s, time_s, score}}}.
+## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}}.
 class Career:
 	var path := ""
 	var medals := {}
