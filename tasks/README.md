@@ -79,7 +79,7 @@ Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrai
 | Lane | Owns | Order |
 |---|---|---|
 | Rider | `game/scripts/rider.gd` | T1 → S3 → D1 → T2 → S2 → D3 → S5 → D2 |
-| Game mode | `game/scripts/ride.gd`, HUD, menu | L1 → B1 → X1 → R2 → S4 → M1 → C1 → R3 |
+| Game mode | `game/scripts/ride.gd`, HUD, menu | L1 → B1 → Z1 → X1 → R2 → S4 → M1 → C1 → R3 |
 | City map | Seattle `pipeline/*`, `build_scene.gd` | S1 → J1 → S7 → R4 → E1 |
 | Baker | `pipeline/r*.py`, `resort_spec.json`, `build_resort_scene.gd` | K1 → K7 → K6 → K5 → K4 → K2 → K3 |
 | Research | `docs/` only | S6 |
