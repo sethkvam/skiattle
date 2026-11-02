@@ -335,8 +335,8 @@ Known limits:
 Open `game/` in Godot and press Play, or run
 `/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the ten
 hand-picked runs, then the three event courses (Built features), then the fall lines: press 1–9 or 0,
-or click one. Over the runs, **Ride on** puts the rider on skis or a snowboard (Rider profiles, below);
-the pick is kept in `rider.json` beside the best times, and a board's best times are kept apart from
+or click one. Over the runs, **Ride on** puts the rider on skis, a snowboard or a snowskate (Rider profiles, below);
+the pick is kept in `rider.json` beside the best times, and each rider's best times are kept apart from
 the skis'. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
@@ -437,14 +437,14 @@ Mössner, M., Rohm, S., Schindelwig, K. and Hasler, M. (2016), Kinetic friction 
 *Lubricants* 4(1):7, https://doi.org/10.3390/lubricants4010007. The helmet test speeds as Sweet Protection
 states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerations-of-conformity/about-certifications
 
-### Rider profiles: skis and the snowboard
+### Rider profiles: skis, the snowboard and the snowskate
 
 What the rider stands on is a resource, `scripts/rider_profile.gd`, with one file per plank:
-`riders/ski.tres` and `riders/snowboard.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
+`riders/ski.tres`, `riders/snowboard.tres` and `riders/snowskate.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
 spin and flip rates, the landing rules, the fall and the getting up); the profile holds the plank's
 friction, drag areas, edge grip, carve share, turn rates, push, planing numbers, how a switch landing
 is taken, and the stance. The autopilot plans with the profile's brake and push, so it rides either.
-Every later rider task (D2's splitboard, D3's snowskate) adds a `.tres`, and the run menu lists them.
+D2's splitboard will add a `.tres` of its own, and the run menu lists them.
 
 | | Skis | Snowboard | Source |
 |---|---|---|---|
@@ -477,7 +477,7 @@ rather than costing 30 % of the speed. The autopilot rides every run on it: the 
 75/75 and Crystal 139/139, with 5, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
 still takes. Known limits: the figure is still
 primitives (one plank, two angled bindings, no poles, the torso turned to the stance), the heelside figure is a
-choice, and the push and turn rates are the skis'; the picker shows two profiles until D2 and D3 add theirs.
+choice, and the push and turn rates are the skis'; the picker adds D2's profile when it lands.
 
 Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
 reports of each meeting (Euronews, 26 March 2016, https://www.euronews.com/2016/03/26/video-italian-duo-break-speed-skiing-world-records;
@@ -486,6 +486,71 @@ board's widths from Burton's Custom size table as retailers print it (Blue Tomat
 waist 25.2, tail 29.43 cm, https://www.blue-tomato.com/en-GB/product/Burton-Custom+156+2023+Snowboard-680053);
 Savitsky, D. (1964), Hydrodynamic design of planing hulls, *Marine Technology* 1(4):71–95,
 https://doi.org/10.5957/mt1.1964.1.4.71.
+### The snowskate
+
+A snowskate is a skateboard-sized deck on a ski base, ridden with no bindings. `riders/snowskate.tres` is the
+single deck (one plank); a bi-deck, which stands the deck on a short ski, isn't modelled. It stands like the
+board: sideways, chest to one edge, frontside and backside spins, and switch at full speed.
+
+| | Snowskate | Skis, for comparison | Source |
+|---|---|---|---|
+| Deck | 21.6 × 82.6 cm, 0.178 m² | 0.34 m² of base | Ambition's 8.5" × 32.5" deck, as retailers list it |
+| Planing stall speed | 8.3 m/s | 6 m/s | D1's rule: 6 m/s × √(0.34/0.178) |
+| Wetted area | 0.178 m² | 0.2 m² | its whole base, the most it can wet |
+| What the edges hold, share of the load | 0.35, so 19.3° across a slope | no limit | no steel edge, only channels in the base; a choice, not a measurement |
+| Braking μ | 0.35 | 0.65 | the same friction across the base as the hold; a choice |
+| Edge grip, carve share | 4/s, 0.4 | 10/s, 0.75 | "little edge grip"; choices |
+| Push | 2 m/s² to 3.9 m/s | 2 m/s² to 6 m/s | 14 km/h, the fastest pace Crockett and Jensen (2007) tested skateboarders pushing at; the 2 m/s² is the skis' |
+| Everything else | the board's | | |
+
+**The edges let go.** Skis and the board have steel edges, which this game treats as holding any floor. The deck's
+hold is `edge_hold` × the load. It holds a stopped rider across 16.3° and slides out across 22.3°. The plank also turns
+no faster than its edges can bring the speed round, v·rate ≤ what they hold, so from 12 m/s, 6 s of steady steer ends at
+4.81 m/s where skis end at 6.15. An edge that has let go gives only its hold, with no skid friction on top. The rider
+keeps each slide of 0.3 s or more in `rider.slides`, and `test_runs.gd` prints them and writes them to its JSON.
+
+**The deck turns apart from the rider.** In the air U is a kickflip, O a heelflip, M a pop shove-it (a half turn under
+the feet) and N a 360 shove-it; on a pad B, X, the left shoulder and d-pad up. They add up: U and N together are a 360
+flip, U and M a varial kickflip. A flicked deck turns at 900°/s, a choice that puts a kickflip in 0.4 s, inside the
+0.65 s of air a tapped jump gives on the flat. The rider's heading holds while it turns. The landing is clean when the
+deck has come round base down within 20° (task D3) and its long axis is within 20° of the feet, either way round, since
+the deck is twin-tipped. Otherwise the rider lands off it, with `why` "deck", and S3's crash follows. A plain jump is
+named an Ollie. Flipped decks are named once within 20° of a whole turn, so a bail names no trick.
+
+**Manuals.** On the snow, Shift held above 2 m/s is a manual, and with W a nose manual. It counts once held 0.5 s, and
+the end in the snow adds μ 0.05 (a choice): from 10 m/s, 2 s ends at 7.72 m/s against 8.64 coasting. It is lost when the
+snow's angle changes by 15° from where it began, or at a crash. It takes a new press after that. Each is kept in
+`rider.manuals` and emitted by `manualled`, for S4 to score.
+
+**The autopilot rides 6 of the 13 city courses on it** (skis and the board ride all 13):
+
+| Course | Result | Why |
+|---|---|---|
+| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides; First Hill falls once on a landing, at 8.2 m EFH |
+| Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
+| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.4 m off the line at worst |
+| Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
+| Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
+| Red Square to Husky Stadium | 21.2 m off the line | one fall, at its start |
+| Admiral to Alki Beach | 14.7 m off the line | one fall |
+| High Point to the Fauntleroy ferry | sinks at 3354 m | the skim stalls at 8.3 m/s |
+
+Across the 13 courses it slides out 144 times. In 82 the slope took the edge: on pitches of 19.8–52.9° (median 36°),
+with 19.7–48.2° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 55 at
+35–40° and nine steeper. 50 of the slope's slides are the two Kinnear Park runs pinned on one 36° pitch at the building, so they
+count one place many times. In the other 62 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
+some of those are its own line, and a rider choosing a wider line would do better. These seven failures are
+reported rather than passed: the limits weren't loosened, and the snowskate has no
+baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
+
+Known limits: a spin or a flip of the body carries the deck with it, as if held, where a loose deck might leave; a bailed
+deck is back under the rider when it gets up; grinds wait for S2, and S4 hasn't scored the names yet; the figure is
+primitives, headless, and nobody has looked at it. A manual has no balance to keep beyond the 15° rule.
+
+Sources: Ambition's decks (8.5" × 32.5", channelled base) as SkatePro lists them, https://www.skatepro.ca/en/327-33521.htm;
+Crockett, K. and Jensen, J. (2007), Kinematic analysis and muscular activity of skateboard propulsion in experienced
+participants, ISBS proceedings, https://ojs.ub.uni-konstanz.de/cpa/article/view/555.
+
 ### Events, heats and medals
 
 An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists them by venue,
@@ -714,6 +779,7 @@ numbers are in `data/out/verify_report.json`.
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
+| The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |

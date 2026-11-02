@@ -80,6 +80,9 @@ func _run() -> void:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
 		for c in res.falls:
 			print("    fell at %.0f m (%.1f s): %s" % [c.s, c.t, c.what])
+		for d in res.slides:
+			print("    slid out at %.0f m (%.1f s) for %.1f s: pitch %.0f°, %.0f° of it across the plank%s"
+					% [d.s_m, d.t, d.s, d.pitch_deg, d.side_deg, ", in a turn" if d.turn else ""])
 	var out_name := "ride_test_out.json" if rider_name == "ski" else "ride_test_out_%s.json" % rider_name
 	var out_path := scene_path.get_base_dir().path_join(out_name)
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
@@ -173,6 +176,9 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	for c in rider.crashes:
 		falls.append({"t": c.t, "s": course.locate(c.pos).s, "why": c.why, "pos": [c.pos.x, c.pos.y, c.pos.z],
 				"what": "%.1f m/s into %s" % [c.into, c.collider] if c.why == "wall" else "%s landing, EFH %.1f m" % [c.why, c.efh]})
+	var slides := []
+	for d in rider.slides:
+		slides.append({"t": d.t, "s_m": course.locate(d.pos).s, "s": d.s, "pitch_deg": d.pitch_deg, "side_deg": d.side_deg, "turn": d.turn})
 	var worst_efh := 0.0
 	for l in rider.landings:
 		worst_efh = maxf(worst_efh, l.efh)
@@ -181,4 +187,4 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 			"end": [rider.global_position.x, rider.global_position.y, rider.global_position.z],
 			"top_ms": top, "mean_ms": dist_sum / maxf(t, dt), "max_offset_m": max_off,
 			"longest_stuck_s": longest_stuck, "max_air_s": max_air, "hits": hits, "worst_hit_ms": worst,
-			"landings": rider.landings.size(), "worst_efh_m": worst_efh, "falls": falls}
+			"landings": rider.landings.size(), "worst_efh_m": worst_efh, "falls": falls, "slides": slides}

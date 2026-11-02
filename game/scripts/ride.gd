@@ -6,7 +6,7 @@ extends Node
 ## clock runs until the rider crosses the finish. Gate poles every 25 m mark the line, and every
 ## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
 ## skimmed) returns to. Best times are kept in user://best_times.json, per run and, off skis, per
-## rider. The menu's rider picker puts the rider on skis or a snowboard (riders/*.tres, D1); the
+## rider. The menu's rider picker puts the rider on skis, a snowboard or a snowskate (riders/*.tres); the
 ## pick is kept in user://rider.json.
 ##
 ## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
@@ -41,7 +41,7 @@ const SUNK_S := 2.0         # s in the water before the rider is back at the che
 const BEST_FILE := "user://best_times.json"
 const RIDER_FILE := "user://rider.json"
 ## The rider profiles the menu offers, in order (scripts/rider_profile.gd); the first is the default.
-const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres"]
+const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
 const LANE_M := 2.5         # m between a heat's riders at the start
@@ -96,6 +96,8 @@ class Keys:
 		r.spin = Input.get_axis("ride_spin_left", "ride_spin_right")
 		r.flip = Input.get_axis("ride_flip_back", "ride_flip_front")
 		r.grab = Input.is_action_pressed("ride_grab")
+		r.deck_flip = int(Input.is_action_pressed("ride_kickflip")) - int(Input.is_action_pressed("ride_heelflip"))
+		r.deck_shove = 2 if Input.is_action_pressed("ride_shove_360") else int(Input.is_action_pressed("ride_shove"))
 
 
 func _ready() -> void:
@@ -395,8 +397,7 @@ func pick_rider(kind: String) -> void:
 			if b is Button:
 				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
 	if _trick_keys:
-		_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
-				profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
+		_trick_keys.text = _trick_keys_text()
 	if state == State.MENU and _menu_list:
 		_fill_runs()
 
@@ -667,9 +668,12 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 ## tails); on a pad the right stick and the right shoulder.
 func _add_trick_actions() -> void:
 	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
-			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT}
+			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_kickflip": KEY_U, "ride_heelflip": KEY_O,
+			"ride_shove": KEY_M, "ride_shove_360": KEY_N}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
+	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_B, "ride_heelflip": JOY_BUTTON_X,
+			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
@@ -684,7 +688,7 @@ func _add_trick_actions() -> void:
 			InputMap.action_add_event(action, m)
 		else:
 			var b := InputEventJoypadButton.new()
-			b.button_index = JOY_BUTTON_RIGHT_SHOULDER
+			b.button_index = pad_buttons[action]
 			InputMap.action_add_event(action, b)
 
 
@@ -706,10 +710,18 @@ func _build_trick_hud() -> void:
 	_trick_keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_trick_keys.offset_top = -62
 	_trick_keys.offset_left = 24
-	_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
-			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
+	_trick_keys.text = _trick_keys_text()
 	rider.landed.connect(_on_landed)
 	rider.crashed.connect(_on_crashed)
+
+
+## The trick keys for the profile the rider is on; a deck with no bindings adds its own.
+func _trick_keys_text() -> String:
+	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
+			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
+	if profile.deck_free:
+		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
+	return keys
 
 
 func _update_trick_hud() -> void:
@@ -725,7 +737,7 @@ func _on_landed(l: Dictionary) -> void:
 		return
 	var what: String = {"clean": "Landed", "hard": "Hard landing", "crash": "Crashed"}[l.result]
 	var tricks := ": " + " + ".join(PackedStringArray(l.tricks)) if not l.tricks.is_empty() else ""
-	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "efh": ", too hard"}.get(l.why, "")
+	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "deck": ", off the deck", "efh": ", too hard"}.get(l.why, "")
 	_trick_text = "%s%s   EFH %.1f m%s" % [what, tricks, l.efh, why]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
