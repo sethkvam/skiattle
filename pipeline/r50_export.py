@@ -97,7 +97,7 @@ def terrain(r, g):
     osm = r.work / "osm.gpkg"
     runs = json.loads((r.out / "runs.json").read_text())["runs"]
     groomed = [(shapely.LineString([p[:2] for p in d["points_utm"]]).buffer(RUN_HALF_W[d["rating"]]), 1)
-               for d in runs if d["rating"] in RUN_HALF_W and not d.get("glade")]
+               for d in runs if d["rating"] in RUN_HALF_W and not d.get("glade") and not d.get("event")]
     if groomed:
         color[rasterize(groomed, out_shape=(H, W), transform=tr) > 0] = (*GROOMED, 255)
     pad = np.pad(g.chm, 1, mode="edge")
@@ -601,8 +601,10 @@ def main():
         courses = []
         for d in runs["runs"]:
             pts = [[r.gx(e), y, r.gz(n)] for e, n, y in d["points_utm"]]
-            courses.append({"name": d["name"], "kind": "piste", "rating": d["rating"], "drop_m": d["drop_m"],
+            courses.append({"name": d["name"], "kind": d.get("kind", "piste"), "rating": d["rating"], "drop_m": d["drop_m"],
                             "length_m": d["length_m"], "about": d.get("trail_map_name") or "", "points": pts})
+            if "gates_m" in d:
+                courses[-1]["gates_m"] = d["gates_m"]
         arrivals[key] = arrival(r, g, SPEC[key]["bus"]["resort_stop_osm"]["name"])
         manifest = {
             "key": key, "title": r.title, "exaggeration": 1.0, "tower_scale": 1.0,
