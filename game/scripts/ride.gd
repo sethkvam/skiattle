@@ -96,6 +96,7 @@ class Keys:
 		r.spin = Input.get_axis("ride_spin_left", "ride_spin_right")
 		r.flip = Input.get_axis("ride_flip_back", "ride_flip_front")
 		r.grab = Input.is_action_pressed("ride_grab")
+		r.wall_ride = Input.is_action_pressed("ride_wall")
 
 
 func _ready() -> void:
@@ -395,7 +396,7 @@ func pick_rider(kind: String) -> void:
 			if b is Button:
 				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
 	if _trick_keys:
-		_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
+		_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall" % [
 				profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	if state == State.MENU and _menu_list:
 		_fill_runs()
@@ -664,10 +665,10 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 
 
 ## The trick keys: J/L spin, I/K flip forward and back, Shift grabs (with W the tips, with S the
-## tails); on a pad the right stick and the right shoulder.
+## tails), E rides a wall; on a pad the right stick, the right shoulder and the left shoulder.
 func _add_trick_actions() -> void:
 	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
-			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT}
+			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_wall": KEY_E}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
 	for action in keys:
@@ -684,7 +685,7 @@ func _add_trick_actions() -> void:
 			InputMap.action_add_event(action, m)
 		else:
 			var b := InputEventJoypadButton.new()
-			b.button_index = JOY_BUTTON_RIGHT_SHOULDER
+			b.button_index = JOY_BUTTON_LEFT_SHOULDER if action == "ride_wall" else JOY_BUTTON_RIGHT_SHOULDER
 			InputMap.action_add_event(action, b)
 
 
@@ -706,15 +707,18 @@ func _build_trick_hud() -> void:
 	_trick_keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_trick_keys.offset_top = -62
 	_trick_keys.offset_left = 24
-	_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
+	_trick_keys.text = "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall" % [
 			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	rider.landed.connect(_on_landed)
 	rider.crashed.connect(_on_crashed)
+	rider.wall_rode.connect(_on_wall_rode)
 
 
 func _update_trick_hud() -> void:
 	var names: Array = rider.air_tricks()
-	if not names.is_empty():
+	if rider.wall_riding:
+		_trick.text = "Wallride"
+	elif not names.is_empty():
 		_trick.text = " + ".join(PackedStringArray(names))
 	else:
 		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
@@ -727,6 +731,11 @@ func _on_landed(l: Dictionary) -> void:
 	var tricks := ": " + " + ".join(PackedStringArray(l.tricks)) if not l.tricks.is_empty() else ""
 	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "efh": ", too hard"}.get(l.why, "")
 	_trick_text = "%s%s   EFH %.1f m%s" % [what, tricks, l.efh, why]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _on_wall_rode(w: Dictionary) -> void:
+	_trick_text = "%s   %.0f m along, %.1f m up" % [w.name, w.distance_m, w.height_m]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
