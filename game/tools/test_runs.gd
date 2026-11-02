@@ -16,6 +16,7 @@ extends SceneTree
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
+const Features = preload("res://scripts/features.gd")
 
 const MAX_OFFSET := 12.0
 const STUCK_S := 3.0
@@ -96,6 +97,7 @@ func _run() -> void:
 ## trace: print the rider and autopilot state every simulated second.
 func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := false) -> Dictionary:
 	var start: Vector3 = course.point_at(0.0)
+	Features.set_course(rider.get_parent(), course.name)
 	rider.set_physics_process(false)
 	rider.place(start + Vector3.UP * 0.15, course.direction_at(3.0))
 	cam.global_position = start + Vector3.UP * 2.0

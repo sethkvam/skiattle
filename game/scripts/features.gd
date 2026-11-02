@@ -13,6 +13,8 @@ extends Node3D
 ## The top's height at (u, v) is the profile's at u plus v tan(bank at u).
 ## The courses that ride over a feature are lifted onto it (lift()): course points sit 1 m over the snow,
 ## and the autopilot reads the snow from just over them.
+## A ski area keeps its own res://resorts/<key>/features.json. A feature with "only_course" stands only while
+## that course is ridden (set_course()): the Legendary Banked Slalom's banks, dug for the race (README).
 
 const Course = preload("res://scripts/course.gd")
 
@@ -33,18 +35,19 @@ static func data_path() -> String:
 	return "res://features.json"
 
 
-## features.json, or {} without one.
-static func load_data() -> Dictionary:
-	if not FileAccess.file_exists(data_path()):
+## features.json, or another map's by path, or {} without one.
+static func load_data(path := "res://features.json") -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	return JSON.parse_string(FileAccess.get_file_as_string(data_path()))
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
-## The hand-picked runs among the manifest's courses (their own points, not lifted), as Course lines by name.
+## The hand-picked runs and event courses among the manifest's courses (their own points, not lifted), as
+## Course lines by name. The city's event courses aren't in its manifest (features.json holds them).
 static func runs_of(courses: Array) -> Dictionary:
 	var out := {}
 	for c in courses:
-		if c.get("kind", "") != "hand-picked":
+		if not c.get("kind", "") in ["hand-picked", "event"]:
 			continue
 		var r = Course.new()
 		r.name = c.name
@@ -129,6 +132,9 @@ static func build(data: Dictionary, terrain: Terrain3DData, courses: Array) -> D
 		for k in ["id", "type", "event"]:
 			body.set_meta(k, f.get(k, ""))
 		body.set_meta("feature", f)
+		if f.has("only_course"):
+			body.set_meta("only_course", f.only_course)
+			_stand(body, false)
 		root.add_child(body)
 		var faces: int = (body.get_node("Shape") as CollisionShape3D).shape.get_faces().size() / 3
 		rep.faces += faces
@@ -211,6 +217,32 @@ static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat:
 	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	body.add_child(mi)
 	return body
+
+
+## Stands up the features that stand only for one course when that course is ridden, and takes the rest down;
+## "" takes them all down. scene: the map's root. Features every course rides aren't touched.
+static func set_course(scene: Node, course_name: String) -> void:
+	var root := scene.get_node_or_null("Features")
+	if root == null:
+		return
+	for body in root.get_children():
+		if body.has_meta("only_course"):
+			_stand(body, body.get_meta("only_course") == course_name)
+
+
+## The feature that stands only for that course, as json, or {}. scene: the map's root.
+static func course_feature(scene: Node, course_name: String) -> Dictionary:
+	var root := scene.get_node_or_null("Features")
+	if root:
+		for body in root.get_children():
+			if body.get_meta("only_course", "") == course_name:
+				return body.get_meta("feature")
+	return {}
+
+
+static func _stand(body: StaticBody3D, up: bool) -> void:
+	body.collision_layer = (1 | FEATURE_LAYER) if up else 0
+	body.visible = up
 
 
 ## a, b, c, d anticlockwise seen from outside; Godot's front faces are clockwise.

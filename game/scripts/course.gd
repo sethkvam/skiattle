@@ -11,6 +11,8 @@ var s := PackedFloat32Array()  # arc length at each point
 var length := 0.0
 ## [[s0, s1], ...]: the stretches skimmed over water (Colman Pool).
 var skim: Array = []
+## [s, ...]: the arc lengths of a slalom's gates, in race order (the Legendary Banked Slalom).
+var gates: Array = []
 
 
 static func from_path(p: Path3D):
@@ -19,6 +21,7 @@ static func from_path(p: Path3D):
 	c.kind = String(p.get_meta("kind", ""))
 	c.rating = String(p.get_meta("rating", ""))
 	c.skim = p.get_meta("skim_m", [])
+	c.gates = p.get_meta("gates_m", [])
 	for i in p.curve.point_count:
 		c.points.append(p.global_transform * p.curve.get_point_position(i))
 	c._measure()
