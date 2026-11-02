@@ -503,7 +503,7 @@ def build(r):
         # on the 32° bank back up). Such a course ends at the bottom of its final climb when that climb
         # rises over END_CLIMB_M and has a pitch the rider steps up, steeper than STEEP_CLIMB_DEG over
         # 4 m of the engine ground; a final climb it skates stays.
-        if rec["action"] not in ("kept", "traced") or rec.get("from_area"):
+        if rec["action"] != "kept" or rec.get("from_area"):
             zz = grid.sample_verts(grid.verts, xy[:, 0], xy[:, 1])
             low = len(zz) - 1
             while low > 0 and zz[low - 1] <= zz[low] + 0.3:

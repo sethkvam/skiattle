@@ -1048,7 +1048,8 @@ Chair 2's 1500); Chair 4 has none, so it takes [skiresort.com](https://www.skire
 0.7 and 1.1 m/s, which don't fit a fixed-grip quad, so those three take the 2 m/s
 [skiresort.com lists for Chair 8](https://www.skiresort.com/en/ski-resort/mt-baker/ski-lifts/l90285/). skiresort.com's own
 lengths and capacities disagree with OSM's and the lidar's for several lifts (Chair 3 at 926 m against 295 m), so it is used
-only for those gaps. The ropes run straight between tower heads with no sag, and the chairs don't move.
+only for those gaps. The ropes run straight between tower heads with no sag, and the chairs don't move. Where the ground
+bulges mid-span, a chair all but touches the snow (0.2 m on Chair 5, 0.6 m on Chair 6); it has no collider, so no ride meets it.
 
 ### Baker's lodges
 
