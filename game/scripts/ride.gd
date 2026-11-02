@@ -17,20 +17,24 @@ extends Node
 ## seeds a bracket from a timed qualification run and races heats of four against the autopilot
 ## at its three caps, with the heat's places on the HUD; a judged event rides its runs and takes
 ## their scores from score_hook; a freeride rides a face from a start gate to a finish arch, with
-## no line to keep to. Medals and best results go in the career file (Events.career_path).
+## no line to keep to; a biathlon skis loops, stops on the mat to shoot and skis a penalty loop per
+## target left standing (scripts/biathlon.gd). Medals and best results go in the career file
+## (Events.career_path).
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
 ## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride. In the air, J/L
 ## spin and I/K flip (right stick), Shift grabs (right shoulder); the HUD names the tricks and how
 ## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
-## the HUD shows, and Space jumps off.
+## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
+## and Space fires.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 const ChaseCamera = preload("res://scripts/chase_camera.gd")
 const Events = preload("res://scripts/events.gd")
+const Biathlon = preload("res://scripts/biathlon.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -49,9 +53,17 @@ const LANE_M := 2.5         # m between a heat's riders at the start
 const GROUND_HALF_W := 64.0 # m either side of a cross's line that has ground for every rider (past OFF_RESET_M)
 const FINISH_HALF_W := 20.0 # m either side of a freeride's finish arch that counts as through it
 const ARCH_Y_M := 15.0      # m over or under the arch that counts as through it
+const MAT_M := 4.0          # m from the mat's middle that counts as on it (a game value: the mat is 2 by 1.5 m)
+const MAT_STOP_MS := 1.0    # m/s, slow enough to take the rifle off
+const MAT_HINT_M := 40.0    # m out the HUD says to stop
+const LAP_WINDOW_M := 12.0  # m along a penalty lap it can be followed by, so no lap can be cut across
+const LAP_OFF_M := 8.0      # m off a penalty lap that stops it counting ...
+const LAP_OFF_S := 5.0      # ... and s off it before the rider is put back where it left
+const AIM_MS := 0.25        # m/s the sight moves across the targets on the keys
+const SCOPE_FOV := 1.0      # degrees, the least Godot takes: 0.87 m of the bank top to bottom
 const OUT_S := 10.0         # s another rider may stand still before it is out of the heat (test_runs.gd's ABANDON_S)
 
-enum State { MENU, COUNT, RIDE, DONE, FREE }
+enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
 
 var state := State.MENU
 var _before_free := State.RIDE
@@ -214,13 +226,17 @@ func _physics_process(delta: float) -> void:
 				_pause_rider(false)
 		State.RIDE, State.DONE:
 			_follow(delta)
-	if state in [State.COUNT, State.RIDE, State.DONE]:
+		State.SHOOT:
+			_shoot(delta)
+	if state in [State.COUNT, State.RIDE, State.DONE, State.SHOOT]:
 		_update_hud()
 
 
 func _follow(delta: float) -> void:
-	var at: Dictionary = course.locate(rider.global_position, s)
-	s = at.s
+	var at: Dictionary = course.locate(rider.global_position, s, _locate_m)
+	# Off a penalty lap s stays put: the window alone would creep along the line after the rider.
+	if not (race and race.phase == "penalty" and at.dist > LAP_OFF_M):
+		s = at.s
 	_follow_others(delta)
 	if _waiting:
 		_stage_result()
@@ -228,6 +244,8 @@ func _follow(delta: float) -> void:
 		clock += delta
 		if active_event.get("format", "") == "freeride":
 			_follow_freeride()
+			return
+		if active_event.get("format", "") == "biathlon" and _follow_biathlon(delta, at):
 			return
 		checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 		if s >= course.length - 3.0:
@@ -259,6 +277,7 @@ func _start(c) -> void:
 	_low_y = INF
 	for p in course.points:
 		_low_y = minf(_low_y, p.y)
+	_locate_m = 60.0
 	_build_markers()
 	rider.visible = true
 	_autopilot = null
@@ -314,10 +333,11 @@ func _finish(crossed := true) -> void:
 func _toggle_free() -> void:
 	if state == State.FREE:
 		state = _before_free
-		_pause_rider(state == State.COUNT)
-		chase.make_current()
+		_pause_rider(state in [State.COUNT, State.SHOOT])
+		var back: Camera3D = _scope if state == State.SHOOT else chase
+		back.make_current()
 		if _terrain:
-			_terrain.set_camera(chase)
+			_terrain.set_camera(back)
 		free_cam.set_process(false)
 		_hud.get_node("Riding").visible = true
 		return
@@ -438,11 +458,16 @@ func _update_hud() -> void:
 		var down := clampf(_gate_y - rider.global_position.y, 0.0, _gate_y - _arch.y)
 		_progress.value = 100.0 * down / maxf(_gate_y - _arch.y, 1.0)
 		_distance.text = "%.0f / %.0f m down%s" % [down, _gate_y - _arch.y, auto]
+	elif state == State.SHOOT:
+		_progress.value = 100.0 * race.shots / Biathlon.SHOTS
+		_distance.text = "%d of %d shots%s" % [race.shots, Biathlon.SHOTS, auto]
 	else:
 		_progress.value = 100.0 * s / course.length
 		_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, auto]
 	_update_positions()
 	_update_trick_hud()
+	if race:
+		_update_biathlon_hud()
 
 
 static func _time(t: float) -> String:
@@ -469,10 +494,24 @@ func _save_best() -> void:
 func _build_markers() -> void:
 	for c in _markers.get_children():
 		c.queue_free()
+	if active_event.get("format", "") == "biathlon":  # the range, and both lines marked
+		_range_node = Biathlon.build_range(race)
+		_markers.add_child(_range_node)
+		_gates(race.loop)
+		_gates(race.lap, 12.5, 3.0)
+		_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
+		return
 	if active_event.get("format", "") == "freeride":  # a face has no line to mark: the gate and the arch
 		_banner(active_event.get("gate_s_m", 0.0), "START", Color(0.1, 0.6, 0.2))
 		_banner(active_event.get("arch_s_m", course.length), "FINISH", Color(0.85, 0.1, 0.1), FINISH_HALF_W)
 		return
+	_gates(course)
+	_banner(0.0, "START", Color(0.1, 0.6, 0.2))
+	_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
+
+
+## Pairs of poles every step m along course c, half_w m either side of its line.
+func _gates(c, step := GATE_M, half_w := GATE_HALF_W) -> void:
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.05
 	pole.bottom_radius = 0.05
@@ -481,15 +520,15 @@ func _build_markers() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = pole
-	var n := int(course.length / GATE_M)
+	var n := int(c.length / step)
 	mm.instance_count = 2 * n
 	for i in n:
-		var t := (i + 0.5) * GATE_M
-		var p: Vector3 = course.point_at(t) + Vector3.DOWN * 1.0  # on the snow
-		var side: Vector3 = course.direction_at(t).cross(Vector3.UP)
+		var t := (i + 0.5) * step
+		var p: Vector3 = c.point_at(t) + Vector3.DOWN * 1.0  # on the snow
+		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
 		var col := Color(0.85, 0.1, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.85)
 		for k in 2:
-			var q := p + side * GATE_HALF_W * (1.0 if k == 0 else -1.0) + Vector3.UP * 0.5
+			var q := p + side * half_w * (1.0 if k == 0 else -1.0) + Vector3.UP * 0.5
 			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, q))
 			mm.set_instance_color(2 * i + k, col)
 	var mat := StandardMaterial3D.new()
@@ -498,8 +537,6 @@ func _build_markers() -> void:
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	_markers.add_child(mmi)
-	_banner(0.0, "START", Color(0.1, 0.6, 0.2))
-	_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
 
 
 func _banner(at: float, text: String, col: Color, half_w := GATE_HALF_W) -> void:
@@ -865,6 +902,9 @@ func _event_line(e: Dictionary) -> String:
 			return "big air, best 2 of 3 different tricks"
 		"freeride":
 			return "freeride, gate to arch%s" % ("   best %s" % _time(b.time_s) if b.has("time_s") else "")
+		"biathlon":
+			return "biathlon, %d loops of %.2f km, prone and standing%s" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0,
+					"   best %s" % _time(b.time_s) if b.has("time_s") else ""]
 	return e.format
 
 
@@ -901,6 +941,11 @@ func start_event(e: Dictionary) -> void:
 			if _terrain:
 				_ground = Events.ground_strip(_terrain, _event_course, GROUND_HALF_W)
 				get_parent().add_child(_ground)
+		"biathlon":
+			race = Biathlon.Race.new(e, _terrain, hash(e.id) ^ biathlon_seed)
+			_event_course = race.loop
+			stage = "biathlon"
+			_carry_rifle()
 		"freeride":
 			_event_course = c  # the whole line, for the autopilot; the arch ends the run
 			judged = Events.Judged.new(e.format, score_hook)
@@ -1005,6 +1050,16 @@ func _end_event() -> void:
 	bracket = null
 	heat = {}
 	judged = null
+	race = null
+	_stopping = false
+	_shooter = null
+	_lap_off_s = 0.0
+	if _rifle:
+		_rifle.queue_free()
+		_rifle = null
+		_lie_down(false)
+	if _reticle:
+		_reticle.visible = false
 	_waiting = false
 	_ready_next = false
 	_over = false
@@ -1086,6 +1141,8 @@ func _heat_order() -> Array:
 
 
 func _update_positions() -> void:
+	if race:
+		return  # the heart rate and the bout's targets, _update_biathlon_hud()
 	if _riding != "heat" or active_event.is_empty():
 		_positions.text = ""
 		return
@@ -1111,6 +1168,8 @@ func _stage_name() -> String:
 			return "qualification"
 		"heat":
 			return heat.get("name", "heat").to_lower()
+		"biathlon":
+			return _biathlon_stage()
 		"run":
 			var k: int = mini(judged.runs.size() + (0 if state == State.DONE else 1), judged.needed)
 			return "run %d of %d" % [maxi(k, 1), judged.needed] if judged.needed > 1 else "run"
@@ -1128,6 +1187,8 @@ func _stage_result() -> void:
 			_qualified()
 		"heat":
 			_heat_ridden()
+		"biathlon":
+			_biathlon_result()
 		"run":
 			_judged_run()
 	if _over:
@@ -1215,3 +1276,244 @@ func _judged_run() -> void:
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, "%d points" % roundi(result) if result != null else "Scores come with S4",
 			": %s medal" % medal if medal != "" else ""]
+
+
+var race                       # Biathlon.Race of the biathlon being ridden
+## Scripts the autopilot's shots, one bool per shot and an array per bout ([] shoots on its own);
+## a test sets it, and the seed of the sway.
+var shot_script: Array = []
+var biathlon_seed := 1
+var _scope: Camera3D           # the view down the sights
+var _reticle: Label
+var _rifle: Node3D
+var _range_node: Node3D
+var _shooter                   # Biathlon.AutoShooter, or null on the keys
+var _aim := Vector2.ZERO
+var _stopping := false         # the autopilot is braking onto the mat
+var _locate_m := 60.0          # m along the line the rider is looked for (Course.locate's window)
+var _lap_off_s := 0.0          # s off the penalty lap
+var _body_y := -1.0            # the rider's body height while it lies prone
+
+
+## The heart rate and the bout, under the speed, and the shooting keys and the sight on the mat.
+func _update_biathlon_hud() -> void:
+	var lines := ["%d bpm" % roundi(race.heart.bpm)]
+	if race.phase == "shoot":
+		var marks := ""
+		for d in race.bank.down:
+			marks += "o" if d else "X"
+		lines.append("%s  %s" % [race.stance().capitalize(), marks])
+		_trick.text = "A/D W/S aim   Shift hold breath   Space fire"
+	elif race.penalty_total > 0:
+		lines.append("%d penalty lap%s" % [race.penalty_total, "" if race.penalty_total == 1 else "s"])
+	_positions.text = "\n".join(PackedStringArray(lines))
+	if _reticle:
+		_reticle.visible = state == State.SHOOT
+
+
+func _biathlon_stage() -> String:
+	match race.phase:
+		"shoot":
+			return "%s, shot %d of %d" % [race.stance(), mini(race.shots + 1, Biathlon.SHOTS), Biathlon.SHOTS]
+		"penalty":
+			return "penalty lap %d of %d" % [mini(race.penalty_done + 1, race.penalty_laps), race.penalty_laps]
+	return "loop %d of %d" % [race.loop_i + 1, Biathlon.LOOPS]
+
+
+func _line_m(xz: Array) -> float:
+	var total := 0.0
+	for i in xz.size() - 1:
+		total += Vector2(xz[i][0], xz[i][1]).distance_to(Vector2(xz[i + 1][0], xz[i + 1][1]))
+	return total
+
+
+## A frame of skiing a biathlon's line. Returns whether _follow() is done with this frame; on the last
+## loop it isn't, and finishes the run at the end of the line as on any other course.
+func _follow_biathlon(delta: float, at: Dictionary) -> bool:
+	race.heart.update(delta, Biathlon.effort(rider))
+	if race.last_loop() and race.phase == "loop":
+		return false
+	checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
+	if at.dist > OFF_RESET_M or rider.global_position.y < _low_y - 30.0:
+		_stop_stopping()
+		race.falls += rider.crashes.size()
+		_respawn(checkpoint)
+		return true
+	if race.phase == "penalty":
+		if at.dist > LAP_OFF_M:  # off the oval nothing counts, and its window holds s where it was
+			_lap_off_s += delta
+			_middle.text = "Back on the penalty loop"
+			if _lap_off_s > LAP_OFF_S:
+				_lap_off_s = 0.0
+				_respawn(s)
+			return true
+		_lap_off_s = 0.0
+		_middle.text = ""
+		race.penalty_done = mini(floori((s + 3.0) / race.lap.length), race.penalty_laps)
+		if s >= course.length - 3.0:
+			_next_loop()
+		return true
+	if _stopping:
+		rider.steer = 0.0
+		rider.tuck = false
+		rider.brake = true
+	var to_mat := Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()
+	var near: bool = s > course.length / 2.0 and to_mat <= MAT_HINT_M
+	_middle.text = "Stop on the mat" if near else ""
+	var slow: bool = rider.velocity.length() <= MAT_STOP_MS
+	if near and to_mat <= MAT_M:
+		if _autopilot and not _stopping:
+			_stopping = true
+			rider.driver = null
+		if slow:
+			_start_bout()
+	elif _stopping and slow:  # stopped short of the mat, or sent back by R: on to it again
+		_stop_stopping()
+	return true
+
+
+## The autopilot takes the rider on again after braking for the mat.
+func _stop_stopping() -> void:
+	if _stopping:
+		_stopping = false
+		rider.brake = false
+		rider.driver = _autopilot if _autopilot else _keys
+
+
+## On the mat: the rider still, the rifle off its back, the view down the sights.
+func _start_bout() -> void:
+	_stopping = false
+	race.falls += rider.crashes.size()
+	race.stopped_m = Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()
+	race.start_bout()
+	Biathlon.show_targets(_range_node, race.bank)
+	state = State.SHOOT
+	_pause_rider(true)
+	rider.driver = null
+	rider.place(race.mat + Vector3.UP * 0.15, race.lane)
+	if race.stance() == "prone":
+		_lie_down(true)
+	Biathlon.shoulder(_rifle, race)
+	_aim = race.bank.target_center(0)
+	_shooter = null
+	if _autopilot_on:
+		var plan: Array = shot_script[race.bout] if race.bout < shot_script.size() else []
+		_shooter = Biathlon.AutoShooter.new(plan)
+	_middle.text = ""
+	if _scope == null:
+		_scope = Camera3D.new()
+		_scope.name = "Scope"
+		_scope.fov = SCOPE_FOV
+		_scope.near = 1.0
+		_scope.far = 2000.0
+		get_parent().add_child(_scope)
+		_reticle = _label(_hud.get_node("Riding"), 40, Vector2.ZERO)
+		_reticle.text = "+"
+		_reticle.set_anchors_preset(Control.PRESET_CENTER)
+		_reticle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_reticle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_reticle.offset_left = -40
+		_reticle.offset_right = 40
+		_reticle.offset_top = -40
+		_reticle.offset_bottom = 40
+	_scope.global_position = race.muzzle()
+	_scope.make_current()
+	if _terrain:
+		_terrain.set_camera(_scope)
+
+
+## A frame on the mat: the heart settles, the sight sways, the shooter aims and fires.
+func _shoot(delta: float) -> void:
+	clock += delta
+	race.heart.update(delta, 0.0)
+	var hold := false
+	var fire := false
+	if _shooter:
+		var d: Dictionary = _shooter.drive(race, delta)
+		_aim = d.aim
+		hold = d.hold
+		fire = d.fire
+	else:
+		_aim += AIM_MS * delta * Vector2(Input.get_axis("ride_left", "ride_right"),
+				Input.get_axis("ride_brake", "ride_tuck"))
+		hold = Input.is_action_pressed("ride_grab")
+		fire = Input.is_action_just_pressed("ride_jump")
+	race.sway.advance(delta, race.heart.bpm, race.stance(), hold)
+	_scope.look_at(race.bank.world(_aim + race.sway.offset), Vector3.UP)
+	if fire:
+		race.fire(_aim)
+		Biathlon.show_targets(_range_node, race.bank)
+		if race.bout_over():
+			_end_bout()
+
+
+## The bout's targets left standing become penalty laps, skied from the mat before the next loop.
+func _end_bout() -> void:
+	var misses: int = race.end_bout()
+	state = State.RIDE
+	_carry_rifle()
+	_lie_down(false)
+	if misses > 0:
+		_set_line(race.penalty_course(), LAP_WINDOW_M)
+		_trick_text = "%d of %d: %d penalty lap%s" % [Biathlon.SHOTS - misses, Biathlon.SHOTS, misses, "" if misses == 1 else "s"]
+	else:
+		_set_line(race.loop, 60.0)
+		_trick_text = "%d of %d, clean" % [Biathlon.SHOTS, Biathlon.SHOTS]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+## Flat over the skis, square to the lane, or back up. The rider's pose sets the rest once it runs
+## again, except the body's height, which it never changes.
+func _lie_down(down: bool) -> void:
+	if down:
+		_body_y = rider._body.position.y
+		rider._body.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+		rider._body.position.y = _body_y + 0.12
+	elif _body_y >= 0.0:
+		rider._body.position.y = _body_y
+		_body_y = -1.0
+
+
+func _next_loop() -> void:
+	race.phase = "loop"
+	race.falls += rider.crashes.size()
+	_set_line(race.loop, 60.0)
+
+
+## Puts the rider at the start of line c, going: the clock runs on.
+func _set_line(c, window: float) -> void:
+	course = c
+	_locate_m = window
+	_low_y = INF
+	for p in c.points:
+		_low_y = minf(_low_y, p.y)
+	checkpoint = 0.0
+	var kept := respawns
+	_autopilot = Autopilot.new(c) if _autopilot_on else null
+	_respawn(0.0)
+	respawns = kept
+	rider.driver = _autopilot if _autopilot else _keys
+	_pause_rider(false)
+
+
+## The rifle on the rider's back.
+func _carry_rifle() -> void:
+	if _rifle == null:
+		_rifle = Biathlon.make_rifle()
+		rider.get_node("Visual").add_child(_rifle)
+	Biathlon.sling(_rifle)
+
+
+## Over the line after the last loop: the time, and the medal by the event's limits.
+func _biathlon_result() -> void:
+	race.falls += rider.crashes.size()
+	career.keep(active_event.id, "time_s", _player_finish)
+	var medal := Events.medal_for_time(_player_finish, active_event.get("medals_s", {}))
+	if medal != "":
+		career.award(active_event.id, medal)
+	var bouts := []
+	for r in race.results:
+		bouts.append("%s %d/%d" % [r.stance, r.hits, Biathlon.SHOTS])
+	_over = true
+	_middle.text = "%s\n%s, %d penalty lap%s%s" % [_time(_player_finish), ", ".join(PackedStringArray(bouts)),
+			race.penalty_total, "" if race.penalty_total == 1 else "s", ": %s medal" % medal if medal != "" else ""]
