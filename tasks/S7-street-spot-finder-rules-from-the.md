@@ -43,7 +43,8 @@ eye, 16 are arguable and 23 aren't. The rule keeps to plazas, not S6's walkways 
 garden curbs, hedges and parked vehicles). S8 holds the second slice.
 
 `ride-reviewer` read `da21b1d` and found no ride defect. The city rides 13/13 on both profiles with no new falls or
-hits. The main checkout's Baker predates K2, at 38 courses against a baseline of 44, so this worktree rebuilt it
-with PR #44's recipe to pass the gate. The main checkout needs that rebuild as well as this branch's spots.
+hits. The main checkout's Baker predated K2, at 38 courses against a baseline of 44, so this worktree rebuilt it
+with PR #44's recipe to pass the gate. The main checkout has since rebuilt Baker, at 45 courses with K3. It still
+needs this branch's spots.
 
 What a person should look at: `capture.gd -- --spots` for Westlake's ledge, and the plaza ledges beside photographs.
