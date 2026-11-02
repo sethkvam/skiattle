@@ -21,22 +21,24 @@ file by day; the dispatcher reads it at every tick and never edits it.
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane has
 no open PR or taken task is next. Each "after" names the tasks still open. The order is
 G1's (`docs/GAME_LOOP.md`, section 4), with T2 first because it is the one open bug in the
-Rider lane, and with S7 ahead of the other City map tasks because its rules come from S6.
+Rider lane, with S7 ahead of the other City map tasks because its rules come from S6, and with Z1
+ahead of X1 at the owner's word (2026-11-01).
 
 1. T2 Leave the snow at a lip
 2. B1 Biathlon: ski and shoot
-3. X1 Ghosts and rivals (after B1)
-4. R2 Free-ride and cross-country (after X1)
-5. S4 Score, combos, boost and judging
-6. S2 Grinds
-7. D3 Snowskate with skate tricks
-8. S5 Wallrides and banks up buildings
-9. D2 Splitboard and skinning uphill (after R2)
-10. M1 Multiplayer: race a cross heat together (after X1)
-11. C1 Off the skis: walk and climb buildings (after R2)
-12. R3 Phone a heli (after R2)
-13. K2 Baker's trail map, lifts and lodges
-14. K3 The Legendary Banked Slalom at Baker (after K2)
-15. S7 Street spot finder rules from the S6 recall table
-16. R4 Tree runs in the city
-17. E1 Secret buildings, the Central Library first (after R4)
+3. Z1 Zombie survival: ride and shoot (after B1)
+4. X1 Ghosts and rivals (after B1)
+5. R2 Free-ride and cross-country (after X1)
+6. S4 Score, combos, boost and judging
+7. S2 Grinds
+8. D3 Snowskate with skate tricks
+9. S5 Wallrides and banks up buildings
+10. D2 Splitboard and skinning uphill (after R2)
+11. M1 Multiplayer: race a cross heat together (after X1)
+12. C1 Off the skis: walk and climb buildings (after R2)
+13. R3 Phone a heli (after R2)
+14. K2 Baker's trail map, lifts and lodges
+15. K3 The Legendary Banked Slalom at Baker (after K2)
+16. S7 Street spot finder rules from the S6 recall table
+17. R4 Tree runs in the city
+18. E1 Secret buildings, the Central Library first (after R4)
