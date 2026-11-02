@@ -19,29 +19,24 @@ file by day; the dispatcher reads it at every tick and never edits it.
 ## Order
 
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane has
-no open PR or taken task is next. The order is G1's (`docs/GAME_LOOP.md`, section 4);
-T1, S1, S3, K1, V1 and G1 itself have closed.
+no open PR or taken task is next. Each "after" names the tasks still open. The order is
+G1's (`docs/GAME_LOOP.md`, section 4), with T2 first because it is the one open bug in the
+Rider lane, and with S7 ahead of the other City map tasks because its rules come from S6.
 
-1. L1 Events, heats and medals
-2. B1 Biathlon: ski and shoot (after L1)
-3. X1 Ghosts and rivals (after B1, L1)
+1. T2 Leave the snow at a lip
+2. B1 Biathlon: ski and shoot
+3. X1 Ghosts and rivals (after B1)
 4. R2 Free-ride and cross-country (after X1)
-5. J1 Built features: kickers, berms and the Lumen Field big air
-6. D1 Rider profiles: ski and snowboard
-7. S4 Score, combos, boost and judging (after L1)
-8. S2 Grinds (after D1)
-9. D3 Snowskate with skate tricks (after D1)
-10. S5 Wallrides and banks up buildings
-11. D2 Splitboard and skinning uphill (after D1, R2)
-12. M1 Multiplayer: race a cross heat together (after X1)
-13. C1 Off the skis: walk and climb buildings (after R2)
-14. R3 Phone a heli (after R2)
-15. K7 All 44 of Baker's tiles, from Planetary Computer (taken 2026-10-23)
-16. K6 Rock faces among Baker's trees (taken, after K7)
-17. K5 Stevens' ground on its DEM's frame (taken)
-18. K4 Crystal from its own point cloud (taken)
-19. K2 Baker's trail map, lifts and lodges
-20. K3 The Legendary Banked Slalom at Baker (after K2, D1)
-21. S6 Reference list of urban ski spots
-22. R4 Tree runs in the city
-23. E1 Secret buildings, the Central Library first (after J1, R4)
+5. S4 Score, combos, boost and judging
+6. S2 Grinds
+7. D3 Snowskate with skate tricks
+8. S5 Wallrides and banks up buildings
+9. D2 Splitboard and skinning uphill (after R2)
+10. M1 Multiplayer: race a cross heat together (after X1)
+11. C1 Off the skis: walk and climb buildings (after R2)
+12. R3 Phone a heli (after R2)
+13. K2 Baker's trail map, lifts and lodges
+14. K3 The Legendary Banked Slalom at Baker (after K2)
+15. S7 Street spot finder rules from the S6 recall table
+16. R4 Tree runs in the city
+17. E1 Secret buildings, the Central Library first (after R4)
