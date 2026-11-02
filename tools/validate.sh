@@ -4,10 +4,10 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features and wall rides, ride mode,
-#                                events, bus, trees, settings, ski areas
+#                                events, biathlon, bus, trees, settings, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
-#                                snowboard, the built features, wall rides and the events (about 5 min more)
+#                                snowboard, the built features, wall rides, the events and the biathlon (about 6 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
@@ -29,8 +29,8 @@ for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/G
 done
 [ -n "$godot" ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
 
-# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23).
-baseline_baker=38
+# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23), and Baker's six from K2.
+baseline_baker=44
 baseline_stevens=75
 baseline_crystal=139
 
@@ -112,6 +112,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot features 300 --script res://tools/test_features.gd
 	run_godot wall_rides 300 --script res://tools/test_wall_rides.gd
 	run_godot events 600 --script res://tools/test_events.gd
+	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd

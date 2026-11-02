@@ -1,5 +1,5 @@
 # The rider on simple ground, headless, against the speeds its physics should give, once on each
-# rider profile (riders/ski.tres and riders/snowboard.tres), each with its own numbers:
+# rider profile (riders/ski.tres, snowboard.tres and snowskate.tres), each with its own numbers:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd
 # A straight run down a 20° plane, tucked, from rest: after t seconds the speed is set by gravity
 # along the slope, gliding friction, drag and the push below SKATE_MAX (integrated here
@@ -22,11 +22,16 @@
 # hold, too slow, or too square-on it doesn't ride. It tops out onto a low wall's roof, kicks off one
 # wall onto another, climbs higher off a bank, and leaves a wall it lets go of. Met going down a street
 # it doesn't turn the fall round, a brush doesn't ride, and a rise that only just reaches the top of a
-# wall rides it once.
+# wall stumbles on its edge and stays up.
+# On the snowskate, whose edges hold only edge_hold of the load, the 30° side slope slides it out
+# instead and a shallower one holds; and its deck turns apart from the rider: a kickflip, heelflip,
+# 360 flip and pop shove-it caught land clean with the rider's heading held, ones flicked too late
+# to come round are bails and the rider gets up, an ollie off the flat has air for a kickflip, and
+# a manual counts once held and drags.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
-const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres"]
+const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 
 var _profile: Resource
 
@@ -110,6 +115,10 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _wall_rides(world) and ok
+	if _profile.deck_free:
+		ok = await _deck_tricks(world) and ok
+		ok = await _ollie_flip(world) and ok
+		ok = await _manual(world) and ok
 	return ok
 
 
@@ -149,7 +158,8 @@ func _carve(world: Node3D) -> bool:
 	var straight: float = await _coast(world, 0.0, 12.0)
 	var right: float = await _coast(world, 0.3, 12.0)
 	var left: float = await _coast(world, -0.3, 12.0)
-	var ok := right <= straight + 0.05 and left <= straight + 0.05
+	# A plank whose edges let go still has to come round, at what they hold, rather than spin out.
+	var ok := right <= straight + 0.05 and left <= straight + 0.05 and minf(right, left) > 1.0
 	print("carve     12 m/s for 6 s: straight %.2f, carving right %.2f, left %.2f m/s  -> %s" % [straight, right, left,
 			"PASS" if ok else "FAIL (a turn added speed)"])
 	return ok
@@ -217,12 +227,45 @@ func _side_slope(world: Node3D) -> bool:
 	for i in 5 * Engine.physics_ticks_per_second:
 		await physics_frame
 	var climb := (rider.global_position.y - y0) / 5.0
-	var ok := slid < 0.01 and absf(climb - Rider.CLIMB_V) < 0.05
-	print("side slope 30°: stopped across it 5 s, slid %.3f m; stepping up it %.2f m/s up (CLIMB_V %.2f)  -> %s"
-			% [slid, climb, Rider.CLIMB_V, "PASS" if ok else "FAIL"])
+	# Past what its edges hold (a snowskate's), the plank slides out instead of holding.
+	var holds: bool = _profile.edge_hold >= tan(slope)
+	var ok: bool = (slid < 0.01 if holds else slid > 1.0) and absf(climb - Rider.CLIMB_V) < 0.05
+	print("side slope 30°: stopped across it 5 s, slid %.3f m (%s); stepping up it %.2f m/s up (CLIMB_V %.2f)  -> %s"
+			% [slid, "holds" if holds else "edge_hold %.2f lets go" % _profile.edge_hold, climb, Rider.CLIMB_V, "PASS" if ok else "FAIL"])
 	rider.queue_free()
 	body.queue_free()
 	await physics_frame
+	if not holds:
+		ok = await _edge_limit(world) and ok
+	return ok
+
+
+## A plank whose edges let go: stopped across a slope just under edge_hold it stays put with no slide
+## recorded, and just over it it slides out, recorded at that pitch.
+func _edge_limit(world: Node3D) -> bool:
+	var limit := rad_to_deg(atan(_profile.edge_hold))
+	var ok := true
+	for deg in [limit - 3.0, limit + 3.0]:
+		var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+		body.rotation.z = deg_to_rad(deg)
+		var rider: CharacterBody3D = _rider()
+		world.add_child(rider)
+		await physics_frame
+		rider.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+		for i in 30:
+			await physics_frame
+		var p0 := rider.global_position
+		for i in 3 * Engine.physics_ticks_per_second:
+			await physics_frame
+		var slid := rider.global_position.distance_to(p0)
+		var good: bool = (slid < 0.01 and rider.slides.is_empty()) if deg < limit else (slid > 0.5 and rider.slides.size() == 1
+				and absf(rider.slides[0].pitch_deg - deg) < 1.0 and not rider.slides[0].turn)
+		print("edge limit %.0f°: across a %.1f° slope 3 s, slid %.3f m, %d slides recorded  -> %s"
+				% [limit, deg, slid, rider.slides.size(), "PASS" if good else "FAIL"])
+		ok = ok and good
+		rider.queue_free()
+		body.queue_free()
+		await physics_frame
 	return ok
 
 
@@ -605,7 +648,7 @@ func _free(rider: CharacterBody3D) -> void:
 
 
 ## Off a full jump (JUMP_MAX) into a 3 m wall at 12 m/s, 25° off it, the rider goes over its top and
-## lands on it.
+## lands on it. With little carve, as on a snowskate, it only just gets there and stumbles on the edge.
 func _wall_top(world: Node3D) -> bool:
 	var site := _wall_site(world, 3.0)
 	var rider: CharacterBody3D = await _run_at_wall(world, 12.0, 25.0, true, 3.6)
@@ -617,7 +660,9 @@ func _wall_top(world: Node3D) -> bool:
 	await _until(func(): return rider.on_snow, 3.0)
 	var w: Dictionary = rider.wall_rides[0] if not rider.wall_rides.is_empty() else {"why": "none", "height_m": 0.0}
 	var y: float = rider.global_position.y
-	var good: bool = w.why == "top" and absf(y - 3.0) < 0.1 and rider.crashes.is_empty()
+	var first: String = rider.landings[0].result if not rider.landings.is_empty() else "none"
+	var over: bool = first == "stumble" if _profile.deck_free else absf(y - 3.0) < 0.1
+	var good: bool = w.why == "top" and over and rider.crashes.is_empty()
 	print("a full jump into a 3 m wall: left at its %s, %.2f m up it, stands %.2f m up, %d crashes  -> %s"
 			% [w.why, w.height_m, y, rider.crashes.size(), "PASS" if good else "FAIL"])
 	await _free(rider)
@@ -627,11 +672,12 @@ func _wall_top(world: Node3D) -> bool:
 	return good
 
 
-## Two walls 3 m apart: a tap of the jump on the first kicks off it, and the second is ridden too.
+## Two walls 3 m apart (1.5 m for a snowskate, whose little carve leaves less air to cross in): a tap of
+## the jump on the first kicks off it, and the second is ridden too.
 func _wall_transfer(world: Node3D) -> bool:
 	var site := _wall_site(world, 10.0)
 	var far := _flat(world, Vector3(300.0, 10.0, 4.0), 1)
-	far.position = Vector3(0.0, 10.0, 2.0)  # its face at z = 0
+	far.position = Vector3(0.0, 10.0, 0.5 if _profile.deck_free else 2.0)  # its face at z = -1.5, or 0
 	var rider: CharacterBody3D = await _run_at_wall(world, 13.0, 25.0, true, 1.0)
 	await _until(func(): return rider.wall_riding, 1.0)
 	for i in 6:
@@ -710,7 +756,9 @@ func _wall_downhill(world: Node3D) -> bool:
 	var p: float = met.v.y + sqrt(_profile.carve) * -met.v.z
 	await _until(func(): return rider.on_snow and not rider.wall_riding, 3.0)
 	var result: String = rider.landings[-1].result if not rider.landings.is_empty() else "no landing"
-	var good: bool = met.v.y < 0.0 and on_wall.y < 0.0 and absf(on_wall.y - p) < 0.3 and result == "clean" and rider.crashes.is_empty()
+	# With little carve, as on a snowskate, the street is back under it too soon for a ride to count.
+	var came_down: bool = result == "clean" or (rider.wall_rides.is_empty() and rider.landings.is_empty())
+	var good: bool = met.v.y < 0.0 and on_wall.y < 0.0 and absf(on_wall.y - p) < 0.3 and came_down and rider.crashes.is_empty()
 	print("down a 15° street at 15 m/s, 10° towards a wall: %.2f m/s up as it met it, %.2f on it (predicted %.2f), %s  -> %s"
 			% [met.v.y, on_wall.y, p, result, "PASS" if good else "FAIL"])
 	await _free(rider)
@@ -777,3 +825,135 @@ func _edge_rider(world: Node3D, rise: float) -> CharacterBody3D:
 	rider.velocity = flat + Vector3.UP * rise
 	rider.wall_ride = true
 	return rider
+## Off the same 30° slope as _tricks, with a flick at once, or late: when the rider comes down towards
+## the snow at 4 m/s, about 0.12 s before it lands at 5 m/s, which is too short for the deck to come round.
+func _deck_tricks(world: Node3D) -> bool:
+	var slope := deg_to_rad(30.0)
+	var body := _flat(world, Vector3(40.0, 1.0, 600.0), 1)
+	body.rotation.x = -slope
+	var n := Vector3(0.0, cos(slope), -sin(slope))
+	var down := Vector3(0.0, -sin(slope), -cos(slope))
+	var ok := true
+	# name, deck_flip, deck_shove, late, result, trick, roll and yaw (°) when caught
+	for c in [["kickflip", 1, 0, false, "clean", "Kickflip", 360.0, 0.0], ["heelflip", -1, 0, false, "clean", "Heelflip", -360.0, 0.0],
+			["pop shove-it", 0, 1, false, "clean", "Pop shove-it", 0.0, 180.0], ["360 flip", 1, 2, false, "clean", "360 flip", 360.0, 360.0],
+			["late kickflip", 1, 0, true, "crash", "", 0.0, 0.0], ["late shove-it", 0, 1, true, "crash", "", 0.0, 0.0]]:
+		var rider: CharacterBody3D = await _clear_rider(world)
+		rider.place(n * 0.1, Vector3.FORWARD)
+		rider.velocity = down * 10.0 + n * 5.0
+		var heading: Vector3 = rider.heading
+		var t := 0.0
+		while rider.landings.is_empty() and t < 3.0:
+			var now: bool = rider.velocity.dot(n) < -4.0 if c[3] else t > 0.05
+			rider.deck_flip = c[1] if now else 0
+			rider.deck_shove = c[2] if now else 0
+			await physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+		var l: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "why": "",
+				"efh": 0.0, "tricks": [], "deck_roll_deg": 0.0, "deck_yaw_deg": 0.0, "deck_off_deg": 0.0, "spin_deg": 0.0}
+		var good: bool = l.result == c[4] and rider.heading.dot(heading) > 0.999 and absf(l.spin_deg) < 0.01
+		if c[4] == "clean":
+			good = good and c[5] in l.tricks and absf(l.deck_roll_deg - c[6]) < 1.0 and absf(l.deck_yaw_deg - c[7]) < 1.0
+		else:  # a bail: off the deck, no trick named for it, down and up again
+			good = good and l.why == "deck" and l.deck_off_deg > Rider.CATCH_TOL_DEG and l.tricks.is_empty() \
+					and rider.fallen and await _until(func(): return not rider.fallen, 6.0)
+		print("deck %-13s EFH %.2f m, deck %4.0f° round its long axis, %4.0f° under the feet, %3.0f° off when it landed, rider's spin %.0f°: %s %s  -> %s"
+				% [c[0], l.efh, l.deck_roll_deg, l.deck_yaw_deg, l.deck_off_deg, l.spin_deg, l.result, l.tricks, "PASS" if good else "FAIL"])
+		ok = ok and good
+		rider.queue_free()
+		await physics_frame
+	body.queue_free()
+	await physics_frame
+	return ok
+
+
+## The jump tapped on the flat is an ollie, with the air for one kickflip: named so, and caught.
+func _ollie_flip(world: Node3D) -> bool:
+	var body := _flat(world, Vector3(100.0, 1.0, 200.0), 1)
+	var ok := true
+	for c in [[0, "Ollie"], [1, "Kickflip"]]:
+		var rider: CharacterBody3D = await _clear_rider(world)
+		rider.place(Vector3(0.0, 0.05, 60.0), Vector3.FORWARD)
+		rider.velocity = Vector3.FORWARD * 6.0
+		await _until(func(): return rider.on_snow, 1.0)
+		rider.jump = true
+		await physics_frame
+		rider.jump = false
+		var flew := await _until(func(): return not rider.on_snow, 0.5)
+		rider.deck_flip = c[0]
+		await _until(func(): return not rider.landings.is_empty(), 2.0)
+		var l: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "air_s": 0.0, "tricks": []}
+		var good: bool = flew and l.result == "clean" and l.tricks == [c[1]]
+		print("tapped jump, %.2f s of air: %s %s  -> %s" % [l.air_s, l.result, l.tricks, "PASS" if good else "FAIL"])
+		ok = ok and good
+		rider.queue_free()
+		await physics_frame
+	body.queue_free()
+	await physics_frame
+	return ok
+
+
+## On the flat from 10 m/s for 2 s: a manual held that long counts and costs speed against coasting,
+## on the nose with tuck, and one let go early doesn't count. Held into a wall it ends at the crash,
+## and held down to MANUAL_V with the push on it ends once rather than chattering against the push.
+func _manual(world: Node3D) -> bool:
+	var body := _flat(world, Vector3(100.0, 1.0, 200.0), 1)
+	var ok := true
+	var coast := 0.0
+	for c in [["coast", false, false, 2.0], ["manual", true, false, 2.0], ["nose manual", true, true, 2.0], ["short", true, false, 0.2]]:
+		var rider: CharacterBody3D = await _clear_rider(world)
+		rider.place(Vector3(0.0, 0.05, 80.0), Vector3.FORWARD)
+		rider.velocity = Vector3.FORWARD * 10.0
+		await _until(func(): return rider.on_snow, 1.0)
+		rider.velocity = Vector3.FORWARD * 10.0
+		rider.grab = c[1]
+		rider.tuck = c[2]
+		for i in int(c[3] * Engine.physics_ticks_per_second):
+			await physics_frame
+		rider.grab = false
+		rider.tuck = false
+		var v: float = rider.velocity.length()
+		await physics_frame
+		var good := true
+		if c[0] == "coast":
+			coast = v
+			good = rider.manuals.is_empty()
+		elif c[0] == "short":
+			good = rider.manuals.is_empty()
+		else:
+			var want: String = "Nose manual" if c[2] else "Manual"
+			good = rider.manuals.size() == 1 and rider.manuals[0].name == want and absf(rider.manuals[0].s - c[3]) < 0.1 and v < coast - 0.5
+		print("%-12s %.1f s: %.2f m/s after (coasting %.2f), counted %d  -> %s" % [c[0], c[3], v, coast, rider.manuals.size(), "PASS" if good else "FAIL"])
+		ok = ok and good
+		rider.queue_free()
+		await physics_frame
+	var slow: CharacterBody3D = await _clear_rider(world)
+	slow.place(Vector3(0.0, 0.05, 80.0), Vector3.FORWARD)
+	await _until(func(): return slow.on_snow, 1.0)
+	slow.velocity = Vector3.FORWARD * 4.0
+	slow.grab = true
+	slow.tuck = true
+	for i in 8 * Engine.physics_ticks_per_second:
+		await physics_frame
+	var once: bool = slow.manuals.size() == 1 and not slow._manual
+	print("manual held down to %.1f m/s for 8 s with the push on: counted %d  -> %s" % [Rider.MANUAL_V, slow.manuals.size(), "PASS" if once else "FAIL"])
+	ok = ok and once
+	slow.queue_free()
+	await physics_frame
+	var wall := _flat(world, Vector3(20.0, 6.0, 1.0), 1)
+	wall.position = Vector3(0.0, 6.0, 40.0)
+	var into: CharacterBody3D = await _clear_rider(world)
+	into.place(Vector3(0.0, 0.05, 60.0), Vector3.FORWARD)
+	await _until(func(): return into.on_snow, 1.0)
+	into.velocity = Vector3.FORWARD * 15.0
+	into.grab = true
+	await _until(func(): return into.fallen, 3.0)
+	var ended: bool = into.fallen and not into._manual and into.manuals.size() == 1 and into.manuals[0].lost and into.air_tricks().is_empty()
+	print("manual into a wall at 15 m/s: fallen %s, manual over and counted lost  -> %s" % [into.fallen, "PASS" if ended else "FAIL"])
+	ok = ok and ended
+	into.queue_free()
+	wall.queue_free()
+	await physics_frame
+	body.queue_free()
+	await physics_frame
+	return ok
