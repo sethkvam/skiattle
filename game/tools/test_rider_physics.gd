@@ -756,9 +756,7 @@ func _wall_downhill(world: Node3D) -> bool:
 	var p: float = met.v.y + sqrt(_profile.carve) * -met.v.z
 	await _until(func(): return rider.on_snow and not rider.wall_riding, 3.0)
 	var result: String = rider.landings[-1].result if not rider.landings.is_empty() else "no landing"
-	# With little carve, as on a snowskate, the street is back under it too soon for a ride to count.
-	var came_down: bool = result == "clean" or (rider.wall_rides.is_empty() and rider.landings.is_empty())
-	var good: bool = met.v.y < 0.0 and on_wall.y < 0.0 and absf(on_wall.y - p) < 0.3 and came_down and rider.crashes.is_empty()
+	var good: bool = met.v.y < 0.0 and on_wall.y < 0.0 and absf(on_wall.y - p) < 0.3 and result == "clean" and rider.crashes.is_empty()
 	print("down a 15° street at 15 m/s, 10° towards a wall: %.2f m/s up as it met it, %.2f on it (predicted %.2f), %s  -> %s"
 			% [met.v.y, on_wall.y, p, result, "PASS" if good else "FAIL"])
 	await _free(rider)
@@ -811,6 +809,16 @@ func _wall_edge(world: Node3D) -> bool:
 	print("flipped over the same edge: %d crashes  -> %s" % [flipped.crashes.size(), "PASS" if down else "FAIL"])
 	ok = ok and down
 	await _free(flipped)
+	if _profile.deck_free:  # on a pad, the button that holds the wall is also the shove-it
+		var held: CharacterBody3D = await _edge_rider(world, 7.0)
+		await _until(func(): return held.wall_riding, 2.0)
+		held.deck_shove = 1
+		await _until(func(): return not held.landings.is_empty(), 4.0)
+		var l: Dictionary = held.landings[0] if not held.landings.is_empty() else {"result": "none", "tricks": []}
+		var calm: bool = l.result == "stumble" and l.tricks.is_empty() and held.crashes.is_empty()
+		print("the same edge with the shove-it held from the wall: %s %s  -> %s" % [l.result, str(l.tricks), "PASS" if calm else "FAIL"])
+		ok = ok and calm
+		await _free(held)
 	for b in site:
 		b.queue_free()
 	await physics_frame
