@@ -13,8 +13,9 @@ any map was built:
   lifts        each lift on the trail map's lift table found in OSM by name, and its vertical rise on the
                map (ground at the bottom end to ground at the top end) against the table: pass within
                LIFT_M (10 m) or LIFT_SHARE (5 %)
-  runs         every named run on the trail map is a run on the map, or is listed with the reason it is
-               not (no OSM way by that name, or dropped by r40_runs.py with its reason)
+  runs         every named run on the trail map is a run on the map, under its OSM name, an alias or traced
+               (resort_spec.json, K2), or is listed with the reason it is not (no OSM way by that name, or
+               dropped by r40_runs.py with its reason)
   ride         the autopilot's ride of every run under the game's physics (test_runs.gd): every run
                finishes, at most 12 m off its line, never held below 0.6 m/s for 3 s, no hit over 8 m/s
 """
@@ -135,13 +136,16 @@ def verify(key):
     rep["lifts"] = {"published_count": spec["lifts"]["count"], "chairs_and_gondolas_in_osm": len(lifts), "verticals": rows}
     # runs
     runs = json.loads((r.out / "runs.json").read_text())
-    kept = {d["trail_map_name"]: d["name"] for d in runs["runs"] if d.get("trail_map_name")}
+    kept = {t: d for d in runs["runs"] for t in (d.get("trail_map_names") or [d.get("trail_map_name")]) if t}
     dropped = {match(d["name"], list(spec["runs"]))[0]: d for d in runs["log"] if d["action"] == "dropped"}
     osm_names = sorted({d["name"] for d in runs["log"]})
     table = []
     for name in spec["runs"]:
         if name in kept:
-            table.append({"trail_map": name, "map_run": kept[name], "result": "on the map"})
+            d = kept[name]
+            how = "traced" if d.get("traced") == "trail map" else "osm way, named from the map" if d.get("traced") else \
+                "alias" if name != d["name"] and name in spec.get("trail_map_aliases", {}).get(d["name"], []) else "name"
+            table.append({"trail_map": name, "map_run": d["name"], "result": "on the map", "by": how})
         elif name in dropped:
             table.append({"trail_map": name, "result": "dropped", "why": dropped[name].get("reason")})
         else:
@@ -151,6 +155,7 @@ def verify(key):
     rep["runs"] = {"trail_map_runs": len(table), "on_the_map": on, "runs_on_the_map": len(runs["runs"]),
                    "published_count": spec["runs_published"].get("count"), "table": table,
                    "osm_runs_not_on_the_trail_map": sorted(d["name"] for d in runs["runs"] if not d.get("trail_map_name")),
+                   "traced": [d["name"] for d in runs["runs"] if d.get("traced")],
                    "snapped": [d["name"] for d in runs["log"] if d["action"] == "snapped"],
                    "dropped": [(d["name"], d.get("reason")) for d in runs["log"] if d["action"] == "dropped"],
                    "slope_outliers": [(d["name"], d["slope_outlier"]) for d in runs["log"] if d.get("slope_outlier")]}

@@ -1019,12 +1019,12 @@ VistaMap map), each figure with its source. `r60_verify.py` checks the maps agai
 |---|---|---|
 | Area | OSM ski-area boundary, downhill pistes and lifts (Overpass, `r10_osm.py`) | Their extent plus 1.5 km, out to whole kilometres: Baker 7 × 6 km, Stevens 7 × 6 km, Crystal 8 × 11 km |
 | Ground, Stevens | USGS 3DEP WA_CentralWildfire 2022, streamed from the Entwine point tiles like Seattle's; USGS 1 m DEMs of King County 2021 and Eastern Cascades 2019 past that flight's edge | IDW of class-2 returns per 1 km tile. 97.8 % of the map is lidar ground: 49.3 % returns, 48.3 % the other two flights' DEMs, 0.3 % the flight's own 1 m DEM under the densest canopy. The returns match that DEM, put back on its frame, to a median −0.004 m (MAD 0.07 m, best shift (−0.05, −0.05) m; see Stevens' ground and its DEM) |
-| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), all 44 of the flight's tiles over the map, streamed as COPC from Microsoft Planetary Computer (see Baker's point cloud); USGS's 1 m DEM of the same flight where no ground return reached; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 84.6 % of the map is ground from returns (every run: 23.1 km), 0.6 % the flight's 1 m DEM (its lakes, and a hole in one tile's returns), 1.1 % filled from the edges, 13.7 % the 1/3″ DEM (ridges to the north and east, past the flight); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.07 m, p95 0.73 m over 35.5 M cells) |
+| Ground, Baker | USGS 3DEP WA Western North 2016 QL1 (flown 2016-08-19), all 44 of the flight's tiles over the map, streamed as COPC from Microsoft Planetary Computer (see Baker's point cloud); USGS's 1 m DEM of the same flight where no ground return reached; the 1/3″ DEM past the flight | IDW of class-2 returns per 1 km tile, as at Stevens. 84.6 % of the map is ground from returns (every run: 25.8 km), 0.6 % the flight's 1 m DEM (its lakes, and a hole in one tile's returns), 1.1 % filled from the edges, 13.7 % the 1/3″ DEM (ridges to the north and east, past the flight); the ground matches USGS's own 1 m DEM of the flight to a median −0.002 m (MAD 0.07 m, p95 0.73 m over 35.5 M cells) |
 | Ground, Crystal | Pierce County's lidar, flown 2010-10-19..21: its raw flight lines from USGS rockyweb (see Crystal's point cloud); USGS's 1 m DEM of Eastern Cascades 2019 south of that flight; the 1/3″ DEM past both | Ground classified from the returns (SMRF), then IDW per 1 km tile as at Stevens and Baker. 82.3 % of the map is lidar ground: 61.7 % returns (57.5 of the runs' 58.5 km), 20.6 % the 2019 DEM. The returns match USGS's 1/9″ DEM of the same flight, read back by its measured offset, to a median 0.030 m (MAD 0.13 m) |
 | Trees | First returns (CHM). Where the flights' returns stop (Stevens west of the county line, Baker's ridges past its flight, Crystal south of its flight lines): the Meta/WRI 1 m global canopy height map (heights from Maxar imagery, trained on aircraft lidar), not lidar | Watershed crowns as Seattle's, all conifers; masked under buildings and 4 m either side of every lift, and at Baker the tops on rock faces taken out (`r30_trees.py`): 202k, 212k and 565k trees. Baker's and Crystal's against the canopy map they replace: see their point clouds, and Rock faces among Baker's trees |
-| Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 38, 75 and 139 runs |
-| Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`) |
-| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts |
+| Runs | OSM `piste:type=downhill`, by name (`piste:name`, else `name`) | Ways merged and chained top to bottom; checked against the ground (below) and become courses with their trail-map rating (`r40_runs.py`): 44, 75 and 139 runs, six of Baker's named or traced from its trail map (see Baker's trail map) |
+| Lifts | OSM `aerialway` ways and `aerialway=pylon` nodes | A tower at every OSM pylon (all 28 lifts have them), haul ropes, and an overhead terminal housing on two posts at each end; towers and posts collide (`r50_export.py`). Baker's chairs hang on the rope (see Baker's lifts) |
+| Lodges | OSM buildings | Blocks with snow roofs: the first returns' height at Stevens and Baker, else 9 m (over 500 m²) or 5 m; `building=roof` shelters are slabs on posts. Baker's Heather Meadows and White Salmon day lodges are modelled from their returns (see Baker's lodges) |
 | Mountains | USGS 3DEP 1″ DEM, 60 km round each map | Seattle's backdrop method at 40 m and true scale (`r45_backdrop.py`): Mount Baker 3281 m and Shuksan 2762 m from Baker, Glacier Peak and the Stuart Range from Stevens, Rainier 4380 m from Crystal |
 
 The runs are checked against the ground because OSM runs are drawn by hand over imagery:
@@ -1056,6 +1056,93 @@ The runs are checked against the ground because OSM runs are drawn by hand over 
   length over 25°, a double black a pitch over 35°. Seven runs miss (`runs.json` lists them); they stay.
   Baker's one, Inside Cliff Boundary Run (a double black whose steepest 30 m is 31.6°), came with its
   lidar ground.
+
+### Baker's trail map
+
+Twelve of the 37 runs on Baker's 2025-26 trail map (the PDF's 4200 × 2805 painting, by James Niehues) had no OSM run
+by that name. Each was read off the map against OSM's ways and the lane the lidar shows, on 1 m plans of the hillshade,
+canopy and 10 m contours. All twelve are on the map now; `verify_report.json` says how each got there, and
+`resort_spec.json` gives the reason for each.
+
+| Trail map | On the map as | How |
+|---|---|---|
+| Mitzi's | Mitzi's Mother | alias |
+| Upper Easy Money | Easy Money | alias: the course is OSM's upper way |
+| Upper White Salmon | White Salmon | alias: OSM's White Salmon chains the map's Upper White Salmon and White Salmon |
+| Blueberry Cat Track | Blueberry | alias; the map's black mark replaces OSM's `intermediate` |
+| Honkers Cat Track | Cat Track | alias: the map's only cat track there, though it paints less of it than OSM's 914 m |
+| Lower Honkers | Honkers | alias: OSM's way, 140 m beside Chair 4 into its bottom terminal |
+| Lower Easy Money | Lower Easy Money | OSM's second Easy Money way, which starts 212 m past the first's end, too far to chain |
+| 8 to 5 | 8 to 5 | unnamed OSM way 1150066230, from the top of Chair 8 |
+| Bobcat | Bobcat | the first 430 m of OSM's Expresso, to where it crosses under Chair 7; Expresso stays whole as well |
+| Holiday | Holiday | traced: top of Chair 4 to the foot of The Canyon, on an open lane no OSM way follows |
+| Upper Honkers | Upper Honkers | traced: beside Chair 4 from Holiday to the top of Honkers, the stretch of OSM's Gold Mine the map names |
+| Roly Poly | Roly Poly | traced: from the top of Chair 2 to its bottom, on the open lane south of it |
+
+The six that are new become courses marked `traced` in `runs.json`, through the same lane and rideable checks as OSM's
+runs. A traced line is the least-cost path within 20 m of the tracing, costing more within 5 m of the canopy so it holds
+the lane's middle; the paths sit 4.6 to 9.4 m from the tracings on average and all three are in the open (lane offset 0.0
+to 0.2 m). They climb at most 3.3 m. Baker's other 38 lines didn't move, and the new runs add no falls: 44/44 on skis
+with 5 falls on 4 runs, and 44/44 on the board with 5 on 3, the same falls as before K2.
+
+### Baker's lifts
+
+Chairs hang from both haul ropes, 2.6 m below, with no collision, as the ropes have none. The resort publishes no chair
+spacing, and neither does any source found, so it is worked out: speed × 3600 × 4 seats ÷ capacity per hour. These
+figures are the weakest in this section: OSM's tags come from mappers, not from the resort.
+
+| Lift | Capacity (per h) | Speed (m/s) | Spacing (m) | Chairs | Lowest chair over the snow (m) |
+|---|---|---|---|---|---|
+| Chair 1 | 1200 | 2.17 | 26.0 | 80 | 1.9 |
+| Chair 2 | 1500 | 2.29 | 22.0 | 58 | 3.6 |
+| Chair 3 | 1400 | 2.0 | 20.6 | 29 | 4.5 |
+| Chair 4 | 2000 | 2.0 | 14.4 | 89 | 3.6 |
+| Chair 5 | 2000 | 2.41 | 17.4 | 111 | 0.2 |
+| Chair 6 | 1800 | 2.34 | 18.7 | 124 | 0.6 |
+| Chair 7 | 2010 | 2.0 | 14.3 | 96 | 2.9 |
+| Chair 8 | 1800 | 2.16 | 17.3 | 153 | 3.1 |
+
+Capacities are OSM's `aerialway:capacity` ([lift-world.info](https://www.lift-world.info/en/lifts/852/datas.htm) also has
+Chair 2's 1500); Chair 4 has none, so it takes [skiresort.com](https://www.skiresort.com/en/ski-resort/mt-baker/ski-lifts/)'s
+2000. Speeds are OSM's way length over its `aerialway:duration`. Chair 4 has no duration, and Chair 3's and Chair 7's give
+0.7 and 1.1 m/s, which don't fit a fixed-grip quad, so those three take the 2 m/s
+[skiresort.com lists for Chair 8](https://www.skiresort.com/en/ski-resort/mt-baker/ski-lifts/l90285/). skiresort.com's own
+lengths and capacities disagree with OSM's and the lidar's for several lifts (Chair 3 at 926 m against 295 m), so it is used
+only for those gaps. The ropes run straight between tower heads with no sag, and the chairs don't move. Where the ground
+bulges mid-span, a chair all but touches the snow (0.2 m on Chair 5, 0.6 m on Chair 6); it has no collider, so no ride meets it.
+
+### Baker's lodges
+
+`r48_lodges.py` models the Heather Meadows and White Salmon day lodges from the flight's first returns, about 17 per m²
+on their roofs. The shape is measured; the materials and windows are not.
+
+- **Outline.** Cells 2 m over the ground, in the part that overlaps OSM's footprint, with few split returns. OSM's
+  footprints only pick the part: they sit 1.7 and 2.6 m off the roofs the lidar saw (IoU 0.84 and 0.81), so the rideable check
+  now keeps runs clear of these outlines too. No line moved.
+- **Roof.** Planes by RANSAC: 7 at Heather Meadows (pitches 9.5–62°) and 14 at White Salmon (14–27°), with a median fit
+  of 0.04 and 0.05 m. Each corner of a 0.5 m grid takes the plane round it nearest the returns, so the seams stay on their
+  lines. A dormer too small for a plane keeps the returns' own height.
+- **Walls.** Set 0.6 m in from the eaves and carried up to the roof, so the gables come from the planes.
+- **From the photos.** The [White Salmon](https://www.mtbaker.us/the-mountain/day-lodges-food/white-salmon-day-lodge) page's
+  photo gives cedar shingle and golden board walls, a stone base, grey metal roofs and green window frames; the
+  [Heather Meadows](https://www.mtbaker.us/the-mountain/day-lodges-food/heather-meadows-day-lodge) page's gives taupe walls,
+  a darker lower storey, brown shingle roofs and teal trim. Snow lies in patches, more on the shallower pitches, by eye.
+
+`r62_verify_lodges.py` is `64_verify_models.py`'s check on the resort's frame, with its pass of a median |dz| ≤ 0.5 m and
+85 % of hits within 2 m. As there, the 1 m grid's failure sends a model on to the full-density returns: the grid takes a cell's
+highest return from a window wider than the cell, which reads high on a pitched roof. Both lodges fail the grid and pass on
+the returns:
+
+| 4,000 rays | Heather Meadows | White Salmon |
+|---|---|---|
+| Against the highest first return within 0.35 m: median \|dz\|, within 2 m, p95 | 0.043 m, 97.9 %, 0.38 m ✅ | 0.064 m, 95.2 %, 1.93 m ✅ |
+| Against the 1 m surface, 3×3 median | 0.70 m, 90.6 %, 2.19 m (fails on the median) | 0.61 m, 86.7 %, 2.93 m (fails on the median) |
+| The block it replaced, against the same returns | 8.30 m, 0 % | 5.56 m, 2 % |
+
+The check runs against the returns the roof was fitted to, so it shows the mesh holds what the lidar saw, not that the
+fit would predict new points. Known limits: the flight is from August 2016, so anything added since isn't there; windows
+are spaced evenly, as nothing here places them, and the porches' log trusses and stone piers in the White Salmon photo
+aren't modelled. Nobody has looked at either lodge in the engine yet (`capture_resorts.gd` needs a display).
 
 ### Baker's point cloud
 
@@ -1412,10 +1499,10 @@ it climbs no more than 5 m above the stretches-only one, and four ride slower th
 | Published elevations, measured at the OSM feature each names, within 10 m | 4/4 (0.1–8.9 m) | 3/4 | 6/7 (2 unanchored) | ✅ but two, see below |
 | Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.6 % | ✅ |
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
-| Trail-map runs found in OSM | 25/37 | 49/58 | 63/76 | listed below |
-| The autopilot rides every run under the game's physics (`test_runs.gd`) | 38/38 | 75/75 | 139/139 | ✅ 252/252 |
+| Trail-map runs on the map | 37/37 (25 by OSM's name, 6 by an alias, 6 named or traced from the map) | 49/58 | 63/76 | listed below |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 44/44 | 75/75 | 139/139 | ✅ 258/258 |
 | Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
-| The same on the snowboard (`--rider snowboard`) | 38/38, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 252/252 |
+| The same on the snowboard (`--rider snowboard`) | 44/44, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 258/258 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1423,16 +1510,14 @@ Mtn. 5,600′"; Big Chief's summit is 1786 m (5,860 ft) on the lidar and in OSM'
 the top of the Double Diamond chair, 2.3 m off on the map. Crystal's map labels The Throne 6,600′; the
 lidar and OSM's `ele` both put it at 2091–2094 m (6,870 ft).
 
-Trail-map runs not found by name in OSM: Baker's Bobcat, Mitzi's (OSM: Mitzi's Mother), Roly Poly,
-8 to 5, Upper and Lower Easy Money (OSM: Easy Money), Upper White Salmon, Honkers Cat Track, Holiday,
-Blueberry Cat Track, Upper and Lower Honkers (OSM: Honkers); Stevens' Walls St., Hog Wild, Barrier
+Trail-map runs not found by name in OSM: Stevens' Walls St., Hog Wild, Barrier
 Bowl, Midway, Upper and Lower Mavericks (terrain parks), Lower Diamond, Lower Rock Garden, Little
 Tree; Crystal's Upper and Lower Chappelle's, Sheppard, Sluiceway, Right, Left, Gun Tower Ridge,
 Northway, Powder Bowl, Southback, Ivor's Trees, Left and Right Angle Trees. `verify_report.json` gives
-each the closest OSM name. The runs OSM has and the trail maps don't (113, mostly glades and named
+each the closest OSM name. The runs OSM has and the trail maps don't (108, mostly glades and named
 lines through the bowls) are courses too.
 
-**Every run rides, 252/252.** After "Keep turns from adding speed to the skier" (`2724dbb`) twelve
+**Every run rides, 258/258.** After "Keep turns from adding speed to the skier" (`2724dbb`) twelve
 failed: on a line that climbs or traverses across a steep slope (Crystal's I-5, I-405 and Kelley's Gap
 Road, Stevens' Skid Road, cliff lines such as Cowboy Cliffs and Tye Cliffs/Chutes) the rider slowed to a
 stop and slid off down the fall line. Two faults in the rider caused it:
@@ -1489,7 +1574,8 @@ cd pipeline
 ../.tools/env/bin/python r30_trees.py      # canopy -> trees, Baker's rock faces out (~40 s each; Crystal ~80 s)
 ../.tools/env/bin/python -I r31_rock_faces.py naip baker   # the rock-face study: NAIP (331 MB, ~1.5 min), then register,
                                            #   draw, sheets, label, measure (~16 min), evaluate, apply, audit
-../.tools/env/bin/python r40_runs.py       # OSM runs -> checked courses, runs.json (~10-25 s each)
+../.tools/env/bin/python -I r48_lodges.py baker   # Baker's two day lodges from their first returns (~25 s, then cached)
+../.tools/env/bin/python r40_runs.py       # OSM runs, Baker's aliases and traced runs -> checked courses, runs.json (~10-25 s each)
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
 ../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
 cd .. && godot --headless --path game --import
@@ -1499,6 +1585,7 @@ for k in baker stevens crystal; do
 done                                                                              # ~45, 95 and 100 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd     # needs seattle.tscn, ~20 s
 (cd pipeline && ../.tools/env/bin/python r60_verify.py)    # -> data/resorts/verify_report.json
+(cd pipeline && ../.tools/env/bin/python -I r62_verify_lodges.py baker)   # the lodges against their returns, ~10 s
 (cd pipeline && ../.tools/env/bin/python r65_preview.py)   # CPU previews of the capture views -> data/resorts/<key>/preview/
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture_resorts.gd  # needs a display
 ```
@@ -1535,7 +1622,7 @@ Known limits:
   call.
 - One canopy tile read failed partway once and succeeded on the next run. `r20_lidar.py` reads the
   canopy in bands, so a bad strip costs only its rows, and it reports any it loses.
-- Trees are all conifers, the lifts are towers and ropes without chairs, and lodges are plain blocks.
+- Trees are all conifers. Stevens' and Crystal's lifts are towers and ropes without chairs, and their lodges, like Baker's other buildings, are plain blocks.
 - Three run lines cross steep ground with no way round inside their corridor, and stay as drawn.
 - `r20_lidar.py` keeps each 1 km tile it has gridded (`work/dtm`, `dsm`, `first_n`, `first_multi_n`)
   and grids only the products a tile lacks, so a stopped run resumes. A checkout built before an
