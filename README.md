@@ -509,8 +509,8 @@ have the same base. From 8 m/s on a level steel rail the rider stops sliding aft
 it speeds up, since tan 20° is more than 0.2.
 
 A/D lean. Balance is lean' = 1.2 lean + wobble + 1.0 steer (rad/s), and the HUD shows the lean. The
-rates are tuned for play, not measured: full steer can save any lean short of the fall at 35°, and with
-hands off the rider is gone in about a second. The approach angle and each bend in the line add half
+rates are tuned for play, not measured: the fall is at 35°, full steer saves a lean up to 26° even
+against the wobble at its peak, and with hands off the rider is gone in about a second. The approach angle and each bend in the line add half
 their angle to the lean. A lean past 35°, or under 1 m/s, drops the rider off the side on its feet with
 no crash, and the same rail won't lock again for a second. Only the drop's own height can make that a
 crash. The end of the line sends the rider on with its speed; so does a corner sharper than 30°, where
@@ -518,15 +518,23 @@ it flies straight on. Space jumps off. `rider.grinds` and the `grinded` signal r
 
 Known limits:
 
-- The line is OSM's, the middle of the stair, so a rail's bends are the mapper's. 83 of the 310 rideable
+- The line is OSM's, the middle of the stair, so a rail's bends are the mapper's. 84 of the 310 rideable
   rails have a corner sharper than the lock and end there.
-- Anything solid on the line stops the grind (`blocked`). That includes another bar: OSM often has two
-  handrails on one stair, closer than the 0.3 m body, and they stand for 12 of the 24 rails blocked in
-  the check below.
+- A model or wall standing on the line ends the grind (`blocked`), and the rider meets it as any wall,
+  a crash above 7.67 m/s. Another rail doesn't: OSM often has two handrails on one stair, closer than
+  the 0.3 m body, so the rider passes through the second bar for the rest of the grind.
 - Rail friction leaves out what a bend adds to the normal force, and the rider never leaves the line
   over a crest, however fast.
 - The 3× relief makes rails steep, so most of them speed the rider up where the real rail wouldn't.
-- The autopilot balances if it happens onto a rail, but doesn't seek one out.
+- The autopilot balances if it happens onto a rail, but doesn't seek one out, and on the 13 city courses
+  it never locks on one.
+- Nobody has played it yet: the balance rates and the lock's reach want a person's hands.
+
+`tools/test_grinds.gd` drops the balancing rider at 8 m/s on the higher end of all 310 rideable rails (20 s
+in the gate). 205 reach the end of their piece, 84 stop at a corner, 14 are blocked, 6 run out of speed
+and 1 loses its balance. Of the 202 with no corner sharper than the lock and a drop that pays their
+friction, all lock and 182 are slid end to end. The longest whole one is rail 266 (OSM ways 51480299 and
+48786854): 52 m, 8.1 to 14.1 m/s.
 
 ### Events, heats and medals
 

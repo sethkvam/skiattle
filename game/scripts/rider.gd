@@ -97,8 +97,8 @@ const GRIND_MIN_V := 1.0    # m/s under which the plank stops sliding and the ri
 const GRIND_MIN_LEDGE := 0.2  # m over the ground; a retaining wall's 5 cm coping is the ground
 const GRIND_CLOSING := 0.3  # m/s towards the line that counts as riding into its side
 ## The balance, choices tuned for play rather than measurements: lean' = DIVERGE lean + wobble +
-## LEAN_RATE steer. Full steer outruns the divergence up to LEAN_RATE / DIVERGE (48°), so any lean
-## short of GRIND_FALL (35°) can still be saved.
+## LEAN_RATE steer. Full steer outruns the divergence up to LEAN_RATE / DIVERGE (48°) on a still rail,
+## and up to 26° against the wobble at its peak of 1.5 GRIND_WOBBLE; GRIND_FALL is 35°.
 const GRIND_DIVERGE := 1.2  # 1/s
 const GRIND_LEAN_RATE := 1.0  # rad/s at full steer
 const GRIND_WOBBLE := 0.3   # rad/s, the rail's chatter
@@ -189,6 +189,7 @@ var _splashed := false
 var _grind_line := PackedVector3Array()  # the piece being slid, in the direction of travel
 var _grind_i := 0           # the segment the rider is on
 var _grind_body: Node = null
+var _grind_passed: Array = []  # other rails standing on this line, passed through
 var _grind_v_in := 0.0
 var _grind_s := 0.0
 var _grind_phase := 0.0
@@ -379,8 +380,12 @@ func _try_grind() -> void:
 		return
 	var t: Vector3 = (best.line[best.i + 1] - best.line[best.i]).normalized()
 	var n := (Vector3.UP - t * t.y).normalized()
-	var vn := maxf(-velocity.dot(n), 0.0)
 	var airborne := not on_snow
+	# Met as a floor this frame, the slide has already taken the speed into the top: _touch_vn kept it.
+	var touched := airborne and is_on_floor()
+	var vn := _touch_vn if touched else maxf(-velocity.dot(n), 0.0)
+	if velocity.dot(t) - (profile.mu_glide + profile.mu_skid) * vn < GRIND_MIN_V:
+		return  # what the landing leaves wouldn't slide
 	# On a pitched rail a rider stands upright as readily as square to the line.
 	var square := n if body_up().angle_to(n) < body_up().angle_to(Vector3.UP) else Vector3.UP
 	if airborne and (vn * vn / (2.0 * G) > EFH_CRASH or rad_to_deg(body_up().angle_to(square)) > LAND_TOL_DEG):
@@ -392,8 +397,9 @@ func _try_grind() -> void:
 		return
 	var v := velocity
 	if airborne and air_s > 0.15:
-		_touch_v = v
-		_touch_vn = vn
+		if not touched:
+			_touch_v = v
+			_touch_vn = vn
 		v = _land(v, square)
 	grind_lean = -flat.signed_angle_to(travel, Vector3.UP) * GRIND_KINK_LEAN
 	heading = flat if heading.dot(flat) >= 0.0 else -flat
@@ -516,6 +522,11 @@ func _grind(dt: float) -> void:
 			grind_lean += turn * GRIND_KINK_LEAN
 		_grind_i += 1
 		t = after.normalized()
+	var hit := KinematicCollision3D.new()
+	while test_move(global_transform, to - from, hit) and hit.get_collider() is Node and hit.get_collider().is_in_group("rail"):
+		# OSM often has two handrails on one stair, closer than the body: the other bar is passed.
+		add_collision_exception_with(hit.get_collider())
+		_grind_passed.append(hit.get_collider())
 	if test_move(global_transform, to - from):
 		velocity = t * grind_v
 		_leave_grind("blocked", GRIND_SKIP_S)
@@ -561,6 +572,10 @@ func _leave_grind(why: String, skip_s: float) -> void:
 func _unlock_grind() -> void:
 	if _grind_body and is_instance_valid(_grind_body):
 		remove_collision_exception_with(_grind_body)
+	for bar in _grind_passed:
+		if is_instance_valid(bar):
+			remove_collision_exception_with(bar)
+	_grind_passed.clear()
 	_grind_body = null
 	grinding = false
 	grind_lean = 0.0
