@@ -720,26 +720,60 @@ func _wall_downhill(world: Node3D) -> bool:
 	return good
 
 
-## Rising at about what it takes to reach the top of a 3 m wall: one ride, wherever it comes down. Caught
-## on the wall's edge, as at 7 m/s, the soles meet a floor tilted past LAND_TOL_DEG and that is a crash.
+## Rising at about what it takes to reach the top of a 3 m wall, on each 0.1 m/s: one ride and no crash,
+## however it comes down. Caught on the wall's edge, as at 7 m/s, it stumbles, loses the speed that costs
+## and stays up; with enough rise, at 7.5 m/s, it lands clean on the top. Flipped past LAND_TOL_DEG on
+## the way over, it crashes on the same edge.
 func _wall_edge(world: Node3D) -> bool:
 	var ok := true
 	var site := _wall_site(world, 3.0)
-	for rise in [6.0, 6.5, 7.0, 7.5]:
-		var rider: CharacterBody3D = await _clear_rider(world)
-		var flat := Vector3(11.0, 0.0, -1.6)
-		rider.place(Vector3(-100.0, 0.5, -2.6), flat)
-		rider.move_and_slide()
-		rider.velocity = flat + Vector3.UP * rise
-		rider.wall_ride = true
-		await _until(func(): return rider.on_snow, 4.0)
+	var stumbles := 0
+	for i in 16:
+		var rise := 6.0 + i * 0.1
+		var rider: CharacterBody3D = await _edge_rider(world, rise)
+		var before := 0.0  # the speed in the frame before it came down
+		for f in 240:
+			if not rider.landings.is_empty():
+				break
+			before = rider.velocity.length()
+			await physics_frame
+		var first: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "speed": 0.0}
+		var y: float = rider.global_position.y
+		for f in 120:  # off the edge, the way down is a landing too
+			await physics_frame
 		var whys: Array = rider.wall_rides.map(func(w): return w.why)
-		var good: bool = whys.size() == 1
-		print("rising %.1f m/s at a 3 m wall: rides %s, stands %.2f m up, %d crashes  -> %s"
-				% [rise, str(whys), rider.global_position.y, rider.crashes.size(), "PASS" if good else "FAIL"])
+		var good: bool = whys.size() == 1 and rider.crashes.is_empty()
+		if first.result == "stumble":
+			stumbles += 1
+			good = good and whys[0] == "top" and first.why == "edge" and first.speed <= before * Rider.STUMBLE_KEEP + 0.1
+		if is_equal_approx(rise, 7.0):
+			good = good and first.result == "stumble"
+		if is_equal_approx(rise, 7.5):
+			good = good and first.result == "clean" and absf(y - 3.0) < 0.1
+		print("rising %.1f m/s at a 3 m wall: rides %s, first down %s at %.2f m up, %.1f m/s to %.1f; then %.2f m up at %.1f m/s, %d landings, %d crashes  -> %s"
+				% [rise, str(whys), first.result, y, before, first.speed, rider.global_position.y, rider.velocity.length(),
+				rider.landings.size(), rider.crashes.size(), "PASS" if good else "FAIL"])
 		ok = ok and good
 		await _free(rider)
+	var flipped: CharacterBody3D = await _edge_rider(world, 7.0)
+	await _until(func(): return not flipped.wall_rides.is_empty(), 4.0)
+	flipped._air_pitch = deg_to_rad(90.0)
+	await _until(func(): return flipped.on_snow, 4.0)
+	var down: bool = flipped.crashes.size() == 1 and flipped.crashes[0].why == "tilted"
+	print("flipped over the same edge: %d crashes  -> %s" % [flipped.crashes.size(), "PASS" if down else "FAIL"])
+	ok = ok and down
+	await _free(flipped)
 	for b in site:
 		b.queue_free()
 	await physics_frame
 	return ok
+
+
+func _edge_rider(world: Node3D, rise: float) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var flat := Vector3(11.0, 0.0, -1.6)
+	rider.place(Vector3(-100.0, 0.5, -2.6), flat)
+	rider.move_and_slide()
+	rider.velocity = flat + Vector3.UP * rise
+	rider.wall_ride = true
+	return rider

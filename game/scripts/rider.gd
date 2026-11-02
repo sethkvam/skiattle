@@ -25,7 +25,8 @@ extends CharacterBody3D
 ##     travel and the body off the slope's normal. Within LAND_TOL_DEG of both (or of travel
 ##     backwards, switch: the skis are brought round) and up to EFH_CLEAN it is clean; up to
 ##     EFH_CRASH it is hard, a skid through the impact; past either it is a crash, and so is a wall
-##     met faster than WALL_CRASH_V. A crashed rider is down: it slides on its clothes, gets its
+##     met faster than WALL_CRASH_V. Caught on the edge of a wall it has just gone over, it stumbles and
+##     stays up, at a cost (see _on_wall_edge()). A crashed rider is down: it slides on its clothes, gets its
 ##     edges in, and gets up once it has stopped;
 ##   - water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a
 ##     spring pond skim: planing lift goes with speed squared times the trim angle, so the trim
@@ -41,8 +42,8 @@ extends CharacterBody3D
 ## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
 
 ## A landing after more than 0.15 s in the air: {t, pos, air_s, efh (m), v_perp (m/s into the
-## snow), speed (m/s along it, after the landing), result ("clean", "hard" or "crash"), why ("",
-## "tilted", "sideways" or "efh"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
+## snow), speed (m/s along it, after the landing), result ("clean", "hard", "stumble" or "crash"), why ("",
+## "tilted", "sideways", "efh" or, for a stumble, "edge"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
 ## (+ forward), grabs [{name, s}], tricks [names]}. Also kept in `landings` since place().
 signal landed(landing: Dictionary)
 ## A crash: {t, pos, why ("tilted", "sideways", "efh" or "wall"), and efh, or into (m/s into the
@@ -94,6 +95,8 @@ const WALL_PRESS := 1.0     # m/s into the wall each frame, to keep the contact;
 const WALL_RIDE_INTO := 1.5 # m/s into the wall, the least to ride it: a brush along it (7° at 12 m/s) is not
 const WALL_RIDE_MIN_S := 0.15 # s on the wall to count as a ride, as for a landing's air
 const WALL_FOLLOW := 0.25   # m, the furthest a wall that bends away is followed in a frame
+const WALL_EDGE_M := 0.5    # m off the height it left a wall's top at, for a touchdown on that wall's edge
+const STUMBLE_KEEP := 0.7   # share of the speed kept through a stumble on a wall's edge; a choice
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
 const FEATURE_LAYER := 16   # collision layer of built features (scripts/features.gd)
 const TAKEOFFS := ["kicker", "jump", "big air"]  # the feature types with a lip
@@ -179,6 +182,8 @@ var _spray: CPUParticles3D
 var _splash: CPUParticles3D
 var _splashed := false
 var _ride: Dictionary = {}  # the wall ride under way
+var _topped := false        # gone over a wall's top, and not down yet ...
+var _top_y := 0.0           # ... from this height
 var _ride_y := 0.0          # the height it started from
 var _wall_lean := 0.0       # how far the figure has gone over onto the wall, 0..1
 
@@ -222,6 +227,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	wall_riding = false
 	wall_normal = Vector3.ZERO
 	wall_rides.clear()
+	_topped = false
 	charge = 0.0
 	_was_jump = false
 	air_s = 0.0
@@ -424,6 +430,8 @@ func _ride_wall(dt: float) -> bool:
 		# Past its top the press carries the body over it; past its end, nothing does.
 		var top := _wall_ahead(Vector3.DOWN * 0.1, n) and not _wall_ahead(Vector3.UP * 0.3, n)
 		velocity = v - n * WALL_PRESS if top else v
+		_topped = top
+		_top_y = global_position.y
 		_end_wall_ride("top" if top else "end")
 		return true
 	# A corner in the wall is met like any other wall.
@@ -552,6 +560,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if not on_snow:
 		if air_s > 0.15 and not fallen:
 			v = _land(v, n)
+		_topped = false
 		_air_pitch = 0.0
 		_grabbing = false
 	on_snow = true
@@ -719,19 +728,23 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 		backwards = yaw > 90.0
 		if backwards:
 			yaw = 180.0 - yaw
+	var edge := tilt > LAND_TOL_DEG and _on_wall_edge()
 	var why := ""
-	if tilt > LAND_TOL_DEG:
+	if tilt > LAND_TOL_DEG and not edge:
 		why = "tilted"
 	elif yaw > LAND_TOL_DEG:
 		why = "sideways"
 	elif efh > EFH_CRASH:
 		why = "efh"
-	var result := "crash" if why != "" else ("hard" if efh > EFH_CLEAN else "clean")
+	var result := "crash" if why != "" else ("stumble" if edge else ("hard" if efh > EFH_CLEAN else "clean"))
 	# The impact's friction takes mu of the speed into the snow off the speed along it, with the mu
 	# of what meets the snow: the gliding base, a base the rider can't hold straight through a hard
-	# landing (a skid's), or for a crash the body (its clothes').
+	# landing or a stumble (a skid's), or for a crash the body (its clothes').
 	v = _slow(v, {"clean": profile.mu_glide, "hard": profile.mu_glide + profile.mu_skid,
-			"crash": MU_FALL}[result] * _touch_vn)
+			"stumble": profile.mu_glide + profile.mu_skid, "crash": MU_FALL}[result] * _touch_vn)
+	if result == "stumble":
+		v *= STUMBLE_KEEP
+		why = "edge"
 	if backwards and result != "crash":
 		# Skis are brought round at a cost; a board rides on tail first, its chest now to the other edge.
 		heading = Vector3(travel.x, 0.0, travel.z).normalized()
@@ -749,6 +762,14 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 	if result == "crash":
 		_crash(why, {"efh": efh})
 	return v
+
+
+## Whether this touchdown is on the edge of the wall it just went over: the first since the top, at
+## about the height it left the wall, with the body still up. The contact's normal is then the edge's
+## and says nothing of how the body came down. A body flipped past LAND_TOL_DEG still crashes.
+func _on_wall_edge() -> bool:
+	return _topped and absf(global_position.y - _top_y) <= WALL_EDGE_M \
+			and absf(wrapf(_air_pitch, -PI, PI)) <= deg_to_rad(LAND_TOL_DEG)
 
 
 ## Down: inputs are ignored until it gets up (see _slide_down()).
