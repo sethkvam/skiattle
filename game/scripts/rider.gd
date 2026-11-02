@@ -423,6 +423,7 @@ func _start_wall_ride(c: KinematicCollision3D, v: Vector3) -> void:
 	on_water = false
 	wall_riding = true
 	wall_normal = n
+	_topped = false
 	var side := signf((-n).dot(heading.cross(Vector3.UP)))
 	var who := c.get_collider()
 	_ride_y = global_position.y
@@ -449,6 +450,8 @@ func _ride_wall(dt: float) -> bool:
 		return false
 	air_s += dt
 	_spot(dt)
+	_was_flip = deck_flip  # a button held on the wall is not a flick when the ride ends
+	_was_shove = deck_shove
 	v -= n * v.dot(n)
 	v += Vector3(0.0, -G * dt, 0.0)
 	v = _drag(v, dt)
@@ -465,9 +468,11 @@ func _ride_wall(dt: float) -> bool:
 	_ride.s += dt
 	_ride.distance_m += Vector2(moved.x, moved.z).length()
 	_ride.height_m = maxf(_ride.height_m, global_position.y - _ride_y)
-	if is_on_floor():
+	# Going down a street, the street can fall away faster than the rider: Godot's safe margin still
+	# snaps it there on the first frame, and that is not the rider coming down.
+	if is_on_floor() and v.dot(get_floor_normal()) <= 0.0:
 		_touch_v = v
-		_touch_vn = maxf(-v.dot(get_floor_normal()), 0.0)
+		_touch_vn = -v.dot(get_floor_normal())
 		velocity = _along_floor(v, get_floor_normal(), false, false)
 		on_water = _floor_is_water()
 		_end_wall_ride("floor")
