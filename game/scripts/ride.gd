@@ -672,8 +672,8 @@ func _add_trick_actions() -> void:
 			"ride_shove": KEY_M, "ride_shove_360": KEY_N}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
-	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_Y, "ride_heelflip": JOY_BUTTON_X,
-			"ride_shove": JOY_BUTTON_B, "ride_shove_360": JOY_BUTTON_LEFT_SHOULDER}
+	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_B, "ride_heelflip": JOY_BUTTON_X,
+			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue

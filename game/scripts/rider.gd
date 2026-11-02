@@ -193,6 +193,7 @@ var _manual := false        # riding a manual: since when (clock), on which end,
 var _manual_t := 0.0
 var _manual_nose := false
 var _manual_n := Vector3.UP
+var _manual_out := false    # one ended with the grab held: no new one until it is let go
 var _slip_s := 0.0          # how long the edge has been letting go, and since when it last held
 var _slip_gap := 0.0
 var _slide: Dictionary = {}
@@ -261,6 +262,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_slip_gap = 0.0
 	_slide = {}
 	_start_air(Vector3.UP)
+	_deck_rest_yaw = 0.0  # after the air above, which settles a deck still turning
 	_up = Vector3.UP
 	_lean = 0.0
 	_pose(1.0)
@@ -413,7 +415,11 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if fallen:
 		return _slide_down(v, n, dt)
 	var rate: float = lerpf(profile.turn_slow, profile.turn_fast, clampf(v.length() / TURN_V, 0.0, 1.0))
-	heading = heading.rotated(Vector3.UP, -steer * rate * dt)
+	# The plank turns no faster than its edges can bring the speed round with it, v·rate ≤ what they
+	# hold; a rider doesn't pivot a loose deck out from under itself by leaning harder.
+	var hold: float = profile.edge_hold * G * maxf(n.y, 0.0)
+	var most: float = hold / maxf(v.length(), WALK_V)
+	heading = heading.rotated(Vector3.UP, -clampf(steer * rate, -most, most) * dt)
 	var fwd := (heading - n * heading.dot(n)).normalized()
 	var right := fwd.cross(n)
 	var g := Vector3(0.0, -G, 0.0)
@@ -424,13 +430,11 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	# skis and lets them slip; water has no edge to hold.
 	# Up to what they hold: edge_hold of the load. A plank with steel edges (edge_hold far beyond any
 	# floor) always holds; a snowskate's lets the rest of the pull slide it out.
-	var hold: float = profile.edge_hold * G * maxf(n.y, 0.0)
 	var across := pull.dot(right)
 	var holding := not brake and not on_water
-	if holding:
-		pull -= right * clampf(across, -hold, hold)
+	var held := clampf(across, -hold, hold) if holding else 0.0
+	pull -= right * held
 	v += pull * dt
-	var spare := hold - minf(absf(across), hold) if holding else hold
 	var turn_slip := false
 	var spd := v.length()
 	var skid := 0.0
@@ -443,7 +447,9 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		# is held by the heelside edge, the other way by the toeside.
 		var edge: float = profile.grip_heel if lat * chest() > 0.0 else profile.grip
 		var removed := lat * (1.0 - exp(-edge * dt))
-		# What the slope leaves of the edge's hold is all that can turn the rider.
+		# The edge pushes one way at a time: taking out a slide down the slope adds to what it holds
+		# against the slope, and steering downhill off a traverse takes from it.
+		var spare := maxf(hold - held * signf(lat), 0.0)
 		turn_slip = holding and absf(removed) > spare * dt
 		removed = clampf(removed, -spare * dt, spare * dt)
 		var before := v.length_squared()
@@ -553,7 +559,7 @@ func _deck_off_deg() -> float:
 
 ## The deck back under the feet, tail first after an odd shove-it, ready for the next air.
 func _settle_deck() -> void:
-	_deck_rest_yaw += _deck_yaw
+	_deck_rest_yaw += round(_deck_yaw / PI) * PI
 	_deck_roll = 0.0
 	_deck_yaw = 0.0
 	_deck_roll_to = 0.0
@@ -563,17 +569,24 @@ func _settle_deck() -> void:
 
 
 ## A manual runs while the grab is held on a deck, above MANUAL_V and off the brake, until it is let
-## go or the snow's angle changes by MANUAL_LOST_DEG from where it began.
+## go or the snow's angle changes by MANUAL_LOST_DEG from where it began. One that ends with the grab
+## still held takes a new press to start again.
 func _ride_manual(n: Vector3, spd: float, _dt: float) -> void:
 	var want: bool = profile.deck_free and grab and not brake and not on_water and spd > MANUAL_V
+	if not grab:
+		_manual_out = false
 	if not want:
+		_manual_out = _manual_out or (_manual and grab)
 		_end_manual(false)
+	elif _manual_out:
+		pass
 	elif not _manual:
 		_manual = true
 		_manual_t = clock
 		_manual_nose = tuck
 		_manual_n = n
 	elif rad_to_deg(_manual_n.angle_to(n)) > MANUAL_LOST_DEG:
+		_manual_out = true
 		_end_manual(true)
 
 
@@ -743,6 +756,7 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 
 ## Down: inputs are ignored until it gets up (see _slide_down()).
 func _crash(why: String, info: Dictionary) -> void:
+	_end_manual(true)
 	fallen = true
 	fall_s = 0.0
 	_down_s = 0.0
