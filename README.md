@@ -526,18 +526,19 @@ snow's angle changes by 15° from where it began, or at a crash. It takes a new 
 
 | Course | Result | Why |
 |---|---|---|
-| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 11.5–554 s, with 0–11 slides; First Hill falls once on a landing, at 8.2 m EFH |
-| Kinnear Park slopestyle | times out | a slide on a 44° pitch at 621 m pins it against a building at 628 m, 61 hits and 16.6 m off the line at worst |
-| Kinnear Park to Elliott Avenue | 14.5 m off the line | two falls and 14 slides |
+| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides; First Hill falls once on a landing, at 8.2 m EFH |
+| Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
+| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.4 m off the line at worst |
 | Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
 | Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
-| Red Square to Husky Stadium | 21.2 m off the line | 8 slides |
-| Admiral to Alki Beach | 15.0 m off the line | one fall, 8 slides |
+| Red Square to Husky Stadium | 21.2 m off the line | one fall, at its start |
+| Admiral to Alki Beach | 14.7 m off the line | one fall |
 | High Point to the Fauntleroy ferry | sinks at 3354 m | the skim stalls at 8.3 m/s |
 
-Across the 13 courses it slides out 109 times. In 49 the slope took the edge: on pitches of 19.8–55.5° (median 36°),
-with 19.7–50° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 19 at
-35–40° and 12 steeper. In the other 60 a turn took it, at a median pitch of 14°. The autopilot still steers as it does on skis, so
+Across the 13 courses it slides out 144 times. In 82 the slope took the edge: on pitches of 19.8–52.9° (median 36°),
+with 19.7–48.2° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 55 at
+35–40° and nine steeper. 50 of the slope's slides are the two Kinnear Park runs pinned on one 36° pitch at the building, so they
+count one place many times. In the other 62 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
 some of those are its own line, and a rider choosing a wider line would do better. These seven failures are
 reported rather than passed: the limits weren't loosened, and the snowskate has no
 baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
