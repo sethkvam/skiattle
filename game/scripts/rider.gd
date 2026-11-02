@@ -73,6 +73,7 @@ const EFH_CLEAN := 1.5      # m, the most absorbed with control (McNeil et al. 2
 const EFH_CRASH := 3.0      # m, "probably still too large" (McNeil et al.); a trauma call (Moore)
 const POP_LIP := 1.2        # m/s, the most pop off a takeoff McNeil et al. measured
 const LIP_SIN := 0.1        # riding up the snow steeper than this (6°) at over SKATE_MAX is a lip
+const SNAP_OFF := 0.14      # rad (8°, autopilot.gd's LIP_STEEPENS) off a feature's snow past which the rider leaves it
 const WALL_CRASH_V := 7.67  # m/s into a wall: met like a landing, the speed of a fall from EFH_CRASH
 const MU_FALL := 0.3        # a body sliding on its ski clothes (0.19-0.48, Nachbauer et al. 2016)
 const TUMBLE_S := 0.5       # s on the clothes before the skis come round and the edges dig in
@@ -84,6 +85,8 @@ const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
 const RADIUS := 0.3         # m, of the body's capsule
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
+const FEATURE_LAYER := 16   # collision layer of built features (scripts/features.gd)
+const TAKEOFFS := ["kicker", "jump", "big air"]  # the feature types with a lip
 const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
 const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
 const SPOT_LAYER := 8       # collision layer of street spots (scripts/spots.gd)
@@ -294,8 +297,9 @@ func _physics_process(delta: float) -> void:
 		return
 	move_and_slide()
 	# Godot snaps to the floor only when the velocity points down; going up a slope, the rider
-	# would lift off by the safe margin and spend every other frame in the air.
-	if was_on_snow and not is_on_floor() and not _launched:
+	# would lift off by the safe margin and spend every other frame in the air. Past a kicker's lip
+	# the rider flies.
+	if was_on_snow and not is_on_floor() and not _launched and _snap_holds(delta):
 		apply_floor_snap()
 	var wall: KinematicCollision3D = null
 	for i in get_slide_collision_count():
@@ -584,6 +588,29 @@ func _unlock_grind() -> void:
 ## The steer that rights the lean, for a driver that only wants to stay on.
 func balance_steer() -> float:
 	return clampf(-grind_lean * 4.0, -1.0, 1.0)
+
+
+## Whether the floor snap should hold the rider down. It does on the terrain and on models: the 2 m
+## grid and the relief make crests of 8–20° that nobody built, and a hop off each one costs speed at
+## its landing. It does on rollers and berms, whose bank tilts the snow away from the velocity. On a
+## takeoff it does while the snow the velocity reaches next frame runs with it, within SNAP_OFF.
+## Past the lip there is no such snow. The capsule's contact with the
+## lip's edge is no guide: its normal swings over as the body rolls past, so the snap would turn the
+## speed by whatever it reads, level and then down the far side.
+func _snap_holds(delta: float) -> bool:
+	var under := KinematicCollision3D.new()
+	if not test_move(global_transform, Vector3.DOWN * floor_snap_length, under):
+		return true
+	var c := under.get_collider()
+	if not (c is CollisionObject3D and (c.collision_layer & FEATURE_LAYER) != 0 and c.get_meta("type", "") in TAKEOFFS):
+		return true
+	var ahead := global_position + velocity * delta
+	var q := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * RADIUS,
+			ahead + Vector3.DOWN * floor_snap_length, collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
 
 
 ## Rides up a ledge of at most STEP_UP (a curb, a stair riser, the lip of a deck) that would stop

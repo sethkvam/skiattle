@@ -1,7 +1,6 @@
 # S2: Grinds
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: S1, D1
 Branch: build-s2
@@ -15,7 +14,15 @@ not crash.
 
 ## Done when
 
-- [ ] A headless test drops the rider onto a test rail at 8 m/s and it slides the length the friction predicts (±5 %).
-- [ ] It grinds a real OSM rail from `street_spots.json` end to end, and at 45° off it misses the lock.
+- [x] A headless test drops the rider onto a test rail at 8 m/s and it slides the length the friction predicts (±5 %).
+- [x] It grinds a real OSM rail from `street_spots.json` end to end, and at 45° off it misses the lock.
 
 ## Comments
+
+2026-11-01: Done on `build-s2`, with main (T2) merged in. `test_rider_physics.gd`: dropped on a level
+rail at 8 m/s, it slid 15.02 m against 15.08 m predicted (-0.4 %), on both planks. `test_grinds.gd`: of
+202 candidate rails all lock and 182 are slid end to end (rail 266, 52 m, OSM 51480299 and 48786854),
+and on the longest rail 25° off locks and 45° off misses. Friction on steel (0.2) is an uncited handbook
+figure and on concrete (0.3) a choice, as the README says. The ride review of the first commit found no
+run that rides differently; its findings are answered in the PR. Nobody has played it: the balance
+rates and the lock's reach want a person's hands.
