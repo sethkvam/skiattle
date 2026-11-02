@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: City map
 Needs: S6
-Branch: -
+Branch: night/S7-street-spot-finder-rules-from-the
 
 ## Task
 
@@ -28,8 +28,8 @@ run the city's ride check and have the ride reviewer read it.
 
 ## Done when
 
-- [ ] Westlake Plaza's ledges are found within 80 m, as a `ledge` of 0.25 to 1.2 m.
-- [ ] Freeway Park's biggest wall is under 3 m, or flagged unverified.
+- [x] Westlake Plaza's ledges are found within 80 m, as a `ledge` of 0.25 to 1.2 m.
+- [x] Freeway Park's biggest wall is under 3 m, or flagged unverified.
 - [ ] The S6 table is re-run with the new counts, and the city runs still ride 10/10.
 
 ## Comments
