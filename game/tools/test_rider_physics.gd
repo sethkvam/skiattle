@@ -526,6 +526,7 @@ func _grinds(world: Node3D) -> bool:
 	ledge.queue_free()
 	floor.queue_free()
 	await physics_frame
+	return ok
 
 
 ## Up a 25° ramp whose top edge is the lip, reaching it at 16 m/s with no jump: the angle it leaves at.
