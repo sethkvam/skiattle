@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Rider
 Needs: -
-Branch: -
+Branch: night/T2-leave-the-snow-at-a-lip
 
 ## Task
 
