@@ -106,9 +106,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_survival_career.json")
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_survival_career_%d.json" % OS.get_process_id())  # two gates at once don't share it
 	var ok := _medals()
 	ok = _same_seed() and ok
 	ok = _spawner() and ok
@@ -138,6 +136,8 @@ func _run() -> void:
 		print("  the whole event on the %s in %.1fs" % [kind, (Time.get_ticks_msec() - t1) / 1000.0])
 	print("survival: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	Engine.time_scale = 1.0
+	if FileAccess.file_exists(Events.career_path):
+		DirAccess.remove_absolute(Events.career_path)
 	quit(0 if ok else 1)
 
 
@@ -631,17 +631,21 @@ func _levels() -> bool:
 	end.pending = 1
 	end._next_offer()
 	ok = _check("nothing left: first aid, %.0f health, and no choice to slow time for" % end.health, end.offer.is_empty() and end.speed == 1.0 and end.health == 50.0 + Survival.FIRST_AID_HEAL) and ok
+	var dying = _range()
+	dying.add_xp(dying.xp_needed() * 3)
+	dying.tick(DT, Vector3.ZERO, Vector3.ZERO, true, 0.0, 0.0)
+	var was_open: bool = not dying.offer.is_empty()
+	dying.health = 0.0
+	dying.tick(DT * dying.speed, Vector3.ZERO, Vector3.ZERO, true, 0.0, 0.0)
+	ok = _check("death with a choice open: nothing left on offer, time back to full", was_open and dying.dead and dying.offer.is_empty() and dying.pending == 0 and dying.speed == 1.0) and ok
 	# Tricks pay XP.
-	var trick = _range()
-	trick.landed("clean", 2)
-	var clean: int = trick.xp + (trick.level - 1) * 1000
-	trick = _range()
-	trick.landed("hard", 2)
-	var hard: int = trick.xp
-	var crash = _range()
-	crash.landed("crash", 2)
-	return _check("two tricks pay %d XP landed clean, %d hard, %d crashed" % [Survival.TRICK_XP * 2, Survival.TRICK_XP, crash.xp],
-			clean >= 1 and hard + 5 * 0 >= 0 and crash.xp == 0 and crash.level == 1) and ok
+	var paid := {}
+	for result in ["clean", "hard", "crash"]:
+		var trick = _range()
+		trick.landed(result, 2)
+		paid[result] = trick.xp + _xp_below(trick)
+	return _check("two tricks pay %d XP landed clean, %d hard, %d crashed" % [paid.clean, paid.hard, paid.crash],
+			paid.clean == 2 * Survival.TRICK_XP and paid.hard == Survival.TRICK_XP and paid.crash == 0) and ok
 
 
 # --- The courses ---
@@ -801,13 +805,14 @@ func _at_the_shore(world, shore: Vector3, level: float) -> bool:
 			r._add(i % 3, shore.x + 20.0, h, z)
 	var rider := Vector3(shore.x - 80.0, level, shore.z)
 	var lowest := INF
+	var got_wet := 0
 	for i in 1800:
 		r.tick(DT, rider, Vector3.ZERO, true, 0.0, 0.0)
 		for k in r.n:
 			lowest = minf(lowest, r.y[k])
-	# The ray looks at the ground where it ends, so a dip short of that can wet a foot, no more.
-	return _check("%d walk at a rider 80 m out on the Sound for 30 s: their feet at %.2f m at the lowest, the water at %.2f m" % [r.n, lowest, level],
-			r.n > 5 and lowest > level - 0.1)
+			got_wet += 1 if r.y[k] < level else 0
+	return _check("%d walk at a rider 80 m out on the Sound for 30 s: their feet at %.2f m at the lowest, the water at %.2f m, %d zombie-ticks under it" % [r.n, lowest, level, got_wet],
+			r.n > 5 and got_wet == 0)
 
 
 ## A place 30 m back from the water, west of from; the test fails on a place with no water in reach.
@@ -1234,6 +1239,9 @@ func _whole_event(kind: String) -> bool:
 	ok = _check("the result reaches the career object: %s, medal %s" % [best, medal], best.get("survived_s", 0.0) >= r.t - 1e-3) and ok
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(Events.career_path))
 	ok = _check("and the career file", saved is Dictionary and saved.best.has(EVENT_ID) and saved.best[EVENT_ID].survived_s >= r.t - 1e-3 and saved.medals.get(EVENT_ID, "") != "") and ok
+	await physics_frame
+	await physics_frame
+	ok = _check("the result stands alone on the screen, with no choice over it", ride._choices.text == "" and ride._middle.text.contains("Survived")) and ok
 	var again: bool = ride._middle.text.contains("Enter: again")
 	ride._next()
 	ok = _check("Enter rides it again, from the gate", again and ride.state == ride.State.COUNT and ride.survival != r and ride.survival.t == 0.0) and ok
