@@ -25,4 +25,6 @@ rail at 8 m/s, it slid 15.02 m against 15.08 m predicted (-0.4 %), on both plank
 and on the longest rail 25° off locks and 45° off misses. Friction on steel (0.2) is an uncited handbook
 figure and on concrete (0.3) a choice, as the README says. The ride review of the first commit found no
 run that rides differently; its findings are answered in the PR. Nobody has played it: the balance
-rates and the lock's reach want a person's hands.
+rates want a person's hands.
+
+2026-11-02: At the owner's word the lock now fires only when the body touches the spot; it used to reach 0.5 m. `test_grinds.gd` starts on the bar: all 202 candidates lock and 183 are slid end to end. A 10° drift into a rail's side stays free to 0.371 m off the line, and 45° into it stays a wall.

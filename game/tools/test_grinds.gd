@@ -14,7 +14,7 @@ const Spots = preload("res://scripts/spots.gd")
 
 const DROP_V := 8.0
 const RAILS := 5
-const OVER_M := 0.1   # m over the line it is dropped from: a steep rail falls away under the rider
+const OVER_M := 0.02  # m over the line it is dropped from: within GRIND_TOUCH, so the body starts on the bar
 const WHOLE_M := 1.0  # m of the piece it may miss: it starts half a metre in
 const MU_PAID := 0.2  # a rail dropping at least this per metre pays its steel friction (profile mu_steel)
 const SLID_MIN := 0.8  # share of the candidates slid whole: a bar beside the rail or a model stops some, bends upset a few
@@ -119,8 +119,11 @@ func _drop(line: PackedVector3Array, deg: float, s: float, only_lock := false) -
 		_rider.velocity = Vector3.ZERO
 		await physics_frame
 	_rider.driver = Balancer.new()
-	_rider.place(start + Vector3.UP * OVER_M, flat)
-	_rider.velocity = flat * DROP_V * sqrt(1.0 - along.y * along.y) + Vector3.UP * along.y * DROP_V
+	var vel := flat * DROP_V * sqrt(1.0 - along.y * along.y) + Vector3.UP * along.y * DROP_V
+	# At an angle it must come down on the line to touch it, so it starts back along its flight.
+	var fall := sqrt(2.0 * OVER_M / Rider.G) if deg != 0.0 else 0.0
+	_rider.place(start + Vector3.UP * OVER_M - vel * fall, flat)
+	_rider.velocity = vel
 	for i in int(s * Engine.physics_ticks_per_second):
 		await physics_frame
 		_cam.global_position = _rider.global_position + Vector3.UP * 5.0

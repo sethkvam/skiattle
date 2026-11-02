@@ -98,7 +98,8 @@ const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
 const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
 const SPOT_LAYER := 8       # collision layer of street spots (scripts/spots.gd)
 const GRIND_ALIGN_DEG := 30.0  # travel and plank off a rail's line for the lock (the task; LAND_TOL_DEG)
-const GRIND_CAPTURE := 0.5  # m in plan from the line: the 0.3 m body and half a ledge, met before the wall
+const GRIND_TOUCH := 0.03   # m past the capsule that counts as touching: move_and_slide stops safe_margin (0.02 m) short
+const GRIND_REACH := 0.55   # m in plan from the line of a spot it touches: the 0.3 m body and half a ledge
 const GRIND_ABOVE := 0.35   # m the soles may be over the line to land on it, and ...
 const GRIND_BELOW := 1.1    # ... under it to ride into it: spots.gd's 0.9 m rail and some margin
 const GRIND_SINK := 0.15    # m the soles may already be through the top
@@ -228,7 +229,7 @@ var _left_grind := false    # is_on_floor() still reads the frame before the loc
 var _skip_body: Node = null  # the spot just left ...
 var _skip_until := 0.0      # ... and the clock it can be locked again at
 var _ease := Vector3.ZERO   # what the lock moved the body by, eased out of the figure
-static var _grind_box: BoxShape3D
+static var _grind_touch: CapsuleShape3D  # the body and GRIND_TOUCH, to find what it touches
 var _deck: Node3D           # a snowskate's deck, turned apart from the rider
 var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
 var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
@@ -372,7 +373,12 @@ func _physics_process(delta: float) -> void:
 			_touch_v = v
 			_touch_vn = maxf(-v.dot(get_floor_normal()), 0.0)
 		velocity = _along_floor(v, get_floor_normal(), was_on_snow, wall != null)
-	if wall:
+	on_water = is_on_floor() and _floor_is_water()
+	_left_grind = false
+	# Before the wall below: the rail's side or end is one until the rider locks on.
+	if not fallen and not sunk and not on_water and not _launched:
+		_try_grind(v)
+	if wall and not grinding:
 		# Met partway through a frame, a wall takes its speed over two frames, so the crash goes by
 		# the speed into it as it is met rather than by the speed lost.
 		var who := wall.get_collider()
@@ -383,10 +389,6 @@ func _physics_process(delta: float) -> void:
 		if into > WALL_CRASH_V and not fallen:  # the body takes the hit and drops where it met the wall
 			velocity = Vector3(0.0, minf(velocity.y, 0.0), 0.0)
 			_crash("wall", {"into": into, "collider": collider_name(who)})
-	on_water = is_on_floor() and _floor_is_water()
-	_left_grind = false
-	if not fallen and not sunk and not on_water and not _launched:
-		_try_grind()
 	_pose(delta)
 
 
@@ -420,25 +422,27 @@ func _sink() -> void:
 	collision_mask = 1
 
 
-## Locks onto a rail or ledge within reach, if the rider is landing on its line or riding into it
-## (at its end, or closing on its side) with the travel and plank within GRIND_ALIGN_DEG of it. A
+## Locks onto a rail or ledge the body is touching, if the rider is landing on its line or riding into
+## it (at its end, or closing on its side) with the travel and plank within GRIND_ALIGN_DEG of it. A
 ## landing that would crash on snow, too hard or tilted, misses the lock and meets the spot as what it
-## is. A landing that locks is judged like any other.
-func _try_grind() -> void:
-	var travel := Vector3(velocity.x, 0.0, velocity.z)
+## is. A landing that locks is judged like any other. v0 is the velocity before this frame's slide,
+## which turns a rider along whatever it hit: the angle it met the spot at is the one that counts.
+func _try_grind(v0: Vector3) -> void:
+	var travel := Vector3(v0.x, 0.0, v0.z)
 	if travel.length() < GRIND_MIN_LOCK:
 		return
-	if _grind_box == null:
-		_grind_box = BoxShape3D.new()
-		_grind_box.size = Vector3(2.0 * GRIND_CAPTURE, GRIND_BELOW + GRIND_ABOVE, 2.0 * GRIND_CAPTURE)
+	if _grind_touch == null:
+		_grind_touch = CapsuleShape3D.new()
+		_grind_touch.radius = RADIUS + GRIND_TOUCH
+		_grind_touch.height = 1.7 + 2.0 * GRIND_TOUCH
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _grind_box
-	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * (GRIND_BELOW - GRIND_ABOVE) / 2.0)
+	q.shape = _grind_touch
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * 0.85)
 	q.collision_mask = SPOT_LAYER
 	q.exclude = [get_rid()]
 	var best := {}
 	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
-		var at := _grind_spot(hit.collider, travel)
+		var at := _grind_spot(hit.collider, v0)
 		if not at.is_empty() and (best.is_empty() or at.dist < best.dist):
 			best = at
 	if best.is_empty():
@@ -446,10 +450,8 @@ func _try_grind() -> void:
 	var t: Vector3 = (best.line[best.i + 1] - best.line[best.i]).normalized()
 	var n := (Vector3.UP - t * t.y).normalized()
 	var airborne := not on_snow
-	# Met as a floor this frame, the slide has already taken the speed into the top: _touch_vn kept it.
-	var touched := airborne and is_on_floor()
-	var vn := _touch_vn if touched else maxf(-velocity.dot(n), 0.0)
-	if velocity.dot(t) - (profile.mu_glide + profile.mu_skid) * vn < GRIND_MIN_V:
+	var vn := maxf(-v0.dot(n), 0.0)
+	if v0.dot(t) - (profile.mu_glide + profile.mu_skid) * vn < GRIND_MIN_V:
 		return  # what the landing leaves wouldn't slide
 	# On a pitched rail a rider stands upright as readily as square to the line.
 	var square := n if body_up().angle_to(n) < body_up().angle_to(Vector3.UP) else Vector3.UP
@@ -461,11 +463,10 @@ func _try_grind() -> void:
 	if rad_to_deg(asin(clampf(absf(heading.cross(flat).y), 0.0, 1.0))) > GRIND_ALIGN_DEG \
 			or rad_to_deg(asin(clampf(absf(heading.cross(travel.normalized()).y), 0.0, 1.0))) > GRIND_ALIGN_DEG:
 		return
-	var v := velocity
+	var v := v0
 	if airborne and air_s > 0.15:
-		if not touched:
-			_touch_v = v
-			_touch_vn = vn
+		_touch_v = v
+		_touch_vn = vn
 		v = _land(v, square)
 	grind_lean = -flat.signed_angle_to(travel, Vector3.UP) * GRIND_KINK_LEAN
 	heading = flat if heading.dot(flat) >= 0.0 else -flat
@@ -492,7 +493,7 @@ func _try_grind() -> void:
 
 ## Where this spot could take the rider: {dist, i, line (in the direction of travel), point, body},
 ## or {} if it's no rail or ledge, or isn't within reach and aligned.
-func _grind_spot(body: Object, travel: Vector3) -> Dictionary:
+func _grind_spot(body: Object, v0: Vector3) -> Dictionary:
 	if not body is Node or not (body.is_in_group("rail") or body.is_in_group("ledge")):
 		return {}
 	if not body.get_meta("rideable", false) or (body == _skip_body and clock < _skip_until):
@@ -500,7 +501,7 @@ func _grind_spot(body: Object, travel: Vector3) -> Dictionary:
 	if not body.is_in_group("rail") and body.get_meta("height_over_ground_m", 0.0) < GRIND_MIN_LEDGE:
 		return {}
 	var at := Vector2(global_position.x, global_position.z)
-	var way := Vector2(travel.x, travel.z).normalized()
+	var way := Vector2(v0.x, v0.z).normalized()
 	var best := {}
 	for line: PackedVector3Array in body.get_meta("placed", []):
 		for i in line.size() - 1:
@@ -508,7 +509,7 @@ func _grind_spot(body: Object, travel: Vector3) -> Dictionary:
 			var b := Vector2(line[i + 1].x, line[i + 1].z)
 			var c := Geometry2D.get_closest_point_to_segment(at, a, b)
 			var dist := c.distance_to(at)
-			if dist > GRIND_CAPTURE or (not best.is_empty() and dist >= best.dist) or a.distance_to(b) < 1e-3:
+			if dist > GRIND_REACH or (not best.is_empty() and dist >= best.dist) or a.distance_to(b) < 1e-3:
 				continue
 			var along := (b - a).normalized()
 			if rad_to_deg(absf(asin(clampf(along.cross(way), -1.0, 1.0)))) > GRIND_ALIGN_DEG:
@@ -520,8 +521,8 @@ func _grind_spot(body: Object, travel: Vector3) -> Dictionary:
 			var top := lerpf(line[i].y, line[i + 1].y, f)
 			var over := global_position.y - top
 			# Touching the top first makes it a floor for a frame, so a floor doesn't rule this out.
-			var landing := velocity.y <= 0.0 and over >= -GRIND_SINK and over <= GRIND_ABOVE
-			var closing := (c - at).normalized().dot(Vector2(velocity.x, velocity.z)) >= GRIND_CLOSING and dist > 0.01
+			var landing := v0.y <= 0.0 and over >= -GRIND_SINK and over <= GRIND_ABOVE
+			var closing := (c - at).normalized().dot(Vector2(v0.x, v0.z)) >= GRIND_CLOSING and dist > 0.01
 			var at_end := (forward and i == 0 and f < 1e-3) or (not forward and i == line.size() - 2 and f > 1.0 - 1e-3)
 			var into := over >= -GRIND_BELOW and over <= GRIND_SINK and (closing or at_end)
 			if not landing and not into:

@@ -492,7 +492,7 @@ https://doi.org/10.5957/mt1.1964.1.4.71.
 ### Grinds
 
 Land on a rail or ledge, or ride into its end or side, with the travel and the plank within 30° of its
-line, and the rider locks on (`rider.gd`, `_try_grind()`); 45° off misses, and the spot stays a wall or
+line, and the rider locks on the frame the body touches it (`rider.gd`, `_try_grind()`), never before; 45° off misses, and the spot stays a wall or
 a floor as before. Only spots S1 marks rideable lock (40° or less on the engine ground; 310 rails), and
 not a retaining wall's 5 cm coping, which is the ground. A landing that would crash on snow, too hard
 or tilted, misses too; one that locks is judged like any other landing.
@@ -529,12 +529,14 @@ Known limits:
 - The 3× relief makes rails steep, so most of them speed the rider up where the real rail wouldn't.
 - The autopilot balances if it happens onto a rail, but doesn't seek one out, and on the 13 city courses
   it never locks on one.
-- Nobody has played it yet: the balance rates and the lock's reach want a person's hands.
+- The lock needs the body to touch the spot, so a rider coming down has to fall on the bar. A capsule's
+  round bottom makes that about 0.3 m either side of the line; the side and end of a rail lock on contact.
+- Nobody has played it yet: the balance rates want a person's hands.
 
 `tools/test_grinds.gd` drops the balancing rider at 8 m/s on the higher end of all 310 rideable rails (20 s
 in the gate). 205 reach the end of their piece, 84 stop at a corner, 14 are blocked, 6 run out of speed
 and 1 loses its balance. Of the 202 with no corner sharper than the lock and a drop that pays their
-friction, all lock and 182 are slid end to end. The longest whole one is rail 266 (OSM ways 51480299 and
+friction, all lock and 183 are slid end to end. The longest whole one is rail 266 (OSM ways 51480299 and
 48786854): 52 m, 8.1 to 14.1 m/s.
 
 ### The snowskate

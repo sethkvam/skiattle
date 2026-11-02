@@ -506,7 +506,8 @@ func _grinds(world: Node3D) -> bool:
 	var locks := []
 	for deg in [25.0, 45.0]:
 		var way := Vector3(0.0, 0.0, -8.0).rotated(Vector3.UP, deg_to_rad(deg))
-		rider = await _send(world, bar + Vector3(0.0, 0.3, -20.0) - way * 0.05, way)
+		# It has to come down on the bar to touch it: from 0.1 m up, that takes sqrt(2 x 0.1 / g).
+		rider = await _send(world, bar + Vector3(0.0, 0.1, -20.0) - way * sqrt(0.2 / Rider.G), way)
 		var locked := await _until(func(): return rider.grinding, 0.5)
 		locks.append(locked)
 		rider.queue_free()
@@ -524,13 +525,35 @@ func _grinds(world: Node3D) -> bool:
 	rider.queue_free()
 	await physics_frame
 
-	# Riding alongside, 0.45 m off the line, on the snow: within reach, but not riding into it.
+	# Riding alongside, 0.45 m off the line, on the snow: clear of the bar.
 	rider = await _send(world, Vector3(0.45, 0.05, 0.0), Vector3(0.0, 0.0, -8.0))
 	var beside := await _until(func(): return rider.grinding, 1.0)
 	pass_it = not beside
 	print("riding along beside a rail locks %s  -> %s" % [beside, "PASS" if pass_it else "FAIL"])
 	ok = ok and pass_it
 	rider.queue_free()
+
+	# Drifting into its side on the snow: free until the body meets the bar, and 45° hits it as a wall.
+	var side_x := []
+	var side_locks := []
+	for deg in [10.0, 45.0]:
+		var drift := Vector3(0.0, 0.0, -6.0).rotated(Vector3.UP, deg_to_rad(deg))
+		rider = await _send(world, Vector3(0.8, 0.05, 0.0), drift)
+		var free_x: float = rider.global_position.x
+		for i in 60:
+			await physics_frame
+			if rider.grinding:
+				break
+			free_x = absf(rider.global_position.x)
+		side_x.append(free_x)
+		side_locks.append(rider.grinding)
+		rider.queue_free()
+		await physics_frame
+	var met: float = Rider.RADIUS + Spots.RAIL_W + Rider.GRIND_TOUCH + 6.0 * sin(deg_to_rad(10.0)) / Engine.physics_ticks_per_second
+	pass_it = side_locks[0] and side_x[0] <= met and not side_locks[1]
+	print("into a rail's side at 10°: locks %s, free to %.3f m off the line (touch by %.3f m); at 45° locks %s  -> %s"
+			% [side_locks[0], side_x[0], met, side_locks[1], "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
 	long.queue_free()
 	await physics_frame
 
