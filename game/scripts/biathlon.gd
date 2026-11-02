@@ -197,6 +197,7 @@ class Race:
 	var penalty_done := 0         # laps of them finished
 	var penalty_total := 0
 	var falls := 0
+	var stopped_m := 0.0          # how far from the mat's middle the rider last stopped
 	var _terrain: Node
 
 	func _init(e: Dictionary, terrain: Node, seed_value: int) -> void:

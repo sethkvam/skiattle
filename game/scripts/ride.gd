@@ -56,7 +56,8 @@ const MAT_M := 4.0          # m from the mat's middle that counts as on it (a ga
 const MAT_STOP_MS := 1.0    # m/s, slow enough to take the rifle off
 const MAT_HINT_M := 40.0    # m out the HUD says to stop
 const LAP_WINDOW_M := 12.0  # m along a penalty lap it can be followed by, so no lap can be cut across
-const LAP_OFF_M := 8.0      # m off a penalty lap that stops it counting
+const LAP_OFF_M := 8.0      # m off a penalty lap that stops it counting ...
+const LAP_OFF_S := 5.0      # ... and s off it before the rider is put back where it left
 const AIM_MS := 0.25        # m/s the sight moves across the targets on the keys
 const SCOPE_FOV := 1.0      # degrees, the least Godot takes: 0.87 m of the bank top to bottom
 const OUT_S := 10.0         # s another rider may stand still before it is out of the heat (test_runs.gd's ABANDON_S)
@@ -1029,10 +1030,13 @@ func _end_event() -> void:
 	race = null
 	_stopping = false
 	_shooter = null
+	_lap_off_s = 0.0
 	if _rifle:
 		_rifle.queue_free()
 		_rifle = null
-		rider._body.position.y = 0.18
+		_lie_down(false)
+	if _reticle:
+		_reticle.visible = false
 	_waiting = false
 	_ready_next = false
 	_over = false
@@ -1264,6 +1268,8 @@ var _shooter                   # Biathlon.AutoShooter, or null on the keys
 var _aim := Vector2.ZERO
 var _stopping := false         # the autopilot is braking onto the mat
 var _locate_m := 60.0          # m along the line the rider is looked for (Course.locate's window)
+var _lap_off_s := 0.0          # s off the penalty lap
+var _body_y := -1.0            # the rider's body height while it lies prone
 
 
 ## The heart rate and the bout, under the speed, and the shooting keys and the sight on the mat.
@@ -1306,13 +1312,19 @@ func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 		return false
 	checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 	if at.dist > OFF_RESET_M or rider.global_position.y < _low_y - 30.0:
-		_stopping = false
+		_stop_stopping()
+		race.falls += rider.crashes.size()
 		_respawn(checkpoint)
 		return true
 	if race.phase == "penalty":
 		if at.dist > LAP_OFF_M:  # off the oval nothing counts, and its window holds s where it was
+			_lap_off_s += delta
 			_middle.text = "Back on the penalty loop"
+			if _lap_off_s > LAP_OFF_S:
+				_lap_off_s = 0.0
+				_respawn(s)
 			return true
+		_lap_off_s = 0.0
 		_middle.text = ""
 		race.penalty_done = mini(floori((s + 3.0) / race.lap.length), race.penalty_laps)
 		if s >= course.length - 3.0:
@@ -1325,19 +1337,31 @@ func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 	var to_mat := Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()
 	var near: bool = s > course.length / 2.0 and to_mat <= MAT_HINT_M
 	_middle.text = "Stop on the mat" if near else ""
+	var slow: bool = rider.velocity.length() <= MAT_STOP_MS
 	if near and to_mat <= MAT_M:
 		if _autopilot and not _stopping:
 			_stopping = true
 			rider.driver = null
-		if rider.velocity.length() <= MAT_STOP_MS:
+		if slow:
 			_start_bout()
+	elif _stopping and slow:  # stopped short of the mat, or sent back by R: on to it again
+		_stop_stopping()
 	return true
+
+
+## The autopilot takes the rider on again after braking for the mat.
+func _stop_stopping() -> void:
+	if _stopping:
+		_stopping = false
+		rider.brake = false
+		rider.driver = _autopilot if _autopilot else _keys
 
 
 ## On the mat: the rider still, the rifle off its back, the view down the sights.
 func _start_bout() -> void:
 	_stopping = false
 	race.falls += rider.crashes.size()
+	race.stopped_m = Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()
 	race.start_bout()
 	Biathlon.show_targets(_range_node, race.bank)
 	state = State.SHOOT
@@ -1345,8 +1369,7 @@ func _start_bout() -> void:
 	rider.driver = null
 	rider.place(race.mat + Vector3.UP * 0.15, race.lane)
 	if race.stance() == "prone":
-		rider._body.rotation.x = -PI / 2.0  # flat over the skis; the rider's pose takes it back up
-		rider._body.position.y = 0.3
+		_lie_down(true)
 	Biathlon.shoulder(_rifle, race)
 	_aim = race.bank.target_center(0)
 	_shooter = null
@@ -1406,14 +1429,26 @@ func _end_bout() -> void:
 	var misses: int = race.end_bout()
 	state = State.RIDE
 	_carry_rifle()
-	rider._body.position.y = 0.18
+	_lie_down(false)
 	if misses > 0:
 		_set_line(race.penalty_course(), LAP_WINDOW_M)
-		_middle.text = "%d of %d: %d penalty lap%s" % [Biathlon.SHOTS - misses, Biathlon.SHOTS, misses, "" if misses == 1 else "s"]
+		_trick_text = "%d of %d: %d penalty lap%s" % [Biathlon.SHOTS - misses, Biathlon.SHOTS, misses, "" if misses == 1 else "s"]
 	else:
 		_set_line(race.loop, 60.0)
-		_middle.text = "5 of 5, clean"
-	_trick.text = ""
+		_trick_text = "%d of %d, clean" % [Biathlon.SHOTS, Biathlon.SHOTS]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+## Flat over the skis, square to the lane, or back up. The rider's pose sets the rest once it runs
+## again, except the body's height, which it never changes.
+func _lie_down(down: bool) -> void:
+	if down:
+		_body_y = rider._body.position.y
+		rider._body.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+		rider._body.position.y = _body_y + 0.12
+	elif _body_y >= 0.0:
+		rider._body.position.y = _body_y
+		_body_y = -1.0
 
 
 func _next_loop() -> void:
