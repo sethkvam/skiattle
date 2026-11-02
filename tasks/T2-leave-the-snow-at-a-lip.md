@@ -1,10 +1,9 @@
 # T2: Leave the snow at a lip
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: -
-Branch: -
+Branch: night/T2-leave-the-snow-at-a-lip
 
 ## Task
 
@@ -38,9 +37,9 @@ a few degrees and keeps the snap; a kicker's lip, a deck's edge or a curb drops 
 
 ## Done when
 
-- [ ] Ridden up a 25° kicker at 16 m/s without the jump (`test_rider_physics.gd`), the rider leaves the lip within 1° of 25°.
-- [ ] `test_features.gd` sends the rider up the big air's kicker to leave the lip at 15, 16.5 and 18 m/s: every touchdown at 1.8 m EFH or less.
-- [ ] The city's runs, the three event courses and the ski areas ride at their baselines, with a before-and-after ride trace (`docs/OVERNIGHT.md`, "Review").
+- [x] Ridden up a 25° kicker at 16 m/s without the jump (`test_rider_physics.gd`), the rider leaves the lip within 1° of 25°.
+- [x] `test_features.gd` sends the rider up the big air's kicker to leave the lip at 15, 16.5 and 18 m/s: every touchdown at 1.8 m EFH or less.
+- [x] The city's runs, the three event courses and the ski areas ride at their baselines, with a before-and-after ride trace (`docs/OVERNIGHT.md`, "Review").
 
 ## Comments
 
@@ -48,3 +47,16 @@ a few degrees and keeps the snap; a kicker's lip, a deck's edge or a curb drops 
 
 Filed by J1 (`night/J1-built-features-kickers-berms`). J1 couldn't change `rider.gd`: D1 holds the
 Rider lane tonight.
+
+### 2026-11-01
+
+Launches only off takeoffs (kicker, jump, big air). The rule the task suggested, on all snow, sank High
+Point in Colman Pool at 3,362 m and added falls on Pike Street and Volunteer Park, so terrain, models,
+rollers and berms keep the snap; the README's Known limits say so. J1's "reach 16.5 m/s" actually reached
+the lip at 14.9: the test's first step used the last landing's stale floor normal, which took speed off the
+ramp. `_ride_up` now clears it, and the check requires the lip speed within 0.2 m/s.
+
+Closed by `634e66a`, `5b6a00d` and `3d6cf7d`, with this note's commit. `tools/validate.sh` passed on merge `bb87b94`
+(1238 s); the commits after it change only the README and this file. Compared run by run with `main`'s
+rides: all 252 ski-area runs identical on both profiles; in the city only the five runs that cross
+features moved, with falls 7 to 7 on skis and 6 to 5 on the board. The ride review found no ride-breaking defect.
