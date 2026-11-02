@@ -15,7 +15,8 @@
 # snow read the fall height as their EFH: 1.5 m lands clean, 4 m crashes, and the rider gets up
 # and rides on. A wall met at 20 m/s crashes, at 3 m/s it doesn't. The pop off a lip is capped at
 # POP_LIP, and on flat snow the jump still gives JUMP_MAX. Ridden up a 25° kicker at 16 m/s without
-# the jump, the rider leaves the lip within 1° of 25°; over a crest of SNAP_OFF or less it stays on the snow.
+# the jump, the rider leaves the lip within 1° of 25°; over a feature's crest of SNAP_OFF or less, or a crest
+# of 15° on the terrain, it stays on the snow.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -100,7 +101,8 @@ func _suite(world: Node3D) -> bool:
 	ok = await _walls(world) and ok
 	ok = await _pops(world) and ok
 	ok = await _kicker_lip(world) and ok
-	ok = await _crest(world) and ok
+	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
+	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	return ok
 
 
@@ -385,7 +387,8 @@ func _pops(world: Node3D) -> bool:
 func _kicker_lip(world: Node3D) -> bool:
 	var slope := deg_to_rad(25.0)
 	var run_up := 4.0
-	var body := _flat(world, Vector3(20.0, 1.0, 20.0), 1)
+	var body := _flat(world, Vector3(20.0, 1.0, 20.0), 1 | Rider.FEATURE_LAYER)
+	body.set_meta("type", "kicker")
 	body.rotation.x = slope  # rises towards -z, with its lip 10 m along
 	var ramp := Vector3(0.0, sin(slope), -cos(slope))
 	var n := Vector3(0.0, cos(slope), sin(slope))
@@ -418,15 +421,15 @@ func _kicker_lip(world: Node3D) -> bool:
 	return ok
 
 
-## Over a crest where a 10° rise eases to 5°, at 16 m/s, on a heightmap as Terrain3D makes: on the snow throughout.
-func _crest(world: Node3D) -> bool:
+## At 16 m/s over a crest where a rise of rise_deg eases to 5°, on a heightmap on `layer`: on the snow throughout.
+func _crest(world: Node3D, layer: int, rise_deg: float, what: String) -> bool:
 	var hm := HeightMapShape3D.new()
 	hm.map_width = 11
 	hm.map_depth = 41
 	var data := PackedFloat32Array()
 	for j in hm.map_depth:  # 2 m cells, rising towards -z, the crest at j = 20
 		var along := (20 - j) * 2.0
-		var y := along * tan(deg_to_rad(5.0 if along > 0.0 else 10.0))
+		var y := along * tan(deg_to_rad(5.0 if along > 0.0 else rise_deg))
 		for i in hm.map_width:
 			data.append(y)
 	hm.map_data = data
@@ -434,9 +437,11 @@ func _crest(world: Node3D) -> bool:
 	cs.shape = hm
 	cs.scale = Vector3(2.0, 1.0, 2.0)
 	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.set_meta("type", "kicker")
 	body.add_child(cs)
 	world.add_child(body)
-	var rise := deg_to_rad(10.0)
+	var rise := deg_to_rad(rise_deg)
 	var rider: CharacterBody3D = await _clear_rider(world)
 	rider.set_physics_process(false)
 	rider.place(Vector3(0.0, -10.0 * tan(rise) + 0.02, 10.0), Vector3.FORWARD)
@@ -457,6 +462,6 @@ func _crest(world: Node3D) -> bool:
 	body.queue_free()
 	await physics_frame
 	var ok := on_at_start and passed and off == 0
-	print("crest     16 m/s over a 10° rise easing to 5°: %d frames off the snow  -> %s" % [off,
-			"PASS" if ok else "FAIL (a small crest launched it)"])
+	print("crest     16 m/s over a %.0f° rise easing to 5° on %s: %d frames off the snow  -> %s" % [rise_deg, what, off,
+			"PASS" if ok else "FAIL (the crest launched it)"])
 	return ok
