@@ -30,8 +30,8 @@ for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/G
 done
 [ -n "$godot" ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
 
-# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23).
-baseline_baker=38
+# Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23), and Baker's six from K2.
+baseline_baker=44
 baseline_stevens=75
 baseline_crystal=139
 

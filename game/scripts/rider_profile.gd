@@ -5,11 +5,11 @@ extends Resource
 ## plank's part from its `profile`: gliding and braking friction, drag areas, how fast the edges
 ## take out sideways speed, how much of that a carve hands back, the turn rates, the push when
 ## slow, how it planes on water, how a switch landing is taken, and the stance, which tells a
-## board's heelside from its toeside and names its spins frontside or backside. The two profiles
-## are riders/ski.tres and riders/snowboard.tres; the README ("Rider profiles") gives each
-## number's source. Later rider tasks (D2's splitboard, D3's snowskate) add a .tres each.
+## board's heelside from its toeside and names its spins frontside or backside. The profiles are
+## riders/ski.tres, riders/snowboard.tres and riders/snowskate.tres; the README ("Rider profiles")
+## gives each number's source. D2's splitboard adds a .tres of its own.
 
-## "ski" or "snowboard": which figure rider.gd builds and how it names the grabs.
+## "ski", "snowboard" or "snowskate": which figure rider.gd builds and how it names the grabs.
 @export var kind := "ski"
 @export var name := "Skis"
 
@@ -44,6 +44,10 @@ extends Resource
 ## toeside edge has `grip` and its heelside `grip_heel`.
 @export var grip := 10.0
 @export var grip_heel := 10.0
+## The most the edges hold, as a share of the load on the snow: the friction of the base across the
+## plank. Past it a side slope or a turn slides the plank out. Steel edges bite into anything this
+## game calls a floor, so skis and the board never reach it.
+@export var edge_hold := 1.0e9
 ## Share of the energy the edges take out that a clean carve turns along the plank.
 @export var carve := 0.75
 ## rad/s the plank turns at walking pace, and at rider.gd's TURN_V.
@@ -67,6 +71,10 @@ extends Resource
 @export var trim_max := 0.21
 @export var wet_area := 0.2
 @export var cf_wet := 0.004
+
+@export_group("Deck")
+## No bindings: the deck turns apart from the rider in the air and has to be caught (rider.gd).
+@export var deck_free := false
 
 @export_group("Look")
 @export var plank_color := Color(0.96, 0.80, 0.10)

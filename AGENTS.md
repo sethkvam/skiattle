@@ -12,7 +12,7 @@ you work and the full `tools/validate.sh` before you open a PR (`make quick`, `m
 physics check, the ride-mode check, the ten city runs, the bus, the tree collision probe,
 the settings test and the three ski areas, each under a timeout, and
 fails on any Godot script error in a log. The ski areas pass against baselines at the top
-of the script: every run since T1 and S3 (38/38, 75/75, 139/139). A PR that adds runs
+of the script: every run since T1 and S3 (44/44 since K2's traced runs, 75/75, 139/139). A PR that adds runs
 raises its baseline; nothing lowers one.
 
 ## Known issues, so nobody rediscovers them

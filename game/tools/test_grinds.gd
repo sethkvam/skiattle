@@ -71,7 +71,6 @@ func _run() -> void:
 	var slid := 0
 	var missed := 0
 	var ends := {}
-	var blockers := {}
 	for r: Dictionary in rails:
 		var id: int = r.node.get_meta("spot_id")
 		var s: Dictionary = by_id.get(id, {})
@@ -79,12 +78,6 @@ func _run() -> void:
 		var g := await _drop(r.line, 0.0, r.m / 3.0 + 30.0)
 		var end: String = g.get("end", "no lock")
 		ends[end] = ends.get(end, 0) + 1
-		if end == "blocked":
-			var hit := KinematicCollision3D.new()
-			var what := "?"
-			if _rider.test_move(_rider.global_transform, _rider.velocity.normalized() * 0.5, hit):
-				what = _kind_of(hit.get_collider())
-			blockers[what] = blockers.get(what, 0) + 1
 		ok = ok and in_file
 		if r.candidate:
 			var whole: bool = end == "end" and g.get("length_m", 0.0) >= r.m - WHOLE_M and _rider.crashes.is_empty()
@@ -99,7 +92,7 @@ func _run() -> void:
 	var enough := slid >= SLID_MIN * candidates and slid >= RAILS and missed == 0
 	ok = ok and enough
 	print("%d candidates: %d slid end to end, %d didn't lock  -> %s" % [candidates, slid, missed, "PASS" if enough else "FAIL"])
-	print("all %d rideable rails end: %s; blocked by %s" % [rails.size(), ends, blockers])
+	print("all %d rideable rails end: %s" % [rails.size(), ends])
 	var first: PackedVector3Array = rails[0].line
 	for deg in [25.0, 45.0]:
 		var g := await _drop(first, deg, 0.6, true)
@@ -148,15 +141,6 @@ func _candidate(l: PackedVector3Array) -> bool:
 		if a.length() > 1e-3 and b.length() > 1e-3 and rad_to_deg(a.angle_to(b)) > Rider.GRIND_ALIGN_DEG:
 			return false
 	return true
-
-
-func _kind_of(c: Object) -> String:
-	if c is Node:
-		var n := c as Node
-		if n.has_meta("kind"):
-			return n.get_meta("kind")
-		return n.get_class() if n is Terrain3D else "model"
-	return "terrain"
 
 
 func _longest(n: Node) -> PackedVector3Array:
