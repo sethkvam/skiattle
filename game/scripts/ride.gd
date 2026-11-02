@@ -18,7 +18,8 @@ extends Node
 ## at its three caps, with the heat's places on the HUD; a judged event rides its runs and takes
 ## their scores from score_hook; a freeride rides a face from a start gate to a finish arch, with
 ## no line to keep to; a biathlon skis loops, stops on the mat to shoot and skis a penalty loop per
-## target left standing (scripts/biathlon.gd). Medals and best results go in the career file
+## target left standing (scripts/biathlon.gd); a banked slalom takes the faster of two timed runs, a
+## run that misses a gate not counting. Medals and best results go in the career file
 ## (Events.career_path).
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
@@ -34,6 +35,7 @@ const Autopilot = preload("res://scripts/autopilot.gd")
 const ChaseCamera = preload("res://scripts/chase_camera.gd")
 const Events = preload("res://scripts/events.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
+const Features = preload("res://scripts/features.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -96,6 +98,7 @@ var _title: Label
 var profiles: Array = []   # the loaded PROFILE_PATHS
 var profile: Resource      # the one the rider is on
 var _picker: HBoxContainer
+var _picked_kind := ""     # what the picker holds; an event's own rider lasts only as long as the event
 var _trick_keys: Label
 
 
@@ -248,6 +251,7 @@ func _follow(delta: float) -> void:
 		if active_event.get("format", "") == "biathlon" and _follow_biathlon(delta, at):
 			return
 		checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
+		_pass_gates(at.offset)
 		if s >= course.length - 3.0:
 			_finish()
 			return
@@ -268,6 +272,7 @@ func _follow(delta: float) -> void:
 
 func _start(c) -> void:
 	course = c
+	Features.set_course(get_parent(), course.name)
 	if active_event.is_empty():
 		_autopilot_on = false  # a timed run starts on the keys
 	_menu.visible = false
@@ -284,6 +289,7 @@ func _start(c) -> void:
 	rider.driver = null
 	checkpoint = 0.0
 	clock = 0.0
+	_missed = 0
 	_respawn(0.0)
 	respawns = 0
 	_pause_rider(true)
@@ -296,6 +302,7 @@ func _respawn(at: float) -> void:
 	var p: Vector3 = course.point_at(at)
 	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
 	s = at
+	_next_gate = _gate_after(at)
 	respawns += 1
 	_sunk_s = 0.0
 	_middle.text = ""
@@ -323,11 +330,12 @@ func _finish(crossed := true) -> void:
 		_stage_result()
 		return
 	var prev: float = best.get(_best_key(course), INF)
-	if clock < prev:
+	if clock < prev and _missed == 0:  # a run that missed a slalom's gate doesn't count
 		best[_best_key(course)] = clock
 		_save_best()
 	_middle.text = "%s\n%s%s\nEnter: again   Esc: runs" % [course.name, _time(clock),
-			"   best!" if clock < prev else "   best %s" % _time(prev)]
+			"   missed %d gates: it doesn't count" % _missed if _missed > 0
+			else "   best!" if clock < prev else "   best %s" % _time(prev)]
 
 
 func _toggle_free() -> void:
@@ -354,6 +362,7 @@ func _toggle_free() -> void:
 
 func _show_menu() -> void:
 	_end_event()
+	Features.set_course(get_parent(), "")
 	state = State.MENU
 	_pause_rider(true)
 	if rider:
@@ -407,20 +416,26 @@ func _fill_runs() -> void:
 ## Put the rider on the profile of that kind ("ski", "snowboard"), remember it, and show that
 ## rider's best times and grab names. An unknown kind picks the first profile.
 func pick_rider(kind: String) -> void:
-	profile = profiles[0]
-	for p in profiles:
-		if p.kind == kind:
-			profile = p
-	rider.profile = profile
+	_use_profile(kind)
+	_picked_kind = profile.kind
 	_save_rider_pick()
 	if _picker:
 		for b in _picker.get_children():
 			if b is Button:
 				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
-	if _trick_keys:
-		_trick_keys.text = _trick_keys_text()
 	if state == State.MENU and _menu_list:
 		_fill_runs()
+
+
+## Puts the rider on the profile of that kind (the first if it's unknown), without keeping it as the pick.
+func _use_profile(kind: String) -> void:
+	profile = profiles[0]
+	for p in profiles:
+		if p.kind == kind:
+			profile = p
+	rider.profile = profile
+	if _trick_keys:
+		_trick_keys.text = _trick_keys_text()
 
 
 ## Best times are kept by run name on skis, as before D1, and by run and rider otherwise.
@@ -461,6 +476,10 @@ func _update_hud() -> void:
 	elif state == State.SHOOT:
 		_progress.value = 100.0 * race.shots / Biathlon.SHOTS
 		_distance.text = "%d of %d shots%s" % [race.shots, Biathlon.SHOTS, auto]
+	elif not course.gates.is_empty():
+		_progress.value = 100.0 * s / course.length
+		_distance.text = "gate %d of %d%s%s" % [mini(_next_gate + 1, course.gates.size()), course.gates.size(),
+				"   missed %d: this run won't count" % _missed if _missed > 0 else "", auto]
 	else:
 		_progress.value = 100.0 * s / course.length
 		_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, auto]
@@ -505,9 +524,67 @@ func _build_markers() -> void:
 		_banner(active_event.get("gate_s_m", 0.0), "START", Color(0.1, 0.6, 0.2))
 		_banner(active_event.get("arch_s_m", course.length), "FINISH", Color(0.85, 0.1, 0.1), FINISH_HALF_W)
 		return
-	_gates(course)
+	if course.gates.is_empty():
+		_gates(course)
+	else:
+		_slalom_gates(course)
 	_banner(0.0, "START", Color(0.1, 0.6, 0.2))
 	_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
+
+
+## A pair of poles at each of a slalom's gates, red and blue by turns, on the snow at the width that counts
+## as through it: on the course's banks where they stand over the ground, else on the ground.
+func _slalom_gates(c) -> void:
+	var banks := Features.course_feature(get_parent(), c.name)
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.03
+	pole.bottom_radius = 0.03
+	pole.height = 2.6
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = pole
+	mm.instance_count = 2 * c.gates.size()
+	for i in c.gates.size():
+		var t: float = c.gates[i]
+		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
+		var col := Color(0.85, 0.1, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.85)
+		for k in 2:
+			var v: float = Events.SLALOM_HALF_W * (1.0 if k == 0 else -1.0)
+			var q: Vector3 = c.point_at(t) + side * v
+			var y: float = q.y - 1.0  # course points sit 1 m over the snow
+			if _terrain:
+				var h: float = _terrain.data.get_height(q)
+				y = h if not is_nan(h) else y
+			if not banks.is_empty():
+				y = maxf(y, Features.top_y(banks, t, v))
+			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, Vector3(q.x, y + pole.height / 2.0, q.z)))
+			mm.set_instance_color(2 * i + k, col)
+	var inst := MultiMeshInstance3D.new()
+	inst.name = "SlalomGates"
+	inst.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	inst.material_override = mat
+	_markers.add_child(inst)
+
+
+## The first gate past arc length t.
+func _gate_after(t: float) -> int:
+	if course == null:
+		return 0
+	var i := 0
+	while i < course.gates.size() and course.gates[i] <= t:
+		i += 1
+	return i
+
+
+## Counts the gates the rider has just gone by: through one within SLALOM_HALF_W of the line, else missed.
+func _pass_gates(offset: float) -> void:
+	while _next_gate < course.gates.size() and s >= course.gates[_next_gate]:
+		if absf(offset) > Events.SLALOM_HALF_W:
+			_missed += 1
+		_next_gate += 1
 
 
 ## Pairs of poles every step m along course c, half_w m either side of its line.
@@ -819,6 +896,9 @@ var _over := false             # the event's result is in: Enter rides it again
 var _arch := Vector3.ZERO      # a freeride's finish arch, on the snow, and the way through it
 var _arch_dir := Vector3.FORWARD
 var _gate_y := 0.0
+var _next_gate := 0            # the next of a slalom's gates (course.gates)
+var _missed := 0               # the gates this run has missed
+var _event_rider := ""         # the kind this event puts the rider on, or "" for the picker's
 var _positions: Label
 var _event_list: VBoxContainer
 
@@ -866,16 +946,21 @@ func _fill_events() -> void:
 				why = "%s builds it" % e.needs
 			elif _course_named(e.get("course", "")) == null:
 				why = "its run isn't on this map"
-			var b := Button.new()
-			b.name = "Event_%s" % e.id
-			var medal := String(career.medals.get(e.id, ""))
-			b.text = "    %s   %s%s%s" % [e.name, _event_line(e), "   %s" % medal.capitalize() if medal != "" else "",
-					"   (%s)" % why if why != "" else ""]
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_font_size_override("font_size", 20)
-			b.disabled = why != ""
-			b.pressed.connect(start_event.bind(e))
-			_event_list.add_child(b)
+			# An event with its own riders ("riders", the default first) has a button each, with its own results.
+			var kinds: Array = e.get("riders", [""])
+			for i in kinds.size():
+				var kind: String = kinds[i]
+				var id := _career_id(e, kind)
+				var b := Button.new()
+				b.name = "Event_%s" % id
+				var medal := String(career.medals.get(id, ""))
+				b.text = "    %s   %s%s%s" % [e.name, _event_line(e, kind), "   %s" % medal.capitalize() if medal != "" else "",
+						"   (%s)" % why if why != "" else ""]
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.add_theme_font_size_override("font_size", 20)
+				b.disabled = why != ""
+				b.pressed.connect(start_event.bind(e, kind))
+				_event_list.add_child(b)
 	_event_list.add_child(_heading("Timed runs"))
 
 
@@ -886,10 +971,20 @@ func _heading(text: String, size := 22) -> Label:
 	return l
 
 
-## An event's format and best result, for the menu.
-func _event_line(e: Dictionary) -> String:
-	var b: Dictionary = career.best.get(e.id, {})
+## The career file's key for event e on the rider of that kind: the event's id on its default rider or
+## where it has none of its own, else with the kind after it, so each rider keeps its own best.
+func _career_id(e: Dictionary, kind: String) -> String:
+	var kinds: Array = e.get("riders", [])
+	return e.id if kinds.is_empty() or kind == "" or kind == kinds[0] else "%s_%s" % [e.id, kind]
+
+
+## An event's format and best result, for the menu. kind: the rider of its own it is ridden on, if any.
+func _event_line(e: Dictionary, kind := "") -> String:
+	var b: Dictionary = career.best.get(_career_id(e, kind), {})
 	match e.format:
+		"banked_slalom":
+			var who := "skis" if kind == "ski" else "the %s" % kind
+			return "on %s, the faster of 2 runs%s" % [who, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
 		"cross":
 			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
 					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
@@ -924,14 +1019,22 @@ func _event_m(e: Dictionary) -> float:
 	return 0.0 if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))
 
 
-## Starts event e (events.json) at its first stage.
-func start_event(e: Dictionary) -> void:
+## Starts event e (events.json) at its first stage. kind: the rider of its own to ride it on, its default
+## if not given; an event without its own rides on the picker's.
+func start_event(e: Dictionary, kind := "") -> void:
 	var c = _course_named(e.get("course", ""))
 	if c == null:
 		return
 	_end_event()
 	active_event = e
+	if e.has("riders"):
+		_event_rider = kind if kind != "" else String(e.riders[0])
+		_use_profile(_event_rider)
 	match e.format:
+		"banked_slalom":
+			_event_course = c
+			judged = Events.TimedRuns.new(Events.RUNS[e.format])
+			stage = "run"
 		"cross":
 			_event_course = _ridden_line(e, c)
 			bracket = Events.Bracket.new(Events.field(events_data.get("cross_field", {})), hash(e.id) ^ Time.get_ticks_usec())
@@ -1039,6 +1142,9 @@ func _clear_others() -> void:
 
 func _end_event() -> void:
 	_clear_others()
+	if _event_rider != "":
+		_event_rider = ""
+		_use_profile(_picked_kind)
 	if _ground:
 		_ground.queue_free()
 		_ground = null
@@ -1077,7 +1183,7 @@ func _next() -> void:
 	if active_event.is_empty():
 		_start(course)
 	elif _over:
-		start_event(active_event)
+		start_event(active_event, _event_rider)
 	elif _ready_next:
 		_start_stage()
 
@@ -1249,6 +1355,9 @@ func _heat_ridden() -> void:
 
 ## A judged run scored by the hook; after the last run the event's score and medal.
 func _judged_run() -> void:
+	if active_event.format == "banked_slalom":
+		_timed_run()
+		return
 	var tricks := []
 	for l in rider.landings:
 		tricks.append(" + ".join(PackedStringArray(l.tricks)))
@@ -1273,6 +1382,28 @@ func _judged_run() -> void:
 		career.award(active_event.id, medal)
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, "%d points" % roundi(result) if result != null else "Scores come with S4",
+			": %s medal" % medal if medal != "" else ""]
+
+
+## A run of a banked slalom: its time counts unless it missed a gate, and the event's result is the faster
+## of the runs that count, kept for the rider it was ridden on.
+func _timed_run() -> void:
+	judged.add(_player_finish, _missed)
+	var head := _stage_name()
+	var line := "%s %s%s" % [head.left(1).to_upper() + head.substr(1), _time(_player_finish),
+			"   missed %d of %d gates: disqualified" % [_missed, course.gates.size()] if _missed > 0 else ""]
+	if not judged.done():
+		career.save()
+		_middle.text = line
+		return
+	var top: float = judged.best()
+	var id := _career_id(active_event, _event_rider)
+	career.keep(id, "time_s", top)
+	var medal := Events.medal_for_time(top, active_event.get("medals_s", {}))
+	if medal != "":
+		career.award(id, medal)
+	_over = true
+	_middle.text = "%s\n%s%s" % [line, "The faster run: %s" % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
 
 
