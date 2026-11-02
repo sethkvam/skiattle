@@ -467,6 +467,15 @@ func _grinds(world: Node3D) -> bool:
 	print("grind 25° off the line locks %s, 45° off %s  -> %s" % [locks[0], locks[1], "PASS" if pass_it else "FAIL"])
 	ok = ok and pass_it
 
+	# Too hard to land: a 5 m drop along the rail misses the lock and crashes as on snow.
+	rider = await _send(world, bar + Vector3(0.0, 5.0, -5.0), Vector3(0.0, 0.0, -8.0))
+	var hard_lock := await _until(func(): return rider.grinding, 1.5)
+	pass_it = not hard_lock and rider.crashes.size() > 0
+	print("grind dropped from 5 m (EFH 5 m): locks %s, %d crashes  -> %s" % [hard_lock, rider.crashes.size(), "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	rider.queue_free()
+	await physics_frame
+
 	# Riding alongside, 0.45 m off the line, on the snow: within reach, but not riding into it.
 	rider = await _send(world, Vector3(0.45, 0.05, 0.0), Vector3(0.0, 0.0, -8.0))
 	var beside := await _until(func(): return rider.grinding, 1.0)
