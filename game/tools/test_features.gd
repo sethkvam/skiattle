@@ -13,8 +13,8 @@
 #   (gravity, then drag, then the move, at 60 Hz) until the body is CLEAR_M past the lip's edge, and the
 #   rider is set going there. Each touchdown's EFH is read from the contact's normal and the velocity
 #   into it, v_perp² / 2g; every soft speed must land at EFH_MAX or less.
-#   Reported, not checked: the rider sent up the kicker at RIDE_UP_MS instead, and the angle it leaves
-#   the lip at (rider.gd's floor snap holds it to the lip's edge; task T2).
+#   Then the rider is sent up the kicker with no jump, to reach the lip at each of SOFT_MS: it must leave
+#   the lip within LIP_DEG of the takeoff's angle and land at EFH_MAX or less, on rider.gd's own reading.
 # Writes res://features_test_out.json; exits 1 if a check fails.
 extends SceneTree
 
@@ -31,7 +31,8 @@ const KNUCKLE_MS := 13.0
 const EFH_MAX := 1.8
 const CLEAR_M := 0.4        # m past the lip's edge the rider is set flying: the body is 0.3 m round
 const RUN_UP_M := 1.5       # m up the kicker's straight the rider starts the ride up from
-const RIDE_UP_MS := 16.5
+const LIP_DEG := 1.0
+const REACH_MS := 0.2       # m/s the ride up may reach the lip off the speed it is sent for
 
 
 func _initialize() -> void:
@@ -138,9 +139,16 @@ func _run() -> void:
 		print("big air off the lip at %.2f m/s, %.1f° up: lands %.1f m out on %.1f° snow, v_perp %.2f m/s, EFH %.2f m (rider.gd: %.2f m, %s)  %s"
 				% [j.takeoff_ms, j.takeoff_deg, j.lands_m, j.slope_deg, j.v_perp_ms, j.efh_m, j.rider_efh_m, j.result,
 				("PASS" if j.pass else "FAIL") if j.soft else "reported"])
-	var ridden: Dictionary = await _ride_up(big, runs, rider, cam, RIDE_UP_MS)
-	print("big air ridden up the kicker: leaves the lip at %.2f m/s, %.1f° up; lands %.1f m out, EFH %.2f m (%s)  reported"
-			% [ridden.takeoff_ms, ridden.takeoff_deg, ridden.lands_m, ridden.efh_m, ridden.result])
+	var ridden := []
+	for v in SOFT_MS:
+		var j: Dictionary = await _ride_up(big, runs, rider, cam, v)
+		j.reach_ms = v
+		j.pass = j.left and j.landed and absf(j.takeoff_ms - v) <= REACH_MS \
+				and absf(j.takeoff_deg - float(big.design.takeoff_deg)) <= LIP_DEG and j.rider_efh_m <= EFH_MAX
+		ok = ok and j.pass
+		ridden.append(j)
+		print("big air ridden up the kicker for %.1f m/s: leaves the lip at %.2f m/s, %.1f° up; lands %.1f m out, EFH %.2f m (%s)  %s"
+				% [v, j.takeoff_ms, j.takeoff_deg, j.lands_m, j.rider_efh_m, j.result, "PASS" if j.pass else "FAIL"])
 	var out := {"profiles": profiles, "big_air": jumps, "ridden_up_the_kicker": ridden, "pass": ok}
 	var fo := FileAccess.open("res://features_test_out.json", FileAccess.WRITE)
 	fo.store_string(JSON.stringify(out, " "))
@@ -191,11 +199,14 @@ func _ride_up(f: Dictionary, runs: Dictionary, rider: CharacterBody3D, cam: Came
 	var ramp: Vector3 = l[2]
 	var th := deg_to_rad(float(f.design.takeoff_deg))
 	cam.global_position = lip + Vector3.UP * 3.0
-	var v0 := sqrt(v * v + 2.0 * Rider.G * RUN_UP_M * (sin(th) + rider.profile.mu_glide * cos(th)))
+	var k: float = 0.5 * Rider.RHO * rider.profile.cda_up / Rider.MASS
+	var v0 := sqrt(v * v + 2.0 * RUN_UP_M * (Rider.G * (sin(th) + rider.profile.mu_glide * cos(th)) + k * v * v))
 	rider.set_physics_process(false)
 	rider.place(lip - ramp * RUN_UP_M + (Vector3.UP * cos(th) - dir * sin(th)) * 0.02, dir)
 	for i in 2:
 		await physics_frame
+	# Forgets the floor of the last landing, whose normal would take the first step's speed off the ramp.
+	rider.move_and_slide()
 	return await _fly(rider, ramp * v0, lip, dir)
 
 
