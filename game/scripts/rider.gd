@@ -82,6 +82,7 @@ const GETUP_S := 0.8        # ... after this long
 const SLIDE_MAX_S := 2.0    # s down at most, stopped or not (off a drop it may still be falling)
 const WALL_NORMAL_Y := 0.5  # a contact with a normal flatter than this is a wall
 const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
+const FLOOR_SNAP := 0.6     # m, how far under it the rider keeps to the snow
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
 const RADIUS := 0.3         # m, of the body's capsule
 const WALL_RIDE_V := 5.6    # m/s, the least a wall is ridden at: 20 km/h (docs/STREET_SPOT_REFERENCE.md)
@@ -89,6 +90,8 @@ const WALL_RIDE_H := 2.0    # m of wall over the soles to ride, "a wall of 2 m o
 const WALL_RIDE_DEG := 45.0 # most the travel may be off the wall; steeper, it is met head on
 const WALL_RIDE_NY := 0.26  # a normal with less height than this (within 15° of level) can be ridden
 const WALL_PRESS := 1.0     # m/s into the wall each frame, to keep the contact; it does no work
+const WALL_RIDE_INTO := 1.5 # m/s into the wall, the least to ride it: a brush along it (7° at 12 m/s) is not
+const WALL_RIDE_MIN_S := 0.15 # s on the wall to count as a ride, as for a landing's air
 const WALL_FOLLOW := 0.25   # m, the furthest a wall that bends away is followed in a frame
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
 const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
@@ -186,7 +189,7 @@ func _ready() -> void:
 	cs.position.y = 0.85  # the body's origin is at the soles
 	add_child(cs)
 	floor_max_angle = deg_to_rad(55.0)
-	floor_snap_length = 0.6
+	floor_snap_length = FLOOR_SNAP
 	# Otherwise each slide pushes the body off a slope by the safe margin and the snap puts it back
 	# straight down: a creep down the fall line of margin × tan(slope) a frame, about 0.6 m/s at 30°,
 	# whatever the rider's own velocity.
@@ -304,7 +307,7 @@ func _physics_process(delta: float) -> void:
 
 ## Whether this contact is a wall to ride: wall_ride held, up and lined up with the travel as for a
 ## landing, crossing the ground at WALL_RIDE_V or more and no more than WALL_RIDE_DEG off the wall,
-## slower than WALL_CRASH_V into it, on something built (a streamed trunk has no node) that stands
+## between WALL_RIDE_INTO and WALL_CRASH_V into it, on something built (a streamed trunk has no node) that stands
 ## WALL_RIDE_H over the soles.
 func _can_ride_wall(c: KinematicCollision3D, v: Vector3) -> bool:
 	var n := c.get_normal()
@@ -312,7 +315,7 @@ func _can_ride_wall(c: KinematicCollision3D, v: Vector3) -> bool:
 		return false
 	var into := -v.dot(n)
 	var flat := Vector3(v.x, 0.0, v.z)
-	if flat.length() < WALL_RIDE_V or into > WALL_CRASH_V or into > flat.length() * sin(deg_to_rad(WALL_RIDE_DEG)):
+	if flat.length() < WALL_RIDE_V or into < WALL_RIDE_INTO or into > WALL_CRASH_V or into > flat.length() * sin(deg_to_rad(WALL_RIDE_DEG)):
 		return false
 	if rad_to_deg(heading.angle_to(flat)) > LAND_TOL_DEG or absf(wrapf(_air_pitch, -PI, PI)) > deg_to_rad(LAND_TOL_DEG):
 		return false
@@ -329,15 +332,17 @@ func _wall_ahead(offset: Vector3, n: Vector3) -> bool:
 
 
 ## On to the wall: the plank turns up it and the share `carve` of the energy of the speed into it goes
-## up the wall, as a carve hands speed back along the skis, so the wall never adds speed. The impact
-## takes mu of the speed into it off the rest, like a clean landing.
+## up the wall, as a carve hands speed back along the skis, so the wall never adds speed. Met falling,
+## that speed takes from the fall instead of turning it round. The impact takes mu of the speed into
+## it off the rest, like a clean landing.
 func _start_wall_ride(c: KinematicCollision3D, v: Vector3) -> void:
 	var n := c.get_normal()
 	var into := -v.dot(n)
 	var along := v + n * into
 	var up := (Vector3.UP - n * n.y).normalized()
 	var rise := along.dot(up)
-	var gained: float = sqrt(rise * rise + profile.carve * into * into)
+	var gained: float = sqrt(rise * rise + profile.carve * into * into) if rise > 0.0 \
+			else rise + sqrt(profile.carve) * into
 	velocity = _slow(along + up * (gained - rise), profile.mu_glide * into)
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	heading = flat.normalized()
@@ -376,9 +381,15 @@ func _ride_wall(dt: float) -> bool:
 	v -= n * v.dot(n)
 	v += Vector3(0.0, -G * dt, 0.0)
 	v = _drag(v, dt)
+	var flat := Vector3(v.x, 0.0, v.z)
+	if flat.length() > 0.5:  # the plank goes the way it travels, round a bend or a corner too
+		heading = flat.normalized()
 	var was := global_position
 	velocity = v - n * WALL_PRESS
+	# Falling on the wall, the body is off the snow: Godot's own snap would pull it back there.
+	floor_snap_length = 0.0
 	move_and_slide()
+	floor_snap_length = FLOOR_SNAP
 	var moved := global_position - was
 	_ride.s += dt
 	_ride.distance_m += Vector2(moved.x, moved.z).length()
@@ -400,7 +411,8 @@ func _ride_wall(dt: float) -> bool:
 	if hit == null:
 		# A wall that bends away a little is followed round the bend: the body is put back on it.
 		var bend := KinematicCollision3D.new()
-		if test_move(global_transform, -n * WALL_FOLLOW, bend) and absf(bend.get_normal().y) < WALL_RIDE_NY:
+		if test_move(global_transform, -n * WALL_FOLLOW, bend) and absf(bend.get_normal().y) < WALL_RIDE_NY \
+				and bend.get_normal().dot(n) > cos(deg_to_rad(WALL_RIDE_DEG)) and bend.get_collider() is Node:
 			global_position += bend.get_travel()
 			wall_normal = bend.get_normal()
 			velocity = v
@@ -423,17 +435,15 @@ func _ride_wall(dt: float) -> bool:
 				"pos": global_position, "normal": nn, "collider": collider_name(hit.get_collider())})
 	wall_normal = nn
 	velocity = after
-	var flat := Vector3(after.x, 0.0, after.z)
-	if flat.length() > 0.5:
-		heading = flat.normalized()
 	return true
 
 
 func _end_wall_ride(why: String) -> void:
 	wall_riding = false
 	_ride.why = why
-	wall_rides.append(_ride)
-	wall_rode.emit(_ride)
+	if _ride.s >= WALL_RIDE_MIN_S:
+		wall_rides.append(_ride)
+		wall_rode.emit(_ride)
 	_ride = {}
 
 

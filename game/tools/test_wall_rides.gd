@@ -1,7 +1,7 @@
 # Wall rides on what the city is built of, in res://seattle.tscn, headless (the rider's own numbers
 # are in test_rider_physics.gd):
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd
-# Two sets of sites, each a run-in at 12 m/s, 25° off the wall with wall_ride held, from 1 m out:
+# On each profile, two sets of sites, each a run-in at 12 m/s, 25° off the wall with wall_ride held, from 1 m out:
 # - the free-standing `wall` spots of 3 m or more (scripts/spots.gd's colliders);
 # - building facades: a level ray to each side of the hand-picked runs, every SCAN_M along them, that
 #   meets a near-vertical face of a model, not a spot, within SCAN_OUT_M.
@@ -20,7 +20,8 @@ const SCAN_M := 150.0
 const SCAN_OUT_M := 30.0
 const V0 := 12.0
 const DEG := 25.0
-const MIN_RODE := 0.8
+const MIN_RODE := 0.9
+const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres"]
 const RUN_IN_Y := 1.0  # m the run-in's ground may differ from the site's
 const ENERGY_M := 0.25
 
@@ -50,15 +51,17 @@ func _run() -> void:
 	await physics_frame
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var ok := true
-	for set_name in ["wall spots", "facades"]:
-		var t1 := Time.get_ticks_msec()
-		var sites: Array = []
-		if set_name == "wall spots":
-			sites = _wall_sites(terrain, rider)
-		else:
-			sites = _facade_sites(m, terrain, rider)
-		ok = await _ride_sites(set_name, sites, rider, cam, terrain) and ok
-		print("%s in %.1fs" % [set_name, (Time.get_ticks_msec() - t1) / 1000.0])
+	for path in PROFILES:
+		rider.profile = load(path)
+		for set_name in ["wall spots", "facades"]:
+			var t1 := Time.get_ticks_msec()
+			var sites: Array = []
+			if set_name == "wall spots":
+				sites = _wall_sites(terrain, rider)
+			else:
+				sites = _facade_sites(m, terrain, rider)
+			ok = await _ride_sites("%s, %s" % [rider.profile.name, set_name], sites, rider, cam, terrain) and ok
+			print("%s in %.1fs" % [set_name, (Time.get_ticks_msec() - t1) / 1000.0])
 	print("wall rides in the city: %s, total %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
 
