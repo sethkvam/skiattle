@@ -361,7 +361,7 @@ Known limits:
 Open `game/` in Godot and press Play, or run
 `/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`. The run picker lists the ten
 hand-picked runs, then the three event courses (Built features), then the fall lines: press 1–9 or 0,
-or click one. Over the runs, **Ride on** puts the rider on skis, a snowboard or a snowskate (Rider profiles, below);
+or click one. Over the runs, **Ride on** puts the rider on skis, a snowboard, a splitboard or a snowskate (Rider profiles, below);
 the pick is kept in `rider.json` beside the best times, and each rider's best times are kept apart from
 the skis'. After a three-second count the clock
 runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
@@ -385,6 +385,7 @@ below).
 | Shift | right shoulder | on a biathlon's mat: hold the breath |
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
+| T | Back | on skis or a splitboard, stopped or nearly: change over to skins, then W walks uphill; again to ride. On a plain run, not in an event (Skins and the splitboard, below) |
 | R | Y | back to the last checkpoint; in a freeride, start again at the gate; in a survival, back to the last place on the ground, for 10 health |
 | P | | autopilot on or off; in an event it stays so for the next heat or run |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
@@ -523,14 +524,14 @@ crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls a
 two where the ground meets the body more than 30° off. Two counted rides last under 0.25 s, at spot 2114 and on
 Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
-### Rider profiles: skis, the snowboard and the snowskate
+### Rider profiles: skis, the snowboard, the splitboard and the snowskate
 
 What the rider stands on is a resource, `scripts/rider_profile.gd`, with one file per plank:
-`riders/ski.tres`, `riders/snowboard.tres` and `riders/snowskate.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
+`riders/ski.tres`, `riders/snowboard.tres`, `riders/splitboard.tres` and `riders/snowskate.tres`. The body stays in `rider.gd` (its 80 kg, the jump, the
 spin and flip rates, the landing rules, the fall and the getting up); the profile holds the plank's
 friction, drag areas, edge grip, carve share, turn rates, push, planing numbers, how a switch landing
 is taken, and the stance. The autopilot plans with the profile's brake and push, so it rides either.
-D2's splitboard will add a `.tres` of its own, and the run menu lists them.
+The run menu lists them. Skis and the splitboard each have a second profile, for the walk up (Skins and the splitboard, below).
 
 | | Skis | Snowboard | Source |
 |---|---|---|---|
@@ -687,6 +688,73 @@ primitives, headless, and nobody has looked at it. A manual has no balance to ke
 Sources: Ambition's decks (8.5" × 32.5", channelled base) as SkatePro lists them, https://www.skatepro.ca/en/327-33521.htm;
 Crockett, K. and Jensen, J. (2007), Kinematic analysis and muscular activity of skateboard propulsion in experienced
 participants, ISBS proceedings, https://ojs.ub.uni-konstanz.de/cpa/article/view/555.
+
+### Skins and the splitboard
+
+Skis and a splitboard can walk uphill. T (Back on a pad) changes over: the rider stops, the plank comes round across
+the fall line, and after a few seconds the rider stands on `riders/ski_skins.tres` or `riders/splitboard_skins.tres`,
+where W walks, A and D turn the plank and S stops it. T again changes back. A solid snowboard and a snowskate have
+nothing to walk on, so T says so. `riders/splitboard.tres` is a choice on the menu, with the snowboard's riding numbers
+exactly: no figure was found to tell a splitboard joined up from a solid board, so it rides the same runs the same way.
+The gate rides the board and not the splitboard, and `test_rider_physics.gd` fails if their numbers part.
+
+The pace is the Munter method, a guides' rule for planning a tour: time in hours = (km of distance + m of height / 100) /
+rate, with a rate of 4 going uphill (Carpenter 2022). Over a metre along a plank pitched θ that gives
+4 / (cos θ + 10 sin θ) km/h, which is walking pace on the level and falls as the plank steepens:
+
+| Pitch | Along the plank | Height gained | |
+|---|---|---|---|
+| Level | 4 km/h, 1.11 m/s | none | a walk |
+| 20° | 0.92 km/h, 0.255 m/s | 314 m/h, 5.2 m a minute | "most people can average 1,000 vertical feet an hour for a long day of touring" (Roth 2014), 305 m/h: 3 % under |
+| 30°, the steepest it climbs | 0.68 km/h, 0.19 m/s | 341 m/h | |
+
+| | Skis on skins | Splitboard on skins | Source |
+|---|---|---|---|
+| Pace | Munter's rate 4 | the same | Carpenter 2022; nothing found to tell the two apart |
+| The most the nap holds | 30° | the same | a choice: no measured slip angle was found, only reviewers ranking skins, and it depends on the snow |
+| μ going forward | 0.2 | the same | a choice, for the same reason. It only sets where a plank starts to glide pitched down (11°) and how fast it stops, not the climbing pace |
+| Stride builds at | 2 m/s² | the same | the skis' push |
+| Turn | 1.5 rad/s, a kick turn in 2 s | the same | a choice |
+| Changing over | 2 s | 5 s | a choice: a real one takes minutes, and these are seconds of play. The splitboard's is longer since the board has to come apart or together, with its clips and bindings as well as its skins (Grant 2015) |
+
+**On skins** the nap grips backwards and slides forwards. Pointing up a slope under 30° with nothing held the plank
+stands still (0.000 m in 5 s at 20°); past it the plank slips back, 14.2 m in 5 s at 35°, however hard the rider walks.
+The edges hold across the plank as they do riding. There is no jump, spin, grab, grind or wall ride on skins, and a walk
+into water sinks. A walk looks further ahead for a curb than a ride does (0.06 m): a frame's move at this pace doesn't
+cross the rider's 0.02 m safe margin, and it would stop at every one. It steps up a 0.2 m curb on the level and across a
+20° street, which skis stepping up on W do not.
+
+**The change-over** has no speed jump, because the rider isn't moving when the profile changes. From a walk or from a
+ride of up to 2 m/s (a choice; faster, the HUD says to stop), the speed falls at a brake's rate and never rises. It is
+0.000 m/s either side of the change, and no frame moves the rider further than its walk did. The plank comes round
+across the fall line first, as a rider stamps out a platform across the slope (Grant 2015), so the riding profile finds
+it held on its edges: it slides 0.000 m in the next 2 s, and steered down the fall line it builds speed from rest at no
+more than 0.05 m/s a frame. `place()`, and so R or a fall off the course, puts the rider back on its riding plank.
+
+Known limits:
+
+- **A rider stepping up climbs four times as fast.** On any plank W steps up a rise at up to 1 m/s and 0.4 m/s of
+  height (`CLIMB_V`): 1,231 m/h on a 20° slope against 314 on skins. That number was set so that a run's rises can be
+  crossed, and the rides lean on it, so D2 leaves it. Until something changes it, skins are the cited way up and
+  not the quick one. Task D4 asks the owner what to do about it.
+- **The cited pace is slow to play.** 100 m of height at 20° takes 19 minutes of holding W. The change-over is compressed
+  to seconds and the walk is not, because the task's check is the pace itself. `skin_rate` in the skins profiles is the
+  one number to change.
+- **Free-ride isn't here yet.** R2 is the mode this is for. A plain run allows T today, so it can be tried, with the
+  line's 60 m reset still on; an event refuses it. `ride.tour_allowed` and `ride.tour_from()` are what R2 calls, and task
+  D4 wires them.
+- **Snow doesn't change the pace.** Breaking trail, ice and a skin that has lost its glue all walk at the same speed,
+  and nothing tires: B1's heart rate doesn't rise on skins.
+- **The autopilot doesn't walk.** P does nothing on skins, and T does nothing under the autopilot.
+- **The figures are primitives**, built headless, and nobody has looked at them: `capture.gd` takes its views with the
+  rider removed.
+
+Sources: Carpenter, S. (15 March 2022), How to Calculate Your Backcountry Touring Time Based on Distance and Elevation
+Gain, Backcountry Access, https://backcountryaccess.com/de-at/blog/p/how-to-calculate-backcountry-touring-time-based-distance-elevation-gain.
+Roth, D. (20 October 2014), Mountain Skills: Get the Most Out of the Uphill, Backcountry Magazine,
+https://backcountrymagazine.com/stories/skills-get-uphill/. Grant, C. L. (8 October 2015), The Complete Guide to Improving
+Your Splitboard Transitions, Teton Gravity Research,
+https://www.tetongravity.com/complete-guide-to-improving-your-splitboard-transitions/.
 
 ### Events, heats and medals
 
@@ -1159,6 +1227,7 @@ numbers are in `data/out/verify_report.json`.
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
+| Skins (`test_rider_physics.gd`, `test_ride_mode.gd`), on the skis and the splitboard: up a 20° plane on a box and on a heightmap against Munter's own sum; standing on it; on the level; over a 0.2 m curb on both; at a 35° plane; a change-over from a walk on the plane and from 1.5 m/s on the level; refused fast and in the air; T on a plain run, in an event and from `tour_from()` | 314 m/h up against 314, 0.255 m/s along it, on both shapes; 0.000 m stood in 5 s; 1.11 m/s on the level against 1.11; both curbs passed; 14.2 m down the 35° plane in 5 s. The profile changes at 2.0 s on skis and 5.0 s on the splitboard, the speed 0.000 m/s either side and rising 0.0000 m/s at most through it, 0.0° off across the slope and 0.000 m slid in the next 2 s; 15.3 m/s after 6 s riding off, rising at most 0.050 m/s a frame | ✅ within 5 % of the pace; under 0.001 m/s of rise and 0.01 m/s across the change; profile within 2 frames of `change_s`; under 1° off across and 0.01 m slid |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
@@ -2149,7 +2218,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd   
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
-godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
+godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset, skins
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s

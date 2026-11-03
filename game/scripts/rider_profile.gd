@@ -6,10 +6,12 @@ extends Resource
 ## take out sideways speed, how much of that a carve hands back, the turn rates, the push when
 ## slow, how it planes on water, how a switch landing is taken, and the stance, which tells a
 ## board's heelside from its toeside and names its spins frontside or backside. The profiles are
-## riders/ski.tres, riders/snowboard.tres and riders/snowskate.tres; the README ("Rider profiles")
-## gives each number's source. D2's splitboard adds a .tres of its own.
+## riders/ski.tres, riders/snowboard.tres, riders/splitboard.tres and riders/snowskate.tres; the
+## README ("Rider profiles") gives each number's source. Skis and the splitboard each have a second
+## profile for the walk up, riders/ski_skins.tres and riders/splitboard_skins.tres ("Skins and the
+## splitboard").
 
-## "ski", "snowboard" or "snowskate": which figure rider.gd builds and how it names the grabs.
+## "ski", "snowboard", "splitboard", "snowskate" or "skins": which figure rider.gd builds.
 @export var kind := "ski"
 @export var name := "Skis"
 
@@ -76,13 +78,40 @@ extends Resource
 ## No bindings: the deck turns apart from the rider in the air and has to be caught (rider.gd).
 @export var deck_free := false
 
+@export_group("Touring")
+## The same plank with skins on: a profile's path, or "" for a plank nobody can walk up on.
+@export var skins_path := ""
+## On a skins profile, the plank it rides on with them off. Being set is what makes this one a skins profile.
+@export var ride_path := ""
+## On skins: Munter's rate, km/h of level ground an hour, with each 100 m of height counting as 1 km.
+@export var skin_rate := 4.0
+## On skins: the pitch (degrees) the nap holds a plank on, and past which it slips back.
+@export var skin_hold_deg := 30.0
+## On skins: seconds of play that changing over takes, either way.
+@export var change_s := 2.0
+
 @export_group("Look")
+## Two planks' width and length (m), for the figure.
+@export var plank_size := Vector2(0.09, 1.7)
 @export var plank_color := Color(0.96, 0.80, 0.10)
 @export var jacket_color := Color(0.86, 0.22, 0.12)
 ## The grabs: held with tuck, with brake, and plain.
 @export var grab_tuck := "Tip grab"
 @export var grab_brake := "Tail grab"
 @export var grab_plain := "Safety"
+
+
+func on_skins() -> bool:
+	return ride_path != ""
+
+
+## The pace on skins (m/s along the plank) by the Munter method, for a plank with this sine of its
+## pitch. Over a metre along the plank, cos pitch m of level ground count (cos pitch) / 1000 and sin
+## pitch m of height (sin pitch) / 100, and skin_rate of those go by in an hour. Pitched down, the
+## level part alone counts: the walk's own pace, and gravity may add to it.
+func skin_pace(rise: float) -> float:
+	var up := maxf(rise, 0.0)
+	return skin_rate / 3.6 / (sqrt(1.0 - up * up) + 10.0 * up)
 
 
 ## The name of a spin of `halves` half turns, `sign` + to the right (clockwise from above), taken
