@@ -4,7 +4,7 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, biathlon, survival, free-ride, bus, trees, settings, the banked slalom, ski areas
+#                                events, biathlon, survival, free-ride, bus, trees, settings, sound, the banked slalom, ski areas
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
@@ -130,6 +130,15 @@ if [ "$mode" = all ]; then
 	fi
 	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
 	run_godot settings 300 --script res://tools/test_settings.gd
+	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
+	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
+	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
+	run_godot sound_off 300 --script res://tools/test_sound.gd -- --no-sound --trace "$logdir/sound_off.trace"
+	if ! cmp "$logdir/sound_on.trace" "$logdir/sound_off.trace"; then
+		echo "validate: the sound layer moved the ride: $logdir/sound_on.trace against sound_off.trace" >&2
+		exit 1
+	fi
+	echo "    ride trace the same with and without sound: $(wc -l <"$logdir/sound_on.trace" | tr -d ' ') frames"
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"

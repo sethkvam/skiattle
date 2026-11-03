@@ -51,11 +51,18 @@ func _run() -> void:
 	b.pressed = true
 	Input.parse_input_event(b)
 	var t_bus := Time.get_ticks_msec()
+	var sound: Node = get_root().get_node("Sound")
+	for i in 10:
+		await physics_frame
+	ok = _check("the door and the engine on the loading screen", sound.loops.engine.player.playing
+			and sound.heard.filter(func(h: Dictionary) -> bool: return h.name == "door").size() == 1) and ok
 	var arrived := await _wait_for(maps, key)
 	ok = _check("B took the bus to %s (%.1fs)" % [route.title, (Time.get_ticks_msec() - t_bus) / 1000.0], arrived) and ok
 	if arrived:
 		for i in 30:
 			await physics_frame
+		ok = _check("the door again on arrival, and the engine off", not sound.loops.engine.player.playing
+				and sound.heard.filter(func(h: Dictionary) -> bool: return h.name == "door").size() == 2) and ok
 		ride = current_scene.get_node("Ride")
 		ok = _check("%s: %d runs in the menu" % [route.title, ride.courses.size()], ride.courses.size() > 10) and ok
 		var back: Array = ride._menu_list.find_children("Bus_seattle", "Button", false, false)
