@@ -120,7 +120,10 @@ fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
 	# The trunk and gap the collision test probes, picked from the trunk tiles each run.
-	if ! python3 tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
+	# Stdlib only, so any python3 will do; on Windows that name is usually the Store's stub, which exits 49.
+	py=python3
+	python3 -c '' >/dev/null 2>&1 || py=.tools/env/bin/python
+	if ! "$py" tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
 		echo "validate: tools/tree_probe.py failed" >&2
 		cat "$logdir/tree_probe.log" >&2
 		exit 1
