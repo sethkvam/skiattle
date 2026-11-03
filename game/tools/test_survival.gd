@@ -1187,6 +1187,15 @@ func _course_in_event() -> bool:
 	ok = _check("a level-up slows time to %.0f %%, the rider running on, %.2f s of its own clock in a real second, and key 3 takes %s: time back to %.0f %%" % [slow_scale * 100.0, rode, offered.name, Engine.time_scale * 100.0],
 			is_equal_approx(slow_scale, Survival.SLOW) and absf(rode - Survival.SLOW) < 0.02 and r.offer.is_empty() and is_equal_approx(Engine.time_scale, 1.0)
 			and (r.weapons.get(offered.id, 0) if offered.type == "weapon" else r.passives.get(offered.id, 0)) == offered.level) and ok
+	# The free camera, opened in a shuttle's wait at its drop, leaves the rider waiting for its ground.
+	ride._shuttle_pause = ride.SHUTTLE_PAUSE_S
+	ride._pause_rider(true)
+	await _tap(KEY_TAB)
+	await _tap(KEY_TAB)
+	var waited: bool = not ride.rider.is_physics_processing() and ride._shuttle_pause > 0.0
+	for i in 40:
+		await physics_frame
+	ok = _check("back from the free camera in a shuttle's wait: the rider waits it out, then rides", waited and ride.rider.is_physics_processing()) and ok
 	await _tap(KEY_ESCAPE)
 	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame

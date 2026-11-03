@@ -378,7 +378,7 @@ static func _results_line(t: float, prev: float, missed: int) -> String:
 func _toggle_free() -> void:
 	if state == State.FREE:
 		state = _before_free
-		_pause_rider(state in [State.COUNT, State.SHOOT])
+		_pause_rider(state in [State.COUNT, State.SHOOT] or _shuttle_pause > 0.0)  # a shuttle's drop waits for its ground
 		var back: Camera3D = _scope if state == State.SHOOT else chase
 		back.make_current()
 		if _terrain:
