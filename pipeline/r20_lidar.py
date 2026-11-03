@@ -297,7 +297,7 @@ def tile_subprocess(key, x0, y0, coarse):
         res_m = EPT_RESOLUTION if attempt < 3 else COARSE_RESOLUTION
         env = pckit.env(RESORTS[key]["lidar"]["copc"]["collection"]) if points == "copc" else None
         try:
-            res = subprocess.run([sys.executable, "-I", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
+            res = subprocess.run([sys.executable, "-I", "-X", "utf8", __file__, "--tile", key, str(x0), str(y0), str(res_m)],
                                  capture_output=True, text=True, env=env,
                                  timeout=COPC_TILE_S if points == "copc" else None)
         except subprocess.TimeoutExpired:
