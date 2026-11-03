@@ -8,10 +8,11 @@
 #   3. the Cowboy Cliffs freeride at Stevens: it starts at its gate and finishes at its arch, and
 #      a rider far off the line is not put back on it.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 
 func _initialize() -> void:
@@ -20,10 +21,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_career.json")
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Scratch.saves()
 	var ok := _rankings()
 	print("  scores in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var t1 := Time.get_ticks_msec()

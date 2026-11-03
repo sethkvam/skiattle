@@ -10,10 +10,11 @@
 #   6. the cost of 300 zombies a tick, printed;
 #   7. the event under the autopilot from its gate to its end, on skis and the board, into the career file.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_survival.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
+const Scratch = preload("res://tools/scratch.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Course = preload("res://scripts/course.gd")
@@ -105,8 +106,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_survival_career_%d.json" % OS.get_process_id())  # two gates at once don't share it
+	Scratch.saves()
 	var ok := _medals()
 	ok = _same_seed() and ok
 	ok = _spawner() and ok
@@ -1178,6 +1178,7 @@ func _course_in_event() -> bool:
 	for i in 60:
 		await physics_frame
 	var rode: float = ride.rider.clock - clock_was
+	ok = await _pause_in_slow_time(ride, r) and ok
 	var offered: Dictionary = r.offer[2]
 	Input.action_press("ride_choice_3")
 	await physics_frame
@@ -1186,9 +1187,14 @@ func _course_in_event() -> bool:
 	ok = _check("a level-up slows time to %.0f %%, the rider running on, %.2f s of its own clock in a real second, and key 3 takes %s: time back to %.0f %%" % [slow_scale * 100.0, rode, offered.name, Engine.time_scale * 100.0],
 			is_equal_approx(slow_scale, Survival.SLOW) and absf(rode - Survival.SLOW) < 0.02 and r.offer.is_empty() and is_equal_approx(Engine.time_scale, 1.0)
 			and (r.weapons.get(offered.id, 0) if offered.type == "weapon" else r.passives.get(offered.id, 0)) == offered.level) and ok
+	await _tap(KEY_ESCAPE)
+	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+	await physics_frame
+	ok = _check("Restart in a survival: a new run from the top, the old one's HUD cleared", ride.state == ride.State.COUNT and ride.survival != r
+			and ride.survival.t == 0.0 and ride.survival.kills == 0 and not paused and Engine.time_scale == 1.0) and ok
 	var view: Node = ride._survival_view
 	ride._show_menu()
-	ok = _check("Esc: the menu up, time at full, the view gone", ride.state == ride.State.MENU and Engine.time_scale == 1.0 and ride.survival == null
+	ok = _check("Back to the runs: the menu up, time at full, the view gone", ride.state == ride.State.MENU and Engine.time_scale == 1.0 and ride.survival == null
 			and ride._survival_view == null and view.is_queued_for_deletion()) and ok
 	scene.queue_free()
 	await process_frame
@@ -1259,3 +1265,43 @@ func _whole_event(kind: String) -> bool:
 
 func _clock(t: float) -> String:
 	return "%d:%04.1f" % [int(t / 60.0), fmod(t, 60.0)]
+
+
+## Esc in a level-up's slow time: the run, its clock, its zombies and the offer's own clock stop. Tab flies the
+## free camera at full speed from there, Tab again comes back, and Esc brings the slow time back as it was.
+func _pause_in_slow_time(ride: Node, r) -> bool:
+	var slow := Engine.time_scale
+	await _tap(KEY_ESCAPE)
+	var t: float = r.t
+	var left: float = r.offer_left
+	var n: int = r.n
+	var x: PackedFloat32Array = r.x.duplicate()
+	for i in 120:
+		await physics_frame
+	var ok := _check("Esc in slow time: the run (%.2f s), the %d zombies and the offer's %.1f s all stopped" % [t, n, left],
+			paused and r.t == t and r.offer_left == left and r.n == n and r.x == x and n > 0)
+	await _tap(KEY_TAB)
+	ok = _check("Tab from there: the free camera at full speed, the run still stopped", ride.state == ride.State.FREE and not paused
+			and Engine.time_scale == 1.0 and r.t == t) and ok
+	await _tap(KEY_TAB)
+	ok = _check("Tab again: back in the pause", paused and ride.state == ride.State.RIDE and ride._pause.visible) and ok
+	await _tap(KEY_ESCAPE)
+	ok = _check("Esc: the slow time back as it was (%.0f %%), the offer still up" % [Engine.time_scale * 100.0],
+			not paused and is_equal_approx(Engine.time_scale, slow) and is_equal_approx(slow, Survival.SLOW) and absf(r.offer_left - left) < 0.5 and not r.offer.is_empty()) and ok
+	for i in 5:
+		await physics_frame
+	return _check("and the run goes on in it (%.2f s)" % r.t, r.t > t and is_equal_approx(Engine.time_scale, slow)) and ok
+
+
+## A key pressed and let go, and the frames for it to arrive.
+func _tap(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
+	var up := e.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
+	await process_frame
