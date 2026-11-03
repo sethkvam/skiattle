@@ -546,15 +546,21 @@ line says "Wallride", then the distance and height. The autopilot never rides a 
 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
 headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
-wall ride, and S8's finder marks only 3 walls with a run-in (Street spots): of the sites `test_wall_rides.gd` tried in the
-city, 33 of 57 were set aside on skis and the board (34 of 58 on the snowskate, one more facade to the ground coming up). On 21 of them the rider found no floor at the start of its run-in,
-on 9 the ground there wasn't near level, on 2 (spots 2290 and 2297) a 30–40° rise at the wall's foot came up under the
-rider within 0.05 s of going on the wall, and on 1 something stopped it before the wall. The test allows at most 25
-of a set (now 10 and 23), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 3 of the 24 rides end in a crash on skis and on the board,
-and 1 of 24 on the snowskate (the test allows at most 3
-crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls away beside the wall and
-two where the ground meets the body more than 30° off. Two counted rides last under 0.25 s, at spot 2263 and on
-Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
+wall ride, and S8's finder marks only 3 walls with a run-in (Street spots).
+
+**On S7's and S8's spots `test_wall_rides.gd` fails.** Of the sites it tried in the city, 54 of 78 were set aside on skis
+and the board (55 of 79 on the snowskate, one more facade to the ground coming up). On 41 of them the rider found no
+floor at the start of its run-in, on 9 the ground there wasn't near level, on 2 a rise at the wall's foot came up under
+the rider, and on 2 something stopped it before the wall. The test allows at most 25 of a set, and reads 31 for the wall
+spots and 23 for the facades (24 on the snowskate). On the pre-S7 spots that main's checkout still holds, the same code
+reads 10 and 23 and passes, and S7 and S8 read the same 31, so the failure comes with S7's wall rule. The test tries the
+tallest walls first, and that rule changed which walls those are. Why their run-ins find no floor isn't established:
+these aren't the walls it caps at 3 m, which the test doesn't reach. The limit stays where it is.
+
+Steep Seattle makes many a fall: 2 of the 24 rides end in a crash on skis and on the board, and 1 of 24 on the snowskate
+(the test allows at most 3 crashes of a set's 12, now at most 1), into the wall at spot 2241 and tilted on a First Hill
+facade. Counted rides under 0.25 s: 1 on Phinney Ridge on skis and on the board, and 3 on the snowskate, at spots 2205
+and 2243 and on Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard and the snowskate
 
