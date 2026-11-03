@@ -42,3 +42,13 @@ Then judge L1's events the way `docs/GAME_LOOP.md` sets out.
   `survival.gd` and what `_budget` calls are untouched. Every other step passes, those after survival run by
   hand once each. What's left: a strict `tools/validate.sh` on a quiet machine; then set `State: closed`, drop
   this `Status:` and add the closing note (`tasks/README.md`, step 4).
+- 2026-11-03: the owner's decisions on the review of PR #53, and the owner accepted the other choices as they
+  stand. `tools/validate.sh quick` and `test_events.gd` pass; the strict gate is still owed, so this stays open.
+  - **Boosted best times keep a mark.** It is saved under `boosted: <run>` and shown on the result line and the
+    run's button. The faster time stays the best, and the mark goes with it, because the mark stays true of the
+    time it sits on. A boosted best does hide the unboosted one (README, known limits).
+  - **Ground scores once.** After a rider goes back along the line, no hit counts until it takes off past the
+    furthest point reached. It replaces "a kicker scores once" because it needs one number and also closes
+    rails and flat jumps. Ridden forward down Kinnear Park's line, it reads 0.00 m back and voids no hit.
+  - **A trick that crashed isn't landed.** It stays out of progression, the career's list and big air's earlier
+    tricks.

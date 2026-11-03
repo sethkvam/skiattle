@@ -32,9 +32,14 @@ const NO_FEATURE_TOP_M := 2.0 # m, amplitude's full height for an air off no bui
 ## A landing's sweet spot: from a third of the way down it to its foot. On the big air that is its 28°
 ## point (J1's design: 29.3 m from the lip on a landing from 20 to 47.9 m), as docs/GAME_LOOP.md asks.
 const SWEET_FROM := 1.0 / 3.0
+## Ground scores once. Once a rider has gone back along the line, by R or on foot, no hit counts until it
+## takes off past the furthest point it had reached: so no kicker, rail or jump can pad a run by being hit
+## twice. This much back is the line's own jitter, not going back; the shortest air a trick fits in flies further.
+const BACK_M := 3.0
 
 var seed_base := 0
-## Tricks new to the career count as progression. Shared with the career, so a trick is new only once.
+## Tricks new to the career count as progression, once landed. Shared with the career, so a trick is new
+## only once.
 var known := {}
 ## The tricks of this event's earlier runs: big air's variety.
 var earlier := []
@@ -89,9 +94,10 @@ func _noise(run_no: int) -> Array:
 func _fis(run: Dictionary, big_air: bool) -> Dictionary:
 	var airs: Array = run.get("airs", []).filter(func(a): return not a.get("tricks", []).is_empty())
 	var rails: Array = run.get("grinds", []) + run.get("wall_rides", []) + run.get("manuals", [])
-	var names := []
+	var names := []  # the tricks landed: one that crashed is neither new to the career nor known to it
 	for a in airs:
-		names.append(trick_of(a))
+		if a.get("result", "clean") != "crash":
+			names.append(trick_of(a))
 	var crits := {
 		"difficulty": _difficulty(airs, rails, 1 if big_air else SLOPESTYLE_HITS),
 		"execution": _execution(airs),
@@ -331,7 +337,8 @@ static func landings_of(features: Dictionary, event_kind: String) -> Array:
 
 
 ## What a judged run is judged on, watched frame by frame from the count's end to the finish. It keeps
-## the run's airs across a checkpoint reset, which clears the rider's own lists.
+## the run's airs across a checkpoint reset, which clears the rider's own lists, and counts no hit from
+## ground already ridden (BACK_M).
 class Watch:
 	var spots := []       # landings_of(): where this event's jumps land
 	var airs := []        # each landing's dictionary, with height_m, top_m and sweet
@@ -343,6 +350,10 @@ class Watch:
 	var slip_s := 0.0
 	var moving_s := 0.0
 	var dist_m := 0.0
+	var at_s := 0.0       # where the rider is along the line, set by the game; a freeride has no line and leaves it
+	var furthest_s := 0.0 # the furthest along it the rider has been on the snow
+	var fresh := true     # the last it was on the snow, it was on new ground, so a hit from there counts
+	var replayed := 0     # landings with a trick that didn't count, being on ground already ridden
 	var _slope_sum := 0.0
 	var _steep_s := 0.0
 	var _carve_s := 0.0
@@ -367,6 +378,8 @@ class Watch:
 			return
 		_from_y = y
 		_top_y = y
+		fresh = at_s >= furthest_s - BACK_M
+		furthest_s = maxf(furthest_s, at_s)
 		if fallen:
 			_getting_up = GETUP_S
 			return
@@ -398,6 +411,9 @@ class Watch:
 	## A landing, on the rider's signal: how high this air went, and whether it came down on a landing's
 	## sweet spot. The air's top is the last frame's; the touchdown frame is on the way down.
 	func landed(l: Dictionary) -> void:
+		if not fresh:
+			replayed += int(not l.get("tricks", []).is_empty())
+			return
 		var a: Dictionary = l.duplicate()
 		a.height_m = maxf(_top_y - _from_y, 0.0)
 		a.top_m = NO_FEATURE_TOP_M
