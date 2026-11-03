@@ -320,6 +320,22 @@ func _ready() -> void:
 	_add_figure()
 
 
+## Whether it can step out of its bindings (scripts/walker.gd): up, on what it's standing on, and about stopped.
+func can_step_out() -> bool:
+	return on_snow and velocity.length() <= GETUP_V and not (on_water or sunk or fallen or grinding or wall_riding)
+
+
+## Clicked in by the walker: where it stood, on what it stood on, at a standstill, with no air before the snow.
+func click_in(pos: Vector3, facing: Vector3) -> void:
+	place(pos, facing)
+	velocity = Vector3.DOWN  # to meet what's here: is_on_floor() and its normal are still where the rider last was
+	move_and_slide()
+	velocity = Vector3.ZERO
+	on_snow = is_on_floor()
+	if on_snow:
+		ground_normal = get_floor_normal()
+
+
 ## Stand still at pos with the skis pointing along facing (horizontal part).
 func place(pos: Vector3, facing: Vector3) -> void:
 	if profile.on_skins():  # put back anywhere, it rides: it can change over again

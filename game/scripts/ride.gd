@@ -30,6 +30,7 @@ extends Node
 ## Over the rider picker the menu offers free-ride (scripts/free_ride.gd): no course and no line to keep
 ## to, from anywhere picked on the map (scripts/map_overlay.gd). Off the map or sunk goes back to the
 ## nearest street or piste, and riding into an event's gate starts the event; leaving that comes back.
+## F steps out of the bindings there, to walk, climb and click back in anywhere (scripts/walker.gd).
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
@@ -42,6 +43,8 @@ extends Node
 ## choices. In a free-ride G opens the map, P lets the autopilot steer at random and H phones a heli
 ## (scripts/heli.gd), and Space skips its flight. On skis or a splitboard T changes over to skins and back;
 ## on skins W walks.
+## F steps out of the bindings when about stopped, and clicks back in. On foot W/S walk, A/D turn, and Space
+## mantles a ledge, takes hold of a wall, or lets go of it. On a wall W/S go up and down, and A/D along it.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -60,6 +63,7 @@ const MapOverlay = preload("res://scripts/map_overlay.gd")
 const SpotBook = preload("res://scripts/spot_book.gd")
 const Secrets = preload("res://scripts/secrets.gd")
 const Heli = preload("res://scripts/heli.gd")
+const Walker = preload("res://scripts/walker.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -241,9 +245,9 @@ func _open_courses() -> Array:
 func _add_actions() -> void:
 	var keys := {"ride_left": [KEY_A, KEY_LEFT], "ride_right": [KEY_D, KEY_RIGHT], "ride_tuck": [KEY_W, KEY_UP],
 			"ride_brake": [KEY_S, KEY_DOWN], "ride_jump": [KEY_SPACE], "ride_reset": [KEY_R],
-			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q], "ride_map": [KEY_G], "ride_heli": [KEY_H]}
+			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q], "ride_map": [KEY_G], "ride_heli": [KEY_H], "ride_foot": [KEY_F]}
 	var pad_buttons := {"ride_jump": JOY_BUTTON_A, "ride_reset": JOY_BUTTON_Y, "ride_menu": JOY_BUTTON_START,
-			"ride_boost": JOY_BUTTON_LEFT_STICK, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_RIGHT_STICK}
+			"ride_boost": JOY_BUTTON_LEFT_STICK, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_RIGHT_STICK, "ride_foot": JOY_BUTTON_LEFT_STICK}
 	var pad_axes := {"ride_left": [JOY_AXIS_LEFT_X, -1.0], "ride_right": [JOY_AXIS_LEFT_X, 1.0],
 			"ride_tuck": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "ride_brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
 	for action in keys:
@@ -290,6 +294,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_map_overlay().show_map(not _overlay.visible)
 	elif event.is_action_pressed("ride_heli") and free_ride and state == State.RIDE:
 		phone_heli()
+	elif event.is_action_pressed("ride_foot") and free_ride and state == State.RIDE:
+		_toggle_foot()
 	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
 		if free_ride:
 			_free_ride_back("asked")
@@ -734,7 +740,9 @@ func _save_rider_pick() -> void:
 
 func _pause_rider(paused: bool) -> void:
 	if rider:
-		rider.set_physics_process(not paused)
+		rider.set_physics_process(not paused and not on_foot)
+	if on_foot:
+		walker.set_physics_process(not paused)
 	if _secrets:
 		_secrets.paused = paused
 	for o in others:
@@ -1494,6 +1502,7 @@ func _clear_others() -> void:
 
 func _end_event() -> void:
 	_clear_others()
+	_end_foot()
 	if free_ride:
 		rider.profile = profile  # the cross-country copy lasts as long as the ride
 	free_ride = null
@@ -1544,6 +1553,9 @@ func _end_event() -> void:
 
 
 func _toggle_autopilot() -> void:
+	if on_foot:
+		walker.toggle_pilot(free_ride_seed if free_ride_seed >= 0 else Time.get_ticks_usec())
+		return
 	if rider.on_skins() or rider.changing_over():  # it plans with a riding plank's numbers
 		return
 	_autopilot = null if _autopilot else _new_pilot()
@@ -1798,6 +1810,8 @@ var _free_pause := 0.0         # s left of waiting where the rider was put back
 var _hub_return := false       # the event being ridden was entered from a free-ride: leaving it goes back to it
 var _free_from := Vector3.INF  # where the free-ride started, for the pause's Restart
 var _free_dir := Vector3.ZERO
+var walker                     # scripts/walker.gd, made the first time the rider steps out
+var on_foot := false           # the walker is out and the rider paused and hidden
 
 
 func _free_places():
@@ -1888,7 +1902,7 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 
 ## Puts the rider at a place Places gave, and the cameras and colliders with it.
 func _place_free_ride(d: Dictionary) -> void:
-	rider.place(d.pos + Vector3.UP * 0.15, d.dir)
+	_free_body().place(d.pos + Vector3.UP * 0.15, d.dir)
 	_sunk_s = 0.0
 	_middle.text = ""
 	chase.make_current()
@@ -1896,22 +1910,27 @@ func _place_free_ride(d: Dictionary) -> void:
 	if _terrain:
 		_terrain.set_camera(chase)
 	if _trees:
-		_trees.target = rider
+		_trees.target = _free_body()
 		_trees.fill_now()
 
 
 ## A frame of the ride: nothing about a line, only the heart, the map's edge and the gates.
 func _follow_free_ride(delta: float) -> void:
 	clock += delta
-	free_ride.tick(delta, rider)
+	free_ride.tick(delta, _free_body())
 	if _free_pause > 0.0:
 		_free_pause -= delta
 		if _free_pause <= 0.0:
 			_pause_rider(false)
 		return
-	var why: String = free_ride.why_back(rider, delta)
+	var why: String = free_ride.why_back(_free_body(), delta)
 	if why != "":
 		_free_ride_back(why)
+		return
+	if on_foot:
+		_middle.text = "Too deep to walk" if free_ride.sinking() else ""
+		if walker.ready_to_ride:
+			_click_in()
 		return
 	_middle.text = "Sunk: too slow to skim" if free_ride.sinking() else ""
 	if _autopilot == null:  # a gate starts its event for the player, not for the autopilot wandering by
@@ -1923,7 +1942,7 @@ func _follow_free_ride(delta: float) -> void:
 
 ## Off the map, sunk, or R: back on the nearest street or piste, waiting while Terrain3D builds the ground there.
 func _free_ride_back(why: String) -> void:
-	var d: Dictionary = free_ride.back(why, rider.global_position, rider.heading)
+	var d: Dictionary = free_ride.back(why, _free_body().global_position, _free_body().heading)
 	_place_free_ride(d)
 	respawns += 1
 	_pause_rider(true)
@@ -1993,6 +2012,77 @@ func _heli_dropped(f) -> void:
 	_heli_back()
 
 
+## What's moving in this free-ride: the rider, or the walker it stepped out as.
+func _free_body() -> CharacterBody3D:
+	return walker if on_foot else rider
+
+
+## F: out of the bindings if the rider can, or back into them.
+func _toggle_foot() -> void:
+	if _free_pause > 0.0:
+		return
+	if on_foot:
+		var why: String = walker.click_in()
+		if why != "":
+			_say(why)
+	elif rider.can_step_out():
+		_step_out()
+	else:
+		_say("Stop to step out of the bindings")
+
+
+func _step_out() -> void:
+	if walker == null:
+		walker = Walker.new()
+		walker.name = "Walker"
+		get_parent().add_child(walker)
+		walker.setup(String(get_parent().get_meta("map_key", "seattle")))
+		walker.refused.connect(_say)
+	_autopilot = null
+	_autopilot_on = false
+	rider.driver = _keys  # it's the keys when it clicks back in, whatever was steering it
+	on_foot = true
+	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.profile)
+	_pause_rider(false)
+	rider.visible = false
+	_follow_body(walker)
+
+
+## Back in where the walker stands, facing the way it faces, on the same capsule: the speed is 0 on both sides.
+func _click_in() -> void:
+	var at: Vector3 = walker.global_position
+	var way: Vector3 = walker.heading
+	rider.click_in(at, way)  # first: _end_foot() fills the trees' colliders round the rider
+	_end_foot()
+	_pause_rider(false)
+	free_ride.settle(at)  # a gate it clicks in at waits till it has been ridden out of
+
+
+## Rider back, walker away. The rider stays where it was until something places it.
+func _end_foot() -> void:
+	if not on_foot:
+		return
+	on_foot = false
+	walker.stop()
+	rider.visible = true
+	_follow_body(rider)
+
+
+## The camera, the trees' colliders and the map go with whichever body is out.
+func _follow_body(body: CharacterBody3D) -> void:
+	chase.rider = body
+	if _trees:
+		_trees.target = body
+		_trees.fill_now()
+	if _overlay:
+		_overlay.rider = body
+
+
+func _say(what: String) -> void:
+	_trick_text = what
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
 func _new_pilot():
 	if free_ride:
 		return FreeRide.RandomPilot.new(free_ride_seed if free_ride_seed >= 0 else Time.get_ticks_usec())
@@ -2001,9 +2091,10 @@ func _new_pilot():
 
 func _update_free_ride_hud() -> void:
 	_top.text = "Free-ride   %s" % _time(clock)
-	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
+	_speed.text = "%d km/h" % roundi(_free_body().velocity.length() * 3.6)
 	_progress.value = 100.0 * inverse_lerp(Biathlon.HR_REST, Biathlon.HR_MAX, free_ride.heart.bpm)  # the bar is the effort
-	_distance.text = "%.1f km ridden%s   G: map%s" % [free_ride.ridden_m / 1000.0, "   autopilot" if _autopilot else "", "   H: heli" if heli_open else ""]
+	_distance.text = "%s   G: map" % walker.status() if on_foot else "%.1f km ridden%s   F: step out   G: map%s" % [free_ride.ridden_m / 1000.0,
+			"   autopilot" if _autopilot else "", "   H: heli" if heli_open else ""]
 	_positions.text = "%d bpm" % roundi(free_ride.heart.bpm)
 
 

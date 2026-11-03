@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Game mode
 Needs: R2
-Branch: -
+Branch: night/C1-off-the-skis-walk-and
 
 ## Task
 
@@ -25,8 +25,13 @@ new `scripts/walker.gd`; `ride.gd` (switching between rider and walker, the came
 
 ## Done when
 
-- [ ] A headless test steps out at the foot of the Blaine Street Stairs and walks up them in the time the cited stair rate gives (±10 %).
-- [ ] It climbs a punched-window facade to the roof, is refused by a curtain wall, then clicks in on the roof and rides off from a standstill with no speed jump at the switch.
-- [ ] A 5-minute random walk never leaves the walker inside a mesh or under the ground.
+- [x] A headless test steps out at the foot of the Blaine Street Stairs and walks up them in the time the cited stair rate gives (±10 %).
+- [x] It climbs a punched-window facade to the roof, is refused by a curtain wall, then clicks in on the roof and rides off from a standstill with no speed jump at the switch.
+- [x] A 5-minute random walk never leaves the walker inside a mesh or under the ground.
 
 ## Comments
+
+- 2026-11-03: this stacks on R2 and carries `main` at 617ba28 for H1's figure. `tools/test_walker.gd` (in `tools/validate.sh` city and all) ran all three boxes at `2e9b164`. Blaine took 163.0 s against the cited 163.6 s ± 10 %. A 13.5 m punched facade took 146.7 s at 5.52 m/min, the curtain and blank walls refused, and the click-in went from 0.00 m/s to 0.00, then at most 0.119 m/s a frame to the roof's edge on all three planks. Three 5-minute walks were in a mesh on none of their looks, under the collider's ground on no frame, and a control shows the look finds a mesh from inside a building.
+- 2026-11-03: `tools/ride_trace.sh` recorded all 12 traces at `6e23b19`, before any rider change, and again at `713be44` and `2e9b164`: byte for byte the same each time (816 rides, 42,046 simulated seconds). The ride review found no moved ride, and the PR answers its findings.
+- 2026-11-03: open because the gate has not passed. Survival's tick budget failed at 2.399 ms at the 99th percentile against 2 ms, at 0 m/s, under load 21 (15-minute average 32). `survival.gd` is unchanged here, and every other step passes (the PR has the table). Once a strict `tools/validate.sh` passes on a quiet machine, set `State: closed`, drop `Status:` and add the closing note.
+- 2026-11-03: nobody has seen this on a display, and no box asks for it. Start a free-ride, stop, and press F. Do the skis sit right on the back, does the walk read as a walk in boots, and do the hands look on the sills on a wall? A climb to a roof is slow at 5.52 m/min, so try a low building first.
