@@ -86,7 +86,7 @@ func _run() -> void:
 				if kind == "bank":
 					h = _down(space, q, body)
 				else:
-					h = _across(space, line, q, sample[1], q.y - (Spots.RAIL_W / 2.0 if kind in ["rail", "flatbar"] else 0.03), body,
+					h = _across(space, line, q, sample[1], q.y - (Spots.RAIL_W / 2.0 if kind == "rail" else 0.03), body,
 							body.get_meta("width_m"))
 				if not h.hit or h.off > PLACED_M:
 					ok = false

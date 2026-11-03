@@ -84,7 +84,7 @@ func _wall_sites(terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 			spots.append(n)
 	# By OSM way, so a rebuild rides the same walls: spot_id is a place in a list sorted by height, and a new wall or a
 	# new height there changes the sample. The sample matters: of 73 walls with a clear run-in, 13 end in a crash.
-	spots.sort_custom(func(a: Node, b: Node) -> bool: return _way(a) < _way(b))
+	spots.sort_custom(func(a: Node, b: Node) -> bool: return _way(a) < _way(b) or (_way(a) == _way(b) and a.get_meta("spot_id") < b.get_meta("spot_id")))
 	var sites := []
 	for node: Node in spots:
 		var line: PackedVector3Array = node.get_meta("line")

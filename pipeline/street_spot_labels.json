@@ -23,11 +23,6 @@
  "ledge 552160.3 5277659.6": {"real": true, "why": "a level top 0.5 m up, 1.2 m wide, on the whole line"},
  "ledge 550014.7 5272602.2": {"real": true, "why": "a crisp level top 0.45 m up, 2 m wide"},
 
- "flatbar 551073.8 5274184.6": {"real": false, "why": "a ramp rail: the surface along it falls 0.8 m over its 12.7 m, on a structure the DEM reads flat"},
- "flatbar 546803.3 5280005.7": {"real": false, "why": "follows a pad's edge 1 m up, with nothing at bar height over the pad"},
- "flatbar 545888.9 5263184.8": {"real": false, "why": "no returns at bar height, beside a building's eaves"},
- "flatbar 546883.1 5278280.2": {"real": false, "why": "no returns at bar height, under eaves"},
- "flatbar 551072.3 5274187.6": {"real": false, "why": "level, on a deck 1.45 m over the DEM, but only 2 returns at bar height in 12 m"},
 
  "gap 545443.6 5266099.1": {"real": false, "why": "no lip: the ground falls 0.8 m over 5 m, about 9 deg"},
  "gap 553300.1 5271220.3": {"real": true, "why": "a 0.6 m step at the lip, under a crown 3 m or more over the line"},

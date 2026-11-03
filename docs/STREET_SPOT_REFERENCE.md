@@ -34,7 +34,7 @@ what the finder produces today.
 |---|---|---|---|
 | Down rail | 3 to 15 stairs, 3 to 15 m long, 20 to 35° | 10 to 20 km/h: slow enough to turn onto it | `kind: rail`: OSM `highway=steps` with a handrail on half its length, or `barrier=handrail` alone. Drop, length, angle measured from lidar |
 | Kinked rail | Down, flat, down: a stairway with landings, 20 to 50 m | as down rail | Flights chained across landings of up to `LANDING` = 30 m into one `rail` or `stairs` spot |
-| Flat bar | 3 to 8 m, 0.5 to 0.9 m high, level | 10 to 20 km/h | `kind: flatbar`: `barrier=handrail` whose ground varies under 0.3 m along it. 5, and none shows as a level bar on the returns (What S8 measured) |
+| Flat bar | 3 to 8 m, 0.5 to 0.9 m high, level | 10 to 20 km/h | None. A rule ran for a day and the owner dropped it on 2026-11-03 (What S8 found, below). A level `barrier=handrail` is an ordinary `kind: rail` |
 | Stair set (gap) | 5 to 20 stairs, no rail | 20 to 35 km/h | `kind: stairs` |
 | Gap | A 3 to 10 m gap between two surfaces, or a road | 25 to 40 km/h | `kind: gap`: two walkways 3 to 10 m apart across a road, the far one at least 0.5 m lower, over a step, with the air clear on the returns. 8, a marker |
 | Drop | 1 to 3 m off a ledge to flat | 15 to 30 km/h | Partly: a `ledge` (0.25 to 1.2 m) or `wall` is a height, not a landing. Roofs are `roof_drop`, below |
@@ -45,7 +45,7 @@ what the finder produces today.
 
 ## Recall against `street_spots.json`
 
-S8's re-run: 937 rails, 5 flat bars, 807 stair sets, 420 ledges, 559 walls, 11 banks, 21 skateparks, 8 gaps,
+S8's re-run: 942 rails, 807 stair sets, 420 ledges, 559 walls, 11 banks, 21 skateparks, 8 gaps,
 3 wallrides, 1 bank to a wall, 637 roof drops. (S7's: 942 rails, 807 stair sets, 438 ledges, 559 walls. S6 ran it
 by hand on `main` at `c246955`: 358 ledges, 576 walls and 22 skateparks, the one outside the lidar
 counted.) `56_street_spots.py` holds this table as `KNOWN` and writes each row's result to
@@ -174,7 +174,6 @@ whether it can be ridden.
 | Kind | Found | Read | Real on the returns | What the rest are |
 |---|---|---|---|---|
 | Plaza ledges (`from: plaza`) | 48 | 23 | 18 | a row of blocks, a terrace's edge, half a line; 2 more arguable, counted false |
-| Flat bars | 5 | all 5 | 0 | a ramp rail, a deck, a pad's edge, 2 under eaves |
 | Gaps | 8 | all 8 | 7 | no lip: the ground falls 0.8 m over 5 m |
 | Wallrides | 3 | all 3 | 2 | no clean 2 m face |
 | Banks to walls | 1 | 1 | 1 | one spot: no precision |
@@ -205,11 +204,11 @@ whether it can be ridden.
     `broken: true`. At least one of the 5 (13.8 m, 0.79 m) reads as one continuous wall, and it loses its collider too.
   - *Sidewalks stay out.* This precision on plazas doesn't support reading the 2,558 sidewalk lines as ledges, and
     nothing here tells a ledge from a garden curb. Not tried.
-- **Flat bars: none of the 5 shows as a level bar.** OSM has 35 handrails, 27 of them 3 m or longer. A 5 cm bar
+- **Flat bars: dropped on 2026-11-03, the owner's decision, after none of the 5 showed as a level bar.** OSM has 35 handrails, 27 of them 3 m or longer. A 5 cm bar
   catches about one return a metre at this density, so a missing bar isn't proof, but the five go wrong in ways the
   rule can't see from the DEM. Two run under eaves. One is a ramp rail: the surface beside it falls 0.8 m over its
   12.7 m on a structure the DEM reads flat. Two follow a pad and a deck over 1 m above the DEM, and the returns show
-  the level surface but next to nothing at bar height over it. They were placed as rails before and still are, at
+  the level surface but next to nothing at bar height over it. They were placed as rails before and still are, as `kind: rail`, at
   0.9 m over the engine's ground, in the `rail` group, so nothing changes for a rider. A rule worth having would read
   the surface along the rail on the returns; with this few handrails in OSM it wouldn't find many.
 - **Gaps: 7 of 8.** Readings every 3 m along every road but motorways, trunks and bridges. A lip is ground that climbs
@@ -242,7 +241,7 @@ The new kinds are markers, so they can't move a ride. Plaza ledges can, and the 
 - **Plaza ledges (task S8).** 18 of 23 against a bar of 20, and rows that aren't ledges. The two kinds of miss left
   are terrace edges and rows. A person with photographs of Westlake and a few of the 48 could also say what the thin
   lines, about 0.4 m wide and high, really are.
-- **Flat bars.** See above: the DEM can't say a handrail is level.
+- **Flat bars.** No rule: the DEM can't say a handrail is level (above).
 - **Gaps, wallrides and banks to walls** find very few, for lack of OSM walkways at the right places and of banks
   the ground model can tell from roofs.
 

@@ -11,7 +11,7 @@ Branch: night/S8-street-spot-rules-for-bars-gaps
 The second slice of S7. `docs/STREET_SPOT_REFERENCE.md`'s "Where the rules still miss" names a rule for
 each spot kind the finder has none for; add them to `pipeline/56_street_spots.py`, one at a time, each
 checked against full-density returns and with its count in the README:
-- flat bars: `barrier=handrail` with a drop under about 0.3 m, split off from stair rails in `handrails()`;
+- ~~flat bars~~: out of scope, the owner's decision of 2026-11-03 (Comments);
 - gaps: two walkable surfaces 3 to 10 m apart at a height step across a road;
 - wallrides and banks to walls: a bank test that ends at a `walls()` or building line;
 - roof drops: a low roof, 2 to 5 m up, with a walkway or open ground at its foot.
@@ -65,3 +65,10 @@ findings are answered in the PR.
 
 For the owner: the limit of 25 is now 4 to 8 times what the test reads, and is unchanged. The Windows build's 28 sites
 isn't checked here. Spot ids are places in a list, and this task moves them, which matters to saved finds (Q1).
+
+### 2026-11-03, the owner's decisions, on `integration-2026-11-03`
+
+**Flat bars are out of this task.** The rule is gone from `56_street_spots.py`, and the 5 it found stay the ordinary rails
+they were, so no rider sees a change. Box 1 is judged on the kinds that remain: plaza ledges, gaps, wallrides, banks to walls and
+roof drops. **The plaza ledges ship.** Box 2 stays unticked at 18 of 23, and the task stays open as `ready-for-human` until someone
+checks photographs of Westlake.
