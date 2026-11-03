@@ -1214,7 +1214,9 @@ func _end_event() -> void:
 	judged = null
 	race = null
 	survival = null
-	_survival_view = null
+	if _survival_view:  # the markers stay till the next build, but the picker shouldn't stand among 300 frozen zombies
+		_survival_view.queue_free()
+		_survival_view = null
 	_shuttle_pause = 0.0
 	Engine.time_scale = 1.0
 	if _survival_hud:

@@ -638,6 +638,10 @@ func _levels() -> bool:
 	dying.health = 0.0
 	dying.tick(DT * dying.speed, Vector3.ZERO, Vector3.ZERO, true, 0.0, 0.0)
 	ok = _check("death with a choice open: nothing left on offer, time back to full", was_open and dying.dead and dying.offer.is_empty() and dying.pending == 0 and dying.speed == 1.0) and ok
+	var level_at_death: int = dying.level
+	var xp_at_death: int = dying.xp
+	dying.landed("clean", 20)
+	ok = _check("a landing after death pays nothing: the level stays the one in the result", dying.level == level_at_death and dying.xp == xp_at_death) and ok
 	# Tricks pay XP.
 	var paid := {}
 	for result in ["clean", "hard", "stumble", "crash"]:
@@ -1182,8 +1186,10 @@ func _course_in_event() -> bool:
 	ok = _check("a level-up slows time to %.0f %%, the rider running on, %.2f s of its own clock in a real second, and key 3 takes %s: time back to %.0f %%" % [slow_scale * 100.0, rode, offered.name, Engine.time_scale * 100.0],
 			is_equal_approx(slow_scale, Survival.SLOW) and absf(rode - Survival.SLOW) < 0.02 and r.offer.is_empty() and is_equal_approx(Engine.time_scale, 1.0)
 			and (r.weapons.get(offered.id, 0) if offered.type == "weapon" else r.passives.get(offered.id, 0)) == offered.level) and ok
+	var view: Node = ride._survival_view
 	ride._show_menu()
-	ok = _check("Esc: the menu up, time at full, the view gone", ride.state == ride.State.MENU and Engine.time_scale == 1.0 and ride.survival == null) and ok
+	ok = _check("Esc: the menu up, time at full, the view gone", ride.state == ride.State.MENU and Engine.time_scale == 1.0 and ride.survival == null
+			and ride._survival_view == null and view.is_queued_for_deletion()) and ok
 	scene.queue_free()
 	await process_frame
 	return ok
