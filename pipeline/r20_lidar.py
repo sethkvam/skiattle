@@ -84,7 +84,9 @@ COARSE_RESOLUTION = 3.0   # Seattle's, for a tile whose finest node can't be rea
 LAZ_CONNECTIONS = 4       # rockyweb downloads at once (each gets about 35-50 KiB/s)
 LAZ_WORKERS = 3           # 1 km tiles gridded at once from LAZ: each holds ~30 M points (about 2 GB)
 COPC_THREADS = 8          # node requests at once per COPC tile read (each blob connection gets ~4 MB/s)
-COPC_TILE_S = 300         # a 1 km tile streamed from COPC takes 0.5-2.5 min; one that takes this long has hung
+# A 1 km tile streamed from COPC takes 0.5-2.5 min, and one that takes this long has hung; a slower link than
+# the Mac's sets R20_COPC_TILE_S (README, Windows: 6.1 min there for the biggest tile).
+COPC_TILE_S = int(os.environ.get("R20_COPC_TILE_S", 300))
 FILL_M = 50               # gaps up to this from an edge are interpolated; wider ones take the 1/3" DEM
 FEATHER_M = 5             # the returns' ground blends into the DEM over this much next to a gap (see from_points)
 FILL_SMOOTH = 10          # passes of GDAL's 3 x 3 smoothing over the cells filled from the edges
