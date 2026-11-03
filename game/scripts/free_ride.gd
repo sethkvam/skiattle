@@ -72,7 +72,7 @@ class Places:
 			streets[i] = Vector2(xz[2 * i], xz[2 * i + 1])
 
 	func _add_run(c) -> void:
-		var major: bool = c.kind != "fall line" and c.kind != ""
+		var major: bool = c.kind == "hand-picked" or c.kind == "event"  # a ski area's 139 pistes can't all be named
 		marks.append({"kind": "run", "name": c.name, "pos": c.point_at(0.0) + Vector3.DOWN,
 				"dir": c.direction_at(3.0), "major": major})
 		for p in c.points:
