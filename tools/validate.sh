@@ -3,9 +3,9 @@
 # and a scan of its log for script errors (a tool script that throws keeps the process
 # alive, so a hang is the usual symptom of a bug).
 #
-#   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
+#   tools/validate.sh            everything: tracker, scenes, physics, city runs, features, wall rides and grinds, ride mode,
 #                                events, biathlon, survival, bus, trees, settings, the banked slalom, ski areas
-#   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
+#   tools/validate.sh quick      tracker, scenes, physics, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
 #                                the events, the biathlon and the survival (about 9 min more)
@@ -16,7 +16,9 @@
 # PR that adds runs raises them, and nothing lowers one.
 #
 # Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
-# tools/link_main_data.sh first. Exit 1 on the first failure; the failing log is printed.
+# tools/link_main_data.sh first. tools/check_scenes.py fails before the first ride if a scene
+# was not built from the files beside it, and prints the command that fixes it.
+# Exit 1 on the first failure; the failing log is printed.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -103,6 +105,10 @@ run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on an
 echo "==> tracker"
 tools/tracker.sh check
 tools/test_tracker.sh
+
+echo "==> scenes"
+python3 -I tools/test_check_scenes.py
+python3 -I tools/check_scenes.py
 
 run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd

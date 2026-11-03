@@ -25,7 +25,7 @@ RUNS ?=
 
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
-.PHONY: help build import scenes city-scene resort-scenes rebuild city resorts osm fetch-crystal \
+.PHONY: help build import scenes city-scene resort-scenes rebuild city resorts resort-runs osm fetch-crystal \
 	quick gate gate-city physics runs verify previews play editor captures resort-captures bench \
 	tasks env data
 
@@ -91,6 +91,15 @@ resorts: ## the ski areas' pipeline from their downloads, then their scenes (~53
 	$(IMPORT)
 	$(RESORT_SCENES)
 
+# For data older than a PR that changed the runs (tools/check_scenes.py): no download, so no r20_lidar.py.
+resort-runs: ## the ski areas' lodges and runs on the ground on disk, then their scenes
+	cd pipeline && $(PY) -I r48_lodges.py $(AREAS)
+	cd pipeline && $(PY) r40_runs.py $(AREAS)
+	cd pipeline && $(PY) r41_banked_slalom.py $(AREAS)
+	cd pipeline && $(PY) r50_export.py $(AREAS)
+	$(IMPORT)
+	$(RESORT_SCENES)
+
 osm: ## the ski areas' OSM again from Overpass (it can move the runs, so resorts skips it)
 	cd pipeline && $(PY) r10_osm.py $(AREAS)
 
@@ -100,7 +109,7 @@ fetch-crystal: ## Crystal's flight lines from rockyweb: 2.9 GB, ~2.5 h, resumabl
 
 ##@ Check
 
-quick: ## tools/validate.sh quick: tracker, physics, ride mode (about a minute)
+quick: ## tools/validate.sh quick: tracker, scenes, physics, ride mode (about a minute)
 	tools/validate.sh quick
 
 gate: ## tools/validate.sh: the full gate, on skis and on the board (about 17 min)
