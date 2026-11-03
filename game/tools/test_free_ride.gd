@@ -1,6 +1,6 @@
 # Headless check of free-ride (scripts/free_ride.gd, scripts/map_overlay.gd, the mode in scripts/ride.gd):
 #   1. pushing 60 s along a flat street reaches the cited cross-country speed within 10 %, and the heart
-#      rises with the push and falls at rest;
+#      rises with the push and falls at rest; the pace lasts only as long as the free-ride;
 #   2. the map holds the runs' starts, the bus stops and the event gates, and a pick on it starts a ride
 #      there, or by the nearest street if that's water or a roof;
 #   3. off the map or sunk goes back to the nearest street, and being far from every line doesn't;
@@ -276,6 +276,7 @@ func _gates(ride: Node) -> bool:
 	var away: Vector3 = g0.pos - g0.dir * 40.0
 	ride.start_free_ride(away, g0.dir)
 	await _until_riding(ride)
+	var free_push: float = ride.rider.profile.skate_max
 	ride.rider.driver = Pusher.new(g0.pos)
 	var t := 0
 	while ride.free_ride != null and t < 40 * Engine.physics_ticks_per_second:
@@ -283,6 +284,8 @@ func _gates(ride: Node) -> bool:
 		t += 1
 	ok = _check("pushing into %s's gate starts it after %.1f s" % [g0.name, float(t) / Engine.physics_ticks_per_second],
 			ride.free_ride == null and ride.active_event.get("id", "") == g0.event.id and ride.state == ride.State.COUNT) and ok
+	ok = _check("the push is %.1f m/s free-riding and the plank's own %.1f in the event, its own resource again" % [free_push, ride.rider.profile.skate_max],
+			free_push == CITED_MS and ride.rider.profile == ride.profiles[0] and ride.profiles[0].skate_max < CITED_MS) and ok
 	_press(KEY_ESCAPE)
 	await process_frame
 	await process_frame
@@ -417,6 +420,8 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	o.bake()
 	ok = _check("its picture %s" % o.image.get_size(), o.image.get_width() > 100) and ok
 	there._use_profile("snowboard")
+	ok = _check("the board has no cross-country pace: %.1f m/s" % FreeRide.cross_country(there.profile).skate_max,
+			FreeRide.cross_country(there.profile) == there.profile) and ok
 	# Off the map here goes to the nearest piste.
 	await _until_riding(there)
 	var r: CharacterBody3D = there.rider
