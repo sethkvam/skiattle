@@ -24,6 +24,7 @@ raises its baseline; nothing lowers one.
   `r65_preview.py` or, for the rider's figure, `tools/figure_preview.py` for a CPU render when one is enough.
 - **Data lives only in the main checkout.** A worktree starts empty; run
   `tools/link_main_data.sh` first. `game/manifest.json` paths point at the main checkout.
+  `make library` builds the Central Library's inside on a built city, and the gate fails without it.
 - **Front faces are clockwise** in the generated meshes. A model that renders inside-out
   has its winding reversed.
 - **Lidar from USGS Entwine needs `s3-us-west-2.amazonaws.com`** allowed in the sandbox.

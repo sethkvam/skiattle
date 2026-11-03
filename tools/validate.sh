@@ -119,6 +119,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot spot_book 600 --script res://tools/test_spot_book.gd
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	run_godot survival 600 --script res://tools/test_survival.gd
+	[ -f game/assets/central_library_interior.glb ] || { echo "validate: the library's inside isn't built (make library)" >&2; exit 1; }
 	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders

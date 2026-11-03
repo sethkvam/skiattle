@@ -94,12 +94,14 @@ const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
 
-## The folder of the player's files: the best times, the rider picked and the career (Events.career_path
-## follows it). A test points it at a scratch folder before the map loads (tools/scratch.gd).
+## The folder of the player's files: the best times, the rider picked, the career (Events.career_path follows
+## it) and the secret buildings found (Secrets.save_path, the same). A test points it at a scratch folder before
+## the map loads (tools/scratch.gd).
 static var save_dir := "user://":
 	set(dir):
 		save_dir = dir
 		Events.career_path = dir.path_join(CAREER_FILE)
+		Secrets.save_path = dir.path_join(Secrets.SAVE_FILE)
 
 var state := State.MENU
 var _before_free := State.RIDE

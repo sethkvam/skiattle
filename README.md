@@ -1572,11 +1572,11 @@ a skier does. The first is the Central Library (`pipeline/secret_library.py`, `s
 is a pane of the wall's own glass and lattice with no collision behind it. Nothing marks one until you are within
 9 m and it slides aside. Ride through either and the find is kept in `secrets.json` beside the best times, the
 door stays open with the library's name over it, and **Central Library: the Books Spiral** joins the run picker
-after the ten. The menu calls it a -29 m drop, since it ends higher than it starts.
+after the hand-picked runs. The menu calls it a -29 m drop, since it ends higher than it starts.
 
-**Reaching it.** The nearest run passes 420 m off, and straying 60 m from a run puts you back, so a rider can't
-get to the door until R2's free-ride removes that. Until then, fly the free camera from the run picker in through
-a door: it counts. The find doesn't care how you got there, so R2 changes nothing here.
+**Reaching it.** The nearest run passes 420 m off, and straying 60 m from a run puts you back, so a rider gets to
+the door on a free-ride (Free-ride and cross-country). The free camera, flown in through a door from the run picker,
+counts too: the find doesn't care how you got there.
 
 **The run** is 0.9 km and takes 2:38 on the autopilot on skis, and the same on the board. In from 4th Avenue, through
 a lobby on the Level 1 floor; into the elevator, at OSM's indoor elevator node, which carries you to the head of
@@ -1595,6 +1595,8 @@ doesn't have, and a long time standing still, so here it is the elevator.
 | Level 3, the Living Room's floor, to the Spiral's foot | 16.2 m | 16.20 m | The lidar: 58.3 m at 5th Avenue's skirt, 74.5 m at the face |
 | The Living Room's height | 50 ft (15.24 m) | 15.24 m | SPL, "Central Library Architecture". Level 3 and 50 ft is 73.54 m, 0.96 m under the Spiral's foot |
 
+Of these, the level and Level 3 to the foot are the build's own inputs, read from the lidar and written into `secrets.json`, so their 5 % check can't fail; the others are measured against a source.
+
 The 12.0 m and the 800 m don't fit a steady ramp: 2° for 800 m would climb 28 m. They fit only as the Seattle Times
 describes it, flat tiers between sloped aisles, and that is how it is built: 344 m of aisle in 782 m.
 
@@ -1609,7 +1611,8 @@ the same ray check result as before them: 2,346 hits, median 0.126 m, 94.3 % wit
 **The hill.** Level 1 stands under the terrain, which climbs 29 m across the block in the engine. `secrets.gd` cuts
 200 vertices out of Terrain3D's control map when the map loads (under 4 ms, with the collision rebuilt), and the test
 finds the ground just outside every street-level wall still whole, at 111 points. Nothing here needs a scene rebuild: `seattle.gd` attaches the secrets at run time, and
-a map without the inside's glb simply has none. `make library` builds the library alone (2 min, with the import).
+a map without the inside's glb simply has none. `make library` builds the library alone (2 min, with the import), and the
+gate's secrets steps fail without it, since a pass with nothing checked would hide a map that lost it.
 
 **Colours and details.** Black rubber walkways with white Dewey numbers every 25 m (SPL), 000 at the foot; 1,699
 bookcases of 3 ft along the aisle's two walls, of the real 6,233 (OMA's project text), part filled because the real

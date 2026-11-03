@@ -8,13 +8,14 @@ extends Node3D
 ## someone comes near, and stays open once it has been found. Riding in through either door is the find: it is
 ## saved like a best time (save_path), and found_courses() then offers the building's run.
 ## The elevator takes whoever rides into its car, up the shaft, and lets them out at the top.
-## Up to R2's free-ride a rider can't leave a run by the 420 m to the library, so the free camera can find it too.
+## A rider reaches the library on a free-ride, 420 m from any run's line; the free camera can find it too.
 
 signal found(id: String)
 
 const Course = preload("res://scripts/course.gd")
 
 const DATA := "res://secrets.json"
+const SAVE_FILE := "secrets.json"
 const NODE := "Secrets"
 const FIND_R := 2.6        # m round the point just inside a door that counts as through it
 const OPEN_M := 9.0        # m from a door that slides it open
@@ -27,7 +28,7 @@ const TOAST_S := 6.0       # s the find stays on the screen
 const LAMP_RANGE := 26.0
 const LAMP_ENERGY := 1.4
 
-## Where the finds are kept. A test points this at its temp folder before the map loads.
+## Where the finds are kept: Ride.save_dir's setter moves it with the player's other files.
 static var save_path := "user://secrets.json"
 
 ## Set by the ride (ride.gd) or a test. Without one the camera can still find a door.

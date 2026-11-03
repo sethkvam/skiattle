@@ -6,14 +6,15 @@
 # Spiral and out of the 5th Avenue door on skis and on the snowboard, with no wall hit and no fall; and leaves
 # the find in the save file. The second run is a new process: the find is still there, the door still open, and
 # the menu offers the run, which goes on up the elevator under the game's own ride (scripts/ride.gd).
-# The save file stands in for the player's user://secrets.json, which neither run touches. On a map built before
-# E1 there is no library inside, and each run says so and passes: `make library` builds it.
+# The save file stands in for the player's, which neither run touches, and the rest go to a scratch folder
+# (tools/scratch.gd). A map with no library inside fails: `make library` builds it.
 extends SceneTree
 
 const Secrets = preload("res://scripts/secrets.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 const Features = preload("res://scripts/features.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 const TOLERANCE := 0.05     # the task's "within 5 %"
 const RIDERS := ["ski", "snowboard"]
@@ -21,7 +22,7 @@ const ON_SPIRAL_M := 40.0   # m down the Spiral the restart's ride goes before i
 const PAUSE_S := 15.0       # s of free camera in the elevator: past the time it takes to the top
 
 var _ok := true
-var _skipped := false
+var _no_library := false
 
 
 func _initialize() -> void:
@@ -36,6 +37,7 @@ func _run() -> void:
 		print("usage: test_secrets.gd -- [--after-restart] <save file>")
 		quit(2)
 		return
+	Scratch.saves()
 	Secrets.save_path = args[0]
 	if restart:
 		await _after_restart()
@@ -43,8 +45,10 @@ func _run() -> void:
 		if FileAccess.file_exists(Secrets.save_path):
 			DirAccess.remove_absolute(Secrets.save_path)
 		await _first_run()
-	print("secret buildings: %s" % ("PASS, but nothing checked: this map has no library inside yet (make library)"
-			if _skipped else "PASS" if _ok else "FAIL"))
+	if _no_library:
+		print("no library inside on this map: make library")
+		_ok = false
+	print("secret buildings: %s" % ("PASS" if _ok else "FAIL"))
 	quit(0 if _ok else 1)
 
 
@@ -58,7 +62,7 @@ func _first_run() -> void:
 	get_root().add_child(scene)
 	var secrets: Node3D = scene.get_node_or_null(Secrets.NODE)
 	if secrets == null:
-		_skipped = true
+		_no_library = true
 		return
 	var b: Dictionary = secrets.buildings[0]
 	var terrain: Terrain3D = scene.get_node("Terrain3D")
@@ -111,7 +115,7 @@ func _after_restart() -> void:
 	get_root().add_child(scene)
 	var secrets: Node3D = scene.get_node_or_null(Secrets.NODE)
 	if secrets == null:
-		_skipped = true
+		_no_library = true
 		return
 	for i in 10:
 		await physics_frame
