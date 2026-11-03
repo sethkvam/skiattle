@@ -32,7 +32,8 @@ Central Library (2004, OMA)  A faceted solid: below 83 m the outline at every br
     is an octagon (the four street sides, chamfered at three corners), lofted into planar
     faces; above 83 m the top block (the reading room under its sloped roof, the headquarters
     level overhanging Fifth Avenue and Madison Street) is an intersection of half-spaces.
-    The diamond mullion lattice is painted as thin strips on every face.
+    The diamond mullion lattice is painted as thin strips on every face. Its two doors, and all
+    that is inside them, are secret_library.py's.
 Pioneer Square pergola (1909, Julian F. Everett; rebuilt 2002)  The cast-iron and glass shelter at
     First Avenue and Yesler Way. Maples hide it from the 1 m surface, but the full-density
     returns under their crowns give its curved plan, length, width, flat top and cornice deck;
@@ -62,6 +63,7 @@ from config import CRS, OUT, RAW, ROOT, WORK, engine_y, structure_scale
 from lidarkit import (SNOW, SNOW_SLOPE, Band, Facade, Patch, cells_over, fill_nearest, flat, ground_plane, lidar_heights,
                       mapping, surface, walls)
 from meshkit import export_glb, gx, gz, lathe, merge, oriented, polys, triangulate
+import secret_library
 
 ASSETS = ROOT / "game" / "assets"
 FLAT = 1e9          # walls(): one quad per polygon edge
@@ -812,6 +814,7 @@ def central_library(b, k, tower_scale):
         _, rp = terrace_parts(nodes, y, ybot, lambda nd: (Band(STEEL_LIGHT), "paint"), base_z=z_top)
         paint += rp
     mp = merge(paint)
+    mp, door_panes = secret_library.cut_doors(mp, LIB_ORIGIN, ua, ub, k)
     export_glb({"central_library-col": mp}, ASSETS / "central_library.glb")
     outline = unary_union([Polygon(to_en(r)).buffer(0) for _, r in rings] + ([roof_poly] if roof_poly else []))
     ground = float(b.base[rows].min())
@@ -834,6 +837,7 @@ def central_library(b, k, tower_scale):
         },
         "published": {"roof_m": 56.39, "architectural_m": 60, "floors": 11, "diamond_ft": [4, 7]},
         "sources": SOURCES["central_library"],
+        "interior": secret_library.build(LIB_ORIGIN, ua, ub, k, door_panes),
     }
     return rows, {"central_library": info}, [info["glb"]], [outline]
 
