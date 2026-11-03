@@ -7,7 +7,8 @@
 #                                events, biathlon, bus, trees, settings, the banked slalom, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
-#                                snowboard, the built features, the events and the biathlon (about 6 min more)
+#                                snowboard, the built features, a grind down real rails, the events
+#                                and the biathlon (about 6 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
@@ -110,6 +111,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot city_runs_ski 900 --script res://tools/test_runs.gd -- --rider ski
 	run_godot city_runs_snowboard 900 --script res://tools/test_runs.gd -- --rider snowboard
 	run_godot features 300 --script res://tools/test_features.gd
+	run_godot grinds 300 --script res://tools/test_grinds.gd
 	run_godot events 600 --script res://tools/test_events.gd
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 fi

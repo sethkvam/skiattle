@@ -17,6 +17,11 @@
 # POP_LIP, and on flat snow the jump still gives JUMP_MAX. Ridden up a 25° kicker at 16 m/s without
 # the jump, the rider leaves the lip within 1° of 25°; over a feature's crest of SNAP_OFF or less, or a crest
 # of 15° on the terrain, it stays on the snow.
+# Grinds, on a bar and a box built as spots.gd builds them: dropped on a level rail at 8 m/s, the
+# rider slides the length steel friction and drag predict (closed form, ±5 %) and steps off; on a
+# short rail it leaves the end with its speed; hands off the balance it falls off and lands on its
+# feet; 25° off the line it locks, 45° off it doesn't; it rides into a rail's and a ledge's end; and
+# riding alongside a rail doesn't lock it.
 # On the snowskate, whose edges hold only edge_hold of the load, the 30° side slope slides it out
 # instead and a shallower one holds; and its deck turns apart from the rider: a kickflip, heelflip,
 # 360 flip and pop shove-it caught land clean with the rider's heading held, ones flicked too late
@@ -25,6 +30,7 @@
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
+const Spots = preload("res://scripts/spots.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 
 var _profile: Resource
@@ -105,6 +111,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _drops(world) and ok
 	ok = await _walls(world) and ok
 	ok = await _pops(world) and ok
+	ok = await _grinds(world) and ok
 	ok = await _kicker_lip(world) and ok
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
@@ -423,6 +430,168 @@ func _pops(world: Node3D) -> bool:
 	ok = absf(pops[0] - Rider.POP_LIP) < 0.15 and absf(pops[1] - Rider.JUMP_MAX) < 0.15
 	print("pop riding up a 25° kicker at 16 m/s: %.2f m/s off it (POP_LIP %.1f); full charge on the flat %.2f m/s (JUMP_MAX %.1f)  -> %s"
 			% [pops[0], Rider.POP_LIP, pops[1], Rider.JUMP_MAX, "PASS" if ok else "FAIL"])
+	return ok
+
+
+class Balancer:
+	func drive(r, _delta: float) -> void:
+		r.steer = r.balance_steer() if r.grinding else 0.0
+
+
+## A straight spot from a to b as spots.gd places one: its collider, group and metadata.
+func _spot(world: Node3D, kind: String, a: Vector3, b: Vector3, h: float) -> StaticBody3D:
+	var faces := PackedVector3Array()
+	var rail := kind == "rail"
+	var w := Spots.RAIL_W if rail else Spots.LEDGE_W
+	Spots._tube(faces, PackedVector3Array([a, b]), PackedFloat32Array([a.y - (Spots.RAIL_W if rail else h), b.y - (Spots.RAIL_W if rail else h)]), w)
+	var body := Spots._body(faces, Spots.COLOURS[kind], StandardMaterial3D.new())
+	body.add_to_group(kind)
+	body.set_meta("spot_id", 1)
+	body.set_meta("kind", kind)
+	body.set_meta("rideable", true)
+	body.set_meta("height_over_ground_m", h)
+	body.set_meta("placed", [PackedVector3Array([a, b])])
+	world.add_child(body)
+	return body
+
+
+## Sets a rider going at pos, along way, with a balancing driver or none.
+func _send(world: Node3D, pos: Vector3, way: Vector3, balance := true) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	if balance:
+		rider.driver = Balancer.new()
+	rider.place(pos, way)
+	rider.velocity = way
+	return rider
+
+
+func _grinds(world: Node3D) -> bool:
+	var ok := true
+	var floor := _flat(world, Vector3(80.0, 1.0, 400.0), 1)
+	var bar := Vector3.UP * Spots.RAIL_H
+	var long := _spot(world, "rail", bar + Vector3(0.0, 0.0, 10.0), bar + Vector3(0.0, 0.0, -150.0), Spots.RAIL_H)
+
+	# Dropped onto the rail at 8 m/s: the length to GRIND_MIN_V from v' = -mu g - k v².
+	var rider := await _send(world, bar + Vector3(0.0, 0.3, 5.0), Vector3(0.0, 0.0, -8.0))
+	await _until(func(): return rider.grinds.size() > 0, 15.0)
+	var pass_it: bool = rider.grinds.size() == 1 and rider.grinds[0].end == "slow"
+	var k: float = 0.5 * Rider.RHO * _profile.cda_up / Rider.MASS
+	var mg: float = _profile.mu_steel * Rider.G
+	if rider.grinds.size() > 0:
+		var g: Dictionary = rider.grinds[0]
+		var want := log((mg + k * g.v_in * g.v_in) / (mg + k * Rider.GRIND_MIN_V * Rider.GRIND_MIN_V)) / (2.0 * k)
+		pass_it = pass_it and absf(g.length_m - want) <= 0.05 * want and absf(g.v_in - 8.0) < 0.3
+		print("grind dropped on a level rail at %.2f m/s: slid %.2f m, predicted %.2f m (%+.1f %%), %s  -> %s"
+				% [g.v_in, g.length_m, want, 100.0 * (g.length_m - want) / want, g.end, "PASS" if pass_it else "FAIL"])
+	else:
+		print("grind dropped on a level rail: no lock  -> FAIL")
+	ok = ok and pass_it
+	rider.queue_free()
+
+	# Hands off the balance at speed: off the side, no crash, and up on the snow.
+	rider = await _send(world, bar + Vector3(0.0, 0.3, 5.0), Vector3(0.0, 0.0, -20.0), false)
+	await _until(func(): return rider.grinds.size() > 0, 8.0)
+	var ended: String = rider.grinds[0].end if rider.grinds.size() > 0 else "none"
+	var off_at: float = rider.grinds[0].length_m if rider.grinds.size() > 0 else 0.0
+	await _until(func(): return rider.on_snow, 3.0)
+	for i in 30:
+		await physics_frame
+	pass_it = ended == "balance" and rider.on_snow and rider.crashes.is_empty() and not rider.fallen and not rider.grinding
+	print("grind hands off at 20 m/s: %s after %.1f m, %d crashes, back on the snow %s  -> %s"
+			% [ended, off_at, rider.crashes.size(), rider.on_snow, "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	rider.queue_free()
+
+	# Each angle off the line, travel and plank together.
+	var locks := []
+	for deg in [25.0, 45.0]:
+		var way := Vector3(0.0, 0.0, -8.0).rotated(Vector3.UP, deg_to_rad(deg))
+		# It has to come down on the bar to touch it: from 0.1 m up, that takes sqrt(2 x 0.1 / g).
+		rider = await _send(world, bar + Vector3(0.0, 0.1, -20.0) - way * sqrt(0.2 / Rider.G), way)
+		var locked := await _until(func(): return rider.grinding, 0.5)
+		locks.append(locked)
+		rider.queue_free()
+		await physics_frame
+	pass_it = locks[0] and not locks[1]
+	print("grind 25° off the line locks %s, 45° off %s  -> %s" % [locks[0], locks[1], "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+
+	# Too hard to land: a 5 m drop along the rail misses the lock and crashes as on snow.
+	rider = await _send(world, bar + Vector3(0.0, 5.0, -5.0), Vector3(0.0, 0.0, -8.0))
+	var hard_lock := await _until(func(): return rider.grinding, 1.5)
+	pass_it = not hard_lock and rider.crashes.size() > 0
+	print("grind dropped from 5 m (EFH 5 m): locks %s, %d crashes  -> %s" % [hard_lock, rider.crashes.size(), "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	rider.queue_free()
+	await physics_frame
+
+	# Riding alongside, 0.45 m off the line, on the snow: clear of the bar.
+	rider = await _send(world, Vector3(0.45, 0.05, 0.0), Vector3(0.0, 0.0, -8.0))
+	var beside := await _until(func(): return rider.grinding, 1.0)
+	pass_it = not beside
+	print("riding along beside a rail locks %s  -> %s" % [beside, "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	rider.queue_free()
+
+	# Drifting into its side on the snow: free until the body meets the bar, and 45° hits it as a wall.
+	var side_x := []
+	var side_locks := []
+	for deg in [10.0, 45.0]:
+		var drift := Vector3(0.0, 0.0, -6.0).rotated(Vector3.UP, deg_to_rad(deg))
+		rider = await _send(world, Vector3(0.8, 0.05, 0.0), drift)
+		var free_x: float = rider.global_position.x
+		for i in 60:
+			await physics_frame
+			if rider.grinding:
+				break
+			free_x = absf(rider.global_position.x)
+		side_x.append(free_x)
+		side_locks.append(rider.grinding)
+		rider.queue_free()
+		await physics_frame
+	var met: float = Rider.RADIUS + Spots.RAIL_W / 2.0 + Rider.GRIND_TOUCH + 6.0 * sin(deg_to_rad(10.0)) / Engine.physics_ticks_per_second
+	pass_it = side_locks[0] and side_x[0] <= met and not side_locks[1]
+	print("into a rail's side at 10°: locks %s, free to %.3f m off the line (touch by %.3f m); at 45° locks %s  -> %s"
+			% [side_locks[0], side_x[0], met, side_locks[1], "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	long.queue_free()
+	await physics_frame
+
+	# A 5 m rail: leaves the end with its speed, and lands on the snow.
+	var short := _spot(world, "rail", bar, bar + Vector3(0.0, 0.0, -5.0), Spots.RAIL_H)
+	rider = await _send(world, bar + Vector3(0.0, 0.3, 1.0), Vector3(0.0, 0.0, -8.0))
+	await _until(func(): return rider.grinds.size() > 0, 3.0)
+	await physics_frame
+	var v_off: float = rider.velocity.length()
+	var g_end: Dictionary = rider.grinds[0] if rider.grinds.size() > 0 else {"end": "none", "v_out": 0.0}
+	await _until(func(): return rider.on_snow, 3.0)
+	pass_it = g_end.end == "end" and absf(v_off - g_end.v_out) < 0.2 and rider.crashes.is_empty() and rider.on_snow
+	print("grind off the end of a 5 m rail: %s at %.2f m/s, flying at %.2f m/s, %d crashes  -> %s"
+			% [g_end.end, g_end.v_out, v_off, rider.crashes.size(), "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	rider.queue_free()
+
+	# Ridden into, end on, from the snow: the rail's end and a 0.4 m ledge's.
+	await physics_frame
+	rider = await _send(world, Vector3(0.0, 0.05, 3.0), Vector3(0.0, 0.0, -8.0))
+	var rail_in := await _until(func(): return rider.grinding, 1.0)
+	rider.queue_free()
+	short.queue_free()
+	await physics_frame
+	var top := Vector3.UP * 0.4
+	var ledge := _spot(world, "ledge", top, top + Vector3(0.0, 0.0, -20.0), 0.4)
+	rider = await _send(world, Vector3(0.0, 0.05, 3.0), Vector3(0.0, 0.0, -8.0))
+	var ledge_in := await _until(func(): return rider.grinding, 1.0)
+	await _until(func(): return rider.grinds.size() > 0, 6.0)
+	var g_ledge: Dictionary = rider.grinds[0] if rider.grinds.size() > 0 else {"length_m": 0.0, "end": "none"}
+	pass_it = rail_in and ledge_in and rider.crashes.is_empty()
+	print("ridden into end on: rail %s, ledge %s (%.1f m on concrete, %s), %d crashes  -> %s"
+			% [rail_in, ledge_in, g_ledge.length_m, g_ledge.end, rider.crashes.size(), "PASS" if pass_it else "FAIL"])
+	ok = ok and pass_it
+	rider.queue_free()
+	ledge.queue_free()
+	floor.queue_free()
+	await physics_frame
 	return ok
 
 
