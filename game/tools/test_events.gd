@@ -5,12 +5,12 @@
 #      with the high and low dropped and a repeated trick counted once, a slopestyle's criteria (a trick
 #      that crashed isn't landed), and a scripted freeride that stops for 3 s and loses 3 points, with the
 #      FWT's other deductions;
-#   2. the Admiral Way cross ridden end to end under the autopilot on J1's course: a qualification
-#      time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big and a
-#      small final, and the medal kept in the career file and read back after Seattle is loaded
-#      again; then the Lumen Field big air's three jumps on J1's jump, scored through the hook, and
-#      three jumps with real tricks on it, scored by the judges; then the slopestyle's rule that ground
-#      scores once, with scripted landings at places along its line;
+#   2. the Admiral Way cross ridden end to end under the autopilot on J1's course, against 15 rivals: a
+#      qualification time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big
+#      and a small final, no wall hit by any rider, and the medal kept in the career file and read back
+#      after Seattle is loaded again; then the Lumen Field big air's three jumps on J1's jump, scored
+#      through the hook, and three jumps with real tricks on it, scored by the judges; then the
+#      slopestyle's rule that ground scores once, with scripted landings at places along its line;
 #   3. the Cowboy Cliffs freeride at Stevens: it starts at its gate and finishes at its arch, and
 #      a rider far off the line is not put back on it; the judges score that ride.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd
@@ -102,20 +102,40 @@ func _cross() -> bool:
 	var scene := await _load("res://seattle.tscn")
 	var ride: Node = scene.get_node("Ride")
 	var e := _event(ride, "admiral_cross")
+	# Rivals ride faster than the plain autopilot, so to ride every round the test's rider takes the best line, at the
+	# most a rival can ride at.
+	ride.autopilot_limits = {"a_lat": 12.0, "v_cap": 34.0, "line": 1.0, "side": 0.0}
+	ride.bracket_seed = 1
+	ride._use_profile("ski")  # whatever rider.json holds, without changing it
 	var here: Button = ride._event_list.get_node_or_null("Event_admiral_cross")
 	var away: Button = ride._event_list.get_node_or_null("Event_cowboy_freeride")
 	var air: Button = ride._event_list.get_node_or_null("Event_lumen_big_air")
 	ok = _check("menu lists the events by venue: the cross and the big air open, Stevens' freeride greyed",
 			here and not here.disabled and air and not air.disabled and away and away.disabled
 			and here.get_index() < away.get_index()) and ok
+	var t_start := Time.get_ticks_msec()
 	ride.start_event(e)
+	print("    %.2f s to lay the ground and read the 15 rivals' lines" % ((Time.get_ticks_msec() - t_start) / 1000.0))
 	var built = ride._course_named("Admiral Way cross")
 	ok = _check("course: J1's Admiral Way cross, %.0f m" % ride.course.length,
 			built != null and built.kind == "event" and ride.course == built) and ok
 	ok = _check("ground strip under the line for the riders away from the camera (%d heightmaps)"
 			% ride._ground.get_child_count(), ride._ground != null and ride._ground.get_child_count() > 100) and ok
 	# Qualification: the rider alone on the HUD, the three caps unseen alongside for the field's times.
+	var rivals := 0
+	var unseen := true
+	for o in ride.others:
+		rivals += 1
+		unseen = unseen and not o.rider.visible and o.bot.a_lat > 6.0 and o.bot.v_cap > 26.0
+	ok = _check("qualification: %d rivals ride it unseen, all over the plain autopilot's limits" % rivals, rivals == 15 and unseen) and ok
+	var t_stage := Time.get_ticks_msec()
+	var frames := Engine.get_physics_frames()
 	ok = await _ride_stage(ride) and ok
+	print("    %.2f ms a physics frame with 16 riders" % (float(Time.get_ticks_msec() - t_stage) / maxi(Engine.get_physics_frames() - frames, 1)))
+	var hit := _wall_hits(ride)
+	var qual_times: Array = ride.others.map(func(o): return "%s %.1f (%s)" % [o.name, o.finish, ", ".join(PackedStringArray(o.rider.crashes.map(func(c): return "%s at %.0f m" % [c.why, ride.course.locate(c.pos).s])))])
+	ok = _check("every rival finishes it with no wall hit: %s %s" % [", ".join(PackedStringArray(qual_times)), hit],
+			ride.others.all(func(o): return o.finish < INF) and hit.is_empty()) and ok
 	var b = ride.bracket
 	var qual: float = ride.career.best.get("admiral_cross", {}).get("qualification_s", INF)
 	var seed: int = b.seeds.find(Events.PLAYER) + 1
@@ -149,10 +169,12 @@ func _cross() -> bool:
 		for i in lanes.size():
 			for k in range(i + 1, lanes.size()):
 				apart = apart and lanes[i].distance_to(lanes[k]) > 2.0
-		ok = _check("%s: 4 riders, 3 of them the autopilot, side by side at the start" % h.name,
+		ok = _check("%s: 4 riders, 3 of them rivals, side by side at the start" % h.name,
 				h.riders.size() == 4 and ride.others.size() == 3 and ride.others.all(func(o): return o.rider.visible and o.cap > 0.0)
 				and apart) and ok
 		ok = await _ride_stage(ride, true) and ok
+		hit = _wall_hits(ride)
+		ok = _check("%s: no wall hit (%s)" % [h.name, hit], hit.is_empty()) and ok
 		ok = _check("%s: %s" % [h.name, ", ".join(PackedStringArray(h.order.map(func(id): return b.riders[id].name)))],
 				h.order.size() == 4) and ok
 	var names: Array = b.rounds.map(func(r): return r.name)
@@ -642,6 +664,17 @@ func _ride_stage(ride: Node, heat := false) -> bool:
 					", ".join(PackedStringArray(along))], ride._positions.text.split("\n").size() == 4)
 	print("    %.1f s ridden: %s" % [t, ride._middle.text.replace("\n", " | ")])
 	return (ride._ready_next or ride._over) and hud
+
+
+## Each wall hit by the riders on the course before it finished, the rider among them: past the line it brakes
+## with nothing to steer it, and courses end in front of buildings.
+func _wall_hits(ride: Node) -> Array:
+	var out := []
+	for r in [{"name": "You", "rider": ride.rider}] + ride.others:
+		for h in r.rider.impacts:
+			if r.name != "You" or h.t <= ride._player_finish:
+				out.append("%s -%.1f m/s on %s at %.0f m" % [r.name, h.loss, h.collider, ride.course.locate(h.pos).s])
+	return out
 
 
 func _load(path: String) -> Node3D:

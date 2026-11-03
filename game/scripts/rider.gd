@@ -61,8 +61,8 @@ extends CharacterBody3D
 ## (+ forward), deck_roll_deg (+ kickflip), deck_yaw_deg (+ shove-it), deck_off_deg (how far the deck
 ## is from being caught), grabs [{name, s}], tricks [names]}. Also kept in `landings` since place().
 signal landed(landing: Dictionary)
-## A crash: {t, pos, why ("tilted", "sideways", "deck", "efh" or "wall"), and efh, or into (m/s into
-## the wall) and collider}. Also kept in `crashes` since place().
+## A crash: {t, pos, why ("tilted", "sideways", "deck", "efh", "wall" or "knock"), and efh, or into
+## (m/s into the wall) and collider, or by (who knocked it down)}. Also kept in `crashes` since place().
 signal crashed(crash: Dictionary)
 ## A wall ride, as it ends: {t, s, name, side (+ the wall on the right), speed (m/s as it met the wall),
 ## into (m/s into it), distance_m (along it), height_m (gained on it), collider, why ("floor", "top",
@@ -1474,6 +1474,14 @@ func _crash(why: String, info: Dictionary) -> void:
 	c.merge(info)
 	crashes.append(c)
 	crashed.emit(c)
+
+
+## Knocked down by another rider (scripts/rivals.gd): its velocity changes by push, and it is down as
+## after any crash.
+func knock_down(by: String, push: Vector3) -> void:
+	velocity += push
+	if not fallen:
+		_crash("knock", {"by": by})
 
 
 ## Down on the snow after a crash: the body slides on its clothes for TUMBLE_S, then the skis come
