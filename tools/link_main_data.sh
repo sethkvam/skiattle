@@ -9,7 +9,26 @@
 # a worktree can rebuild its own data without touching the main checkout's. If the
 # volume can't clone, the item is symlinked instead and the script says so; it
 # never makes a full copy. Anything already in the worktree is left alone.
+#
+# On Windows, under Git Bash, `ln -s` makes a full copy without Developer Mode and GNU `cp -c`
+# is no clone, so nothing is cloned: a directory is an NTFS junction and a file a hard link,
+# neither of which needs an administrator, and writes reach the main checkout (README, Windows).
 set -eu
+
+case $(uname -s) in
+MINGW* | MSYS* | CYGWIN*) windows=1 ;;
+*) windows=0 ;;
+esac
+
+symlink() { # symlink <target> <link>
+	if [ "$windows" = 0 ]; then
+		ln -s "$1" "$2"
+	elif [ -d "$1" ]; then
+		MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
+	else
+		MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /H "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
+	fi
+}
 
 here=$(git rev-parse --show-toplevel)
 main=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)
@@ -26,7 +45,7 @@ link() {
 		skipped=$((skipped + 1))
 		return
 	fi
-	ln -s "$main/$1" "$here/$1"
+	symlink "$main/$1" "$here/$1"
 	echo "linked  $1"
 	linked=$((linked + 1))
 }
@@ -42,12 +61,12 @@ clone() {
 		return
 	fi
 	mkdir -p "$(dirname "$here/$1")"
-	if cp -cpR "$main/$1" "$here/$1" 2>/dev/null; then
+	if [ "$windows" = 0 ] && cp -cpR "$main/$1" "$here/$1" 2>/dev/null; then
 		echo "cloned  $1"
 		cloned=$((cloned + 1))
 	else
 		echo "warning: can't clone $1 on this volume; symlinked, so writes reach the main checkout" >&2
-		ln -s "$main/$1" "$here/$1"
+		symlink "$main/$1" "$here/$1"
 		linked=$((linked + 1))
 	fi
 }
