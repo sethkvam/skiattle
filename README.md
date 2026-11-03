@@ -1233,7 +1233,8 @@ to take it, because a lower part's roof can run on inside a taller part where no
 turns down a ledge under a bridge. Clicking in on a stairway's ramp is allowed where the ramp is a floor (55° or less),
 and the rider then does what any rider does there: on the Blaine stairs, 128 m up, the ride review's probe had it
 slide and crash within 3 s.
-Falls cost 2 s and nothing else. The climbing pose and the plank on the back have been checked only by where the joints
+Facing a rise, the first push after a click-in steps up at the rider's own 1 m/s (`WALK_V`), as it does anywhere. Falls
+cost 2 s and nothing else. The climbing pose and the plank on the back have been checked only by where the joints
 are, as nobody has seen them on a display. At a ski area there's nothing to climb, since no building there has the
 facade shader.
 
