@@ -25,7 +25,7 @@ extends Node
 ##
 ## Each run has a Trick variant beside it, scored instead of timed, as SSX Tricky's Showoff is: tricks
 ## chain into combos and the best score goes beside the best time (scripts/scoring.gd). On a timed run
-## and a cross, tricks fill the boost meter, and Q (the pad's left stick, pressed) spends it as thrust.
+## and a cross, tricks fill the boost meter, and Q (the pad's D-pad right) spends it as thrust.
 ##
 ## Over the rider picker the menu offers free-ride (scripts/free_ride.gd): no course and no line to keep
 ## to, from anywhere picked on the map (scripts/map_overlay.gd). Off the map or sunk goes back to the
@@ -255,7 +255,7 @@ func _add_actions() -> void:
 			"ride_brake": [KEY_S, KEY_DOWN], "ride_jump": [KEY_SPACE], "ride_reset": [KEY_R],
 			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q], "ride_map": [KEY_G], "ride_heli": [KEY_H], "ride_foot": [KEY_F]}
 	var pad_buttons := {"ride_jump": JOY_BUTTON_A, "ride_reset": JOY_BUTTON_Y, "ride_menu": JOY_BUTTON_START,
-			"ride_boost": JOY_BUTTON_LEFT_STICK, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_RIGHT_STICK, "ride_foot": JOY_BUTTON_LEFT_STICK}
+			"ride_boost": JOY_BUTTON_DPAD_RIGHT, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_DPAD_LEFT, "ride_foot": JOY_BUTTON_LEFT_STICK}
 	var pad_axes := {"ride_left": [JOY_AXIS_LEFT_X, -1.0], "ride_right": [JOY_AXIS_LEFT_X, 1.0],
 			"ride_tuck": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "ride_brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
 	for action in keys:
@@ -1101,17 +1101,17 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 
 
 ## The trick keys: J/L spin, I/K flip forward and back, Shift grabs (with W the tips, with S the
-## tails), E rides a wall, F holds a web; on a pad the right stick, the right shoulder, the left
+## tails), E rides a wall, C holds a web; on a pad the right stick, the right shoulder, the left
 ## shoulder and a click of the right stick.
 func _add_trick_actions() -> void:
 	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
 			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_wall": KEY_E, "ride_kickflip": KEY_U, "ride_heelflip": KEY_O,
-			"ride_shove": KEY_M, "ride_shove_360": KEY_N, "ride_skins": KEY_T, "ride_web": KEY_F}
+			"ride_shove": KEY_M, "ride_shove_360": KEY_N, "ride_skins": KEY_T, "ride_web": KEY_C}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
 	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_B, "ride_heelflip": JOY_BUTTON_X,
 			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_wall": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP,
-			"ride_skins": JOY_BUTTON_BACK, "ride_web": JOY_BUTTON_RIGHT_STICK}
+			"ride_skins": JOY_BUTTON_DPAD_DOWN, "ride_web": JOY_BUTTON_RIGHT_STICK}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
@@ -1159,12 +1159,14 @@ func _build_trick_hud() -> void:
 
 ## The trick keys for the profile the rider is on; a deck with no bindings adds its own.
 func _trick_keys_text() -> String:
-	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall   F web" % [
+	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall   C web" % [
 			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	if profile.deck_free:
 		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
 	if profile.skins_path != "":
 		keys += "\nT skins on or off: W walks uphill"
+	if free_ride:
+		keys += "\nFree-ride: G map   H heli   F out of the bindings: W/S walk, A/D turn, Space mantle or take a wall"
 	return keys
 
 

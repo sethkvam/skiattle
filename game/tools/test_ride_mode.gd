@@ -316,8 +316,11 @@ func _controls_page(ride: Node) -> bool:
 	ok = _on_screen("the controls page", page) and ok
 	ok = _check("1 on the page doesn't start a run", ride.state == ride.State.MENU and page.visible) and ok
 	ok = _rows_match(page) and ok
+	ok = _one_binding_each() and ok
 	var known := {"ride_jump": ["Space", "A"], "ride_tuck": ["W, Up", "Right trigger"], "ride_spin_left": ["J", "Right stick left"],
-			"ride_menu": ["Escape", "Start"], "ride_choice_1": ["1", "D-pad left"], "ride_free": ["Tab", ""], "ride_bus": ["B", ""]}
+			"ride_menu": ["Escape", "Start"], "ride_choice_1": ["1", "D-pad left"], "ride_free": ["Tab", ""], "ride_bus": ["B", ""],
+			"ride_foot": ["F", "Left stick press"], "ride_web": ["C", "Right stick press"], "ride_heli": ["H", "D-pad left"],
+			"ride_skins": ["T", "D-pad down"], "ride_boost": ["Q", "D-pad right"], "ride_map": ["G", "Back"]}
 	for a in known:
 		var row: Array = [(page.find_child("Keys_%s" % a, true, false) as Label).text, (page.find_child("Pad_%s" % a, true, false) as Label).text]
 		ok = _check("%s reads %s" % [a, row], row == known[a]) and ok
@@ -341,6 +344,34 @@ func _controls_page(ride: Node) -> bool:
 	InputMap.erase_action("ride_test_new")
 	page.close()
 	return ok
+
+
+## No key or pad control does two things in a mode where both can happen. Two actions may share one only as the
+## table says: the left shoulder by profile, and a level-up's D-pad choices, read only in a survival's level-up,
+## with the heli (a free-ride), skins (refused in an event) and the boost (a race).
+func _one_binding_each() -> bool:
+	var allowed := [["ride_shove", "ride_wall"], ["ride_choice_1", "ride_heli"], ["ride_choice_2", "ride_skins"], ["ride_choice_3", "ride_boost"]]
+	var taken := {}
+	for a in InputMap.get_actions():
+		if String(a).begins_with("ride_"):
+			for ev in InputMap.action_get_events(a):
+				var what := ""
+				if ev is InputEventKey:
+					what = "key %d" % ev.physical_keycode
+				elif ev is InputEventJoypadButton:
+					what = "pad %d" % ev.button_index
+				elif ev is InputEventJoypadMotion:
+					what = "axis %d %d" % [ev.axis, signi(ev.axis_value)]
+				if not taken.has(what):
+					taken[what] = []
+				taken[what].append(String(a))
+	var bad := []
+	for what in taken:
+		var who: Array = taken[what]
+		who.sort()
+		if who.size() > 1 and not who in allowed:
+			bad.append("%s: %s" % [what, who])
+	return _check("no key or pad control does two things (%s)" % str(bad), bad.is_empty())
 
 
 ## Every ride_ action names itself, at least one key that is really its own, and the pad's control where one is mapped.
@@ -683,7 +714,7 @@ func _web_key(scene: Node3D, ride: Node) -> bool:
 	Input.action_press("ride_web")
 	for i in 3:
 		await physics_frame
-	ok = _check("F: a web to the wall, its line, the HUD's %s" % ride._trick.text, r.web and r.rope != null and view._line.visible and not view._dot.visible
+	ok = _check("the key: a web to the wall, its line, the HUD's %s" % ride._trick.text, r.web and r.rope != null and view._line.visible and not view._dot.visible
 			and ride._trick.text.begins_with("Web")) and ok
 	Input.action_release("ride_web")
 	for i in 3:
@@ -697,7 +728,7 @@ func _web_key(scene: Node3D, ride: Node) -> bool:
 	r.driver = null
 	for i in 3:
 		await physics_frame
-	ok = _check("no keys driving: it lets go with F still down", held and r.rope == null and not r.web) and ok
+	ok = _check("no keys driving: it lets go with the key still down", held and r.rope == null and not r.web) and ok
 	r.driver = ride._keys
 	Input.action_release("ride_web")
 	await physics_frame

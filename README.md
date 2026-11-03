@@ -566,7 +566,7 @@ hand-picked ones (Secret buildings, below).
 | W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise |
 | S or ↓ | left trigger | brake (a skidded stop) |
 | Space | A | jump; hold to charge it |
-| Q | left stick, pressed | on a timed run or a cross: hold to spend the boost meter as thrust (it tucks too) |
+| Q | D-pad right | on a timed run or a cross: hold to spend the boost meter as thrust (it tucks too) |
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
 | Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
@@ -575,10 +575,14 @@ hand-picked ones (Secret buildings, below).
 | Shift | right shoulder | on a biathlon's mat: hold the breath |
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
-| F | right stick, clicked | hold to shoot a web and stay on it; let go to fly off it (Web slinging, below) |
-| T | Back | on skis or a splitboard, stopped or nearly: change over to skins, then W walks uphill; again to ride. On a plain run, not in an event (Skins and the splitboard, below) |
+| C | right stick, pressed | hold to shoot a web and stay on it; let go to fly off it (Web slinging, below) |
+| T | D-pad down | on skis or a splitboard, stopped or nearly: change over to skins, then W walks uphill; again to ride. On a plain run, not in an event (Skins and the splitboard, below) |
 | G | Back | in a free-ride: the map |
-| H | right stick's click | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
+| H | D-pad left | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
+
+The D-pad's left, down and right also take a survival's level-up choices. That reads them only in a level-up, in an event,
+where the heli (free-ride only), skins (refused in an event) and the boost (races only) don't act, so the same button never
+does two things. `test_ride_mode.gd` fails any other key or pad control two actions share.
 | R | Y | back to the last checkpoint; in a freeride, start again at the gate; in a survival, back to the last place on the ground, for 10 health; in a free-ride, to the nearest street or piste |
 | P | | autopilot on or off; in an event it stays so for the next heat or run; in a free-ride it wanders |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
@@ -600,7 +604,7 @@ from where the rider is, and an event that's over goes straight back the same wa
 A landing's line on the HUD can run out during a pause, because it counts physics frames, which go on while the tree is held.
 
 **Controls.** The page (`scripts/controls_page.gd`), from the pause and from the run picker's Controls button, lists every action
-in the InputMap that starts with `ride_`, 23 of them today, with its keys and its pad control, and under them the trick keys
+in the InputMap that starts with `ride_`, 29 of them today, with its keys and its pad control, and under them the trick keys
 of the profile the rider is on. The keys and pad controls are read from the InputMap each time the page opens, and an action
 added later has its row, under its own name, before anyone describes it. What each action does is written by hand in the
 page's `NAMES`. Known limits: keys are named by their US-layout position (`physical_keycode`), so on another layout W is still
@@ -932,7 +936,7 @@ participants, ISBS proceedings, https://ojs.ub.uni-konstanz.de/cpa/article/view/
 
 ### Skins and the splitboard
 
-Skis and a splitboard can walk uphill. T (Back on a pad) changes over: the rider stops, the plank comes round across
+Skis and a splitboard can walk uphill. T (D-pad down on a pad) changes over: the rider stops, the plank comes round across
 the fall line, and after a few seconds the rider stands on `riders/ski_skins.tres` or `riders/splitboard_skins.tres`,
 where W walks, A and D turn the plank and S stops it. T again changes back. A solid snowboard and a snowskate have
 nothing to walk on, so T says so. `riders/splitboard.tres` is a choice on the menu, with the snowboard's riding numbers
@@ -1018,7 +1022,7 @@ https://www.tetongravity.com/complete-guide-to-improving-your-splitboard-transit
 
 ### Web slinging
 
-Hold F, or click the right stick, and the rider shoots a web at the nearest built thing in a cone 30° wide. The
+Hold C, or press the right stick, and the rider shoots a web at the nearest built thing in a cone 30° wide. The
 cone is centred 30° over the skis' heading, so it covers 15–45° up, reaching 60 m and only to places at least 10 m
 over the soles. Its 160 rays run against layer 1 and stick only to a `StaticBody3D`, so they go through the terrain
 and the streamed trunks. A miss changes nothing, and with the key still down the shot is tried again every 0.1 s.
@@ -1109,7 +1113,7 @@ the nearest face in the cone, as the task says, not the best for a swing, so a l
 is no pumping, and a chain of swings only lasts while the rider has height or speed to spend. The tow's lift doesn't unload the
 snow's friction, which is under 0.2 m/s² at the most. The physics swings from a point 1 m over the soles; only the figure tilts, about that point, and its hand is about
 1 m higher. On a timed run, more than 60 m off the line still resets the rider, so a long swing can be cut short. Webs work in events too. Standing higher than its anchor, as on a roof it swung onto,
-the rider's web lets go. A person should try: whether a web should reach the stadium roofs (it would take about 90 m, or a longer reach only for them), the key and the pad's click, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
+the rider's web lets go. A person should try: whether a web should reach the stadium roofs (it would take about 90 m, or a longer reach only for them), the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
 is fair or needs a rule (a wall ride taking the hit, or a higher anchor than the nearest), and whether the last two limits need one.
 
 Sources: OpenStax, *University Physics Volume 1*, section 8.3, Example 8.7,
@@ -1674,7 +1678,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
-| Press H (the right stick's click) | The heli (Phone a heli, below) |
+| Press H (the pad's D-pad left) | The heli (Phone a heli, below) |
 | Press P | The autopilot wanders: a random way for 3 to 12 s, then another within a quarter turn, and back the way it came when stuck. It doesn't start events |
 
 **Pushing on the flat.** In a free-ride, holding W on skis tops out at 6.8 m/s (`xc_skate_max` in `riders/ski.tres`).
@@ -1821,7 +1825,7 @@ OSM nodes 4361877548, 4361877546 and 4839184529.
 
 ### Phone a heli
 
-The owner's "phone a heli to elevate and fast travel". In a free-ride, H (the right stick's click) opens the map with the
+The owner's "phone a heli to elevate and fast travel". In a free-ride, H (the pad's D-pad left) opens the map with the
 ride held still, and a pick on it is a short flight and a drop. The heli is a scripted camera move, not a flight sim:
 nothing flies but the shot, and the rider waits out of sight until the door opens, then falls and lands as any rider
 does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the keys.
@@ -2219,7 +2223,7 @@ numbers are in `data/out/verify_report.json`.
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features) | 15/15: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 69–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 6.1 m off the line (Interlaken; the others 3.6 m), one hit of 4.8 m/s on Interlaken's ground; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 6 runs fall 8 times and get up (Falls the autopilot still takes, below). On the snowboard 15/15 as well, 6 runs with 8 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
-| The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 23/23 actions named with their keys and pad controls | ✅ |
+| The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls | ✅ |
 | Scoring (`test_ride_mode.gd`, `test_rider_physics.gd`): a scripted trick sequence on the rider's own signals on a Trick run, a boost meter held and let go on a timed run, and the thrust on the flat on all three profiles | 360 + Safety (2,000) clean and a Backflip (1,500, hard) chain to 3,500 ×2 and bank at 7,000 after 3 s; a 720 is lost to a crash; a grind, a wall ride and a manual (1,500 each) bank ×3 at the finish: 20,500. It is read back from the file, a worse run leaves it, and the menu shows it. A 720 fills half the meter; 1 s held spends a fifth at 1.5 m/s²; in the air it holds, empty it stops, a hard Backflip fills 0.375; a Trick run fills but doesn't spend. A boosted 1:25 beats an unboosted 1:30 and reads `best 1:25.00 boosted` in the menu after a reload; an unboosted 1:28 leaves it, an unboosted 1:20 takes the mark off, a boosted 1:22 is marked as its own and leaves the best unmarked, and a save with no mark loads unboosted. Thrust on the flat from 12 m/s for 2 s: 13.74 m/s on skis and 13.43 on the board and the snowskate, each its integrated figure, 2.88 and 2.81 m/s more than without; standing or braking it adds nothing | ✅ the score fixed; best scores kept as best times are; the meter as specified; a boosted best never mistaken for an unboosted one |
 | Judges (`test_events.gd`): a scripted big air final from a seed, a scripted slopestyle, a scripted freeride on `Judging.Watch`'s frames with and without a 3 s stop, three real jumps with tricks on J1's big air, and scripted landings along Kinnear Park's line going back and a real run down it | Seed 2026: 89.25, 61.25 (the repeat), 58.50, counting 147.75 and not the repeat's 150.50; the same seed gives the same marks, another seed others; six judges a jump, the high and low out. The freeride scores 65.25, and 62.25 with a 3 s stop or side-slip: every judge 3 lower. Deductions 1–3, 15–20 by their bands. The real jumps: 73.25, 48.25, 64.50, 137.75, silver. Going back on Kinnear Park's line: a 1080 at 370 m counts, and after R to 300 m it doesn't, from there or from 360 m, nor does a rail, until past 370 m; the run's difficulty is 10.67, not 18.67. Ridden forward with tricks, 0.00 m back and 0 hits void. A crashed Backflip stays off the career's list, and landing it next counts as new | ✅ the same from a seed; a repeated trick counts once; a 3 s stop loses 3 points; ground scores once; a crash isn't landed |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 116.7 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.7, 123.4 and 117.5 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
