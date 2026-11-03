@@ -716,7 +716,7 @@ Where a shot sticks depends on the height around it. From every 25 m of the hand
 
 The aim came from the same count: 25°, 30°, 35° and 40° stick at 53, 51, 45 and 43 % of First Hill and 59, 54, 49 and 44 %
 of Beacon Hill. 30° is the highest of them within a few points of the best, since a lower aim takes
-lower anchors further off, which lift the rider less. A shot costs about 1 ms on average (0.87–1.85 ms over these runs, at a load of 30–50 on 12 cores), and the dot spreads its rays
+lower anchors further off, which lift the rider less. A shot costs about 1 ms on average (0.5–1.9 ms over these runs, at a load of 30–50 on 12 cores), and the dot spreads its rays
 over 8 frames.
 
 **The swing.** The rope takes the speed along itself and nothing else, so it is at right angles to the motion and does no

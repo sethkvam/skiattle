@@ -1,7 +1,7 @@
 # W1: Web slinging
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Rider
 Needs: -
 Branch: night/W1-web-slinging
@@ -38,10 +38,21 @@ building.
 
 ## Done when
 
-- [ ] `test_rider_physics.gd` swings the rider on a 20 m rope under gravity alone: its speed at the bottom is the drop's within 2 %, the rope does no work (the speed along the rope is 0 within 0.01 m/s each frame while it is taut), and a release at the bottom keeps the speed within 0.1 m/s.
-- [ ] The same test shoots a web at a test wall 40 m out and 20 m up and tows a stopped rider up a 20° slope toward it; a shot into nothing changes nothing.
-- [ ] In the city, a scripted swing downtown onto a roof lands and the rider rides off the roof; every ride trace is identical to `main`'s on all three profiles.
+- [x] `test_rider_physics.gd` swings the rider on a 20 m rope under gravity alone: its speed at the bottom is the drop's within 2 %, the rope does no work (the speed along the rope is 0 within 0.01 m/s each frame while it is taut), and a release at the bottom keeps the speed within 0.1 m/s.
+- [x] The same test shoots a web at a test wall 40 m out and 20 m up and tows a stopped rider up a 20° slope toward it; a shot into nothing changes nothing.
+- [x] In the city, a scripted swing downtown onto a roof lands and the rider rides off the roof; every ride trace is identical to `main`'s on all three profiles.
+- [ ] A person plays it and answers the feel questions below: the owner asked for fun as well as correct, and no headless check can say that.
 
 ## Comments
 
 - 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`).
+- 2026-11-03: boxes 1 and 2 are `test_rider_physics.gd`, in the gate, on all three profiles. Box 3 is `test_web.gd`, in the gate's city mode: from First Hill at 24 m/s it lands clean on a roof 12.4 m over the ground and rides 87 m and off its edge on skis, 85 m on the board and 80 m on the deck. Its other half is `tools/ride_trace.sh`: `main` recorded at `617ba28` from a frozen copy, this branch's hooks from another, all 12 traces byte for byte the same (816 rides, 42,046 simulated seconds). `rider.gd`, `ride.gd`, `rider_figure.gd` and `autopilot.gd` are unchanged since that copy; `web.gd`'s later changes run only on a web.
+- 2026-11-03: the box added above is the fourth. Open for two things. **The strict gate**: survival's tick budget failed under load 30 (3.195 ms at the 99th percentile against 2 ms), and every step after it passed by hand, so it needs a strict `tools/validate.sh` on a quiet machine. The figures are in the PR. **A person**, on these questions:
+  1. A web held on usually ends against a wall: from the same starts on First Hill and Pike Street at 18 m/s, 116 of 168 against 24 of 168 with no web, since the anchor is on a wall and the arc reaches it after a quarter of a swing. Is letting go in time the game, or should the rule change (a wall ride taking the hit, or a higher anchor than the nearest)?
+  2. T-Mobile Park's and Husky Stadium's roofs start 72 m and 90 m over the ground, so the task's 60 m can't reach them from the ground, though the task names them. Should the reach grow to about 90 m? Lumen Field's roof is reachable from only 9 of 1,088 places.
+  3. Does the yellow dot show on screen at 15–45° up, and does the 30° aim feel right? The chase camera looks nearly level.
+  4. Does the tow's pull (6 m/s² to 7 m/s) feel like a web or a ski lift?
+  5. Is holding F comfortable while steering, and is a click of the right stick workable on a pad?
+  6. Should a web work in events and on timed runs? It does now, and on a timed run going 60 m off the line still resets the rider, which cuts a long swing short. R2's free ride may be the place for it.
+  7. Render `capture.gd -- --riders` for the `web` views: the hang and the arm are checked only by `test_rider_figure.gd` and a CPU drawing (`tools/figure_preview.py`).
+- 2026-11-03: the ride review found no ride moved, and two defects in the new web, both fixed in `7cee0ac`. Its findings are answered in the PR.
