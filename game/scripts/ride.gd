@@ -18,17 +18,19 @@ extends Node
 ## at its three caps, with the heat's places on the HUD; a judged event rides its runs and takes
 ## their scores from score_hook; a freeride rides a face from a start gate to a finish arch, with
 ## no line to keep to; a biathlon skis loops, stops on the mat to shoot and skis a penalty loop per
-## target left standing (scripts/biathlon.gd); a survival rides among zombies with the guns on
-## automatic until they kill you (scripts/survival.gd). Medals and best results go in the career file
+## target left standing (scripts/biathlon.gd); a banked slalom takes the faster of two timed runs, a
+## run that misses a gate not counting; a survival rides among zombies with the guns on automatic
+## until they kill you (scripts/survival.gd). Medals and best results go in the career file
 ## (Events.career_path).
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
 ## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride. In the air, J/L
 ## spin and I/K flip (right stick), Shift grabs (right shoulder); the HUD names the tricks and how
-## each landing went (rider.gd's `landed` and `crashed`). On a biathlon's mat A/D and W/S aim, Shift
-## holds the breath and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right)
-## take a level-up's choices.
+## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
+## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
+## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
+## choices.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -37,6 +39,7 @@ const ChaseCamera = preload("res://scripts/chase_camera.gd")
 const Events = preload("res://scripts/events.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
+const Features = preload("res://scripts/features.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -103,6 +106,7 @@ var _title: Label
 var profiles: Array = []   # the loaded PROFILE_PATHS
 var profile: Resource      # the one the rider is on
 var _picker: HBoxContainer
+var _picked_kind := ""     # what the picker holds; an event's own rider lasts only as long as the event
 var _trick_keys: Label
 
 
@@ -115,6 +119,7 @@ class Keys:
 		r.spin = Input.get_axis("ride_spin_left", "ride_spin_right")
 		r.flip = Input.get_axis("ride_flip_back", "ride_flip_front")
 		r.grab = Input.is_action_pressed("ride_grab")
+		r.wall_ride = Input.is_action_pressed("ride_wall")
 		r.deck_flip = int(Input.is_action_pressed("ride_kickflip")) - int(Input.is_action_pressed("ride_heelflip"))
 		r.deck_shove = 2 if Input.is_action_pressed("ride_shove_360") else int(Input.is_action_pressed("ride_shove"))
 
@@ -260,6 +265,7 @@ func _follow(delta: float) -> void:
 		if active_event.get("format", "") == "biathlon" and _follow_biathlon(delta, at):
 			return
 		checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
+		_pass_gates(at.offset)
 		if s >= course.length - 3.0:
 			_finish()
 			return
@@ -280,6 +286,7 @@ func _follow(delta: float) -> void:
 
 func _start(c) -> void:
 	course = c
+	Features.set_course(get_parent(), course.name)
 	if active_event.is_empty():
 		_autopilot_on = false  # a timed run starts on the keys
 	_menu.visible = false
@@ -296,6 +303,7 @@ func _start(c) -> void:
 	rider.driver = null
 	checkpoint = 0.0
 	clock = 0.0
+	_missed = 0
 	_respawn(0.0)
 	respawns = 0
 	_pause_rider(true)
@@ -308,6 +316,7 @@ func _respawn(at: float) -> void:
 	var p: Vector3 = course.point_at(at)
 	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
 	s = at
+	_next_gate = _gate_after(at)
 	respawns += 1
 	_sunk_s = 0.0
 	_middle.text = ""
@@ -335,11 +344,12 @@ func _finish(crossed := true) -> void:
 		_stage_result()
 		return
 	var prev: float = best.get(_best_key(course), INF)
-	if clock < prev:
+	if clock < prev and _missed == 0:  # a run that missed a slalom's gate doesn't count
 		best[_best_key(course)] = clock
 		_save_best()
 	_middle.text = "%s\n%s%s\nEnter: again   Esc: runs" % [course.name, _time(clock),
-			"   best!" if clock < prev else "   best %s" % _time(prev)]
+			"   missed %d gates: it doesn't count" % _missed if _missed > 0
+			else "   best!" if clock < prev else "   best %s" % _time(prev)]
 
 
 func _toggle_free() -> void:
@@ -367,6 +377,7 @@ func _toggle_free() -> void:
 
 func _show_menu() -> void:
 	_end_event()
+	Features.set_course(get_parent(), "")
 	state = State.MENU
 	_pause_rider(true)
 	if rider:
@@ -420,20 +431,26 @@ func _fill_runs() -> void:
 ## Put the rider on the profile of that kind ("ski", "snowboard"), remember it, and show that
 ## rider's best times and grab names. An unknown kind picks the first profile.
 func pick_rider(kind: String) -> void:
-	profile = profiles[0]
-	for p in profiles:
-		if p.kind == kind:
-			profile = p
-	rider.profile = profile
+	_use_profile(kind)
+	_picked_kind = profile.kind
 	_save_rider_pick()
 	if _picker:
 		for b in _picker.get_children():
 			if b is Button:
 				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
-	if _trick_keys:
-		_trick_keys.text = _trick_keys_text()
 	if state == State.MENU and _menu_list:
 		_fill_runs()
+
+
+## Puts the rider on the profile of that kind (the first if it's unknown), without keeping it as the pick.
+func _use_profile(kind: String) -> void:
+	profile = profiles[0]
+	for p in profiles:
+		if p.kind == kind:
+			profile = p
+	rider.profile = profile
+	if _trick_keys:
+		_trick_keys.text = _trick_keys_text()
 
 
 ## Best times are kept by run name on skis, as before D1, and by run and rider otherwise.
@@ -478,6 +495,10 @@ func _update_hud() -> void:
 	elif state == State.SHOOT:
 		_progress.value = 100.0 * race.shots / Biathlon.SHOTS
 		_distance.text = "%d of %d shots%s" % [race.shots, Biathlon.SHOTS, auto]
+	elif not course.gates.is_empty():
+		_progress.value = 100.0 * s / course.length
+		_distance.text = "gate %d of %d%s%s" % [mini(_next_gate + 1, course.gates.size()), course.gates.size(),
+				"   missed %d: this run won't count" % _missed if _missed > 0 else "", auto]
 	else:
 		_progress.value = 100.0 * s / course.length
 		_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, auto]
@@ -534,9 +555,67 @@ func _build_markers() -> void:
 		_banner(active_event.get("gate_s_m", 0.0), "START", Color(0.1, 0.6, 0.2))
 		_banner(active_event.get("arch_s_m", course.length), "FINISH", Color(0.85, 0.1, 0.1), FINISH_HALF_W)
 		return
-	_gates(course)
+	if course.gates.is_empty():
+		_gates(course)
+	else:
+		_slalom_gates(course)
 	_banner(0.0, "START", Color(0.1, 0.6, 0.2))
 	_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
+
+
+## A pair of poles at each of a slalom's gates, red and blue by turns, on the snow at the width that counts
+## as through it: on the course's banks where they stand over the ground, else on the ground.
+func _slalom_gates(c) -> void:
+	var banks := Features.course_feature(get_parent(), c.name)
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.03
+	pole.bottom_radius = 0.03
+	pole.height = 2.6
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = pole
+	mm.instance_count = 2 * c.gates.size()
+	for i in c.gates.size():
+		var t: float = c.gates[i]
+		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
+		var col := Color(0.85, 0.1, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.85)
+		for k in 2:
+			var v: float = Events.SLALOM_HALF_W * (1.0 if k == 0 else -1.0)
+			var q: Vector3 = c.point_at(t) + side * v
+			var y: float = q.y - 1.0  # course points sit 1 m over the snow
+			if _terrain:
+				var h: float = _terrain.data.get_height(q)
+				y = h if not is_nan(h) else y
+			if not banks.is_empty():
+				y = maxf(y, Features.top_y(banks, t, v))
+			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, Vector3(q.x, y + pole.height / 2.0, q.z)))
+			mm.set_instance_color(2 * i + k, col)
+	var inst := MultiMeshInstance3D.new()
+	inst.name = "SlalomGates"
+	inst.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	inst.material_override = mat
+	_markers.add_child(inst)
+
+
+## The first gate past arc length t.
+func _gate_after(t: float) -> int:
+	if course == null:
+		return 0
+	var i := 0
+	while i < course.gates.size() and course.gates[i] <= t:
+		i += 1
+	return i
+
+
+## Counts the gates the rider has just gone by: through one within SLALOM_HALF_W of the line, else missed.
+func _pass_gates(offset: float) -> void:
+	while _next_gate < course.gates.size() and s >= course.gates[_next_gate]:
+		if absf(offset) > Events.SLALOM_HALF_W:
+			_missed += 1
+		_next_gate += 1
 
 
 ## Pairs of poles every step m along course c, half_w m either side of its line, the first at first steps.
@@ -644,7 +723,7 @@ func _build_hud() -> void:
 	keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	keys.offset_top = -40
 	keys.offset_left = 24
-	keys.text = "A/D steer   W tuck/push   S brake   Space jump   R checkpoint   P autopilot   Tab free camera   Esc runs"
+	keys.text = "A/D steer or lean on a rail   W tuck/push   S brake   Space jump or leave a rail   R checkpoint   P autopilot   Tab free camera   Esc runs"
 
 	_menu = PanelContainer.new()
 	_menu.set_anchors_preset(Control.PRESET_CENTER_LEFT)
@@ -732,15 +811,15 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 
 
 ## The trick keys: J/L spin, I/K flip forward and back, Shift grabs (with W the tips, with S the
-## tails); on a pad the right stick and the right shoulder.
+## tails), E rides a wall; on a pad the right stick, the right shoulder and the left shoulder.
 func _add_trick_actions() -> void:
 	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
-			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_kickflip": KEY_U, "ride_heelflip": KEY_O,
+			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_wall": KEY_E, "ride_kickflip": KEY_U, "ride_heelflip": KEY_O,
 			"ride_shove": KEY_M, "ride_shove_360": KEY_N}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
 	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_B, "ride_heelflip": JOY_BUTTON_X,
-			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP}
+			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_wall": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
@@ -780,11 +859,13 @@ func _build_trick_hud() -> void:
 	_trick_keys.text = _trick_keys_text()
 	rider.landed.connect(_on_landed)
 	rider.crashed.connect(_on_crashed)
+	rider.wall_rode.connect(_on_wall_rode)
+	rider.grinded.connect(_on_grinded)
 
 
 ## The trick keys for the profile the rider is on; a deck with no bindings adds its own.
 func _trick_keys_text() -> String:
-	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)" % [
+	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall" % [
 			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	if profile.deck_free:
 		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
@@ -793,7 +874,12 @@ func _trick_keys_text() -> String:
 
 func _update_trick_hud() -> void:
 	var names: Array = rider.air_tricks()
-	if not names.is_empty():
+	if rider.wall_riding:
+		_trick.text = "Wallride"
+	elif rider.grinding:
+		var mark := clampi(roundi(rider.grind_lean / Rider.GRIND_FALL * 5.0) + 5, 0, 10)
+		_trick.text = "Grind %d m   %s|%s" % [roundi(rider.grind_m), "-".repeat(mark), "-".repeat(10 - mark)]
+	elif not names.is_empty():
 		_trick.text = " + ".join(PackedStringArray(names))
 	else:
 		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
@@ -804,10 +890,21 @@ func _on_landed(l: Dictionary) -> void:
 		survival.landed(l.result, l.tricks.size())
 	if l.result == "clean" and l.tricks.is_empty():
 		return
-	var what: String = {"clean": "Landed", "hard": "Hard landing", "crash": "Crashed"}[l.result]
+	var what: String = {"clean": "Landed", "hard": "Hard landing", "stumble": "Stumbled", "crash": "Crashed"}[l.result]
 	var tricks := ": " + " + ".join(PackedStringArray(l.tricks)) if not l.tricks.is_empty() else ""
-	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "deck": ", off the deck", "efh": ", too hard"}.get(l.why, "")
+	var why: String = {"tilted": ", not upright", "sideways": ", sideways", "deck": ", off the deck", "efh": ", too hard", "edge": " on the wall's edge"}.get(l.why, "")
 	_trick_text = "%s%s   EFH %.1f m%s" % [what, tricks, l.efh, why]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _on_wall_rode(w: Dictionary) -> void:
+	_trick_text = "%s   %.0f m along, %.1f m up" % [w.name, w.distance_m, w.height_m]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _on_grinded(g: Dictionary) -> void:
+	var how: String = {"balance": ", lost balance", "slow": ", out of speed", "blocked": ", blocked"}.get(g.end, "")
+	_trick_text = "Grind %d m%s" % [roundi(g.length_m), how]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
@@ -842,6 +939,9 @@ var _over := false             # the event's result is in: Enter rides it again
 var _arch := Vector3.ZERO      # a freeride's finish arch, on the snow, and the way through it
 var _arch_dir := Vector3.FORWARD
 var _gate_y := 0.0
+var _next_gate := 0            # the next of a slalom's gates (course.gates)
+var _missed := 0               # the gates this run has missed
+var _event_rider := ""         # the kind this event puts the rider on, or "" for the picker's
 var _positions: Label
 var _event_list: VBoxContainer
 
@@ -889,16 +989,21 @@ func _fill_events() -> void:
 				why = "%s builds it" % e.needs
 			elif _course_named(e.get("course", "")) == null:
 				why = "its run isn't on this map"
-			var b := Button.new()
-			b.name = "Event_%s" % e.id
-			var medal := String(career.medals.get(e.id, ""))
-			b.text = "    %s   %s%s%s" % [e.name, _event_line(e), "   %s" % medal.capitalize() if medal != "" else "",
-					"   (%s)" % why if why != "" else ""]
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_font_size_override("font_size", 20)
-			b.disabled = why != ""
-			b.pressed.connect(start_event.bind(e))
-			_event_list.add_child(b)
+			# An event with its own riders ("riders", the default first) has a button each, with its own results.
+			var kinds: Array = e.get("riders", [""])
+			for i in kinds.size():
+				var kind: String = kinds[i]
+				var id := _career_id(e, kind)
+				var b := Button.new()
+				b.name = "Event_%s" % id
+				var medal := String(career.medals.get(id, ""))
+				b.text = "    %s   %s%s%s" % [e.name, _event_line(e, kind), "   %s" % medal.capitalize() if medal != "" else "",
+						"   (%s)" % why if why != "" else ""]
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.add_theme_font_size_override("font_size", 20)
+				b.disabled = why != ""
+				b.pressed.connect(start_event.bind(e, kind))
+				_event_list.add_child(b)
 	_event_list.add_child(_heading("Timed runs"))
 
 
@@ -909,10 +1014,20 @@ func _heading(text: String, size := 22) -> Label:
 	return l
 
 
-## An event's format and best result, for the menu.
-func _event_line(e: Dictionary) -> String:
-	var b: Dictionary = career.best.get(e.id, {})
+## The career file's key for event e on the rider of that kind: the event's id on its default rider or
+## where it has none of its own, else with the kind after it, so each rider keeps its own best.
+func _career_id(e: Dictionary, kind: String) -> String:
+	var kinds: Array = e.get("riders", [])
+	return e.id if kinds.is_empty() or kind == "" or kind == kinds[0] else "%s_%s" % [e.id, kind]
+
+
+## An event's format and best result, for the menu. kind: the rider of its own it is ridden on, if any.
+func _event_line(e: Dictionary, kind := "") -> String:
+	var b: Dictionary = career.best.get(_career_id(e, kind), {})
 	match e.format:
+		"banked_slalom":
+			var who := "skis" if kind == "ski" else "the %s" % kind
+			return "on %s, the faster of 2 runs%s" % [who, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
 		"cross":
 			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
 					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
@@ -950,14 +1065,22 @@ func _event_m(e: Dictionary) -> float:
 	return 0.0 if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))
 
 
-## Starts event e (events.json) at its first stage.
-func start_event(e: Dictionary) -> void:
+## Starts event e (events.json) at its first stage. kind: the rider of its own to ride it on, its default
+## if not given; an event without its own rides on the picker's.
+func start_event(e: Dictionary, kind := "") -> void:
 	var c = _course_named(e.get("course", ""))
 	if c == null:
 		return
 	_end_event()
 	active_event = e
+	if e.has("riders"):
+		_event_rider = kind if kind != "" else String(e.riders[0])
+		_use_profile(_event_rider)
 	match e.format:
+		"banked_slalom":
+			_event_course = c
+			judged = Events.TimedRuns.new(Events.RUNS[e.format])
+			stage = "run"
 		"cross":
 			_event_course = _ridden_line(e, c)
 			bracket = Events.Bracket.new(Events.field(events_data.get("cross_field", {})), hash(e.id) ^ Time.get_ticks_usec())
@@ -1077,6 +1200,9 @@ func _clear_others() -> void:
 
 func _end_event() -> void:
 	_clear_others()
+	if _event_rider != "":
+		_event_rider = ""
+		_use_profile(_picked_kind)
 	if _ground:
 		_ground.queue_free()
 		_ground = null
@@ -1121,7 +1247,7 @@ func _next() -> void:
 	if active_event.is_empty():
 		_start(course)
 	elif _over:
-		start_event(active_event)
+		start_event(active_event, _event_rider)
 	elif _ready_next:
 		_start_stage()
 
@@ -1297,6 +1423,9 @@ func _heat_ridden() -> void:
 
 ## A judged run scored by the hook; after the last run the event's score and medal.
 func _judged_run() -> void:
+	if active_event.format == "banked_slalom":
+		_timed_run()
+		return
 	var tricks := []
 	for l in rider.landings:
 		tricks.append(" + ".join(PackedStringArray(l.tricks)))
@@ -1321,6 +1450,28 @@ func _judged_run() -> void:
 		career.award(active_event.id, medal)
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, "%d points" % roundi(result) if result != null else "Scores come with S4",
+			": %s medal" % medal if medal != "" else ""]
+
+
+## A run of a banked slalom: its time counts unless it missed a gate, and the event's result is the faster
+## of the runs that count, kept for the rider it was ridden on.
+func _timed_run() -> void:
+	judged.add(_player_finish, _missed)
+	var head := _stage_name()
+	var line := "%s %s%s" % [head.left(1).to_upper() + head.substr(1), _time(_player_finish),
+			"   missed %d of %d gates: disqualified" % [_missed, course.gates.size()] if _missed > 0 else ""]
+	if not judged.done():
+		career.save()
+		_middle.text = line
+		return
+	var top: float = judged.best()
+	var id := _career_id(active_event, _event_rider)
+	career.keep(id, "time_s", top)
+	var medal := Events.medal_for_time(top, active_event.get("medals_s", {}))
+	if medal != "":
+		career.award(id, medal)
+	_over = true
+	_middle.text = "%s\n%s%s" % [line, "The faster run: %s" % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
 
 

@@ -47,6 +47,12 @@ func drive(r, delta: float) -> void:
 		_read_snow(r)
 	var at: Dictionary = course.locate(r.global_position, s)
 	s = at.s
+	if r.grinding:  # it stays on until the line ends: the course is under it or close by
+		r.steer = r.balance_steer()
+		r.brake = false
+		r.tuck = false
+		r.jump = false
+		return
 	var spd: float = r.velocity.length()
 	if r.fallen:
 		_rejoin = true
@@ -74,6 +80,7 @@ func drive(r, delta: float) -> void:
 	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
 	_stuck = _stuck + delta if spd < 0.6 else 0.0
 	r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
+	r.wall_ride = false  # it stays off walls; this lets go of one if the keys handed over on it
 
 
 ## The speed allowed at arc length t: the turn speeds ahead (a_lat at each turn's radius) and the
