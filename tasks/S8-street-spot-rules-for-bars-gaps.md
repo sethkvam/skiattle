@@ -52,3 +52,14 @@ on skis and on the board. The second box stays unticked because its check ran an
 What a person should look at: photographs of Westlake's fountain, to say whether that row is what the listings mean by
 long granite ledges, and whether 18 of 23 will do or the rule needs another pass. The misses left are terrace
 edges, half lines and rows. Flat bars read 0 of 5, for reasons in the reference document, and may not be worth a rule.
+
+**The gate doesn't pass.** `wall_rides` fails on all three profiles: 31 wall sites set aside, over the limit of 25. S8
+didn't move a wall, and the failure comes with S7's wall rule: on the same code, S7's spots read the same 31, and the
+pre-S7 spots that main's checkout still holds read 10 and pass. So main's gate passes because its data predates S7.
+Why those run-ins find no floor isn't established; they aren't the walls S7 caps at 3 m. The limit is unchanged, and how
+to settle this is the owner's or the Rider lane's call. Rebuilding main's spots, with or without S8, turns this step
+red for every branch.
+
+Every other step passes on the branch merged with `main` at `617ba28`. `validate.sh` stops at the first failure, so the
+steps after `wall_rides` ran by hand, once each, under its timeouts. Survival timed out at load 77 with its tick budget
+failing, and passed on one re-run at load about 25.
