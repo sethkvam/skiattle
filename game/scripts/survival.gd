@@ -41,7 +41,7 @@ const SPAWN_TRIES := 4            # spawn points tried a tick
 const ROOF_M := 1.0               # a ray from above landing this far over the ground is a roof
 
 ## The zombies, by kind. Walkers at a brisk walk, runners from 3:00, sprinters in the swarm faster
-## than skate_max (6 m/s on skis), so flat ground is unsafe late and the hill is the escape.
+## than skate_max (6.8 m/s on skis), so flat ground is unsafe late and the hill is the escape.
 enum { WALKER, RUNNER, SPRINTER, ELITE }
 const KIND_MS: Array[float] = [2.5, 5.0, 8.0, 3.5]
 const KIND_HP: Array[float] = [10.0, 14.0, 12.0, 120.0]
