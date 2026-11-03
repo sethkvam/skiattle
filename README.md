@@ -4,7 +4,7 @@
 
 Seattle built from survey data as the map for an SSX Tricky–style
 ski/snowboard/splitboard game, running in Godot 4.7 with the Terrain3D C++
-extension. A skier rides ten hand-picked runs against the clock (see Playing), and a bus
+extension. A skier rides twelve hand-picked runs against the clock (see Playing), and a bus
 takes it to three ski areas built the same way, each its own map: Mt. Baker, Stevens Pass and Crystal
 Mountain (see Ski areas).
 See [docs/ENGINE_CHOICE.md](docs/ENGINE_CHOICE.md) for why Godot, and
@@ -38,12 +38,12 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Aurora Bridge, Fremont Troll | The lidar deck; the bridge's NRHP nomination (spans); NAIP (deck joints); photographs | The 1932 cantilever truss: its 800 ft main span, anchor arms, Warren spans and concrete approaches, with true-depth trusses on piers down to the ground. The troll under the north end, clutching its VW Beetle (`fremont.py`) |
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
-| Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
+| Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunks, and the boughs of conifers under 6 m, collide; both stream in round the camera (`36_tree_kinds.py`, `treekit.py`, `boughs.py`, `tree_collision.gd`) |
 | Street spots: 942 rails, 807 stair sets, 438 ledges, 559 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls, plazas and skateparks; the lidar ground and surface; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, plaza ledges found in it, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
 | Built features: the Lumen Field big air, Kinnear Park's three kickers and jib, Admiral Way's four berms, rollers and two jumps | `docs/GAME_LOOP.md`'s designs; FIS ICR 3102 and 5102; McNeil, Hubbard and Swedberg (2012) | Profiles sized by equivalent fall height with the game's drag, placed on the event courses' runs and on Lumen Field's pitch, built as colliders (`features.py` → `game/features.json`, `features.gd`; see Built features) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
-| Courses | Fall lines on the real terrain; ten runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
+| Courses | Fall lines on the real terrain; twelve runs picked by hand | Steepest descent from every summit, with buildings as walls. The hand-picked runs follow OSM streets and paths between waypoints, on the surface a skier rides in the engine. Where a run crosses a slope, the export levels the ground across its line (`51_runs.py`, `groom` in `50_export_engine.py`) |
 
 Everything uses UTM 10N with NAVD88 metres.
 
@@ -95,14 +95,14 @@ and skyline keep their real order.
 | Highland Park | 136 m | 2.5 km | 25° |
 | West Seattle | 131 m | 3.0 km | 26° |
 
-The fall lines miss downtown, the waterfront and the landmark models, so ten runs are picked by hand
+The fall lines miss downtown, the waterfront and the landmark models, so twelve runs are picked by hand
 (`51_runs.py`). The route between waypoints is the shortest path on OSM's streets and footpaths, where a
 metre of climb costs 30 m of distance. Each point sits on the surface a skier rides in the engine: decks,
 terraces and plazas included, under roofs and skybridges, and only surfaces Godot collides with (the
 mesh nodes named `-col`, and the water of Colman Pool and Drumheller Fountain), so a cherry crown is not a floor. No run meets a
 wall, that is a rise of more than 1.5 m between points 2 m apart, or anything a level ray 1 m above the
-snow hits, and the 39 trees whose trunks stood on a run's line (mostly street trees on footways) are
-cleared. The rider rides all ten under the game's own physics (see Verification). Seattle Center's Space
+snow hits, and the 46 trees whose trunks stood on a run's line (mostly street trees on footways) are
+cleared. The rider rides all twelve under the game's own physics (see Verification). Seattle Center's Space
 Needle and Science Center stand on a rise above Mercer Street, so the Queen Anne run ends at MoPOP below
 them. The plaza south of Husky Stadium climbs, so the Red Square run ends at the light rail station in
 front of the stadium.
@@ -111,7 +111,7 @@ Three times the relief turns some stairs and paths into cliffs and ledges. A fli
 about 40–55°, and a path cut across a slope keeps its width while the slope beside it triples: on the 2 m
 grid it is a knife edge. A real path is level across its width, so wherever the ground 4 m to one side of a
 run stands more than 1 m off the line's height, the export levels the ground within 4 m of the line to the
-line's height, blending back over 2 m more (`groom` in `50_export_engine.py`, 4,158 vertices on the ten runs;
+line's height, blending back over 2 m more (`groom` in `50_export_engine.py`, 5,509 vertices on the twelve runs;
 not under decks, roofs or water). The path becomes an 8 m piste with the slope's cliff beyond it. Stairs
 are along the line, not across it, so the ride test still sent the skier flying down the Blaine Street
 stairs, crashing on the West Mercer Street stairs and scraping the sides of Kinnear Park's switchback
@@ -142,10 +142,71 @@ ends at midships.
 | Admiral to Alki Beach | 96 m | 2.1 km | 24° | From the Admiral Junction west along Admiral Way, down Lander Street and Lander Place to Alki Beach and along it to Little Liberty, the Statue of Liberty replica |
 | Kinnear Park to Elliott Avenue | 99 m | 1.6 km | 25° | From West Highland Drive down 7th Avenue West to Kinnear Park's upper lawn, along West Olympic Place and West Roy Street, down 3rd Avenue West to Mercer Street, then West Mercer Place to Elliott Avenue |
 | High Point to the Fauntleroy ferry | 112 m | 4.9 km | 25° | From the High Point library down Graham Street to Fauntleroy Way and Morgan Junction, into Lincoln Park at its north end, along the bluff-top trail and down the bluff path to skim Colman Pool, then the shore path and the beach to Cove Park, and along the ferry dock onto the car deck of the ferry in the slip |
+| Discovery Park to Lawtonwood | 97 m | 1.6 km | 23° | From Fort Lawton's California Avenue along Washington Avenue, down a footway and its steps to Illinois Avenue, down that through the forest to Texas Way and Bernie Whitebear Way, then out of the park's north side down Lawtonwood Road |
+| Interlaken ravine | 71 m | 0.6 km | 32° | Down Interlaken Drive East into the Interlaken Park ravine, then its forest footway to East Interlaken Boulevard |
 
 The exaggeration factor is a single argument (`50_export_engine.py 3`). The
 `*_x1`–`*_x4` columns in `data/out/courses.json` show how the slopes change with it,
 measured on the engine ground.
+
+### Forest runs and boughs
+
+The last two runs go through the city's forest, where the other ten pass mostly street trees. Counting the
+lidar trees within 10 m of each line:
+
+| Run | Trees per hectare | Conifers | Median height |
+|---|---|---|---|
+| Discovery Park to Lawtonwood | 41 | 75 % | 27.6 m |
+| Interlaken ravine | 51 | 52 % | 25.0 m |
+| The other ten | 16–36 | 3–43 % | 8.7–17.6 m |
+
+These are the crowns the watershed can separate from the canopy (see Trees, above), not every stem in the forest.
+The task named four forests, and the ride test and the engine's ground chose between them:
+
+| Line tried | What it met | Kept? |
+|---|---|---|
+| Interlaken Park's ravine, to East Interlaken Boulevard | No walls, 0.1 m of climb; two falls where the footway drops 40–50° onto the boulevard's bench | Yes |
+| Discovery Park, Illinois Avenue and Lawtonwood Road | No walls, 7.2 m of climb, no falls | Yes |
+| Discovery Park, on to North Beach down the North Beach Trail | Its flights are 40–55° at 3× relief: on skis three falls and stuck at 1361 m, on the board three falls and off course at 1305 m | No |
+| Discovery Park, a straight line down that bluff | 56–66° at its steepest, on all 54 lines tried | No |
+| Schmitz Preserve's creek trail | 53 walls and 125 m of climb: the trail rises and falls beside the creek, three times as much in the engine | No |
+| Seward Park's forest, on the peninsula's top | 0.8° at its steepest over 100 m: nothing to ride down | No |
+
+A skier used to pass through a small conifer's boughs. The drawn tree's lower tier starts 0.16 of its height over
+a base sunk 0.3 m, so a 5 m conifer's rim is 0.5 m over the snow and about 3 m from a trunk collider that
+was all there was to hit. `pipeline/boughs.py` now gives each conifer under 6 m a second cylinder round its trunk,
+and `tree_collision.gd` streams them with the trunks:
+
+| Map | Conifers | Under 6 m, with boughs | Cleared off the run lines |
+|---|---|---|---|
+| Seattle | 343,404 | 4,036 (1.2 %) | 1 |
+| Mt. Baker | 202,376 | 19,941 (9.9 %) | 6 |
+| Stevens Pass | 211,973 | 11,578 (5.5 %) | 13 |
+| Crystal Mountain | 564,968 | 28,328 (5.0 %) | 24 |
+
+The city has few because `35_trees.py` keeps tops of 5 m and more, against the ski areas' 4 m (`r30_trees.py`).
+The collider is a cylinder rather than the drawn cone because that cone rises about 44° on a 5 m tree with a
+3.2 m crown, which the rider takes for snow (`floor_max_angle` is 55°) and would ride up. A cylinder's side is a wall
+from the snow up, and the rider meets it by the crash rule of every other wall: stopped at 5 m/s, down at 12
+(Verification). It has half the drawn radius, 1.2–1.8 m in the 5th to 95th percentiles, since a bough's tip bends and
+the skier gets in among them before the thick limbs stop it. It stands as tall as the trunk's collider, half the
+tree, so a jump can clear it. The autopilot steers round it as it does a trunk. A run clears a small conifer whose
+drawn crown its line passes under, where it clears the trunks on its line, which keeps the line about 1.6 m from
+the collider. The records come from the conifers' instance buffers, so they hold exactly the trees that are drawn.
+
+FRAME_TABLE
+
+Known limits:
+
+- Half the drawn radius is a judgment. Nothing measured it: a search for a published crown width of small
+  subalpine fir or hemlock against height found none to cite, and the lidar's crown is a watershed basin, not a
+  measured crown (its median on these trees is 3.0–3.4 m).
+- A conifer of 6 m or more keeps only its trunk, as the task asked, though its rim is within reach of a rider 1.7 m tall
+  until about 12.5 m: 8.1 % of the city's conifers, 19.5 % of Baker's, 11.7 % of Stevens' and 20.3 % of Crystal's.
+- Boughs are as rigid as a wall. A real one gives, slows the skier and drops its snow. The rider stops dead or
+  crashes, and a rider who comes down on the cylinder's flat top can stand there.
+- The classifier reads about 3 in 10 of the city's street conifers as deciduous (Known limits, below), and those
+  have no boughs.
 
 ### Street spots
 
@@ -476,7 +537,7 @@ takes a face within 15° of vertical on a built thing that stands at least 2 m o
 a building, a model), crossed at 5.6 m/s or more and no more than 45° off the wall, at 1.5 m/s or more into it
 (7° at 12 m/s, so a brush along a wall is not a ride), with the plank lined up as a landing must be (30°). The 2 m and the 20 km/h are the lower ends of the wallride row in
 `docs/STREET_SPOT_REFERENCE.md`, which are estimates; 15°, 45° and 1.5 m/s are choices. Faster than 7.7 m/s into
-the wall it is still a wall met, and a crash. Streamed tree trunks are not ridden.
+the wall it is still a wall met, and a crash. Streamed tree trunks and boughs are not ridden.
 
 Going on to the wall, the plank turns up it and hands 75 % (the profile's `carve`) of the energy of the speed
 into the wall to speed up it, as a carve hands speed back along the skis. Met going down a street, that speed
@@ -752,7 +813,7 @@ Known limits:
   change them. X1's rivals can carry a profile each.
 - **Riders don't touch.** The others pass through each other and the rider until X1 or M1 adds contact,
   and all four autopilots steer back to the one line.
-- **Trunks stream round the rider only** (`tree_collision.gd`), so the others ride through trees far from
+- **Trunks and boughs stream round the rider only** (`tree_collision.gd`), so the others ride through trees far from
   it. No trees had to be cleared from Admiral Way's line (`51_runs.py`).
 - **The bracket is predictable.** The caps decide every heat the rider isn't in, so a faster cap always
   beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
@@ -1234,7 +1295,7 @@ Known limits:
   rooftop plant and measures from the lowest adjacent ground.
 - Tree kinds come from a classifier where the inventories have no tree: 0.80 balanced accuracy, because the
   DSM's points are about 2 m apart and NAIP is leaf-on, so about 3 in 10 street conifers read as deciduous.
-  Collision covers trunks only; a skier passes through a small conifer's low boughs.
+  Collision covers trunks, and the boughs of conifers under 6 m (Forest runs and boughs, above).
 - Facade colours are tagged for 1,081 buildings and picked by building class for
   the rest; window grids are regular, not each building's real pattern.
 - The Space Needle's elevator core is an estimate (60 % of the 5.7 m waist
@@ -1273,14 +1334,14 @@ Known limits:
   0.5 m softer (a drop onto flat lands as hard at any speed). Braking to land clean (1.5 m) was tried: it
   braked at most lips, and Stevens' Tye Cliffs no longer carried the speed to get up a 52° rise. In the air
   the autopilot keeps its skis on the way it flies and does no tricks. A sphere cast 0.7 s ahead steers it
-  round a tree trunk or a lift tower. After a fall it aims at the line ahead where the line runs no higher
+  round a tree trunk, a small conifer's boughs or a lift tower. After a fall it aims at the line ahead where the line runs no higher
   than it is, rather than climbing back to it. It lets its speed run in the last 100 m before water, braking
   there only for lips. Its times are not targets: it shows a run can be ridden, not how fast.
 
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
   to the floor of the pool or the seabed and is put back at the checkpoint.
-- Where the export levels the ground across a run (4,158 vertices), the engine terrain departs from the
+- Where the export levels the ground across a run (5,509 vertices), the engine terrain departs from the
   lidar by design: up to 4 m either side of the line, it stands at the line's height.
 - Colman Pool opens only in summer. The map keeps it full, as the lidar found it, with its corkscrew slide
   but no lane ropes or diving board, and the floor is in steps of 5 m from its shallow end to its deep end.
@@ -2038,7 +2099,7 @@ cd pipeline
 ../.tools/env/bin/python r40_runs.py       # OSM runs, Baker's aliases and traced runs -> checked courses, runs.json (~10-25 s each)
 ../.tools/env/bin/python r41_banked_slalom.py baker   # the Legendary Banked Slalom's line, gates and banks (~3 s); after every r40
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
-../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
+../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees and their colliders, manifest; game/resorts/buses.json
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_resort_scene.gd          # -> game/resorts/<key>/<key>.tscn
 for k in baker stevens crystal; do
@@ -2145,13 +2206,15 @@ godot --headless --path game --script res://tools/build_scene.gd   # -> game/sea
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd   # on skis, then on the snowboard
-godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs and three event courses, ~80 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the twelve runs and three event courses, ~100 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
+python3 tools/tree_probe.py probe.json crystal   # or city, baker, stevens: the trunk, gap and small conifer to probe
+godot --headless --fixed-fps 60 --path game --script res://tools/test_tree_collision.gd -- probe.json   # trunks and boughs, and the frame time with and without them, ~2 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
