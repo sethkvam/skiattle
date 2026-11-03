@@ -9,7 +9,7 @@ are working from (`tasks/`) before anything else.
 `tools/validate.sh` is the only definition of passing. Run `tools/validate.sh quick` while
 you work and the full `tools/validate.sh` before you open a PR (`make quick`, `make gate`;
 `make` alone lists the build and check targets). It runs the tracker check, the rider
-physics check, the ride-mode check, the ten city runs, the bus, the tree collision probe,
+physics check, the ride-mode check, the twelve city runs, the bus, the tree collision probe,
 the settings test, the banked slalom and the three ski areas, each under a timeout, and
 fails on any Godot script error in a log. The ski areas pass against baselines at the top
 of the script: every run since T1 and S3 (45/45 since K2's traced runs and K3's race, 75/75, 139/139). A PR that adds runs
