@@ -123,6 +123,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _wall_rides(world) and ok
+	ok = await _wall_and_grind(world) and ok
 	if _profile.deck_free:
 		ok = await _deck_tricks(world) and ok
 		ok = await _ollie_flip(world) and ok
@@ -998,6 +999,50 @@ func _wall_edge(world: Node3D) -> bool:
 		b.queue_free()
 	await physics_frame
 	return ok
+
+
+## Where the two meet. Off a rail's end straight onto a wall, the drop back down is judged like any
+## other. Over the top of a `wall` spot, which is a ledge too, the rider keeps the speed it rises with
+## rather than locking onto the coping on the way up.
+func _wall_and_grind(world: Node3D) -> bool:
+	var site := _wall_site(world, 8.0)
+	var way := Vector3(cos(deg_to_rad(25.0)), 0.0, -sin(deg_to_rad(25.0)))
+	var end := Vector3(0.0, Spots.RAIL_H, -3.0 + 0.34)
+	var bar := _spot(world, "rail", end - way * 20.0, end, Spots.RAIL_H)
+	var rider: CharacterBody3D = await _send(world, end - way * 5.0 + Vector3.UP * 0.2, way * 10.0)
+	rider.wall_ride = true
+	await _until(func(): return rider.wall_riding, 3.0)
+	await _until(func(): return rider.on_snow, 3.0)
+	var efh: float = rider.landings[-1].efh if not rider.landings.is_empty() else 0.0
+	var ok: bool = rider.grinds.size() == 1 and rider.wall_rides.size() == 1 and efh > 0.5
+	print("off a rail's end onto a wall: %d grinds, %d rides, down at %.2f m EFH  -> %s"
+			% [rider.grinds.size(), rider.wall_rides.size(), efh, "PASS" if ok else "FAIL"])
+	await _free(rider)
+	bar.queue_free()
+	for b in site:
+		b.queue_free()
+	await physics_frame
+
+	var floor := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	var top := Vector3(0.0, 3.0, -3.0 - Spots.LEDGE_W * 0.5)
+	var wall := _spot(world, "wall", top + Vector3.LEFT * 150.0, top + Vector3.RIGHT * 150.0, 3.0)
+	wall.add_to_group("ledge")
+	rider = await _edge_rider(world, 7.5)
+	var peak := 0.0
+	for f in 200:
+		if not rider.landings.is_empty():
+			break
+		peak = maxf(peak, rider.global_position.y)
+		await physics_frame
+	var first: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "efh": 0.0}
+	var up: bool = peak > 3.05 and first.efh > 0.01 and rider.crashes.is_empty()
+	print("rising 7.5 m/s over a 3 m wall spot: to %.2f m, grinding %s, down %s at %.2f m EFH  -> %s"
+			% [peak, rider.grinding, first.result, first.efh, "PASS" if up else "FAIL"])
+	await _free(rider)
+	wall.queue_free()
+	floor.queue_free()
+	await physics_frame
+	return ok and up
 
 
 func _edge_rider(world: Node3D, rise: float) -> CharacterBody3D:
