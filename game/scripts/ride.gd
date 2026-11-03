@@ -39,8 +39,9 @@ extends Node
 ## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
 ## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
 ## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
-## choices. In a free-ride G opens the map and P lets the autopilot steer at random. On skis or a splitboard
-## T changes over to skins and back; on skins W walks.
+## choices. In a free-ride G opens the map, P lets the autopilot steer at random and H phones a heli
+## (scripts/heli.gd), and Space skips its flight. On skis or a splitboard T changes over to skins and back;
+## on skins W walks.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -58,6 +59,7 @@ const FreeRide = preload("res://scripts/free_ride.gd")
 const MapOverlay = preload("res://scripts/map_overlay.gd")
 const SpotBook = preload("res://scripts/spot_book.gd")
 const Secrets = preload("res://scripts/secrets.gd")
+const Heli = preload("res://scripts/heli.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -92,7 +94,7 @@ const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
 const FREE_COUNT_S := 1.0   # s before a free-ride starts, while Terrain3D builds the ground there
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
-enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
+enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
 
 ## The folder of the player's files: the best times, the rider picked, the career (Events.career_path follows
 ## it) and the secret buildings found (Secrets.save_path, the same). A test points it at a scratch folder before
@@ -239,9 +241,9 @@ func _open_courses() -> Array:
 func _add_actions() -> void:
 	var keys := {"ride_left": [KEY_A, KEY_LEFT], "ride_right": [KEY_D, KEY_RIGHT], "ride_tuck": [KEY_W, KEY_UP],
 			"ride_brake": [KEY_S, KEY_DOWN], "ride_jump": [KEY_SPACE], "ride_reset": [KEY_R],
-			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q], "ride_map": [KEY_G]}
+			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q], "ride_map": [KEY_G], "ride_heli": [KEY_H]}
 	var pad_buttons := {"ride_jump": JOY_BUTTON_A, "ride_reset": JOY_BUTTON_Y, "ride_menu": JOY_BUTTON_START,
-			"ride_boost": JOY_BUTTON_LEFT_STICK, "ride_map": JOY_BUTTON_BACK}
+			"ride_boost": JOY_BUTTON_LEFT_STICK, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_RIGHT_STICK}
 	var pad_axes := {"ride_left": [JOY_AXIS_LEFT_X, -1.0], "ride_right": [JOY_AXIS_LEFT_X, 1.0],
 			"ride_tuck": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "ride_brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
 	for action in keys:
@@ -264,6 +266,10 @@ func _add_actions() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if state == State.HELI:
+		if _heli and event.is_action_pressed("ride_jump"):
+			_heli.skip()
+		return
 	if state == State.MENU:
 		if _overlay and _overlay.picking:  # the map has the keys: a run mustn't start under it
 			return
@@ -282,6 +288,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event.is_action_pressed("ride_map") and free_ride:
 		_map_overlay().show_map(not _overlay.visible)
+	elif event.is_action_pressed("ride_heli") and free_ride and state == State.RIDE:
+		phone_heli()
 	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
 		if free_ride:
 			_free_ride_back("asked")
@@ -322,6 +330,9 @@ func _physics_process(delta: float) -> void:
 			_follow(delta)
 		State.SHOOT:
 			_shoot(delta)
+		State.HELI:
+			if _heli:
+				_heli.tick(delta)
 	if state in [State.COUNT, State.RIDE, State.DONE, State.SHOOT]:
 		_update_hud()
 
@@ -1487,6 +1498,11 @@ func _end_event() -> void:
 		rider.profile = profile  # the cross-country copy lasts as long as the ride
 	free_ride = null
 	_free_pause = 0.0
+	if _heli:
+		_heli.stop()
+		_heli = null
+	if _maps:
+		_maps.held = false
 	if _overlay:
 		_overlay.show_map(false)
 	if _event_rider != "":
@@ -1791,6 +1807,7 @@ func _free_places():
 		if _maps:
 			for m in _places.kerbs():
 				_maps.add_stop(m.pos, m.routes)
+		Heli.add_lifts(_places)
 	return _places
 
 
@@ -1920,6 +1937,62 @@ func _back_to_hub() -> void:
 	start_free_ride(rider.global_position, rider.heading)
 
 
+var heli_open := true          # Q2 sets this from the city's goal (docs/GAME_LOOP.md, "Rewards"); open until it lands
+var heli_drops: Array = []     # what each drop was: {pos, kind, what, m, slope_deg, tried, search_ms, flight_m, moved_m}
+var _heli                      # Heli.Flight being flown
+
+
+## H in a free-ride: the map, with the ride held still, and a pick on it is the flight.
+func phone_heli() -> void:
+	if not heli_open:
+		_trick_text = Heli.LOCKED
+		_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+		return
+	state = State.HELI
+	_pause_rider(true)
+	if _maps:
+		_maps.held = true
+	_map_overlay().pick(fly_heli, _heli_back, Heli.PROMPT)
+
+
+## Flies to a pick {x, z, mark}, as the map hands it over.
+func fly_heli(p: Dictionary) -> void:
+	state = State.HELI
+	_pause_rider(true)
+	if _maps:
+		_maps.held = true
+	_heli = Heli.Flight.new(self)
+	_heli.go(p)
+
+
+func _heli_back() -> void:
+	state = State.RIDE
+	_middle.text = ""
+	if _maps:
+		_maps.held = false
+	if _trees:
+		_trees.target = rider
+		_trees.fill_now()
+	_pause_rider(_free_pause > 0.0)
+
+
+func _heli_failed() -> void:
+	_heli = null
+	_heli_back()
+	_trick_text = "No safe place to drop there"
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+## The door opens: the rider falls from the hover and lands as any rider lands.
+func _heli_dropped(f) -> void:
+	_heli = null
+	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
+	rider.visible = true
+	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
+	free_ride.settle(f.drop.pos)
+	_heli_back()
+
+
 func _new_pilot():
 	if free_ride:
 		return FreeRide.RandomPilot.new(free_ride_seed if free_ride_seed >= 0 else Time.get_ticks_usec())
@@ -1930,7 +2003,7 @@ func _update_free_ride_hud() -> void:
 	_top.text = "Free-ride   %s" % _time(clock)
 	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
 	_progress.value = 100.0 * inverse_lerp(Biathlon.HR_REST, Biathlon.HR_MAX, free_ride.heart.bpm)  # the bar is the effort
-	_distance.text = "%.1f km ridden%s   G: map" % [free_ride.ridden_m / 1000.0, "   autopilot" if _autopilot else ""]
+	_distance.text = "%.1f km ridden%s   G: map%s" % [free_ride.ridden_m / 1000.0, "   autopilot" if _autopilot else "", "   H: heli" if heli_open else ""]
 	_positions.text = "%d bpm" % roundi(free_ride.heart.bpm)
 
 

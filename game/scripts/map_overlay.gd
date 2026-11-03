@@ -4,7 +4,7 @@ extends Control
 ## FreeRide.Places. G opens it while free-riding and it keeps nothing from the ride.
 ##
 ## pick() asks the player for a place on it, with the mouse, or with the steering keys or stick and Enter or
-## A, and hands back {x, z, mark}: the menu's free-ride start uses it, and R3's heli can. A pick near a
+## A, and hands back {x, z, mark}: the menu's free-ride start uses it, and so does the heli. A pick near a
 ## mark takes that mark, so a run start or a bus stop is easy to hit.
 
 const BAKE_M := 25.0        # m of the map per pixel of its picture, at least ...
@@ -24,6 +24,7 @@ const COLOR_MAJOR := Color(0.80, 0.16, 0.14)
 const COLOR_RUN := Color(0.12, 0.62, 0.22)
 const COLOR_STOP := Color(0.10, 0.30, 0.85)
 const COLOR_GATE := Color(1.0, 0.76, 0.05)
+const COLOR_LIFT := Color(0.45, 0.10, 0.60)
 const COLOR_RIDER := Color(1.0, 0.25, 0.45)
 const COLOR_SHADE := 0.35   # how dark a slope facing away from the light goes, at most
 
@@ -38,6 +39,7 @@ var _texture: ImageTexture
 var _on_pick := Callable()
 var _on_cancel := Callable()
 var _redraw_s := 0.0
+var _prompt := ""
 
 
 func setup(p, terrain: Node) -> void:
@@ -165,8 +167,9 @@ func show_map(on := true) -> void:
 
 
 ## Asks for a place: done gets {x, z, mark ({} if none)}; cancelled gets nothing.
-func pick(done: Callable, cancelled := Callable()) -> void:
+func pick(done: Callable, cancelled := Callable(), prompt := "Pick where to start") -> void:
 	bake()
+	_prompt = prompt
 	_on_pick = done
 	_on_cancel = cancelled
 	picking = true
@@ -245,14 +248,14 @@ func _draw() -> void:
 			way = Vector2(rider.heading.x, rider.heading.z).normalized()
 		var side := way.orthogonal()
 		draw_colored_polygon(PackedVector2Array([at + way * 13.0, at - way * 8.0 + side * 8.0, at - way * 8.0 - side * 8.0]), COLOR_RIDER)
-	var help := "Run start: green   Bus stop: blue   Event gate: gold"
+	var help := "Run start: green   Bus stop: blue   Event gate: gold   Lift's top: purple"
 	if picking:
 		draw_line(cursor + Vector2.LEFT * 14.0, cursor + Vector2.RIGHT * 14.0, Color.WHITE, 2.0)
 		draw_line(cursor + Vector2.UP * 14.0, cursor + Vector2.DOWN * 14.0, Color.WHITE, 2.0)
 		var near := mark_at(cursor)
 		if not near.is_empty():
 			_label(font, cursor + Vector2(18.0, -10.0), near.name, 20)
-		help = "Pick where to start: click, or steer and press Enter.   Esc: back.   " + help
+		help = _prompt + ": click, or steer and press Enter.   Esc: back.   " + help
 	else:
 		help = "You: pink   " + help + "   G: close"
 	_label(font, Vector2(MARGIN_PX, size.y - 8.0), help, 18)
@@ -267,6 +270,8 @@ func _draw_mark(m: Dictionary, font: Font) -> void:
 			draw_rect(Rect2(at - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), COLOR_STOP)
 		"gate":
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -9.0), at + Vector2(9.0, 0.0), at + Vector2(0.0, 9.0), at + Vector2(-9.0, 0.0)]), COLOR_GATE)
+		"lift":
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -8.0), at + Vector2(7.0, 5.0), at + Vector2(-7.0, 5.0)]), COLOR_LIFT)
 	if m.major and not picking:
 		_label(font, at + Vector2(11.0, 5.0), m.name, 14)
 
