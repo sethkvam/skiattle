@@ -3,6 +3,8 @@
 # - How often a shot sticks: from every SAMPLE_M of the hand-picked runs, looking along the run, by run. Only
 #   reports, apart from the cost of a shot, which has a budget: a shot is all its rays in one frame.
 # - The terrain is no anchor: a ray down through it finds the terrain, and the web's ray goes through.
+# - The landmarks a player tries first (LANDMARKS): a shot from the ground on a grid round each sticks to it from
+#   somewhere. T-Mobile Park's and Husky Stadium's roofs stand past a web's reach from the ground, and are only reported.
 # - A swing downtown onto a roof, on each profile: a rider going at a SITES speed along a downtown street holds
 #   the key and swings off the snow. It lets go as a player judges it, on the first frame whose flight (integrated
 #   here, gravity and drag) comes down clean on a building's roof, ROOF_M or more over the ground, with
@@ -28,6 +30,9 @@ const FLIGHT_S := 3.0
 const ROOF_M := 4.0  # m over the ground that makes a floor a roof, not a step up
 const SHOT_BUDGET_MS := 8.0  # half a 60 Hz frame, on an average shot
 const SETTLE_FRAMES := 6
+const LANDMARKS := ["space_needle", "great_wheel", "lumen_field_roof"]
+const OUT_OF_REACH := ["t_mobile_park_roof", "husky_stadium_roof"]
+const LANDMARK_GRID_M := 20.0
 
 ## [run, metres along it, m/s, ° off the line], from --search.
 const SITES := [
@@ -77,6 +82,7 @@ func _run() -> void:
 	print("scene loaded in %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var ok := true
 	ok = await _terrain_no_anchor(rider) and ok
+	ok = _landmarks(rider) and ok
 	if "--shots" in args:  # only how often a shot sticks
 		await _how_often(rider)
 		quit(0)
@@ -120,6 +126,45 @@ func _terrain_no_anchor(rider: CharacterBody3D) -> bool:
 	var good := met >= 5 and stuck == 0
 	print("terrain under the runs: %d of %d met by a plain ray (%s), %d stuck by a web's  -> %s" % [met, _courses.size(), ", ".join(what.keys()), stuck, "PASS" if good else "FAIL"])
 	return good
+
+
+## From the ground on a LANDMARK_GRID_M grid round each landmark's outline, looking four ways: how many shots
+## stick to it. Those on LANDMARKS must be reachable; the two roofs of OUT_OF_REACH stand over REACH from the
+## ground, and are reported.
+func _landmarks(rider: CharacterBody3D) -> bool:
+	rider.set_physics_process(false)
+	var ok := true
+	var models := _scene.get_node("Landmarks")
+	for name_of: String in LANDMARKS + OUT_OF_REACH:
+		var model: Node = models.get_node(name_of)
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var b: AABB = mi.global_transform * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		var stuck := 0
+		var tried := 0
+		var x := box.position.x - 40.0
+		while x < box.end.x + 40.0:
+			var z := box.position.z - 40.0
+			while z < box.end.z + 40.0:
+				var ground: float = _terrain.data.get_height(Vector3(x, 0.0, z))
+				if not is_nan(ground):
+					for i in 4:
+						rider.global_position = Vector3(x, ground, z)
+						rider.heading = Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 4.0)
+						tried += 1
+						var hit: Dictionary = Web.find(rider)
+						if not hit.is_empty() and model.is_ancestor_of(hit.collider):
+							stuck += 1
+				z += LANDMARK_GRID_M
+			x += LANDMARK_GRID_M
+		var good: bool = stuck > 0 or name_of in OUT_OF_REACH
+		print("| %s | %d of %d |  -> %s" % [name_of, stuck, tried, "PASS" if good else "FAIL"])
+		ok = ok and good
+	rider.set_physics_process(true)
+	return ok
 
 
 ## From every SAMPLE_M along each run, looking along it: whether a shot sticks, and how long its rope is.
