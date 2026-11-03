@@ -35,7 +35,8 @@ Model: claude-fable-5-1, effort high
 1. Take the first line of `tools/tracker.sh ready` whose **Touches** doesn't overlap a task
    with an open PR. Set `Branch:` in your first commit so the next agent sees it taken;
    `tracker.sh ready` leaves out any task whose `Branch:` is set on `main` or on any branch
-   on this machine, and every task in that task's lane (`tracker.sh taken` lists them).
+   on this machine, and every task in that task's lane (`tracker.sh taken` lists them),
+   unless that task's `Status:` is `ready-for-human` in the checkout that runs it (see Lanes).
 2. If the task is too big, ship the first slice that passes its checks and add the rest
    as a new task file with its own `Needs:`.
 3. Tick each **Done when** box as its check passes. The PR title names the task as
@@ -86,7 +87,9 @@ Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrai
 | Design | `docs/GAME_LOOP.md`, `queue.md` | G1 |
 | Look | `project.godot` rendering, `environment.tres`, `shaders/`, settings | V1 |
 
-One task per lane per night: tasks in a lane share files. G1 set the order of the Game
+One task per lane per night: tasks in a lane share files. A taken task with
+`Status: ready-for-human` on `main` has merged and only waits on a person, so it stays
+taken and is never launched again, but it no longer holds its lane. G1 set the order of the Game
 mode and Rider lanes (`docs/GAME_LOOP.md`). On 2026-10-23 the owner asked for K4–K7
 together, so the Baker lane ran two agents with two tasks each, in order (K7 then K6,
 K5 then K4), and the parent agent merges their branches.
