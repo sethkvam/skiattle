@@ -71,6 +71,7 @@ signal grinded(grind: Dictionary)
 signal manualled(manual: Dictionary)
 
 const RiderProfile = preload("res://scripts/rider_profile.gd")
+const RiderFigure = preload("res://scripts/rider_figure.gd")
 
 const G := 9.81
 const MASS := 80.0          # kg, with kit
@@ -146,7 +147,6 @@ const MANUAL_V := 2.0       # m/s, the slowest a manual holds at
 const MANUAL_MIN_S := 0.5   # s held to count as a manual
 const MANUAL_LOST_DEG := 15.0  # the snow's change of angle under a manual that knocks it down
 const MANUAL_MU := 0.05     # added by the tail or nose dragging in the snow; a choice
-const MANUAL_DEG := 12.0    # how far the deck tips up, for the figure
 const SLIDE_MIN_S := 0.3    # s the edge has let go for to count as sliding out
 const SLIDE_GAP_S := 0.2    # s it may catch for within one slide
 
@@ -157,10 +157,10 @@ var profile: Resource = preload("res://riders/ski.tres"):
 		profile = p
 		riding_switch = false
 		_deck_rest_yaw = 0.0
-		if _visual:
-			remove_child(_visual)
-			_visual.queue_free()
-			_build_visual()
+		if figure:
+			remove_child(figure)
+			figure.queue_free()
+			_add_figure()
 ## A board ridden tail first after a switch landing: the chest faces the other edge, so the heelside
 ## and toeside swap and a spin's frontside and backside with them. Skis never are.
 var riding_switch := false
@@ -186,6 +186,8 @@ var deck_flip := 0
 var deck_shove := 0
 
 var driver: Object = null
+## What the player sees (rider_figure.gd), handed a pose each physics frame.
+var figure: RiderFigure
 ## Horizontal unit vector the skis point along.
 var heading := Vector3.FORWARD
 var ground_normal := Vector3.UP
@@ -239,20 +241,11 @@ var _touch_vn := 0.0        # ... and its part into the snow (m/s)
 var _down_s := 0.0
 var _was_jump := false
 var _launched := false
-var _visual: Node3D
-var _body: Node3D
-var _legs: Node3D           # a boarder's legs stand on the bindings, outside the turned body
-var _lean := 0.0
-var _crouch := 0.0
-var _up := Vector3.UP
-var _spray: CPUParticles3D
-var _splash: CPUParticles3D
-var _splashed := false
+var _figure_pose := RiderFigure.Pose.new()
 var _ride: Dictionary = {}  # the wall ride under way
 var _topped := false        # gone over a wall's top, and not down yet ...
 var _top_y := 0.0           # ... from this height
 var _ride_y := 0.0          # the height it started from
-var _wall_lean := 0.0       # how far the figure has gone over onto the wall, 0..1
 var _grind_line := PackedVector3Array()  # the piece being slid, in the direction of travel
 var _grind_i := 0           # the segment the rider is on
 var _grind_body: Node = null
@@ -263,15 +256,12 @@ var _grind_phase := 0.0
 var _left_grind := false    # is_on_floor() still reads the frame before the lock
 var _skip_body: Node = null  # the spot just left ...
 var _skip_until := 0.0      # ... and the clock it can be locked again at
-var _ease := Vector3.ZERO   # what the lock moved the body by, eased out of the figure
 static var _grind_touch: CapsuleShape3D  # the body and GRIND_TOUCH, to find what it touches
-var _deck: Node3D           # a snowskate's deck, turned apart from the rider
 var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
 var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
 var _deck_roll_to := 0.0    # ... and where the flicks so far take them
 var _deck_yaw_to := 0.0
 var _deck_rest_yaw := 0.0   # the figure's deck, tail first after an odd shove-it (rad)
-var _deck_tip := 0.0        # the figure's deck, tipped up on a manual (rad)
 var _was_flip := 0
 var _was_shove := 0
 var _popped := false        # this air began with a jump: on a deck, an ollie
@@ -305,7 +295,7 @@ func _ready() -> void:
 	safe_margin = 0.02
 	collision_layer = 2
 	collision_mask = 1 | WATER_LAYER
-	_build_visual()
+	_add_figure()
 
 
 ## Stand still at pos with the skis pointing along facing (horizontal part).
@@ -339,7 +329,6 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_unlock_grind()
 	_left_grind = false
 	_skip_body = null
-	_ease = Vector3.ZERO
 	grinds.clear()
 	clock = 0.0
 	impacts.clear()
@@ -359,8 +348,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_slide = {}
 	_start_air(Vector3.UP)
 	_deck_rest_yaw = 0.0  # after the air above, which settles a deck still turning
-	_up = Vector3.UP
-	_lean = 0.0
+	figure.reset()
 	_pose(1.0)
 
 
@@ -669,7 +657,7 @@ func _try_grind(v0: Vector3) -> void:
 	grind_lean = -flat.signed_angle_to(travel, Vector3.UP) * GRIND_KINK_LEAN
 	heading = flat if heading.dot(flat) >= 0.0 else -flat
 	var to: Vector3 = best.point
-	_ease += global_position - to
+	figure.ease_by(global_position - to)
 	global_position = to
 	grinding = true
 	_topped = false
@@ -1340,200 +1328,47 @@ func _drag(v: Vector3, dt: float) -> Vector3:
 
 
 
+func _add_figure() -> void:
+	figure = RiderFigure.new()
+	figure.name = "Visual"
+	add_child(figure)
+	figure.build(profile, RADIUS)
+
+
+## Hands the figure this frame's state. It keeps no reference to the rider: nothing comes back.
 func _pose(delta: float) -> void:
-	var n := ground_normal if on_snow else _spot_up
-	# On a wall the figure leans out from it, its soles at the wall rather than a body's radius off it.
-	if wall_riding:
-		n = wall_normal.lerp(Vector3.UP, 0.35).normalized()
-	_wall_lean = lerpf(_wall_lean, 1.0 if wall_riding else 0.0, 1.0 - exp(-delta * 12.0))
-	_up = _up.lerp(n, 1.0 - exp(-delta * 12.0)).normalized()
-	var fwd := (heading - _up * heading.dot(_up)).normalized()
-	var up := _up
-	if not on_snow and _air_pitch != 0.0:  # the flip turns the body about its side
-		var f := fwd
-		fwd = f * cos(_air_pitch) - up * sin(_air_pitch)
-		up = up * cos(_air_pitch) + f * sin(_air_pitch)
-	var lean := steer * clampf(velocity.length() / 12.0, 0.0, 1.0) * 0.45 if on_snow else 0.0
-	if fallen:
-		lean = 1.4  # down on its side
-	elif grinding:
-		lean = grind_lean
-	_lean = lerpf(_lean, lean, 1.0 - exp(-delta * 8.0))
-	_ease *= exp(-delta * 12.0)  # the lock's jump to the line is the body's; the figure comes after
-	_visual.position = _ease - wall_normal * RADIUS * _wall_lean
-	_visual.global_basis = Basis.looking_at(fwd, up * cos(_lean) + fwd.cross(up) * sin(_lean))
-	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing or grinding else 0.0
-	_crouch = lerpf(_crouch, crouch, 1.0 - exp(-delta * 10.0))
-	_body.scale = Vector3(1.0, 1.0 - 0.3 * _crouch, 1.0)
-	_body.rotation.x = -0.25 - 0.45 * _crouch
-	# A boarder stands across the plank, chest to one edge, shoulders opened towards the nose.
-	_body.rotation.y = -chest() * deg_to_rad(90.0 - profile.shoulder_open_deg)
-	if _legs:
-		_legs.scale = _body.scale
-	if _deck:
-		_pose_deck(delta)
-	_spray.emitting = on_water
-	if sunk and not _splashed:
-		_splashed = true
-		_splash.restart()
-	elif not sunk:
-		_splashed = false
-
-
-## The deck's turn apart from the rider: under the feet, then about its long axis, lifted clear of
-## the snow while it turns; tipped up on a manual.
-func _pose_deck(delta: float) -> void:
-	var yaw := _deck_rest_yaw + _deck_yaw
-	var turning := _deck_roll != _deck_roll_to or _deck_yaw != _deck_yaw_to
-	_deck.basis = Basis(Vector3.UP, -yaw) * Basis(Vector3.FORWARD, _deck_roll * chest())
-	var tip := 0.0
-	if _manual:
-		tip = deg_to_rad(-MANUAL_DEG if _manual_nose else MANUAL_DEG)
-	_deck_tip = lerpf(_deck_tip, tip, 1.0 - exp(-delta * 14.0))
-	_deck.basis = Basis(Vector3.RIGHT, _deck_tip) * _deck.basis
-	_deck.position.y = 0.25 if turning else 0.0
-
-
-## Spray thrown up behind skis planing on water, and a splash when the rider goes in.
-func _build_water_fx() -> void:
-	var drop := SphereMesh.new()
-	drop.radius = 0.06
-	drop.height = 0.12
-	drop.radial_segments = 6
-	drop.rings = 3
-	var foam := _paint(Color(0.93, 0.96, 1.0))
-	for k in 2:
-		var p := CPUParticles3D.new()
-		p.mesh = drop
-		p.material_override = foam
-		p.local_coords = false
-		p.gravity = Vector3(0.0, -G, 0.0)
-		if k == 0:
-			p.amount = 60
-			p.lifetime = 0.6
-			p.direction = Vector3(0.0, 1.0, 1.5)  # up and back: the visual looks along -z
-			p.spread = 20.0
-			p.initial_velocity_min = 2.0
-			p.initial_velocity_max = 4.5
-			p.emitting = false
-			_visual.add_child(p)
-			_spray = p
-		else:
-			p.amount = 120
-			p.lifetime = 1.2
-			p.one_shot = true
-			p.explosiveness = 0.9
-			p.direction = Vector3.UP
-			p.spread = 50.0
-			p.initial_velocity_min = 3.0
-			p.initial_velocity_max = 6.0
-			p.scale_amount_min = 1.0
-			p.scale_amount_max = 2.5
-			p.emitting = false
-			p.position.y = 0.3
-			_visual.add_child(p)
-			_splash = p
-
-
-## The figure, from primitives, for the profile's kind: two skis with poles, one board with its
-## bindings (front +15°, back -6° off across the board, a common all-mountain setting) and no poles,
-## or a snowskate's deck, 21.6 by 82.6 cm with its kicked nose and tail, and the feet loose on it.
-## The visual looks along -z, the nose; `_body` holds what turns with the chest.
-func _build_visual() -> void:
-	_visual = Node3D.new()
-	_visual.name = "Visual"
-	add_child(_visual)
-	var jacket := _paint(profile.jacket_color)
-	var pants := _paint(Color(0.10, 0.12, 0.18))
-	var plank := _paint(profile.plank_color)
-	var helmet := _paint(Color(0.95, 0.95, 0.97))
-	_body = Node3D.new()
-	_body.position.y = 0.18
-	_visual.add_child(_body)
-	_legs = null
-	_deck = null
-	if profile.kind == "snowskate":
-		_deck = Node3D.new()
-		_deck.name = "Deck"
-		_visual.add_child(_deck)
-		_part(_deck, _box(Vector3(0.216, 0.025, 0.56)), plank, Vector3(0.0, 0.05, 0.0))
-		for z in [-1.0, 1.0]:  # the kicks, nose at -z
-			_part(_deck, _box(Vector3(0.216, 0.025, 0.14)), plank, Vector3(0.0, 0.07, z * 0.343), Vector3(z * -0.3, 0.0, 0.0))
-		_legs = Node3D.new()
-		_legs.position.y = 0.18
-		_visual.add_child(_legs)
-		for z in [-0.22, 0.22]:
-			_part(_visual, _box(Vector3(0.26, 0.09, 0.11)), pants, Vector3(0.0, 0.11, z))
-			_part(_legs, _capsule(0.08, 0.8), pants, Vector3(0.0, 0.38, z))
-		for x in [-0.12, 0.12]:
-			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.6, 0.95, 0.0), Vector3(0.0, 0.0, -x * 4.0))
-	elif profile.kind == "snowboard":
-		_part(_visual, _box(Vector3(0.25, 0.03, 1.56)), plank, Vector3(0.0, 0.015, 0.0))
-		_legs = Node3D.new()
-		_legs.position.y = 0.18
-		_visual.add_child(_legs)
-		for z in [-0.28, 0.28]:  # the front binding at the nose
-			var angle: float = deg_to_rad(15.0 if z < 0.0 else -6.0) * profile.stance
-			_part(_visual, _box(Vector3(0.30, 0.16, 0.12)), pants, Vector3(0.0, 0.11, z), Vector3(0.0, angle, 0.0))
-			_part(_legs, _capsule(0.08, 0.8), pants, Vector3(0.0, 0.38, z))
-		for x in [-0.12, 0.12]:
-			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.6, 0.95, 0.0), Vector3(0.0, 0.0, -x * 4.0))
-	else:
-		var poles := _paint(Color(0.55, 0.57, 0.60))
-		for x in [-0.13, 0.13]:
-			_part(_visual, _box(Vector3(0.09, 0.03, 1.7)), plank, Vector3(x, 0.015, -0.1))
-			_part(_visual, _box(Vector3(0.12, 0.16, 0.30)), pants, Vector3(x, 0.11, 0.0))
-		for x in [-0.12, 0.12]:
-			_part(_body, _capsule(0.08, 0.8), pants, Vector3(x, 0.38, 0.0))
-			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.4, 0.95, -0.12), Vector3(-0.9, 0.0, 0.0))
-			_part(_body, _cylinder(0.01, 1.15), poles, Vector3(x * 2.9, 0.55, 0.05), Vector3(0.35, 0.0, 0.0))
-	_part(_body, _capsule(0.19, 0.7), jacket, Vector3(0.0, 1.05, 0.0))
-	_part(_body, _sphere(0.13), helmet, Vector3(0.0, 1.52, -0.04))
-	_build_water_fx()
-
-
-func _paint(c: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = 0.6
-	return m
-
-
-func _part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	parent.add_child(mi)
-
-
-func _box(size: Vector3) -> BoxMesh:
-	var m := BoxMesh.new()
-	m.size = size
-	return m
-
-
-func _capsule(r: float, h: float) -> CapsuleMesh:
-	var m := CapsuleMesh.new()
-	m.radius = r
-	m.height = h
-	return m
-
-
-func _cylinder(r: float, h: float) -> CylinderMesh:
-	var m := CylinderMesh.new()
-	m.top_radius = r
-	m.bottom_radius = r
-	m.height = h
-	return m
-
-
-func _sphere(r: float) -> SphereMesh:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = 2.0 * r
-	return m
+	var p := _figure_pose
+	p.heading = heading
+	p.velocity = velocity
+	p.ground_normal = ground_normal
+	p.spot_up = _spot_up
+	p.wall_normal = wall_normal
+	p.on_snow = on_snow
+	p.on_water = on_water
+	p.sunk = sunk
+	p.tuck = tuck
+	p.brake = brake
+	p.fallen = fallen
+	p.grinding = grinding
+	p.wall_riding = wall_riding
+	p.riding_switch = riding_switch
+	p.manual = _manual
+	p.manual_nose = _manual_nose
+	p.popped = _popped
+	p.steer = steer
+	p.turn = steer * lerpf(profile.turn_slow, profile.turn_fast, clampf(velocity.length() / TURN_V, 0.0, 1.0))
+	p.charge = charge / CHARGE_S
+	p.air_s = air_s
+	p.air_pitch = _air_pitch
+	p.spin = spin
+	p.flip = flip
+	p.grab_name = _grabs[-1].name if _grabbing and not _grabs.is_empty() else ""
+	p.grind_lean = grind_lean
+	p.deck_roll = _deck_roll
+	p.deck_yaw = _deck_yaw
+	p.deck_rest_yaw = _deck_rest_yaw
+	p.deck_turning = _deck_roll != _deck_roll_to or _deck_yaw != _deck_yaw_to
+	figure.pose(p, delta)
 
 
 ## A readable name for what the rider touched: a glb's collider is a StaticBody3D under the
