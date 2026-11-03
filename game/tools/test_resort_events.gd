@@ -8,10 +8,11 @@
 #   3. the Exterminator on skis and on the board, one run each, and its medal limits still the autopilot's on skis;
 #   4. the Bear Pits freeride on skis and on the board, from its gate through its arch and never put back on a line.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 const STRIP_LAYER := 1 << 19  # a layer the strip has alone while it is measured against Terrain3D's collision
 # The biathlon's ratios (README, Biathlon): 395, 430 and 480 s on the 380 s the autopilot rides.
@@ -27,10 +28,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_career_%d.json" % OS.get_process_id())
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Scratch.saves()
 	var ride := await _load("res://resorts/stevens/stevens.tscn")
 	var ok := await _timed("Brennan's Trail cross", _brennans.bind(ride))
 	ride.get_parent().queue_free()
@@ -42,8 +40,6 @@ func _run() -> void:
 	ok = await _timed("Bear Pits freeride", _bear_pits.bind(ride)) and ok
 	ride.get_parent().queue_free()
 	await process_frame
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
 	print("resort events: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
 
@@ -63,7 +59,7 @@ func _brennans(ride: Node) -> bool:
 	var ok := _check("menu at Stevens: the cross open (%s), Queens by bus (%s)" % [_text(here), _text(away)],
 			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km")
 			and here.get_index() < away.get_index())
-	ride._use_profile("ski")  # not the player's last pick (user://rider.json): on the board the big final hangs on 0.2 s (README)
+	ride._use_profile("ski")  # not the player's last pick: on the board the big final hangs on 0.2 s (README)
 	ride.start_event(e)
 	ok = _check("%s, the whole run: %.0f m, %.1f m down" % [ride.profile.kind, ride.course.length, _drop(ride.course)],
 			ride.profile.kind == "ski" and ride.course == ride._course_named("Brennan's Trail")) and ok
@@ -238,6 +234,9 @@ func _bear_pits(ride: Node) -> bool:
 				% [ride.clock, through, far, ride.respawns, ride.rider.crashes.map(func(c): return "%s at %.0f m" % [c.why, ride.course.locate(c.pos).s])],
 				ride.state == ride.State.DONE and ride._player_finish < INF and absf(through) <= ride.FINISH_HALF_W
 				and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
+		var score: float = ride.judged.result()
+		ok = _check("  the judges' %.2f of 100 against medals of %s: %s" % [score, e.medals, Events.medal_for_score(score, e.medals)],
+				score > 0.0 and score <= 100.0 and e.medals.gold <= 100.0) and ok
 		ride._show_menu()
 	# Off the line: 100 m across the face from it, the rider rides on where it is.
 	ride._use_profile("ski")
