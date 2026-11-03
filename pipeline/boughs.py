@@ -25,6 +25,8 @@ import numpy as np
 MAX_H = 6.0                 # m: taller conifers keep trunk colliders only (their boughs start over 0.66 m up)
 CROWN_SHARE = 0.5           # of the drawn crown radius
 TRUNK_H = 0.5               # treekit.TRUNK_H: the fraction of the tree's height its collider stands
+PISTE_M = 12.0              # m either side of a ski area's line kept clear of them: test_runs.gd's MAX_OFFSET, how far
+                            # a rider may stray from a line. A piste is cut and brushed; a city street isn't.
 TILE_RE = re.compile(r"t_(-?\d+)_(-?\d+)\.bin$")
 
 
@@ -42,14 +44,15 @@ def small_conifers(d):
     return np.vstack(rows) if rows else np.zeros((0, 5), np.float32)
 
 
-def on_lines(xz, crown_r, line_tree):
-    """Which small conifers (plan positions and crown radii) a run's line passes under the drawn crown of.
-    line_tree: a cKDTree of the lines' points in the same plan frame, 0.5 m apart. A run clears these whole, as
-    it clears the trunks on its line; the line then keeps half a crown radius, about 1.6 m, from the collider."""
+def on_lines(xz, reach, line_tree):
+    """Which small conifers (plan positions) stand within reach (m, or one per conifer) of a run's line, and so
+    are cleared whole, as a run clears the trunks on its line. line_tree: a cKDTree of the lines' points in the same
+    plan frame, 0.5 m apart. In the city the reach is the drawn crown, which keeps the line about 1.6 m from the
+    collider; at a ski area it is PISTE_M."""
     if not len(xz):
         return np.zeros(0, bool)
     dist, _ = line_tree.query(xz)
-    return dist < crown_r
+    return dist < reach
 
 
 def write_tiles(d, collision, tile_m):

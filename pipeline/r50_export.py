@@ -423,14 +423,14 @@ def run_line_points(runs):
 
 
 def standing(r, cleared, runs):
-    """The trees the runs leave standing: easting, northing, height and crown radius, m. A small conifer the
-    line passes under the drawn crown of goes too, as its bough collider would stand beside the line
-    (boughs.py); r40_runs.py cleared the trunks on the lines, whatever their size."""
+    """The trees the runs leave standing: easting, northing, height and crown radius, m. A small conifer within
+    boughs.PISTE_M of a line goes too, as a rider thrown off the line would meet its bough collider;
+    r40_runs.py cleared the trunks on the lines, whatever their size."""
     t = np.load(r.out / "trees.npz")
     keep = np.ones(len(t["e"]), bool)
     keep[list(cleared)] = False
     small = np.nonzero(keep & (t["height"] < boughs.MAX_H))[0]
-    near = boughs.on_lines(np.column_stack([t["e"][small], t["n"][small]]), t["radius"][small],
+    near = boughs.on_lines(np.column_stack([t["e"][small], t["n"][small]]), boughs.PISTE_M,
                            cKDTree(run_line_points(runs)))
     keep[small[near]] = False
     print(f"{r.key}: {int(near.sum())} small conifers cleared off the run lines, of {len(small)}", flush=True)
