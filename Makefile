@@ -85,6 +85,7 @@ resorts: ## the ski areas' pipeline from their downloads, then their scenes (~53
 	cd pipeline && $(PY) r30_trees.py $(AREAS)
 	cd pipeline && $(PY) -I r48_lodges.py $(AREAS)
 	cd pipeline && $(PY) r40_runs.py $(AREAS)
+	cd pipeline && $(PY) r41_banked_slalom.py $(AREAS)
 	cd pipeline && $(PY) r45_backdrop.py $(AREAS)
 	cd pipeline && $(PY) r50_export.py $(AREAS)
 	$(IMPORT)
