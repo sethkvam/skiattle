@@ -488,6 +488,7 @@ func _start_wall_ride(c: KinematicCollision3D, v: Vector3) -> void:
 	wall_riding = true
 	wall_normal = n
 	_topped = false
+	_left_grind = false  # met the frame after a grind: this frame's end, which the ride returns before
 	var side := signf((-n).dot(heading.cross(Vector3.UP)))
 	var who := c.get_collider()
 	_ride_y = global_position.y
@@ -723,6 +724,8 @@ func _grind_spot(body: Object, v0: Vector3) -> Dictionary:
 			var closing := (c - at).normalized().dot(Vector2(v0.x, v0.z)) >= GRIND_CLOSING and dist > 0.01
 			var at_end := (forward and i == 0 and f < 1e-3) or (not forward and i == line.size() - 2 and f > 1.0 - 1e-3)
 			var into := over >= -GRIND_BELOW and over <= GRIND_SINK and (closing or at_end)
+			# Rising past a wall spot's top is flight, not a ride into its side: it locks coming down, or not at all.
+			into = into and (on_snow or v0.y <= 0.0 or body.get_meta("kind", "") != "wall")
 			if not landing and not into:
 				continue
 			var ordered := line.duplicate()
