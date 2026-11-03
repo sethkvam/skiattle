@@ -4,12 +4,12 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, the spot book, biathlon, survival, free-ride, the secret buildings, bus, trees, settings,
-#                                sound, the banked slalom, the ski areas' events, the heli, the walker, ski areas
+#                                events, the spot book, biathlon, survival, ghosts and rivals, free-ride, the secret buildings, bus, trees,
+#                                settings, sound, the banked slalom, the ski areas' events, the heli, the walker, ski areas
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the twelve city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
-#                                a web onto a roof, the events, the spot book, the biathlon, the survival, free-ride, the walker and the secret buildings (about 12 min more)
+#                                a web onto a roof, the events, the spot book, the biathlon, the survival, ghosts and rivals, free-ride, the walker and the secret buildings (about 15 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
@@ -123,6 +123,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	[ -f game/assets/central_library_interior.glb ] || { echo "validate: the library's inside isn't built (make library)" >&2; exit 1; }
 	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
+	run_godot rivals 1500 --script res://tools/test_rivals.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
 	run_godot free_ride 600 --script res://tools/test_free_ride.gd
 	run_godot walker 600 --script res://tools/test_walker.gd

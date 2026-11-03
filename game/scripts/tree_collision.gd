@@ -89,6 +89,26 @@ func fill_now() -> void:
 			_build_cell(c)
 
 
+## The trunks within r m of p (Godot x, z), read from the tiles without building a collider, for what plans
+## ahead of the rider: [Vector3(x, z, radius)].
+func trunks_near(p: Vector2, r: float) -> Array:
+	var out := []
+	var lo := Vector2i(floori((p.x - r - origin_xz.x) / cell_m), floori((p.y - r - origin_xz.y) / cell_m))
+	var hi := Vector2i(floori((p.x + r - origin_xz.x) / cell_m), floori((p.y + r - origin_xz.y) / cell_m))
+	for cz in range(lo.y, hi.y + 1):
+		for cx in range(lo.x, hi.x + 1):
+			var t := Vector2i(floori(float(cx) / _cpt), floori(float(cz) / _cpt))
+			var d = _tile(t)
+			if d == null:
+				continue
+			var ci := (cz - t.y * _cpt) * _cpt + (cx - t.x * _cpt)
+			for k in range(d[0][ci], d[0][ci + 1]):
+				var q := Vector2(d[1][k * 5], d[1][k * 5 + 2])
+				if q.distance_to(p) <= r:
+					out.append(Vector3(q.x, q.y, d[1][k * 5 + 3]))
+	return out
+
+
 ## Frees every body and shape.
 func clear() -> void:
 	for c in _bodies:

@@ -30,6 +30,9 @@ var a_lat := 6.0     # m/s² it holds in a turn
 var v_cap := 26.0    # m/s
 var s := 0.0         # arc length reached
 var v_max := 0.0     # the speed it allows now
+## Bodies its reading of the snow looks through: a race's ground strip, whose triangles read a few cm off the
+## terrain's own heights at 0.5 m apart, enough to pass LIP_STEEPENS and brake for lips that aren't there.
+var through: Array[RID] = []
 var _stuck := 0.0
 var _rejoin := false
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
@@ -171,6 +174,8 @@ func _read_snow(r) -> void:
 	var terrain: Node = r.get_parent().get_node_or_null("Terrain3D")
 	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
 	var n := int(course.length / RES) + 2
+	var skip: Array[RID] = [r.get_rid()]
+	skip.append_array(through)
 	_snow.resize(n)
 	for i in n:
 		var p: Vector3 = course.point_at(i * RES)
@@ -181,7 +186,7 @@ func _read_snow(r) -> void:
 				y = h
 		# From just over the snow, so as not to read a roof the line runs under.
 		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40.0,
-				r.collision_mask, [r.get_rid()])
+				r.collision_mask, skip)
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			y = maxf(y, hit.position.y)

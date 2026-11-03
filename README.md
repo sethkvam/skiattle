@@ -554,8 +554,9 @@ it, and none falls or lands over 1.5 m EFH in its first 50 m. Pairs of red and b
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
-(Events, heats and medals, below), the biathlon (Biathlon, below) and the zombie survival (Zombie survival,
-below). Beside each run a **Trick** button rides it for points instead of time (Trick runs, combos and boost,
+(Events, heats and medals, below), the biathlon (Biathlon, below), the zombie survival (Zombie survival,
+below) and a race down each of the first ten hand-picked runs. Each run is recorded, and your fastest rides alongside the next as a
+ghost, with the gap to it on the HUD (Ghosts and rivals, below). Beside each run a **Trick** button rides it for points instead of time (Trick runs, combos and boost,
 below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below), and there
 F takes you out of the bindings to walk and climb (Off the skis, below). A secret building you have found adds its run after the
 hand-picked ones (Secret buildings, below).
@@ -1227,29 +1228,32 @@ run below them, those three courses included, is still a timed run, as before.
 | Bear Pits freeride | Crystal Mountain | From a start gate at the top of the run's line to a finish arch at its lowest point, the face's foot: 480 m along it and 312 m lower | As Cowboy Cliffs |
 | Legendary Banked Slalom | Mt. Baker | Its own line down the Natural Halfpipe from the top of Chair 5, 616 m and 153.7 m down, through 23 gates and banks that stand only for the race (The Legendary Banked Slalom, below) | Two timed runs and the faster counts; a missed gate disqualifies the run. On the snowboard by default, or on skis, each with its own best |
 | Hiawatha Playfield biathlon | Seattle | Its own loop and penalty line (`events.json`) by the West Seattle fall line | Biathlon: 3 loops, prone and standing, a penalty lap per target left standing (Biathlon, below) |
+| Ten races, one per hand-picked run | Seattle | The whole run | Race: you and three rivals, to a finish order; medals by place (Ghosts and rivals, below) |
 | West Seattle zombie survival | Seattle | A gate on Hiawatha Playfield, then no line to keep to: every course on the map stays live | Survival: until the zombies win, with medals by time survived, 6:00, 10:00 and 12:00 (Zombie survival, below) |
 
-**The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
-and 12 m/s, under its own 26 m/s. On the cross course the autopilot rides 111.9 s at 26 m/s, and
-117.0, 123.3 and 132.9 s at the three caps. FIS rides the qualification one at a time, so the rider rides
-it alone; the three caps ride it unseen alongside and give the field its times. Riders at one cap ride
-alike and tie, and a draw splits them. The first round spreads the seeds as a knockout draw does: of four
-heats, heat k holds seeds k, 9 − k, 8 + k and 17 − k, so the two fastest meet only in the big final.
-In a heat the rider starts beside three of them, 2.5 m apart in lanes by seed, and the HUD lists the
+**The cross.** The other 15 riders are rivals (Ghosts and rivals, below), in heats of 4 (FIS ICR 5102.1.2.1). FIS
+rides the qualification one at a time, so the rider rides it alone; all 15 ride it unseen alongside, in 109.3–113.7 s
+on the cross course, and their own times seed the field. A draw splits a tie. The first round spreads the seeds as a
+knockout draw does: of four heats, heat k holds seeds k, 9 − k, 8 + k and 17 − k, so the two fastest meet only in the
+big final. In a heat the rider starts beside three of them, 2.5 m apart in lanes by seed, and the HUD lists the
 heat's places, with each rider's time once they are in. A heat ends when everyone is in; another rider
 standing still for 10 s (`test_runs.gd`'s limit) is out of it, and if all three finish first the rider
-is fourth. A heat the rider isn't in goes by qualification time, and once the rider is out the rest of
-the bracket is decided that way. Riders out in the quarterfinals are placed 9–16 by their place in their
-heat, then by seed.
+is fourth. A rival that is in or out leaves the course, since the courses end in front of buildings. A heat the rider
+isn't in goes by qualification time and each rider's form on the day, a normal spread of 1 s (a game value, against a
+field 4.4 s apart), and once the rider is out the rest of the bracket is decided that way. Riders out in the
+quarterfinals are placed 9–16 by their place in their heat, then by seed.
 
 Terrain3D builds its collision only within 64 m of the camera, and the others get further off than that:
-the 12 m/s cap finishes 21 s after the uncapped autopilot, some 200 m back. So a cross lays its own ground
+at L1's slowest cap, 12 m/s, a rider finished 21 s after the uncapped autopilot, some 200 m back. So a cross or a race lays its own ground
 64 m either side of its line, 248 heightmaps of 16 × 16 terrain cells from the terrain's own heights.
 Godot's HeightMapShape3D splits its cells along the other diagonal from Terrain3D's collision: laid as it
 is, it sits up to 0.50 m off it (median 0.01 m, 95th percentile 0.17 m, by 171 rays); mirrored, 0.000 m.
 J1's features are colliders of their own, there wherever the camera is. With the camera left at the
-start, the autopilot rides the cross course on that ground in 112.2, 117.2 and 132.9 s at 26, 18 and
-12 m/s, against 111.9, 117.0 and 132.9 s with the camera following it.
+start, the autopilot rode the cross course on that ground in 112.2, 117.2 and 132.9 s at 26, 18 and
+12 m/s, against 111.9, 117.0 and 132.9 s with the camera following it. The autopilot's reading of the snow looks
+through this ground (`autopilot.gd`'s `through`): its triangles read a few centimetres off the terrain's own heights,
+and at 0.5 m apart that passes for a lip. Before X1 it cost little on the cross; on the High Point race it braked
+every rider on the run-in to Colman Pool, and all of them, the plain autopilot too, reached the water at 5.6 m/s and sank.
 
 **Judged events.** A judged event takes each run's score from a hook, `ride.gd`'s `score_hook`: the
 judges below, or a test's script. It is given the run (its time, landings, crashes, main trick and what the
@@ -1271,15 +1275,12 @@ beside the event. It also keeps the street spots found (The spot book, above).
 
 Known limits:
 
-- **The others ride skis.** A heat's other riders are the autopilot on `riders/ski.tres` whatever the
-  rider picked (Rider profiles): the caps' times above were measured on skis, and a board field would
-  change them. X1's rivals can carry a profile each.
-- **Riders don't touch.** The others pass through each other and the rider until X1 or M1 adds contact,
-  and all four autopilots steer back to the one line.
+- **The others ride skis.** A heat's other riders are on `riders/ski.tres` whatever the rider picked (Rider
+  profiles): the rivals' limits were measured on skis, and the roster doesn't use the board.
 - **Trunks and boughs stream round the rider only** (`tree_collision.gd`), so the others ride through trees far from
-  it. No trees had to be cleared from Admiral Way's line (`51_runs.py`).
-- **The bracket is predictable.** The caps decide every heat the rider isn't in, so a faster cap always
-  beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
+  it. The rivals' lines keep clear of trunks by reading the trunk tiles (Ghosts and rivals), and not of boughs.
+- **Most heats aren't ridden.** Only the rider's heats are ridden on the map. Every rival rides the qualification, but
+  the other heats go by qualification time and form, so a rival's fall or its line can't lose them one.
 
 ### Trick runs, combos and boost
 
@@ -1417,6 +1418,113 @@ Known limits:
 - **Only the keys do tricks.** The autopilot does none, so the ride tests script them: three jumps on the big air,
   and one run down Kinnear Park's line with a 360 off each air. That run's airs are low (0.37 and 0.57 m on the
   kickers, against their tops of 1.26 and 2.09 m) and miss the sweet spot, so no test has a slopestyle landed there.
+
+### Ghosts and rivals
+
+**Ghosts.** Each run is recorded at every physics frame, and the fastest on each line and rider is kept in a `career_ghosts`
+folder beside the career file: 292 kB for the 110.6 s of First Hill to Smith Tower, so about 1.6 MB for the longest
+run. It rides alongside the next run as a see-through figure labelled Your best, with the gap to it on the HUD. A
+run that didn't cross the line or missed a gate isn't kept. A timed run, a cross's heats and a race share one ghost per
+line and rider; a freeride and a biathlon, which end elsewhere on their courses, each keep their own, and a survival
+has none. A ghost has no collider and no ride reads it, so it can't change a ride.
+
+A snapshot is 11 floats (`ghost.gd`): the time, the position, the heading, the normal the body lines up with, the
+steer, the time in the air, the flip so far and a set of flags. That is the state H1's figure takes, bar the velocity,
+which comes from the positions either side, so a ghost has the rider's jointed figure and its lean, tuck and falls.
+`test_rivals.gd` checks a recorded ride of First Hill to Smith Tower, which falls and so asks the most of a replay, at
+`--fixed-fps 60`:
+
+| Check | Over 6,634 frames | Limit |
+|---|---|---|
+| Read back from its file, against the rider it recorded | 0.0000 m at worst | 0.1 m |
+| Its figure drawn on a second ride, against the first ride | 0.0001 m at worst | 0.1 m |
+| Which way its figure faces, against the rider's | 0.0° at the median and the 99th percentile | 5° and 45° |
+| The same inputs ridden again through the physics on a newly loaded map | 0.0000 m at worst, 110.58 s both times | 0.1 m |
+| The same run at 20 Hz, as M1 would send it | 0.106 m at worst, 0.036 m at the 99th percentile | M1's own 0.5 m |
+
+**Rivals.** A rival is the autopilot on a racing line, at limits over its 6 m/s² and 26 m/s (`rivals.gd`, the roster in
+`events.json`). The roster's 15 go from 6.5 m/s² and 27 m/s up to 10 m/s² and 32 m/s, and a grudge can take the fastest
+to 11.95 m/s² and 33.95 m/s. These are game values, set by what rides: all 15 on all ten runs (Known limits, below),
+and the three who race on all ten at their worst grudge (`test_rivals.gd -- --grudge 3`) with no wall hit.
+
+A racing line bends away from the centre line to take its turns wider. It stays inside a corridor read off the map at
+every 4 m: out to 6 m either side, until a wall, a step of 0.3 m, a 20° slope, water or a trunk, less 2 m of margin.
+The line inside that corridor is the one that bends least (the sum of squared second differences, relaxed coarse to
+fine). Then it is checked again, which the corridor's readings can miss: a 0.85 m ball along it finds a post between
+two readings (the North Arcade's, at 1,847 m of Pike Street), and a 0.45 m ball along the 12 m chord finds a building
+on the inside of a turn, since the autopilot aims 12 m ahead at 20 m/s and rides the chord (a corner at 748 m of Kinnear
+Park). Whatever they meet pulls the line in. Each rival rides `line` of the way from the centre line to this line and
+`side` metres to one side where there's room, so that four riders don't ride one path. Laying a cross's ground and
+reading its 15 rivals' lines takes 0.34 s, once, before the count.
+
+Three rules keep the rivals from what the plain autopilot's look-ahead would cost or what speed would bring:
+
+- **A table for the plan.** Each rival reads its speed plan from a table made once, per metre, by `allowed()`'s rules,
+  carried back from the finish instead of from 160 m ahead, and held to the cap at every metre.
+  `allowed()` took 0.98 ms of a rider's 1.97 ms physics step with 8 riders on the course, under a machine load of 32. With
+  the table 16 riders take 2.47 ms a physics frame at a load of 8 and 4.45 ms at 26, against 26 ms before it at about
+  30, and 4 riders 1.1 ms at a load of 8.
+- **No crawling over a lip.** A rival plans to come off a lip at 8 m/s or more. At the autopilot's 4 m/s, 3 of the 15
+  dropped down the face of James Street's second 5 m drop and touched its steepest triangle, losing 2.4–3.1 m/s (6
+  and 8 m/s touched none of them; 10 m/s touched 1).
+- **The run-in to water is the plain autopilot's.** For 130 m before water a line is the centre line's own points and
+  takes the plain autopilot's reading of its lips and its 6 m/s². Read from another start along the line, the same
+  snow reads other speeds (12.5 m/s for 16.2 at Colman Pool), and braking for them left 9 of the 15 too slow to skim.
+
+**Races.** The rider and three rivals (Kai, Ines and Wren, the fastest, the middle and the slowest kind) race each hand-picked
+run on its own ground (above) to SSX's finish order: the places as riders cross the line, the rest by how far they got.
+You ride on to the line even if all three are in. Medals go by place, as in SSX Tricky's finals (the game's manual, `docs/GAME_LOOP.md`), and the best
+place and time go in the career file. The rider below is the plain autopilot, passing through the rivals, in the order `test_rivals.gd` rides them:
+
+| Run | Plain autopilot | Kai | Ines | Wren |
+|---|---|---|---|---|
+| First Hill to Smith Tower | 111.1 s | 107.9 s | 108.7 s | 113.2 s |
+| Pike Street to the piers | 228.6 s | 228.3 s | 226.3 s | 231.5 s |
+| Queen Anne to the Needle | 193.4 s | 181.7 s | 184.1 s | 189.4 s |
+| Beacon Hill to the stadiums | 370.8 s | 352.5 s | 357.2 s | 365.5 s |
+| Phinney Ridge to Gas Works | 376.5 s | 345.8 s | 353.0 s | 365.3 s |
+| Red Square to Husky Stadium | 176.5 s | 157.2 s | 160.0 s | 168.4 s |
+| Volunteer Park to Lake Union | 250.8 s | 238.5 s | 241.8 s | 246.6 s |
+| Admiral to Alki Beach | 216.4 s | 204.9 s | 210.6 s | 212.0 s |
+| Kinnear Park to Elliott Avenue | 157.3 s | 151.4 s | 145.1 s | 158.5 s |
+| High Point to the Fauntleroy ferry | 624.0 s | 600.7 s | 603.9 s | 613.7 s |
+
+None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
+They fall 0–3 times a run, where the plain autopilot falls 0–2 times (Falls the autopilot still takes), and get up
+and ride on. Wren falls more often than the plain autopilot on First Hill, Pike Street and Kinnear Park, and finishes
+behind it on those three.
+
+**Knocks and grudges.** Two riders touch within 0.8 m of each other (the 0.3 m bodies and their arms) and 1.5 m of height.
+At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
+after any crash, and each changes by half the closing speed, as two riders of one mass with no bounce. A rival you knock
+down holds it against you in the career file, as in SSX Tricky (`docs/GAME_LOOP.md`), and the next time it starts it holds a turn
+0.65 m/s² harder and lets the speed run 0.65 m/s further per knock, up to 3, with its name tag in red. Within 12 m,
+and if you are within 3.5 m of its line with nothing between you, it steers at you, and its touch knocks you down.
+A rival with no grudge passes through you. All of these numbers are game values. On Queen Anne to the Needle with
+every grudge at its most, Kai rides 179.4 s for 181.7 s, Ines 180.7 s for 184.1 s and Wren 184.2 s for 189.4 s, and they
+knock the plain autopilot down once.
+
+Known limits:
+
+- **No wall hit holds with the rider passing through.** The gate's ten races have touches off, so that they measure how
+  the rivals ride. With touches on and the plain autopilot as the rider, nine runs have no knock and no hit. On First
+  Hill the rider knocks Wren down at 622 m, where all four are falling at the same drops, and Wren then loses 4.8 m/s on
+  the face at 629 m. The cross and one race with every grudge at its most have touches on, with no wall hit.
+- **A fall can still meet a wall.** Over all 15 rivals on all ten runs, 150 rides all finish and 149 hit nothing. Wren
+  lost 14 m/s on the end of Admiral Way's second berm in that sweep's sequence, having fallen first. Raced alone, or in the
+  same field on that run alone, it took no hit.
+- **A result depends on what rode before it.** Each race raced alone in a new scene also has no wall hit, but its times
+  move: Kai rides Kinnear Park in 140.5 s alone with no fall, and 151–154 s with 2–3 falls in sequence. The figures
+  above are for the gate's order, and a change to the ride that opens `test_rivals.gd` can move them.
+- **No lines at the ski areas.** The lines read corridors the same way there, but only the city is tested: no ski area
+  has a race or a cross yet.
+- **A ghost leaves things out.** Grabs, spins as input, a charged jump and a snowskate's deck aren't in the snapshot, so
+  the figure doesn't show them.
+- **A ghost goes by time.** A judged run's ghost is its fastest, not its best score; S4 can change that.
+- **A rival vanishes at the line.** It leaves the course on finishing instead of riding on and stopping.
+- **Nobody has played against them.** The rivals beat the plain autopilot, but a person's pace against them, the view of
+  a ghost's see-through figure and the frame rate with 16 riders on a display need someone at the screen. The frame costs
+  above are headless, on a shared machine.
 
 ### Biathlon
 
@@ -2226,7 +2334,8 @@ numbers are in `data/out/verify_report.json`.
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls | ✅ |
 | Scoring (`test_ride_mode.gd`, `test_rider_physics.gd`): a scripted trick sequence on the rider's own signals on a Trick run, a boost meter held and let go on a timed run, and the thrust on the flat on all three profiles | 360 + Safety (2,000) clean and a Backflip (1,500, hard) chain to 3,500 ×2 and bank at 7,000 after 3 s; a 720 is lost to a crash; a grind, a wall ride and a manual (1,500 each) bank ×3 at the finish: 20,500. It is read back from the file, a worse run leaves it, and the menu shows it. A 720 fills half the meter; 1 s held spends a fifth at 1.5 m/s²; in the air it holds, empty it stops, a hard Backflip fills 0.375; a Trick run fills but doesn't spend. A boosted 1:25 beats an unboosted 1:30 and reads `best 1:25.00 boosted` in the menu after a reload; an unboosted 1:28 leaves it, an unboosted 1:20 takes the mark off, a boosted 1:22 is marked as its own and leaves the best unmarked, and a save with no mark loads unboosted. Thrust on the flat from 12 m/s for 2 s: 13.74 m/s on skis and 13.43 on the board and the snowskate, each its integrated figure, 2.88 and 2.81 m/s more than without; standing or braking it adds nothing | ✅ the score fixed; best scores kept as best times are; the meter as specified; a boosted best never mistaken for an unboosted one |
 | Judges (`test_events.gd`): a scripted big air final from a seed, a scripted slopestyle, a scripted freeride on `Judging.Watch`'s frames with and without a 3 s stop, three real jumps with tricks on J1's big air, and scripted landings along Kinnear Park's line going back and a real run down it | Seed 2026: 89.25, 61.25 (the repeat), 58.50, counting 147.75 and not the repeat's 150.50; the same seed gives the same marks, another seed others; six judges a jump, the high and low out. The freeride scores 65.25, and 62.25 with a 3 s stop or side-slip: every judge 3 lower. Deductions 1–3, 15–20 by their bands. The real jumps: 73.25, 48.25, 64.50, 137.75, silver. Going back on Kinnear Park's line: a 1080 at 370 m counts, and after R to 300 m it doesn't, from there or from 360 m, nor does a rail, until past 370 m; the run's difficulty is 10.67, not 18.67. Ridden forward with tricks, 0.00 m back and 0 hits void. A crashed Backflip stays off the career's list, and landing it next counts as new | ✅ the same from a seed; a repeated trick counts once; a 3 s stop loses 3 points; ground scores once; a crash isn't landed |
-| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 116.7 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.7, 123.4 and 117.5 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course against 15 rivals, with the autopilot as the rider on the best line at the most a rival can reach, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). All 15 rivals ride the qualification in 109.3–113.7 s with no wall hit, and the rider qualifies 1st of 16 in 108.95 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it rides its quarterfinal, semifinal and big final against three rivals each with no wall hit by anyone, and takes bronze, a place that its own knocks on the line it shares with them make no measure of pace; the small final holds the semifinals' 3rd and 4th; the medal is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a 16-rider cross from qualification to its final with no wall hit; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Ghosts and rivals (`test_rivals.gd`): a ride recorded and replayed four ways (Ghosts and rivals, above); each of the ten runs raced by the plain autopilot and three rivals; a rival knocked down, across a restart, then all three at their worst grudge | The replay at most 0.0001 m off the ride it recorded, and the same inputs through the physics again 0.0000 m off. With the rider passing through them, all three rivals finish all ten runs with no wall hit, each over the plain autopilot's limits, in a finish order that goes by the line, with the place, time and medal in the career file (with touches on, Known limits above). A brush at 1 m/s closing knocks nobody down; 5 m/s closing does, each rider left at 12.5 m/s; the grudge is read back after a restart at 10.65 m/s² and 32.65 m/s for 10 and 32, and that rival steers at the rider from 6 m and knocks it down. With every grudge at its most all three are faster than without, with no wall hit | ✅ the replay within 0.1 m; no wall hit on any run with the rider passing through; every rival over 6 m/s² and 26 m/s; the grudge faster, with no wall hit |
 | Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis: 85.1 s, seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 84.7 s on skis and 88.0 s on the board, both gold. The Exterminator: 94.8 s and 95.6 s, under gold's 99 s. Bear Pits: through the arch in 48.1 s and 48.4 s, put back 0 times | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above) | ✅ all but a look at it, which needs a display |
@@ -3301,7 +3410,8 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides
 godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd        # webs in the city, about a minute; -- --search [--speed m/s] finds roof swings, ~5 min
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter, skins
-godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores and judges, the Admiral Way cross, the big air, the slopestyle going back, the Cowboy Cliffs freeride, ~120 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores and judges, the 16-rider Admiral Way cross, the big air, the slopestyle going back, the Cowboy Cliffs freeride, ~120 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd    # a ghost replayed, ten races against rivals, a knock and its grudge, ~4 min
 godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd  # the crosses, the Exterminator and the Bear Pits freeride, 4-7 min under load
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, 5-minute wanders, the bus, ~1 min

@@ -6,8 +6,11 @@ extends RefCounted
 ##   - timed: a run against the clock. Every run in the menu is one; as an event (the Exterminator) it
 ##     has medals by time.
 ##   - cross: one timed qualification run seeds a knockout (FIS ICR 5501.1.1). Heats are HEAT
-##     riders and the first THROUGH of each go on (ICR 5502.1), down to a big and a small final
-##     (ICR 5702.1). Medals go by place in the big final.
+##     riders and the first THROUGH of each go on (ICR 5102.1.2.1, 5502.1), down to a big and a small
+##     final (ICR 5702.1). Medals go by place in the big final. The rider's opponents are rivals
+##     (scripts/rivals.gd).
+##   - race: a run against three rivals, with SSX's finish order: the places as riders cross the line,
+##     and the rest by how far they got. Medals go by place.
 ##   - slopestyle: the better of 2 runs counts (ICR 3502.1).
 ##   - big_air: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1).
 ##   - freeride: one run down a face from a start gate to a finish arch, with no line to follow and
@@ -30,6 +33,7 @@ const SLALOM_HALF_W := 5.0  # m either side of the line a slalom's gate counts t
 const MEDALS := ["gold", "silver", "bronze"]
 const PLAYER := "you"
 const GROUND_CHUNK := 16  # terrain cells a side per heightmap of ground_strip(), as Terrain3D's own
+const FORM_S := 1.0       # s, one standard deviation of a rival's form in a heat nobody rides on the map (a game value)
 
 ## The career file; ride.gd's save_dir sets it.
 static var career_path := "user://career.json"
@@ -41,12 +45,11 @@ static func load_file(path := FILE) -> Dictionary:
 	return d if d is Dictionary else {"venues": {}, "cross_field": {}, "events": []}
 
 
-## The cross's field: the rider, and cross_field's riders, the autopilot at its caps by turns.
-static func field(cfg: Dictionary) -> Array:
-	var out := [{"id": PLAYER, "name": "You", "cap": 0.0}]
-	var caps: Array = cfg.get("caps_ms", [18.0, 15.0, 12.0])
-	for i in int(cfg.get("riders", 16)) - 1:
-		out.append({"id": "r%d" % (i + 1), "name": "Rider %s" % char(65 + i), "cap": float(caps[i % caps.size()])})
+## The cross's field: the rider, then its rivals (events.json's roster, as many as cross_field's riders leave
+## room for).
+static func field(cfg: Dictionary, rivals: Array) -> Array:
+	var out := [{"id": PLAYER, "name": "You"}]
+	out.append_array(rivals.slice(0, int(cfg.get("riders", 16)) - 1))
 	return out
 
 
@@ -218,13 +221,14 @@ static func ordinal(n: int) -> String:
 
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
 ## "bronze"}, "best": {id: {place, qualification_s, qualification_boosted, time_s, score, survived_s, kills, level}}, "tricks":
-## {name: true} landed in a judged event, which the judges' progression reads}.
+## {name: true} landed in a judged event, which the judges' progression reads, "grudges": {rival id: times the rider has knocked it down}}.
 class Career:
 	var found := {}  # the spot book (scripts/spot_book.gd): Spots.key_of -> {t: when it was found (Unix s), how: "grind", "wall" or "pass"}
 	var path := ""
 	var medals := {}
 	var best := {}
 	var tricks := {}
+	var grudges := {}
 
 	func _init(p: String) -> void:
 		path = p
@@ -235,14 +239,19 @@ class Career:
 				medals = d.get("medals", {})
 				best = d.get("best", {})
 				tricks = d.get("tricks", {})
+				grudges = d.get("grudges", {})
 
 	func save() -> bool:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return false
-		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found}, " "))
+		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found, "grudges": grudges}, " "))
 		f.close()
 		return true
+
+	## The knocks rival id holds against the rider.
+	func grudge(id: String) -> int:
+		return int(grudges.get(id, 0))
 
 	## Keeps medal for event id if it beats the one kept. Returns whether it did.
 	func award(id: String, medal: String) -> bool:
@@ -334,9 +343,9 @@ class TimedRuns:
 ## heat's lanes go by seed. The first THROUGH of each heat go on (ICR 5502.1); the two semifinals
 ## feed a big final, places 1-4, and a small final, places 5-8 (ICR 5702.1). Riders out before the
 ## semifinals are placed after them by their place in their heat, then by seed. A heat the rider
-## isn't in is decided by qualification time; riders at one cap ride alike, so a draw splits them.
+## isn't in goes by qualification time and each rider's form on the day, FORM_S; a draw splits ties.
 class Bracket:
-	var riders := {}         # id -> {id, name, cap (m/s; 0 for the rider)}
+	var riders := {}         # id -> the rider's entry in field(): a rival's, or {id, name}
 	var times := {}          # id -> qualification time (s), INF for none
 	var seeds: Array = []    # ids, the fastest first
 	var rounds: Array = []   # [{name, finals, heats: [{name, riders: [ids by seed], order: [ids]}]}]
@@ -383,10 +392,13 @@ class Bracket:
 	func record(heat: Dictionary, order: Array) -> void:
 		heat.order = order.duplicate()
 
-	## A heat nobody rides on the map: in order of qualification time.
+	## A heat nobody rides on the map: in order of qualification time and each rider's form on the day.
 	func resolve(heat: Dictionary) -> void:
+		var form := {}
+		for id in heat.riders:
+			form[id] = times[id] + _rng.randfn(0.0, FORM_S)
 		var order: Array = heat.riders.duplicate()
-		order.sort_custom(_faster)
+		order.sort_custom(func(a, b): return form[a] < form[b] or form[a] == form[b] and _draw[a] < _draw[b])
 		heat.order = order
 
 	## Once every heat of the current round has its order: draws the next round, or after the
