@@ -6,9 +6,10 @@
 #      RANDOM_POINTS random points on each map;
 #   4. each drop lands on a collider, under nothing, in nothing, over the terrain, no further than the cap.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_heli.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
+const Scratch = preload("res://tools/scratch.gd")
 const Events = preload("res://scripts/events.gd")
 const Heli = preload("res://scripts/heli.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -35,8 +36,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_heli_career_%d.json" % OS.get_process_id())
+	Scratch.saves()
 	var maps: Node = get_root().get_node("Maps")
 	var ride: Node = await _load(maps.seattle_scene)
 	ride._use_profile("ski")
