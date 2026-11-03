@@ -17,9 +17,9 @@ extends RefCounted
 ##     a gate disqualifies the run (lbs.mtbaker.us race rules). Medals by time, best results per rider.
 ##   - survival: ride while zombies come in growing waves and the guns fire on their own, until they
 ##     kill you (scripts/survival.gd). Medals by time survived.
-## The judged formats take each run's score from a hook until S4 scores runs, and give medals by
-## the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000 points, silver
-## 40,000 and bronze 25,000).
+## The judged formats take each run's score from a hook, the simulated judges of scripts/judging.gd, and
+## give medals by the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000
+## points, silver 40,000 and bronze 25,000): here on the judges' 0-100, or 0-200 for big air's two jumps.
 
 const FILE := "res://events.json"
 const HEAT := 4
@@ -216,11 +216,13 @@ static func ordinal(n: int) -> String:
 
 
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
-## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}}.
+## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}, "tricks":
+## {name: true} landed in a judged event, which the judges' progression reads}.
 class Career:
 	var path := ""
 	var medals := {}
 	var best := {}
+	var tricks := {}
 
 	func _init(p: String) -> void:
 		path = p
@@ -229,12 +231,13 @@ class Career:
 			if d is Dictionary:
 				medals = d.get("medals", {})
 				best = d.get("best", {})
+				tricks = d.get("tricks", {})
 
 	func save() -> bool:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return false
-		f.store_string(JSON.stringify({"medals": medals, "best": best}, " "))
+		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks}, " "))
 		f.close()
 		return true
 

@@ -1,17 +1,23 @@
 # Headless check of the events (events.json, scripts/events.gd) in the game mode (scripts/ride.gd):
 #   1. scripted score lists ranked by slopestyle's best of 2 and big air's best 2 of 3 different
-#      tricks, a judged event scored through the hook, and the medal thresholds;
+#      tricks, a judged event scored through the hook, and the medal thresholds; the judges
+#      (scripts/judging.gd): a scripted big air final that scores the same every time from a seed,
+#      with the high and low dropped and a repeated trick counted once, a slopestyle's criteria, and a
+#      scripted freeride that stops for 3 s and loses 3 points, with the FWT's other deductions;
 #   2. the Admiral Way cross ridden end to end under the autopilot on J1's course: a qualification
 #      time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big and a
 #      small final, and the medal kept in the career file and read back after Seattle is loaded
-#      again; then the Lumen Field big air's three jumps on J1's jump, scored through the hook;
+#      again; then the Lumen Field big air's three jumps on J1's jump, scored through the hook, and
+#      three jumps with real tricks on it, scored by the judges;
 #   3. the Cowboy Cliffs freeride at Stevens: it starts at its gate and finishes at its arch, and
-#      a rider far off the line is not put back on it.
+#      a rider far off the line is not put back on it; the judges score that ride.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd
 # The career file it writes is in the temp folder, never the player's user://career.json.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
+const Judging = preload("res://scripts/judging.gd")
+const Autopilot = preload("res://scripts/autopilot.gd")
 
 
 func _initialize() -> void:
@@ -21,10 +27,13 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_career.json")
+	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_career_%d.json" % OS.get_process_id())  # two gates at once don't share it
 	if FileAccess.file_exists(Events.career_path):
 		DirAccess.remove_absolute(Events.career_path)
 	var ok := _rankings()
+	ok = _big_air_panel() and ok
+	ok = _slopestyle_panel() and ok
+	ok = _freeride_panel() and ok
 	print("  scores in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var t1 := Time.get_ticks_msec()
 	ok = await _cross() and ok
@@ -180,8 +189,218 @@ func _cross() -> bool:
 	ok = _check("after a restart the career file has the %s medal, and the menu shows it (%s)" % [kept, button.text.strip_edges()],
 			kept == medal and button.text.contains(medal.capitalize())) and ok
 	ok = await _big_air(ride2) and ok
+	ok = await _big_air_judged(ride2) and ok
 	again.queue_free()
 	await process_frame
+	return ok
+
+
+## An air as Judging.Watch keeps it.
+static func _air(tricks: Array, spin := 0.0, flip := 0.0, grab_s := 0.0, efh := 1.2, height := 3.0, sweet := true, result := "clean") -> Dictionary:
+	var grabs: Array = [{"name": tricks[-1], "s": grab_s}] if grab_s > 0.0 else []
+	return {"tricks": tricks, "spin_deg": spin, "flip_deg": flip, "grabs": grabs, "efh": efh, "tilt_deg": 6.0, "yaw_deg": 4.0,
+			"result": result, "height_m": height, "top_m": 4.0, "sweet": sweet}
+
+
+static func _jump(run_no: int, air: Dictionary) -> Dictionary:
+	return {"format": "big_air", "run": run_no, "airs": [air], "crashes": [], "grinds": [], "wall_rides": [], "manuals": [],
+			"trick": Judging.main_trick([air])}
+
+
+## A big air final from a seed: the same panels every time, the high and low out of each, and of a
+## trick landed twice only one jump counting.
+func _big_air_panel() -> bool:
+	print("big air final, scripted")
+	var ok := true
+	var rule := Judging.panel_score([10, 50, 60, 70, 80, 95])
+	ok = _check("six marks, the high and low out and the rest averaged: %s" % [rule], rule.dropped == [10, 95] and rule.counted == [50, 60, 70, 80] and rule.score == 65.0) and ok
+	var final := func(judge_seed: int) -> Dictionary:
+		var p = Judging.new(judge_seed, {})
+		var j = Events.Judged.new("big_air", p.score)
+		var panels := []
+		for run in [_jump(1, _air(["Backflip", "720", "Mute"], 720.0, -360.0, 1.0)), _jump(2, _air(["Backflip", "720", "Mute"], 720.0, -360.0, 1.0)),
+				_jump(3, _air(["1080"], 1080.0, 0.0, 0.0, 1.4, 2.0, false))]:
+			j.add(run)
+			panels.append(p.last)
+		return {"panels": panels, "scores": j.runs.map(func(r): return r.score), "result": j.result()}
+	var a: Dictionary = final.call(2026)
+	var b: Dictionary = final.call(2026)
+	var other: Dictionary = final.call(7)
+	var marks := func(run: Dictionary) -> Array:
+		return run.panels.map(func(p): return p.judges)
+	print("    seed 2026: %s -> %s, %.2f" % [marks.call(a), a.scores, a.result])
+	print("    seed 7: %s -> %s, %.2f" % [marks.call(other), other.scores, other.result])
+	ok = _check("the same seed scores the same", marks.call(a) == marks.call(b) and a.scores == b.scores and a.result == b.result) and ok
+	ok = _check("another seed marks differently", marks.call(a) != marks.call(other)) and ok
+	var dropped := true
+	for p in a.panels:
+		var s: Array = p.judges.duplicate()
+		s.sort()
+		dropped = dropped and p.judges.size() == 6 and p.dropped == [s[0], s[5]] and is_equal_approx(p.score, (s[1] + s[2] + s[3] + s[4]) / 4.0)
+	ok = _check("each jump: six judges, the high and low dropped", dropped) and ok
+	ok = _check("a repeat's variety and progression drop: %.0f, %.0f; %.0f, %.0f" % [a.panels[0].criteria.variety, a.panels[0].criteria.progression,
+			a.panels[1].criteria.variety, a.panels[1].criteria.progression], a.panels[1].criteria.variety < a.panels[0].criteria.variety
+			and a.panels[1].criteria.progression < a.panels[0].criteria.progression) and ok
+	var top: float = maxf(a.scores[0], a.scores[1])
+	ok = _check("a repeated trick counts once: %.2f + %.2f = %.2f, not the two of the same trick (%.2f)" % [top, a.scores[2], a.result, a.scores[0] + a.scores[1]],
+			is_equal_approx(a.result, top + a.scores[2])) and ok
+	return ok
+
+
+## A slopestyle run: the criteria come out as they should, each move of the run moving its own. Every
+## panel here has the same seed and run, so its noise cancels in a comparison.
+func _slopestyle_panel() -> bool:
+	print("slopestyle, scripted")
+	var ok := true
+	var judge := func(airs: Array, crashes := [], rails := [], known := {}) -> Dictionary:
+		var p = Judging.new(5, known)
+		p.score({"format": "slopestyle", "run": 1, "airs": airs, "crashes": crashes, "grinds": rails, "wall_rides": [], "manuals": []})
+		return p.last
+	var run := [_air(["360"], 360.0), _air(["Backflip"], 0.0, -360.0), _air(["540", "Mute"], 540.0, 0.0, 0.5)]
+	var plain: Dictionary = judge.call(run)
+	print("    %s -> %s, %.2f" % [plain.criteria, plain.judges, plain.score])
+	var harder: Dictionary = judge.call(run + [_air(["1080", "Double backflip"], 1080.0, -720.0)])
+	ok = _check("a harder trick: difficulty up (%.1f, %.1f)" % [plain.criteria.difficulty, harder.criteria.difficulty], harder.criteria.difficulty > plain.criteria.difficulty) and ok
+	var hard: Dictionary = judge.call(run.map(func(a): return _air(a.tricks, a.spin_deg, a.flip_deg, 0.0, 2.6, 3.0, true, "hard")))
+	ok = _check("hard landings: execution down (%.1f, %.1f)" % [plain.criteria.execution, hard.criteria.execution], hard.criteria.execution < plain.criteria.execution) and ok
+	var low: Dictionary = judge.call(run.map(func(a): return _air(a.tricks, a.spin_deg, a.flip_deg, 0.0, 1.2, 1.0, false)))
+	ok = _check("low and short of the sweet spot: amplitude down (%.1f, %.1f)" % [plain.criteria.amplitude, low.criteria.amplitude], low.criteria.amplitude < plain.criteria.amplitude) and ok
+	var one: Dictionary = judge.call([_air(["360"], 360.0), _air(["360"], 360.0), _air(["360"], 360.0)])
+	ok = _check("one trick three times: variety down (%.1f, %.1f)" % [plain.criteria.variety, one.criteria.variety], one.criteria.variety < plain.criteria.variety) and ok
+	var old: Dictionary = judge.call(run, [], [], {"360": true, "Backflip": true})
+	ok = _check("tricks known to the career: progression down (%.1f, %.1f)" % [plain.criteria.progression, old.criteria.progression], old.criteria.progression < plain.criteria.progression) and ok
+	var fell: Dictionary = judge.call(run, [{"why": "efh", "efh": 4.0}])
+	ok = _check("a crash caps the impression: %.2f" % fell.score, fell.score <= Judging.CRASH_CAP + Judging.NOISE) and ok
+	var known := {}
+	judge.call(run, [], [], known)
+	ok = _check("what it landed is known after: %s" % [known.keys()], known.size() == 3 and known.has("540 + Mute")) and ok
+	return ok
+
+
+## A scripted ride down a 38° face, seen by Judging.Watch frame by frame: 2 s still at the gate (no
+## deduction), 60 s at 12 m/s with the skis along the fall line, and stop_s stopped and slip_s side-slipping.
+static func _watched(stop_s := 0.0, slip_s := 0.0) -> Judging.Watch:
+	var w := Judging.Watch.new()
+	var dt := 1.0 / 60.0
+	var pitch := deg_to_rad(38.0)
+	var n := Vector3(0.0, cos(pitch), -sin(pitch))
+	var fwd := Vector3(0.0, -sin(pitch), -cos(pitch))
+	var flat := Vector3.FORWARD
+	for i in 120:
+		w.frame(Vector3.ZERO, flat, n, 0.0, true, false, dt)
+	for i in 30 * 60:
+		w.frame(fwd * 12.0, flat, n, 0.0, true, false, dt)
+	for i in roundi(stop_s * 60.0):
+		w.frame(Vector3.ZERO, flat, n, 0.0, true, false, dt)
+	for i in roundi(slip_s * 60.0):
+		w.frame(fwd.cross(n) * 3.0, flat, n, 0.0, true, false, dt)  # straight across the skis
+	for i in 30 * 60:
+		w.frame(fwd * 12.0, flat, n, 0.0, true, false, dt)
+	return w
+
+
+static func _freeride_run(w: Judging.Watch, seed_no := 11) -> Dictionary:
+	var p = Judging.new(seed_no, {})
+	p.score(w.run("freeride", 1))
+	return p.last
+
+
+## A freeride scored the FWT's way: a stop of 3 s takes 3 points off every judge, and the rest of its
+## deductions come off by their bands.
+func _freeride_panel() -> bool:
+	print("freeride, scripted")
+	var ok := true
+	var clean := _freeride_run(_watched())
+	print("    %s -> %s, %.2f" % [clean.criteria, clean.judges, clean.score])
+	var moved := 0.0
+	for k in clean.criteria:
+		moved += 10.0 * clean.criteria[k]
+	ok = _check("each judge starts at 50 and moves on the five criteria: 50 %+.1f, marks %s" % [moved, clean.judges],
+			clean.judges.all(func(j): return absf(j - (50.0 + moved)) <= Judging.NOISE + 0.5) and clean.criteria.size() == 5) and ok
+	ok = _check("no stop, nothing off: the 2 s at the gate don't count", clean.deductions.total == 0) and ok
+	var stopped := _freeride_run(_watched(3.0))
+	ok = _check("a stop of 3 s loses 3 points: %.2f, %.2f; marks %s, %s" % [clean.score, stopped.score, clean.judges, stopped.judges],
+			stopped.deductions.stops == 3 and is_equal_approx(clean.score - stopped.score, 3.0)
+			and range(6).all(func(i): return clean.judges[i] - stopped.judges[i] == 3)) and ok
+	var slipped := _freeride_run(_watched(0.0, 3.0))
+	ok = _check("side-slipping 3 s loses 3 too: %.2f" % slipped.score, slipped.deductions.stops == 3 and is_equal_approx(clean.score - slipped.score, 3.0)) and ok
+	var bands := [[Judging.deductions({}, [{"result": "hard", "efh": 1.6}], []).hand_drags, 1],
+			[Judging.deductions({}, [{"result": "hard", "efh": 3.0}], []).hand_drags, 3],
+			[Judging.deductions({}, [], [{"efh": 3.1}]).crashes, 15],
+			[Judging.deductions({}, [], [{"efh": 7.0}]).crashes, 20],
+			[Judging.deductions({}, [], [{"into": 16.0}]).crashes, 20],
+			[Judging.deductions({"stopped_s": 2.9}, [], []).stops, 2]]
+	ok = _check("the FWT's bands: a hand drag 1-3, a crash 15-20, whole seconds: %s" % [bands], bands.all(func(b): return b[0] == b[1])) and ok
+	var w := _watched()
+	w.airs = [_air(["360"], 360.0, 0.0, 0.0, 2.6, 3.0, false, "hard")]
+	w.crashes = [{"why": "efh", "efh": 6.0}]
+	var rough := _freeride_run(w)
+	ok = _check("a hand drag and a crash come off: %s, %.2f" % [rough.deductions, rough.score], rough.deductions.total == 2 + 20 and rough.score < clean.score - 22.0) and ok
+	return ok
+
+
+## Rides under the autopilot and does scripted tricks in the air: a spin to spin_deg and a flip to
+## flip_deg, and a grab held grab_s, as a player's keys would. Off the snow its steering still lines
+## the skis up for the landing.
+class TrickDriver:
+	var pilot
+	var spin_deg := 0.0
+	var flip_deg := 0.0
+	var grab_s := 0.0
+
+	func _init(c, spin: float, flip: float, grab: float) -> void:
+		pilot = Autopilot.new(c)
+		spin_deg = spin
+		flip_deg = flip
+		grab_s = grab
+
+	func drive(r, delta: float) -> void:
+		pilot.drive(r, delta)
+		if r.on_snow:
+			return
+		r.spin = signf(spin_deg) if absf(rad_to_deg(r._air_yaw)) < absf(spin_deg) else 0.0
+		r.flip = signf(flip_deg) if absf(rad_to_deg(r._air_pitch)) < absf(flip_deg) else 0.0
+		r.grab = r.air_s < grab_s
+
+
+## The judges on J1's jump: three jumps with real tricks, a 360 with a grab twice and then a backflip.
+## The landing's height and sweet spot come from the ride, and the repeat counts once.
+func _big_air_judged(ride: Node) -> bool:
+	print("Lumen Field big air, judged")
+	var ok := true
+	ride.score_hook = ride._judge
+	ride.judge_seed = 2026
+	var tricks := [[360.0, 0.0, 0.7], [360.0, 0.0, 0.7], [0.0, -360.0, 0.0]]
+	ride.start_event(_event(ride, "lumen_big_air"))
+	var airs := []
+	var panels := []
+	for k in 3:
+		if k > 0:
+			ride._next()
+		while ride.state == ride.State.COUNT:
+			await physics_frame
+		ride.rider.driver = TrickDriver.new(ride.course, tricks[k][0], tricks[k][1], tricks[k][2])
+		var t := 0.0
+		while not (ride._ready_next or ride._over) and t < 120.0:
+			await physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+		var a: Array = ride.scoring.watch.airs.filter(func(x): return not x.tricks.is_empty())
+		airs.append(a)
+		panels.append(ride.panel.last)
+		print("    jump %d in %.1f s: %s" % [k + 1, t, a.map(func(x): return "%s, %.2f m up (of %.2f), EFH %.2f, %s%s" % [Judging.trick_of(x), x.height_m, x.top_m, x.efh, x.result, ", sweet" if x.sweet else ""])])
+		print("      %s -> %s, %.2f; %s" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score, ride._middle.text.replace("
+", " | ")])
+	var j = ride.judged
+	var scores: Array = j.runs.map(func(r): return r.score)
+	var names: Array = j.runs.map(func(r): return r.trick)
+	ok = _check("3 jumps judged, landed with their tricks: %s" % [names], j.done() and ride._over and names[0] == names[1] and names[0] != names[2] and names[2] == "Backflip"
+			and names[0].contains("360")) and ok
+	ok = _check("off J1's lip they go up, against its top (%.2f m): %.2f, %.2f, %.2f m" % [airs[0][0].top_m, airs[0][0].height_m, airs[1][0].height_m, airs[2][0].height_m],
+			airs.all(func(a): return a.size() == 1 and a[0].height_m > 1.0 and a[0].height_m < 2.0 * a[0].top_m)) and ok
+	var best: float = maxf(scores[0], scores[1]) + scores[2]
+	ok = _check("the repeat counts once: %s -> %.2f" % [scores, j.result()], is_equal_approx(j.result(), best) and scores.all(func(s): return s > 0.0)) and ok
+	ok = _check("its best kept, the tricks known to the career: %s, %s" % [ride.career.best.get("lumen_big_air", {}), ride.career.tricks.keys()],
+			is_equal_approx(ride.career.best.get("lumen_big_air", {}).get("score", 0.0), maxf(95.0, best)) and ride.career.tricks.has("Backflip")) and ok
 	return ok
 
 
@@ -190,7 +409,7 @@ func _cross() -> bool:
 func _big_air(ride: Node) -> bool:
 	print("Lumen Field big air")
 	var ok := true
-	var scores := [30000.0, 29000.0, 12000.0]
+	var scores := [95.0, 92.0, 40.0]
 	var seen := []
 	ride.score_hook = func(run: Dictionary):
 		seen.append(run)
@@ -210,7 +429,7 @@ func _big_air(ride: Node) -> bool:
 	var tricks: Array = j.runs.map(func(r): return "'%s'" % r.trick)
 	var falls: Array = seen.map(func(r): return r.crashes.map(func(c): return "%s %.1f m EFH" % [c.why, c.get("efh", 0.0)]))
 	ok = _check("3 jumps through the hook (tricks %s, falls %s): %.0f counts, %s" % [tricks, falls, j.result(), medal],
-			seen.size() == 3 and j.done() and ride._over and j.result() == 30000.0 and medal == "bronze"
+			seen.size() == 3 and j.done() and ride._over and j.result() == 95.0 and medal == "bronze"
 			and seen.all(func(r): return r.time_s < INF and r.has("landings"))) and ok
 	return ok
 
@@ -249,6 +468,11 @@ func _freeride() -> bool:
 			and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
 	ok = _check("freeride time in the career file (%s)" % ride.career.best.get("cowboy_freeride", {}),
 			ride.career.best.get("cowboy_freeride", {}).has("time_s")) and ok
+	var marks: Dictionary = ride.panel.last
+	print("    %s -> %s, %.2f off %s; %s" % [marks.criteria, marks.judges, marks.deductions.total, marks.deductions, ride.scoring.watch.stats()])
+	ok = _check("the judges score the ride: %.2f, kept in the career file; '%s'" % [marks.score, ride._middle.text.replace("\n", " | ")],
+			marks.judges.size() == 6 and marks.score >= 0.0 and marks.score <= 100.0
+			and is_equal_approx(ride.career.best.get("cowboy_freeride", {}).get("score", -1.0), marks.score)) and ok
 	# Off the line: 100 m across the face from it, the rider rides on where it is.
 	ride._next()
 	while ride.state == ride.State.COUNT:

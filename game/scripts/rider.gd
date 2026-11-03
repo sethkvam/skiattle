@@ -184,6 +184,8 @@ var wall_ride := false
 ## snow, grab held above MANUAL_V is a manual, on the nose with tuck.
 var deck_flip := 0
 var deck_shove := 0
+## m/s² of boost along the plank while tucked on the snow, set by the game each frame (scoring.gd).
+var boost := 0.0
 
 var driver: Object = null
 ## Horizontal unit vector the skis point along.
@@ -315,6 +317,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	velocity = Vector3.ZERO
 	steer = 0.0
 	tuck = false
+	boost = 0.0
 	brake = false
 	jump = false
 	spin = 0.0
@@ -1000,6 +1003,8 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3))
 		if fwd.y > 0.0 and v.dot(fwd) < walk:
 			v += fwd * (walk - v.dot(fwd))
+	if boost > 0.0 and tuck and not brake and not on_water and not _manual:
+		v += fwd * boost * dt
 	if jump:
 		charge = minf(charge + dt, CHARGE_S)
 	elif _was_jump:
