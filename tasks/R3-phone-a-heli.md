@@ -20,3 +20,17 @@ goal in `docs/GAME_LOOP.md`.
 - [x] Every drop lands on a collidable surface, with nothing inside a mesh or under the terrain, and no drop higher than a cited safe cap.
 
 ## Comments
+
+- 2026-11-03: `tools/test_heli.gd` (in `tools/validate.sh` all) has run both boxes at `8372e0d`: 19 city run starts, the 3 top
+  lifts on all three planks, 50 random points on each of the 4 maps, and the bus stops and gates. Every landing was clean on a
+  collider, falling at most 1.29 m at 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a
+  tower, half through its roof, 3 m over it, under the terrain and on Lake Union. The PR answers the ride review's findings.
+- 2026-11-03: the heli is the reward for the city's goal, which is Q2 and isn't built. `heli_open` in `ride.gd` starts true,
+  and Q2 sets it from the goal. The test runs it both ways.
+- 2026-11-03: open because the gate has not passed. Survival's tick budget failed under load 40 (9.308 and 8.213 ms at the 99th
+  percentile, 0.961 and 0.643 ms on average, against 2 ms). `survival.gd` and what it calls are unchanged here, and every other
+  step passes (the PR has the table). Once a strict `tools/validate.sh` passes on a quiet machine and R2 has closed, set
+  `State: closed`, drop `Status:` and add the closing note.
+- 2026-11-03: nobody has seen the flight, which needs a display. Start a free-ride, press H and pick somewhere far. Does the
+  camera keep the heli in frame, does the cut from the hover to the chase camera read as a drop, and is 5 to 9 s too long to
+  watch?
