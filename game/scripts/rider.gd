@@ -49,7 +49,9 @@ extends CharacterBody3D
 ##     forward and grips back, so the plank stands still pointing up a slope until it slips past
 ##     skin_hold_deg. Changing over stops the rider and brings the plank across the fall line, so it
 ##     stands on its edges when the next profile takes over: the speed carries through unchanged.
-## Each physics frame the rider reads steer, tuck, brake and jump, and in the air spin, flip and
+##   - a web to a building while web is held (scripts/web.gd): a rope that does no work, so a pendulum
+##     under gravity and air drag; on the snow it only pulls. Let go, it flies and lands like any other air.
+## Each physics frame the rider reads steer, tuck, brake, jump and web, and in the air spin, flip and
 ## grab. A driver sets them first through drive(rider, delta): the keys and pad (ride.gd) or the
 ## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
 
@@ -75,8 +77,12 @@ signal grinded(grind: Dictionary)
 ## lost (a bump knocked it down)}. Also kept in `manuals` since place().
 signal manualled(manual: Dictionary)
 
+## A web let go: {t, pos, s, length_m, top_v, v_out (m/s), anchor, what}. Also kept in `swings` since place().
+signal swung(swing: Dictionary)
+
 const RiderProfile = preload("res://scripts/rider_profile.gd")
 const RiderFigure = preload("res://scripts/rider_figure.gd")
+const Web = preload("res://scripts/web.gd")
 
 const G := 9.81
 const MASS := 80.0          # kg, with kit
@@ -202,6 +208,12 @@ var deck_flip := 0
 var deck_shove := 0
 ## m/s² of boost along the plank while tucked on the snow, set by the game each frame (scoring.gd).
 var boost := 0.0
+## Hold to shoot a web and stay on it; let go to fly off it (scripts/web.gd).
+var web := false
+## The web it is on, or null; the seconds to its next shot after a miss; the webs since place().
+var rope: RefCounted = null
+var web_wait := 0.0
+var swings: Array = []
 
 var driver: Object = null
 ## What the player sees (rider_figure.gd), handed a pose each physics frame.
@@ -356,6 +368,10 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	flip = 0.0
 	grab = false
 	wall_ride = false
+	web = false
+	rope = null
+	web_wait = 0.0
+	swings.clear()
 	wall_riding = false
 	wall_normal = Vector3.ZERO
 	wall_rides.clear()
@@ -414,10 +430,13 @@ func _physics_process(delta: float) -> void:
 		flip = 0.0
 		grab = false
 		wall_ride = false
+		web = false
 		deck_flip = 0
 		deck_shove = 0
 	if fallen:
 		fall_s += delta
+	if web or rope:
+		Web.frame(self, delta)
 	if wall_riding and _ride_wall(delta):
 		_pose(delta)
 		return
@@ -433,6 +452,8 @@ func _physics_process(delta: float) -> void:
 		v = _in_air(v, delta)
 	if sunk:
 		v *= exp(-SINK_DAMP * delta)
+	if rope:
+		v = rope.pull(self, v, delta)
 	velocity = v
 	var was_on_snow := on_snow
 	var ahead := v * delta
@@ -442,6 +463,8 @@ func _physics_process(delta: float) -> void:
 		_pose(delta)
 		return
 	move_and_slide()
+	if rope:
+		rope.hold(self)
 	# Godot snaps to the floor only when the velocity points down; going up a slope, the rider
 	# would lift off by the safe margin and spend every other frame in the air. Past a kicker's lip
 	# the rider flies.
@@ -1534,6 +1557,7 @@ func _pose(delta: float) -> void:
 	p.deck_rest_yaw = _deck_rest_yaw
 	p.deck_turning = _deck_roll != _deck_roll_to or _deck_yaw != _deck_yaw_to
 	p.changing = _change_left > 0.0
+	p.rope_up = (rope.anchor - global_position - Vector3.UP * Web.HAND).normalized() if rope else Vector3.ZERO
 	figure.pose(p, delta)
 
 

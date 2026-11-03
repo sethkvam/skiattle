@@ -575,6 +575,7 @@ hand-picked ones (Secret buildings, below).
 | Shift | right shoulder | on a biathlon's mat: hold the breath |
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
+| F | right stick, clicked | hold to shoot a web and stay on it; let go to fly off it (Web slinging, below) |
 | T | Back | on skis or a splitboard, stopped or nearly: change over to skins, then W walks uphill; again to ride. On a plain run, not in an event (Skins and the splitboard, below) |
 | G | Back | in a free-ride: the map |
 | H | right stick's click | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
@@ -1015,6 +1016,107 @@ https://backcountrymagazine.com/stories/skills-get-uphill/. Grant, C. L. (8 Octo
 Your Splitboard Transitions, Teton Gravity Research,
 https://www.tetongravity.com/complete-guide-to-improving-your-splitboard-transitions/.
 
+### Web slinging
+
+Hold F, or click the right stick, and the rider shoots a web at the nearest built thing in a cone 30° wide. The
+cone is centred 30° over the skis' heading, so it covers 15–45° up, reaching 60 m and only to places at least 10 m
+over the soles. Its 160 rays run against layer 1 and stick only to a `StaticBody3D`, so they go through the terrain
+and the streamed trunks. A miss changes nothing, and with the key still down the shot is tried again every 0.1 s.
+A yellow dot marks where a shot would stick, a white line shows the web, and the HUD gives its length. The cone's
+width, the 60 m and the 10 m are the task's game values; the aim, the 0.1 s and the dot are choices. Spider-Man 2 (2004) is
+credited with this: in its console versions he could "shoot webbing at an actual building, unlike previous games where
+he shot webbing up into the sky", with ray casting finding the places (Wikipedia, below). That is why a web here needs a building.
+
+Where a shot sticks depends on the height around it. From every 25 m of the hand-picked runs, looking along the run:
+
+| Run | Places | A shot sticks | Median rope (m) |
+|---|---|---|---|
+| First Hill to Smith Tower | 51 | 51 % | 44 |
+| Pike Street to the piers | 85 | 48 % | 47 |
+| Queen Anne to the Needle | 67 | 28 % | 50 |
+| Beacon Hill to the stadiums | 108 | 54 % | 40 |
+| Phinney Ridge to Gas Works | 135 | 16 % | 29 |
+| Red Square to Husky Stadium | 55 | 13 % | 46 |
+| Volunteer Park to Lake Union | 108 | 2 % | 36 |
+| Admiral to Alki Beach | 83 | 1 % | 39 |
+| Kinnear Park to Elliott Avenue | 66 | 12 % | 38 |
+| High Point to the Fauntleroy ferry | 197 | 6 % | 24 |
+
+The aim came from the same count: 25°, 30°, 35° and 40° stick at 53, 51, 45 and 43 % of First Hill and 59, 54, 49 and 44 %
+of Beacon Hill. 30° is the highest of them within a few points of the best, since a lower aim takes
+lower anchors further off, which lift the rider less. A shot costs about 1 ms on average (0.5–1.9 ms over these runs, at a load of 30–50 on 12 cores), and the dot spreads its rays
+over 8 frames.
+
+**The swing.** The rope takes the speed along itself and nothing else, so it is at right angles to the motion and does no
+work (OpenStax, below, Example 8.7, for the string of a pendulum). What is left is ½v² + gh, falling only by the rider's own air
+drag, ½ρ CdA v³/m a second: 0.5 m² standing, and tucked 0.22 m² on skis and 0.35 m² on the board and the deck (Rider
+profiles, above). So a tuck on the rope carries further. On a 20 m rope from level, with no drag, the speed at the bottom is
+19.81 m/s, the drop's to 0.01 %, and the far side comes back to the height it fell from. With the drag it is 18.32 m/s (18.34
+integrated by the test), so one swing costs about 14.5 % of its energy. Each frame the velocity is
+turned with the rope rather than cut back to it, which keeps the speed exact. The skis take no steering on the rope and go
+the way it travels, at 4 rad/s, unless the rider is spinning them; flips, spins and grabs work as in any air.
+
+The rope only ever shortens: flying towards the anchor it takes up its own slack at no cost, and comes taut at the closest
+approach, where the speed along it is nought and nothing is lost. A web shot ahead costs no speed. That is a choice, as a real slack
+rope would come taut further on with a jerk. The one jerk left is a shot already moving away from the anchor, when the rope
+takes that speed in a frame.
+
+**On the snow** the web only pulls, at 6 m/s² along itself until the speed along the snow towards the anchor is 7 m/s. Only cos(the rope's angle to
+the snow) of that moves the rider, and a pull across the skis meets their edges as any sideways speed does, though a rider
+slower than its push has its skis brought round to the rope at 2 rad/s. 6 m/s² climbs up to 36° and can't lift a body; 7 m/s
+is under the 7.67 m/s of a wall crash, so a tow can't crash the rider into its own wall: towed across the flat it meets the wall at 7.09 m/s. All three are choices. From a stop on
+a 20° slope, at a wall 40 m out and 20 m up, it is 2.53 m up and going 5.76 m/s after 2.5 s (2.47 and 5.67 integrated
+by the test). Past the anchor the rope comes taut and lifts the rider off the snow into the swing: riding at it from 60 m away at 20 m/s,
+it comes off the snow under the anchor at 14.7 m/s and rises 10.0 m of the 11.0 m that speed is worth, with no energy gained in the air.
+
+**The release.** Let go and the rider flies with its velocity, and the landing is measured like any other (Tricks, landings and
+crashes). On a 20 m rope from 60°, let go at the bottom 1 m over the snow at 13.3 m/s, it lands clean at EFH 1.00 m and rides on at 12.8 m/s;
+let go high on the far side, it falls to an EFH of 8.75 m and crashes. A wall met on the rope is met like any wall, so over
+7.67 m/s into it the rider crashes, and a wall ride or a grind takes over from the web. `rider.swings` and the `swung` signal
+report each one. The autopilot never shoots, and a ride that never presses the key runs none of this.
+
+Downtown, `test_web.gd` starts a rider at 24 m/s on First Hill with the key held, and lets go as a player would judge it: on
+the first frame whose flight comes down clean on a building's roof with a metre of it all round. On skis it lets go after 2.95 s on a 28 m rope
+at 15.7 m/s, lands clean (EFH 0.13 m) on a roof 12.4 m over the ground at 12.2 m/s, rides 87 m and goes off the far edge at 6.8 m/s. The board and the
+deck do the same within 8 m of that ride. The fall off the edge is a crash, an EFH of 34.6 m, as any fall from that height is, and another web would catch it.
+
+The landmarks a player will try first are not all in reach. From the ground, on a 20 m grid round each and looking four ways:
+
+| Landmark | Shots that stick to it |
+|---|---|
+| Space Needle | 22 of 196 |
+| Great Wheel | 16 of 168 |
+| Lumen Field's roof | 9 of 1,088 |
+| T-Mobile Park's roof | 0 of 600 |
+| Husky Stadium's roof | 0 of 1,020 |
+
+Those last two roofs start 72 m and 90 m over the ground, stretched as towers are, so they are past a web's 60 m from the ground, and only something higher can reach them.
+
+A roof is a hard target from the street, and a held web usually ends against a wall. From every 10 m of First Hill and Pike Street, heading along the run,
+not steering, and holding on for up to 7 s unless a flight to a roof turns up:
+
+| Speed | Places | A web sticks | Crashed into a wall on the web | The same starts with no web: crashed |
+|---|---|---|---|---|
+| 18 m/s | 341 | 168 | 116 | 24 (17 walls, 7 landings) |
+| 24 m/s | 341 | 168 | 156 | 31 (24 walls, 7 landings) |
+
+The anchor is on a wall, so the arc reaches that wall about a quarter of a swing after the closest approach: 8 m/s into it for 18 m/s on a rope
+from 10 m up, just over the crash. Let go before then and the rider flies on. Over five headings (the line, and 15° and 30° to each side), 1 of 1,079 swings at 18 m/s and 7 of 1,079 at
+24 m/s reached a roof and rode off it; those are the test's sites. These count a rider that never lets go early, so they say nothing of how often a person would crash.
+
+Known limits: the web passes through whatever comes between the hand and the anchor, and doesn't wrap a corner. It takes
+the nearest face in the cone, as the task says, not the best for a swing, so a low one gives a short rope. A rope can't add energy, so there
+is no pumping, and a chain of swings only lasts while the rider has height or speed to spend. The tow's lift doesn't unload the
+snow's friction, which is under 0.2 m/s² at the most. The physics swings from a point 1 m over the soles; only the figure tilts, about that point, and its hand is about
+1 m higher. On a timed run, more than 60 m off the line still resets the rider, so a long swing can be cut short. Webs work in events too. Standing higher than its anchor, as on a roof it swung onto,
+the rider's web lets go. A person should try: whether a web should reach the stadium roofs (it would take about 90 m, or a longer reach only for them), the key and the pad's click, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
+is fair or needs a rule (a wall ride taking the hit, or a higher anchor than the nearest), and whether the last two limits need one.
+
+Sources: OpenStax, *University Physics Volume 1*, section 8.3, Example 8.7,
+https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy. *Spider-Man 2 (2004 video
+game)*, Wikipedia, https://en.wikipedia.org/wiki/Spider-Man_2_(2004_video_game), which credits the swinging to Jamie Fristrom and the ray casting to him and
+Andrei Pokrovsky, and notes that the Windows version attaches to glowing orbs instead.
+
 ### The rider's figure
 
 What the player sees of a rider is `scripts/rider_figure.gd`, a jointed body built from primitives, on skis with
@@ -1067,6 +1169,7 @@ legs and arms by two-bone IK, so the feet stay on the plank and a hand on what i
 | Skinning | Upright, one ski slid ahead of the other by up to 0.22 m with the distance walked, a stride of 0.88 m, and the hands swinging against the feet. No pose of its own for a kick turn. A choice, from no measurement | on skins, `tuck` |
 | Changing over | Bent to the plank, the hands down at it. When the profile changes the new figure goes on from this one's numbers, so nothing jumps | `changing` |
 | Prone | Flat on the mat, square to the lane, up on the elbows with the head at the sights' 0.35 m (`biathlon.gd`). The body lies behind the rider's spot, so a board and a deck lie across behind the feet. Poles left aside | `ride.gd`'s `_lie_down()` asks the figure |
+| Web | Hanging along the web from a hand straight up it, the legs long and the feet swinging out under the hand, drawn in on a tuck; on the snow and in a trick only that arm changes, and it is the free one in a grab | `rope_up` |
 
 A heading that jumps in one frame (a backwards landing, a crash turning down its slide) is eased out over the same 0.15 s,
 as a grind's lock already was. The rifle hangs on the figure's spine, so it stays on the back in a tuck and on a boarder.
@@ -2136,6 +2239,7 @@ numbers are in `data/out/verify_report.json`.
 | Street spot samples on full-density returns (`57_verify_street_spots.py`), read by eye against a test fixed before the draw | Plaza ledges 18 of 23 real; flat bars 0 of 5, gaps 7 of 8, wallrides 2 of 3, banks to walls 1 of 1, roof drops 23 of 23 | ❌ plaza ledges: S8's bar is 20 of 23. The other kinds have no bar: this is their precision |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again | 1,279 rideable of 2,623 placed. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
+| Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 12.4 m over the ground and rides 87 m and off its edge, on skis, and 85 and 80 m on the board and the deck. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (816 rides, 42,046 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
@@ -3190,6 +3294,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_phys
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the twelve runs and three event courses, ~100 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
+godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd        # webs in the city, about a minute; -- --search [--speed m/s] finds roof swings, ~5 min
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter, skins
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores and judges, the Admiral Way cross, the big air, the slopestyle going back, the Cowboy Cliffs freeride, ~120 s
