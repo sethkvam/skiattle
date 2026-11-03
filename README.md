@@ -1191,12 +1191,11 @@ map and the free-ride's heart go with the walker. `rider.gd` gains only `can_ste
 
 **The pace.** 4.0 km/h (1.11 m/s) is what Lasshofer et al. (2022, *Front. Sports Act. Living* 4:886025) had skiers
 hold at 1.5 mmol/L of blood lactate on a treadmill at 8 to 24 % grades, in touring boots on skis. It's the only measured
-pace in ski boots I found: the one gait study of alpine boots, in *Biomedical Human Kinetics* 13 (2021), left speed
-uncontrolled and reports none. On a slope it takes the share of Tobler's hiking function (Tobler 1993, W = 6 exp(-3.5
+pace in ski boots this search found: the gait study of alpine boots it found, in *Biomedical Human Kinetics* 13 (2021),
+left speed uncontrolled and reports none. On a slope it takes the share of Tobler's hiking function (Tobler 1993, W = 6 exp(-3.5
 |S + 0.05|) km/h) at the true grade, the ground's over the map's relief, so Seattle's 3× hills are walked at the pace
 of the real ones. The velocity lies in the ground's plane, or the slide would shorten the pace in plan, by half at 45°.
-A hundred metres on South Michigan Street came to 1.093 m/s, 1.6 % under, as Tobler's rule has it on that street's
-small rises and falls.
+Twenty seconds on South Michigan Street came to 1.093 m/s, 1.6 % under the figure.
 
 **Stairs.** 92 to 95 steps a minute is the self-preferred pace that people climbing 13 and 31 floors sustained, and
 Halder (2020, *The Fight on the Flights*, Lund University) calls about that tolerable for 9 to 15 minutes. It's in
@@ -1221,7 +1220,7 @@ climb in the test took 146.7 s at 5.52 m/min and passed 8 holds in its 4.0 floor
 **How long a tower takes.** The stretch that makes towers up to 2× taller (Vertical exaggeration, above) makes more
 metres, not bigger moves, since the shader paints a window every 3.4 m of the world whatever the stretch. Smith Tower's
 punched facade rises 215 m over the street in the engine: 39 minutes at 5.52 m/min, or 102 at Robert's rate. Its crown is
-painted and has no holds, so the climb stops under it. Columbia Center, the other named tower, is glass above its base.
+painted and has no holds, so the climb stops under it.
 
 **Clicking in.** The rider takes the walker's place and heading at 0 m/s, on the same capsule, and meets the floor
 there first, since `is_on_floor()` and its normal otherwise stay where the rider last was. That stale normal showed as a
@@ -1232,7 +1231,8 @@ and rises by at most 0.119 m/s a frame until it leaves the roof, on all three pl
 Nothing puts a walker in one in the test's 15 minutes of random walks, and a ledge has to be under open sky for a mantle
 to take it, because a lower part's roof can run on inside a taller part where nothing would stop the body. That also
 turns down a ledge under a bridge. Clicking in on a stairway's ramp is allowed where the ramp is a floor (55° or less),
-and the rider then does what any rider does there: on the Blaine stairs, 128 m up, it slid and crashed within 3 s.
+and the rider then does what any rider does there: on the Blaine stairs, 128 m up, the ride review's probe had it
+slide and crash within 3 s.
 Falls cost 2 s and nothing else. The climbing pose and the plank on the back have been checked only by where the joints
 are, as nobody has seen them on a display. At a ski area there's nothing to climb, since no building there has the
 facade shader.
