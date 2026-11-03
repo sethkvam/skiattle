@@ -2,7 +2,7 @@
 
 What a city ski edit is filmed on, and how many of the Seattle spots `pipeline/56_street_spots.py`
 finds. S6 wrote it for the task that fixes the finder's rules; S7 fixed the first three and re-ran the
-table. The rest are task S8.
+table, and S8 added the kinds it had no rule for and moved plaza ledges onto full-density returns.
 
 ## Sources and what they are worth
 
@@ -34,20 +34,21 @@ what the finder produces today.
 |---|---|---|---|
 | Down rail | 3 to 15 stairs, 3 to 15 m long, 20 to 35° | 10 to 20 km/h: slow enough to turn onto it | `kind: rail`: OSM `highway=steps` with a handrail on half its length, or `barrier=handrail` alone. Drop, length, angle measured from lidar |
 | Kinked rail | Down, flat, down: a stairway with landings, 20 to 50 m | as down rail | Flights chained across landings of up to `LANDING` = 30 m into one `rail` or `stairs` spot |
-| Flat bar | 3 to 8 m, 0.5 to 0.9 m high, level | 10 to 20 km/h | Not found. `barrier=handrail` is read as a stair rail, and its drop is measured |
+| Flat bar | 3 to 8 m, 0.5 to 0.9 m high, level | 10 to 20 km/h | `kind: flatbar`: `barrier=handrail` whose ground varies under 0.3 m along it. 5, and none shows as a level bar on the returns (What S8 measured) |
 | Stair set (gap) | 5 to 20 stairs, no rail | 20 to 35 km/h | `kind: stairs` |
-| Gap | A 3 to 10 m gap between two surfaces, or a road | 25 to 40 km/h | Not found |
-| Drop | 1 to 3 m off a ledge to flat | 15 to 30 km/h | Partly: a `ledge` (0.25 to 1.2 m) or `wall` is a height, not a landing |
-| Wallride | A wall of 2 m or more beside the line | 20 to 35 km/h | Free-standing walls are `wall`; nothing says one has a run-in beside it |
-| Bank to wall | A bank of 18 to 40° ending at a wall or building | 15 to 30 km/h | Not found; the finder drops banks within 2 m of a building's eaves |
-| Roof drop | A low roof, 2 to 5 m up | 15 to 25 km/h | Not found. A roof is a building height in `30_buildings.py` |
-| Ledge | 0.3 to 0.9 m high, 4 m or more long | 10 to 20 km/h | `kind: ledge` from OSM `barrier=wall` and `retaining_wall`, and from the lidar on plazas (`from: plaza`, S7) |
+| Gap | A 3 to 10 m gap between two surfaces, or a road | 25 to 40 km/h | `kind: gap`: two walkways 3 to 10 m apart across a road, the far one at least 0.5 m lower, over a step, with the air clear on the returns. 8, a marker |
+| Drop | 1 to 3 m off a ledge to flat | 15 to 30 km/h | Partly: a `ledge` (0.25 to 1.2 m) or `wall` is a height, not a landing. Roofs are `roof_drop`, below |
+| Wallride | A wall of 2 m or more beside the line | 20 to 35 km/h | `kind: wallride`: a `wall` spot 2 m or more over a walkway along its foot for 6 m, read from that foot on the returns. 3, a marker along the run-in |
+| Bank to wall | A bank of 18 to 40° ending at a wall or building | 15 to 30 km/h | `kind: bank_to_wall`: `banks()`' test up to a footprint or `wall` line, read on the returns. 1, a marker |
+| Roof drop | A low roof, 2 to 5 m up | 15 to 25 km/h | `kind: roof_drop`: an edge of a roof 2 to 5 m over its foot, about flat, with a clear landing on a walkway or hard open ground. 637, a marker along the foot |
+| Ledge | 0.3 to 0.9 m high, 4 m or more long | 10 to 20 km/h | `kind: ledge` from OSM `barrier=wall` and `retaining_wall`, and from full-density returns on plazas (`from: plaza`, S8) |
 
 ## Recall against `street_spots.json`
 
-S7's re-run: 942 rails, 807 stair sets, 438 ledges, 559 walls, 11 banks, 21 skateparks. (S6 ran it
+S8's re-run: 937 rails, 5 flat bars, 807 stair sets, 420 ledges, 559 walls, 11 banks, 21 skateparks, 8 gaps,
+3 wallrides, 1 bank to a wall, 637 roof drops. (S7's: 942 rails, 807 stair sets, 438 ledges, 559 walls. S6 ran it
 by hand on `main` at `c246955`: 358 ledges, 576 walls and 22 skateparks, the one outside the lidar
-counted.) `56_street_spots.py` now holds this table as `KNOWN` and writes each row's result to
+counted.) `56_street_spots.py` holds this table as `KNOWN` and writes each row's result to
 `known_spots` in `street_spots.json`, so the next rule change re-runs it.
 A spot is **found** when a spot of a plausible kind lies
 within the radius and carries the right OSM name where the spot has one; **wrong dimensions**
@@ -71,7 +72,7 @@ data doesn't resolve.
 | 10 | Day Street Hillclimb | 47.59034, -122.29336 | 60 m | `stairs`, 98 steps (tagged 98), 17.6 m | found |
 | 11 | Randolph Avenue stairs | 47.60666, -122.28596 | 60 m | `rail`, 134 steps, 22.7 m | found |
 | 12 | UW Red Square, six-stair rail by the administration building | 47.65603, -122.30944 (the Square's centre) | 120 m | 7 rails and 4 stair sets, mostly short ones of 1.7 to 2.2 m drop | found, unconfirmed: the building's exact side isn't known, so which rail it is can't be said |
-| 13 | Westlake Plaza, granite ledges and manual pad | 47.61091, -122.33699 | 80 m | one `ledge`, `from: plaza`, in Westlake Park: 6.6 m, 0.79 m high, 19 m from the point. The long ledges beside the fountain aren't found | found, in part (S6: missed) |
+| 13 | Westlake Plaza, granite ledges and manual pad | 47.61091, -122.33699 | 80 m | two `ledge`s `from: plaza` in Westlake Park: a line 5.5 m long and 0.93 m high, 23 m from the point, and the row beside the fountain, 14.2 m at 0.57 m. The returns show that row as separate blocks, not one ledge | found, in part (S6: missed; S7: a different line, which S8 loses) |
 | 14 | Seattle Center Skate Plaza | 47.62141, -122.34672 | 60 m | `skatepark`, 1,530 m² | found |
 | 15 | Lower Woodland skatepark | 47.66779, -122.34223 | 60 m | `skatepark`, 1,547 m² | found |
 | 16 | Ballard Bowl | 47.67046, -122.38566 | 60 m | `skatepark`, 503 m² | found |
@@ -90,7 +91,7 @@ jumps (Seattle Met) were temporary, so no map holds them; 2 rails and 5 stair se
 **Tally: 23 found, 0 wrong dimensions, 0 missed, of 23** (S6: 20, 2 and 1). Twelve of the
 twenty-three are stairways and rails; eight are skateparks, so the only real test of the finder's
 rules is the first 13 rows plus Freeway Park and the fountain. Row 22 passes on its flag, not on a
-measured height, and row 13 on one ledge of several.
+measured height, and row 13 on a short line and a row of blocks.
 
 ## What S7 measured
 
@@ -162,16 +163,88 @@ Full-density returns below are the King County 2021 flight on USGS's EPT copy (a
   a merged `rail` would stand a bar across the road. No rail or stair set moved: both lists match S6's
   but for `id` and `stairway`.
 
+## What S8 measured
+
+Each kind has a sample in `pipeline/57_verify_street_spots.py`, which draws it, renders a plan and sections of each
+spot on full-density returns to `data/out/street_spot_samples/`, and scores the readings in
+`pipeline/street_spot_labels.json`. An agent read each by eye, with no photographs, against what counts as real, which
+is set out in that script and was fixed before the draw. The readings say whether the returns show the thing, not
+whether it can be ridden.
+
+| Kind | Found | Read | Real on the returns | What the rest are |
+|---|---|---|---|---|
+| Plaza ledges (`from: plaza`) | 48 | 23 | 18 | a row of blocks, a terrace's edge, half a line; 2 more arguable, counted false |
+| Flat bars | 5 | all 5 | 0 | a ramp rail, a deck, a pad's edge, 2 under eaves |
+| Gaps | 8 | all 8 | 7 | no lip: the ground falls 0.8 m over 5 m |
+| Wallrides | 3 | all 3 | 2 | no clean 2 m face |
+| Banks to walls | 1 | 1 | 1 | one spot: no precision |
+| Roof drops | 637 | 23 | 23 | |
+
+- **Plaza ledges. The task's bar was 20 of 23, and this is 18 of 23: it isn't met.** Counting the 2 arguable ones,
+  a thin line with a sparse stretch and a wedge with one real face, would make it 20, but the rule set before the
+  draw counts them false. S7's rule read 27 of 66 real, 16 arguable and 23 false.
+  - *The rule.* On a 0.5 m grid of last returns, cells 0.25 to 1.2 m over the local ground (the median cell within
+    2.5 m, not the DEM, which dips 0.7 m along Westlake's fountain) make connected lines. A line at least 4 m long is
+    a ledge if its returns hold one level band within 0.1 m along at least 80 % of its length, with no gap over 1 m, a
+    face on both sides on at least 70 % of it, under 14 % of the returns around it halfway up those faces, and
+    little else low within 4 m. Under 8 m it must also be six times as long as it is wide. That gives 43 lines, and a
+    second pass finds 5 straight rows of thin blocks.
+  - *How far to trust 18 of 23.* The rule's thresholds were tuned on earlier draws of these same lines, and at least
+    18 of the final 23 had been in them. Of the 5 that hadn't, 3 are real. So this isn't a held-out figure, and it's
+    more likely high than low. A sample of 23 from a pool of 48 can't avoid that.
+  - *Westlake.* The row the rule finds, 14.2 m at 0.57 m, is what S7 saw as "about 15 m at a median of 0.53 m, likely
+    the long granite ledges". Along it the returns show blocks about 0.7 m long every 2 m, with the plaza's ground
+    between them, so it reads as a row of blocks, not one long ledge. It's the one line the sample holds at
+    the fountain, and the sample counts it false. The other side of the fountain has fewer returns at ledge height and
+    isn't found. S7's curved seat wall, 6.6 m at 0.79 m, is lost: the arc reads as 12.1 m with a level band on 72 % of
+    it, under the 80 %. A photograph would settle what these are.
+  - *What moved.* 11 of S7's 66 lines have an S8 line along at least half of them, and 36 of S8's 48 aren't along an S7
+    line. At one stage of the rule, a look at the lines of S7's with no S8 line near them showed mostly blocks, discs
+    and raised slabs, and also some thin walls that look real, so S8 misses some: its recall isn't measured.
+  - *Rows are markers.* A box along a row's line would stand across its gaps, so `spots.gd` places no collider for
+    `broken: true`. At least one of the 5 (13.8 m, 0.79 m) reads as one continuous wall, and it loses its collider too.
+  - *Sidewalks stay out.* This precision on plazas doesn't support reading the 2,558 sidewalk lines as ledges, and
+    nothing here tells a ledge from a garden curb. Not tried.
+- **Flat bars: none of the 5 shows as a level bar.** OSM has 35 handrails, 27 of them 3 m or longer. A 5 cm bar
+  catches about one return a metre at this density, so a missing bar isn't proof, but the five go wrong in ways the
+  rule can't see from the DEM. Two run under eaves. One is a ramp rail: the surface beside it falls 0.8 m over its
+  12.7 m on a structure the DEM reads flat. Two follow a pad and a deck over 1 m above the DEM, and the returns show
+  the level surface but next to nothing at bar height over it. They were placed as rails before and still are, at
+  0.9 m over the engine's ground, in the `rail` group, so nothing changes for a rider. A rule worth having would read
+  the surface along the rail on the returns; with this few handrails in OSM it wouldn't find many.
+- **Gaps: 7 of 8.** Readings every 3 m along every road but motorways, trunks and bridges. A lip is ground that climbs
+  at least 0.5 m from the road in 2 m and then goes on level to within 0.25 m; a walkway within 1.5 m of it and of a
+  landing 3 to 10 m from it, at least 0.5 m lower; no building between; and air clear of a corridor 1 m either side on
+  the surface model and the returns. It takes two readings in a row, and readings within 15 m along a road are one
+  gap. That merge and the check on the returns take 27 down to 8. All 8 are on residential streets, 8 to 10 m across,
+  and none is within 500 m of a run. They are a sidewalk above the road's other side: this isn't the plaza-to-plaza
+  gap a skater would name, and none of the sources names one of them.
+- **Wallrides: 2 of 3, of 179 walls that could qualify.** A `wall` spot not on a deck and not flagged, at least 2 m
+  high on the returns as read from a walkway along its foot, for at least 6 m of hard, clear ground at under 15°. Most
+  walls have no OSM walkway on their foot, so this finds very few. It marks the stretch; the `wall` spot stays the
+  collider, and `test_wall_rides.gd` still picks its sites from `wall` spots.
+- **Banks to walls: 1.** Of 409 smooth hard patches of 20 m² or more across the city, 377 rise 1.5 m, 24 have their
+  top within 2 m of a wall or footprint, and 19 have a surface 2 m over that top beyond it. On the returns 18 of the 19
+  don't lie on a plane to within 0.12 m (median), which is planting, a crown or a roof's steps. The rule also wants a
+  wall rising from the top with no level crest first, and a walkway near the foot. One is left: 29 m² at 24°, with
+  12.8 m of wall over it, 28 m from the Pike Street run. The finder's docstring said as much already: near buildings
+  the ground model's slopes are rarely banks.
+- **Roof drops: 23 of 23.** `30_buildings.py` floors a height at 3 m, so the rule reads the surface model: every 2 m
+  round each footprint under 7 m high, the roof 1.5 m in, 2 to 5 m over the ground 2 m out, level with the roof 3.5 m in
+  to within 0.3 m, with the ground and the surface agreeing to 0.3 m at 2 and 6 m out and those two within 0.6 m. Then
+  4 m of such edge on a walkway (85) or hard open ground (552). The median drop is 3.7 m and the median edge 4 m. OSM
+  tags 469 of them plain `building=yes` and 89 houses, and this says nothing about whether a rider can get up there.
+
+The new kinds are markers, so they can't move a ride. Plaza ledges can, and the city's ride check is in the README.
+
 ## Where the rules still miss
 
-- **Flat bars, gaps, wallrides, bank to wall, roof drops (task S8).** None has a rule today. A flat bar
-  needs `barrier=handrail` with a drop under about 0.3 m split off from stair rails in
-  `handrails()`. A gap needs two walkable surfaces 3 to 10 m apart at a height
-  step across a road: `off_limits()`' road mask is where the roads already are. A
-  wallride and a bank to wall need the eave exclusion in `banks()` relaxed to wall lines only
-  and a bank test that ends at a `walls()` or building line. A roof drop needs
-  `building:part` roofs between 2 and 5 m with a walkway or open ground at the foot, from
-  `30_buildings.py`'s heights.
+- **Plaza ledges (task S8).** 18 of 23 against a bar of 20, and rows that aren't ledges. The two kinds of miss left
+  are terrace edges and rows. A person with photographs of Westlake and a few of the 48 could also say what the thin
+  lines, about 0.4 m wide and high, really are.
+- **Flat bars.** See above: the DEM can't say a handrail is level.
+- **Gaps, wallrides and banks to walls** find very few, for lack of OSM walkways at the right places and of banks
+  the ground model can tell from roofs.
 
 ## Limits
 
@@ -182,6 +255,6 @@ Full-density returns below are the King County 2021 flight on USGS's EPT copy (a
 - Row 12's coordinate is the Square's centre, not the rail.
 - 23 of 23 does not measure the finder's recall on rails, ledges and banks; the
   skateparks are in by construction. A fair recall figure needs spots chosen from clips.
-- The plaza ledge labels and the wall sections were read by eye by the agent from lidar returns, with no
-  photographs. `capture.gd -- --spots` renders each row's biggest placed spot, Westlake's ledge among them,
+- The plaza ledge labels, S8's samples and the wall sections were read by eye by the agent from lidar returns, with
+  no photographs. `capture.gd -- --spots` renders each row's biggest placed spot, Westlake's ledge among them,
   for a person to check; Freeway Park's three walls aren't placed, so they have no view.
