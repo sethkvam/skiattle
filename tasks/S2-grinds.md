@@ -1,6 +1,7 @@
 # S2: Grinds
 
-State: closed
+State: open
+Status: ready-for-human
 Lane: Rider
 Needs: S1, D1
 Branch: build-s2
@@ -28,3 +29,5 @@ run that rides differently; its findings are answered in the PR. Nobody has play
 rates want a person's hands.
 
 2026-11-02: At the owner's word the lock now fires only when the body touches the spot; it used to reach 0.5 m. `test_grinds.gd` starts on the bar: all 202 candidates lock and 183 are slid end to end. A 10° drift into a rail's side stays free to 0.371 m off the line, and 45° into it stays a wall.
+
+2026-11-02: Ready for the owner to play. Nobody has ridden it by hand, so look at: the lean on rail 266 (52 m, OSM 51480299 and 48786854) and whether the balance rates feel right; whether locking only on contact feels fair, above all landing on a steep rail, since from 0.1 m up 12 of the 202 candidates missed; how the figure eases onto the bar; and whether the longer key legend fits on a display.
