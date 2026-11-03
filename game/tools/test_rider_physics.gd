@@ -17,6 +17,13 @@
 # POP_LIP, and on flat snow the jump still gives JUMP_MAX. Ridden up a 25° kicker at 16 m/s without
 # the jump, the rider leaves the lip within 1° of 25°; over a feature's crest of SNAP_OFF or less, or a crest
 # of 15° on the terrain, it stays on the snow.
+# Wall rides: at 12 m/s, 25° off a test wall with wall_ride held, the rider goes along it for the
+# distance its entry and flight predict (integrated here, within 5 %) and lands clean; without the
+# hold, too slow, or too square-on it doesn't ride. It tops out onto a low wall's roof, kicks off one
+# wall onto another, climbs higher off a bank, and leaves a wall it lets go of. Met going down a street
+# it doesn't turn the fall round, a brush doesn't ride, and a rise that only just reaches the top of a
+# wall stumbles on its edge and stays up.
+#
 # Grinds, on a bar and a box built as spots.gd builds them: dropped on a level rail at 8 m/s, the
 # rider slides the length steel friction and drag predict (closed form, ±5 %) and steps off; on a
 # short rail it leaves the end with its speed; hands off the balance it falls off and lands on its
@@ -115,6 +122,8 @@ func _suite(world: Node3D) -> bool:
 	ok = await _kicker_lip(world) and ok
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
+	ok = await _wall_rides(world) and ok
+	ok = await _wall_and_grind(world) and ok
 	if _profile.deck_free:
 		ok = await _deck_tricks(world) and ok
 		ok = await _ollie_flip(world) and ok
@@ -679,6 +688,371 @@ func _crest(world: Node3D, layer: int, rise_deg: float, what: String) -> bool:
 	return ok
 
 
+## A floor, and a wall along x with its face at z = -3, height tall and thick 4 m. Returns both.
+func _wall_site(world: Node3D, tall: float) -> Array:
+	var floor := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	var wall := _flat(world, Vector3(300.0, tall, 4.0), 1)
+	wall.position = Vector3(0.0, tall, -5.0)
+	return [floor, wall]
+
+
+## A rider on the snow z_off from the wall's face, going at v0 m/s, deg off the wall towards it. Runs
+## along +x; its heading is the travel.
+func _run_at_wall(world: Node3D, v0: float, deg: float, hold: bool, z_off := 1.5) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var dir := Vector3(cos(deg_to_rad(deg)), 0.0, -sin(deg_to_rad(deg)))
+	rider.place(Vector3(-100.0, 0.05, -3.0 + z_off), dir)
+	for i in 10:
+		await physics_frame
+	rider.velocity = dir * v0
+	rider.wall_ride = hold
+	return rider
+
+
+## The flight predicted from the velocity v as the wall is met, wall normal +z, by the rule the README
+## states: the share carve of the energy into the wall turned up it (met falling, the speed it gives
+## taken off the fall), mu_glide of it off the speed, then gravity and drag as rider.gd
+## steps them, each frame's move at the new velocity, until back at the height it started. Returns
+## {distance, height, v_down}.
+func _predict_wall_ride(v: Vector3) -> Dictionary:
+	var into := -v.z
+	var rise: float = sqrt(v.y * v.y + _profile.carve * into * into) if v.y > 0.0 else v.y + sqrt(_profile.carve) * into
+	var vel := Vector3(v.x, rise, 0.0)
+	vel -= vel.normalized() * _profile.mu_glide * into
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var k: float = 0.5 * Rider.RHO * _profile.cda_up / Rider.MASS
+	var pos := Vector2.ZERO  # along the wall, up it
+	var top := 0.0
+	while true:
+		vel += Vector3(0.0, -Rider.G * dt, 0.0)
+		vel -= vel * minf(k * vel.length() * dt, 1.0)
+		pos += Vector2(vel.x, vel.y) * dt
+		top = maxf(top, pos.y)
+		if pos.y <= 0.0:
+			return {"distance": pos.x, "height": top, "v_down": -vel.y}
+	return {}
+
+
+## Frames until the rider is on a wall; returns the velocity of the frame before it met it, and x as
+## it met it.
+func _meet_wall(rider: CharacterBody3D) -> Dictionary:
+	var v: Vector3 = rider.velocity
+	for i in 180:
+		v = rider.velocity
+		await physics_frame
+		if rider.wall_riding:
+			break
+	return {"v": v, "x": rider.global_position.x}
+
+
+## The task's check: 12 m/s, 25° off the wall, held. It keeps the velocity of the frame before it met
+## the wall for the prediction, reads the ride off rider.gd and the distance off the position.
+func _wall_rides(world: Node3D) -> bool:
+	var ok := true
+	var site := _wall_site(world, 8.0)
+	var rider: CharacterBody3D = await _run_at_wall(world, 12.0, 25.0, true)
+	var met: Dictionary = await _meet_wall(rider)
+	var x_in: float = met.x
+	var p := _predict_wall_ride(met.v)
+	await _until(func(): return not rider.wall_riding, 4.0)
+	var went: float = rider.global_position.x - x_in
+	await _until(func(): return rider.on_snow, 1.0)
+	var good: bool = rider.wall_rides.size() == 1 and rider.landings.size() == 1
+	if good:
+		var w: Dictionary = rider.wall_rides[0]
+		var l: Dictionary = rider.landings[0]
+		var err: float = absf(went - p.distance) / p.distance
+		good = err < 0.05 and absf(w.height_m - p.height) / p.height < 0.05 and w.why == "floor" \
+				and l.result == "clean" and rider.crashes.is_empty() and rider.impacts.is_empty()
+		print("%s at 12 m/s, 25° off a wall: %.2f m along it (predicted %.2f, %.1f%% off), %.2f m up (predicted %.2f), %.2f s; %s at %.2f m EFH  -> %s"
+				% [w.name, went, p.distance, err * 100.0, w.height_m, p.height, w.s, l.result, l.efh, "PASS" if good else "FAIL"])
+	else:
+		print("wall ride at 12 m/s: %d rides, %d landings  -> FAIL" % [rider.wall_rides.size(), rider.landings.size()])
+	ok = ok and good
+	await _free(rider)
+	for case in [["no hold", 12.0, 25.0, false, false], ["5 m/s", 5.0, 25.0, true, false],
+			["70° off it", 7.0, 70.0, true, false], ["a brush at 3°", 12.0, 3.0, true, false],
+			["held, 40° off it", 11.0, 40.0, true, true]]:
+		rider = await _run_at_wall(world, case[1], case[2], case[3], 1.0)
+		for i in 120:
+			await physics_frame
+		var rode: bool = not rider.wall_rides.is_empty()
+		good = rode == case[4] and rider.crashes.is_empty()
+		print("%-17s %s, %d crashes  -> %s" % [case[0] + ":", "rode the wall" if rode else "did not ride it",
+				rider.crashes.size(), "PASS" if good else "FAIL"])
+		ok = ok and good
+		await _free(rider)
+	# Too hard into it is still a wall met: 16 m/s at 40° is 10.3 m/s into it.
+	rider = await _run_at_wall(world, 16.0, 40.0, true, 1.0)
+	for i in 60:
+		await physics_frame
+	good = rider.wall_rides.is_empty() and rider.crashes.size() == 1 and rider.crashes[0].why == "wall"
+	print("16 m/s, 40° off it, held: %d crashes  -> %s" % [rider.crashes.size(), "PASS" if good else "FAIL"])
+	ok = ok and good
+	await _free(rider)
+	# Letting go leaves the wall where it is, and the rider falls beside it.
+	rider = await _run_at_wall(world, 12.0, 25.0, true, 1.0)
+	await _until(func(): return rider.wall_riding, 1.0)
+	for i in 12:
+		await physics_frame
+	# The figure's soles go to the wall: the one part of the lean a headless run can read.
+	var to_wall: float = -rider.get_node("Visual").position.dot(rider.wall_normal)
+	good = to_wall > 0.5 * rider.RADIUS
+	print("the figure on the wall: %.2f m towards it  -> %s" % [to_wall, "PASS" if good else "FAIL"])
+	ok = ok and good
+	rider.wall_ride = false
+	await physics_frame
+	await physics_frame
+	good = not rider.wall_riding and not rider.wall_rides.is_empty() and rider.wall_rides[0].why == "let go"
+	print("let go on the wall: %s  -> %s" % [rider.wall_rides[0].why if not rider.wall_rides.is_empty() else "still on", "PASS" if good else "FAIL"])
+	ok = ok and good
+	await _free(rider)
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	ok = await _wall_top(world) and ok
+	ok = await _wall_transfer(world) and ok
+	ok = await _wall_bank(world) and ok
+	ok = await _wall_downhill(world) and ok
+	ok = await _wall_edge(world) and ok
+	return ok
+
+
+func _free(rider: CharacterBody3D) -> void:
+	rider.queue_free()
+	await physics_frame
+
+
+## Off a full jump (JUMP_MAX) into a 3 m wall at 12 m/s, 25° off it, the rider goes over its top and
+## lands on it. With little carve, as on a snowskate, it only just gets there and stumbles on the edge.
+func _wall_top(world: Node3D) -> bool:
+	var site := _wall_site(world, 3.0)
+	var rider: CharacterBody3D = await _run_at_wall(world, 12.0, 25.0, true, 3.6)
+	rider.jump = true  # 3 m out at 5 m/s towards the wall: let go after the full charge's 0.6 s, just short of it
+	for i in 36:
+		await physics_frame
+	rider.jump = false
+	await _until(func(): return not rider.wall_rides.is_empty(), 2.0)
+	await _until(func(): return rider.on_snow, 3.0)
+	var w: Dictionary = rider.wall_rides[0] if not rider.wall_rides.is_empty() else {"why": "none", "height_m": 0.0}
+	var y: float = rider.global_position.y
+	var first: String = rider.landings[0].result if not rider.landings.is_empty() else "none"
+	var over: bool = first == "stumble" if _profile.deck_free else absf(y - 3.0) < 0.1
+	var good: bool = w.why == "top" and over and rider.crashes.is_empty()
+	print("a full jump into a 3 m wall: left at its %s, %.2f m up it, stands %.2f m up, %d crashes  -> %s"
+			% [w.why, w.height_m, y, rider.crashes.size(), "PASS" if good else "FAIL"])
+	await _free(rider)
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	return good
+
+
+## Two walls 3 m apart (1.5 m for a snowskate, whose little carve leaves less air to cross in): a tap of
+## the jump on the first kicks off it, and the second is ridden too.
+func _wall_transfer(world: Node3D) -> bool:
+	var site := _wall_site(world, 10.0)
+	var far := _flat(world, Vector3(300.0, 10.0, 4.0), 1)
+	far.position = Vector3(0.0, 10.0, 0.5 if _profile.deck_free else 2.0)  # its face at z = -1.5, or 0
+	var rider: CharacterBody3D = await _run_at_wall(world, 13.0, 25.0, true, 1.0)
+	await _until(func(): return rider.wall_riding, 1.0)
+	for i in 6:
+		await physics_frame
+	rider.jump = true
+	for i in 12:
+		await physics_frame
+	rider.jump = false
+	await _until(func(): return rider.wall_rides.size() >= 2 or (rider.on_snow and not rider.wall_riding), 3.0)
+	await _until(func(): return rider.on_snow, 4.0)
+	var whys: Array = rider.wall_rides.map(func(w): return w.why)
+	var good: bool = rider.wall_rides.size() == 2 and whys[0] == "kick" and whys[1] == "floor" and rider.crashes.is_empty()
+	print("kick off one wall onto another: %d rides %s, %s  -> %s" % [rider.wall_rides.size(), str(whys),
+			rider.landings[-1].result if not rider.landings.is_empty() else "no landing", "PASS" if good else "FAIL"])
+	await _free(rider)
+	far.queue_free()
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	return good
+
+
+## A 30° bank running into the wall, from the reference list's bank to wall: the rise it brings is
+## kept, so at the same speed the rider goes as high as predicted, and higher than off the flat.
+func _wall_bank(world: Node3D) -> bool:
+	var site := _wall_site(world, 12.0)
+	var slope := deg_to_rad(30.0)
+	var bank := _flat(world, Vector3(300.0, 1.0, 12.0), 1)
+	bank.rotation.x = slope  # rises towards -z, from y = 0 at z = 1 to the wall's foot
+	bank.position.z = 1.0
+	var n := Vector3(0.0, cos(slope), sin(slope))
+	var dir := Vector3(cos(deg_to_rad(25.0)), 0.0, -sin(deg_to_rad(25.0)))
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(-100.0, tan(slope) * 1.0 + 0.05, 0.0), dir)
+	for i in 5:
+		await physics_frame
+	rider.velocity = (dir - n * dir.dot(n)).normalized() * 14.0
+	rider.wall_ride = true
+	var met: Dictionary = await _meet_wall(rider)
+	await _until(func(): return not rider.wall_rides.is_empty(), 3.0)
+	var p := _predict_wall_ride(met.v)
+	var flat := _predict_wall_ride(Vector3(met.v.x, 0.0, met.v.z))
+	var h: float = rider.wall_rides[0].height_m if not rider.wall_rides.is_empty() else 0.0
+	var good: bool = absf(h - p.height) / p.height < 0.05 and h > flat.height * 1.2
+	print("a 30° bank into the wall at 14 m/s: %.2f m up it (predicted %.2f; %.2f with no rise)  -> %s"
+			% [h, p.height, flat.height, "PASS" if good else "FAIL"])
+	await _free(rider)
+	bank.queue_free()
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	return good
+
+
+## Going down a 15° street beside a wall at 15 m/s, 10° towards it: the rider goes on falling on the
+## wall, slower than the street falls, and comes back to the street soft. It must not turn the fall
+## round into a rise.
+func _wall_downhill(world: Node3D) -> bool:
+	var slope := deg_to_rad(15.0)
+	var street := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	street.rotation.z = -slope  # falls towards +x
+	var wall := _flat(world, Vector3(420.0, 400.0, 4.0), 1)
+	wall.position = Vector3(0.0, 200.0, -5.0)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var a := deg_to_rad(10.0)
+	var dir := Vector3(cos(a), 0.0, -sin(a))
+	var n := Vector3(sin(slope), cos(slope), 0.0)
+	var down := (dir - n * dir.dot(n)).normalized()
+	rider.place(Vector3(-50.0, 50.0 * tan(slope) + 0.05, 0.5), dir)
+	for i in 5:
+		await physics_frame
+	rider.velocity = down * 15.0
+	rider.wall_ride = true
+	var met: Dictionary = await _meet_wall(rider)
+	var on_wall: Vector3 = rider.velocity
+	var p: float = met.v.y + sqrt(_profile.carve) * -met.v.z
+	await _until(func(): return rider.on_snow and not rider.wall_riding, 3.0)
+	var result: String = rider.landings[-1].result if not rider.landings.is_empty() else "no landing"
+	var good: bool = met.v.y < 0.0 and on_wall.y < 0.0 and absf(on_wall.y - p) < 0.3 and result == "clean" and rider.crashes.is_empty()
+	print("down a 15° street at 15 m/s, 10° towards a wall: %.2f m/s up as it met it, %.2f on it (predicted %.2f), %s  -> %s"
+			% [met.v.y, on_wall.y, p, result, "PASS" if good else "FAIL"])
+	await _free(rider)
+	street.queue_free()
+	wall.queue_free()
+	await physics_frame
+	return good
+
+
+## Rising at about what it takes to reach the top of a 3 m wall, on each 0.1 m/s: one ride and no crash,
+## however it comes down. Caught on the wall's edge, as at 7 m/s, it stumbles, loses the speed that costs
+## and stays up; with enough rise, at 7.5 m/s, it lands clean on the top. Flipped past LAND_TOL_DEG on
+## the way over, it crashes on the same edge.
+func _wall_edge(world: Node3D) -> bool:
+	var ok := true
+	var site := _wall_site(world, 3.0)
+	var stumbles := 0
+	for i in 16:
+		var rise := 6.0 + i * 0.1
+		var rider: CharacterBody3D = await _edge_rider(world, rise)
+		var before := 0.0  # the speed in the frame before it came down
+		for f in 240:
+			if not rider.landings.is_empty():
+				break
+			before = rider.velocity.length()
+			await physics_frame
+		var first: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "speed": 0.0}
+		var y: float = rider.global_position.y
+		for f in 120:  # off the edge, the way down is a landing too
+			await physics_frame
+		var whys: Array = rider.wall_rides.map(func(w): return w.why)
+		var good: bool = whys.size() == 1 and rider.crashes.is_empty()
+		if first.result == "stumble":
+			stumbles += 1
+			good = good and whys[0] == "top" and first.why == "edge" and first.speed <= before * Rider.STUMBLE_KEEP + 0.1
+		if is_equal_approx(rise, 7.0):
+			good = good and first.result == "stumble"
+		if is_equal_approx(rise, 7.5):
+			good = good and first.result == "clean" and absf(y - 3.0) < 0.1
+		print("rising %.1f m/s at a 3 m wall: rides %s, first down %s at %.2f m up, %.1f m/s to %.1f; then %.2f m up at %.1f m/s, %d landings, %d crashes  -> %s"
+				% [rise, str(whys), first.result, y, before, first.speed, rider.global_position.y, rider.velocity.length(),
+				rider.landings.size(), rider.crashes.size(), "PASS" if good else "FAIL"])
+		ok = ok and good
+		await _free(rider)
+	var flipped: CharacterBody3D = await _edge_rider(world, 7.0)
+	await _until(func(): return not flipped.wall_rides.is_empty(), 4.0)
+	flipped._air_pitch = deg_to_rad(90.0)
+	await _until(func(): return flipped.on_snow, 4.0)
+	var down: bool = flipped.crashes.size() == 1 and flipped.crashes[0].why == "tilted"
+	print("flipped over the same edge: %d crashes  -> %s" % [flipped.crashes.size(), "PASS" if down else "FAIL"])
+	ok = ok and down
+	await _free(flipped)
+	if _profile.deck_free:  # on a pad, the button that holds the wall is also the shove-it
+		var held: CharacterBody3D = await _edge_rider(world, 7.0)
+		await _until(func(): return held.wall_riding, 2.0)
+		held.deck_shove = 1
+		await _until(func(): return not held.landings.is_empty(), 4.0)
+		var l: Dictionary = held.landings[0] if not held.landings.is_empty() else {"result": "none", "tricks": []}
+		var calm: bool = l.result == "stumble" and l.tricks.is_empty() and held.crashes.is_empty()
+		print("the same edge with the shove-it held from the wall: %s %s  -> %s" % [l.result, str(l.tricks), "PASS" if calm else "FAIL"])
+		ok = ok and calm
+		await _free(held)
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	return ok
+
+
+## Where the two meet. Off a rail's end straight onto a wall, the drop back down is judged like any
+## other. Over the top of a `wall` spot, which is a ledge too, the rider keeps the speed it rises with
+## rather than locking onto the coping on the way up.
+func _wall_and_grind(world: Node3D) -> bool:
+	var site := _wall_site(world, 8.0)
+	var way := Vector3(cos(deg_to_rad(25.0)), 0.0, -sin(deg_to_rad(25.0)))
+	var end := Vector3(0.0, Spots.RAIL_H, -3.0 + 0.34)
+	var bar := _spot(world, "rail", end - way * 20.0, end, Spots.RAIL_H)
+	var rider: CharacterBody3D = await _send(world, end - way * 5.0 + Vector3.UP * 0.2, way * 10.0)
+	rider.wall_ride = true
+	await _until(func(): return rider.wall_riding, 3.0)
+	await _until(func(): return rider.on_snow, 3.0)
+	var efh: float = rider.landings[-1].efh if not rider.landings.is_empty() else 0.0
+	var ok: bool = rider.grinds.size() == 1 and rider.wall_rides.size() == 1 and efh > 0.5
+	print("off a rail's end onto a wall: %d grinds, %d rides, down at %.2f m EFH  -> %s"
+			% [rider.grinds.size(), rider.wall_rides.size(), efh, "PASS" if ok else "FAIL"])
+	await _free(rider)
+	bar.queue_free()
+	for b in site:
+		b.queue_free()
+	await physics_frame
+
+	var floor := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	var top := Vector3(0.0, 3.0, -3.0 - Spots.LEDGE_W * 0.5)
+	var wall := _spot(world, "wall", top + Vector3.LEFT * 150.0, top + Vector3.RIGHT * 150.0, 3.0)
+	wall.add_to_group("ledge")
+	rider = await _edge_rider(world, 7.5)
+	var peak := 0.0
+	for f in 200:
+		if not rider.landings.is_empty():
+			break
+		peak = maxf(peak, rider.global_position.y)
+		await physics_frame
+	var first: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "efh": 0.0}
+	var up: bool = peak > 3.05 and first.efh > 0.01 and rider.crashes.is_empty()
+	print("rising 7.5 m/s over a 3 m wall spot: to %.2f m, grinding %s, down %s at %.2f m EFH  -> %s"
+			% [peak, rider.grinding, first.result, first.efh, "PASS" if up else "FAIL"])
+	await _free(rider)
+	wall.queue_free()
+	floor.queue_free()
+	await physics_frame
+	return ok and up
+
+
+func _edge_rider(world: Node3D, rise: float) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var flat := Vector3(11.0, 0.0, -1.6)
+	rider.place(Vector3(-100.0, 0.5, -2.6), flat)
+	rider.move_and_slide()
+	rider.velocity = flat + Vector3.UP * rise
+	rider.wall_ride = true
+	return rider
 ## Off the same 30° slope as _tricks, with a flick at once, or late: when the rider comes down towards
 ## the snow at 4 m/s, about 0.12 s before it lands at 5 m/s, which is too short for the deck to come round.
 func _deck_tricks(world: Node3D) -> bool:

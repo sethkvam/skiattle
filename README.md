@@ -379,6 +379,7 @@ run in `best_times.json` in Godot's user data folder. Above the runs the picker 
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
 | Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
+| E | left shoulder | hold to ride a wall you meet; let go to drop off it, or jump to kick off it (Wall rides, below). On a snowskate's pad the same button is the pop shove-it: held on the wall it does nothing, and pressed in the air before the wall it is a shove-it |
 | A / D, W / S | left stick, triggers | on a biathlon's mat: aim |
 | Shift | right shoulder | on a biathlon's mat: hold the breath |
 | Space | A | on a biathlon's mat: fire |
@@ -452,10 +453,10 @@ A crashed skier is down and ignores the keys. It slides 0.5 s on its clothes (μ
 beginner and intermediate slopes). Then its skis come round below it, across the slide, and the edges
 stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s after the crash, it gets up
 facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The HUD's trick line says how
-each landing went: "Landed", "Hard landing" or "Crashed", with the EFH and why.
+each landing went: "Landed", "Hard landing", "Stumbled" or "Crashed", with the EFH and why.
 
 For later tasks (S4's scoring, L1's judging) the rider emits `landed(landing)` after every landing: the
-EFH and v⊥, the result (clean, hard or crash) and why, the skis' and body's angles off, whether it was
+EFH and v⊥, the result (clean, hard, stumble or crash) and why, the skis' and body's angles off, whether it was
 switch, the spin and flip in degrees, the grabs held and the trick names. It emits `crashed(crash)` for
 landings and walls. Both are kept since the last placing in `rider.landings` and `rider.crashes`.
 
@@ -465,6 +466,60 @@ engrXiv preprint, https://engrxiv.org/preprint/download/1585/version/2410/3268/2
 Mössner, M., Rohm, S., Schindelwig, K. and Hasler, M. (2016), Kinetic friction of sport fabrics on snow,
 *Lubricants* 4(1):7, https://doi.org/10.3390/lubricants4010007. The helmet test speeds as Sweet Protection
 states them: https://www.sweetprotection.com/eu/en/certifications-and-decelerations-of-conformity/about-certifications
+
+### Wall rides
+
+Hold E and meet a wall at a shallow angle, and the rider goes on to it instead of being stopped by it. It
+takes a face within 15° of vertical on a built thing that stands at least 2 m over the soles (a `wall` spot,
+a building, a model), crossed at 5.6 m/s or more and no more than 45° off the wall, at 1.5 m/s or more into it
+(7° at 12 m/s, so a brush along a wall is not a ride), with the plank lined up as a landing must be (30°). The 2 m and the 20 km/h are the lower ends of the wallride row in
+`docs/STREET_SPOT_REFERENCE.md`, which are estimates; 15°, 45° and 1.5 m/s are choices. Faster than 7.7 m/s into
+the wall it is still a wall met, and a crash. Streamed tree trunks are not ridden.
+
+Going on to the wall, the plank turns up it and hands 75 % (the profile's `carve`) of the energy of the speed
+into the wall to speed up it, as a carve hands speed back along the skis. Met going down a street, that speed
+takes from the fall instead of turning it round: at 15 m/s down a 15° street, 10° towards the wall, the rider goes
+from falling 4.16 m/s to falling 1.61 m/s, and comes back to the street clean. It takes μ·v⊥ off the rest, as a
+clean landing does. So the wall never adds speed. After that nothing presses a plain wall against the plank:
+only gravity and drag act, and the rider flies along the wall as it would beside it. The share of energy turned
+up the wall is a choice, and the snowskate's lower `carve` (40 %) gives 6.39 m along and 0.46 m up in the same test. Nothing here was measured from a real wallride, and a real rider's legs and a real wall's
+foot decide it.
+
+| In at 12 m/s, off the wall | Into it | Up the wall | Along it | Time | Landing |
+|---|---|---|---|---|---|
+| 25°, the test wall (predicted 8.79 m, 0.87 m) | 5.1 m/s | 0.87 m | 8.78 m | 0.85 s | clean, 0.85 m EFH |
+
+More height takes more speed into the wall, a jump or a bank. A full jump first (7 m/s) goes 2.2 m up a 3 m
+wall and over its top, which it stands on. A 30° bank running into the wall at 14 m/s goes 0.80 m up the wall
+from the bank, where the same speed with no rise goes 0.55 m. The height is paid for on the way down: a landing
+is measured as any other, so a drop of more than 1.5 m onto flat ground is hard and of more than 3 m a crash, unless the rider
+has kicked off onto something else or gone over the top. Barely reaching the top, the soles catch the wall's edge, at
+a contact far more than 30° off the body. That is a stumble and not a crash, as is a steep roof that starts at the wall's top, whose pitch the body hasn't lined up with yet: the rider stays up, pays a hard landing's
+friction and keeps 70 % of its speed (a choice). At a 3 m wall on skis or the board it takes rising at 6.8–7.2 m/s,
+where 7.3 m/s lands clean on the top. At 6.8–7.0 m/s the rider then drops back off the edge, a landing of its own at
+the foot of the wall; at 7.1–7.2 m/s it ends up on the top. On the snowskate the stumbles run from 6.9 to 7.4 m/s. A stumble needs the first touchdown since the top, within 0.5 m of the height the
+rider left the wall, with no flip past 30°. Flipped on the way over, it crashes on the same edge. A jump let go on the wall kicks off it at the jump's
+3–7 m/s, square off it, and the skis turn to the new travel; 3 m across, the next wall can be ridden in turn.
+Letting go of E drops off the wall, and a wall that bends away by a little is followed round the bend. An outside
+corner ends the ride, and an inside one is met like any wall. Over a `wall` spot, which S2 also counts as a ledge, a rider that comes down on the coping within 30° of its line locks a grind (at 7.5 m/s, 0.22 m EFH on skis) instead; rising past a wall spot's top doesn't lock it.
+
+The rider emits `wall_rode(ride)` as each ride of 0.15 s or more ends (the air a landing counts from) and keeps
+them in `rider.wall_rides`: its name (on a board,
+frontside with the chest to the wall and backside with the back to it), the speed in and into the wall, the
+distance, the height gained, the time, what it hit and how it ended. S4 can score it from those. The HUD's trick
+line says "Wallride", then the distance and height. The autopilot never rides a wall.
+
+Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
+headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
+wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
+city, 33 of 57 were set aside on skis and the board (34 of 58 on the snowskate, one more facade to the ground coming up). On 21 of them the rider found no floor at the start of its run-in,
+on 9 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
+rider within 0.05 s of going on the wall, and on 1 something stopped it before the wall. The test allows at most 25
+of a set (now 10 and 23), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 3 of the 24 rides end in a crash on skis and on the board,
+and 1 of 24 on the snowskate (the test allows at most 3
+crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls away beside the wall and
+two where the ground meets the body more than 30° off. Two counted rides last under 0.25 s, at spot 2114 and on
+Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard and the snowskate
 
@@ -964,6 +1019,7 @@ numbers are in `data/out/verify_report.json`.
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
+| Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
@@ -1943,6 +1999,7 @@ godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd   # on skis, then on the snowboard
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the ten runs and three event courses, ~80 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
+godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
