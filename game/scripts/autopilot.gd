@@ -47,6 +47,12 @@ func drive(r, delta: float) -> void:
 		_read_snow(r)
 	var at: Dictionary = course.locate(r.global_position, s)
 	s = at.s
+	if r.grinding:  # it stays on until the line ends: the course is under it or close by
+		r.steer = r.balance_steer()
+		r.brake = false
+		r.tuck = false
+		r.jump = false
+		return
 	var spd: float = r.velocity.length()
 	if r.fallen:
 		_rejoin = true
