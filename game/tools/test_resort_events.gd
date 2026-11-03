@@ -63,7 +63,7 @@ func _brennans(ride: Node) -> bool:
 	var ok := _check("menu at Stevens: the cross open (%s), Queens by bus (%s)" % [_text(here), _text(away)],
 			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km")
 			and here.get_index() < away.get_index())
-	ride._use_profile("ski")  # not the player's last pick (user://rider.json): on the board the big final hangs on 0.1 s (README)
+	ride._use_profile("ski")  # not the player's last pick (user://rider.json): on the board the big final hangs on 0.2 s (README)
 	ride.start_event(e)
 	ok = _check("%s, the whole run: %.0f m, %.1f m down" % [ride.profile.kind, ride.course.length, _drop(ride.course)],
 			ride.profile.kind == "ski" and ride.course == ride._course_named("Brennan's Trail")) and ok
