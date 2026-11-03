@@ -9,7 +9,7 @@ are working from (`tasks/`) before anything else.
 `tools/validate.sh` is the only definition of passing. Run `tools/validate.sh quick` while
 you work and the full `tools/validate.sh` before you open a PR (`make quick`, `make gate`;
 `make` alone lists the build and check targets). It runs the tracker check, the rider
-physics check, the ride-mode check, the ten city runs, the bus, the tree collision probe,
+physics check, the figure, the ride-mode check, the ten city runs, the bus, the tree collision probe,
 the settings test, the sound test, the banked slalom and the three ski areas, each under a timeout, and
 fails on any Godot script error in a log. The ski areas pass against baselines at the top
 of the script: every run since T1 and S3 (45/45 since K2's traced runs and K3's race, 75/75, 139/139). A PR that adds runs
@@ -20,8 +20,8 @@ raises its baseline; nothing lowers one.
 - **A Godot tool script that throws does not exit.** The process sits there. Always run
   headless scripts under a timeout (validate.sh does) and read the log for `SCRIPT ERROR`.
 - **Headless means no pictures.** `capture.gd`, `capture_resorts.gd` and `bench.gd` need a
-  display. Leave their views in the PR for the owner; use `pipeline/90_preview.py` or
-  `r65_preview.py` for a CPU render when one is enough.
+  display. Leave their views in the PR for the owner; use `pipeline/90_preview.py`,
+  `r65_preview.py` or, for the rider's figure, `tools/figure_preview.py` for a CPU render when one is enough.
 - **Data lives only in the main checkout.** A worktree starts empty; run
   `tools/link_main_data.sh` first. `game/manifest.json` paths point at the main checkout.
 - **Front faces are clockwise** in the generated meshes. A model that renders inside-out
@@ -46,7 +46,7 @@ raises its baseline; nothing lowers one.
   until the session restarts.
 - **`rider.gd` is one coupled system** with `autopilot.gd` and `test_runs.gd`. A change
   that fixes one run has moved failures to others. Before refactoring rider code, record a
-  full-precision ride trace and diff it after (see `docs/OVERNIGHT.md`, "Review"). Before a
+  full-precision ride trace (`tools/ride_trace.sh`) and diff it after (see `docs/OVERNIGHT.md`, "Review"). Before a
   change that can move a ride merges (the rider, the autopilot, a profile, a run's line, a
   baseline), have the `ride-reviewer` subagent (`.claude/agents/ride-reviewer.md`) read it.
   An agent that can't run a Claude subagent (Codex, or any other provider) sends that
