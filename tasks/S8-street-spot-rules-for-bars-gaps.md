@@ -53,13 +53,15 @@ What a person should look at: photographs of Westlake's fountain, to say whether
 long granite ledges, and whether 18 of 23 will do or the rule needs another pass. The misses left are terrace
 edges, half lines and rows. Flat bars read 0 of 5, for reasons in the reference document, and may not be worth a rule.
 
-**The gate doesn't pass.** `wall_rides` fails on all three profiles: 31 wall sites set aside, over the limit of 25. S8
-didn't move a wall, and the failure comes with S7's wall rule: on the same code, S7's spots read the same 31, and the
-pre-S7 spots that main's checkout still holds read 10 and pass. So main's gate passes because its data predates S7.
-Why those run-ins find no floor isn't established; they aren't the walls S7 caps at 3 m. The limit is unchanged, and how
-to settle this is the owner's or the Rider lane's call. Rebuilding main's spots, with or without S8, turns this step
-red for every branch.
+**The gate passes:** `tools/validate.sh` at `21dd526`, merged with `main` at `617ba28`, in 1,274 s at load 6 to 10. On the
+way it first failed at `wall_rides`, 31 wall sites set aside against a limit of 25, on S7's spots as on S8's. The cause
+was the test, not the wall rule, and `87db45d` and `21dd526` fix it with no limit changed (README, Wall rides). The test
+read `on_snow` a frame before a rider on the flat is on snow, and it took walls in order of height, so the count
+followed which walls came first. It now reads 3 and 6 sites set aside on S8's spots, and 0 and 6 on the pre-S7 spots that
+main's checkout still holds.
 
-Every other step passes on the branch merged with `main` at `617ba28`. `validate.sh` stops at the first failure, so the
-steps after `wall_rides` ran by hand, once each, under its timeouts. Survival timed out at load 77 with its tick budget
-failing, and passed on one re-run at load about 25.
+The ride reviewer read `d536c38` and `87db45d`, found no ride defect and no weakening of the gate, and its smaller
+findings are answered in the PR.
+
+For the owner: the limit of 25 is now 4 to 8 times what the test reads, and is unchanged. The Windows build's 28 sites
+isn't checked here. Spot ids are places in a list, and this task moves them, which matters to saved finds (Q1).
