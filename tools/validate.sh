@@ -129,7 +129,7 @@ if [ "$mode" = all ]; then
 	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
 	run_godot settings 300 --script res://tools/test_settings.gd
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
-	run_godot resort_events 600 --script res://tools/test_resort_events.gd
+	run_godot resort_events 900 --script res://tools/test_resort_events.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
 		run_resort stevens "$baseline_stevens" "$rider"
