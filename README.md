@@ -160,7 +160,7 @@ lidar trees within 10 m of each line:
 | Interlaken ravine | 51 | 52 % | 25.0 m |
 | The other ten | 16–36 | 3–43 % | 8.7–17.6 m |
 
-These are the crowns the watershed can separate from the canopy (see Trees, above), not every stem in the forest.
+These are the crowns the watershed can separate from the canopy (the table above), not every stem in the forest.
 The task named four forests, and the ride test and the engine's ground chose between them:
 
 | Line tried | What it met | Kept? |
@@ -180,9 +180,9 @@ and `tree_collision.gd` streams them with the trunks:
 | Map | Conifers | Under 6 m, with boughs | Cleared off the run lines |
 |---|---|---|---|
 | Seattle | 343,404 | 4,036 (1.2 %) | 1 |
-| Mt. Baker | 202,376 | 19,941 (9.9 %) | 6 |
-| Stevens Pass | 211,973 | 11,578 (5.5 %) | 13 |
-| Crystal Mountain | 564,968 | 28,328 (5.0 %) | 24 |
+| Mt. Baker | 202,253 | 19,818 (9.8 %) | 129 |
+| Stevens Pass | 211,854 | 11,459 (5.4 %) | 132 |
+| Crystal Mountain | 564,735 | 28,095 (5.0 %) | 257 |
 
 The city has few because `35_trees.py` keeps tops of 5 m and more, against the ski areas' 4 m (`r30_trees.py`).
 The collider is a cylinder rather than the drawn cone because that cone rises about 44° on a 5 m tree with a
@@ -190,17 +190,38 @@ The collider is a cylinder rather than the drawn cone because that cone rises ab
 from the snow up, and the rider meets it by the crash rule of every other wall: stopped at 5 m/s, down at 12
 (Verification). It has half the drawn radius, 1.2–1.8 m in the 5th to 95th percentiles, since a bough's tip bends and
 the skier gets in among them before the thick limbs stop it. It stands as tall as the trunk's collider, half the
-tree, so a jump can clear it. The autopilot steers round it as it does a trunk. A run clears a small conifer whose
-drawn crown its line passes under, where it clears the trunks on its line, which keeps the line about 1.6 m from
-the collider. The records come from the conifers' instance buffers, so they hold exactly the trees that are drawn.
+tree, so a jump can clear it. The autopilot steers round it as it does a trunk. A city run clears a small conifer
+whose drawn crown its line passes under, which keeps the line about 1.6 m from the collider. A ski area clears
+those within 12 m of a line, the ride test's limit on how far a rider strays, since a piste is cut and brushed.
+With only the crowns cleared there too, riders thrown off Crystal's steep bands met boughs 3.8–7.4 m from a line,
+and on the board Northway Bowl lost 9.1 m/s to one and failed. The wider clearing also took out the two 5 m trunks
+Crystal's skier used to hit, on Bear Pits and Northway Bowl. The records come from the conifers' instance buffers,
+so they hold exactly the trees that are drawn. No ride in the last gate touched a bough.
 
-FRAME_TABLE
+`test_tree_collision.gd` reports what they cost: the frame time riding 500 m through each map's densest tile of
+them, 2,400 frames with the boughs and 2,400 without, in turn, casting what the autopilot casts and moving as the
+rider does. Headless there is no drawing, which colliders don't add to. These ran at a load of 22–40 on 12 cores,
+so the worst frames (up to 126 ms either way) are the machine's:
+
+| Map | Boughs in the tile (at most live) | Frame p50, without / with | Frame p99, without / with | `fill_now`, without / with |
+|---|---|---|---|---|
+| Seattle | 60 (14) | 0.141 / 0.049 ms | 0.748 / 0.662 ms | 1.3 / 1.7 ms |
+| Mt. Baker | 2,492 (847) | 0.157 / 0.152 ms | 2.288 / 2.295 ms | 9.2 / 7.4 ms |
+| Stevens Pass | 1,655 (814) | 0.335 / 0.237 ms | 4.581 / 4.358 ms | 13.0 / 5.6 ms |
+| Crystal Mountain | 1,204 (330) | 0.230 / 0.079 ms | 2.863 / 2.866 ms | 2.7 / 8.9 ms |
+
+The boughs' cost doesn't show above that noise: the p99s stay within 0.23 ms of each other, of a 16.7 ms frame.
 
 Known limits:
 
-- Half the drawn radius is a judgment. Nothing measured it: a search for a published crown width of small
-  subalpine fir or hemlock against height found none to cite, and the lidar's crown is a watershed basin, not a
-  measured crown (its median on these trees is 3.0–3.4 m).
+- Half the drawn radius is a judgment. Nothing measured it, and the lidar's crown is a watershed basin, not a
+  measured crown (its median on these trees is 3.0–3.4 m). The crown equations a search found go by stem diameter
+  ([BC's sapling allometry](https://datahub.bvcentre.ca/dataset/90d96d2d-8dd6-46f0-ac09-d604a35ac341/resource/8fbb420f-e64d-4bfb-aff3-e631ba4a6a06/download/05-07allometricseedlingssaplings-en4.pdf),
+  [western Oregon's largest crown widths](https://ir.library.oregonstate.edu/concern/technical_reports/jd472x893?locale=de)),
+  which the lidar doesn't give, so none was applied.
+- Twelve metres either side of a ski area's line is the ride test's limit, not a piste's measured width, and it
+  clears a glade's line as it does a groomed one. The city's forest runs keep theirs.
+- The frame times above are from a loaded machine, without drawing. `bench.gd` needs a display for the rest.
 - A conifer of 6 m or more keeps only its trunk, as the task asked, though its rim is within reach of a rider 1.7 m tall
   until about 12.5 m: 8.1 % of the city's conifers, 19.5 % of Baker's, 11.7 % of Stevens' and 20.3 % of Crystal's.
 - Boughs are as rigid as a wall. A real one gives, slows the skier and drops its snow. The rider stops dead or
@@ -620,8 +641,8 @@ lands regular again.
 What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against 19.1
 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more air drag
 tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that rides away
-rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38, Stevens
-75/75 and Crystal 139/139, with 5, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
+rather than costing 30 % of the speed. The autopilot rides every run on it: the city 15/15, Baker 45/45, Stevens
+75/75 and Crystal 139/139, with 8, 5, 1 and 2 falls (skis: 9, 5, 0 and 3), all listed in Falls the autopilot
 still takes. Known limits: the heelside figure is a
 choice, and the push and turn rates are the skis'; the picker adds D2's profile when it lands.
 
@@ -1305,13 +1326,14 @@ numbers are in `data/out/verify_report.json`.
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
-| The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features) | 15/15: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 69–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 6.1 m off the line (Interlaken; the others 3.6 m), one hit of 4.8 m/s on Interlaken's ground; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 6 runs fall 8 times and get up (Falls the autopilot still takes, below). On the snowboard 15/15 as well, 6 runs with 8 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 119 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
+| Trunks and boughs (`test_tree_collision.gd`), on Seattle and each ski area: at a small conifer with 8 m of clear ground before it, a ray at 1 m and one just over the collider, a capsule, and the rider at 5 and 12 m/s on skis and on the board; the ray at a conifer just over the 6 m limit and, in the city, a deciduous tree under it; the camera 2 km away and back | Each ray stops at the collider's surface, within 0.02 m, and the one over it passes. The capsule stops within 0.03 m of its contact. At 5 m/s the rider stops within 0.02 m of it with no crash, and at 12 m/s crashes at 11.5 m/s into `TreeCollision`, on both profiles. The taller conifer and the deciduous tree, crowns 3.5–4.2 m, stop the ray at the trunk. 2 km away the ray misses, and back it hits. The frame time is in Forest runs and boughs | ✅ rays within 0.06 m, the capsule and the rider within 0.1 m, the crash by the wall rule |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
@@ -1409,7 +1431,7 @@ Known limits:
   are named by the keys held, not by a hand on the plank. The skier and the boarder are figures built from
   primitives (Rider profiles).
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
-  harder: 14 of the 265 runs have a fall on skis and 11 on the snowboard (Falls the autopilot still takes, below).
+  harder: 14 of the 274 runs have a fall on skis and 12 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
@@ -1491,9 +1513,9 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 18 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
-trunks and rejoined the line after a fall). The ski areas' 11 are on K4's ground and reroute (Rideable),
-with Baker on all 44 of its lidar tiles: Baker 5, two on The Canyon; Stevens none; Crystal 6, two of them
+are the 17 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
+trunks and rejoined the line after a fall). The ski areas' 8 are on K4's ground and reroute (Rideable),
+with Baker on all 44 of its lidar tiles: Baker 5, two on The Canyon; Stevens none; Crystal 3, one of them
 Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.2 m EFH. With K4's first
 reroute, which ignored height, Baker fell 8 times on its 44 tiles and 8 on the first build's 35, and
 Crystal 3; with the blend alone Baker fell 6 times on 35 tiles, before that 7, and on the gridded DEM 8,
@@ -1510,28 +1532,26 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
 | High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
+| Interlaken ravine | 475 m, 543 m | 5.0 m, 5.4 m EFH | the footway's 30–50° pitches, at 3× relief, onto benches of 2–16° | City map: ease the pitches |
 | Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
 | Lower Canuck's (Baker) | 194 m | 3.7 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Pan Face (Baker) | 437 m | 4.6 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | The Canyon (Baker) | 280 m | 4.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | The Canyon (Baker) | 339 m | 9.6 m/s into the ground | a steep face met faster than the 7.7 m/s wall threshold | Autopilot |
 | Gunners Bowl (Baker) | 59 m | 5.0 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
-| Bear Pits (Crystal) | 97 m | 13.8 m/s into a trunk | off a cliff band into a trunk beside the line | Autopilot |
-| Bear Pits (Crystal) | 156 m | 3.5 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
+| Bear Pits (Crystal) | 157 m | 4.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Brain Damage (Crystal) | 41 m | 3.9 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Northway Bowl (Crystal) | 65 m | tilted, 10.2 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
-| Northway Bowl (Crystal) | 214 m | 12.4 m/s into a trunk | a trunk beside the line | Autopilot |
-| Snorting Elk Bowl (Crystal) | 76 m | 3.4 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 14 falls in 11 runs. In the city: the
+On the snowboard (`--rider snowboard`) the same ride tests take 16 falls in 12 runs. In the city: the
 three starts (Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m),
-Volunteer Park's tilted landing, and a 3.2 m landing at 2071 m on Pike Street to the piers. At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
+Volunteer Park's tilted landing, a 3.2 m landing at 2071 m on Pike Street to the piers, and three on the
+Interlaken ravine (5.0 m at 475 m, 5.1 m at 507 m, tilted at 6.7 m at 539 m). At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
 9.0 m/s into the ground at 335 m) and Gunners Bowl (5.5 m and 5.8 m, where the skis fall once). At
 Stevens a tilted landing on Tye Cliffs/Chutes (2.0 m), which the skis ride clean. At Crystal: Bear Pits
-(tilted at 10.9 m EFH off the cliff band, where the skis hit a trunk, then 3.5 m) and Northway Bowl
-(tilted, 9.3 m). It misses First Hill's second drop, Kinnear Park's lip on both courses, Lower Canuck's,
-The Canyon's lip at 280 m, Brain Damage, Snorting Elk Bowl and Northway Bowl's trunk: a different speed
-at the same lips, not a better rider.
+(4.3 m) and Northway Bowl (tilted, 9.3 m). It misses First Hill's second drop, Kinnear Park's lip on both
+courses, Lower Canuck's, The Canyon's lip at 280 m and Brain Damage: a different speed at the same lips, not
+a better rider.
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
