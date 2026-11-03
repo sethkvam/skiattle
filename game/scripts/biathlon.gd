@@ -332,15 +332,18 @@ static func make_rifle() -> Node3D:
 	return rifle
 
 
-## On the skier's back, muzzle up across the shoulders; the transform is in the rider's Visual.
+## On the skier's back, muzzle up across the shoulders; the transform is in the figure's spine, whose +z
+## is the back.
 static func sling(rifle: Node3D) -> void:
-	rifle.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0).rotated(Vector3.BACK, 0.45), Vector3(0.0, 1.15, 0.24))
+	rifle.top_level = false
+	rifle.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0).rotated(Vector3.BACK, 0.45), Vector3(0.0, 0.30, 0.14))
 
 
 ## Off the back and in the shoulder, from eye height down the lane.
 static func shoulder(rifle: Node3D, r: Race) -> void:
 	var eye := r.muzzle() + Vector3.DOWN * 0.08
 	var side := r.bank.right * 0.08
+	rifle.top_level = true  # the body goes down round it
 	rifle.global_transform = Transform3D(Basis.looking_at(r.lane, Vector3.UP), eye + side + r.lane * 0.25)
 
 
