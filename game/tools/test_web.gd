@@ -30,7 +30,14 @@ const SHOT_BUDGET_MS := 8.0  # half a 60 Hz frame, on an average shot
 const SETTLE_FRAMES := 6
 
 ## [run, metres along it, m/s, ° off the line], from --search.
-const SITES := []
+const SITES := [
+	["First Hill to Smith Tower", 10.0, 24.0, 0.0],
+	["Pike Street to the piers", 250.0, 24.0, -30.0],
+	["Pike Street to the piers", 70.0, 24.0, -15.0],
+	["Pike Street to the piers", 430.0, 24.0, -30.0],
+	["First Hill to Smith Tower", 290.0, 24.0, 0.0],
+	["Pike Street to the piers", 2010.0, 18.0, 15.0],
+]
 
 var _scene: Node3D
 var _terrain: Terrain3D

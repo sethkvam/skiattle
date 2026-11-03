@@ -40,9 +40,10 @@
 # from, and a release at the bottom keeps the speed within 0.1 m/s. With the rider's own drag the swing
 # matches a pendulum with that drag, integrated here. Steering does nothing on the rope. A shot finds the
 # nearest face in its cone and no other; a web to a wall 40 m out and 20 m up tows a stopped rider up a
-# 20° slope as the rope's angle says; a shot into nothing changes nothing. A release at the bottom lands
-# fast and soft, one high up crashes on its EFH; a rope comes taut past its anchor with no jerk and lifts
-# the rider off the snow; a wall ride, or a wall met too fast, ends it.
+# 20° slope as the rope's angle says, and on the flat right to the wall without a crash; a shot into nothing
+# changes nothing. A release at the bottom lands fast and soft, one high up crashes on its EFH; a rope comes
+# taut past its anchor with no jerk and lifts the rider off the snow; a wall ride, a wall met too fast, or
+# standing higher than its anchor ends it.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -1207,6 +1208,7 @@ func _webs(world: Node3D) -> bool:
 	ok = await _web_no_steering(world) and ok
 	ok = await _web_shots(world) and ok
 	ok = await _web_tow(world) and ok
+	ok = await _web_tow_to_wall(world) and ok
 	ok = await _web_tow_across(world) and ok
 	ok = await _web_miss(world) and ok
 	ok = await _web_release(world, "bottom") and ok
@@ -1428,7 +1430,7 @@ func _web_tow(world: Node3D) -> bool:
 		for i in 150:  # 2.5 s
 			await physics_frame
 			var u := (anchor - p).normalized()
-			if v * snow.dot(u) < Web.TOW_V:
+			if v < Web.TOW_V:
 				v += Web.TOW_A * (u - n * u.dot(n)).length() * dt
 			v -= (Rider.G * sin(pitch) + _profile.mu_glide * Rider.G * cos(pitch) + k * v * v) * dt
 			v = maxf(v, 0.0)
@@ -1444,6 +1446,32 @@ func _web_tow(world: Node3D) -> bool:
 	await _free(rider)
 	wall.queue_free()
 	_free_body(slope)
+	await physics_frame
+	return good
+
+
+## Towed across the flat right up to the face it is stuck to: as the rope steepens the speed along it falls,
+## and the speed into the wall must stay under what a crash takes.
+func _web_tow_to_wall(world: Node3D) -> bool:
+	var floor := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+	var wall := _web_wall(world, 40.0, 30.0, 30.0)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	await _until(func(): return rider.on_snow, 1.0)
+	rider.web = true
+	var fastest := 0.0
+	var reached := false
+	for i in 900:
+		await physics_frame
+		fastest = maxf(fastest, -rider.velocity.z)
+		if rider.fallen or rider.global_position.z < -39.0:
+			reached = true
+			break
+	var good: bool = reached and rider.crashes.is_empty() and fastest < Rider.WALL_CRASH_V
+	print("web towed across the flat to its wall: at most %.2f m/s towards it (a crash takes %.2f), crashes %d  -> %s" % [fastest, Rider.WALL_CRASH_V, rider.crashes.size(), "PASS" if good else "FAIL"])
+	await _free(rider)
+	wall.queue_free()
+	floor.queue_free()
 	await physics_frame
 	return good
 
@@ -1538,16 +1566,19 @@ func _web_lift(world: Node3D) -> bool:
 	rider.rope = Web.new(anchor, anchor.distance_to(rider.global_position + Vector3.UP * Web.HAND))
 	rider.web = true
 	var high := 0.0
+	var lift_v := -1.0  # the speed it came off the snow at
 	var energy := INF
 	var gained := 0.0
 	var worst_jerk := 0.0
 	var was: float = rider.velocity.length()
-	for i in 300:
+	for i in 600:
 		await physics_frame
-		if rider.rope == null:
+		if rider.rope == null or (lift_v >= 0.0 and rider.velocity.y <= 0.0):  # to the top of the swing
 			break
 		high = maxf(high, rider.global_position.y)
 		if not rider.on_snow:
+			if lift_v < 0.0:
+				lift_v = was
 			var e: float = 0.5 * rider.velocity.length_squared() + Rider.G * rider.global_position.y
 			gained = maxf(gained, e - energy)
 			energy = minf(energy, e)
@@ -1555,9 +1586,10 @@ func _web_lift(world: Node3D) -> bool:
 		was = rider.velocity.length()
 		if rider.on_snow and high > 1.0:
 			break
-	# Up to v²/2g = 20 m over the snow less the drag, and past the hand's level with the anchor it goes slack.
-	var good: bool = high > 8.0 and gained < 0.05 and worst_jerk < 0.5 and rider.crashes.is_empty()
-	print("web past its anchor at 20 m/s: up %.1f m off the snow, %.3f m²/s² gained in the air, at most %.3f m/s lost in a frame  -> %s" % [high, gained, worst_jerk, "PASS" if good else "FAIL"])
+	# The rise is the speed's at the lift, v²/2g, less the drag: it can't be more, and the swing is too short for the drag to take a fifth.
+	var want: float = lift_v * lift_v / (2.0 * Rider.G)
+	var good: bool = lift_v > 0.0 and high <= want and high > 0.8 * want and gained < 0.05 and worst_jerk < 0.5 and rider.crashes.is_empty()
+	print("web past its anchor from 20 m/s, 60 m out: off the snow at %.1f m/s, up %.1f m of v²/2g %.1f m, %.3f m²/s² gained in the air, at most %.3f m/s lost in a frame  -> %s" % [lift_v, high, want, gained, worst_jerk, "PASS" if good else "FAIL"])
 	await _free(rider)
 	floor.queue_free()
 	await physics_frame
@@ -1586,6 +1618,19 @@ func _web_ends(world: Node3D) -> bool:
 	for b in site:
 		b.queue_free()
 	await physics_frame
-	var good: bool = off_wall and down
-	print("web: gone on a wall ride %s, gone on a crash %s  -> %s" % [off_wall, down, "PASS" if good else "FAIL"])
+	# Standing on a roof higher than its anchor, as after a swing let go a beat late: it isn't dragged off.
+	var roof := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+	var high: CharacterBody3D = await _clear_rider(world)
+	high.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	await _until(func(): return high.on_snow, 1.0)
+	high.rope = Web.new(Vector3(0.0, -15.0, -25.0), 30.0)
+	high.web = true
+	for i in 30:
+		await physics_frame
+	var stayed: bool = high.rope == null and high.velocity.length() < 0.5 and high.swings.size() == 1
+	await _free(high)
+	roof.queue_free()
+	await physics_frame
+	var good: bool = off_wall and down and stayed
+	print("web: gone on a wall ride %s, gone on a crash %s, gone over its anchor with the rider staying put %s  -> %s" % [off_wall, down, stayed, "PASS" if good else "FAIL"])
 	return good
