@@ -34,6 +34,8 @@
 # 360 flip and pop shove-it caught land clean with the rider's heading held, ones flicked too late
 # to come round are bails and the rider gets up, an ollie off the flat has air for a kickflip, and
 # a manual counts once held and drags.
+# The boost (scoring.gd): tucked on the flat from 12 m/s, the speed is what its thrust, friction and drag
+# give (integrated here); standing up or braking it adds nothing.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -124,6 +126,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _wall_rides(world) and ok
 	ok = await _wall_and_grind(world) and ok
+	ok = await _boost(world) and ok
 	if _profile.deck_free:
 		ok = await _deck_tricks(world) and ok
 		ok = await _ollie_flip(world) and ok
@@ -161,6 +164,47 @@ func _coast(world: Node3D, steer: float, v0: float) -> float:
 	body.queue_free()
 	await physics_frame
 	return v
+
+
+## Speed after 2 s on the flat from 12 m/s with the boost set, and how it is ridden.
+func _boosted(world: Node3D, thrust: float, tuck: bool, brake: bool) -> float:
+	var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+	var rider: CharacterBody3D = _rider()
+	world.add_child(rider)
+	await physics_frame
+	rider.place(Vector3(0, 0.05, 60.0), Vector3.FORWARD)
+	rider.velocity = Vector3.FORWARD * 12.0
+	rider.tuck = tuck
+	rider.brake = brake
+	rider.boost = thrust
+	for i in 2 * Engine.physics_ticks_per_second:
+		await physics_frame
+	var v := rider.velocity.length()
+	rider.queue_free()
+	body.queue_free()
+	await physics_frame
+	return v
+
+
+func _boost(world: Node3D) -> bool:
+	var thrust := 1.5
+	var plain: float = await _boosted(world, 0.0, true, false)
+	var boosted: float = await _boosted(world, thrust, true, false)
+	var gain := boosted - plain
+	# Integrated here: the thrust against gliding friction and tucked drag, from 12 m/s, for 2 s.
+	var k: float = 0.5 * Rider.RHO * _profile.cda_tuck / Rider.MASS
+	var v_ref := 12.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for i in 2 * Engine.physics_ticks_per_second:
+		v_ref += (thrust - _profile.mu_glide * Rider.G - k * v_ref * v_ref) * dt
+	var up: float = await _boosted(world, 0.0, false, false)
+	var up_set: float = await _boosted(world, thrust, false, false)
+	var braked: float = await _boosted(world, 0.0, true, true)
+	var braked_set: float = await _boosted(world, thrust, true, true)
+	var ok := absf(boosted - v_ref) < 0.05 * (v_ref - 12.0) + 0.05 and gain > 0.0 and up_set == up and braked_set == braked
+	print("boost: %.2f m/s after 2 s at %.1f m/s² tucked (integrated %.2f), %.2f m/s more than without; standing %.2f = %.2f, braking %.2f = %.2f -> %s"
+			% [boosted, thrust, v_ref, gain, up_set, up, braked_set, braked, "PASS" if ok else "FAIL"])
+	return ok
 
 
 func _carve(world: Node3D) -> bool:

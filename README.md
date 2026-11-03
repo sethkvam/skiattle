@@ -369,6 +369,7 @@ every 100 m you pass is a checkpoint. Straying more than 60 m from the line or f
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
 (Events, heats and medals, below), the biathlon (Biathlon, below) and the zombie survival (Zombie survival,
+below). Beside each run a **Trick** button rides it for points instead of time (Trick runs, combos and boost,
 below).
 
 | Keys | Pad | |
@@ -377,6 +378,7 @@ below).
 | W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise |
 | S or ↓ | left trigger | brake (a skidded stop) |
 | Space | A | jump; hold to charge it |
+| Q | left stick, pressed | on a timed run or a cross: hold to spend the boost meter as thrust (it tucks too) |
 | J / L | right stick ← / → | in the air: spin left / right |
 | I / K | right stick ↑ / ↓ | in the air: flip forward / back |
 | Shift | right shoulder | in the air: grab (with W the tips, with S the tails, else a safety grab; on the board a nose grab, a tail grab or an Indy) |
@@ -488,7 +490,7 @@ stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s afte
 facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The HUD's trick line says how
 each landing went: "Landed", "Hard landing", "Stumbled" or "Crashed", with the EFH and why.
 
-For later tasks (S4's scoring, L1's judging) the rider emits `landed(landing)` after every landing: the
+For the scoring and the judges (Trick runs, combos and boost; The judges) the rider emits `landed(landing)` after every landing: the
 EFH and v⊥, the result (clean, hard, stumble or crash) and why, the skis' and body's angles off, whether it was
 switch, the spin and flip in degrees, the grabs held and the trick names. It emits `crashed(crash)` for
 landings and walls. Both are kept since the last placing in `rider.landings` and `rider.crashes`.
@@ -539,7 +541,7 @@ corner ends the ride, and an inside one is met like any wall. Over a `wall` spot
 The rider emits `wall_rode(ride)` as each ride of 0.15 s or more ends (the air a landing counts from) and keeps
 them in `rider.wall_rides`: its name (on a board,
 frontside with the chest to the wall and backside with the back to it), the speed in and into the wall, the
-distance, the height gained, the time, what it hit and how it ended. S4 can score it from those. The HUD's trick
+distance, the height gained, the time, what it hit and how it ended. The scoring pays it from those (Trick runs, combos and boost). The HUD's trick
 line says "Wallride", then the distance and height. The autopilot never rides a wall.
 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
@@ -687,7 +689,7 @@ named an Ollie. Flipped decks are named once within 20° of a whole turn, so a b
 **Manuals.** On the snow, Shift held above 2 m/s is a manual, and with W a nose manual. It counts once held 0.5 s, and
 the end in the snow adds μ 0.05 (a choice): from 10 m/s, 2 s ends at 7.72 m/s against 8.64 coasting. It is lost when the
 snow's angle changes by 15° from where it began, or at a crash. It takes a new press after that. Each is kept in
-`rider.manuals` and emitted by `manualled`, for S4 to score.
+`rider.manuals` and emitted by `manualled`, which the scoring pays (Trick runs, combos and boost).
 
 **The autopilot rides 6 of the 13 city courses on it** (skis and the board ride all 13):
 
@@ -711,8 +713,7 @@ reported rather than passed: the limits weren't loosened, and the snowskate has 
 baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
 
 Known limits: a spin or a flip of the body carries the deck with it, as if held, where a loose deck might leave; a bailed
-deck is back under the rider when it gets up; grinds wait for S2, and S4 hasn't scored the names yet. A manual has no
-balance to keep beyond the 15° rule.
+deck is back under the rider when it gets up. A manual has no balance to keep beyond the 15° rule.
 
 Sources: Ambition's decks (8.5" × 32.5", channelled base) as SkatePro lists them, https://www.skatepro.ca/en/327-33521.htm;
 Crockett, K. and Jensen, J. (2007), Kinematic analysis and muscular activity of skateboard propulsion in experienced
@@ -841,11 +842,11 @@ J1's features are colliders of their own, there wherever the camera is. With the
 start, the autopilot rides the cross course on that ground in 112.2, 117.2 and 132.9 s at 26, 18 and
 12 m/s, against 111.9, 117.0 and 132.9 s with the camera following it.
 
-**Judged events.** Until S4 scores runs, a judged event takes each run's score from a hook,
-`ride.gd`'s `score_hook`. It is given the run (its time, landings, crashes and last trick) and returns a
-score, or nothing, as it does until S4. Medals go by thresholds, as in SSX Tricky's Showoff: each judged
-event carries Garibaldi's, gold 55,000 points, silver 40,000 and bronze 25,000 (the game's manual,
-`docs/GAME_LOOP.md`). A slopestyle tie goes to the better other run, and a big air tie to the better
+**Judged events.** A judged event takes each run's score from a hook, `ride.gd`'s `score_hook`: the
+judges below, or a test's script. It is given the run (its time, landings, crashes, main trick and what the
+judges watched) and returns a score. Medals go by thresholds, as in SSX Tricky's Showoff, on the judges'
+scale: the slopestyle's gold at 75, silver 60 and bronze 45; the big air's, on its two jumps, 150, 120 and 90;
+the freeride's 80, 65 and 50. All are game values (The judges, below). A slopestyle tie goes to the better other run, and a big air tie to the better
 best jump; these tie-breaks are the game's, not checked against the ICR. Big air takes two jumps as
 different tricks when their names differ (`rider.gd`'s names: 360, Backflip + Mute …), not by FIS's
 finer rules.
@@ -855,8 +856,9 @@ finer rules.
 arch, out of the map, does that by itself.
 
 **The career file.** `career.json`, beside `best_times.json`, keeps each event's best medal and its best
-results: a cross's best place and qualification time, a judged event's best score, a freeride's best time.
-The picker shows them beside the event.
+results: a cross's best place and qualification time, with a mark if boost set that time, a judged event's
+best score, a freeride's best time, and the tricks landed in judged events, which the judges' progression reads. The picker shows the results
+beside the event.
 
 Known limits:
 
@@ -869,8 +871,143 @@ Known limits:
   it. No trees had to be cleared from Admiral Way's line (`51_runs.py`).
 - **The bracket is predictable.** The caps decide every heat the rider isn't in, so a faster cap always
   beats a slower one, and the riders at one cap are split only by the draw. X1's rivals change that.
-- **No scores yet.** The slopestyle, the big air and the freeride give no score or medal until S4; the
-  freeride keeps its best time.
+
+### Trick runs, combos and boost
+
+Each run has a Trick variant, its button beside the run's, scored instead of timed: SSX Tricky's Showoff
+(`docs/GAME_LOOP.md`). `scripts/scoring.gd` holds the rules, and it takes the rider's own reports, so every
+trick `rider.gd` names is scored by name. All the values are game values, set against the rider's rates
+(540°/s of spin, 360°/s of flip, about 1.4 s of air off a charged jump on the flat).
+
+| Trick | Points |
+|---|---|
+| Spin | 500 a half turn: a 360 is 1,000, a 1080 3,000 |
+| Flip | 2,000 a whole flip |
+| Grab | 500, and 1,000 a second held |
+| Taken riding switch | +500 |
+| Snowskate's deck | 1,500 a whole roll, 500 a half turn under the feet: a 360 flip is 2,500. An ollie is 200 |
+| Grind | 500, and 100 a metre; half if it ended by losing the balance |
+| Wall ride | 500, and 100 a metre along it or up it |
+| Manual | 500, and 500 a second held |
+
+A landing keeps its tricks' points whole when clean, 75 % when hard and 50 % on a stumble, and nothing in a
+crash. Tricks chain while each comes within 3 s on the snow of the last; the clock stops in the air and on a
+rail. A chain pays its points times its links, up to ×5, when it is banked: 3 s after its last trick, or at the
+finish. A crash, or R back to a checkpoint, loses the open chain, so a rider can't carry one over ground it can
+ride again. The HUD shows the score and the open chain under the trick line, and each trick line says what its
+trick paid.
+
+A run's best score is kept beside its best time, in `best_times.json` under `trick: <run>`, per rider as the
+times are, and the Trick button shows it with its medal. The medals are Garibaldi's thresholds, gold 55,000,
+silver 40,000 and bronze 25,000 (the game's manual, `docs/GAME_LOOP.md`), taken as what a kilometre of run
+asks for: they scale with the run's length, with a quarter of them the least, so a 100 m run asks gold at 13,800.
+
+**Boost.** Tricks fill a meter over the progress bar on a race, which here is a timed run or a cross's
+qualification and heats: SSX Tricky divides a course into its Race and its Showoff in the same way. 4,000 points
+fill it, before any combo, so a 360 fills a quarter. Holding Q tucks and spends it in 5 s of holding, as
+1.5 m/s² along the plank: the pull of the Admiral Way cross's 8.9° mean pitch (g sin 8.9°), so it rides that
+slope as if it were twice as steep. It pushes and spends only tucked on the snow, not braking, on water or in a
+manual. The meter starts each run or heat empty. A Trick run, a judged event, a slalom, a biathlon and a survival don't spend
+it. A boost gains 2.8–2.9 m/s over 2 s on the flat from 12 m/s, as its thrust against friction and drag gives. The
+other riders in a heat do no tricks, so only the player has it.
+
+**A boosted best time keeps a mark.** A run that spent any boost reads `1:25.00 boosted` on the result line, and
+so does its best time there and on the run's button. `best_times.json` keeps the mark under `boosted: <run>` beside
+the time, so a save with no mark loads as unboosted and the time stays a plain number. There is one best a run: the
+faster time wins, boosted or not, and the mark goes with it. A faster unboosted time takes the mark off, and a slower
+one leaves the boosted best standing, marked. Holding Q with an empty meter pushes nothing, so it marks nothing. A
+cross's qualification time keeps the same mark in the career file, as `qualification_boosted`.
+
+Known limits:
+
+- **Nobody has played it.** The points, the 3 s and the ×5, the boost and the scale of the medals are first
+  values against the rider's rates; a playtest will move them.
+- **A Trick run has no clock.** R, or stepping back up a rise, can ride a stretch again for more points, at the
+  cost of the open chain. SSX Tricky's courses only run downhill.
+- **Repeats pay in full.** The same trick pays the same each time, so a run of 360s can score as well as a
+  varied one. The judges mind (below); the Trick score doesn't.
+- **A boosted best hides the unboosted one.** Once a boosted time beats an unboosted best, that best is gone, and
+  an unboosted time slower than the boosted one isn't kept. The mark stays true of the time it sits on, so the
+  faster-wins rule stands; two bests a run would keep both, at the cost of a second number on every button.
+- **SSX's other meter rules aren't here.** The meter doesn't drain while riding without jumping, and a full one
+  opens no Uber tricks, TRICKY letters or infinite boost (`docs/GAME_LOOP.md`).
+- **UW street line.** `docs/GAME_LOOP.md`'s Showoff course waits for its route to be cleaned up; the variant
+  rides the runs the map has.
+- **The HUD is unseen.** Headless has no pictures. The score sits under the trick line and the meter over the
+  progress bar's distance line; the owner can check them from any Trick run and timed run, and a pad's focus
+  across a run's two buttons.
+
+### The judges
+
+`scripts/judging.gd` scores the judged events the way `docs/GAME_LOOP.md` sets out, from what the game measures
+on the run (`Judging.Watch`, which keeps the run's airs across a checkpoint reset). Six simulated judges mark
+each run or jump, each an integer with up to 3 points of seeded noise either way. The high and low are dropped and
+the other four averaged (FIS ICR 3403, 3403.2). The rules name the criteria; how each is read from the game's
+numbers below is the game's choice. Each new event draws a new seed, and a test can fix it (`ride.judge_seed`).
+
+**Slopestyle and big air.** Each judge's overall impression, 0–100, weighs five criteria equally (ICR 3403;
+the judges' handbook, HB 8). A hit is an air with a trick, a grind, a wall ride or a manual.
+
+| Criterion | What it reads | 0–100 |
+|---|---|---|
+| Difficulty | Each hit's rotation, flips and grabs: 8 a half turn of spin (a 1080 is 48), 25 a flip, up to 20 for a grab held 1 s, up to 40 for a rail | The best hits' average, over 1 hit for a big air jump and over 6 for a slopestyle run (Level A's 6 judged hits, ICR 3102.3.3), so a run that hits fewer scores less |
+| Execution | S3's landing: skis and body off the travel and the slope's normal, and the EFH | Half for how far inside the 30° tolerance it came down, half falling from all at 1.5 m EFH to none at 3 m. A stumble keeps half, a crash nothing |
+| Amplitude | Height over the lip, and landing in the sweet spot, half each | Height against what the jump gives at the top of its soft speeds with the pop, (v sin θ + 1.2)²/2g: 4.09 m on the big air, 1.25–2.09 m on Kinnear's kickers, 2 m off no feature. The sweet spot runs from a third of the way down a landing to its foot, which on the big air is its 28° point (J1: 29.3 m from the lip on a landing from 20 to 47.9 m), as `docs/GAME_LOOP.md` asks |
+| Variety | Different kinds and directions: spin left or right, flip forward or back, each grab, the deck, rail, wall, manual | Full at 3 kinds in a big air jump, half if the jump repeats an earlier one of the final; full at 6 in a slopestyle run |
+| Progression | Tricks new to the career, kept in the career file | The share of the run's landed tricks that are new. A trick that crashed wasn't landed: it isn't new, it stays off the career's list, and landing it later still counts |
+
+A run with a crash is capped at 25 before the noise, a game value. A run of no tricks scores about nothing, so the
+autopilot's jumps do. Big air counts the best 2 of 3 jumps with different tricks (L1, ICR 3502.3.1): a jump's trick
+is its air with the most named in it, so a bump after the landing doesn't take its place.
+
+**Ground scores once.** Once a rider has gone back along the line, by R, by being put back or on foot, no hit
+counts until it takes off past the furthest point it had reached, within 3 m for the line's own jitter. So a kicker,
+a rail or a jump off the flat can't pad a run by being hit twice, and the HUD's trick line says "ground ridden
+already: no score". A crash on that ground still counts, so going back costs and never pays. The rule needs one
+number along the line, which is why it stands in place of "a kicker scores once": that would need to know which
+kicker an air left, and would leave rails and flat jumps open. Ridden forward down Kinnear Park's line with a 360 off
+each air, the line never reads as going back (0.00 m), and no hit is lost. A freeride has no line to keep to and R
+starts it again, so the rule doesn't apply there.
+
+**Freeride.** Each judge starts at 50 and moves up to 10 either way on each of the FWT's five criteria (FWT Judging
+Rulebook 1.3, 2.1, by way of `docs/GAME_LOOP.md`), then takes off the deductions (FWT-J 4.3).
+
+| Criterion | −10 to +10 |
+|---|---|
+| Line | Steepness and exposure under the path, half each: mean slope from 20° to 40°, and the share over 45° up to a quarter (Cowboy Cliffs' whole face is median 38.3°, 25 % over 45°) |
+| Control | Down from +10: 10 a crash, 2.5 a hard landing or stumble, 1 a second an edge let go |
+| Technique | The share of the time moving on a held edge: the share `rider.gd`'s carve gives back, from all at 35 % of the speed across the plank to none at 70 % |
+| Fluidity | Speed while moving for that steepness: full at 0.4 m/s a degree, so 15 m/s on 38°, which rides Cowboy Cliffs' 817 m line in 54 s, inside the 40 s to 3 min a run takes (Frontiers 2025) |
+| Air & style | Airs of a metre or more: up to a quarter of the range by height over 3 m, and a quarter with a trick, kept by how soft it landed. No air is the bottom |
+
+| Deduction | Points | How the game reads it |
+|---|---|---|
+| Stopped or side-slipping | 1 a whole second, in all | Under 1 m/s after leaving the gate; or under 6 m/s with 70 % or more of the speed across the skis |
+| Hand drag | 1–3 | The rider has no hands to drag, so a landing hard enough to put one down: 1 at 1.5 m EFH up to 3 at 3 m; a stumble 3 |
+| Crash | 15–20 | 15, up to 20 from 6 m EFH, or a wall met as hard |
+
+Time down after a crash is the crash's deduction, not a stop, and so is the first second after getting up (a game
+value: the 2 m/s² push reaches 1 m/s in 0.5 s). Time stopped doesn't count against fluidity.
+
+The medals' scales are game values, set against what these rides score on the ground. On J1's big air under the
+autopilot, a Backside 360 with a Nose grab held 0.7 s scores 73.25 the first time and 48.25 repeated, and a Backflip
+64.50: 137.75, silver (seed 2026). Down Cowboy Cliffs the autopilot, which does no tricks and falls once, scores 39.25 with 17 off (the same seed).
+
+Known limits:
+
+- **Scale, not judgment.** The criteria's readings are arithmetic on the game's numbers. A judge's noise is
+  independent of the run, and no judge favours a criterion or a rider, as real panels do.
+- **Different tricks go by name**, as L1's rule does, not by FIS's finer rules.
+- **Line reads the snow under the rider.** The doc asks for the 1 m slope grid (`face()` in
+  `game_loop_courses.py`); the rider's own contact normal gives the same ground's slope, but not how exposed
+  the ground beside it is.
+- **The FWT's panel.** The rulebook's PDF couldn't be read here (no PDF reader in the sandbox), so its figures
+  are the ones `docs/GAME_LOOP.md` took from it. The panel of six with the high and low out is FIS's, used for
+  the freeride too.
+- **A hand drag is inferred**, as above.
+- **Only the keys do tricks.** The autopilot does none, so the ride tests script them: three jumps on the big air,
+  and one run down Kinnear Park's line with a 360 off each air. That run's airs are low (0.37 and 0.57 m on the
+  kickers, against their tops of 1.26 and 2.09 m) and miss the sweet spot, so no test has a slopestyle landed there.
 
 ### Biathlon
 
@@ -1277,7 +1414,9 @@ numbers are in `data/out/verify_report.json`.
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 23/23 actions named with their keys and pad controls | ✅ |
-| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Scoring (`test_ride_mode.gd`, `test_rider_physics.gd`): a scripted trick sequence on the rider's own signals on a Trick run, a boost meter held and let go on a timed run, and the thrust on the flat on all three profiles | 360 + Safety (2,000) clean and a Backflip (1,500, hard) chain to 3,500 ×2 and bank at 7,000 after 3 s; a 720 is lost to a crash; a grind, a wall ride and a manual (1,500 each) bank ×3 at the finish: 20,500. It is read back from the file, a worse run leaves it, and the menu shows it. A 720 fills half the meter; 1 s held spends a fifth at 1.5 m/s²; in the air it holds, empty it stops, a hard Backflip fills 0.375; a Trick run fills but doesn't spend. A boosted 1:25 beats an unboosted 1:30 and reads `best 1:25.00 boosted` in the menu after a reload; an unboosted 1:28 leaves it, an unboosted 1:20 takes the mark off, a boosted 1:22 is marked as its own and leaves the best unmarked, and a save with no mark loads unboosted. Thrust on the flat from 12 m/s for 2 s: 13.74 m/s on skis and 13.43 on the board and the snowskate, each its integrated figure, 2.88 and 2.81 m/s more than without; standing or braking it adds nothing | ✅ the score fixed; best scores kept as best times are; the meter as specified; a boosted best never mistaken for an unboosted one |
+| Judges (`test_events.gd`): a scripted big air final from a seed, a scripted slopestyle, a scripted freeride on `Judging.Watch`'s frames with and without a 3 s stop, three real jumps with tricks on J1's big air, and scripted landings along Kinnear Park's line going back and a real run down it | Seed 2026: 89.25, 61.25 (the repeat), 58.50, counting 147.75 and not the repeat's 150.50; the same seed gives the same marks, another seed others; six judges a jump, the high and low out. The freeride scores 65.25, and 62.25 with a 3 s stop or side-slip: every judge 3 lower. Deductions 1–3, 15–20 by their bands. The real jumps: 73.25, 48.25, 64.50, 137.75, silver. Going back on Kinnear Park's line: a 1080 at 370 m counts, and after R to 300 m it doesn't, from there or from 360 m, nor does a rail, until past 370 m; the run's difficulty is 10.67, not 18.67. Ridden forward with tricks, 0.00 m back and 0 hits void. A crashed Backflip stays off the career's list, and landing it next counts as new | ✅ the same from a seed; a repeated trick counts once; a 3 s stop loses 3 points; ground scores once; a crash isn't landed |
+| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 116.7 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.7, 123.4 and 117.5 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 119 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
@@ -2268,8 +2407,8 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd   
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
-godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files
-godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter
+godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores and judges, the Admiral Way cross, the big air, the slopestyle going back, the Cowboy Cliffs freeride, ~120 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s

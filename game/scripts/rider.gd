@@ -184,6 +184,8 @@ var wall_ride := false
 ## snow, grab held above MANUAL_V is a manual, on the nose with tuck.
 var deck_flip := 0
 var deck_shove := 0
+## m/s² of boost along the plank while tucked on the snow, set by the game each frame (scoring.gd).
+var boost := 0.0
 
 var driver: Object = null
 ## What the player sees (rider_figure.gd), handed a pose each physics frame.
@@ -305,6 +307,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	velocity = Vector3.ZERO
 	steer = 0.0
 	tuck = false
+	boost = 0.0
 	brake = false
 	jump = false
 	spin = 0.0
@@ -988,6 +991,8 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3))
 		if fwd.y > 0.0 and v.dot(fwd) < walk:
 			v += fwd * (walk - v.dot(fwd))
+	if boost > 0.0 and can_boost():
+		v += fwd * boost * dt
 	if jump:
 		charge = minf(charge + dt, CHARGE_S)
 	elif _was_jump:
@@ -1136,6 +1141,11 @@ func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt
 	_slide.pitch_deg = maxf(_slide.pitch_deg, pitch)
 	_slide.side_deg = maxf(_slide.side_deg, side)
 	_slide.turn = _slide.turn and not off_slope
+
+
+## Whether a boost pushes now: tucked on the snow, and not braking, planing, down or in a manual.
+func can_boost() -> bool:
+	return on_snow and tuck and not brake and not on_water and not fallen and not _manual
 
 
 ## In the air the body lines up with the snow under it, as a skier spots the landing.
