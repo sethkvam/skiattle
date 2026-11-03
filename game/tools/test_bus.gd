@@ -5,6 +5,7 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd [-- crystal]
 extends SceneTree
 
+const Scratch = preload("res://tools/scratch.gd")
 const LOAD_S := 180.0
 
 
@@ -19,6 +20,7 @@ func _run() -> void:
 	if not ok:
 		quit(1)
 		return
+	Scratch.saves()
 	var args := OS.get_cmdline_user_args()
 	var key := args[0] if args.size() > 0 else "crystal"
 	change_scene_to_file(maps.seattle_scene)

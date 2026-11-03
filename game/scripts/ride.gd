@@ -5,9 +5,9 @@ extends Node
 ## the hand-picked ones first. A run starts with a three-second count at its start banner; the
 ## clock runs until the rider crosses the finish. Gate poles every 25 m mark the line, and every
 ## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
-## skimmed) returns to. Best times are kept in user://best_times.json, per run and, off skis, per
+## skimmed) returns to. Best times are kept in best_times.json in save_dir, per run and, off skis, per
 ## rider. The menu's rider picker puts the rider on skis, a snowboard or a snowskate (riders/*.tres); the
-## pick is kept in user://rider.json.
+## pick is kept in rider.json beside them.
 ##
 ## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
 ## carry their trail-map rating. Below the runs the menu lists the buses to the other maps
@@ -25,7 +25,8 @@ extends Node
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
-## Esc to the runs (Start); Tab flies the free camera; P lets the autopilot ride. In the air, J/L
+## Esc pauses (Start; scripts/pause_menu.gd, with scripts/controls_page.gd listing all of these);
+## Tab flies the free camera; P lets the autopilot ride. In the air, J/L
 ## spin and I/K flip (right stick), Shift grabs (right shoulder); the HUD names the tricks and how
 ## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
 ## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
@@ -40,6 +41,8 @@ const Events = preload("res://scripts/events.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Features = preload("res://scripts/features.gd")
+const PauseMenu = preload("res://scripts/pause_menu.gd")
+const ControlsPage = preload("res://scripts/controls_page.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -48,8 +51,9 @@ const CHECKPOINT_M := 100.0
 const OFF_WARN_M := 30.0
 const OFF_RESET_M := 60.0
 const SUNK_S := 2.0         # s in the water before the rider is back at the checkpoint
-const BEST_FILE := "user://best_times.json"
-const RIDER_FILE := "user://rider.json"
+const BEST_FILE := "best_times.json"
+const RIDER_FILE := "rider.json"
+const CAREER_FILE := "career.json"
 ## The rider profiles the menu offers, in order (scripts/rider_profile.gd); the first is the default.
 const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
@@ -73,6 +77,13 @@ const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
+
+## The folder of the player's files: the best times, the rider picked and the career (Events.career_path
+## follows it). A test points it at a scratch folder before the map loads (tools/scratch.gd).
+static var save_dir := "user://":
+	set(dir):
+		save_dir = dir
+		Events.career_path = dir.path_join(CAREER_FILE)
 
 var state := State.MENU
 var _before_free := State.RIDE
@@ -108,6 +119,7 @@ var profile: Resource      # the one the rider is on
 var _picker: HBoxContainer
 var _picked_kind := ""     # what the picker holds; an event's own rider lasts only as long as the event
 var _trick_keys: Label
+var _pause: Control        # scripts/pause_menu.gd
 
 
 class Keys:
@@ -205,9 +217,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_start(courses[i])
 		return
 	if event.is_action_pressed("ride_menu"):
-		_show_menu()
+		_menu_key()
 	elif event.is_action_pressed("ride_free"):
 		_toggle_free()
+		if _pause.held:
+			_pause.open(active_event.get("name", ""))
 	elif state == State.FREE:
 		return
 	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
@@ -347,15 +361,24 @@ func _finish(crossed := true) -> void:
 	if clock < prev and _missed == 0:  # a run that missed a slalom's gate doesn't count
 		best[_best_key(course)] = clock
 		_save_best()
-	_middle.text = "%s\n%s%s\nEnter: again   Esc: runs" % [course.name, _time(clock),
-			"   missed %d gates: it doesn't count" % _missed if _missed > 0
-			else "   best!" if clock < prev else "   best %s" % _time(prev)]
+	_middle.text = "%s\n%s\nEnter: again   Esc: runs" % [course.name, _results_line(clock, prev, _missed)]
+
+
+## A timed run's result: its time, the best it is measured against, and the difference.
+static func _results_line(t: float, prev: float, missed: int) -> String:
+	if missed > 0:
+		return "%s   missed %d gates: it doesn't count" % [_time(t), missed]
+	if prev == INF:
+		return "%s   best!" % _time(t)
+	if t < prev:
+		return "%s   best by %.2f, was %s" % [_time(t), prev - t, _time(prev)]
+	return "%s   best %s   +%.2f" % [_time(t), _time(prev), t - prev]
 
 
 func _toggle_free() -> void:
 	if state == State.FREE:
 		state = _before_free
-		_pause_rider(state in [State.COUNT, State.SHOOT])
+		_pause_rider(state in [State.COUNT, State.SHOOT] or _shuttle_pause > 0.0)  # a shuttle's drop waits for its ground
 		var back: Camera3D = _scope if state == State.SHOOT else chase
 		back.make_current()
 		if _terrain:
@@ -373,6 +396,58 @@ func _toggle_free() -> void:
 	if _terrain:
 		_terrain.set_camera(free_cam)
 	_hud.get_node("Riding").visible = false
+
+
+## Esc or Start: a run under way pauses. After a run it is back to the runs, with the question first in an
+## event not yet over, which that forfeits. From the free camera, to what it left and on from there.
+func _menu_key() -> void:
+	if state == State.FREE:
+		_toggle_free()
+	var event_name: String = active_event.get("name", "")
+	if state != State.DONE or _waiting:
+		_pause.open(event_name)
+	elif event_name == "" or _over:
+		_show_menu()
+	else:
+		_pause.open(event_name, true)
+
+
+## The pause's Restart: the run again, or the event's stage. A biathlon or a survival is one stage, whose
+## state is in its race or its run, so it starts again from the top.
+func _restart() -> void:
+	if active_event.is_empty():
+		_start(course)
+	elif race or survival:
+		start_event(active_event, _event_rider)
+	else:
+		_start_stage()
+
+
+## The pause panel and the controls page, and the picker's button to the page. The page goes back to
+## whichever opened it.
+func _build_pause(box: VBoxContainer) -> void:
+	var page := ControlsPage.new()
+	_hud.add_child(page)
+	_pause = PauseMenu.new()
+	_hud.add_child(_pause)
+	_pause.restart.connect(_restart)
+	_pause.leave.connect(_show_menu)
+	_pause.free_camera.connect(_toggle_free)
+	_pause.controls.connect(func() -> void: page.open(_trick_keys_text()))
+	var b := Button.new()
+	b.name = "ControlsButton"
+	b.text = "Controls"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(func() -> void:
+		_menu.visible = false
+		page.open(_trick_keys_text()))
+	page.closed.connect(func() -> void:
+		if state == State.MENU:
+			_menu.visible = true
+			b.grab_focus()
+		else:
+			_pause.back_from_controls())
+	box.add_child(b)
 
 
 func _show_menu() -> void:
@@ -459,15 +534,16 @@ func _best_key(c) -> String:
 
 
 func _load_rider_pick() -> String:
-	if FileAccess.file_exists(RIDER_FILE):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(RIDER_FILE))
+	var path := save_dir.path_join(RIDER_FILE)
+	if FileAccess.file_exists(path):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if d is Dictionary and d.get("kind") is String:
 			return d.kind
 	return profiles[0].kind
 
 
 func _save_rider_pick() -> void:
-	var f := FileAccess.open(RIDER_FILE, FileAccess.WRITE)
+	var f := FileAccess.open(save_dir.path_join(RIDER_FILE), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"kind": profile.kind}))
 
@@ -515,14 +591,15 @@ static func _time(t: float) -> String:
 
 
 func _load_best() -> void:
-	if FileAccess.file_exists(BEST_FILE):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(BEST_FILE))
+	var path := save_dir.path_join(BEST_FILE)
+	if FileAccess.file_exists(path):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if d is Dictionary:
 			best = d
 
 
 func _save_best() -> void:
-	var f := FileAccess.open(BEST_FILE, FileAccess.WRITE)
+	var f := FileAccess.open(save_dir.path_join(BEST_FILE), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(best))
 
@@ -686,6 +763,7 @@ func _banner(at: float, text: String, col: Color, half_w := GATE_HALF_W) -> void
 func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	_hud.name = "HUD"
+	_hud.process_mode = Node.PROCESS_MODE_ALWAYS  # the pause's buttons run while the tree is paused
 	add_child(_hud)
 	var riding := Control.new()
 	riding.name = "Riding"
@@ -723,7 +801,7 @@ func _build_hud() -> void:
 	keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	keys.offset_top = -40
 	keys.offset_left = 24
-	keys.text = "A/D steer or lean on a rail   W tuck/push   S brake   Space jump or leave a rail   R checkpoint   P autopilot   Tab free camera   Esc runs"
+	keys.text = "A/D steer or lean on a rail   W tuck/push   S brake   Space jump or leave a rail   R checkpoint   P autopilot   Tab free camera   Esc pause"
 
 	_menu = PanelContainer.new()
 	_menu.set_anchors_preset(Control.PRESET_CENTER_LEFT)
@@ -753,6 +831,7 @@ func _build_hud() -> void:
 	help.text = "1-9 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
 	_add_settings_entry(box)
+	_build_pause(box)
 
 
 ## The rider picker over the runs: one toggle per profile (Rider_ski, Rider_snowboard), the one the

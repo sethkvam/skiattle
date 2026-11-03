@@ -7,10 +7,11 @@
 #      its own best in the career file, read back after Baker is loaded again, and the picker's rider comes back;
 #   5. a rider who goes by a gate off the line is disqualified from that run.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_banked_slalom.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
+const Scratch = preload("res://tools/scratch.gd")
 const Features = preload("res://scripts/features.gd")
 
 const SCENE := "res://resorts/baker/baker.tscn"
@@ -30,10 +31,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_career_%d.json" % OS.get_process_id())
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Scratch.saves()
 	var ok := _rules()
 	var ride := await _load()
 	ok = _course(ride) and ok
