@@ -217,16 +217,18 @@ def main():
     t0 = time.time()
     gdal.UseExceptions()
     WORK.mkdir(parents=True, exist_ok=True)
-    pbf, url, md5 = osm_extract()
-    build_osm(pbf)
+    report = WORK / "sources.json"
+    sources = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
+    if not (WORK / "osm.gpkg").exists():            # a checkout that has it needs no 365 MB extract
+        pbf, url, md5 = osm_extract()
+        build_osm(pbf)
+        sources["osm"] = {"url": url, "md5": md5, "bytes": pbf.stat().st_size, "written": time.strftime("%Y-%m-%d %H:%M:%S %z")}
     build_aoi()
     fetch_marks()
     build_cudem()     # checked against the marks
     fetch_photo()
-    (WORK / "sources.json").write_text(json.dumps({"osm": {"url": url, "md5": md5, "bytes": pbf.stat().st_size},
-                                                  "cudem": [f"{CUDEM_BASE}/{t}" for t in CUDEM_TILES],
-                                                  "ngs": NGS_BOUNDS, "photo": PHOTO_FILE,
-                                                  "written": time.strftime("%Y-%m-%d %H:%M:%S %z")}, indent=1), encoding="utf-8")
+    sources.update(cudem=[f"{CUDEM_BASE}/{t}" for t in CUDEM_TILES], ngs=NGS_BOUNDS, photo=PHOTO_FILE)
+    report.write_text(json.dumps(sources, indent=1), encoding="utf-8")
     print(f"sources in {time.time() - t0:.0f} s", flush=True)
 
 
