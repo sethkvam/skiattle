@@ -330,7 +330,7 @@ class Obstacles:
                           for g in b.geometry for p in getattr(g, "geoms", [g])]
         spots = json.loads((OUT / "street_spots.json").read_text())["spots"]
         self.spots = [(s["id"], s["kind"], LineString(np.asarray(s["line"])[:, [0, 2]])) for s in spots
-                      if s["kind"] in ("rail", "ledge", "wall", "bank") and len(s["line"]) > 1]
+                      if s["kind"] in ("rail", "flatbar", "ledge", "wall", "bank") and len(s["line"]) > 1]
 
     def hits(self, poly):
         return {"buildings": sum(1 for p in self.buildings if p.intersects(poly)),

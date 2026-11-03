@@ -86,7 +86,7 @@ func _run() -> void:
 				if kind == "bank":
 					h = _down(space, q, body)
 				else:
-					h = _across(space, line, q, sample[1], q.y - (Spots.RAIL_W / 2.0 if kind == "rail" else 0.03), body,
+					h = _across(space, line, q, sample[1], q.y - (Spots.RAIL_W / 2.0 if kind in ["rail", "flatbar"] else 0.03), body,
 							body.get_meta("width_m"))
 				if not h.hit or h.off > PLACED_M:
 					ok = false
@@ -98,7 +98,7 @@ func _run() -> void:
 		if not ok:
 			bad.append({"node": String(body.name), "worst_off_m": snappedf(worst, 0.01), "missed": missed})
 	var groups := {}
-	for g in ["rail", "ledge", "bank", "stairs", "skatepark"]:
+	for g in ["rail", "ledge", "bank", "stairs", "skatepark", "gap", "wallride", "bank_to_wall", "roof_drop"]:
 		groups[g] = get_nodes_in_group(g).size()
 	var out := {"blaine": b, "spots_checked": checked, "spots_failing": bad, "worst_off_m": snappedf(worst_all, 0.001),
 			"groups": groups}

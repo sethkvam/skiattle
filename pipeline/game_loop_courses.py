@@ -308,7 +308,7 @@ def main():
     for r in b["rows"]:
         print("   ", r)
     out["cross_fits"], out["slopestyle_fits"] = {}, {}
-    rideable = {i for i, sp in spots.items() if sp["kind"] in ("rail", "stairs", "ledge", "bank")
+    rideable = {i for i, sp in spots.items() if sp["kind"] in ("rail", "flatbar", "stairs", "ledge", "bank")
                 and (sp.get("engine_deg") or 0) <= 40 and (sp.get("height_m") or 0) <= 1.5}
     lines = [("seattle", c["name"], c["points"]) for c in m["courses"] if c.get("kind") == "hand-picked"]
     for key in ("baker", "stevens", "crystal"):
