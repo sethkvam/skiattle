@@ -29,7 +29,7 @@ const LINE_OVER_M := 1.0    # m course points sit over the snow
 const LOOK_UP_M := 2.5      # m over the centre line's snow a reading looks down from, under any roof
 const SWEEPS := 80          # sweeps of the bend's relaxation at each scale
 const PIN_M := 24.0         # m after water, and before the finish, that it holds the centre line
-const RUN_IN_M := 130.0     # m before water it holds it: a skim wants all the speed there is, and a lip read off to one side brakes it
+const WATER_PIN_M := 130.0  # m before water it holds it: a skim wants all the speed there is, and a lip read off to one side brakes it
 const SAG_M := 0.25         # m a line's height may be off the snow between its points
 const SWEEP_R_M := 0.85     # m either side of a line it keeps clear: the 0.3 m body and how far it strays
 const SWEEP_UP_M := 1.15    # m over the snow the sphere goes along it, just clear of the snow
@@ -237,7 +237,7 @@ class Lines:
 			plain._read_snow(r)
 			_plain_lip = plain._lip
 		for w in course.skim:
-			var t := maxf(w[0] - RUN_IN_M, 0.0)
+			var t := maxf(w[0] - WATER_PIN_M, 0.0)
 			while t < w[1]:
 				var i := clampi(int(t / step), 0, along.size() - 2)
 				var at: float = lerpf(along[i], along[i + 1], t / step - i)
@@ -268,7 +268,7 @@ class Lines:
 		if t < PIN_M * 0.5 or t > course.length - PIN_M:
 			return true
 		for w in course.skim:
-			if t > w[0] - RUN_IN_M and t < w[1] + PIN_M:
+			if t > w[0] - WATER_PIN_M and t < w[1] + PIN_M:
 				return true
 		return false
 
@@ -391,7 +391,7 @@ class Bot extends "res://scripts/autopilot.gd":
 
 	func _on_run_in(u: float) -> bool:
 		for w in course.skim:
-			if u > w[0] - RUN_IN_M and u < w[1]:
+			if u > w[0] - WATER_PIN_M and u < w[1]:
 				return true
 		return false
 

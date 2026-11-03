@@ -834,8 +834,7 @@ The picker shows them beside the event.
 Known limits:
 
 - **The others ride skis.** A heat's other riders are on `riders/ski.tres` whatever the rider picked (Rider
-  profiles): the rivals' limits were measured on skis. On the snowboard at 10 m/s² and 32 m/s the 13 courses also
-  ride with no wall hit, but the roster doesn't use it.
+  profiles): the rivals' limits were measured on skis, and the roster doesn't use the board.
 - **Trunks stream round the rider only** (`tree_collision.gd`), so the others ride through trees far from
   it. The rivals' lines keep clear of them by reading the trunk tiles (Ghosts and rivals).
 - **Most heats aren't ridden.** Only the rider's heats are ridden on the map. Every rival rides the qualification, but
@@ -845,7 +844,7 @@ Known limits:
 
 ### Ghosts and rivals
 
-**Ghosts.** Each run is recorded at every physics frame, and the fastest on each line and rider is kept in a `ghosts`
+**Ghosts.** Each run is recorded at every physics frame, and the fastest on each line and rider is kept in a `career_ghosts`
 folder beside the career file: 292 kB for the 110.6 s of First Hill to Smith Tower, so about 1.6 MB for the longest
 run. It rides alongside the next run as a see-through figure labelled Your best, with the gap to it on the HUD. A
 run that didn't cross the line or missed a gate isn't kept. A timed run, a cross's heats and a race share one ghost per
@@ -867,9 +866,9 @@ which comes from the positions either side, so a ghost has the rider's jointed f
 | The same run at 20 Hz, as M1 would send it | 0.106 m at worst, 0.036 m at the 99th percentile | M1's own 0.5 m |
 
 **Rivals.** A rival is the autopilot on a racing line, at limits over its 6 m/s² and 26 m/s (`rivals.gd`, the roster in
-`events.json`). The roster's 15 go from 6.5 m/s² and 27 m/s up to 10 m/s² and 32 m/s. These are game values: all 13
-courses ride with no wall hit at 8, 10 and 12 m/s² with caps of 30, 32 and 34 m/s, so the most a rival can reach with
-a grudge, 11.95 m/s² and 33.95 m/s, stays inside what was measured.
+`events.json`). The roster's 15 go from 6.5 m/s² and 27 m/s up to 10 m/s² and 32 m/s, and a grudge can take the fastest
+to 11.95 m/s² and 33.95 m/s. These are game values, set by what rides: all 15 on all ten runs (Known limits, below),
+and the three who race on all ten at their worst grudge (`test_rivals.gd -- --grudge 3`) with no wall hit.
 
 A racing line bends away from the centre line to take its turns wider. It stays inside a corridor read off the map at
 every 4 m: out to 6 m either side, until a wall, a step of 0.3 m, a 20° slope, water or a trunk, less 2 m of margin.
@@ -883,7 +882,8 @@ reading its 15 rivals' lines takes 0.68 s, once, before the count.
 
 Three rules keep the rivals from what the plain autopilot's look-ahead would cost or what speed would bring:
 
-- **A table for the plan.** Each rival reads its speed plan from a table made once, per metre, by `allowed()`'s rules.
+- **A table for the plan.** Each rival reads its speed plan from a table made once, per metre, by `allowed()`'s rules,
+  carried back from the finish instead of from 160 m ahead, and held to the cap at every metre.
   `allowed()` took 0.98 ms of a rider's 1.97 ms physics step with 8 riders on the course, under a machine load of 32. With
   the table 16 riders take 4.45 ms a physics frame (load 26), against 26 ms before it (load about 30), and 4 riders
   1.5 ms.
@@ -897,7 +897,7 @@ Three rules keep the rivals from what the plain autopilot's look-ahead would cos
 **Races.** The rider and three rivals (Kai, Ines and Wren, the fastest, the middle and the slowest kind) race each hand-picked
 run on its own ground (above) to SSX's finish order: the places as riders cross the line, the rest by how far they got.
 You ride on to the line even if all three are in. Medals go by place, as in SSX Tricky's finals (the game's manual, `docs/GAME_LOOP.md`), and the best
-place and time go in the career file. The rider below is the plain autopilot, passing through the rivals:
+place and time go in the career file. The rider below is the plain autopilot, passing through the rivals, in the order `test_rivals.gd` rides them:
 
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
@@ -929,11 +929,16 @@ knock the plain autopilot down once.
 
 Known limits:
 
+- **No wall hit holds with the rider passing through.** The gate's ten races have touches off, so that they measure how
+  the rivals ride. With touches on and the plain autopilot as the rider, nine runs have no knock and no hit. On First
+  Hill the rider knocks Wren down at 622 m, where all four are falling at the same drops, and Wren then loses 4.8 m/s on
+  the face at 629 m. The cross and one race with every grudge at its most have touches on, with no wall hit.
 - **A fall can still meet a wall.** Over all 15 rivals on all ten runs, 150 rides all finish and 149 hit nothing. Wren
-  lost 14 m/s on the end of Admiral Way's second berm in that sweep's sequence, having fallen first (228 s against
-  212 s). It didn't happen again raced alone or with the same field on that run alone. The gate rides the three who
-  race, in its own order, with touches off, so that it measures how they ride; the cross and the worst-grudge race have
-  touches on.
+  lost 14 m/s on the end of Admiral Way's second berm in that sweep's sequence, having fallen first. Raced alone, or in the
+  same field on that run alone, it took no hit.
+- **A result depends on what rode before it.** Each race raced alone in a new scene also has no wall hit, but its times
+  move: Kai rides Kinnear Park in 140.5 s alone with no fall, and 151–154 s with 2–3 falls in sequence. The figures
+  above are for the gate's order, and a change to the ride that opens `test_rivals.gd` can move them.
 - **No lines at the ski areas.** The lines read corridors the same way there, but only the city is tested: no ski area
   has a race or a cross yet.
 - **A ghost leaves things out.** Grabs, spins as input, a charged jump and a snowskate's deck aren't in the snapshot, so
@@ -1349,7 +1354,7 @@ numbers are in `data/out/verify_report.json`.
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course against 15 rivals, with the autopilot as the rider on the best line at the most a rival can reach, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). All 15 rivals ride the qualification in 109.3–113.7 s with no wall hit, and the rider qualifies 1st of 16 in 108.95 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it rides its quarterfinal, semifinal and big final against three rivals each with no wall hit by anyone, and takes bronze; the small final holds the semifinals' 3rd and 4th; the medal is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a 16-rider cross from qualification to its final with no wall hit; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
-| Ghosts and rivals (`test_rivals.gd`): a ride recorded and replayed four ways (Ghosts and rivals, above); each of the ten runs raced by the plain autopilot and three rivals; a rival knocked down, across a restart, then all three at their worst grudge | The replay at most 0.0001 m off the ride it recorded, and the same inputs through the physics again 0.0000 m off. All three rivals finish all ten runs with no wall hit, each over the plain autopilot's limits, in a finish order that goes by the line, with the place, time and medal in the career file. A brush at 1 m/s closing knocks nobody down; 5 m/s closing does, each rider left at 12.5 m/s; the grudge is read back after a restart at 10.65 m/s² and 32.65 m/s for 10 and 32, and that rival steers at the rider from 6 m and knocks it down. With every grudge at its most all three are faster than without, with no wall hit | ✅ the replay within 0.1 m; no wall hit on any run; every rival over 6 m/s² and 26 m/s; the grudge faster and within the limits measured |
+| Ghosts and rivals (`test_rivals.gd`): a ride recorded and replayed four ways (Ghosts and rivals, above); each of the ten runs raced by the plain autopilot and three rivals; a rival knocked down, across a restart, then all three at their worst grudge | The replay at most 0.0001 m off the ride it recorded, and the same inputs through the physics again 0.0000 m off. With the rider passing through them, all three rivals finish all ten runs with no wall hit, each over the plain autopilot's limits, in a finish order that goes by the line, with the place, time and medal in the career file (with touches on, Known limits above). A brush at 1 m/s closing knocks nobody down; 5 m/s closing does, each rider left at 12.5 m/s; the grudge is read back after a restart at 10.65 m/s² and 32.65 m/s for 10 and 32, and that rival steers at the rider from 6 m and knocks it down. With every grudge at its most all three are faster than without, with no wall hit | ✅ the replay within 0.1 m; no wall hit on any run with the rider passing through; every rival over 6 m/s² and 26 m/s; the grudge faster, with no wall hit |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 119 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
