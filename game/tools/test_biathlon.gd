@@ -344,7 +344,7 @@ func _snowboard(ride: Node, e: Dictionary) -> bool:
 		await physics_frame
 		t += 1.0 / 60.0
 	var stopped: float = r.stopped_m
-	for i in 15:  # the figure goes down over 0.15 s or so
+	for i in 40:  # long past the figure's blend (0.15 s), which it finishes within 30 frames
 		await physics_frame
 	var body: Vector3 = ride.rider.figure.joint("Pelvis").rotation
 	t = 0.0
