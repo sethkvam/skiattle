@@ -127,3 +127,7 @@ New `survival.gd` and `tools/test_survival.gd`; `ride.gd` (mode, HUD, level-up c
   run `bench.gd -- --zombies 300` (README, Zombie survival). Nobody has seen the zombies, the shots or the HUD yet.
 - 2026-11-02: `tools/validate.sh` passed in 1066 s at `cc29ea1`, on `main` at `57ded9f`. It needed Baker rebuilt in this worktree first:
   the main checkout's generated Baker still has 38 courses, from before K2, against the baseline of 44 (README, Running the ski areas).
+- 2026-11-02: merged `main` at `e990dc4` (K3, S2, S5, S7) in `e17a2d1`. The conflicts were additive: format comments and `_gates`' signature.
+  S5's new stumble landing now pays half a trick's XP, as a hard landing does (`3259e30`). `tools/validate.sh` passed in 1036 s at `3259e30`, with
+  Baker's 45 courses cloned from the main checkout, which has them again. At the cap: 0.254 ms on average, 1.056 ms at the 99th percentile, 1.794 ms
+  at worst. Seed 13's results didn't change on either rider, and the upgrade check now covers 130 rider and profile fields.
