@@ -2,10 +2,12 @@ extends RefCounted
 ## Ghosts (task X1): a rider recorded as snapshots and drawn again.
 ##
 ## A snapshot is one rider at one moment, FIELDS floats in a PackedFloat32Array:
-##   t (s), x, y, z (m), qx, qy, qz, qw (the figure's rotation), crouch (0..1).
-## snapshot() takes one off a rider, a Track holds them in time order and gives the rider's pose at any
-## time between them (at()), and draw() puts a figure in a pose. A run is recorded at every physics
-## frame; another stream (M1's riders at 20 Hz) can add snapshots at any rate, since each carries its t.
+##   t (s), x, y, z (m), yaw (rad, of the heading), nx, nz (the normal the body lines up with; ny follows),
+##   steer, air_s (s), air_pitch (rad), flags (the FLAG_ bits).
+## That is what the rider's figure takes (rider_figure.gd's Pose), bar the velocity, which comes from the
+## positions either side. snapshot() takes one off a rider, a Track holds them in time order and gives the
+## rider's state at any time between them (at()), and draw() poses a figure with it. A run is recorded at every
+## physics frame; another stream (M1's riders at 20 Hz) can add snapshots at any rate, since each carries its t.
 ## A Track's file is one store_var of {version, key, kind, time_s, data}.
 ##
 ## Keeper does this for a run in ride.gd: it records the run, keeps the fastest for each key in a file
@@ -13,30 +15,63 @@ extends RefCounted
 ## and no ride reads it, so it can't change a ride.
 
 const Rider = preload("res://scripts/rider.gd")
+const RiderFigure = preload("res://scripts/rider_figure.gd")
 
-const FIELDS := 9
-const VERSION := 1
+const FIELDS := 11
+const VERSION := 2
 const EXT := ".ghost"
 const SEE_THROUGH := 0.55  # how see-through a ghost's figure is
 const GAP_EVERY_S := 1.0   # s between the ghost's positions its gap is read from
 const GAP_WINDOW_M := 120.0 # m along the line the next of them is looked for
+const FLAG_ON_SNOW := 1
+const FLAG_TUCK := 2
+const FLAG_BRAKE := 4
+const FLAG_FALLEN := 8
+const FLAG_SWITCH := 16
+const FLAG_GRINDING := 32
+const FLAG_WALL := 64
+const FLAG_WATER := 128
+const FLAG_SUNK := 256
+const FLAG_POPPED := 512
 
 
 ## Rider r now, at time t on the run's clock.
 static func snapshot(r, t: float) -> PackedFloat32Array:
 	var p: Vector3 = r.global_position
-	var q: Quaternion = r._visual.global_basis.get_rotation_quaternion()
-	return PackedFloat32Array([t, p.x, p.y, p.z, q.x, q.y, q.z, q.w, r._crouch])
+	var n: Vector3 = r.wall_normal if r.wall_riding else (r.ground_normal if r.on_snow else r._spot_up)
+	var flags: int = (FLAG_ON_SNOW if r.on_snow else 0) | (FLAG_TUCK if r.tuck else 0) | (FLAG_BRAKE if r.brake else 0) \
+			| (FLAG_FALLEN if r.fallen else 0) | (FLAG_SWITCH if r.riding_switch else 0) | (FLAG_GRINDING if r.grinding else 0) \
+			| (FLAG_WALL if r.wall_riding else 0) | (FLAG_WATER if r.on_water else 0) | (FLAG_SUNK if r.sunk else 0) \
+			| (FLAG_POPPED if r._popped else 0)
+	return PackedFloat32Array([t, p.x, p.y, p.z, atan2(r.heading.x, r.heading.z), n.x, n.z, r.steer, r.air_s, r._air_pitch, flags])
 
 
-## Puts figure f (a Rider that isn't riding, as Keeper makes one) in pose {pos, rot, crouch}.
-static func draw(f, pose: Dictionary) -> void:
-	f.global_position = pose.pos
-	f._visual.global_basis = Basis(pose.rot)
-	f._body.scale = Vector3(1.0, 1.0 - 0.3 * pose.crouch, 1.0)
-	f._body.rotation.x = -0.25 - 0.45 * pose.crouch
-	if f._legs:
-		f._legs.scale = f._body.scale
+## Poses figure f (a Rider that isn't riding, as make_figure() makes one) in state {pos, velocity, yaw, normal,
+## steer, air_s, air_pitch, flags}, a frame of delta s on from the last.
+static func draw(f, state: Dictionary, delta: float) -> void:
+	f.global_position = state.pos
+	var p := RiderFigure.Pose.new()
+	var flags: int = state.flags
+	p.heading = Vector3(sin(state.yaw), 0.0, cos(state.yaw))
+	p.velocity = state.velocity
+	p.wall_riding = flags & FLAG_WALL != 0
+	p.wall_normal = state.normal if p.wall_riding else Vector3.ZERO
+	p.ground_normal = state.normal if not p.wall_riding else Vector3.UP
+	p.spot_up = p.ground_normal
+	p.on_snow = flags & FLAG_ON_SNOW != 0
+	p.tuck = flags & FLAG_TUCK != 0
+	p.brake = flags & FLAG_BRAKE != 0
+	p.fallen = flags & FLAG_FALLEN != 0
+	p.riding_switch = flags & FLAG_SWITCH != 0
+	p.grinding = flags & FLAG_GRINDING != 0
+	p.on_water = flags & FLAG_WATER != 0
+	p.sunk = flags & FLAG_SUNK != 0
+	p.popped = flags & FLAG_POPPED != 0
+	p.steer = state.steer
+	p.turn = state.steer * lerpf(f.profile.turn_slow, f.profile.turn_fast, clampf(state.velocity.length() / Rider.TURN_V, 0.0, 1.0))
+	p.air_s = state.air_s
+	p.air_pitch = state.air_pitch
+	f.figure.pose(p, delta)
 
 
 ## A figure to draw snapshots with, on the plank of that kind: a Rider with its physics off and no
@@ -113,16 +148,22 @@ class Track:
 		var t1 := time_of(i + 1)
 		return position_of(i).lerp(position_of(i + 1), clampf((t - t0) / maxf(t1 - t0, 1e-6), 0.0, 1.0))
 
-	## The rider's pose at time t: {pos, rot, crouch}.
+	## The rider's state at time t, for draw().
 	func at(t: float) -> Dictionary:
 		var i := index_at(t)
 		var j := mini(i + 1, size() - 1)
 		var a := i * FIELDS
 		var b := j * FIELDS
 		var f := clampf((t - data[a]) / maxf(data[b] - data[a], 1e-6), 0.0, 1.0)
-		var qa := Quaternion(data[a + 4], data[a + 5], data[a + 6], data[a + 7])
-		var qb := Quaternion(data[b + 4], data[b + 5], data[b + 6], data[b + 7])
-		return {"pos": position_at(t), "rot": qa.slerp(qb, f).normalized(), "crouch": lerpf(data[a + 8], data[b + 8], f)}
+		var near := a if f < 0.5 else b  # what can't be halved, from the nearer of the two
+		var nx := lerpf(data[a + 5], data[b + 5], f)
+		var nz := lerpf(data[a + 6], data[b + 6], f)
+		var moved := position_of(j) - position_of(i)
+		return {"pos": position_at(t), "velocity": moved / maxf(data[b] - data[a], 1e-6) if j > i else Vector3.ZERO,
+				"yaw": lerp_angle(data[a + 4], data[b + 4], f),
+				"normal": Vector3(nx, sqrt(maxf(1.0 - nx * nx - nz * nz, 0.0)), nz),
+				"steer": lerpf(data[a + 7], data[b + 7], f), "air_s": data[near + 8], "air_pitch": data[near + 9],
+				"flags": int(data[near + 10])}
 
 	func save(path: String) -> bool:
 		var f := FileAccess.open(path, FileAccess.WRITE)
@@ -183,7 +224,7 @@ class Keeper:
 			return
 		figure = _ghost.make_figure(root, best.kind, "Your best")
 		_read_gaps(c)
-		_ghost.draw(figure, best.at(0.0))
+		_ghost.draw(figure, best.at(0.0), 1.0)
 
 	## Each physics frame of the ride, at time t, before the rider moves: so the rider is where it was a frame
 	## ago, and the ghost goes where it is about to be, the two a frame's move on together.
@@ -191,7 +232,7 @@ class Keeper:
 		if recording:
 			recording.add(_ghost.snapshot(r, t - delta))
 		if figure:
-			_ghost.draw(figure, best.at(t))
+			_ghost.draw(figure, best.at(t), delta)
 
 	## The run is over at time t. counts: whether it may stand as a best (it crossed the finish, and missed no
 	## gate). Keeps it if it beats the one kept, and the ghost goes. Returns whether it kept it.
