@@ -209,6 +209,8 @@ func _add_actions() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.MENU:
+		if _overlay and _overlay.picking:  # the map has the keys: a run mustn't start under it
+			return
 		if event is InputEventKey and event.pressed and not event.echo:
 			var i: int = 9 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_1  # 1-9, then 0
 			if i >= 0 and i < mini(10, courses.size()):
@@ -375,7 +377,7 @@ func _finish(crossed := true) -> void:
 func _toggle_free() -> void:
 	if state == State.FREE:
 		state = _before_free
-		_pause_rider(state in [State.COUNT, State.SHOOT])
+		_pause_rider(state in [State.COUNT, State.SHOOT] or _free_pause > 0.0 or _shuttle_pause > 0.0)
 		var back: Camera3D = _scope if state == State.SHOOT else chase
 		back.make_current()
 		if _terrain:
@@ -1525,6 +1527,9 @@ func _free_places():
 	if _places == null:
 		_places = FreeRide.Places.new(get_parent(), _terrain, rider.get_world_3d().direct_space_state, courses,
 				events_data.get("events", []), _maps.stops() if _maps else [])
+		if _maps:
+			for m in _places.kerbs():
+				_maps.add_stop(m.pos, m.routes)
 	return _places
 
 
