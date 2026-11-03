@@ -27,6 +27,10 @@ extends Node
 ## chain into combos and the best score goes beside the best time (scripts/scoring.gd). On a timed run
 ## and a cross, tricks fill the boost meter, and Q (the pad's left stick, pressed) spends it as thrust.
 ##
+## Over the rider picker the menu offers free-ride (scripts/free_ride.gd): no course and no line to keep
+## to, from anywhere picked on the map (scripts/map_overlay.gd). Off the map or sunk goes back to the
+## nearest street or piste, and riding into an event's gate starts the event; Esc from that comes back.
+##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
 ## Esc pauses (Start; scripts/pause_menu.gd, with scripts/controls_page.gd listing all of these);
@@ -35,7 +39,7 @@ extends Node
 ## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
 ## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
 ## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
-## choices.
+## choices. In a free-ride G (the pad's Back) opens the map and P lets the autopilot steer at random.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -49,6 +53,8 @@ const PauseMenu = preload("res://scripts/pause_menu.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Judging = preload("res://scripts/judging.gd")
+const FreeRide = preload("res://scripts/free_ride.gd")
+const MapOverlay = preload("res://scripts/map_overlay.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -80,6 +86,7 @@ const OUT_S := 10.0         # s another rider may stand still before it is out o
 const SHUTTLE_PAUSE_S := 0.5  # s the rider waits at a shuttle's drop while Terrain3D builds the ground there (test_runs.gd's 30 frames)
 const GROUND_EVERY_S := 1.0 # s between keeping the place to go back to
 const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
+const FREE_COUNT_S := 1.0   # s before a free-ride starts, while Terrain3D builds the ground there
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
@@ -192,15 +199,18 @@ func _setup() -> void:
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
-	_show_menu()
+	if _maps and _maps.free_riding:  # the bus was taken from a free-ride: it goes on from the stop
+		start_free_ride(_maps.arrival_stop())
+	else:
+		_show_menu()
 
 
 func _add_actions() -> void:
 	var keys := {"ride_left": [KEY_A, KEY_LEFT], "ride_right": [KEY_D, KEY_RIGHT], "ride_tuck": [KEY_W, KEY_UP],
 			"ride_brake": [KEY_S, KEY_DOWN], "ride_jump": [KEY_SPACE], "ride_reset": [KEY_R],
-			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q]}
+			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_boost": [KEY_Q], "ride_map": [KEY_G]}
 	var pad_buttons := {"ride_jump": JOY_BUTTON_A, "ride_reset": JOY_BUTTON_Y, "ride_menu": JOY_BUTTON_START,
-			"ride_boost": JOY_BUTTON_LEFT_STICK}
+			"ride_boost": JOY_BUTTON_LEFT_STICK, "ride_map": JOY_BUTTON_BACK}
 	var pad_axes := {"ride_left": [JOY_AXIS_LEFT_X, -1.0], "ride_right": [JOY_AXIS_LEFT_X, 1.0],
 			"ride_tuck": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "ride_brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
 	for action in keys:
@@ -224,6 +234,8 @@ func _add_actions() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.MENU:
+		if _overlay and _overlay.picking:  # the map has the keys: a run mustn't start under it
+			return
 		if event is InputEventKey and event.pressed and not event.echo:
 			var i: int = 9 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_1  # 1-9, then 0
 			if i >= 0 and i < mini(10, courses.size()):
@@ -237,8 +249,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause.open(active_event.get("name", ""))
 	elif state == State.FREE:
 		return
+	elif event.is_action_pressed("ride_map") and free_ride:
+		_map_overlay().show_map(not _overlay.visible)
 	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
-		if active_event.get("format", "") == "freeride":
+		if free_ride:
+			_free_ride_back("asked")
+		elif active_event.get("format", "") == "freeride":
 			_start_stage()  # no checkpoints on a face: the run starts again at the gate
 		elif survival:
 			_survival_back()
@@ -260,7 +276,7 @@ func _physics_process(delta: float) -> void:
 				clock = 0.0
 				rider.driver = _keys
 				if _autopilot_on:  # an event keeps P's choice from stage to stage
-					_autopilot = Autopilot.new(course)
+					_autopilot = _new_pilot()
 					rider.driver = _autopilot
 				for o in others:
 					o.rider.driver = o.bot
@@ -278,6 +294,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _follow(delta: float) -> void:
+	if free_ride:
+		_follow_free_ride(delta)
+		return
 	var at: Dictionary = course.locate(rider.global_position, s, _locate_m)
 	# Off a penalty lap s stays put: the window alone would creep along the line after the rider.
 	if not (race and race.phase == "penalty" and at.dist > LAP_OFF_M):
@@ -446,7 +465,7 @@ func _trick_button(c) -> Button:
 func _toggle_free() -> void:
 	if state == State.FREE:
 		state = _before_free
-		_pause_rider(state in [State.COUNT, State.SHOOT] or _shuttle_pause > 0.0)  # a shuttle's drop waits for its ground
+		_pause_rider(state in [State.COUNT, State.SHOOT] or _free_pause > 0.0 or _shuttle_pause > 0.0)
 		var back: Camera3D = _scope if state == State.SHOOT else chase
 		back.make_current()
 		if _terrain:
@@ -520,6 +539,9 @@ func _build_pause(box: VBoxContainer) -> void:
 
 func _show_menu() -> void:
 	_end_event()
+	_hub_return = false
+	if _maps:
+		_maps.free_riding = false
 	Features.set_course(get_parent(), "")
 	state = State.MENU
 	_pause_rider(true)
@@ -631,6 +653,10 @@ func _pause_rider(paused: bool) -> void:
 
 
 func _update_hud() -> void:
+	if free_ride:
+		_update_free_ride_hud()
+		_update_trick_hud()
+		return
 	if survival:
 		_update_survival_hud()
 		_update_trick_hud()
@@ -800,8 +826,10 @@ func _gates(c, step := GATE_M, half_w := GATE_HALF_W, first := 0.5) -> void:
 
 
 func _banner(at: float, text: String, col: Color, half_w := GATE_HALF_W) -> void:
-	var p: Vector3 = course.point_at(at) + Vector3.DOWN * 1.0
-	var d: Vector3 = course.direction_at(clampf(at, 3.0, course.length - 3.0))
+	_banner_at(course.point_at(at) + Vector3.DOWN * 1.0, course.direction_at(clampf(at, 3.0, course.length - 3.0)), text, col, half_w)
+
+
+func _banner_at(p: Vector3, d: Vector3, text: String, col: Color, half_w := GATE_HALF_W) -> void:
 	var b := Node3D.new()
 	b.position = p
 	b.basis = Basis.looking_at(d, Vector3.UP)
@@ -890,6 +918,7 @@ func _build_hud() -> void:
 	_title.text = "Skiattle: pick a run"
 	_title.add_theme_font_size_override("font_size", 34)
 	box.add_child(_title)
+	_add_free_ride_entry(box)
 	_build_picker(box)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(760, 640)
@@ -1366,6 +1395,12 @@ func _clear_others() -> void:
 
 func _end_event() -> void:
 	_clear_others()
+	if free_ride:
+		rider.profile = profile  # the cross-country copy lasts as long as the ride
+	free_ride = null
+	_free_pause = 0.0
+	if _overlay:
+		_overlay.show_map(false)
 	if _event_rider != "":
 		_event_rider = ""
 		_use_profile(_picked_kind)
@@ -1405,7 +1440,7 @@ func _end_event() -> void:
 
 
 func _toggle_autopilot() -> void:
-	_autopilot = null if _autopilot else Autopilot.new(course)
+	_autopilot = null if _autopilot else _new_pilot()
 	if _autopilot:
 		_autopilot.s = s
 	_autopilot_on = _autopilot != null
@@ -1647,6 +1682,162 @@ func _timed_run() -> void:
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, "The faster run: %s" % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
+
+
+var free_ride                  # FreeRide.Session of the free-ride being ridden
+var free_ride_seed := -1       # a test sets it; otherwise each autopilot steers its own way
+var _places                    # FreeRide.Places of this map, read once it's wanted
+var _overlay                   # the map, made once it's wanted (scripts/map_overlay.gd)
+var _free_pause := 0.0         # s left of waiting where the rider was put back
+var _hub_return := false       # the event being ridden was entered from a free-ride: Esc goes back to it
+
+
+func _free_places():
+	if _places == null:
+		_places = FreeRide.Places.new(get_parent(), _terrain, rider.get_world_3d().direct_space_state, courses,
+				events_data.get("events", []), _maps.stops() if _maps else [])
+		if _maps:
+			for m in _places.kerbs():
+				_maps.add_stop(m.pos, m.routes)
+	return _places
+
+
+func _map_overlay():
+	if _overlay == null:
+		_overlay = MapOverlay.new()
+		_hud.add_child(_overlay)
+		_overlay.setup(_free_places(), _terrain)
+		_overlay.rider = rider
+	return _overlay
+
+
+## A button over the rider picker: pick a start on the map, then ride.
+func _add_free_ride_entry(box: VBoxContainer) -> void:
+	var b := Button.new()
+	b.name = "FreeRideButton"
+	b.text = "Free-ride: pick a start on the map"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(_pick_free_ride_start)
+	box.add_child(b)
+
+
+func _pick_free_ride_start() -> void:
+	_menu.visible = false
+	if free_cam:
+		free_cam.set_process(false)  # its WASD would fly it about under the map's cursor
+	_map_overlay().pick(_free_ride_picked, _free_ride_not_picked)
+
+
+func _free_ride_picked(p: Dictionary) -> void:
+	start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO))
+
+
+func _free_ride_not_picked() -> void:
+	_menu.visible = true
+	if free_cam:
+		free_cam.set_process(true)
+
+
+## Starts a free-ride at (at.x, at.z), or by the nearest street or piste if that's water or a roof, facing
+## dir, or downhill. With no place given it starts at the map's first run.
+func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
+	_end_event()
+	_hub_return = false
+	if _maps:
+		_maps.free_riding = true
+	Features.set_course(get_parent(), "")
+	var places = _free_places()
+	free_ride = FreeRide.Session.new(places)
+	rider.profile = FreeRide.cross_country(profile)
+	if at.x == INF:
+		at = places.marks[0].pos
+		dir = places.marks[0].dir
+	course = null
+	_menu.visible = false
+	if free_cam:
+		free_cam.set_process(false)
+	_hud.get_node("Riding").visible = true
+	for c in _markers.get_children():
+		c.queue_free()
+	for g in places.gates:
+		_banner_at(g.pos, g.dir, g.name, MapOverlay.COLOR_GATE)
+	rider.visible = true
+	_autopilot = null
+	rider.driver = null
+	clock = 0.0
+	_place_free_ride(places.drop_at(at.x, at.z, dir))
+	respawns = 0
+	free_ride.settle(rider.global_position)
+	_map_overlay().bake()  # now, while the rider waits, rather than when G is pressed at speed
+	_pause_rider(true)
+	state = State.COUNT
+	count = FREE_COUNT_S
+
+
+## Puts the rider at a place Places gave, and the cameras and colliders with it.
+func _place_free_ride(d: Dictionary) -> void:
+	rider.place(d.pos + Vector3.UP * 0.15, d.dir)
+	_sunk_s = 0.0
+	_middle.text = ""
+	chase.make_current()
+	chase.snap()
+	if _terrain:
+		_terrain.set_camera(chase)
+	if _trees:
+		_trees.target = rider
+		_trees.fill_now()
+
+
+## A frame of the ride: nothing about a line, only the heart, the map's edge and the gates.
+func _follow_free_ride(delta: float) -> void:
+	clock += delta
+	free_ride.tick(delta, rider)
+	if _free_pause > 0.0:
+		_free_pause -= delta
+		if _free_pause <= 0.0:
+			_pause_rider(false)
+		return
+	var why: String = free_ride.why_back(rider, delta)
+	if why != "":
+		_free_ride_back(why)
+		return
+	_middle.text = "Sunk: too slow to skim" if free_ride.sinking() else ""
+	if _autopilot == null:  # a gate starts its event for the player, not for the autopilot wandering by
+		var gate: Dictionary = free_ride.gate_entered(rider.global_position)
+		if not gate.is_empty():
+			start_event(gate.event)
+			_hub_return = true
+
+
+## Off the map, sunk, or R: back on the nearest street or piste, waiting while Terrain3D builds the ground there.
+func _free_ride_back(why: String) -> void:
+	var d: Dictionary = free_ride.back(why, rider.global_position, rider.heading)
+	_place_free_ride(d)
+	respawns += 1
+	_pause_rider(true)
+	_free_pause = SHUTTLE_PAUSE_S
+	_trick_text = "Back on the %s" % d.kind
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+## Esc from an event entered at its gate: free-ride goes on from where the rider is.
+func _back_to_hub() -> void:
+	start_free_ride(rider.global_position, rider.heading)
+
+
+func _new_pilot():
+	if free_ride:
+		return FreeRide.RandomPilot.new(free_ride_seed if free_ride_seed >= 0 else Time.get_ticks_usec())
+	return Autopilot.new(course)
+
+
+func _update_free_ride_hud() -> void:
+	_top.text = "Free-ride   %s" % _time(clock)
+	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
+	_progress.value = 100.0 * inverse_lerp(Biathlon.HR_REST, Biathlon.HR_MAX, free_ride.heart.bpm)  # the bar is the effort
+	_distance.text = "%.1f km ridden%s   G: map" % [free_ride.ridden_m / 1000.0, "   autopilot" if _autopilot else ""]
+	_positions.text = "%d bpm" % roundi(free_ride.heart.bpm)
 
 
 var race                       # Biathlon.Race of the biathlon being ridden
