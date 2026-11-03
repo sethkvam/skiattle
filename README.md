@@ -860,7 +860,7 @@ value: the 2 m/s² push reaches 1 m/s in 0.5 s). Time stopped doesn't count agai
 
 The medals' scales are game values, set against what these rides score on the ground. On J1's big air under the
 autopilot, a Backside 360 with a Nose grab held 0.7 s scores 73.25 the first time and 48.25 repeated, and a Backflip
-64.50: 137.75, silver. Down Cowboy Cliffs the autopilot, which does no tricks and falls once, scores 41.75 with 17 off.
+64.50: 137.75, silver (seed 2026). Down Cowboy Cliffs the autopilot, which does no tricks and falls once, scores 39.25 with 17 off (the same seed).
 
 Known limits:
 
