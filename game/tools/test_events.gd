@@ -703,7 +703,7 @@ static func _flat(v: Vector3) -> Vector3:
 ## A career keeps a clean and an assisted best and medal of each event, and says which; an old file's marked
 ## qualification loads as assisted, and everything else in it as clean.
 func _career_categories() -> bool:
-	var path := Scratch.saves().path_join("categories.json")
+	var path := Events.career_path.get_base_dir().path_join("categories.json")
 	var old := FileAccess.open(path, FileAccess.WRITE)
 	old.store_string(JSON.stringify({"medals": {"x": "silver"}, "best": {"x": {"score": 50.0, "time_s": 70.0, "qualification_s": 60.0, "qualification_boosted": true}}}))
 	old.close()
