@@ -564,10 +564,11 @@ About half of the sites in each read false at the sixth frame (48 % and 51 %), b
 hillsides (the first 20 stand on a median of 13.2°, 20 % caught) and S7's honest heights put walls on the flat first (5.8°,
 80 % caught). From each wall's own score, random orders of the same walls ranged from 9 to 37.
 
-The test now waits for the floor, up to 30 frames, and takes walls in OSM way order, so a rebuild rides the same ones. No
+The test now waits for the floor, up to 9 frames, and takes walls in OSM way order, so a rebuild rides the same ones. No
 wall rule changed, and neither did any limit. In 20,000 random orders set-aside reaches 16 at most, but the sample still
 matters for crashes: 13 of the 73 walls with a clear run-in on skis end in one, so about 13 % of random orders on skis and
-the board would go over the limit of 3. Way order and the old order both pass. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
+the board would go over the limit of 3. Way order and the old order both pass. At 3 and 6 the limit of 25 can no longer
+catch a moderate rise in sites set aside, and whether to lower it is left to the owner. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard and the snowskate
 
