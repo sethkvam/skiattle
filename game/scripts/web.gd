@@ -15,7 +15,8 @@ extends RefCounted
 ##     already moving away from the anchor is the one jerk: that frame the rope takes the speed along it.
 ##   - The rope on the snow (_tow()): it pulls at TOW_A along itself, and only the part of that along
 ##     the snow moves a skier, cos(the rope's angle to the snow). Past the anchor the rope comes taut
-##     as in the air and lifts the rider off the snow into the swing.
+##     as in the air and lifts the rider off the snow into the swing. Standing higher than its anchor,
+##     as on a roof it has swung onto, the rider has no use for the web and it lets go.
 ##   - The release: the key let go, the rider flies with its velocity and lands like any other air.
 ##
 ## The ranges, the tow's pull and the aim are game values (README, Web slinging).
@@ -31,7 +32,7 @@ const RETRY_S := 0.1        # s between tries while the key is held after a miss
 const HAND := 1.0           # m over the soles the rope pulls at
 const MIN_ROPE := 2.0       # m: closer to the anchor than this the rope lets go
 const TOW_A := 6.0          # m/s² along the rope on the snow: climbs up to 36° (μ 0.035), and can't lift a body
-const TOW_V := 7.0          # m/s along the rope it stops pulling at: under WALL_CRASH_V, so a tow can't crash it into its wall
+const TOW_V := 7.0          # m/s along the snow, towards the anchor, it stops pulling at: under WALL_CRASH_V, so a tow can't crash it into its wall
 const LIFT_V := 0.2         # m/s off the snow a taut rope leaves it at; less is a rider held at the rope's end
 const TRAIL_V := 2.0        # m/s of travel in plan over which the skis follow the swing round ...
 const TRAIL_RATE := 4.0     # ... at this many rad/s (rider.gd's AIR_TURN)
@@ -56,7 +57,8 @@ func _init(at: Vector3, rope_m: float, name_of := "") -> void:
 ## In the air on a rope the skis take no steering, and follow the swing (_trail_skis()).
 static func frame(r, dt: float) -> void:
 	var stopped: bool = r.wall_riding or r.grinding or r.sunk or r.fallen
-	if r.rope and (not r.web or stopped or _hand(r).distance_to(r.rope.anchor) < MIN_ROPE):
+	if r.rope and (not r.web or stopped or _hand(r).distance_to(r.rope.anchor) < MIN_ROPE
+			or (r.is_on_floor() and r.rope.anchor.y < _hand(r).y)):
 		r.rope.let_go(r)
 		r.rope = null
 	if r.rope:
@@ -142,7 +144,9 @@ func pull(r, v: Vector3, dt: float) -> Vector3:
 
 ## After the slide: back on the rope's length if the frame's straight line left it, the velocity
 ## turned with the rope. A turn keeps the speed, which is what doing no work means; after a slide
-## that met something the speed is what the slide left, less what is along the rope.
+## that met something the speed is what the slide left, less what is along the rope. On the snow
+## rider.gd then sets the velocity from the frame's own (_along_floor()), so there this only keeps the
+## body to the rope's length: pull() has already taken the speed along it.
 func hold(r) -> void:
 	var out: Vector3 = _hand(r) - anchor
 	var d := out.length()
@@ -164,7 +168,9 @@ func hold(r) -> void:
 func _tow(r, v: Vector3, u: Vector3, dt: float) -> Vector3:
 	var n: Vector3 = r.ground_normal
 	var way := u - n * u.dot(n)
-	if v.dot(u) < TOW_V:
+	# By the speed along the snow and not along the rope, which steepens as a wall comes up: at the wall it
+	# would be nothing, whatever the speed into the wall.
+	if way.length() > 1e-3 and v.dot(way.normalized()) < TOW_V:
 		v += way * TOW_A * dt
 	if v.length() < r.profile.skate_max:
 		_turn_skis(r, Vector3(way.x, 0.0, way.z), SKIS_ROUND_RATE * dt, false)
