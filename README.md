@@ -400,6 +400,7 @@ the runs asks once more, since it ends the event, and Esc over a stage's result 
 are still riding pauses them too. After a timed run, or an event that is over, Esc goes straight back to the runs. Tab opens the
 free camera from the pause, and Tab or Esc comes back to it; opened from the ride, the free camera's Esc also goes to the pause, where
 it used to end the run.
+A landing's line on the HUD can run out during a pause, because it counts physics frames, which go on while the tree is held.
 
 **Controls.** The page (`scripts/controls_page.gd`), from the pause and from the run picker's Controls button, lists every action
 in the InputMap that starts with `ride_`, 23 of them today, with its keys and its pad control, and under them the trick keys
