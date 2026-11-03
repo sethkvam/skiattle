@@ -6,7 +6,7 @@ extends Node
 ## shows a line on the HUD, and the run picker shows the count, overall and near each run. Q2 will read it.
 ##
 ## The book reads the rider and writes nothing to it: a ride with it matches one without it, tick for tick
-## (tools/trace_ride.gd). It watches the rider ride.gd drives, not a heat's other riders. On a map with no
+## (tools/trace_game_mode.gd). It watches the rider ride.gd drives, not a heat's other riders. On a map with no
 ## Spots node, a ski area, it holds nothing and shows nothing.
 
 ## A spot's first find: its record (id, kind, name, lines, depth), and how: "grind", "wall" or "pass".
