@@ -329,7 +329,9 @@ func _read_ride(st: int) -> void:
 			play("gate")
 		if _ride.checkpoint > _checkpoint:
 			play("checkpoint")
-	_gate = gate
+	# s can step back as the rider skids about, and that's no new gate; a respawn is further back.
+	if gate > _gate or gate < _gate - 1:
+		_gate = gate
 	_missed = _ride._missed
 	_checkpoint = _ride.checkpoint
 
