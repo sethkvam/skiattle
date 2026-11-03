@@ -32,6 +32,9 @@ static var save_path := "user://secrets.json"
 
 ## Set by the ride (ride.gd) or a test. Without one the camera can still find a door.
 var rider: CharacterBody3D
+## Set by the ride while it stands still (its free camera, its count): the elevator waits with it, or the top
+## of the shaft would let the rider ride on with the clock stopped.
+var paused := false
 var buildings: Array = []
 var finds := {}            # id -> {"unix": seconds}
 var _inside := {}          # id -> the glb's node
@@ -190,10 +193,12 @@ func _ride_up(delta: float) -> void:
 		var moved: bool = rider.visible
 		_set_car(l, l.at.y)
 		_carry = {}
-		if moved:
+		if moved and not paused:
 			rider.set_physics_process(true)
 		return
-	rider.set_physics_process(false)  # a pause and its end (free camera) leave the rider in the car
+	rider.set_physics_process(false)  # the end of a pause turns it on, and it would fall out of the car
+	if paused:
+		return
 	_carry.t += delta
 	var settle: float = clampf(_carry.t / LIFT_SETTLE_S, 0.0, 1.0)
 	if _carry.t > LIFT_SETTLE_S:

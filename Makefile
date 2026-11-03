@@ -126,6 +126,7 @@ verify: ## the pipeline's checks against its sources, and the engine's (reports 
 	$(HEADLESS) -t 600 --script res://tools/verify_engine.gd
 	cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match \
 		82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do $(PY) $$s.py || exit 1; done
+	cd pipeline && $(PY) secret_library.py --verify
 	cd pipeline && $(PY) r60_verify.py
 
 previews: ## CPU renders of the capture views -> data/out/preview/, data/resorts/<key>/preview/

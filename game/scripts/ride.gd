@@ -184,6 +184,13 @@ func _list_secrets() -> void:
 	var rest := courses.filter(func(c) -> bool: return c.kind != "secret")
 	var n := rest.filter(func(c) -> bool: return c.kind == "hand-picked").size()
 	courses = rest.slice(0, n) + _secrets.found_courses() + rest.slice(n)
+	if state == State.MENU and _menu_list:
+		_fill_runs()
+
+
+## The courses a survival keeps live: not one shut up inside a secret building.
+func _open_courses() -> Array:
+	return courses.filter(func(c) -> bool: return c.kind != "secret")
 
 
 func _add_actions() -> void:
@@ -490,6 +497,8 @@ func _save_rider_pick() -> void:
 func _pause_rider(paused: bool) -> void:
 	if rider:
 		rider.set_physics_process(not paused)
+	if _secrets:
+		_secrets.paused = paused
 	for o in others:
 		o.rider.set_physics_process(not paused)
 
@@ -549,7 +558,7 @@ func _build_markers() -> void:
 		c.queue_free()
 	if survival:  # every course on the map stays live
 		var keep = course
-		for c in courses:
+		for c in _open_courses():
 			course = c
 			_gates(c, Survival.CHECKPOINT_M, Survival.CHECK_R_M, 1.0)
 			_banner(0.0, "START", Color(0.1, 0.6, 0.2))
@@ -1114,7 +1123,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 			survival = Survival.Run.new(world, hash(e.id) ^ (survival_seed if survival_seed >= 0 else Time.get_ticks_usec()))
 			survival.instant_pick = survival_instant
 			var order: Array = e.get("shuttle", []).map(_course_named).filter(func(x): return x != null)
-			survival.add_courses(courses, order, c, Survival.join_s(e, c))
+			survival.add_courses(_open_courses(), order, c, Survival.join_s(e, c))
 			_event_course = Survival.way_on(e, c, _terrain)
 			stage = "survival"
 			_carry_rifle()

@@ -1040,10 +1040,11 @@ which on this slope would tilt a level floor by 11.3°. The extra goes in two pl
 doors are 29.1 m apart in the engine and 9.8 m in life: Level 1 stays at 4th Avenue's street and Level 3 at 5th
 Avenue's, and that 19.3 m is the elevator's shaft. The shell stands 1.83 times as tall, so there is empty space
 above the Spiral, where Levels 10 and 11 would be. `secret_library.py --verify` checks with rays that the inside
-stays inside the shell: all 48,123 vertices, the 78 by the doors aside.
+stays inside the shell, all 48,123 vertices, the 78 by the doors aside, and that the shell with its doors cut gets
+the same ray check result as before them: 2,346 hits, median 0.126 m, 94.3 % within 2 m (`64_verify_models.py`).
 
 **The hill.** Level 1 stands under the terrain, which climbs 29 m across the block in the engine. `secrets.gd` cuts
-200 vertices out of Terrain3D's control map when the map loads (3.3 ms, with the collision rebuilt), and the test
+200 vertices out of Terrain3D's control map when the map loads (under 4 ms, with the collision rebuilt), and the test
 finds the ground just outside every street-level wall still whole, at 111 points. Nothing here needs a scene rebuild: `seattle.gd` attaches the secrets at run time, and
 a map without the inside's glb simply has none. `make library` builds the library alone (2 min, with the import).
 
@@ -1060,6 +1061,8 @@ Known limits:
   Room, and the Living Room is a single hall along 5th Avenue. The ramp from Level 6 to Level 3 isn't in the
   building, where stairs and escalators do that job (SPL); it stands in for them, so that a run can end at a door.
 - **Snow indoors.** The rider's plank has one friction, so it glides on rubber as on packed snow.
+- **The elevator holds you.** For its 12 s the rider can't steer or stop, whatever is going on. A rider who rides to it
+  in a survival, where nothing keeps you to a line, is held while the swarm goes on. A survival doesn't list the run.
 - **Nobody has looked at it.** It is all checked by rays and rides; the views need a display (see Verification).
 - **More buildings.** Suzzallo's reading room, the Seattle Underground and the Space Needle's elevator are task E2.
 
