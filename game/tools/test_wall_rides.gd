@@ -2,7 +2,7 @@
 # are in test_rider_physics.gd):
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd
 # On each profile, two sets of sites, each a run-in at 12 m/s, 25° off the wall with wall_ride held, from 1 m out:
-# - the free-standing `wall` spots of 3 m or more (scripts/spots.gd's colliders);
+# - the free-standing `wall` spots of 3 m or more (scripts/spots.gd's colliders), in the order of their OSM ways;
 # - building facades: a level ray to each side of the hand-picked runs, every SCAN_M along them, that
 #   meets a near-vertical face of a model, not a spot, within SCAN_OUT_M.
 # A site whose run-in isn't near level, or where something stops the rider short of the wall, is
@@ -25,10 +25,12 @@ const DEG := 25.0
 const MIN_RODE := 0.9
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 const RUN_IN_Y := 1.0  # m the run-in's ground may differ from the site's
+const SETTLE_MIN := 6   # frames after placing before the run-in starts
+const SETTLE_MAX := 30  # frames to wait for the floor: at most 8 at 85 wall spots, so not finding it by 30 is no floor
 const ENERGY_M := 0.25
-const MAX_CRASHED := 3  # of SITES; 2 and 1 now
-const MAX_SET_ASIDE := 25  # of a set; 10 and 23 now
-const MAX_GROUND_ROSE := 3  # of a set, of those set aside; at most 2 now: more is a rider ending its rides early
+const MAX_CRASHED := 3  # of SITES; at most 2 now
+const MAX_SET_ASIDE := 25  # of a set; 3 and 6 now
+const MAX_GROUND_ROSE := 3  # of a set, of those set aside; none now: more is a rider ending its rides early
 const GROUND_ROSE := "the ground came up under it on the wall"
 
 
@@ -79,7 +81,9 @@ func _wall_sites(terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 		if n.get_meta("kind", "") == "wall" and n.get_meta("height_over_ground_m", 0.0) >= 3.0 \
 				and n.get_meta("rideable", false) and n.get_meta("length_m", 40.0) >= 30.0:
 			spots.append(n)
-	spots.sort_custom(func(a: Node, b: Node) -> bool: return str(a.get_meta("spot_id")) < str(b.get_meta("spot_id")))
+	# By OSM way, so a rebuild rides the same walls: spot_id is a place in a list sorted by height, and a new wall or a
+	# new height there changes the sample. The sample matters: of 73 walls with a clear run-in, 13 end in a crash.
+	spots.sort_custom(func(a: Node, b: Node) -> bool: return a.get_meta("osm_ids")[0] < b.get_meta("osm_ids")[0])
 	var sites := []
 	for node: Node in spots:
 		var line: PackedVector3Array = node.get_meta("line")
@@ -193,8 +197,12 @@ func _ride_site(site: Dictionary, rider: CharacterBody3D, cam: Camera3D, terrain
 	if floor_at.is_empty():
 		return {"result": "blocked", "text": "no collision at the run-in"}
 	rider.place(floor_at.position + Vector3.UP * 0.05, dir)
-	for i in 6:
+	# The rider falls those 5 cm: on the flat it touches at the 6th frame and is on_snow at the 7th, and later on an
+	# odd slope. Six frames alone called half the wall spots floorless.
+	for i in SETTLE_MAX:
 		await physics_frame
+		if i >= SETTLE_MIN - 1 and rider.on_snow:
+			break
 	if not rider.on_snow:
 		return {"result": "blocked", "text": "no floor at the run-in"}
 	rider.velocity = dir * V0
