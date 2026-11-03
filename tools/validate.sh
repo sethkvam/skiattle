@@ -7,7 +7,7 @@
 #                                events, the spot book, biathlon, survival, free-ride, bus, trees, settings, sound, the banked
 #                                slalom, the ski areas' events, ski areas
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
-#   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
+#   tools/validate.sh city       + the twelve city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
 #                                the events, the spot book, the biathlon, the survival and free-ride (about 10 min more)
 #   GODOT=/path/to/godot tools/validate.sh
@@ -124,13 +124,15 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
-	# The trunk and gap the collision test probes, picked from the trunk tiles each run.
-	if ! python3 tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
-		echo "validate: tools/tree_probe.py failed" >&2
-		cat "$logdir/tree_probe.log" >&2
-		exit 1
-	fi
-	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
+	# The trunk, gap and small conifer the collision test probes, picked from each map's tiles each run.
+	for area in city baker stevens crystal; do
+		if ! python3 tools/tree_probe.py "$logdir/tree_probe_$area.json" "$area" >"$logdir/tree_probe_$area.log" 2>&1; then
+			echo "validate: tools/tree_probe.py $area failed" >&2
+			cat "$logdir/tree_probe_$area.log" >&2
+			exit 1
+		fi
+		run_godot "tree_collision_$area" 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe_$area.json"
+	done
 	run_godot settings 300 --script res://tools/test_settings.gd
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
