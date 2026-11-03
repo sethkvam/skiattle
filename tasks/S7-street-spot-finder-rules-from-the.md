@@ -1,7 +1,6 @@
 # S7: Street spot finder rules from the S6 recall table
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: S6
 Branch: night/S7-street-spot-finder-rules-from-the
@@ -48,3 +47,9 @@ with PR #44's recipe to pass the gate. The main checkout has since rebuilt Baker
 needs this branch's spots.
 
 What a person should look at: `capture.gd -- --spots` for Westlake's ledge, and the plaza ledges beside photographs.
+
+### 2026-11-03
+
+Closed. PR #48 merged this work (`da21b1d`, `b7a6238`, `109e4c1`; merge `5862f2f`) with all 3 boxes ticked, on the
+checks in the note above, but the closing edit was left out of it, so the task stayed open as `ready-for-agent`. The
+`dispatcher-lanes` PR makes that edit.
