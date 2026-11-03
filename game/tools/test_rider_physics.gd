@@ -1690,7 +1690,7 @@ func _web_shots(world: Node3D) -> bool:
 	var floor := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
 	var trunk := {}
 	for c in [["40 m out, 20 m up", [[40.0, 22.0, 4.0, 60.0, 0.0]], 0],
-			["70 m out: past its reach", [[70.0, 60.0, 60.0, 60.0, 0.0]], -1],
+			["105 m out: past its reach", [[105.0, 90.0, 90.0, 60.0, 0.0]], -1],
 			["only 8 m up, 30 m out", [[30.0, 8.0, 8.0, 60.0, 0.0]], -1],
 			["25 m to the side, 30 m out", [[30.0, 40.0, 40.0, 20.0, 35.0]], -1],
 			["behind it", [[-40.0, 40.0, 40.0, 60.0, 0.0]], -1],
@@ -1721,6 +1721,26 @@ func _web_shots(world: Node3D) -> bool:
 		for w in walls:
 			w.queue_free()
 		await physics_frame
+	# Up the wall from the nearest hit, no further off than the rule lets it, so the arc crosses the face higher.
+	var face := _web_wall(world, 30.0, 40.0, 40.0)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	await _until(func(): return rider.on_snow, 1.0)
+	await physics_frame
+	var from: Vector3 = rider.global_position + Vector3.UP * Web.HAND
+	var found: Array = Web.hits(rider, 0, Web.RAYS)
+	var nearest := INF
+	var nearest_y := 0.0
+	for hit: Dictionary in found:
+		if hit.position.distance_to(from) < nearest:
+			nearest = hit.position.distance_to(from)
+			nearest_y = hit.position.y
+	var at: Dictionary = Web.pick(found, from)
+	var higher: bool = at.position.y > nearest_y + 1.0 and at.position.distance_to(from) <= nearest + Web.HIGHER_WITHIN_M
+	print("web shot, the higher of what's near: %.1f m up at %.1f m, the nearest %.1f m up at %.1f m  -> %s" % [at.position.y, at.position.distance_to(from), nearest_y, nearest, "PASS" if higher else "FAIL"])
+	ok = ok and higher
+	await _free(rider)
+	face.queue_free()
 	floor.queue_free()
 	await physics_frame
 	return ok
@@ -1956,6 +1976,15 @@ func _web_ends(world: Node3D) -> bool:
 	await physics_frame
 	var off_wall: bool = rode and rider.rope == null
 	await _free(rider)
+	# With no key for a wall ride: a web's swing ends on the wall under the crash speed, and with no web the same run doesn't ride.
+	var unkeyed := await _run_at_wall(world, 12.0, 25.0, false)
+	unkeyed.rope = Web.new(unkeyed.global_position + Vector3(10.0, 30.0, 0.0), 40.0)
+	unkeyed.web = true
+	var rode_unkeyed := await _until(func(): return unkeyed.wall_riding, 2.0)
+	await _free(unkeyed)
+	var plain := await _run_at_wall(world, 12.0, 25.0, false)
+	var rode_plain := await _until(func(): return plain.wall_riding, 2.0)
+	await _free(plain)
 	# A swing's bottom against a wall, at 14 m/s.
 	var block := _flat(world, Vector3(4.0, 60.0, 60.0), 1)
 	block.position = Vector3(-3.0, 30.0 + 60.0, 200.0)
@@ -1981,6 +2010,6 @@ func _web_ends(world: Node3D) -> bool:
 	await _free(high)
 	roof.queue_free()
 	await physics_frame
-	var good: bool = off_wall and down and stayed
-	print("web: gone on a wall ride %s, gone on a crash %s, gone over its anchor with the rider staying put %s  -> %s" % [off_wall, down, stayed, "PASS" if good else "FAIL"])
+	var good: bool = off_wall and down and stayed and rode_unkeyed and not rode_plain
+	print("web: gone on a wall ride %s, ridden with no key on a web %s and not off one %s, gone on a crash %s, gone over its anchor with the rider staying put %s  -> %s" % [off_wall, rode_unkeyed, not rode_plain, down, stayed, "PASS" if good else "FAIL"])
 	return good

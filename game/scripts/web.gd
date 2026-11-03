@@ -3,10 +3,11 @@ extends RefCounted
 ## for it in three small hooks and nothing here runs while the key has never been pressed, so every
 ## ride without a web is the ride it was. The autopilot never shoots.
 ##
-##   - The shot (find()): the nearest built thing in a cone CONE_DEG wide round the skis, raised by
-##     AIM_UP_DEG, within REACH and at least ABOVE over the soles. Rays go through the terrain and the
-##     streamed tree trunks and find only a StaticBody3D on layer 1. A miss does nothing, and while the
-##     key stays down the shot is tried again every RETRY_S.
+##   - The shot (find()): in a cone CONE_DEG wide round the skis, raised by AIM_UP_DEG, within REACH and at
+##     least ABOVE over the soles, the highest built thing no more than HIGHER_WITHIN_M further off than the
+##     nearest. The nearest alone is low on its wall, so the arc runs into that wall under the anchor. Rays go
+##     through the terrain and the streamed tree trunks and find only a StaticBody3D on layer 1. A miss does
+##     nothing, and while the key stays down the shot is tried again every RETRY_S.
 ##   - The rope in the air (pull() and hold()): it takes the speed away from the anchor and nothing
 ##     else, so it is at right angles to the motion and does no work. The swing is a pendulum under
 ##     gravity and the rider's own air drag: ½v² + gh falls only by the drag. The rope only ever
@@ -23,11 +24,12 @@ extends RefCounted
 
 const Self = preload("res://scripts/web.gd")
 
-const REACH := 60.0         # m, the longest web
+const REACH := 95.0         # m, the longest web: a game value, Husky Stadium's roof at 90 m plus the hand
 const CONE_DEG := 30.0      # the cone's full width
 const AIM_UP_DEG := 30.0    # the cone's axis over the skis' heading: 15-45° up (README, the sweep)
 const ABOVE := 10.0         # m the anchor stands over the soles, at least
-const RAYS := 160           # in the cone: 2.2 m apart at REACH, so a thin tower or the Great Wheel is found
+const RAYS := 160           # in the cone: 2.2 m apart at 60 m and 3.5 m at REACH, so a thin tower or the Great Wheel is found
+const HIGHER_WITHIN_M := 5.0  # m further than the nearest hit a higher one is taken from: a game value
 const RETRY_S := 0.1        # s between tries while the key is held after a miss
 const HAND := 1.0           # m over the soles the rope pulls at
 const MIN_ROPE := 2.0       # m: closer to the anchor than this the rope lets go
@@ -75,9 +77,25 @@ static func frame(r, dt: float) -> void:
 				r.web_wait = 0.0
 
 
-## The nearest place a web would stick right now, or {}; rays first .. first + count of the cone, so
-## that a marker can spread them over several frames. Reads the world and changes nothing.
-static func find(r, first := 0, count := RAYS) -> Dictionary:
+## The place a web would stick right now, or {}. Reads the world and changes nothing.
+static func find(r) -> Dictionary:
+	return pick(hits(r, 0, RAYS), _hand(r))
+
+
+## Of the places rays found, the highest within HIGHER_WITHIN_M of the nearest, or {}.
+static func pick(found: Array, from: Vector3) -> Dictionary:
+	var nearest := INF
+	for hit: Dictionary in found:
+		nearest = minf(nearest, hit.position.distance_to(from))
+	var best := {}
+	for hit: Dictionary in found:
+		if hit.position.distance_to(from) <= nearest + HIGHER_WITHIN_M and (best.is_empty() or hit.position.y > best.position.y):
+			best = hit
+	return best
+
+
+## What rays first .. first + count of the cone find, so that a marker can spread them over several frames.
+static func hits(r, first: int, count: int) -> Array:
 	var from: Vector3 = _hand(r)
 	var soles: float = r.global_position.y
 	var up := deg_to_rad(AIM_UP_DEG)
@@ -85,8 +103,7 @@ static func find(r, first := 0, count := RAYS) -> Dictionary:
 	var side := axis.cross(Vector3.UP).normalized()
 	var over := side.cross(axis)
 	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
-	var best := {}
-	var nearest := INF
+	var found := []
 	for i in range(first, first + count):
 		var k := i % RAYS
 		# A sunflower: even over the cap, each ray a golden angle round from the last.
@@ -94,13 +111,9 @@ static func find(r, first := 0, count := RAYS) -> Dictionary:
 		var round_it := k * 2.39996323
 		var dir := axis * cos(off) + (side * cos(round_it) + over * sin(round_it)) * sin(off)
 		var hit := _built(space, from, from + dir * REACH, r.get_rid())
-		if hit.is_empty() or hit.position.y - soles < ABOVE:
-			continue
-		var d: float = hit.position.distance_squared_to(from)
-		if d < nearest:
-			nearest = d
-			best = hit
-	return best
+		if not hit.is_empty() and hit.position.y - soles >= ABOVE:
+			found.append(hit)
+	return found
 
 
 ## The first built thing on the ray: it passes through the terrain and the trunks, which aren't bodies
@@ -215,7 +228,7 @@ class View extends Node3D:
 	var _dot: MeshInstance3D
 	var _splat: MeshInstance3D
 	var _look := 0
-	var _best := {}            # the nearest place so far in this sweep of the cone
+	var _found := []           # the places found so far in this sweep of the cone
 	var _rope: RefCounted = null
 	var _grown := 0.0
 
@@ -279,18 +292,17 @@ class View extends Node3D:
 	func _show_aim(looking: bool) -> void:
 		if not looking:
 			_dot.visible = false
-			_best = {}
+			_found = []
 			_look = 0
 			return
-		var hit: Dictionary = Self.find(rider, _look, LOOK_RAYS)
-		var from: Vector3 = rider.global_position
-		if not hit.is_empty() and (_best.is_empty() or hit.position.distance_squared_to(from) < _best.position.distance_squared_to(from)):
-			_best = hit
+		_found.append_array(Self.hits(rider, _look, LOOK_RAYS))
 		_look += LOOK_RAYS
 		if _look >= RAYS:
-			_dot.visible = not _best.is_empty()
+			var from: Vector3 = Self._hand(rider)
+			var best: Dictionary = Self.pick(_found, from)
+			_dot.visible = not best.is_empty()
 			if _dot.visible:
-				_dot.global_position = _best.position
-				_dot.scale = Vector3.ONE * _best.position.distance_to(from) * DOT_SIZE
-			_best = {}
+				_dot.global_position = best.position
+				_dot.scale = Vector3.ONE * best.position.distance_to(from) * DOT_SIZE
+			_found = []
 			_look = 0

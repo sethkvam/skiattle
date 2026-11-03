@@ -509,7 +509,7 @@ func _physics_process(delta: float) -> void:
 ## WALL_RIDE_H over the soles.
 func _can_ride_wall(c: KinematicCollision3D, v: Vector3) -> bool:
 	var n := c.get_normal()
-	if not wall_ride or fallen or sunk or absf(n.y) >= WALL_RIDE_NY or not c.get_collider() is Node:
+	if not (wall_ride or rope != null) or fallen or sunk or absf(n.y) >= WALL_RIDE_NY or not c.get_collider() is Node:  # a web asks for no key: the swing ends on the wall instead of in it
 		return false
 	var into := -v.dot(n)
 	var flat := Vector3(v.x, 0.0, v.z)
