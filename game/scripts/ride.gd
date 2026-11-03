@@ -1685,7 +1685,6 @@ var _aim := Vector2.ZERO
 var _stopping := false         # the autopilot is braking onto the mat
 var _locate_m := 60.0          # m along the line the rider is looked for (Course.locate's window)
 var _lap_off_s := 0.0          # s off the penalty lap
-var _body_y := -1.0            # the rider's body height while it lies prone
 
 
 ## The heart rate and the bout, under the speed, and the shooting keys and the sight on the mat.
@@ -1855,16 +1854,10 @@ func _end_bout() -> void:
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
-## Flat over the skis, square to the lane, or back up. The rider's pose sets the rest once it runs
-## again, except the body's height, which it never changes.
+## Flat on the mat, square to the lane, or back up: the figure's to do. _start_bout() holds the rider
+## 0.15 m over the mat.
 func _lie_down(down: bool) -> void:
-	if down:
-		_body_y = rider._body.position.y
-		rider._body.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
-		rider._body.position.y = _body_y + 0.12
-	elif _body_y >= 0.0:
-		rider._body.position.y = _body_y
-		_body_y = -1.0
+	rider.figure.lie_down(down, 0.15)
 
 
 func _next_loop() -> void:
@@ -1893,7 +1886,7 @@ func _set_line(c, window: float) -> void:
 func _carry_rifle() -> void:
 	if _rifle == null:
 		_rifle = Biathlon.make_rifle()
-		rider.get_node("Visual").add_child(_rifle)
+		rider.figure.joint("Spine").add_child(_rifle)
 	Biathlon.sling(_rifle)
 
 
