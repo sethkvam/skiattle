@@ -224,7 +224,7 @@ class Session:
 	## Each frame of the ride, whatever it is doing.
 	func tick(delta: float, r) -> void:
 		t += delta
-		heart.update(delta, Biathlon.effort(r))
+		heart.update(delta, r.effort() if r.has_method("effort") else Biathlon.effort(r))  # a walker knows its own
 		ridden_m += Vector2(r.velocity.x, r.velocity.z).length() * delta
 
 	## Why the rider must be put back now: "off the map", "sunk", or "" as long as it isn't. Leaving a line

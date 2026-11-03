@@ -5,11 +5,11 @@
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
 #                                events, the spot book, biathlon, survival, free-ride, the secret buildings, bus, trees, settings,
-#                                sound, the banked slalom, the ski areas' events, the heli, ski areas
+#                                sound, the banked slalom, the ski areas' events, the heli, the walker, ski areas
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the twelve city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
-#                                the events, the spot book, the biathlon, the survival, free-ride and the secret buildings (about 10 min more)
+#                                the events, the spot book, the biathlon, the survival, free-ride, the walker and the secret buildings (about 12 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
@@ -124,6 +124,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
 	run_godot free_ride 600 --script res://tools/test_free_ride.gd
+	run_godot walker 600 --script res://tools/test_walker.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
