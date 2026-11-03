@@ -1660,9 +1660,10 @@ func _end_bout() -> void:
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
-## Flat over the skis, square to the lane, or back up: the figure's to do.
+## Flat on the mat, square to the lane, or back up: the figure's to do. _start_bout() holds the rider
+## 0.15 m over the mat.
 func _lie_down(down: bool) -> void:
-	rider.figure.lie_down(down)
+	rider.figure.lie_down(down, 0.15)
 
 
 func _next_loop() -> void:
@@ -1691,7 +1692,7 @@ func _set_line(c, window: float) -> void:
 func _carry_rifle() -> void:
 	if _rifle == null:
 		_rifle = Biathlon.make_rifle()
-		rider.get_node("Visual").add_child(_rifle)
+		rider.figure.joint("Spine").add_child(_rifle)
 	Biathlon.sling(_rifle)
 
 

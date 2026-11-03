@@ -195,7 +195,7 @@ func _race() -> bool:
 	ok = _check("range: targets %.2f m from the mat, centres %.2f m over it, shooting %s" % [lane, rise, "north" if r.lane.z < -0.99 else "not north"],
 			absf(lane - 50.0) <= 1.0 and rise >= 0.8 and rise <= 1.0 and r.lane.z < -0.99) and ok
 	var rifle: Node3D = ride._rifle
-	ok = _check("the rifle rides on the skier's back at the start", rifle != null and rifle.get_parent() == ride.rider.get_node("Visual")
+	ok = _check("the rifle rides on the skier's back at the start", rifle != null and rifle.get_parent() == ride.rider.figure.joint("Spine")
 			and rifle.position.z > 0.1) and ok
 	while ride.state == ride.State.COUNT:
 		await physics_frame
@@ -235,7 +235,7 @@ func _race() -> bool:
 			first.get("hits", 0) == 3 and first.get("misses", 0) == 2 and calmer < arrive and ride.state == ride.State.RIDE) and ok
 	ok = _check("2 misses owe 2 laps, %.1f m of line" % ride.course.length, r.phase == "penalty" and r.penalty_laps == 2
 			and absf(ride.course.length - 2.0 * r.lap.length) < 0.01) and ok
-	ok = _check("the rifle is back on the skier", rifle.position.z > 0.1 and rifle.position.y > 1.0) and ok
+	ok = _check("the rifle is back on the skier", rifle.position.z > 0.1 and rifle.position.y > 0.2 and not rifle.top_level) and ok
 	# Skipping: put the rider on the lap's far side, then back at its end, past what it has ridden.
 	await physics_frame
 	var keep: float = ride.s
@@ -344,7 +344,9 @@ func _snowboard(ride: Node, e: Dictionary) -> bool:
 		await physics_frame
 		t += 1.0 / 60.0
 	var stopped: float = r.stopped_m
-	var body: Vector3 = ride.rider.figure._body.rotation
+	for i in 15:  # the figure goes down over 0.15 s or so
+		await physics_frame
+	var body: Vector3 = ride.rider.figure.joint("Pelvis").rotation
 	t = 0.0
 	while not ride._over and t < 900.0:
 		await physics_frame
