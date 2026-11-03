@@ -216,6 +216,50 @@ most 0.95 s, with the same falls and hits. The Admiral Way cross, the largest, h
 and is identical when ridden alone, so a change in the spots can shift a sequence's timings with no spot in reach.
 Flat bars, gaps, wallrides, banks to walls, roof drops and testing plaza ledges on full-density returns are task S8.
 
+### The spot book
+
+The street spots are the city's collectibles, as SSX 3's crystals are its peaks' (`docs/GAME_LOOP.md`, section 3).
+`scripts/spot_book.gd` records them. A spot is found the first time the rider grinds it, rides its wall, or is on
+the snow within 3 m of its line in plan (the autopilot keeps within 2.4 m of a line), between 3 m over its top and
+3 m under its foot, so a deck overhead doesn't count. The first find shows a line on the HUD: `Spot found: rail,
+Howe Street Stairs   13 of 1,279`. The set is saved at once in the career file as `found`, each id with the Unix time of
+its find. The picker shows `Spots found 13 of 1,279` under its title and, on a run's line, `spots 1 of 5`: how many of
+the spots within 25 m of that line in plan are found. It writes nothing to the rider, and it watches only the rider
+you ride, not a heat's others.
+
+Only spots with meta `rideable` true count. On the current `street_spots.json` that is 1,279 of the 2,623 placed:
+
+| Kind | Placed | In the book |
+|---|---|---|
+| Rails | 941 | 310 |
+| Stair sets | 807 | 265 |
+| Ledges | 356 | 326 |
+| Walls | 487 | 371 |
+| Banks | 11 | 7 |
+| Skateparks | 21 | 0 |
+
+Both counts come from the map, not from the code, so they follow a rebuilt `street_spots.json`.
+
+A spot a run cut back counts by what is left of it: the book reads its `placed` lines, not the `line` it started from.
+A stair set has no collider, so it is measured from its pipeline line. Wall rides need a ray: the `collider` that
+`wall_rode` reports is `collider_name()`, which reads `Seattle/Spots` for every spot, so the book casts one at the wall on
+the spots' layer (8) while the ride lasts and takes the spot from what it hits.
+
+Known limits:
+
+- **Half the book is out of reach for now.** Of the 1,279, 31 lie within 25 m of any of the 19 courses, 80 within the
+  60 m that puts a rider back on the line, 151 within 150 m and 367 within 500 m. `docs/GAME_LOOP.md`'s goal of half
+  the spots (640) needs a way to ride off the lines: task R2's free ride, which the book needs no change to count.
+- **A run rarely finds one on its own.** S1 clears spots from a hand-picked run's line out to 3 m, the same as the
+  book's reach. The autopilot finds none on the Admiral Way cross (no rideable spot within 3 m of its line), Admiral to
+  Alki Beach or Queen Anne to the Needle. On those a player has to leave the line to find one.
+- **Skateparks aren't in the book.** They carry no `rideable`, and their line is one point.
+- **Banks are measured from the line down their middle,** and a slab is up to 10 m wide, so the edge of a wide one can
+  be out of reach.
+- **Ids follow the data.** A rebuilt `street_spots.json` can renumber spots. A found id the map no longer has stays in the
+  file and isn't counted.
+- **Nothing reads it yet.** Task Q2's goals will. Ski areas have no spots, so their picker shows no count.
+
 ### Built features
 
 The terrain gives the city's runs no kickers, berms or big air, so `pipeline/features.py` (~20 s) designs
@@ -862,7 +906,7 @@ arch, out of the map, does that by itself.
 **The career file.** `career.json`, beside `best_times.json`, keeps each event's best medal and its best
 results: a cross's best place and qualification time, with a mark if boost set that time, a judged event's
 best score, a freeride's best time, and the tricks landed in judged events, which the judges' progression reads. The picker shows the results
-beside the event.
+beside the event. It also keeps the street spots found (The spot book, above).
 
 Known limits:
 
@@ -1585,6 +1629,8 @@ numbers are in `data/out/verify_report.json`.
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
+| The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again | 1,279 rideable of 2,623 placed. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
+| The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |

@@ -55,6 +55,7 @@ const Scoring = preload("res://scripts/scoring.gd")
 const Judging = preload("res://scripts/judging.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const MapOverlay = preload("res://scripts/map_overlay.gd")
+const SpotBook = preload("res://scripts/spot_book.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -138,6 +139,7 @@ var trick_run := false     # the run being ridden is its Trick variant
 var panel                  # Judging: the judged event's judges
 var judge_seed := -1       # the judges' seed; below 0 a new one each event
 var _judge_spots: Array = []  # where the judged event's jumps land
+var spot_book              # scripts/spot_book.gd: the street spots found, kept in the career file
 
 
 class Keys:
@@ -196,6 +198,10 @@ func _setup() -> void:
 	_build_trick_hud()
 	scoring.build_hud(_hud.get_node("Riding"))
 	_build_event_hud()
+	spot_book = SpotBook.new()
+	spot_book.name = "SpotBook"
+	add_child(spot_book)
+	spot_book.setup(root.get_node_or_null("Spots"), career, rider, courses, _hud.get_node("Riding"), _title.get_parent())
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
@@ -595,9 +601,9 @@ func _fill_runs() -> void:
 		var b := Button.new()
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		var bt: float = best.get(_best_key(c), INF)
-		b.text = "%s%s%s   %.0f m drop, %.1f km%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
+		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
 				c.points[0].y - c.points[-1].y, c.length / 1000.0,
-				"   best %s%s" % [_time(bt), Scoring.time_mark(best, _best_key(c))] if bt < INF else ""]
+				"   best %s%s" % [_time(bt), Scoring.time_mark(best, _best_key(c))] if bt < INF else "", spot_book.run_text(c)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(_start.bind(c))

@@ -4,11 +4,11 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, biathlon, survival, free-ride, bus, trees, settings, sound, the banked slalom, ski areas
+#                                events, the spot book, biathlon, survival, free-ride, bus, trees, settings, sound, the banked slalom, ski areas
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
-#                                the events, the biathlon, the survival and free-ride (about 10 min more)
+#                                the events, the spot book, the biathlon, the survival and free-ride (about 10 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
@@ -115,6 +115,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot wall_rides 300 --script res://tools/test_wall_rides.gd
 	run_godot grinds 300 --script res://tools/test_grinds.gd
 	run_godot events 600 --script res://tools/test_events.gd
+	run_godot spot_book 600 --script res://tools/test_spot_book.gd
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	run_godot survival 600 --script res://tools/test_survival.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders

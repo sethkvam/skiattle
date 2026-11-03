@@ -219,6 +219,7 @@ static func ordinal(n: int) -> String:
 ## "bronze"}, "best": {id: {place, qualification_s, qualification_boosted, time_s, score, survived_s, kills, level}}, "tricks":
 ## {name: true} landed in a judged event, which the judges' progression reads}.
 class Career:
+	var found := {}  # the spot book (scripts/spot_book.gd): spot id, as a string -> when it was found (Unix s)
 	var path := ""
 	var medals := {}
 	var best := {}
@@ -229,6 +230,7 @@ class Career:
 		if FileAccess.file_exists(path):
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
+				found = d.get("found", {})
 				medals = d.get("medals", {})
 				best = d.get("best", {})
 				tricks = d.get("tricks", {})
@@ -237,7 +239,7 @@ class Career:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return false
-		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks}, " "))
+		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found}, " "))
 		f.close()
 		return true
 
