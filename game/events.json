@@ -45,6 +45,16 @@
    "about": "The face within 100 m of the run's line: 18.6 ha, 388 m vertical, median slope 38.3 deg, 16 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch at its lowest point, the face's foot, 808 m along it and 327 m lower; past it the line climbs 50 m to its end."
   },
   {
+   "id": "legendary_banked_slalom",
+   "name": "Legendary Banked Slalom",
+   "venue": "baker",
+   "format": "banked_slalom",
+   "course": "Legendary Banked Slalom",
+   "riders": ["snowboard", "ski"],
+   "medals_s": {"gold": 69.19, "silver": 74.41, "bronze": 90},
+   "about": "Mt. Baker's race since 1985, down the Natural Halfpipe from the top of Chair 5 (pipeline/resort_spec.json's banked_slalom block has each figure's source). Two timed runs, the faster counting, and a missed gate disqualifies the run (lbs.mtbaker.us race rules). The real rules have racers strapped into both snowboard bindings; here the snowboard is the default and skis keep their own best. Medal limits: the 2025 Pro Men's winning time 1:09.19, the Pro Women's 1:14.41, and the 90 s the Seattle Times gives for a run."
+  },
+  {
    "id": "hiawatha_biathlon",
    "name": "Hiawatha Playfield biathlon",
    "venue": "seattle",

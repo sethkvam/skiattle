@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: City map
 Needs: S6
-Branch: -
+Branch: night/S7-street-spot-finder-rules-from-the
 
 ## Task
 
@@ -28,8 +28,23 @@ run the city's ride check and have the ride reviewer read it.
 
 ## Done when
 
-- [ ] Westlake Plaza's ledges are found within 80 m, as a `ledge` of 0.25 to 1.2 m.
-- [ ] Freeway Park's biggest wall is under 3 m, or flagged unverified.
-- [ ] The S6 table is re-run with the new counts, and the city runs still ride 10/10.
+- [x] Westlake Plaza's ledges are found within 80 m, as a `ledge` of 0.25 to 1.2 m.
+- [x] Freeway Park's biggest wall is under 3 m, or flagged unverified.
+- [x] The S6 table is re-run with the new counts, and the city runs still ride 10/10.
 
 ## Comments
+
+### 2026-11-02
+
+First slice on `night/S7-street-spot-finder-rules-from-the`, with `da21b1d`. The table reads 23 found (S6: 20, 2
+wrong dimensions, 1 missed), but row 13 finds one of Westlake's ledges and row 22 passes on its flag, not on a
+measured height. The 66 plaza ledges are candidates: 27 follow a low structure on full-density returns, read by
+eye, 16 are arguable and 23 aren't. The rule keeps to plazas, not S6's walkways (2,558 more lines; a sample showed
+garden curbs, hedges and parked vehicles). S8 holds the second slice.
+
+`ride-reviewer` read `da21b1d` and found no ride defect. The city rides 13/13 on both profiles with no new falls or
+hits. The main checkout's Baker predated K2, at 38 courses against a baseline of 44, so this worktree rebuilt it
+with PR #44's recipe to pass the gate. The main checkout has since rebuilt Baker, at 45 courses with K3. It still
+needs this branch's spots.
+
+What a person should look at: `capture.gd -- --spots` for Westlake's ledge, and the plaza ledges beside photographs.

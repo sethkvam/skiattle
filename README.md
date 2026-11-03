@@ -39,7 +39,7 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunk collision streams in round the camera (`36_tree_kinds.py`, `treekit.py`, `tree_collision.gd`) |
-| Street spots: 942 rails, 807 stair sets, 358 ledges, 576 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls and skateparks; the lidar ground; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
+| Street spots: 942 rails, 807 stair sets, 438 ledges, 559 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls, plazas and skateparks; the lidar ground and surface; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, plaza ledges found in it, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
 | Built features: the Lumen Field big air, Kinnear Park's three kickers and jib, Admiral Way's four berms, rollers and two jumps | `docs/GAME_LOOP.md`'s designs; FIS ICR 3102 and 5102; McNeil, Hubbard and Swedberg (2012) | Profiles sized by equivalent fall height with the game's drag, placed on the event courses' runs and on Lumen Field's pitch, built as colliders (`features.py` → `game/features.json`, `features.gd`; see Built features) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
@@ -156,8 +156,8 @@ saved as `assets/spots/spots.scn`, 1.6 s):
 |---|---|---|---|---|
 | Rails (stairway handrails, OSM handrails) | A 5 cm bar 0.9 m over the ground, on posts every 2 m; group `rail` | 941 | 631 | 570 |
 | Stair sets without a rail | A marker: the terrain is the stairs; group `stairs` | 807 | 542 | 515 |
-| Ledges (0.25–1.2 m) | A 0.4 m concrete box; group `ledge` | 356 | 30 | 22 |
-| Walls | A 0.3 m box; group `ledge` | 487 | 116 | 82 |
+| Ledges (0.25–1.2 m), 66 of them found on plazas | A 0.4 m concrete box; group `ledge` | 436 | 32 | 23 |
+| Walls | A 0.3 m box; group `ledge` | 470 | 114 | 81 |
 | Banks | A slab from the bank's top to its foot; group `bank` | 11 | 4 | 4 |
 | Skateparks | A marker; group `skatepark` | 21 | | |
 
@@ -177,18 +177,44 @@ skier still meets them. The exaggeration made almost all of them: 1,193 of the 1
 at true scale. The Blaine Street Stairs drop 53 m at up to 33° in reality and 158 m at up to 63° in the engine.
 
 Left out: 91 walls OSM puts on a bridge or deck (`layer` 1 or more, or `bridge`), most on I-5's raised
-lanes. The ground model runs under the deck, so their lidar heights, 5–14 m, are mostly the deck's. One
+lanes. The ground model runs under the deck, so their lidar heights, 5–14 m, were mostly the deck's: Freeway
+Park's three read 13.0–15.7 m on its lids over the freeway. They are `lidar-unverified` at 3 m at most. One
 skatepark of 22 lies outside the lidar. Wherever a spot comes within 3 m of a hand-picked run's line (the
 autopilot keeps within 2.4 m of it), between 0.5 m under the line and 2.2 m over it, the stretch is cut
 out. Three rails lose 1–15 m, on the Red Square, Kinnear Park and Admiral runs, and an 11 m rail on Red
 Square's run is gone. With the spots in place the ten runs still ride 10/10 with no hits.
 
 `docs/STREET_SPOT_REFERENCE.md` (S6) checks the finder against 23 Seattle spots from written
-sources (Seattle Met, Daily Hive, skatepark listings, OSM names): 20 found, 2 with the wrong
-dimensions (the Howe Street Stairs at 257 steps against 388 published, a 15.7 m "wall" at Freeway
-Park), and Westlake Plaza's granite ledges missed. The finder reads skateparks straight from OSM, so
-their rows are found by construction and the count is not its recall. Each miss names the rule in
-`56_street_spots.py` that would find it; fixing them is task S7.
+sources (Seattle Met, Daily Hive, skatepark listings, OSM names). S6 found 20, 2 with the wrong dimensions
+and 1 missed; after S7 all 23 are found, and `56_street_spots.py` re-runs the table each time
+(`known_spots`). The finder reads skateparks straight from OSM, so their rows are found by construction and
+the count is not its recall. S7's three rules, with their measurements in that document:
+
+- **Plaza ledges.** A granite ledge has no OSM tag, so the lidar surface over the highest ground a DSM cell
+  can see, on hard ground inside a plaza, clear of eaves, roads and every OSM barrier: a line 0.25–1.2 m high,
+  4 m or longer, at most 4 m wide as a mask and level to 0.4 m. 66 lines, `from: "plaza"`. They are candidates:
+  against full-density returns, by eye, 27 follow a continuous low structure, 16 are arguable and 23 aren't
+  ledges, many of those rows of bollards or planters joined by the DSM's 1.41 m reach. Heights match the
+  returns (median −0.01 m). Westlake gets a curved seat wall (6.6 m, 0.79 m) and not the low lines beside its
+  fountain, which the DSM can't separate from the fountain. The same rule on sidewalks gives 2,558 more, of
+  garden curbs, hedges and parked vehicles in a sample read by eye, so it stays off them.
+- **Free-standing wall heights.** With no `height` tag, a wall reading over 3 m takes the 20th percentile of the
+  lidar surface over the ground, since crowns, roofs and decks only read high. If that differs from the median
+  by over 1 m, or the wall is under canopy, or on a deck, it is `height_from: "lidar-unverified"` and capped at
+  3 m. Placed walls over 3 m fall from 206 to 38, the tallest from 101.0 m to 12.2 m, and against the 14 walls
+  OSM gives a height the median absolute error falls from 0.54 to 0.26 m. Two of the three walls this drops are
+  the ship canal's seawalls at the Montlake Cut, whose tops are about level with the path.
+- **Stairways across a street.** Flights of one OSM name up to 45 m apart stay separate spots (a merged Howe
+  would lose its rail) and each carries the whole stairway's figures in `stairway`. The Howe Street Stairs
+  cross Lakeview Boulevard in a 39 m gap: 3 flights, 365 steps against 388 published, 65.1 m, a 0.168 m riser
+  on the published count. No rail or stair set moved.
+
+No new spot comes within 16 m of a run, so the cuts above and `features.json` are unchanged. Four walls within
+13 m of a run got shorter, three on Queen Anne and one on High Point. Ridden in sequence on the same code, old
+spots against new, 11 of the 13 courses on skis and 10 on the board match in every field. The rest move by at
+most 0.95 s, with the same falls and hits. The Admiral Way cross, the largest, has no changed spot within 150 m
+and is identical when ridden alone, so a change in the spots can shift a sequence's timings with no spot in reach.
+Flat bars, gaps, wallrides, banks to walls, roof drops and testing plaza ledges on full-density returns are task S8.
 
 ### Built features
 
@@ -619,6 +645,7 @@ run below them, those three courses included, is still a timed run, as before.
 | Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
 | Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
 | Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+| Legendary Banked Slalom | Mt. Baker | Its own line down the Natural Halfpipe from the top of Chair 5, 616 m and 153.7 m down, through 23 gates and banks that stand only for the race (The Legendary Banked Slalom, below) | Two timed runs and the faster counts; a missed gate disqualifies the run. On the snowboard by default, or on skis, each with its own best |
 | Hiawatha Playfield biathlon | Seattle | Its own loop and penalty line (`events.json`) by the West Seattle fall line | Biathlon: 3 loops, prone and standing, a penalty lap per target left standing (Biathlon, below) |
 
 **The cross.** Until X1 the other 15 riders are the autopilot at three speed caps, five at each: 18, 15
@@ -937,7 +964,7 @@ numbers are in `data/out/verify_report.json`.
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
-| Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,795 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
+| Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
@@ -1298,6 +1325,81 @@ fit would predict new points. Known limits: the flight is from August 2016, so a
 are spaced evenly, as nothing here places them, and the porches' log trusses and stone piers in the White Salmon photo
 aren't modelled. Nobody has looked at either lodge in the engine yet (`capture_resorts.gd` needs a display).
 
+### The Legendary Banked Slalom
+
+Mt. Baker has held its snowboard race since 1985, down a natural halfpipe from the top of Chair 5. It is an event in the
+picker (`events.json`) with its own course, built by `pipeline/r41_banked_slalom.py` from `resort_spec.json`'s
+`banked_slalom` block, which holds each figure below with its source. Sources were read on 2026-11-01.
+
+| Figure | Published | Source | On the map |
+|---|---|---|---|
+| Where | The Natural Halfpipe; the start is "near the unloading terminal of Chair 5" | [the race's site](https://lbs.mtbaker.us/2274-2/), [Cascadia Daily News](https://www.cascadiadaily.com/2025/feb/04/mt-baker-ski-area-prepares-for-world-famous-snowboard-race/) | Starts 24.9 m from the terminal, where OSM's Natural Halfpipe starts |
+| Turns | 23 on the 31st race's course; 15 gates in 1985. The course is set anew each year | [The Snowboarder's Journal](https://www.thesnowboardersjournal.com/exclusive/31st-mt-baker-banked-slalom/), as a search result quoted it: the page answered 429 to every fetch; [Wikipedia](https://en.wikipedia.org/wiki/Mt._Baker_Legendary_Banked_Slalom) | 23, a gate at each |
+| Length | "500-foot" (152 m) | Wikipedia, of 1985; the [Seattle Times in 2024](https://www.spokesman.com/stories/2024/feb/05/36th-legendary-mt-baker-snowboarding-competition-c/) | **616 m, 4.0 times it: no match** |
+| Vertical | None found | | 153.7 m, 0.9 % over the 500 ft read as the fall |
+| Finish | None found; "continue down east side of course" | the race's site | On the open fan below the gully's walls, set by that fall |
+| Runs | "Finalists take 2 runs. The FASTEST time of the two runs is used to determine final placing." | [the race's rules](https://lbs.mtbaker.us/racers/race-rules/), and the same in the [2025 press](https://www.cascadiadaily.com/2025/feb/09/riders-young-and-old-shine-at-mt-bakers-world-famous-snowboard-race/) | The same |
+| Gates | "Missing any gate" is a disqualification | the race's rules | The same, within 5 m of the line either side, the banks' own width (a game value) |
+| A run's time | 1:09.19 and 1:14.41, the 2025 Pro winners; "around 90 seconds" | [the race's results](https://lbs.mtbaker.us/results), the Seattle Times | 1:04.95 on the board and 1:04.65 on skis, under the autopilot |
+
+**The 500 feet.** It is the only length published, and it can't be the course's. 152 m in the winner's 69.19 s is 2.2 m/s,
+walking pace, on ground falling 14°. On the lidar, the gully's walls alone run some 340 m, and OSM's Natural Halfpipe, which
+stops above the fan, is 436 m long and falls 137 m. So the figure is read as the course's fall. That is a reading, not a
+published figure, and it fixes the finish, so the fall can't check itself: only a published length or finish could, and
+none was found. The first of the task's boxes stays open for the owner. The ground only allows the finish: the walls stop
+about 130 m above it along the floor, and the fan stays open to a steeper pitch just below it. Sources disagree on the
+place too: the race's own pages and the 2025 press say Chair 5 and the
+Natural Halfpipe, the [Mount Baker Experience](https://www.mountbakerexperience.com/stories/30-years-of-the-legendary-banked-slalom,339)
+says the gully on the White Salmon run, and legendarybankedslalom.com, which isn't the organiser's, gives other rules ("Two
+runs to qualify, one run to win"). The course follows the organiser.
+
+**The course.**
+- **Axis.** The gully's floor on the 1 m ground, by least-cost path: 533 m from the start to where the ground has fallen
+  152.4 m. OSM's line runs along the west side of the trough, up to some 20 m from its floor.
+- **Line.** 23 apexes, 22 m apart along the axis, swing to alternate sides by 4 to 7 m: 7 m unless the ground rises 3.5 m
+  first. The line is 616 m long and its turns have a median radius of 17.0 m (the tightest 9.2 m). It falls 14.0° on average.
+- **Bed.** Lidar flown in August sees the gully bare, with rock and a creek in it, so the race rides a bed of snow over the
+  ground: always falling, smoothed, and a median 0.37 m over it (95th percentile 2.56 m, most 3.77 m). These are design
+  values. No source gives the snow's depth in the gully.
+- **Banks.** tan(bank) = v²/gR, as the Built features' berms, for 8.9 m/s, this line's mean in the winner's time, up to 35°:
+  they reach 34.9°. One ribbon 10 m wide carries all 23, swept by `scripts/features.gd` as `res://resorts/baker/features.scn`.
+  The line rides 1.5 m up the bank from where it meets the bed.
+- **Only for the race.** The banks are dug for race week, so they stand only while the course is ridden
+  (`Features.set_course`). Every other run rides the map as before. Five trees within 5 m of the line are gone for all runs.
+
+**The event.** The menu has a button for the snowboard, the default, and one for skis, and the career file keeps each one's
+best time and medal apart. Either way the picker's rider comes back when the event ends. A run that misses a gate shows it
+on the HUD and doesn't count, there or as a timed run. Medals go by the real race's times: gold 1:09.19, silver 1:14.41,
+bronze 1:30.
+
+| Rider | Time | Mean speed | Top speed | Off the line | Hits | Falls | Hardest landing |
+|---|---|---|---|---|---|---|---|
+| Snowboard | 64.95 s | 9.7 m/s | 13.3 m/s | 2.7 m | 0 | 0 | 1.1 m EFH |
+| Skis | 64.65 s | 9.8 m/s | 13.2 m/s | 2.6 m | 0 | 0 | 1.1 m EFH |
+
+Baker's other 44 runs ride exactly as before on each rider, by time, top speed, offset, hits and falls, with the race's
+trees gone (`test_runs.gd`, before and after). `tools/test_banked_slalom.gd` (in `tools/validate.sh`, about 20 s) checks the
+gates, the fall, the banks going up and down, both riders' events end to end with their bests read back after a restart, and
+a missed gate.
+
+Known limits:
+
+- **The course's length has no published figure that fits,** and its fall and finish rest on the reading above. A measured
+  figure from the resort would settle both.
+- **Under the winner's time.** The autopilot's 65 s beats the 2025 winner's 69 s, so it takes gold. A likely part of why:
+  this rider's edges hold on any slope (Built features: berms are shape, not grip), so a bank doesn't help a turn here and
+  nothing is lost to it. The times are the real race's, not balanced for the game.
+- **Banks to 35°.** Real ones run steeper: [one report](http://snowboardsecrets.com/Articles/mtbaker.htm) has turns
+  "chiseled by shovels and sidecuts into near vertical waves of snow".
+- **Finals only.** The real race qualifies about the top quarter of each category on Friday and Saturday, and runs a field.
+  Here one rider rides the finals' two runs, with no places.
+- **One course.** The real one is set anew each year; this is one layout, spaced evenly.
+- **A run's time depends a little on what rode before it.** On one board, 64.83 s on a fresh scene and 65.00 to 65.33 s after
+  another run; the two differ from the first second after the rider is placed, and the cause isn't pinned down. The medals'
+  margins are over 4 s.
+- **No frame has been seen.** Nobody has looked at the banks, the gates or the board in the gully: pictures need a display.
+  Ride it from Baker's menu.
+
 ### Baker's point cloud
 
 Baker is built from the Western North 2016 QL1 flight's own returns, as Stevens is from its flight's.
@@ -1654,9 +1756,9 @@ it climbs no more than 5 m above the stretches-only one, and four ride slower th
 | Vertical: summit minus base vs published, within 3 % | −1.6 % | −1.7 % | +0.6 % | ✅ |
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
 | Trail-map runs on the map | 37/37 (25 by OSM's name, 6 by an alias, 6 named or traced from the map) | 49/58 | 63/76 | listed below |
-| The autopilot rides every run under the game's physics (`test_runs.gd`) | 44/44 | 75/75 | 139/139 | ✅ 258/258 |
+| The autopilot rides every run under the game's physics (`test_runs.gd`) | 45/45, with the Legendary Banked Slalom | 75/75 | 139/139 | ✅ 259/259 |
 | Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
-| The same on the snowboard (`--rider snowboard`) | 44/44, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 258/258 |
+| The same on the snowboard (`--rider snowboard`) | 45/45, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 259/259 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -1730,6 +1832,7 @@ cd pipeline
                                            #   draw, sheets, label, measure (~16 min), evaluate, apply, audit
 ../.tools/env/bin/python -I r48_lodges.py baker   # Baker's two day lodges from their first returns (~25 s, then cached)
 ../.tools/env/bin/python r40_runs.py       # OSM runs, Baker's aliases and traced runs -> checked courses, runs.json (~10-25 s each)
+../.tools/env/bin/python r41_banked_slalom.py baker   # the Legendary Banked Slalom's line, gates and banks (~3 s); after every r40
 ../.tools/env/bin/python r45_backdrop.py   # the mountains round each map (~20 s each)
 ../.tools/env/bin/python r50_export.py     # terrain, lifts, lodges, trees, manifest; game/resorts/buses.json
 cd .. && godot --headless --path game --import
@@ -1830,7 +1933,7 @@ cd pipeline
 ../.tools/env/bin/python 50_export_engine.py 3 2 # again: levels the ground across the runs' lines
 ../.tools/env/bin/python 51_runs.py             # again, on the levelled ground (clears the trees on the lines)
 ../.tools/env/bin/python 55_snow_textures.py
-../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~1.5 min)
+../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~2 min)
 ../.tools/env/bin/python features.py             # built features and event courses -> game/features.json (~20 s)
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
