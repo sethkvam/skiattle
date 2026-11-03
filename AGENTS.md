@@ -57,6 +57,13 @@ raises its baseline; nothing lowers one.
 - **Never commit `.tools` or `data`.** A checkout that pulls a tracked `.tools` loses the
   ignored environment it replaces.
 
+## Models
+
+Agents here run on Opus or Fable (`tasks/queue.md`). Start a subagent with `model: opus` or
+`model: fable`, and search with your own tools or an Opus subagent rather than `sweep`, which runs
+on Haiku. Sonnet and Haiku run only when the owner names one for the job. This overrides any
+wider instruction to fan work out to Haiku.
+
 ## Writing
 
 The README describes every addition in the same style: sources, numbers, known limits.
