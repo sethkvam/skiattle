@@ -36,7 +36,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_heli_career.json")
+	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_heli_career_%d.json" % OS.get_process_id())
 	var maps: Node = get_root().get_node("Maps")
 	var ride: Node = await _load(maps.seattle_scene)
 	ride._use_profile("ski")
@@ -120,6 +120,22 @@ func _the_phone(ride: Node) -> bool:
 	await process_frame
 	await process_frame
 	ok = _check("  and offered again after", not maps.nearby.is_empty()) and ok
+	# The ride ends while it looks for the place. The flight's coroutine goes on if anything still holds the flight,
+	# and with the flight if nothing does; the gate fails on the script error the first of those used to be.
+	for held in [true, false]:
+		ride.start_free_ride(FAR_OFF)
+		await _until_riding(ride)
+		ride.fly_heli({"x": ELLIOTT_BAY.x, "z": ELLIOTT_BAY.z, "mark": {}})
+		await physics_frame
+		var flight: Variant = ride._heli if held else null
+		var looking: String = ride._heli.phase
+		ride._show_menu()
+		for i in 10:
+			await physics_frame
+		ok = _check("the ride ended in the %s, the flight %s: the menu, no heli and no spot left" % [looking, "held" if flight else "let go"],
+				looking == "search" and ride.state == ride.State.MENU and ride._heli == null and current_scene.find_children("HeliSpot*", "", false, false).is_empty()) and ok
+	ride.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
 	# The ride ends with the heli in the air.
 	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await _until_flying(ride)

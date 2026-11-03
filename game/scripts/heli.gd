@@ -62,6 +62,7 @@ class Finder:
 	var terrain: Node
 	var trees: Node             # the trees' colliders (scripts/tree_collision.gd), or null
 	var tried := 0              # places tried by the last find()
+	var cancelled := false      # the ride ended while find() looked
 	var _lifts := []            # each lift's line, [Vector2, Vector2], from its mark
 	var _ray := PhysicsRayQueryParameters3D.new()
 	var _shape := PhysicsShapeQueryParameters3D.new()
@@ -204,6 +205,8 @@ class Finder:
 		var kind := ""
 		var d := {}
 		await _trees_at(at, spot)
+		if cancelled or not is_instance_valid(spot):
+			return {}
 		if not mark.is_empty():
 			var t: Dictionary = top(x, z)
 			if t.kind != "" and absf(t.y - mark.pos.y) <= MARK_Y_M:
@@ -217,11 +220,15 @@ class Finder:
 			var n: Dictionary = places.nearest(at)
 			kind = n.kind
 			await _trees_at(n.pos, spot)
+			if cancelled or not is_instance_valid(spot):
+				return {}
 			d = closest(n.pos.x, n.pos.z, n.pos.y)
 		if d.is_empty():  # the first run's start, the last place known to have a rider on it
 			var first: Dictionary = places.marks[0]
 			kind = first.kind
 			await _trees_at(first.pos, spot)
+			if cancelled or not is_instance_valid(spot):
+				return {}
 			d = closest(first.pos.x, first.pos.z, first.pos.y)
 		if d.is_empty():
 			return {}
@@ -236,8 +243,9 @@ class Finder:
 		if trees:
 			trees.target = spot
 			trees.fill_now()
-		await spot.get_tree().physics_frame
-		await spot.get_tree().physics_frame
+		var tree := spot.get_tree()
+		await tree.physics_frame
+		await tree.physics_frame
 
 
 ## The tops of a ski area's lifts, as marks on its map: the highest is named, as r50_export.py's summit view has it.
@@ -342,6 +350,7 @@ class Flight:
 	var _look0 := Vector3.ZERO
 	var _facing := Vector3.ZERO
 	var _pick := Vector2.ZERO
+	var _mark_dir := Vector3.ZERO
 	var _delta := 0.0
 
 	func _init(r) -> void:
@@ -356,10 +365,12 @@ class Flight:
 		root.add_child(_spot)
 		_facing = ride.rider.heading
 		_pick = Vector2(p.x, p.z)
+		_mark_dir = p.mark.get("dir", Vector3.ZERO)
 		var t0 := Time.get_ticks_usec()
 		var d: Dictionary = await sky.find(p.x, p.z, p.mark, _spot)
-		if ride._heli != self:  # the ride ended while it looked
-			_spot.queue_free()
+		if sky.cancelled or not is_instance_valid(ride) or ride._heli != self:  # the ride ended while it looked
+			if is_instance_valid(_spot):
+				_spot.queue_free()  # not stopped, only no longer wanted
 			return
 		if d.is_empty():
 			ride._heli_failed()
@@ -488,7 +499,8 @@ class Flight:
 		drop.pos = d.pos
 		drop.kind = d.kind
 		drop.slope_deg = d.slope_deg
-		drop.m = Vector2(d.pos.x, d.pos.z).distance_to(Vector2(_pick.x, _pick.y))
+		drop.m = Vector2(d.pos.x, d.pos.z).distance_to(_pick)
+		drop.dir = _mark_dir  # a downhill read at the old place doesn't hold at the new one
 		_set_drop()
 
 	func _built() -> bool:
@@ -524,6 +536,7 @@ class Flight:
 
 	## The ride ended with it in the air: nothing of it stays.
 	func stop() -> void:
+		sky.cancelled = true  # a go() still waiting on find() may or may not resume: a RefCounted's coroutines die with it
 		for n in [machine, cam, _spot]:
-			if n and is_instance_valid(n):
+			if is_instance_valid(n):
 				n.queue_free()

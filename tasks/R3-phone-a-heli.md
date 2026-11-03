@@ -16,7 +16,7 @@ goal in `docs/GAME_LOOP.md`.
 
 ## Done when
 
-- [ ] A headless test heli-drops to each city run start, each ski area's top lift, and 50 random points.
-- [ ] Every drop lands on a collidable surface, with nothing inside a mesh or under the terrain, and no drop higher than a cited safe cap.
+- [x] A headless test heli-drops to each city run start, each ski area's top lift, and 50 random points.
+- [x] Every drop lands on a collidable surface, with nothing inside a mesh or under the terrain, and no drop higher than a cited safe cap.
 
 ## Comments

@@ -386,7 +386,7 @@ below). At the top of the menu, **Free-ride** leaves out the course altogether (
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
 | G | Back | in a free-ride: the map |
-| H | left stick's click | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
+| H | right stick's click | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
 | R | Y | back to the last checkpoint; in a freeride, start again at the gate; in a survival, back to the last place on the ground, for 10 health; in a free-ride, to the nearest street or piste |
 | P | | autopilot on or off; in an event it stays so for the next heat or run; in a free-ride it wanders |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
@@ -1020,7 +1020,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc from it goes on riding from where you are; a gate counts again once you're 30 m away |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
-| Press H (the left stick's click) | The heli (Phone a heli, below) |
+| Press H (the right stick's click) | The heli (Phone a heli, below) |
 | Press P | The autopilot wanders: a random way for 3 to 12 s, then another within a quarter turn, and back the way it came when stuck. It doesn't start events |
 
 **Pushing on the flat.** In a free-ride, holding W on skis tops out at 6.8 m/s (`xc_skate_max` in `riders/ski.tres`).
@@ -1089,7 +1089,7 @@ https://doi.org/10.3389/fspor.2022.834474.
 
 ### Phone a heli
 
-The owner's "phone a heli to elevate and fast travel". In a free-ride, H (the left stick's click) opens the map with the
+The owner's "phone a heli to elevate and fast travel". In a free-ride, H (the right stick's click) opens the map with the
 ride held still, and a pick on it is a short flight and a drop. The heli is a scripted camera move, not a flight sim:
 nothing flies but the shot, and the rider waits out of sight until the door opens, then falls and lands as any rider
 does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the keys.
@@ -1103,8 +1103,8 @@ does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the key
 
 **What's safe.** Every candidate is read from the sky down, on a grid every 8 m:
 
-- **The fall.** The door hovers 1.2 m over the surface, so the rider falls 1.2 m and lands at 1.09 to 1.23 m of equivalent
-  fall height. The cap is 1.5 m, `Rider.EFH_CLEAN`: the US Terrain Park Council's limit, which McNeil et al. (2012) take as
+- **The fall.** The door hovers 1.2 m over the surface, so the rider falls about 1.2 m, and up to 1.29 m where it slides
+  on the way down a slope, and lands at 1.09 to 1.23 m of equivalent fall height. The cap is 1.5 m, `Rider.EFH_CLEAN`: the US Terrain Park Council's limit, which McNeil et al. (2012) take as
   the most a young athlete absorbs with control (Tricks, landings and crashes, above). A fall from a height h onto the flat
   is h of EFH, and less on a slope.
 - **The slope.** At most 25°, read over a 3 m ring and along the ground's own 2 m grid, since a collider isn't built till
@@ -1120,7 +1120,7 @@ does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the key
 - **The body.** The rider's capsule, a little off the surface and half as wide again, touches nothing.
 
 **The flight.** 2 s to pick up, 2 to 6 s across and 1 s in the hover: 5 to 9 s. Across is the flight at the H125's fast
-cruise of 252 km/h, 30 times faster, so Seattle's longest crossing in the test, 9.5 km, is 136 s in the air and 7.6 s of
+cruise of 252 km/h, 30 times faster, so Seattle's longest crossing in the test, 9.5 km, is 136 s in the air and 7.5 s of
 shot. It flies straight, at 80 m over the highest thing on its way, and goes straight up and straight down at each end, so
 it meets nothing. The camera flies 40 m behind it and swings out to 24 m beside it in the hover, pulled in front of
 anything between and kept 1.5 m over the ground. Space skips to the hover. A bus can't be boarded with the map up or in the
@@ -1350,7 +1350,7 @@ numbers are in `data/out/verify_report.json`.
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
-| Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 19 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.21 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
+| Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 19 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.29 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
