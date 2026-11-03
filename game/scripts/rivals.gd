@@ -6,9 +6,9 @@ extends RefCounted
 ## inside what the ground and the walls leave free, to take its turns wider. Lines reads the corridor
 ## off the map (_Reader.corridor()) and finds the line inside it that bends least (_bend_least()): each
 ## point moves to where it cancels the bend of its neighbours, clamped to the corridor, coarse to fine.
-## A line is an ordinary course (course.gd), so the autopilot rides it unchanged, with limits of its
-## own (Bot). Each rival takes `mix` of the way from the centre line to that line, and rides `side` m
-## to one side of it where there's room, so that four riders don't ride one path.
+## A line is an ordinary course (course.gd), so the autopilot rides it, with limits of its own and a plan
+## read off a table (Bot). Each rival takes `line` of the way from the centre line to that line, and rides
+## `side` m to one side of it where there's room, so that four riders don't ride one path.
 ##
 ## A rival you knock down holds a grudge (touch(); Events.Career keeps them), as in SSX Tricky. In later
 ## races it holds a turn GRUDGE_A harder and lets the speed run GRUDGE_V further per knock, and it comes
@@ -28,7 +28,8 @@ const CROSS_MAX := 0.36     # the most the snow may rise or fall per m out from 
 const LINE_OVER_M := 1.0    # m course points sit over the snow
 const LOOK_UP_M := 2.5      # m over the centre line's snow a reading looks down from, under any roof
 const SWEEPS := 80          # sweeps of the bend's relaxation at each scale
-const PIN_M := 24.0         # m before and after water, and at the finish, that it holds the centre line
+const PIN_M := 24.0         # m after water, and before the finish, that it holds the centre line
+const RUN_IN_M := 130.0     # m before water it holds it: a skim wants all the speed there is, and a lip read off to one side brakes it
 const SAG_M := 0.25         # m a line's height may be off the snow between its points
 const SWEEP_R_M := 0.85     # m either side of a line it keeps clear: the 0.3 m body and how far it strays
 const SWEEP_UP_M := 1.15    # m over the snow the sphere goes along it, just clear of the snow
@@ -111,6 +112,8 @@ class Lines:
 	var _reader
 	var _lines := {}
 	var _snow := {}
+	var _along := {}        # line key -> the arc length on that line of each of base's points
+	var _plain_lip := PackedFloat32Array()  # the plain autopilot's lips on the centre line
 
 	## exclude: bodies the readings look through (a cross's ground, whose heights the terrain gives them).
 	func _init(c, map_root: Node, physics: PhysicsDirectSpaceState3D, exclude: Array[RID] = []) -> void:
@@ -176,6 +179,16 @@ class Lines:
 		var pts := PackedVector3Array()
 		var prev := Vector3.ZERO
 		for i in n:
+			if i > 0 and off[i] == 0.0 and off[i - 1] == 0.0:  # on the centre line: its own points, none of them chords
+				for k in range(course._segment((i - 1) * step) + 1, course.points.size()):
+					if course.s[k] >= i * step:
+						break
+					if course.s[k] > (i - 1) * step:
+						pts.append(course.points[k])
+				at.append(pts.size())
+				pts.append(base[i])
+				prev = base[i]
+				continue
 			var q: Vector3 = base[i] + right[i] * off[i]
 			var h: float = _reader.height(q, floor_y[i])
 			var p := Vector3(q.x, (h if not is_nan(h) else floor_y[i]) + LINE_OVER_M, q.z)
@@ -192,20 +205,45 @@ class Lines:
 		l._measure()
 		for w in course.skim:
 			l.skim.append([l.s[at[clampi(int(w[0] / step), 0, n - 1)]], l.s[at[clampi(int(w[1] / step), 0, n - 1)]]])
+		var along := PackedFloat32Array()
+		for i in n:
+			along.append(l.s[at[i]])
+		_along[key] = along
 		_lines[key] = l
 		return l
 
 	## What a line's riders share, read once: the snow under its points and the speeds it comes off them at (the
-	## first bot's own _read_snow()), and each plan step's turn and pitch. Then the bot's plan from them.
+	## first bot's own _read_snow()), and what its plan reads from each metre. Then the bot's plan from them.
 	func prepare(bot, r, mix: float, side: float) -> void:
 		var key := "%.2f %.2f" % [mix, side]
 		if not _snow.has(key):
 			bot._read_snow(r)
-			_snow[key] = [bot._snow, bot._lip] + bot.read_steps()
+			_plain_run_in(bot, r, _along[key])
+			_snow[key] = [bot._snow, bot._lip, bot.read_steps()]
 		var kept: Array = _snow[key]
 		bot._snow = kept[0]
 		bot._lip = kept[1]
-		bot.plan(kept[2], kept[3], r.profile)
+		bot.plan(kept[2], r.profile)
+
+	## On the run-in to water a line is the centre line, and takes the plain autopilot's reading of its lips: read
+	## every 0.5 m from another start, the same snow gives other speeds (12.5 m/s for 16.2 at Colman Pool's), and a
+	## skim that brakes for them sinks.
+	func _plain_run_in(bot, r, along: PackedFloat32Array) -> void:
+		if course.skim.is_empty():
+			return
+		if _plain_lip.is_empty():
+			var plain = Autopilot.new(course)
+			plain.through = bot.through
+			plain._read_snow(r)
+			_plain_lip = plain._lip
+		for w in course.skim:
+			var t := maxf(w[0] - RUN_IN_M, 0.0)
+			while t < w[1]:
+				var i := clampi(int(t / step), 0, along.size() - 2)
+				var at: float = lerpf(along[i], along[i + 1], t / step - i)
+				var m := clampi(int(at), 0, bot._lip.size() - 1)
+				bot._lip[m] = _plain_lip[clampi(int(t), 0, _plain_lip.size() - 1)]
+				t += 1.0
 
 	## Offsets (m, + right) for n riders side by side at the start: LANE_M apart where the start has room for
 	## them, closer where it hasn't, and all off the walls.
@@ -225,13 +263,12 @@ class Lines:
 			out.append(mid + (i - (n - 1) / 2.0) * gap)
 		return out
 
-	## Whether arc length t holds the centre line: the ends, and round water, which wants the speed straight
-	## and has no walls to read.
+	## Whether arc length t holds the centre line: the ends, and the run-in to water and the water itself.
 	func _pinned(t: float) -> bool:
 		if t < PIN_M * 0.5 or t > course.length - PIN_M:
 			return true
 		for w in course.skim:
-			if t > w[0] - PIN_M and t < w[1] + PIN_M:
+			if t > w[0] - RUN_IN_M and t < w[1] + PIN_M:
 				return true
 		return false
 
@@ -291,63 +328,78 @@ class Lines:
 
 ## An autopilot with its own line and limits. With a grudge it comes for `target`, the rider. Its speed plan is
 ## read off a table made once (plan()), since a heat's or a qualification's riders would each spend most of a
-## physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. The rules are that function's: what
-## braking takes off on the way, each turn at a_lat, each lip's speed; the table carries them back from the finish.
+## physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. The rules are that function's, step for
+## step: what braking takes off on the way, each turn at a_lat, each lip's speed; the table carries them back from
+## the finish, for every metre. A rival takes no lip below LIP_MIN_MS. On the run-in to water it rides the plain
+## autopilot's own plan, which is known to get there fast enough to skim.
 class Bot extends "res://scripts/autopilot.gd":
+	const PLAIN_A := 6.0  # m/s², Autopilot's a_lat
 	var grudge := 0
 	var target: Node3D = null
 	var hunting := false  # steering at the target this frame
-	var _plan := PackedFloat32Array()      # m/s allowed at each PLAN_STEP along the line ...
+	var _plan := PackedFloat32Array()      # m/s allowed from each metre along the line ...
 	var _plan_skim := PackedFloat32Array() # ... and on a skim's run-in, where only the lips and the brake count
 
-	## This line's turn (rad over 10 m) and pitch (sine, + down) at each PLAN_STEP: [turns, pitches].
+	## What this line's plan reads from each metre on: [turn (rad over the 10 m ahead), pitch (sine, + down, over
+	## the PLAN_STEP ahead), lip (m/s, the least of the PLAN_STEP ahead)].
 	func read_steps() -> Array:
-		var n: int = int(course.length / PLAN_STEP) + 1
+		var n: int = int(course.length) + 1
 		var turns := PackedFloat32Array()
 		var pitches := PackedFloat32Array()
+		var lips := PackedFloat32Array()
 		turns.resize(n)
 		pitches.resize(n)
-		for j in n:
-			var u: float = j * PLAN_STEP
+		lips.resize(n)
+		for m in n:
+			var u := float(m)
+			lips[m] = INF
 			if u > course.length - PLAN_STEP:
 				continue
-			pitches[j] = _drop(u, u + PLAN_STEP)
-			turns[j] = acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
-		return [turns, pitches]
+			pitches[m] = _drop(u, u + PLAN_STEP)
+			turns[m] = acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
+			for k in range(m, mini(m + int(PLAN_STEP), _lip.size())):
+				lips[m] = minf(lips[m], _lip[k])
+		return [turns, pitches, lips]
 
 	## The table of speeds for these limits, from the finish back.
-	func plan(turns: PackedFloat32Array, pitches: PackedFloat32Array, plank: Resource) -> void:
+	func plan(steps: Array, plank: Resource) -> void:
+		var turns: PackedFloat32Array = steps[0]
+		var pitches: PackedFloat32Array = steps[1]
+		var lips: PackedFloat32Array = steps[2]
 		var n := turns.size()
+		var step := int(PLAN_STEP)
 		_plan.resize(n)
 		_plan_skim.resize(n)
-		var v: float = v_cap
-		var skim := 1000.0
 		var slowest: float = plank.skate_max * plank.skate_max
-		for j in range(n - 1, -1, -1):
-			var u: float = j * PLAN_STEP
+		for m in range(n - 1, -1, -1):
+			var u := float(m)
+			var v: float = _plan[m + step] if m + step < n else v_cap
+			var skim: float = _plan_skim[m + step] if m + step < n else 1000.0
 			if u <= course.length - PLAN_STEP:
-				var cos_t := sqrt(maxf(1.0 - pitches[j] * pitches[j], 0.0))
-				var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitches[j])
+				var cos_t := sqrt(maxf(1.0 - pitches[m] * pitches[m], 0.0))
+				var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitches[m])
+				var run_in := _on_run_in(u)
 				v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, slowest))
 				skim = sqrt(maxf(skim * skim + 2.0 * decel * PLAN_STEP, slowest))
-				if turns[j] > 1e-3:
-					v = minf(v, sqrt(minf(a_lat, plank.edge_hold * Rider.G * cos_t) * 10.0 / turns[j]))
-				for m in range(int(u), mini(int(u + PLAN_STEP), _lip.size())):
-					var off_lip := maxf(_lip[m], LIP_MIN_MS)
-					v = minf(v, off_lip)
-					skim = minf(skim, off_lip)
-			v = minf(v, v_cap)
-			_plan[j] = v
-			_plan_skim[j] = skim
+				if turns[m] > 1e-3:
+					v = minf(v, sqrt(minf(PLAIN_A if run_in else a_lat, plank.edge_hold * Rider.G * cos_t) * 10.0 / turns[m]))
+				var lip: float = lips[m] if run_in else maxf(lips[m], LIP_MIN_MS)
+				v = minf(v, lip)
+				skim = minf(skim, lip)
+			_plan[m] = minf(v, v_cap)
+			_plan_skim[m] = skim
+
+	func _on_run_in(u: float) -> bool:
+		for w in course.skim:
+			if u > w[0] - RUN_IN_M and u < w[1]:
+				return true
+		return false
 
 	func allowed(t: float, turns := true) -> float:
 		if _plan.is_empty():
 			return super.allowed(t, turns)
-		var f := clampf(t / PLAN_STEP, 0.0, _plan.size() - 1.001)
-		var j := int(f)
-		var a: float = _plan[j] if turns else _plan_skim[j]
-		var b: float = _plan[j + 1] if turns else _plan_skim[j + 1]
-		return minf(a, lerpf(a, b, f - j))
+		var m := clampi(int(t), 0, _plan.size() - 1)
+		return _plan[m] if turns else _plan_skim[m]
 
 	func drive(r, delta: float) -> void:
 		super.drive(r, delta)
