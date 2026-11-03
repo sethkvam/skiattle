@@ -1002,7 +1002,7 @@ Railroad history, https://m.alaskarails.org/pix2/mow/aiadw/Avalauncher.html.
 
 ## Graphics settings
 
-**Settings: graphics**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
+**Settings: graphics and sound**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
 Settings autoload, and `scripts/settings_screen.gd`). A change applies at once and is saved in
 `settings.json` beside `best_times.json`. With no file, or one that isn't a settings file, the game starts
 on High, and a setting the file gets wrong takes High's value. Everything is applied at run time: the
@@ -1137,6 +1137,73 @@ Known limits:
   it down.
 - The skier is still built from capsules.
 
+## Sound
+
+The game has sound now (`scripts/sound.gd`, the Sound autoload, task A1). It reads the rider, the ride and the
+bus every physics frame, after they have moved, and plays what they did; it writes to none of them. Every
+sound is made in code when the first map loads (`scripts/sound_synth.gd`): looped filtered noise for the snow,
+the water, the wind and the grinds, short envelopes for the hits, beeps and shots. There is no audio file in
+the project, so no sample's licence to carry.
+
+**What plays:** a running hiss and scrape on the snow, a planing rush on water, the wind, steel on a rail and
+concrete on a ledge while `grinding`, with a clank going on and coming off. A thump for `landed`, another sound
+for a crash, another for `crashed` into a wall, and short ones for `wall_rode` and `manualled`. The count's
+three beeps on the frames its number changes and the go, a tick for each gate's poles and a lower note for a
+slalom's gate missed, the checkpoint, the finish and a best time, the bus's door and its engine on the loading
+screen, the biathlon's shot and a target coming down, the survival's rifle and a zombie's groan. The rider's own
+sounds have no position; the other riders' snow and landings and the zombies' groans do, heard at the camera.
+
+**How loud** is one rule: the power the rider's own physics spends on it, 10 log10(P / 10 kW) on the player, so a
+term twice as strong is 3 dB louder. The figures are `rider.gd`'s and each profile's, so a change to the
+physics moves the mix with it. That a fixed share of that power becomes sound is a choice, not a measurement;
+10 kW, about the skis' brake at 20 m/s, sets where 0 dB is, and nothing goes over it.
+
+| Sound | Power | On skis at 20 m/s |
+|---|---|---|
+| Wind | drag, ½ ρ C_dA v³, ρ 1.25 kg/m³, C_dA 0.5 m² standing and 0.22 m² tucked | -6.0 dB standing, -9.6 dB tucked |
+| Hiss | gliding friction, μ m g n_y v, μ 0.035 | -12.6 dB |
+| Scrape | the skid's and the brake's friction, μ 0.35 × the share of the speed across the plank, plus 0.65 braking | -2.6 dB fully sideways, 0 dB braking |
+| Rush | planing drag × m v (`planing_drag`), instead of the snow | -4.5 dB |
+| Steel, concrete | the grind's friction, μ 0.2 and 0.3, on a rail or a ledge | -5.0 dB, -3.3 dB |
+| Thump, crash | the energy into the snow, m g EFH: 10 log10(EFH / 6 m), a crash never under -12 dB | 1.0 m -7.8 dB, a crash at 3.5 m -2.3 dB |
+| Into a wall | as a landing from the height that gives its speed, v²/2g | -3.0 dB at `WALL_CRASH_V`, 7.67 m/s |
+
+So a tuck is 3.6 dB under standing at the same speed, doubling the speed adds 9 dB of wind and 3 dB of hiss (the
+wind takes over as the rider speeds up, as it does on skis), and the air, a wall and the water have no snow in
+them. The hiss and wind rise in pitch to 1.3× by 30 m/s. The levels of the beeps, shots and other signals have
+no such rule; they are choices, in `sound.gd`'s `LEVEL`.
+
+**Volume:** Master, Effects and Wind on **Settings: graphics and sound**, saved in `settings.json` with the rest:
+Muted or 10 to 100 %, with the square of the slider as the gain, so 50 % is 12 dB down. Master at 100 %, Effects at
+100 %, Wind at 80 %. A preset leaves them as they are. A slider at Muted mutes its bus, and Master's mutes them
+all (`default_bus_layout.tres`, with a hard limiter on Master for when everything lands at once).
+
+The sounds are rendered ahead as `AudioStreamWAV`, not filled into an `AudioStreamGenerator` every frame as the task
+suggested: playing one costs the mixer's C++ and no GDScript, and a slow frame can't starve it into a crackle. The
+bank is 1.3 MB and took 1.0 s to render at a load average of 33; reading the rider and the ride took 60 µs a
+frame at that load. The render happens once, on the main thread, while the first map loads. It is 22,050 Hz, which
+holds everything the synth makes.
+
+**The ride doesn't move.** `test_runs.gd` removes the Ride node, so its traces can't show this. `test_sound.gd`
+writes the ride's state every frame in the game's own ride mode, and `tools/validate.sh` rides it again with the Sound
+node freed and compares the files. They are the same to the last digit (the 1,380 frames of the count and 20 s on
+the autopilot), and a test layer that multiplied the rider's velocity by 0.99999 failed the comparison at frame 182.
+
+Known limits:
+
+- **Nobody has listened to it.** The sounds' shapes (bands, decays, notes) are choices made without hearing them.
+  They were checked by their spectra and durations: each beep at its pitch, the hiss's centroid at 5.9 kHz, the
+  wind's at 730 Hz, and a landing with 48 % of its energy over the 200 Hz a laptop's speakers play down to
+  (the first version had almost none). The bus's engine has 20 % there, so it may be faint on a laptop.
+- **Reads `ride.gd` from outside.** The count, gates, finish and best come from `state`, `count`, `_next_gate`, `_missed`,
+  `checkpoint` and `best`, and the rail or ledge from `rider.gd`'s `_grind_body`, so those files needed no hook. A
+  rename there is a script error `test_sound.gd` meets, which fails the gate.
+- **Gaps:** the survival's Avalauncher and rooster tail have no sound, and its sniper uses the rifle's. A wall ride has
+  a sound only as it ends. There are no sounds for a jump's pop, tricks, a kickflip, medals or the menus. Another
+  rider has only its snow and landings.
+- **No acoustics:** no Doppler, no echo off the buildings, and the rider's own sounds don't pan. Time slowed for a
+  survival's level-up slows nothing you hear. A penalty lap's poles stand every 12.5 m but tick every 25 m.
+
 ## Verification
 
 Each check below compares against something other than this pipeline. The full
@@ -1166,6 +1233,7 @@ numbers are in `data/out/verify_report.json`.
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 130 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
+| Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames. 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,380 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
@@ -2153,6 +2221,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
+godot --headless --audio-driver Dummy --fixed-fps 60 --path game --script res://tools/test_sound.gd  # the sound layer's rules, signals and volumes, ~1 min
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
@@ -2177,7 +2246,7 @@ counts if it names the vantage point or the landmark the key lists (e.g.
 
 ## Sources and licences
 
-USGS 3DEP / King County 2021 lidar (public domain) · USGS 3DEP 1 arc-second DEM
+Every sound is made in code (`scripts/sound_synth.gd`); no recording or sample is used. USGS 3DEP / King County 2021 lidar (public domain) · USGS 3DEP 1 arc-second DEM
 (public domain) · NOAA NCEI CUDEM (public domain) · NOAA CO-OPS datums · NGS
 datasheets · USGS NAIP imagery, natural colour and near-infrared (public domain) ·
 City of Seattle SDOT Trees and Combined Tree Point inventories (City open data) ·
