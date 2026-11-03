@@ -2,7 +2,7 @@
 
 State: closed
 Lane: Game mode
-Needs: -
+Needs: X1
 Branch: night/R2-free-ride-and-cross-country
 
 ## Task
