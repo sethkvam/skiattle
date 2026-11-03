@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Fail when a scene on disk wasn't built from the data and builders beside it, or when a ski
+area's baseline in tools/validate.sh outruns its data, and print the one command that fixes it.
+
+    python3 tools/check_scenes.py
+
+tools/build_scene.gd and tools/build_resort_scene.gd stamp each scene's root with the SHA-256 of
+what they read (game/tools/built_from.gd). This reads the stamp as text and hashes those files
+again. Hashes, not times: tools/link_main_data.sh clones the files, and git sets a checkout's times.
+It runs in tools/validate.sh before the first Godot run, so it stays under a second.
+
+It sees what a scene read directly. heights.exr, the textures and the tree buffers are too big to
+hash in that time; a new ground reaches the check through the run heights in the manifest.
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# What each builder reads. The stamp may name more; a stamp that names less is out of date.
+SHARED = ["game/tools/built_from.gd", "game/scripts/features.gd", "game/scripts/course.gd"]
+CITY_INPUTS = ["game/manifest.json", "game/features.json", "data/out/street_spots.json",
+               "game/tools/build_scene.gd", "game/scripts/spots.gd"] + SHARED
+RESORT_INPUTS = ["game/resorts/{key}/manifest.json", "game/resorts/{key}/features.json",
+                 "game/tools/build_resort_scene.gd"] + SHARED
+
+
+def read_text(rel):
+    try:
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def sha256(rel):
+    try:
+        with open(os.path.join(ROOT, rel), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except FileNotFoundError:
+        return "missing"
+
+
+def stamp_of(scene_text):
+    """The root node's built_from, which Godot writes as JSON, or None."""
+    start = scene_text.find("[node ")
+    end = scene_text.find("\n[node ", start + 1)
+    key = "metadata/built_from = "
+    at = scene_text.find(key, start, end if end != -1 else len(scene_text))
+    if start == -1 or at == -1:
+        return None
+    try:
+        stamp, _ = json.JSONDecoder().raw_decode(scene_text, at + len(key))
+    except ValueError:
+        return None
+    return stamp if isinstance(stamp, dict) and isinstance(stamp.get("inputs"), dict) else None
+
+
+def areas_arg(keys):
+    return "AREAS=" + (keys[0] if len(keys) == 1 else '"%s"' % " ".join(keys))
+
+
+class Check:
+    def __init__(self):
+        self.lines = []
+        self.no_data = False
+        self.no_stamp = False
+        self.city_stale = False
+        self.stale_areas = []
+        self.behind_areas = []
+        self.summary = []
+
+    def scene(self, label, scene, manifest, inputs, target, area=None, baseline=None):
+        def stale():
+            if area:
+                if area not in self.stale_areas:
+                    self.stale_areas.append(area)
+            else:
+                self.city_stale = True
+
+        text = read_text(manifest)
+        if text is None:
+            self.lines.append(f"{manifest} is missing, so this checkout has no data for {label}")
+            self.no_data = True
+            return
+        data = json.loads(text)
+        runs = len(data["courses"])
+        if not area:  # the city's event courses come from features.json (tools/build_scene.gd)
+            runs += len(json.loads(read_text("game/features.json") or "{}").get("courses", []))
+
+        self.summary.append(f"{label} {runs}" + (f"/{baseline}" if baseline is not None else ""))
+        if baseline is not None and runs < baseline:  # its fix rebuilds the scene too, so stop here
+            self.lines.append(f"{manifest} has {runs} runs, under the gate's baseline of {baseline}: this "
+                              f"checkout's {label} data is older than the PR that raised it, so leave the "
+                              f"baseline and rebuild with make resort-runs {areas_arg([area])}")
+            self.behind_areas.append(area)
+            return
+
+        scene_text = read_text(scene)
+        stamp = stamp_of(scene_text) if scene_text is not None else None
+        if stamp is None:
+            why = "is missing" if scene_text is None else "has no built_from stamp"
+            self.lines.append(f"{scene} {why}, so nothing says what it was built from: rebuild with make build")
+            self.no_stamp = True
+            return
+        moved = [p for p in sorted(set(inputs) | set(stamp["inputs"])) if stamp["inputs"].get(p) != sha256(p)]
+        if moved:
+            self.lines.append(f"{scene}, built {stamp.get('date', 'at an unknown date')}, doesn't match "
+                              f"{', '.join(moved)}: rebuild with make {target}")
+            stale()
+        children = scene_text.count('parent="Courses"')
+        if children != runs:
+            self.lines.append(f"{scene} has {children} runs under Courses, and its data has {runs}: "
+                              f"rebuild with make {target}")
+            stale()
+
+    def command(self):
+        """One line that fixes everything found, cheapest targets first."""
+        if self.no_data:
+            return "tools/link_main_data.sh" if os.path.isfile(os.path.join(ROOT, ".git")) else "make rebuild"
+        parts = []
+        if self.behind_areas:
+            parts.append("make resort-runs " + areas_arg(self.behind_areas))
+        if self.no_stamp:
+            parts.append("make build")
+        else:
+            targets = ["city-scene"] if self.city_stale else []
+            if self.stale_areas:
+                targets += ["resort-scenes", areas_arg(self.stale_areas)]
+            if targets:
+                parts.append("make " + " ".join(targets))
+        return " && ".join(parts)
+
+
+def main():
+    t0 = time.perf_counter()
+    baselines = re.findall(r"^baseline_(\w+)=(\d+)$", read_text("tools/validate.sh") or "", re.M)
+    if not baselines:
+        print("scenes: found no baseline_<area>= line in tools/validate.sh", file=sys.stderr)
+        return 1
+    check = Check()
+    check.scene("Seattle", "game/seattle.tscn", "game/manifest.json", CITY_INPUTS, "city-scene")
+    for key, baseline in baselines:
+        check.scene(key, f"game/resorts/{key}/{key}.tscn", f"game/resorts/{key}/manifest.json",
+                    [p.format(key=key) for p in RESORT_INPUTS], f"resort-scenes AREAS={key}", key, int(baseline))
+    secs = time.perf_counter() - t0
+    if not check.lines:
+        print(f"scenes: ok, each built from the files beside it ({', '.join(check.summary)} runs) in {secs:.2f} s")
+        return 0
+    for line in check.lines:
+        print(f"scenes: {line}", file=sys.stderr)
+    print(f"scenes: fix it with this one command, from this checkout: {check.command()}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
