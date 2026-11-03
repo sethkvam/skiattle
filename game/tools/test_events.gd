@@ -19,6 +19,7 @@ extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
 const Scratch = preload("res://tools/scratch.gd")
+const Bests = preload("res://scripts/bests.gd")
 const Judging = preload("res://scripts/judging.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 
@@ -208,18 +209,21 @@ func _cross() -> bool:
 	var places_ok: bool = b.places.size() == 16 and b.places.slice(0, 4) == finals[0].order and b.places.slice(4, 8) == finals[1].order
 	ok = _check("places 1-16 from the finals down; the rider %s, medal %s" % [Events.ordinal(place), medal],
 			places_ok and medal != "" and ride.career.medals.get("admiral_cross", "") == medal) and ok
-	# A qualification time keeps its boost mark as a run's best time does: the autopilot spends none.
+	# A qualification time has a clean best and an assisted one, as a run's time does: the autopilot spends no boost.
 	var cross_best: Dictionary = ride.career.best.get("admiral_cross", {})
-	var plain: bool = cross_best.has("qualification_boosted") and not cross_best.qualification_boosted
+	var assisted_q := Bests.key_in("qualification_s", Bests.ASSISTED)
+	var plain: bool = cross_best.has("qualification_s") and not cross_best.has(assisted_q)
+	var clean_q: float = cross_best.qualification_s
 	ride.scoring.boost.used = true
-	ride._keep_qualification(qual - 1.0)
-	var marked: bool = cross_best.qualification_boosted
-	ride._keep_qualification(qual + 5.0)
-	var stands: bool = cross_best.qualification_boosted and cross_best.qualification_s == qual - 1.0
+	ride._keep_qualification(clean_q - 1.0)
+	var beside: bool = cross_best[assisted_q] == clean_q - 1.0 and cross_best.qualification_s == clean_q
+	ride._keep_qualification(clean_q + 5.0)
+	var stands: bool = cross_best[assisted_q] == clean_q - 1.0
 	ride.scoring.boost.used = false
-	ride._keep_qualification(qual - 2.0)
-	ok = _check("the qualification's boost mark: none under the autopilot, on a boosted best, kept against a slower time, off a faster unboosted one",
-			plain and marked and stands and not cross_best.qualification_boosted) and ok
+	ride._keep_qualification(clean_q - 2.0)
+	ok = _check("the qualification's two bests: clean under the autopilot, assisted beside it, each kept against its own",
+			plain and beside and stands and cross_best.qualification_s == clean_q - 2.0 and cross_best[assisted_q] == clean_q - 1.0) and ok
+	ok = _career_categories() and ok
 	scene.queue_free()
 	await process_frame
 	# A restart: Seattle again, reading the career file.
@@ -694,6 +698,30 @@ func _event(ride: Node, id: String) -> Dictionary:
 
 static func _flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0.0, v.z)
+
+
+## A career keeps a clean and an assisted best and medal of each event, and says which; an old file's marked
+## qualification loads as assisted, and everything else in it as clean.
+func _career_categories() -> bool:
+	var path := Scratch.saves().path_join("categories.json")
+	var old := FileAccess.open(path, FileAccess.WRITE)
+	old.store_string(JSON.stringify({"medals": {"x": "silver"}, "best": {"x": {"score": 50.0, "time_s": 70.0, "qualification_s": 60.0, "qualification_boosted": true}}}))
+	old.close()
+	var c = Events.Career.new(path)
+	var b: Dictionary = c.best.x
+	var ok := _check("an old career: the marked qualification assisted, the rest clean (%s)" % b, not b.has("qualification_s") and not b.has("qualification_boosted")
+			and b[Bests.key_in("qualification_s", Bests.ASSISTED)] == 60.0 and Bests.how(b, "qualification_s") == [Bests.BOOST] and b.score == 50.0 and b.time_s == 70.0)
+	c.keep("x", "score", 90.0, true, [Bests.WEB])
+	ok = _check("a score with a web goes beside the clean one", b.score == 50.0 and b[Bests.key_in("score", Bests.ASSISTED)] == 90.0) and ok
+	c.keep("x", "score", 60.0, true)
+	ok = _check("a clean one beats only the clean one", b.score == 60.0 and b[Bests.key_in("score", Bests.ASSISTED)] == 90.0) and ok
+	c.award("x", "gold", [Bests.WEB])
+	ok = _check("an assisted medal leaves the clean one: %s" % c.medal_line("x"), c.medals.x == "silver" and c.best_medal("x") == "gold"
+			and c.medal_line("x").contains("Silver clean") and c.medal_line("x").contains("Gold assisted (web)")) and ok
+	c.save()
+	var again = Events.Career.new(path)
+	return _check("and all of it reads back", again.best.x.score == 60.0 and again.best.x[Bests.key_in("score", Bests.ASSISTED)] == 90.0
+			and again.medals.x == "silver" and again.best_medal("x") == "gold") and ok
 
 
 func _check(what: String, cond: bool) -> bool:

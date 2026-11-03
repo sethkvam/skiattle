@@ -6,7 +6,7 @@ extends Node
 ## clock runs until the rider crosses the finish. Gate poles every 25 m mark the line, and every
 ## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
 ## skimmed) returns to. Best times are kept in best_times.json in save_dir, per run and, off skis, per
-## rider. The menu's rider picker puts the rider on skis, a snowboard, a splitboard or a snowskate (riders/*.tres); the
+## rider, one clean and one assisted (scripts/bests.gd). The menu's rider picker puts the rider on skis, a snowboard, a splitboard or a snowskate (riders/*.tres); the
 ## pick is kept in rider.json beside them.
 ##
 ## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
@@ -59,6 +59,7 @@ const Features = preload("res://scripts/features.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
 const Scoring = preload("res://scripts/scoring.gd")
+const Bests = preload("res://scripts/bests.gd")
 const Judging = preload("res://scripts/judging.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const MapOverlay = preload("res://scripts/map_overlay.gd")
@@ -151,6 +152,10 @@ var _trick_keys: Label
 var _pause: Control        # scripts/pause_menu.gd
 var scoring := Scoring.Session.new()  # this run's tricks, chain, boost and what the judges watch
 var trick_run := false     # the run being ridden is its Trick variant
+var new_best := false      # the run just finished set a best of its category
+var _event_assists: Array = []  # what an event's stages ridden so far have used (scripts/bests.gd)
+var _timed_bests := {}     # a banked slalom's or timed event's runs so far: category -> [time, assists]
+var _timed_top_assists: Array = []  # what the fastest of them used
 var panel                  # Judging: the judged event's judges
 var judge_seed := -1       # the judges' seed; below 0 a new one each event
 var _judge_spots: Array = []  # where the judged event's jumps land
@@ -347,6 +352,8 @@ func _physics_process(delta: float) -> void:
 				if scoring.watch and active_event.get("format", "") != "freeride":
 					scoring.watch.at_s = s  # on a line, ground scores once; a freeride has none to keep to
 				scoring.tick(delta, rider, Input.is_action_pressed("ride_boost") and not on_foot)
+				if scoring.boost.used or scoring.web_used:
+					ghosts.assisted()
 			_follow(delta)
 		State.SHOOT:
 			_shoot(delta)
@@ -419,6 +426,7 @@ func _start(c) -> void:
 	checkpoint = 0.0
 	clock = 0.0
 	_missed = 0
+	new_best = false
 	scoring.begin(_score_mode(), Judging.Watch.new(_judge_spots) if judged is Events.Judged else null)
 	_respawn(0.0)
 	respawns = 0
@@ -458,6 +466,7 @@ func _finish(crossed := true) -> void:
 	rider.brake = true
 	ghosts.finish(clock, crossed and _missed == 0)
 	if not active_event.is_empty():
+		_note_assists()
 		_player_finish = clock if crossed else INF
 		_waiting = true
 		_stage_result()
@@ -466,26 +475,39 @@ func _finish(crossed := true) -> void:
 		_trick_finish()
 		return
 	var key := _best_key(course)
-	var prev: float = best.get(key, INF)
-	var prev_mark := Scoring.time_mark(best, key)
-	var boosted: bool = scoring.boost.used
-	if clock < prev and _missed == 0:  # a run that missed a slalom's gate doesn't count
-		best[key] = clock
-		Scoring.mark_time(best, key, boosted)
+	var assists: Array = scoring.assists()
+	var prev: float = Bests.read(best, key, Bests.category(assists), INF)
+	new_best = clock < prev and _missed == 0  # a run that missed a slalom's gate doesn't count
+	if new_best:
+		Bests.keep(best, key, assists, clock)
 		_save_best()
-	_middle.text = "%s\n%s\nEnter: again   Esc: runs" % [course.name, _results_line(clock, prev, _missed, boosted, prev_mark)]
+	_middle.text = "%s\n%s\nEnter: again   Esc: runs" % [course.name, _results_line(clock, prev, _missed, assists)]
 
 
-## A timed run's result: its time (marked if boosted), the best it is measured against, and the difference.
-static func _results_line(t: float, prev: float, missed: int, boosted := false, prev_mark := "") -> String:
-	var time := _time(t) + (Scoring.BOOST_MARK if boosted else "")
+## A stage just ridden: what it used now counts for the event, so a stage restarted from the pause leaves nothing.
+func _note_assists() -> void:
+	_event_assists = _event_used()
+
+
+## What the event has used, the stage under way with those ridden: its bests and medals go by this.
+func _event_used() -> Array:
+	var used: Array = _event_assists.duplicate()
+	for a in scoring.assists():
+		if not a in used:
+			used.append(a)
+	return used
+
+
+## A timed run's result: its time and category, the best of that category it is measured against, and the difference.
+static func _results_line(t: float, prev: float, missed: int, assists := []) -> String:
+	var time := _time(t) + Bests.tag(assists)
 	if missed > 0:
 		return "%s   missed %d gates: it doesn't count" % [time, missed]
 	if prev == INF:
 		return "%s   best!" % time
 	if t < prev:
-		return "%s   best by %.2f, was %s%s" % [time, prev - t, _time(prev), prev_mark]
-	return "%s   best %s%s   +%.2f" % [time, _time(prev), prev_mark, t - prev]
+		return "%s   best by %.2f, was %s" % [time, prev - t, _time(prev)]
+	return "%s   best %s   +%.2f" % [time, _time(prev), t - prev]
 
 
 ## Rides a run's Trick variant: scored instead of timed.
@@ -507,23 +529,25 @@ func _trick_finish() -> void:
 	scoring.score.bank()
 	scoring.update_hud()
 	var total: int = scoring.score.total
+	var assists: Array = scoring.assists()
 	var key := Scoring.best_key(_best_key(course))
-	var prev := int(best.get(key, 0))
-	if total > prev:
-		best[key] = total
+	var prev := int(Bests.read(best, key, Bests.category(assists), 0))
+	new_best = total > prev
+	if new_best:
+		Bests.keep(best, key, assists, total, true)
 		_save_best()
 	var medal := Events.medal_for_score(total, Scoring.medals_for(course.length))
-	_middle.text = "%s: Trick\n%s points%s%s\nEnter: again   Esc: runs" % [course.name, Scoring.comma(total),
-			": %s medal" % medal if medal != "" else "", "   best!" if total > prev else "   best %s" % Scoring.comma(prev)]
+	_middle.text = "%s: Trick\n%s points%s%s%s\nEnter: again   Esc: runs" % [course.name, Scoring.comma(total), Bests.tag(assists),
+			": %s medal" % medal if medal != "" else "", "   best!" if new_best else "   best %s" % Scoring.comma(prev)]
 
 
 ## A run's Trick button, with its best score and that score's medal.
 func _trick_button(c) -> Button:
 	var b := Button.new()
 	b.name = "Trick"
-	var top := int(best.get(Scoring.best_key(_best_key(c)), 0))
-	var medal := Events.medal_for_score(top, Scoring.medals_for(c.length))
-	b.text = "Trick%s%s" % ["   best %s" % Scoring.comma(top) if top > 0 else "", "   %s" % medal.capitalize() if medal != "" else ""]
+	b.text = "Trick" + Bests.line(best, Scoring.best_key(_best_key(c)), func(top: float, _cat: String) -> String:
+		var medal := Events.medal_for_score(top, Scoring.medals_for(c.length))
+		return Scoring.comma(int(top)) + (" %s" % medal.capitalize() if medal != "" else ""))
 	b.add_theme_font_size_override("font_size", 16)
 	b.pressed.connect(start_trick.bind(c))
 	return b
@@ -662,10 +686,8 @@ func _fill_runs() -> void:
 		var c = courses[i]
 		var b := Button.new()
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
-		var bt: float = best.get(_best_key(c), INF)
 		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
-				c.points[0].y - c.points[-1].y, c.length / 1000.0,
-				"   best %s%s" % [_time(bt), Scoring.time_mark(best, _best_key(c))] if bt < INF else "", spot_book.run_text(c)]
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, Bests.line(best, _best_key(c), _shown_time), spot_book.run_text(c)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(_start.bind(c))
@@ -815,6 +837,7 @@ func _load_best() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if d is Dictionary:
 			best = d
+			Bests.migrate_boost_marks(best)
 
 
 func _save_best() -> void:
@@ -1332,9 +1355,7 @@ func _fill_events() -> void:
 				var id := _career_id(e, kind)
 				var b := Button.new()
 				b.name = "Event_%s" % id
-				var medal := String(career.medals.get(id, ""))
-				b.text = "    %s   %s%s%s" % [e.name, _event_line(e, kind), "   %s" % medal.capitalize() if medal != "" else "",
-						"   (%s)" % why if why != "" else ""]
+				b.text = "    %s   %s%s%s" % [e.name, _event_line(e, kind), career.medal_line(id), "   (%s)" % why if why != "" else ""]
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				b.add_theme_font_size_override("font_size", 20)
 				b.disabled = why != ""
@@ -1363,30 +1384,40 @@ func _event_line(e: Dictionary, kind := "") -> String:
 	match e.format:
 		"banked_slalom":
 			var who := "skis" if kind == "ski" else "the %s" % kind
-			return "on %s, the faster of 2 runs%s" % [who, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+			return "on %s, the faster of 2 runs%s" % [who, Bests.line(b, "time_s", _shown_time)]
 		"timed":
-			return "timed, %.2f km%s" % [_event_m(e) / 1000.0, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+			return "timed, %.2f km%s" % [_event_m(e) / 1000.0, Bests.line(b, "time_s", _shown_time)]
 		"cross":
 			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
-					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
+					_event_m(e) / 1000.0, Bests.line(b, "place", _shown_place)]
 		"race":
 			return "race, %d rivals, %.2f km%s" % [events_data.get("race_rivals", []).size(), _event_m(e) / 1000.0,
-					"   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
+					Bests.line(b, "place", _shown_place)]
 		"slopestyle":
-			return "slopestyle, best of 2, %.2f km%s" % [_event_m(e) / 1000.0,
-					"   best %.2f" % b.score if b.has("score") else ""]
+			return "slopestyle, best of 2, %.2f km%s" % [_event_m(e) / 1000.0, Bests.line(b, "score", _shown_score)]
 		"big_air":
-			return "big air, best 2 of 3 different tricks%s" % ("   best %.2f" % b.score if b.has("score") else "")
+			return "big air, best 2 of 3 different tricks%s" % Bests.line(b, "score", _shown_score)
 		"freeride":
-			return "freeride, gate to arch%s%s" % ["   best %.2f" % b.score if b.has("score") else "",
-					"   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+			return "freeride, gate to arch%s%s" % [Bests.line(b, "score", _shown_score), Bests.line(b, "time_s", _shown_time)]
 		"biathlon":
 			return "biathlon, %d loops of %.2f km, prone and standing%s" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0,
-					"   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+					Bests.line(b, "time_s", _shown_time)]
 		"survival":
-			return "survival, %d:00 then the swarm%s" % [int(Survival.TIMER_S / 60.0),
-					"   best %s, %d kills" % [_time(b.survived_s), int(b.get("kills", 0))] if b.has("survived_s") else ""]
+			return "survival, %d:00 then the swarm%s" % [int(Survival.TIMER_S / 60.0), Bests.line(b, "survived_s", func(t: float, cat: String) -> String:
+				return "%s, %d kills" % [_time(t), int(Bests.read(b, "kills", cat, 0))])]
 	return e.format
+
+
+func _shown_time(t: float, _cat: String) -> String:
+	return _time(t)
+
+
+func _shown_place(place: float, _cat: String) -> String:
+	return Events.ordinal(int(place))
+
+
+func _shown_score(score: float, _cat: String) -> String:
+	return "%.2f" % score
 
 
 func _course_named(n: String):
@@ -1590,6 +1621,9 @@ func _clear_others() -> void:
 
 
 func _end_event() -> void:
+	_event_assists = []
+	_timed_bests = {}
+	_timed_top_assists = []
 	_clear_others()
 	_end_foot()
 	if free_ride:
@@ -1860,14 +1894,13 @@ func _qualified() -> void:
 	for id in heat.riders:
 		who.append(bracket.riders[id].name)
 	_middle.text = "Qualified %s of %d in %s%s\n%s: %s" % [Events.ordinal(bracket.seeds.find(Events.PLAYER) + 1),
-			bracket.seeds.size(), _time(_player_finish), Scoring.BOOST_MARK if scoring.boost.used else "",
+			bracket.seeds.size(), _time(_player_finish), Bests.mark(scoring.assists()),
 			heat.name, ", ".join(PackedStringArray(who))]
 
 
-## Keeps a qualification time if it is the best, with whether boost set it, as a run's best time has.
+## Keeps a qualification time if it is the best of its category, by what this stage used.
 func _keep_qualification(t: float) -> void:
-	if career.keep(active_event.id, "qualification_s", t):
-		career.best[active_event.id].qualification_boosted = scoring.boost.used
+	career.keep(active_event.id, "qualification_s", t, false, scoring.assists())
 
 
 ## The heat into the bracket, the other heats of the round decided, and the next round drawn. A
@@ -1891,9 +1924,9 @@ func _heat_ridden() -> void:
 		return
 	var final_place: int = bracket.place_of(Events.PLAYER)
 	var medal := Events.medal_for_place(final_place)
-	career.keep(active_event.id, "place", final_place)
+	career.keep(active_event.id, "place", final_place, false, _event_used())
 	if medal != "":
-		career.award(active_event.id, medal)
+		career.award(active_event.id, medal, _event_used())
 	_over = true
 	_middle.text = "%s\n%s place%s" % [line, Events.ordinal(final_place),
 			": %s medal" % medal if medal != "" else ""]
@@ -1905,10 +1938,10 @@ func _race_ridden() -> void:
 	var order := _heat_order()
 	var place := order.find(Events.PLAYER) + 1
 	var medal := Events.medal_for_place(place)
-	career.keep(active_event.id, "place", place)
-	career.keep(active_event.id, "time_s", _player_finish)
+	career.keep(active_event.id, "place", place, false, _event_used())
+	career.keep(active_event.id, "time_s", _player_finish, false, _event_used())
 	if medal != "":
-		career.award(active_event.id, medal)
+		career.award(active_event.id, medal, _event_used())
 	_over = true
 	var lines := []
 	for i in order.size():
@@ -1929,7 +1962,7 @@ func _judged_run() -> void:
 			"trick": Judging.main_trick(run.airs)})
 	var score = judged.add(run)
 	if active_event.format == "freeride":
-		career.keep(active_event.id, "time_s", _player_finish)
+		career.keep(active_event.id, "time_s", _player_finish, false, scoring.assists())
 	var head := _stage_name()
 	var line := "%s %s: %s" % [head.left(1).to_upper() + head.substr(1), _time(_player_finish),
 			"%.2f points%s" % [score, Judging.panel_line(panel.last)] if score != null else "no score"]
@@ -1940,9 +1973,9 @@ func _judged_run() -> void:
 	var result = judged.result()
 	var medal := Events.medal_for_score(result, active_event.get("medals", {}))
 	if result != null:
-		career.keep(active_event.id, "score", result, true)
+		career.keep(active_event.id, "score", result, true, _event_used())
 	if medal != "":
-		career.award(active_event.id, medal)
+		career.award(active_event.id, medal, _event_used())
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, "%.2f points" % result if result != null else "No score",
 			": %s medal" % medal if medal != "" else ""]
@@ -1952,6 +1985,12 @@ func _judged_run() -> void:
 ## is the faster of the runs that count, kept for the rider it was ridden on.
 func _timed_run() -> void:
 	judged.add(_player_finish, _missed)
+	if _missed == 0 and _player_finish == judged.best():
+		_timed_top_assists = scoring.assists()
+	if _missed == 0:
+		var cat: String = Bests.category(scoring.assists())
+		if _player_finish < _timed_bests.get(cat, [INF])[0]:
+			_timed_bests[cat] = [_player_finish, scoring.assists()]
 	var head := _stage_name()
 	var line := "%s %s%s" % [head.left(1).to_upper() + head.substr(1), _time(_player_finish),
 			"   missed %d of %d gates: disqualified" % [_missed, course.gates.size()] if _missed > 0 else ""]
@@ -1961,10 +2000,11 @@ func _timed_run() -> void:
 		return
 	var top: float = judged.best()
 	var id := _career_id(active_event, _event_rider)
-	career.keep(id, "time_s", top)
+	for cat: String in _timed_bests:  # each run's time in its own category; the medal by the one that is the result
+		career.keep(id, "time_s", _timed_bests[cat][0], false, _timed_bests[cat][1])
 	var medal := Events.medal_for_time(top, active_event.get("medals_s", {}))
 	if medal != "":
-		career.award(id, medal)
+		career.award(id, medal, _timed_top_assists)
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, ("The faster run: %s" if judged.needed > 1 else "Time: %s") % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
@@ -2486,10 +2526,10 @@ func _carry_rifle() -> void:
 ## Over the line after the last loop: the time, and the medal by the event's limits.
 func _biathlon_result() -> void:
 	race.falls += rider.crashes.size()
-	career.keep(active_event.id, "time_s", _player_finish)
+	career.keep(active_event.id, "time_s", _player_finish, false, _event_used())
 	var medal := Events.medal_for_time(_player_finish, active_event.get("medals_s", {}))
 	if medal != "":
-		career.award(active_event.id, medal)
+		career.award(active_event.id, medal, _event_used())
 	var bouts := []
 	for r in race.results:
 		bouts.append("%s %d/%d" % [r.stance, r.hits, Biathlon.SHOTS])
@@ -2628,12 +2668,13 @@ func _survival_back() -> void:
 func _survival_result() -> void:
 	var r = survival
 	var id: String = active_event.id
-	career.keep(id, "survived_s", r.t, true)
-	career.keep(id, "kills", r.kills, true)
-	career.keep(id, "level", r.level, true)
+	var used := _event_used()
+	career.keep(id, "survived_s", r.t, true, used)
+	career.keep(id, "kills", r.kills, true, used)
+	career.keep(id, "level", r.level, true, used)
 	var medal := Events.medal_for_survival(r.t, active_event.get("medals_survived_s", {}))
 	if medal != "":
-		career.award(id, medal)
+		career.award(id, medal, used)
 	_over = true
 	_choices.text = ""
 	_middle.text = "Survived %s\n%d kills, level %d%s" % [_time(r.t), r.kills, r.level, ": %s medal" % medal if medal != "" else ""]

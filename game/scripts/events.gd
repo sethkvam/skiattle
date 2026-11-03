@@ -25,6 +25,7 @@ extends RefCounted
 ## give medals by the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000
 ## points, silver 40,000 and bronze 25,000): here on the judges' 0-100, or 0-200 for big air's two jumps.
 
+const Bests = preload("res://scripts/bests.gd")
 const FILE := "res://events.json"
 const HEAT := 4
 const THROUGH := 2
@@ -220,7 +221,8 @@ static func ordinal(n: int) -> String:
 
 
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
-## "bronze"}, "best": {id: {place, qualification_s, qualification_boosted, time_s, score, survived_s, kills, level}}, "tricks":
+## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}, each of them, and each medal,
+## clean or assisted by scripts/bests.gd, "tricks":
 ## {name: true} landed in a judged event, which the judges' progression reads, "grudges": {rival id: times the rider has knocked it down}}.
 class Career:
 	var found := {}  # the spot book (scripts/spot_book.gd): Spots.key_of -> {t: when it was found (Unix s), how: "grind", "wall" or "pass"}
@@ -238,6 +240,8 @@ class Career:
 				found = d.get("found", {})
 				medals = d.get("medals", {})
 				best = d.get("best", {})
+				for b in best.values():
+					Bests.migrate_qualification(b)
 				tricks = d.get("tricks", {})
 				grudges = d.get("grudges", {})
 
@@ -254,23 +258,41 @@ class Career:
 		return int(grudges.get(id, 0))
 
 	## Keeps medal for event id if it beats the one kept. Returns whether it did.
-	func award(id: String, medal: String) -> bool:
+	func award(id: String, medal: String, assists := []) -> bool:
+		var at := Bests.key_in(id, Bests.category(assists))
 		var i := MEDALS.find(medal)
-		var kept := MEDALS.find(medals.get(id, ""))
+		var kept := MEDALS.find(medals.get(at, ""))
 		if i < 0 or (kept >= 0 and kept <= i):
 			return false
-		medals[id] = medal
+		medals[at] = medal
+		if not assists.is_empty():
+			medals[Bests.HOW_PREFIX + id] = assists.duplicate()
 		return true
 
-	## Keeps value as event id's best `key` if it beats the one kept: lower, or higher if
-	## higher_better. Returns whether it did.
-	func keep(id: String, key: String, value: float, higher_better := false) -> bool:
-		if is_inf(value) or is_nan(value):
-			return false
+	## The better of event id's two medals, whichever way it was won: what a later goal asks of the career.
+	func best_medal(id: String) -> String:
+		var clean := MEDALS.find(medals.get(id, ""))
+		var assisted := MEDALS.find(medals.get(Bests.key_in(id, Bests.ASSISTED), ""))
+		if clean < 0 and assisted < 0:
+			return ""
+		return MEDALS[mini(clean if clean >= 0 else MEDALS.size(), assisted if assisted >= 0 else MEDALS.size())]
+
+	## Event id's medals as the picker shows them, each labelled: "   Gold clean   Gold assisted (web)".
+	func medal_line(id: String) -> String:
+		var out := ""
+		if medals.has(id):
+			out += "   %s%s" % [String(medals[id]).capitalize(), Bests.tag([])]
+		var assisted: String = Bests.key_in(id, Bests.ASSISTED)
+		if medals.has(assisted):
+			out += "   %s%s" % [String(medals[assisted]).capitalize(), Bests.tag(Bests.how(medals, id))]
+		return out
+
+	## Keeps value as event id's best `key` in the category these assists make it, if it beats the one kept there:
+	## lower, or higher if higher_better. Returns whether it did.
+	func keep(id: String, key: String, value: float, higher_better := false, assists := []) -> bool:
 		var b: Dictionary = best.get(id, {})
-		if b.has(key) and (value <= b[key] if higher_better else value >= b[key]):
+		if not Bests.keep(b, key, assists, value, higher_better):
 			return false
-		b[key] = value
 		best[id] = b
 		return true
 
