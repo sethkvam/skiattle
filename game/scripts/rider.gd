@@ -28,13 +28,18 @@ extends CharacterBody3D
 ##     travel and the body off the slope's normal. Within LAND_TOL_DEG of both (or of travel
 ##     backwards, switch: the skis are brought round) and up to EFH_CLEAN it is clean; up to
 ##     EFH_CRASH it is hard, a skid through the impact; past either it is a crash, and so is a wall
-##     met faster than WALL_CRASH_V. A crashed rider is down: it slides on its clothes, gets its
+##     met faster than WALL_CRASH_V. Caught on the edge of a wall it has just gone over, it stumbles and
+##     stays up, at a cost (see _on_wall_edge()). A crashed rider is down: it slides on its clothes, gets its
 ##     edges in, and gets up once it has stopped;
 ##   - water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a
 ##     spring pond skim: planing lift goes with speed squared times the trim angle, so the trim
 ##     rises as the skis slow, and below V_PLANE the trim they would need stalls them and the
 ##     rider sinks. Planing costs the lift tilted back by the trim, g tan(trim), and skin friction
 ##     on the wetted skis; there is no pushing off water;
+##   - a wall ridden while wall_ride is held (see _can_ride_wall()): met at a shallow angle, the share
+##     `carve` of the energy of the speed into it turns up the wall. Nothing then presses the plank to
+##     a plain wall, so gravity and drag alone act and the rider flies along it, kicks off it, or
+##     comes down onto the snow, where the landing is measured like any other;
 ##   - a rail or ledge met within GRIND_ALIGN_DEG of its line locks the rider onto it: it slides under
 ##     gravity along the line, the plank's friction on steel or concrete (rider_profile.gd) and air
 ##     drag. Steer leans against the wobble; a lean past GRIND_FALL, or too little speed, drops it off
@@ -44,17 +49,23 @@ extends CharacterBody3D
 ## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
 
 ## A landing after more than 0.15 s in the air: {t, pos, air_s, efh (m), v_perp (m/s into the
-## snow), speed (m/s along it, after the landing), result ("clean", "hard" or "crash"), why ("",
-## "tilted", "sideways", "deck" or "efh"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
+## snow), speed (m/s along it, after the landing), result ("clean", "hard", "stumble" or "crash"), why ("",
+## "tilted", "sideways", "deck", "efh" or, for a stumble, "edge"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
 ## (+ forward), deck_roll_deg (+ kickflip), deck_yaw_deg (+ shove-it), deck_off_deg (how far the deck
 ## is from being caught), grabs [{name, s}], tricks [names]}. Also kept in `landings` since place().
 signal landed(landing: Dictionary)
 ## A crash: {t, pos, why ("tilted", "sideways", "deck", "efh" or "wall"), and efh, or into (m/s into
 ## the wall) and collider}. Also kept in `crashes` since place().
 signal crashed(crash: Dictionary)
+## A wall ride, as it ends: {t, s, name, side (+ the wall on the right), speed (m/s as it met the wall),
+## into (m/s into it), distance_m (along it), height_m (gained on it), collider, why ("floor", "top",
+## "end", "let go", "kick" or "crash")}. Also kept in `wall_rides` since place().
+signal wall_rode(ride: Dictionary)
+
 ## A grind ended: {t, pos, spot_id, kind, spot_name, length_m, s, v_in, v_out (m/s), end ("end",
 ## "corner", "jump", "balance", "slow" or "blocked")}. Also kept in `grinds` since place().
 signal grinded(grind: Dictionary)
+
 ## A manual held at least MANUAL_MIN_S, when it ends: {t, pos, s, name ("Manual" or "Nose manual"),
 ## lost (a bump knocked it down)}. Also kept in `manuals` since place().
 signal manualled(manual: Dictionary)
@@ -89,8 +100,19 @@ const GETUP_S := 0.8        # ... after this long
 const SLIDE_MAX_S := 2.0    # s down at most, stopped or not (off a drop it may still be falling)
 const WALL_NORMAL_Y := 0.5  # a contact with a normal flatter than this is a wall
 const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
+const FLOOR_SNAP := 0.6     # m, how far under it the rider keeps to the snow
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
 const RADIUS := 0.3         # m, of the body's capsule
+const WALL_RIDE_V := 5.6    # m/s, the least a wall is ridden at: 20 km/h (docs/STREET_SPOT_REFERENCE.md)
+const WALL_RIDE_H := 2.0    # m of wall over the soles to ride, "a wall of 2 m or more" (the same)
+const WALL_RIDE_DEG := 45.0 # most the travel may be off the wall; steeper, it is met head on
+const WALL_RIDE_NY := 0.26  # a normal with less height than this (within 15° of level) can be ridden
+const WALL_PRESS := 1.0     # m/s into the wall each frame, to keep the contact; it does no work
+const WALL_RIDE_INTO := 1.5 # m/s into the wall, the least to ride it: a brush along it (7° at 12 m/s) is not
+const WALL_RIDE_MIN_S := 0.15 # s on the wall to count as a ride, as for a landing's air
+const WALL_FOLLOW := 0.25   # m, the furthest a wall that bends away is followed in a frame
+const WALL_EDGE_M := 0.5    # m off the height it left a wall's top at, for a touchdown on that wall's edge
+const STUMBLE_KEEP := 0.7   # share of the speed kept through a stumble on a wall's edge; a choice
 const WATER_LAYER := 4      # collision layer of water surfaces (tools/build_scene.gd)
 const FEATURE_LAYER := 16   # collision layer of built features (scripts/features.gd)
 const TAKEOFFS := ["kicker", "jump", "big air"]  # the feature types with a lip
@@ -154,6 +176,8 @@ var jump := false
 var spin := 0.0
 var flip := 0.0
 var grab := false
+## Hold to ride a wall the rider meets; let go to drop off it. A jump released on the wall kicks off it.
+var wall_ride := false
 ## On a deck with no bindings (profile.deck_free), each pressed once per flick, in the air: deck_flip
 ## +1 a kickflip, -1 a heelflip; deck_shove in half turns, 1 a pop shove-it, 2 a 360 shove-it (+ the
 ## way a regular rider's back leads). Together they make the rest: 1 and 2 is a 360 flip. On the
@@ -182,6 +206,12 @@ var fall_s := 0.0
 ## Landings and crashes since place() (see the signals).
 var landings: Array = []
 var crashes: Array = []
+## On a wall (not on_snow: it counts as air, and the landing after it is measured), that wall's normal,
+## and the rides since place() (see the signal).
+var wall_riding := false
+var wall_normal := Vector3.ZERO
+var wall_rides: Array = []
+
 ## On a rail or ledge's line (not on_snow, not in the air). The lean (rad, + right) the steer holds
 ## against; the metres slid and the speed along the line. Grinds since place() (see the signal).
 var grinding := false
@@ -218,6 +248,11 @@ var _up := Vector3.UP
 var _spray: CPUParticles3D
 var _splash: CPUParticles3D
 var _splashed := false
+var _ride: Dictionary = {}  # the wall ride under way
+var _topped := false        # gone over a wall's top, and not down yet ...
+var _top_y := 0.0           # ... from this height
+var _ride_y := 0.0          # the height it started from
+var _wall_lean := 0.0       # how far the figure has gone over onto the wall, 0..1
 var _grind_line := PackedVector3Array()  # the piece being slid, in the direction of travel
 var _grind_i := 0           # the segment the rider is on
 var _grind_body: Node = null
@@ -259,7 +294,7 @@ func _ready() -> void:
 	cs.position.y = 0.85  # the body's origin is at the soles
 	add_child(cs)
 	floor_max_angle = deg_to_rad(55.0)
-	floor_snap_length = 0.6
+	floor_snap_length = FLOOR_SNAP
 	# Otherwise each slide pushes the body off a slope by the safe margin and the snap puts it back
 	# straight down: a creep down the fall line of margin × tan(slope) a frame, about 0.6 m/s at 30°,
 	# whatever the rider's own velocity.
@@ -285,6 +320,11 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	spin = 0.0
 	flip = 0.0
 	grab = false
+	wall_ride = false
+	wall_riding = false
+	wall_normal = Vector3.ZERO
+	wall_rides.clear()
+	_topped = false
 	charge = 0.0
 	_was_jump = false
 	air_s = 0.0
@@ -336,10 +376,14 @@ func _physics_process(delta: float) -> void:
 		spin = 0.0
 		flip = 0.0
 		grab = false
+		wall_ride = false
 		deck_flip = 0
 		deck_shove = 0
 	if fallen:
 		fall_s += delta
+	if wall_riding and _ride_wall(delta):
+		_pose(delta)
+		return
 	if grinding:
 		_grind(delta)
 		_pose(delta)
@@ -368,6 +412,10 @@ func _physics_process(delta: float) -> void:
 		if get_slide_collision(i).get_normal().y < WALL_NORMAL_Y:
 			wall = get_slide_collision(i)
 			break
+	if wall and _can_ride_wall(wall, v):
+		_start_wall_ride(wall, v)
+		_pose(delta)
+		return
 	if is_on_floor():
 		if not was_on_snow:  # touchdown: the speed into the snow, before the slide takes it out
 			_touch_v = v
@@ -390,6 +438,156 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3(0.0, minf(velocity.y, 0.0), 0.0)
 			_crash("wall", {"into": into, "collider": collider_name(who)})
 	_pose(delta)
+
+
+## Whether this contact is a wall to ride: wall_ride held, up and lined up with the travel as for a
+## landing, crossing the ground at WALL_RIDE_V or more and no more than WALL_RIDE_DEG off the wall,
+## between WALL_RIDE_INTO and WALL_CRASH_V into it, on something built (a streamed trunk has no node) that stands
+## WALL_RIDE_H over the soles.
+func _can_ride_wall(c: KinematicCollision3D, v: Vector3) -> bool:
+	var n := c.get_normal()
+	if not wall_ride or fallen or sunk or absf(n.y) >= WALL_RIDE_NY or not c.get_collider() is Node:
+		return false
+	var into := -v.dot(n)
+	var flat := Vector3(v.x, 0.0, v.z)
+	if flat.length() < WALL_RIDE_V or into < WALL_RIDE_INTO or into > WALL_CRASH_V or into > flat.length() * sin(deg_to_rad(WALL_RIDE_DEG)):
+		return false
+	if rad_to_deg(heading.angle_to(flat)) > LAND_TOL_DEG or absf(wrapf(_air_pitch, -PI, PI)) > deg_to_rad(LAND_TOL_DEG):
+		return false
+	return _wall_ahead(Vector3.UP * WALL_RIDE_H, n)
+
+
+## Whether a level ray from the body at offset, towards a wall of normal n, meets a wall.
+func _wall_ahead(offset: Vector3, n: Vector3) -> bool:
+	var from := global_position + offset
+	var flat_n := Vector3(n.x, 0.0, n.z).normalized()
+	var q := PhysicsRayQueryParameters3D.create(from, from - flat_n * (RADIUS + 0.3), 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and absf(hit.normal.y) < WALL_RIDE_NY
+
+
+## On to the wall: the plank turns up it and the share `carve` of the energy of the speed into it goes
+## up the wall, as a carve hands speed back along the skis, so the wall never adds speed. Met falling,
+## that speed takes from the fall instead of turning it round. The impact takes mu of the speed into
+## it off the rest, like a clean landing.
+func _start_wall_ride(c: KinematicCollision3D, v: Vector3) -> void:
+	var n := c.get_normal()
+	var into := -v.dot(n)
+	var along := v + n * into
+	var up := (Vector3.UP - n * n.y).normalized()
+	var rise := along.dot(up)
+	var gained: float = sqrt(rise * rise + profile.carve * into * into) if rise > 0.0 \
+			else rise + sqrt(profile.carve) * into
+	velocity = _slow(along + up * (gained - rise), profile.mu_glide * into)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	heading = flat.normalized()
+	if on_snow:
+		_start_air(ground_normal)
+	on_snow = false
+	on_water = false
+	wall_riding = true
+	wall_normal = n
+	_topped = false
+	_left_grind = false  # met the frame after a grind: this frame's end, which the ride returns before
+	var side := signf((-n).dot(heading.cross(Vector3.UP)))
+	var who := c.get_collider()
+	_ride_y = global_position.y
+	_ride = {"t": clock, "s": 0.0, "name": profile.wall_ride_name(int(side), chest()), "side": side,
+			"speed": v.length(), "into": into, "distance_m": 0.0, "height_m": 0.0,
+			"collider": collider_name(who), "why": ""}
+
+
+## A frame on the wall. Returns false if the rider let go or kicked off, which leaves the frame to
+## the air's. A frame's slide that loses the wall ends the ride, with the velocity it flies on with.
+func _ride_wall(dt: float) -> bool:
+	var n := wall_normal
+	var v := velocity
+	if jump:
+		charge = minf(charge + dt, CHARGE_S)
+	var kick := _was_jump and not jump
+	_was_jump = jump
+	if kick or not wall_ride:
+		if kick:
+			velocity += Vector3(n.x, 0.0, n.z).normalized() * lerpf(JUMP_MIN, JUMP_MAX, charge / CHARGE_S)
+			heading = Vector3(velocity.x, 0.0, velocity.z).normalized()
+			charge = 0.0
+		_end_wall_ride("kick" if kick else "let go")
+		return false
+	air_s += dt
+	_spot(dt)
+	_was_flip = deck_flip  # a button held on the wall is not a flick when the ride ends
+	_was_shove = deck_shove
+	v -= n * v.dot(n)
+	v += Vector3(0.0, -G * dt, 0.0)
+	v = _drag(v, dt)
+	var flat := Vector3(v.x, 0.0, v.z)
+	if flat.length() > 0.5:  # the plank goes the way it travels, round a bend or a corner too
+		heading = flat.normalized()
+	var was := global_position
+	velocity = v - n * WALL_PRESS
+	# Falling on the wall, the body is off the snow: Godot's own snap would pull it back there.
+	floor_snap_length = 0.0
+	move_and_slide()
+	floor_snap_length = FLOOR_SNAP
+	var moved := global_position - was
+	_ride.s += dt
+	_ride.distance_m += Vector2(moved.x, moved.z).length()
+	_ride.height_m = maxf(_ride.height_m, global_position.y - _ride_y)
+	# Going down a street, the street can fall away faster than the rider: Godot's safe margin still
+	# snaps it there on the first frame, and that is not the rider coming down.
+	if is_on_floor() and v.dot(get_floor_normal()) <= 0.0:
+		_touch_v = v
+		_touch_vn = -v.dot(get_floor_normal())
+		velocity = _along_floor(v, get_floor_normal(), false, false)
+		on_water = _floor_is_water()
+		_end_wall_ride("floor")
+		return true
+	var hit: KinematicCollision3D = null
+	var most := -INF
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if absf(c.get_normal().y) < WALL_RIDE_NY and -v.dot(c.get_normal()) > most:
+			hit = c
+			most = -v.dot(c.get_normal())
+	if hit == null:
+		# A wall that bends away a little is followed round the bend: the body is put back on it.
+		var bend := KinematicCollision3D.new()
+		if test_move(global_transform, -n * WALL_FOLLOW, bend) and absf(bend.get_normal().y) < WALL_RIDE_NY \
+				and bend.get_normal().dot(n) > cos(deg_to_rad(WALL_RIDE_DEG)) and bend.get_collider() is Node:
+			global_position += bend.get_travel()
+			wall_normal = bend.get_normal()
+			velocity = v
+			return true
+		# Past its top the press carries the body over it; past its end, nothing does.
+		var top := _wall_ahead(Vector3.DOWN * 0.1, n) and not _wall_ahead(Vector3.UP * 0.3, n)
+		velocity = v - n * WALL_PRESS if top else v
+		_topped = top
+		_top_y = global_position.y
+		_end_wall_ride("top" if top else "end")
+		return true
+	# A corner in the wall is met like any other wall.
+	var nn := hit.get_normal()
+	if most > WALL_CRASH_V:
+		velocity = Vector3(0.0, minf(v.y, 0.0), 0.0)
+		_end_wall_ride("crash")
+		_crash("wall", {"into": most, "collider": collider_name(hit.get_collider())})
+		return true
+	var after := v - nn * minf(v.dot(nn), 0.0)
+	if v.length() - after.length() > IMPACT_MS:
+		impacts.append({"t": clock, "loss": v.length() - after.length(), "into": most,
+				"pos": global_position, "normal": nn, "collider": collider_name(hit.get_collider())})
+	wall_normal = nn
+	velocity = after
+	return true
+
+
+func _end_wall_ride(why: String) -> void:
+	wall_riding = false
+	_ride.why = why
+	if _ride.s >= WALL_RIDE_MIN_S:
+		wall_rides.append(_ride)
+		wall_rode.emit(_ride)
+	_ride = {}
 
 
 ## Whether what is under the soles is water: the first thing a short ray down meets, so a beach
@@ -474,6 +672,7 @@ func _try_grind(v0: Vector3) -> void:
 	_ease += global_position - to
 	global_position = to
 	grinding = true
+	_topped = false
 	on_snow = false
 	air_s = 0.0
 	charge = 0.0
@@ -525,6 +724,8 @@ func _grind_spot(body: Object, v0: Vector3) -> Dictionary:
 			var closing := (c - at).normalized().dot(Vector2(v0.x, v0.z)) >= GRIND_CLOSING and dist > 0.01
 			var at_end := (forward and i == 0 and f < 1e-3) or (not forward and i == line.size() - 2 and f > 1.0 - 1e-3)
 			var into := over >= -GRIND_BELOW and over <= GRIND_SINK and (closing or at_end)
+			# Rising past a wall spot's top is flight, not a ride into its side: it locks coming down, or not at all.
+			into = into and (on_snow or v0.y <= 0.0 or body.get_meta("kind", "") != "wall")
 			if not landing and not into:
 				continue
 			var ordered := line.duplicate()
@@ -724,6 +925,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if not on_snow:
 		if (air_s > 0.15 or _deck_off_deg() > CATCH_TOL_DEG) and not fallen:
 			v = _land(v, n)
+		_topped = false
 		_air_pitch = 0.0
 		_grabbing = false
 		_popped = false
@@ -1037,9 +1239,10 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 		backwards = yaw > 90.0
 		if backwards:
 			yaw = 180.0 - yaw
+	var edge := tilt > LAND_TOL_DEG and _on_wall_edge()
 	var why := ""
 	var deck_off := _deck_off_deg()
-	if tilt > LAND_TOL_DEG:
+	if tilt > LAND_TOL_DEG and not edge:
 		why = "tilted"
 	elif yaw > LAND_TOL_DEG:
 		why = "sideways"
@@ -1047,12 +1250,15 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 		why = "deck"
 	elif efh > EFH_CRASH:
 		why = "efh"
-	var result := "crash" if why != "" else ("hard" if efh > EFH_CLEAN else "clean")
+	var result := "crash" if why != "" else ("stumble" if edge else ("hard" if efh > EFH_CLEAN else "clean"))
 	# The impact's friction takes mu of the speed into the snow off the speed along it, with the mu
 	# of what meets the snow: the gliding base, a base the rider can't hold straight through a hard
-	# landing (a skid's), or for a crash the body (its clothes').
+	# landing or a stumble (a skid's), or for a crash the body (its clothes').
 	v = _slow(v, {"clean": profile.mu_glide, "hard": profile.mu_glide + profile.mu_skid,
-			"crash": MU_FALL}[result] * _touch_vn)
+			"stumble": profile.mu_glide + profile.mu_skid, "crash": MU_FALL}[result] * _touch_vn)
+	if result == "stumble":
+		v *= STUMBLE_KEEP
+		why = "edge"
 	if backwards and result != "crash":
 		# Skis are brought round at a cost; a board rides on tail first, its chest now to the other edge.
 		heading = Vector3(travel.x, 0.0, travel.z).normalized()
@@ -1071,6 +1277,14 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 	if result == "crash":
 		_crash(why, {"efh": efh})
 	return v
+
+
+## Whether this touchdown is on the edge of the wall it just went over: the first since the top, at
+## about the height it left the wall, with the body still up. The contact's normal is then the edge's
+## and says nothing of how the body came down. A body flipped past LAND_TOL_DEG still crashes.
+func _on_wall_edge() -> bool:
+	return _topped and absf(global_position.y - _top_y) <= WALL_EDGE_M \
+			and absf(wrapf(_air_pitch, -PI, PI)) <= deg_to_rad(LAND_TOL_DEG)
 
 
 ## Down: inputs are ignored until it gets up (see _slide_down()).
@@ -1128,6 +1342,10 @@ func _drag(v: Vector3, dt: float) -> Vector3:
 
 func _pose(delta: float) -> void:
 	var n := ground_normal if on_snow else _spot_up
+	# On a wall the figure leans out from it, its soles at the wall rather than a body's radius off it.
+	if wall_riding:
+		n = wall_normal.lerp(Vector3.UP, 0.35).normalized()
+	_wall_lean = lerpf(_wall_lean, 1.0 if wall_riding else 0.0, 1.0 - exp(-delta * 12.0))
 	_up = _up.lerp(n, 1.0 - exp(-delta * 12.0)).normalized()
 	var fwd := (heading - _up * heading.dot(_up)).normalized()
 	var up := _up
@@ -1142,7 +1360,7 @@ func _pose(delta: float) -> void:
 		lean = grind_lean
 	_lean = lerpf(_lean, lean, 1.0 - exp(-delta * 8.0))
 	_ease *= exp(-delta * 12.0)  # the lock's jump to the line is the body's; the figure comes after
-	_visual.position = _ease
+	_visual.position = _ease - wall_normal * RADIUS * _wall_lean
 	_visual.global_basis = Basis.looking_at(fwd, up * cos(_lean) + fwd.cross(up) * sin(_lean))
 	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing or grinding else 0.0
 	_crouch = lerpf(_crouch, crouch, 1.0 - exp(-delta * 10.0))
