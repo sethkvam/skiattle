@@ -19,7 +19,7 @@ task B1 Two
 task C1 Three
 printf '# Queue\n\n1. A1\n2. B1\n3. C1\n4. A2\n' >"$t/tasks/queue.md"
 
-g() { git -C "$t" -c user.name=t -c user.email=t@t "$@"; }
+g() { git -C "$t" -c user.name=t -c user.email=t@t -c core.autocrlf=false "$@"; }
 g init -q -b main
 g add -A
 g commit -qm init
