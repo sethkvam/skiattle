@@ -402,7 +402,10 @@ the same bracket, except that a biathlon or a survival is one long stage, so it 
 the runs asks once more, since it ends the event, and Esc over a stage's result asks the same question. Esc while a heat's others
 are still riding pauses them too. After a timed run, or an event that is over, Esc goes straight back to the runs. Tab opens the
 free camera from the pause, and Tab or Esc comes back to it; opened from the ride, the free camera's Esc also goes to the pause, where
-it used to end the run.
+it used to end the run. In a free-ride Esc pauses too, and closes the map if it is open: Restart starts the same ride again from where
+it started, with the clock and the distance at nothing, and Back to the runs goes to the runs with nothing to ask, since a free-ride has
+nothing to forfeit. In an event ridden into at its gate the way out reads Back to the free-ride: it asks as any event does, then rides on
+from where the rider is, and an event that's over goes straight back the same way.
 A landing's line on the HUD can run out during a pause, because it counts physics frames, which go on while the tree is held.
 
 **Controls.** The page (`scripts/controls_page.gd`), from the pause and from the run picker's Controls button, lists every action
@@ -1266,7 +1269,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Go 30 m under the ground or off the map's edge | Back on the nearest street or piste at once |
 | Sink, or stay under the Sound's level, for 2 s | The same |
 | Press R | The same, if you're stuck somewhere |
-| Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc from it goes on riding from where you are; a gate counts again once you're 30 m away |
+| Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
 | Press P | The autopilot wanders: a random way for 3 to 12 s, then another within a quarter turn, and back the way it came when stuck. It doesn't start events |

@@ -29,7 +29,7 @@ extends Node
 ##
 ## Over the rider picker the menu offers free-ride (scripts/free_ride.gd): no course and no line to keep
 ## to, from anywhere picked on the map (scripts/map_overlay.gd). Off the map or sunk goes back to the
-## nearest street or piste, and riding into an event's gate starts the event; Esc from that comes back.
+## nearest street or piste, and riding into an event's gate starts the event; leaving that comes back.
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
 ## S brakes (left trigger); Space jumps, held to charge (A); R back to the last checkpoint (Y);
@@ -246,7 +246,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ride_free"):
 		_toggle_free()
 		if _pause.held:
-			_pause.open(active_event.get("name", ""))
+			_open_pause()
 	elif state == State.FREE:
 		return
 	elif event.is_action_pressed("ride_map") and free_ride:
@@ -485,24 +485,43 @@ func _toggle_free() -> void:
 	_hud.get_node("Riding").visible = false
 
 
-## Esc or Start: a run under way pauses. After a run it is back to the runs, with the question first in an
-## event not yet over, which that forfeits. From the free camera, to what it left and on from there.
+## Esc or Start: a run under way pauses, and so does a free-ride, with the map closed. After a run it is
+## back to the runs, with the question first in an event not yet over, which that forfeits. From the free
+## camera, to what it left and on from there.
 func _menu_key() -> void:
 	if state == State.FREE:
 		_toggle_free()
-	var event_name: String = active_event.get("name", "")
+	if _overlay:
+		_overlay.show_map(false)
 	if state != State.DONE or _waiting:
-		_pause.open(event_name)
-	elif event_name == "" or _over:
-		_show_menu()
+		_open_pause()
+	elif active_event.is_empty() or _over:
+		_leave()
 	else:
-		_pause.open(event_name, true)
+		_open_pause(true)
+
+
+## The panel, whose way out names where it goes: an event ridden into at its gate goes back to the free-ride.
+func _open_pause(only_ask := false) -> void:
+	_pause.back_label = "Back to the free-ride" if _hub_return else "Back to the runs"
+	_pause.open(active_event.get("name", ""), only_ask)
+
+
+## The pause's way out: back to the free-ride an event was ridden into from, or to the runs.
+func _leave() -> void:
+	if _hub_return:
+		_back_to_hub()
+	else:
+		_show_menu()
 
 
 ## The pause's Restart: the run again, or the event's stage. A biathlon or a survival is one stage, whose
-## state is in its race or its run, so it starts again from the top.
+## state is in its race or its run, so it starts again from the top. A free-ride has no course: it starts
+## again from where it started, with the clock and the distance back at nothing.
 func _restart() -> void:
-	if active_event.is_empty():
+	if free_ride:
+		start_free_ride(_free_from, _free_dir)
+	elif active_event.is_empty():
 		_start(course)
 	elif race or survival:
 		start_event(active_event, _event_rider)
@@ -518,7 +537,7 @@ func _build_pause(box: VBoxContainer) -> void:
 	_pause = PauseMenu.new()
 	_hud.add_child(_pause)
 	_pause.restart.connect(_restart)
-	_pause.leave.connect(_show_menu)
+	_pause.leave.connect(_leave)
 	_pause.free_camera.connect(_toggle_free)
 	_pause.controls.connect(func() -> void: page.open(_trick_keys_text()))
 	var b := Button.new()
@@ -1689,7 +1708,9 @@ var free_ride_seed := -1       # a test sets it; otherwise each autopilot steers
 var _places                    # FreeRide.Places of this map, read once it's wanted
 var _overlay                   # the map, made once it's wanted (scripts/map_overlay.gd)
 var _free_pause := 0.0         # s left of waiting where the rider was put back
-var _hub_return := false       # the event being ridden was entered from a free-ride: Esc goes back to it
+var _hub_return := false       # the event being ridden was entered from a free-ride: leaving it goes back to it
+var _free_from := Vector3.INF  # where the free-ride started, for the pause's Restart
+var _free_dir := Vector3.ZERO
 
 
 func _free_places():
@@ -1753,6 +1774,8 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	if at.x == INF:
 		at = places.marks[0].pos
 		dir = places.marks[0].dir
+	_free_from = at
+	_free_dir = dir
 	course = null
 	_menu.visible = false
 	if free_cam:
@@ -1807,7 +1830,7 @@ func _follow_free_ride(delta: float) -> void:
 		var gate: Dictionary = free_ride.gate_entered(rider.global_position)
 		if not gate.is_empty():
 			start_event(gate.event)
-			_hub_return = true
+			_hub_return = not active_event.is_empty()  # an event that didn't start leaves the ride as it was
 
 
 ## Off the map, sunk, or R: back on the nearest street or piste, waiting while Terrain3D builds the ground there.
@@ -1821,7 +1844,7 @@ func _free_ride_back(why: String) -> void:
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
-## Esc from an event entered at its gate: free-ride goes on from where the rider is.
+## Out of an event entered at its gate: free-ride goes on from where the rider is.
 func _back_to_hub() -> void:
 	start_free_ride(rider.global_position, rider.heading)
 
