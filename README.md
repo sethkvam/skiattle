@@ -24,7 +24,7 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Volunteer Park Water Tower | Its own lidar returns, photographs, OSM entrances | Drum (radius 10.3 m), granite bands, eave and conical roof measured in the point cloud; arched deck windows, cornice and doorways from photographs |
 | Lumen Field, T-Mobile Park, Husky Stadium, Climate Pledge Arena | Their own lidar surface; OSM outlines and pitches; NAIP, photographs and published sections | Bowls cut from the lidar. Wherever the stands step up more than 8 m, that step is an upper deck: its lidar top with a fascia lip overhanging the stands below by the published depth, over the lower rake and a back wall of suites. Under the roofs, the stands are sections from published figures. Video boards stand on their legs with the stands running on beneath. Roofs over open space are shells on the lidar, with the trusses and arches the lidar shows rebuilt in steel at their measured width. Each bowl and roof stretches by its own height. Pitches are painted from OSM, including T-Mobile's infield, mound and warning track. The arena is modelled from outside: its 1962 roof overhangs a glass wall, with the A-frame buttresses (`venues.py`) |
 | 12 statues outside the venues | OSM points, photographs, published sizes and descriptions | Bronze figures posed from photographs: limbs by two-bone IK, torsos as hulls of elliptical rings, outfits and caps per statue. The Mitt, Vital Spirit and La Diab Pish are cut-out solids. Plinths span the engine terrain under them (12.4k triangles, `statues.py`) |
-| Smith Tower, Columbia Center, Central Library, Pioneer Square pergola | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on. The 1909 iron pergola at First Avenue and Yesler Way stands under maples, so its curved plan, flat top and cornice come from the full-density returns under their crowns; its twelve Corinthian columns, sixteen arches, glass vault and globe lamps from photographs (`downtown.py`) |
+| Smith Tower, Columbia Center, Central Library, Pioneer Square pergola | Their own lidar; NGS SY4513 (Smith Tower's flagpole); photographs; published heights | Flat roofs traced from the DSM at each height level, with vertical walls: Columbia Center's ten terraces and concave faces, Smith Tower's base block. Smith Tower's pyramid is fitted to the DSM, with its glass globe on top. The library is 73 planar faces lofted from the lidar's profile of each street side, cantilevers included, with its diamond lattice painted on, and its doors open (see Secret buildings). The 1909 iron pergola at First Avenue and Yesler Way stands under maples, so its curved plan, flat top and cornice come from the full-density returns under their crowns; its twelve Corinthian columns, sixteen arches, glass vault and globe lamps from photographs (`downtown.py`) |
 | Pike Place Market | Lidar; OSM; photographs; LMN and the City for what came after 2021 | The Main and North Arcades, the Corner, Sanitary and Economy Markets, the Triangle and Soames-Dunn buildings, MarketFront and the Heritage Center, with roofs from the lidar. The PUBLIC MARKET CENTER sign and clock, FARMERS MARKET and MEET THE PRODUCER are real lettering, sized from photographs. Rachel the Pig. The Overlook Walk and the Aquarium's Ocean Pavilion (2024) come from OSM footprints and published dimensions. MarketFront's covered pavilion and the North Arcade are roofs on posts over floors at Pike Place's level, and the Desimone Bridge, which OSM has only as an outline, crosses Western Avenue to MarketFront's plaza (`market.py`) |
 | Waterfront piers and Colman Dock | Lidar; OSM; Seattle Landmarks Preservation Board report LPB 532; photographs | The pier sheds on Piers 54–57 and 70, with roof sections fitted to the lidar and their signs (Ivar's Acres of Clams, Ye Olde Curiosity Shop, Miners Landing …). The Aquarium on Piers 59/60, Pier 66 with Bell Harbor, the Edgewater, the Port of Seattle headquarters. Colman Dock's terminal and walkways, its 2023 entry building, and Pier 58's jellyfish climber (`waterfront.py`) |
 | A ferry and a cruise ship | The ferry's own lidar returns in Colman Dock's south slip; WSF, Wikipedia and the Port of Seattle's 2026 cruise schedule; photographs | The ferry is fitted to its returns: 140 × 27 m, a Jumbo Mark II, lettered *Wenatchee*. Norwegian Bliss (333 m, Pier 66's Saturday ship in 2026) is built to its published dimensions, with Wyland's whale hull art. Below the dock deck the hulls follow the ground mapping like the piers (true scale at the waterline), so the ferry's car deck meets its slip (`ships.py`) |
@@ -501,7 +501,8 @@ you back at the last one, and so does sinking, after two seconds in the water. B
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
 (Events, heats and medals, below), the biathlon (Biathlon, below) and the zombie survival (Zombie survival,
 below). Beside each run a **Trick** button rides it for points instead of time (Trick runs, combos and boost,
-below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below).
+below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below). A secret building you have found adds its run after the
+hand-picked ones (Secret buildings, below).
 
 | Keys | Pad | |
 |---|---|---|
@@ -1562,6 +1563,81 @@ Source: Staunton, C. A., Colyer, S. L., Karlsson, Ø., Swarén, M., Ihalainen, S
 Micro-Pacing Strategies in a Freestyle Cross-Country Skiing Distance Race, *Frontiers in Sports and Active Living* 4:834474,
 https://doi.org/10.3389/fspor.2022.834474.
 
+### Secret buildings
+
+Every building is solid and the lidar sees only roofs, but a few can be got into, with nothing to say so until
+a skier does. The first is the Central Library (`pipeline/secret_library.py`, `scripts/secrets.gd`).
+
+**Finding it.** Its two doors stand where OSM's entrance nodes put them, on 4th Avenue and on 5th Avenue, and each
+is a pane of the wall's own glass and lattice with no collision behind it. Nothing marks one until you are within
+9 m and it slides aside. Ride through either and the find is kept in `secrets.json` beside the best times, the
+door stays open with the library's name over it, and **Central Library: the Books Spiral** joins the run picker
+after the ten. The menu calls it a -29 m drop, since it ends higher than it starts.
+
+**Reaching it.** The nearest run passes 420 m off, and straying 60 m from a run puts you back, so a rider can't
+get to the door until R2's free-ride removes that. Until then, fly the free camera from the run picker in through
+a door: it counts. The find doesn't care how you got there, so R2 changes nothing here.
+
+**The run** is 0.9 km and takes 2:38 on the autopilot on skis, and the same on the board. In from 4th Avenue, through
+a lobby on the Level 1 floor; into the elevator, at OSM's indoor elevator node, which carries you to the head of
+the Spiral in 12 s; round four laps of the Spiral in 2:09, pushing all the way at the skate's 6 m/s, because 2° only balances a
+waxed ski's friction (0.035, Rider profiles) and most of it is flat; down a ramp at 28.8°, 17 m/s at its foot; and across the Living Room and out of the 5th Avenue
+door. A real skier would come up the escalators, which the library runs from Level 1 to Level 10 by way of
+Levels 3, 5 and 7 (Wikipedia; SPL audio tour; Sullivan). With the hill tripled they would need room this block
+doesn't have, and a long time standing still, so here it is the elevator.
+
+| Figure | Cited | Built | Source |
+|---|---|---|---|
+| The Spiral's length | 800 m | 782.4 m (-2.2 %): 4 laps of 198.7 m, less the last tier's end | Marcus Fairs, *Icon*: "an 800m-long 'book spiral' on a four-storey ramp"; one source, uncorroborated |
+| The Spiral's pitch on its aisles | about 2° | 2.00°, 28.6 m on each of three sides of a lap; the fourth side and the corners are flat tiers | Seattle Times, "Book Spiral": "aisles with a gradual slope of about 2 degrees connect the flat tiers"; Wikipedia: "a maximum slope of 2 degrees" |
+| Its levels | 4 (Levels 6 to 9) | 4 laps | The Seattle Public Library, Central Library Audio Tour |
+| A level of it | 3.0 m, read from the shell | 3.00 m | No source gives a floor-to-floor height, and the lidar sees no floor inside. The Spiral's foot is where the 5th Avenue skirt meets its face, 74.5 m NAVD88. Its head is where the sloped roofs over the Reading Room start, 86 to 87 m. That is 12.0 m over four levels |
+| Level 3, the Living Room's floor, to the Spiral's foot | 16.2 m | 16.20 m | The lidar: 58.3 m at 5th Avenue's skirt, 74.5 m at the face |
+| The Living Room's height | 50 ft (15.24 m) | 15.24 m | SPL, "Central Library Architecture". Level 3 and 50 ft is 73.54 m, 0.96 m under the Spiral's foot |
+
+The 12.0 m and the 800 m don't fit a steady ramp: 2° for 800 m would climb 28 m. They fit only as the Seattle Times
+describes it, flat tiers between sloped aisles, and that is how it is built: 344 m of aisle in 782 m.
+
+**The tower stretch.** Each floor is at true height from the next. None of them goes through the shell's mapping,
+which on this slope would tilt a level floor by 11.3°. The extra goes in two places. The ground is tripled, so the
+doors are 29.1 m apart in the engine and 9.8 m in life: Level 1 stays at 4th Avenue's street and Level 3 at 5th
+Avenue's, and that 19.3 m is the elevator's shaft. The shell stands 1.83 times as tall, so there is empty space
+above the Spiral, where Levels 10 and 11 would be. `secret_library.py --verify` checks with rays that the inside
+stays inside the shell, all 48,123 vertices, the 78 by the doors aside, and that the shell with its doors cut gets
+the same ray check result as before them: 2,346 hits, median 0.126 m, 94.3 % within 2 m (`64_verify_models.py`).
+
+**The hill.** Level 1 stands under the terrain, which climbs 29 m across the block in the engine. `secrets.gd` cuts
+200 vertices out of Terrain3D's control map when the map loads (under 4 ms, with the collision rebuilt), and the test
+finds the ground just outside every street-level wall still whole, at 111 points. Nothing here needs a scene rebuild: `seattle.gd` attaches the secrets at run time, and
+a map without the inside's glb simply has none. `make library` builds the library alone (2 min, with the import).
+
+**Colours and details.** Black rubber walkways with white Dewey numbers every 25 m (SPL), 000 at the foot; 1,699
+bookcases of 3 ft along the aisle's two walls, of the real 6,233 (OMA's project text), part filled because the real
+shelves opened 54 % full, 780,000 books of 1,450,000 (Sullivan); the ramp in the escalators' "bright chartreuse"
+(Sullivan).
+
+Known limits:
+
+- **A skier's width, not the library's.** The aisle is 5.8 m wide, because the autopilot keeps within 2.4 m of its
+  line, and its bookcases stand along it, where the real ones stand in rows on the flat tiers. The doors are 5 m wide, the car 6 by 5 m and it rises at 5 m/s: game values, with no source.
+- **Only this much is built.** Levels 1, 3 and 6 to 9 and what joins them: no Mixing Chamber, Red Floor or Reading
+  Room, and the Living Room is a single hall along 5th Avenue. The ramp from Level 6 to Level 3 isn't in the
+  building, where stairs and escalators do that job (SPL); it stands in for them, so that a run can end at a door.
+- **Snow indoors.** The rider's plank has one friction, so it glides on rubber as on packed snow.
+- **The elevator holds you.** For its 12 s the rider can't steer or stop, whatever is going on. A rider who rides to it
+  in a survival, where nothing keeps you to a line, is held while the swarm goes on. A survival doesn't list the run.
+- **Nobody has looked at it.** It is all checked by rays and rides; the views need a display (see Verification).
+- **More buildings.** Suzzallo's reading room, the Seattle Underground and the Space Needle's elevator are task E2.
+
+Sources: The Seattle Public Library, Central Library Architecture,
+https://www.spl.org/hours-and-locations/central-library/central-library-highlights/central-library-architecture, and
+Central Library Audio Tour, https://www.spl.org/Seattle-Public-Library/documents/transcriptions/tours/Central-Library-Audio-Tour.pdf;
+Seattle Times, Book Spiral, https://special.seattletimes.com/o/news/local/library/architecture/bookspiral.html; Marcus Fairs,
+*Icon*, https://www.iconeye.com/?p=2699; M. Sullivan, Bluffton University,
+https://homepages.bluffton.edu/~SULLIVANM/washington/seattle/library/mixing.html; Wikipedia, Seattle Central Library,
+https://en.wikipedia.org/wiki/Seattle_Central_Library; OMA, project text, https://world-architects.com/de/projects/view/seattle-central-library-2;
+OSM nodes 4361877548, 4361877546 and 4839184529.
+
 ## Graphics settings
 
 **Settings: graphics and sound**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
@@ -1803,6 +1879,7 @@ numbers are in `data/out/verify_report.json`.
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 116.7 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.7, 123.4 and 117.5 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis: 85.1 s, seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 84.7 s on skis and 88.0 s on the board, both gold. The Exterminator: 94.8 s and 95.6 s, under gold's 99 s. Bear Pits: through the arch in 48.1 s and 48.4 s, put back 0 times | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
+| Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above) | ✅ all but a look at it, which needs a display |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames. 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
@@ -2822,7 +2899,7 @@ AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'`
 with a trace each second). `tools/ride_trace.sh record <dir>` rides every run on all three profiles and writes a
 full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27), and
 `tools/ride_trace.sh diff <a> <b>` compares two sets, for a change that shouldn't move a ride.
-`make data` in a worktree runs `tools/link_main_data.sh`. Every headless
+`make data` in a worktree runs `tools/link_main_data.sh`. `make library` rebuilds the Central Library alone (Secret buildings). Every headless
 Godot step goes through `tools/godot.sh`, which ends it after a time limit and fails on a script
 error in its output, since a tool script that throws keeps Godot running. The import and the scene
 builds get three tries, because a scene build now and then hangs at startup and passes when run

@@ -57,6 +57,7 @@ const Judging = preload("res://scripts/judging.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const MapOverlay = preload("res://scripts/map_overlay.gd")
 const SpotBook = preload("res://scripts/spot_book.gd")
+const Secrets = preload("res://scripts/secrets.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -103,6 +104,7 @@ static var save_dir := "user://":
 var state := State.MENU
 var _before_free := State.RIDE
 var courses: Array = []
+var _secrets: Node3D  # the map's secret buildings, if it has any
 var course = null
 var rider: CharacterBody3D
 var chase: Camera3D
@@ -174,11 +176,17 @@ func _setup() -> void:
 	for p in root.get_node("Courses").get_children():
 		(picked if p.get_meta("kind", "") == "hand-picked" else fall_lines).append(Course.from_path(p))
 	courses = picked + fall_lines
+	_secrets = root.get_node_or_null(Secrets.NODE)
+	if _secrets:
+		_list_secrets()
+		_secrets.found.connect(func(_id: String) -> void: _list_secrets())
 	for path in PROFILE_PATHS:
 		profiles.append(load(path))
 	rider = Rider.new()
 	rider.name = "Rider"
 	root.add_child(rider)
+	if _secrets:
+		_secrets.rider = rider
 	pick_rider(_load_rider_pick())
 	_pause_rider(true)
 	rider.visible = false
@@ -210,6 +218,20 @@ func _setup() -> void:
 		start_free_ride(_maps.arrival_stop())
 	else:
 		_show_menu()
+
+
+## A found building's run goes after the hand-picked runs (scripts/secrets.gd).
+func _list_secrets() -> void:
+	var rest := courses.filter(func(c) -> bool: return c.kind != "secret")
+	var n := rest.filter(func(c) -> bool: return c.kind == "hand-picked").size()
+	courses = rest.slice(0, n) + _secrets.found_courses() + rest.slice(n)
+	if state == State.MENU and _menu_list:
+		_fill_runs()
+
+
+## The courses a survival keeps live: not one shut up inside a secret building.
+func _open_courses() -> Array:
+	return courses.filter(func(c) -> bool: return c.kind != "secret")
 
 
 func _add_actions() -> void:
@@ -700,6 +722,8 @@ func _save_rider_pick() -> void:
 func _pause_rider(paused: bool) -> void:
 	if rider:
 		rider.set_physics_process(not paused)
+	if _secrets:
+		_secrets.paused = paused
 	for o in others:
 		o.rider.set_physics_process(not paused)
 
@@ -764,7 +788,7 @@ func _build_markers() -> void:
 		c.queue_free()
 	if survival:  # every course on the map stays live
 		var keep = course
-		for c in courses:
+		for c in _open_courses():
 			course = c
 			_gates(c, Survival.CHECKPOINT_M, Survival.CHECK_R_M, 1.0)
 			_banner(0.0, "START", Color(0.1, 0.6, 0.2))
@@ -1356,7 +1380,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 			survival = Survival.Run.new(world, hash(e.id) ^ (survival_seed if survival_seed >= 0 else Time.get_ticks_usec()))
 			survival.instant_pick = survival_instant
 			var order: Array = e.get("shuttle", []).map(_course_named).filter(func(x): return x != null)
-			survival.add_courses(courses, order, c, Survival.join_s(e, c))
+			survival.add_courses(_open_courses(), order, c, Survival.join_s(e, c))
 			_event_course = Survival.way_on(e, c, _terrain)
 			stage = "survival"
 			_carry_rifle()
