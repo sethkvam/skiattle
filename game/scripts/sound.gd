@@ -314,9 +314,10 @@ func _read_ride(st: int) -> void:
 		_count_shown = -1
 		if st == states.RIDE and _state == states.COUNT:
 			play("go")
-			_best_before = _ride.best.get(_ride._best_key(_ride.course), INF)
+			# A free ride (R2) counts down with no course, so it has no best to beat.
+			_best_before = INF if _ride.course == null else _ride.best.get(_ride._best_key(_ride.course), INF)
 	if st == states.DONE and _state == states.RIDE:
-		var now: float = _ride.best.get(_ride._best_key(_ride.course), INF)
+		var now: float = INF if _ride.course == null else _ride.best.get(_ride._best_key(_ride.course), INF)
 		play("best" if now < _best_before else "finish")
 	if _ride.course == null:
 		return
