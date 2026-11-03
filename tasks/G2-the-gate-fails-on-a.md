@@ -67,7 +67,7 @@ note), the README's Running it.
   that an edit to a hashed script fails the check until a rebuild, is the task's design, and the README gives it as a limit.
 - 2026-11-03: **gate not yet passed: survival's tick budget failed under load 30 to 44; needs a strict `tools/validate.sh` on a quiet machine.**
   The first gate stopped at `survival`, killed at its 600 s limit at load 37 to 45 (1732 s in all, `88dc783`). Alone, it finished in 597 s,
-  with 2 tick-budget lines failing and 92 checks ok: 5.332 and 5.143 ms at the 99th percentile against the 2 ms budget, 0.674 and 0.620 ms on
+  with 2 tick-budget lines failing and 95 checks ok: 5.332 and 5.143 ms at the 99th percentile against the 2 ms budget, 0.674 and 0.620 ms on
   average. This diff changes nothing under `game/scripts`. No control run was made, to keep the load down, so load as the cause is an inference.
   Every step after `survival` passed once by hand at `12a6a51` (1971 s, load 32 to 36), with the ski areas at 45/45, 75/75 and 139/139 on both
   riders. The task stays open until that strict gate passes; nothing here changes a threshold or a baseline.
