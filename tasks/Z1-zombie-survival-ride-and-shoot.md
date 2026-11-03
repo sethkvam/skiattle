@@ -1,10 +1,10 @@
 # Z1: Zombie survival: ride and shoot
 
 State: open
-Status: blocked
+Status: ready-for-human
 Lane: Game mode
 Needs: B1
-Branch: -
+Branch: night/Z1-zombie-survival-ride-and-shoot
 
 ## Task
 
@@ -101,13 +101,13 @@ New `survival.gd` and `tools/test_survival.gd`; `ride.gd` (mode, HUD, level-up c
 
 ## Done when
 
-- [ ] One seed gives the same kills, level and time of death twice over; another seed gives different ones.
-- [ ] The spawner holds to its rules: at rest the ring is even, at 20 m/s most spawns are ahead, none land in water or on a roof, and the cap holds. A zombie walking at a building ends up round it or stuck beside it, never inside.
-- [ ] Scripted shots print the table of hit rate against heart rate and range, at about 90 % at rest and about 60 % at maximum. Each weapon's damage, pierce and area are checked against a fixed crowd.
-- [ ] Level-ups offer three choices, full slots offer only upgrades, and a scripted run has every rider field unchanged by any upgrade. A ride trace of a run with zombies matches one without, to full precision.
-- [ ] A course run mid-event pays its checkpoints and its chest, leaving it costs no reset, and a shuttle stop moves the rider to the next start with the clock still running.
-- [ ] Under the autopilot the event runs from its gate to death inside the swarm or to the 2:00 gold, on skis and the board, and the result reaches the career file. The test prints the time survived, kills and level.
-- [ ] 300 zombies cost at most 2 ms a tick of simulation in the headless test (of 16.7 ms at 60 fps), with the figure printed.
+- [x] One seed gives the same kills, level and time of death twice over; another seed gives different ones.
+- [x] The spawner holds to its rules: at rest the ring is even, at 20 m/s most spawns are ahead, none land in water or on a roof, and the cap holds. A zombie walking at a building ends up round it or stuck beside it, never inside.
+- [x] Scripted shots print the table of hit rate against heart rate and range, at about 90 % at rest and about 60 % at maximum. Each weapon's damage, pierce and area are checked against a fixed crowd.
+- [x] Level-ups offer three choices, full slots offer only upgrades, and a scripted run has every rider field unchanged by any upgrade. A ride trace of a run with zombies matches one without, to full precision.
+- [x] A course run mid-event pays its checkpoints and its chest, leaving it costs no reset, and a shuttle stop moves the rider to the next start with the clock still running.
+- [x] Under the autopilot the event runs from its gate to death inside the swarm or to the 2:00 gold, on skis and the board, and the result reaches the career file. The test prints the time survived, kills and level.
+- [x] 300 zombies cost at most 2 ms a tick of simulation in the headless test (of 16.7 ms at 60 fps), with the figure printed.
 - [ ] A person plays three runs at a display: is the first minute readable, do the waves pressure the rider, does speed feel like the escape, and does the frame rate hold with 300 zombies (`bench.gd`)?
 
 ## Comments
@@ -117,3 +117,20 @@ New `survival.gd` and `tools/test_survival.gd`; `ride.gd` (mode, HUD, level-up c
   so this needn't wait on X1 and R2.
 - 2026-11-01: the owner confirmed three choices: Z1 runs right after B1, ahead of X1; the guns are fully
   automatic; a level-up slows time to 30 % until chosen, or picks after 5 s, rather than pausing.
+- 2026-11-02: built on `night/Z1-zombie-survival-ride-and-shoot`. `tools/test_survival.gd` (in `tools/validate.sh` city and all) has
+  run the first seven boxes; the numbers are in the README's Zombie survival section. The cost check holds the average (0.286 ms) and the
+  99th percentile (1.247 ms) to 2 ms; the worst single tick in that gate was 2.189 ms. Ride trace caveat: the trace takes each level-up
+  at once, because slow time changes the rider's step by design. The ride review's findings are answered in the PR.
+- 2026-11-02: the last box needs a person at a display. Play three runs of West Seattle zombie survival from the picker, and judge: is
+  the first minute readable, do the waves press you (the autopilot's health stays over 50 until the swarm, so they may press too little),
+  does speed feel like the escape, and does the 30 % slow time at a level-up feel right? Then, for the frame rate,
+  run `bench.gd -- --zombies 300` (README, Zombie survival). Nobody has seen the zombies, the shots or the HUD yet.
+- 2026-11-02: `tools/validate.sh` passed in 1066 s at `cc29ea1`, on `main` at `57ded9f`. It needed Baker rebuilt in this worktree first:
+  the main checkout's generated Baker still has 38 courses, from before K2, against the baseline of 44 (README, Running the ski areas).
+- 2026-11-02: merged `main` at `e990dc4` (K3, S2, S5, S7) in `e17a2d1`. The conflicts were additive: format comments and `_gates`' signature.
+  S5's new stumble landing now pays half a trick's XP, as a hard landing does (`3259e30`). `tools/validate.sh` passed in 1036 s at `3259e30`, with
+  Baker's 45 courses cloned from the main checkout, which has them again. At the cap: 0.254 ms on average, 1.056 ms at the 99th percentile, 1.794 ms
+  at worst. Seed 13's results didn't change on either rider, and the upgrade check now covers 130 rider and profile fields.
+- 2026-11-02: a second ride review read the merge at `e4bc8fa` and found nothing that changes a ride outside a survival; the PR answers its findings.
+  `910423c` fixes two: XP after death, and the zombie view left behind the picker. `tools/validate.sh` passed in 1067 s at `910423c`, on `main` at `e990dc4`.
+  At the cap: 0.244 ms on average, 1.016 ms at the 99th percentile, 1.718 ms at worst.

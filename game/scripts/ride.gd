@@ -19,7 +19,8 @@ extends Node
 ## their scores from score_hook; a freeride rides a face from a start gate to a finish arch, with
 ## no line to keep to; a biathlon skis loops, stops on the mat to shoot and skis a penalty loop per
 ## target left standing (scripts/biathlon.gd); a banked slalom takes the faster of two timed runs, a
-## run that misses a gate not counting. Medals and best results go in the career file
+## run that misses a gate not counting; a survival rides among zombies with the guns on automatic
+## until they kill you (scripts/survival.gd). Medals and best results go in the career file
 ## (Events.career_path).
 ##
 ## Keys (and pad): A/D or arrows steer (left stick); W tucks, or pushes when slow (right trigger);
@@ -28,7 +29,8 @@ extends Node
 ## spin and I/K flip (right stick), Shift grabs (right shoulder); the HUD names the tricks and how
 ## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
 ## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
-## and Space fires.
+## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
+## choices.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -36,6 +38,7 @@ const Autopilot = preload("res://scripts/autopilot.gd")
 const ChaseCamera = preload("res://scripts/chase_camera.gd")
 const Events = preload("res://scripts/events.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
+const Survival = preload("res://scripts/survival.gd")
 const Features = preload("res://scripts/features.gd")
 
 const COUNT_S := 3.0
@@ -64,6 +67,10 @@ const LAP_OFF_S := 5.0      # ... and s off it before the rider is put back wher
 const AIM_MS := 0.25        # m/s the sight moves across the targets on the keys
 const SCOPE_FOV := 1.0      # degrees, the least Godot takes: 0.87 m of the bank top to bottom
 const OUT_S := 10.0         # s another rider may stand still before it is out of the heat (test_runs.gd's ABANDON_S)
+const SHUTTLE_PAUSE_S := 0.5  # s the rider waits at a shuttle's drop while Terrain3D builds the ground there (test_runs.gd's 30 frames)
+const GROUND_EVERY_S := 1.0 # s between keeping the place to go back to
+const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
+const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
 
@@ -124,6 +131,7 @@ func _ready() -> void:
 func _setup() -> void:
 	_add_actions()
 	_add_trick_actions()
+	_add_choice_actions()
 	var root := get_parent()
 	_terrain = root.get_node_or_null("Terrain3D")
 	_trees = root.get_node_or_null("TreeCollision")
@@ -205,6 +213,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
 		if active_event.get("format", "") == "freeride":
 			_start_stage()  # no checkpoints on a face: the run starts again at the gate
+		elif survival:
+			_survival_back()
 		else:
 			_respawn(checkpoint)
 	elif event.is_action_pressed("ride_autopilot") and state == State.RIDE:
@@ -248,6 +258,9 @@ func _follow(delta: float) -> void:
 		clock += delta
 		if active_event.get("format", "") == "freeride":
 			_follow_freeride()
+			return
+		if survival:
+			_follow_survival(delta)
 			return
 		if active_event.get("format", "") == "biathlon" and _follow_biathlon(delta, at):
 			return
@@ -352,6 +365,7 @@ func _toggle_free() -> void:
 		return
 	_before_free = state
 	state = State.FREE
+	Engine.time_scale = 1.0  # a survival's level-up asks for it again when the ride goes on
 	_pause_rider(true)
 	free_cam.global_transform = chase.global_transform
 	free_cam.set_process(true)
@@ -466,6 +480,10 @@ func _pause_rider(paused: bool) -> void:
 
 
 func _update_hud() -> void:
+	if survival:
+		_update_survival_hud()
+		_update_trick_hud()
+		return
 	var title: String = course.name if active_event.is_empty() else "%s: %s" % [active_event.name, _stage_name()]
 	_top.text = "%s   %s" % [title, _time(clock)]
 	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
@@ -514,6 +532,18 @@ func _save_best() -> void:
 func _build_markers() -> void:
 	for c in _markers.get_children():
 		c.queue_free()
+	if survival:  # every course on the map stays live
+		var keep = course
+		for c in courses:
+			course = c
+			_gates(c, Survival.CHECKPOINT_M, Survival.CHECK_R_M, 1.0)
+			_banner(0.0, "START", Color(0.1, 0.6, 0.2))
+			_banner(c.length, "FINISH", Color(0.85, 0.1, 0.1))
+			_banner(maxf(c.length - 6.0, 0.0), "SHUTTLE", Color(0.1, 0.35, 0.9), Survival.SHUTTLE_R_M)
+		course = keep
+		_survival_view = Survival.View.new()
+		_markers.add_child(_survival_view)
+		return
 	if active_event.get("format", "") == "biathlon":  # the range, and both lines marked
 		_range_node = Biathlon.build_range(race)
 		_markers.add_child(_range_node)
@@ -588,8 +618,8 @@ func _pass_gates(offset: float) -> void:
 		_next_gate += 1
 
 
-## Pairs of poles every step m along course c, half_w m either side of its line.
-func _gates(c, step := GATE_M, half_w := GATE_HALF_W) -> void:
+## Pairs of poles every step m along course c, half_w m either side of its line, the first at first steps.
+func _gates(c, step := GATE_M, half_w := GATE_HALF_W, first := 0.5) -> void:
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.05
 	pole.bottom_radius = 0.05
@@ -601,7 +631,7 @@ func _gates(c, step := GATE_M, half_w := GATE_HALF_W) -> void:
 	var n := int(c.length / step)
 	mm.instance_count = 2 * n
 	for i in n:
-		var t := (i + 0.5) * step
+		var t := (i + first) * step
 		var p: Vector3 = c.point_at(t) + Vector3.DOWN * 1.0  # on the snow
 		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
 		var col := Color(0.85, 0.1, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.85)
@@ -856,6 +886,8 @@ func _update_trick_hud() -> void:
 
 
 func _on_landed(l: Dictionary) -> void:
+	if survival:
+		survival.landed(l.result, l.tricks.size())
 	if l.result == "clean" and l.tricks.is_empty():
 		return
 	var what: String = {"clean": "Landed", "hard": "Hard landing", "stumble": "Stumbled", "crash": "Crashed"}[l.result]
@@ -1009,6 +1041,9 @@ func _event_line(e: Dictionary, kind := "") -> String:
 		"biathlon":
 			return "biathlon, %d loops of %.2f km, prone and standing%s" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0,
 					"   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+		"survival":
+			return "survival, %d:00 then the swarm%s" % [int(Survival.TIMER_S / 60.0),
+					"   best %s, %d kills" % [_time(b.survived_s), int(b.get("kills", 0))] if b.has("survived_s") else ""]
 	return e.format
 
 
@@ -1058,6 +1093,16 @@ func start_event(e: Dictionary, kind := "") -> void:
 			_event_course = race.loop
 			stage = "biathlon"
 			_carry_rifle()
+		"survival":
+			_sound_y = Survival.sound_y(get_parent())
+			var world = Survival.CityWorld.new(_terrain, rider.get_world_3d().direct_space_state, _sound_y)
+			survival = Survival.Run.new(world, hash(e.id) ^ (survival_seed if survival_seed >= 0 else Time.get_ticks_usec()))
+			survival.instant_pick = survival_instant
+			var order: Array = e.get("shuttle", []).map(_course_named).filter(func(x): return x != null)
+			survival.add_courses(courses, order, c, Survival.join_s(e, c))
+			_event_course = Survival.way_on(e, c, _terrain)
+			stage = "survival"
+			_carry_rifle()
 		"freeride":
 			_event_course = c  # the whole line, for the autopilot; the arch ends the run
 			judged = Events.Judged.new(e.format, score_hook)
@@ -1101,6 +1146,8 @@ func _start_stage() -> void:
 		_gate_y = course.point_at(gate).y - 1.0
 		_arch = course.point_at(arch) + Vector3.DOWN * 1.0
 		_arch_dir = course.direction_at(arch)
+	if survival:
+		_keep_ground()
 	_pause_rider(true)
 	chase.snap()
 
@@ -1166,6 +1213,14 @@ func _end_event() -> void:
 	heat = {}
 	judged = null
 	race = null
+	survival = null
+	if _survival_view:  # the markers stay till the next build, but the picker shouldn't stand among 300 frozen zombies
+		_survival_view.queue_free()
+		_survival_view = null
+	_shuttle_pause = 0.0
+	Engine.time_scale = 1.0
+	if _survival_hud:
+		_survival_hud.visible = false
 	_stopping = false
 	_shooter = null
 	_lap_off_s = 0.0
@@ -1285,6 +1340,8 @@ func _stage_name() -> String:
 			return heat.get("name", "heat").to_lower()
 		"biathlon":
 			return _biathlon_stage()
+		"survival":
+			return "survival"
 		"run":
 			var k: int = mini(judged.runs.size() + (0 if state == State.DONE else 1), judged.needed)
 			return "run %d of %d" % [maxi(k, 1), judged.needed] if judged.needed > 1 else "run"
@@ -1304,6 +1361,8 @@ func _stage_result() -> void:
 			_heat_ridden()
 		"biathlon":
 			_biathlon_result()
+		"survival":
+			_survival_result()
 		"run":
 			_judged_run()
 	if _over:
@@ -1657,3 +1716,248 @@ func _biathlon_result() -> void:
 	_over = true
 	_middle.text = "%s\n%s, %d penalty lap%s%s" % [_time(_player_finish), ", ".join(PackedStringArray(bouts)),
 			race.penalty_total, "" if race.penalty_total == 1 else "s", ": %s medal" % medal if medal != "" else ""]
+
+
+var survival                   # Survival.Run of the survival being ridden
+var survival_seed := -1        # a test sets it; otherwise each run has its own
+var survival_instant := false  # a test: level-ups taken at once, with no slow time
+var _survival_view: Node3D
+var _survival_hud: Control
+var _health_bar: ProgressBar
+var _pointer: Label
+var _arrow: Polygon2D
+var _choices: Label
+var _shuttle_pause := 0.0      # s left of waiting at a shuttle's drop
+var _sound_y := -INF           # the Sound's surface on this map
+var _ground_at := Vector3.ZERO # the last place on the ground, and the way the rider was going there
+var _ground_dir := Vector3.FORWARD
+var _ground_s := 0.0           # s since it was kept
+var _pointer_frame := 0
+
+
+## A level-up takes one key per choice: 1, 2 and 3, or the D-pad's left, down and right.
+func _add_choice_actions() -> void:
+	var keys: Array[Key] = [KEY_1, KEY_2, KEY_3]
+	var pad: Array[JoyButton] = [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT]
+	for i in CHOICE_ACTIONS.size():
+		if InputMap.has_action(CHOICE_ACTIONS[i]):
+			continue
+		InputMap.add_action(CHOICE_ACTIONS[i], 0.2)
+		var e := InputEventKey.new()
+		e.physical_keycode = keys[i]
+		InputMap.action_add_event(CHOICE_ACTIONS[i], e)
+		var b := InputEventJoypadButton.new()
+		b.button_index = pad[i]
+		InputMap.action_add_event(CHOICE_ACTIONS[i], b)
+
+
+## A frame of the run. The run reads the rider and hands back only what ride.gd does anyway on any
+## event: a drop at a course's start, a put-back, the brake at the finish line.
+func _follow_survival(delta: float) -> void:
+	survival.tick(delta, rider.global_position, rider.velocity, rider.on_snow, Biathlon.effort(rider), Survival.carve_of(rider))
+	for i in CHOICE_ACTIONS.size():
+		if Input.is_action_just_pressed(CHOICE_ACTIONS[i]):
+			survival.choose(i)
+	Engine.time_scale = survival.speed
+	_survival_view.sync(survival, delta, rider.global_position + Vector3.UP * 0.2, -rider.velocity.normalized())
+	if survival.dead:
+		Engine.time_scale = 1.0
+		_finish()
+		return
+	if _shuttle_pause > 0.0:
+		_shuttle_pause -= delta
+		if _shuttle_pause <= 0.0:
+			_pause_rider(false)
+		return
+	if survival.shuttle_ready != null:
+		_take_shuttle()
+		return
+	if rider.sunk or rider.global_position.y < _sound_y - 1.0:  # the Sound's collider stops short of West Seattle (Survival.sound_y)
+		_sunk_s += delta
+		_middle.text = "Sunk: too slow to skim"
+		if _sunk_s > SUNK_S:
+			_survival_back()
+		return
+	var h: float = _terrain.data.get_height(rider.global_position) if _terrain else NAN
+	if rider.global_position.y < (_low_y if is_nan(h) else h) - OFF_MAP_M:  # a hole may have a deck over it
+		_survival_back()
+		return
+	_ground_s += delta
+	if rider.on_snow and not rider.on_water and not rider.fallen and _ground_s >= GROUND_EVERY_S:
+		_keep_ground()
+	_middle.text = "Shuttle: hold still %.1f s" % (Survival.SHUTTLE_S - survival.shuttle_s) if survival.shuttle_s > 0.0 else ""
+	if _autopilot:
+		_stop_at_shuttle()
+	elif _stopping:
+		_stop_stopping()
+
+
+## The autopilot's stop at the end of a line: braking in time for the marker, and on again if it comes
+## to rest short of it, as it does for the biathlon's mat.
+func _stop_at_shuttle() -> void:
+	var end: Vector3 = course.points[-1]
+	var to_end := Vector2(end.x - rider.global_position.x, end.z - rider.global_position.z).length()
+	var left := maxf(course.length - s, to_end)  # past the end, s stays at it
+	var spd: float = rider.velocity.length()
+	if _stopping:
+		rider.steer = 0.0
+		rider.tuck = false
+		rider.brake = true
+		if spd <= Survival.STOP_MS and left > Survival.SHUTTLE_R_M:
+			_stop_stopping()
+		return
+	var mu: float = rider.profile.mu_brake + rider.profile.mu_glide
+	if left <= spd * spd / (2.0 * Rider.G * mu) + 4.0:
+		_stopping = true
+		rider.driver = null
+
+
+## The shuttle takes the rider to the next course's start, the clock still running. The zombies round
+## the last place are left behind.
+func _take_shuttle() -> void:
+	var next = survival.shuttle_ready
+	survival.moved()
+	_stopping = false
+	_set_line(next, 60.0)
+	_pause_rider(true)
+	_shuttle_pause = SHUTTLE_PAUSE_S
+	_keep_ground()
+	_trick_text = "Shuttle to %s" % next.name
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _keep_ground() -> void:
+	_ground_s = 0.0
+	_ground_at = rider.global_position
+	_ground_dir = rider.heading
+
+
+## Off the map, sunk or R: back to the last place on the ground, for what that costs. The line stays
+## as it was: leaving it costs nothing.
+func _survival_back() -> void:
+	survival.put_back()
+	_sunk_s = 0.0
+	rider.place(_ground_at + Vector3.UP * 0.15, _ground_dir)
+	respawns += 1
+	chase.snap()
+	if _trees:
+		_trees.fill_now()
+
+
+## The run is over: the time survived, the kills and the level, and the medal by the event's limits.
+func _survival_result() -> void:
+	var r = survival
+	var id: String = active_event.id
+	career.keep(id, "survived_s", r.t, true)
+	career.keep(id, "kills", r.kills, true)
+	career.keep(id, "level", r.level, true)
+	var medal := Events.medal_for_survival(r.t, active_event.get("medals_survived_s", {}))
+	if medal != "":
+		career.award(id, medal)
+	_over = true
+	_choices.text = ""
+	_middle.text = "Survived %s\n%d kills, level %d%s" % [_time(r.t), r.kills, r.level, ": %s medal" % medal if medal != "" else ""]
+
+
+## The health bar over the XP bar, the pointer to the nearest start and the level-up's choices.
+func _build_survival_hud() -> void:
+	_survival_hud = Control.new()
+	_survival_hud.name = "SurvivalHUD"
+	_survival_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_survival_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.get_node("Riding").add_child(_survival_hud)
+	_health_bar = ProgressBar.new()
+	_health_bar.show_percentage = false
+	_health_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_health_bar.offset_left = -400
+	_health_bar.offset_right = 400
+	_health_bar.offset_top = -36
+	_health_bar.offset_bottom = -16
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.8, 0.15, 0.15)
+	_health_bar.add_theme_stylebox_override("fill", fill)
+	_survival_hud.add_child(_health_bar)
+	_pointer = _label(_survival_hud, 24, Vector2.ZERO)
+	_pointer.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_pointer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pointer.offset_left = -500
+	_pointer.offset_right = 500
+	_pointer.offset_top = 104
+	_arrow = Polygon2D.new()
+	_arrow.polygon = PackedVector2Array([Vector2(0.0, -18.0), Vector2(12.0, 12.0), Vector2(0.0, 5.0), Vector2(-12.0, 12.0)])
+	_arrow.color = Color(1.0, 0.9, 0.3)
+	_arrow.position = Vector2(0.0, 160.0)
+	var anchor := Control.new()
+	anchor.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	anchor.add_child(_arrow)
+	_survival_hud.add_child(anchor)
+	_choices = _label(_survival_hud, 30, Vector2.ZERO)
+	_choices.set_anchors_preset(Control.PRESET_CENTER)
+	_choices.offset_left = -500
+	_choices.offset_right = 500
+	_choices.offset_top = -40
+
+
+func _update_survival_hud() -> void:
+	if _survival_hud == null:
+		_build_survival_hud()
+	_survival_hud.visible = true
+	var r = survival
+	var when: String = "SWARM +%s" % _clock_text(r.swarm_s()) if r.in_swarm() else _clock_text(Survival.TIMER_S - r.t)
+	_top.text = "%s   %s" % [active_event.name, when]
+	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
+	_progress.value = 100.0 * r.xp / r.xp_needed()
+	_distance.text = "Level %d   %d kills%s" % [r.level, r.kills, "   autopilot" if _autopilot_on else ""]
+	_health_bar.max_value = r.max_health
+	_health_bar.value = r.health
+	var held := []
+	for id in r.weapons:
+		held.append("%s %d" % [Survival.WEAPONS[id].name, r.weapons[id]])
+	_positions.text = "%d / %d health\n%d bpm\n%s" % [ceili(r.health), roundi(r.max_health), roundi(r.heart.bpm), "\n".join(PackedStringArray(held))]
+	_pointer_frame += 1
+	if _pointer_frame % 15 == 1:
+		_point_at_start()
+	var lines := []
+	for i in r.offer.size():
+		var c: Dictionary = r.offer[i]
+		lines.append("%d  %s %s: %s" % [i + 1, c.name, "new" if c.level == 1 else "level %d" % c.level, c.text])
+	_choices.text = "" if lines.is_empty() else "Level up (%.0f s)\n%s" % [ceilf(r.offer_left), "\n".join(PackedStringArray(lines))]
+
+
+## The HUD's pointer: the nearest start not under way, its name, how far and which way. R2's overlay
+## comes later.
+func _point_at_start() -> void:
+	var near: Dictionary = survival.nearest_start(rider.global_position)
+	_pointer.visible = not near.is_empty()
+	_arrow.visible = not near.is_empty()
+	if near.is_empty():
+		return
+	var turn: float = rider.heading.signed_angle_to(near.dir, Vector3.UP)  # + to the left
+	_arrow.rotation = -turn
+	_pointer.text = "%s, %.0f m %s" % [near.name, near.m, _way_to(turn)]
+
+
+static func _way_to(turn: float) -> String:
+	var a := absf(turn)
+	if a < PI / 8.0:
+		return "ahead"
+	if a > 7.0 * PI / 8.0:
+		return "behind"
+	var hand := "left" if turn > 0.0 else "right"
+	if a < 3.0 * PI / 8.0:
+		return "ahead on the %s" % hand
+	if a > 5.0 * PI / 8.0:
+		return "behind on the %s" % hand
+	return "to the %s" % hand
+
+
+## 7:32, for the run's clock.
+static func _clock_text(t: float) -> String:
+	var whole := maxi(ceili(t), 0)
+	return "%d:%02d" % [whole / 60, whole % 60]
+
+
+## A level-up may be slowing time when the map is left, by the bus or at the end.
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
