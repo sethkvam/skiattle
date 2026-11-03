@@ -23,6 +23,8 @@ var nearby: Dictionary = {}
 ## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
 var free_riding := false
 var came_from := ""
+## No bus just now: the rider is on the heli (scripts/heli.gd), or asked to be.
+var held := false
 var _loading := ""
 var _boarding: Dictionary = {}
 var _screen: CanvasLayer
@@ -145,7 +147,7 @@ func _process(_delta: float) -> void:
 		return
 	nearby = {}
 	var who := _who()
-	if who:
+	if who and not held:
 		for s in _stops:
 			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS:
 				nearby = s[1]
