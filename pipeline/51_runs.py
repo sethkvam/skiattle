@@ -16,7 +16,8 @@ the way is a step up of more than 1.5 m between points 2 m apart, or anything a
 level ray 1 m above the snow hits before the next point.
 
 Trees whose trunks stand on a run's line (street trees on a footway's centreline,
-mostly) are cleared from the exported tree and trunk-collision tiles.
+mostly), and small conifers whose drawn crown the line passes under, are cleared from the
+exported tree and trunk-collision tiles, and the bough tiles are written from what stands.
 
 Each run's line, with where it rides the bare ground, goes to data/out/run_lines.json:
 50_export_engine.groom() levels the ground across the lines where they cross slopes,
@@ -38,6 +39,7 @@ import rasterio
 import trimesh
 from shapely.geometry import LineString, Point
 
+import boughs
 from config import CRS, ROOT, WORK, true_z
 from meshkit import gx, gz
 
@@ -153,6 +155,16 @@ RUNS = {
                 ("line", 545628.0, 5263515.0), ("pt", 545685.0, 5263512.0),          # its path up to the street
                 ("pt", 545461.0, 5263483.0),                                          # along the dock
                 ("line", 545429.2, 5263483.2), ("line", 545379.7, 5263476.4)]},      # the span; the car deck
+    "Discovery Park to Lawtonwood": {
+        "about": "Through the forest of Discovery Park: from Fort Lawton's California Avenue along Washington Avenue, "
+                 "down a footway and its steps to Illinois Avenue, down that through the trees to Texas Way and "
+                 "Bernie Whitebear Way, then out of the park's north side down Lawtonwood Road (the North Beach "
+                 "Trail's stairs, 40-55 deg at the map's exaggeration, throw the rider off the bluff)",
+        "via": [("pt", 544131.4, 5278469.5), ("pt", 544074.6, 5279761.8)]},
+    "Interlaken ravine": {
+        "about": "Capitol Hill: down Interlaken Drive East into the Interlaken Park ravine, then its forest footway "
+                 "to East Interlaken Boulevard",
+        "via": [("pt", 551972.5, 5275674.4), ("pt", 552134.7, 5276130.7)]},
 }
 
 
@@ -313,6 +325,9 @@ def clear_trees(m, lines):
     cells, cm, tile = col["cells_per_tile"], col["cell_m"], trees["tile_m"]
     ox, oz = col["origin_xz"]
     head = (cells * cells + 1) * 4
+    small = boughs.small_conifers(d)
+    small = small[boughs.on_lines(small[:, [0, 2]], small[:, 3], qt)][:, [0, 2]]
+    sq = cKDTree(small) if len(small) else None
     gone = []
     for t in col["tiles"]:
         i, j = t[0], t[1]
@@ -321,6 +336,8 @@ def clear_trees(m, lines):
         rec = np.frombuffer(raw[head:].tobytes(), np.float32).reshape(-1, 5)
         dist, _ = qt.query(rec[:, [0, 2]])
         bad = dist < rec[:, 3] + CLEAR
+        if sq is not None:
+            bad |= sq.query(rec[:, [0, 2]])[0] < 0.01
         if not bad.any():
             continue
         gone.append(rec[bad][:, [0, 2]])
@@ -333,6 +350,7 @@ def clear_trees(m, lines):
             fh.write(rec.astype(np.float32).tobytes())
         t[2] = int(len(rec))
     if not gone:
+        col["boughs"] = boughs.write_tiles(d, col, tile)
         return np.zeros((0, 2))
     gone = np.vstack(gone)
     gt = cKDTree(gone)
@@ -349,6 +367,7 @@ def clear_trees(m, lines):
         kd["count"] = int(sum(t["count"] for t in kd["tiles"]))
         total += kd["count"]
     trees["count"] = total
+    col["boughs"] = boughs.write_tiles(d, col, tile)
     return gone
 
 
@@ -406,7 +425,7 @@ def main():
             print(f"   wall at {s[i]:.0f} m ({xy[i, 0]:.1f}, {xy[i, 1]:.1f}): {y[i - 1]:.1f} -> {y[i]:.1f}")
     gone = clear_trees(m, lines)
     for r, ln in zip(out, lines):
-        r["trees_cleared"] = int(sum(np.hypot(*(ln - g).T).min() < 3.0 for g in gone)) if len(gone) else 0
+        r["trees_cleared"] = int(sum(np.hypot(*(ln - g).T).min() < 4.0 for g in gone)) if len(gone) else 0
     print(f"{len(gone)} trees cleared off the run lines", flush=True)
     m["courses"] = [c for c in m["courses"] if c.get("kind") != "hand-picked"] + out
     for path in (GAME / "manifest.json", ROOT / "data" / "out" / "engine" / "manifest.json"):
