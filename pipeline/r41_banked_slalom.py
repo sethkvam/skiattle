@@ -229,6 +229,7 @@ def build(r):
                "only_course": spec["name"], "frame": {"run": spec["name"], "s0": 0.0},
                "across": [-RIBBON_M, RIBBON_M], "profile": rounded(u, y), "bank": rounded(u, bank, 2),
                "design": {"speed_ms": DESIGN_MS, "bank_max_deg": BANK_MAX_DEG, "inside_m": INSIDE_M, "turns": len(gates)}}
+    r.game.mkdir(parents=True, exist_ok=True)      # r50_export.py comes later; on a fresh checkout nothing has made it
     (r.game / "features.json").write_text(json.dumps({
         "about": "The Legendary Banked Slalom's banks (pipeline/r41_banked_slalom.py): a ribbon of snow scripts/features.gd "
                  "sweeps over the gully, standing only while its course is ridden.",
