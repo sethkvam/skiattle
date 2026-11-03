@@ -719,17 +719,36 @@ rate, with a rate of 4 going uphill (Carpenter 2022). Over a metre along a plank
 
 **On skins** the nap grips backwards and slides forwards. Pointing up a slope under 30° with nothing held the plank
 stands still (0.000 m in 5 s at 20°); past it the plank slips back, 14.2 m in 5 s at 35°, however hard the rider walks.
-The edges hold across the plank as they do riding. There is no jump, spin, grab, grind or wall ride on skins, and a walk
-into water sinks. A walk looks further ahead for a curb than a ride does (0.06 m): a frame's move at this pace doesn't
-cross the rider's 0.02 m safe margin, and it would stop at every one. It steps up a 0.2 m curb on the level and across a
-20° street, which skis stepping up on W do not.
+The same 35° on a traverse, 45° off its fall line, is a plank pitched 24°, and climbs: 0.88 m in 10 s. That is what a skin
+track does, and steep ground asks for it. The edges hold across the plank as they do riding. There is no jump, spin,
+grab, grind or wall ride on skins, and a walk into water sinks.
+
+**Real ground at a walk.** A walk moves 0.004 m a frame, which is small beside the body's 0.02 m safe margin. At the
+crease between two cells of the terrain, the recovery and the floor snap outran it, and the rider stood vibrating on a 26°
+cell of First Hill while its velocity still read 0.22 m/s. So on skins the margin is 0.002 m (`WALK_MARGIN`), and riding it
+goes back to 0.02 m. Walked with W held and steered up the line, 40 s each:
+
+| Where | On | Snow's pitch | Height gained | How it ends |
+|---|---|---|---|---|
+| First Hill to Smith Tower, from 400 m | splitboard | 21–29° | 326 m/h | after 26 s, a cell pitched 30.5° along the plank: it stands there until steered across |
+| Queen Anne to the Needle, from 300 m | skis | 25–31° | 324 m/h | after 21 s, a cell past 30° along the plank: the same |
+| Skyline, Stevens, from 800 m | splitboard | 15–18° | 297 m/h | still walking |
+| Bobcat, Baker, from 600 m | skis | 10° | 259 m/h | still walking |
+| Heather, Baker, from 400 m | splitboard | 6–13° | 248 m/h | still walking |
+| Queens, Crystal, from 900 m | skis | 6–10° | 214 m/h | still walking |
+
+A walk also looks further ahead for a curb than a ride does (0.06 m, against a frame's move, under the 5 mm the step-up
+needs). It steps up a 0.2 m curb on the level, and across a 20° street, where skis stepping up on W stop at it.
 
 **The change-over** has no speed jump, because the rider isn't moving when the profile changes. From a walk or from a
 ride of up to 2 m/s (a choice; faster, the HUD says to stop), the speed falls at a brake's rate and never rises. It is
 0.000 m/s either side of the change, and no frame moves the rider further than its walk did. The plank comes round
 across the fall line first, as a rider stamps out a platform across the slope (Grant 2015), so the riding profile finds
 it held on its edges: it slides 0.000 m in the next 2 s, and steered down the fall line it builds speed from rest at no
-more than 0.05 m/s a frame. `place()`, and so R or a fall off the course, puts the rider back on its riding plank.
+more than 0.05 m/s a frame. W held all through a change-over back to riding counts only once it is let go, since across
+the slope the riding plank's W would step up at 1 m/s at once, on a pitch of nothing. A fresh press of W there does that,
+as it does on any rise, from any stop. Changing to skins, W held starts the walk, its stride building at 2 m/s².
+`place()`, and so R or a fall off the course, puts the rider back on its riding plank.
 
 Known limits:
 
@@ -1227,7 +1246,7 @@ numbers are in `data/out/verify_report.json`.
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
 | Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 12 views down the runs | ✅ |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
-| Skins (`test_rider_physics.gd`, `test_ride_mode.gd`), on the skis and the splitboard: up a 20° plane on a box and on a heightmap against Munter's own sum; standing on it; on the level; over a 0.2 m curb on both; at a 35° plane; a change-over from a walk on the plane and from 1.5 m/s on the level; refused fast and in the air; T on a plain run, in an event and from `tour_from()` | 314 m/h up against 314, 0.255 m/s along it, on both shapes; 0.000 m stood in 5 s; 1.11 m/s on the level against 1.11; both curbs passed; 14.2 m down the 35° plane in 5 s. The profile changes at 2.0 s on skis and 5.0 s on the splitboard, the speed 0.000 m/s either side and rising 0.0000 m/s at most through it, 0.0° off across the slope and 0.000 m slid in the next 2 s; 15.3 m/s after 6 s riding off, rising at most 0.050 m/s a frame | ✅ within 5 % of the pace; under 0.001 m/s of rise and 0.01 m/s across the change; profile within 2 frames of `change_s`; under 1° off across and 0.01 m slid |
+| Skins (`test_rider_physics.gd`, `test_ride_mode.gd`), on the skis and the splitboard: up a 20° plane on a box and on a heightmap against Munter's own sum; standing on it; on the level; over a 0.2 m curb on both; at a 35° plane, straight up and on a traverse; up 20° ground bumped by 0.1 m; up First Hill's real cells of 22–26°; a change-over from a walk on the plane, W held all through it, and from 1.5 m/s on the level; refused fast and in the air; T on a plain run, in an event and from `tour_from()` | 314 m/h up against 314, 0.255 m/s along it, on both shapes; 0.000 m stood in 5 s; 1.11 m/s on the level against 1.11; both curbs passed; 14.2 m down the 35° plane in 5 s, and 0.88 m up it in 10 s on the traverse; 312 m/h over the bumps, 0.24 m at least in any second; 327 m/h up First Hill. The profile changes at 2.0 s on skis and 5.0 s on the splitboard, the speed 0.000 m/s either side and rising 0.0000 m/s at most through it, 0.0° off across the slope and 0.000 m slid in the next 2 s; 15.3 m/s after 6 s riding off, rising at most 0.050 m/s a frame | ✅ within 5 % of the pace; over the bumps 280–350 m/h and 0.2 m in any second; First Hill over 280 m/h; under 0.001 m/s of rise and 0.01 m/s across the change; profile within 2 frames of `change_s`; under 1° off across and 0.01 m slid |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |

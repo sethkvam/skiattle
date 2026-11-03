@@ -36,8 +36,9 @@
 # a manual counts once held and drags.
 # Skins, on the skis and the splitboard (a solid board and a snowskate have none): up a 20° plane, on a
 # box and on a heightmap, at the height Munter's own sum gives for that climb, standing still with
-# nothing held, at his 4 km/h on the level, over a curb on either, and slipping back past the pitch the
-# nap holds. A change-over from a walk and from a slow ride: the speed never rises, it is the same
+# nothing held, at his 4 km/h on the level, over a curb on either, slipping back past the pitch the
+# nap holds and climbing the same slope on a traverse; and up 20° ground bumped by 0.1 m, whose creases can pin a walk. A change-over from a walk,
+# W held all through it as the keys hold it, and from a slow ride: the speed never rises, it is the same
 # either side of the profile changing, the rider stands across the slope when it does, and it rides
 # off from there with no jump. Fast or in the air it refuses, and place() puts the rider back on its
 # riding plank. The splitboard's riding numbers are the board's, so the gate's rides on the board
@@ -48,6 +49,13 @@ const Rider = preload("res://scripts/rider.gd")
 const Spots = preload("res://scripts/spots.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
+
+
+## Holds W every frame, as the keys do.
+class HoldTuck:
+	func drive(r, _delta: float) -> void:
+		r.tuck = true
+
 
 var _profile: Resource
 
@@ -1277,7 +1285,8 @@ func _touring(world: Node3D) -> bool:
 		print("%-9s up 20°: stood %.3f m in 5 s; %.0f m/h up against Munter's %.0f, %.3f m/s along it  -> %s"
 				% [kind, slid, gain, gain_ref, pace, "PASS" if good else "FAIL"])
 		ok = ok and good
-		# From that walk, the change-over back to riding.
+		# From that walk, the change-over back to riding, with W held all through it as the keys hold it.
+		rider.driver = HoldTuck.new()
 		var left: bool = rider.change_over()
 		var watch: Dictionary = await _watch(rider, skins.change_s + 0.5)
 		var across := rad_to_deg(asin(absf(rider.heading.z)))
@@ -1285,6 +1294,8 @@ func _touring(world: Node3D) -> bool:
 		for i in 2 * tps:
 			await physics_frame
 		var stood := rider.global_position.distance_to(stood_at)
+		rider.driver = null
+		rider.tuck = false
 		good = left and rider.profile == _profile and watch.rise < 1e-3 and absf(watch.after - watch.before) < 0.01 \
 				and absf(watch.at - skins.change_s) <= 2.0 * dt and watch.step < pace * dt * 1.5 and across < 1.0 and stood < 0.01
 		print("%-9s change-over at %.1f s: speed %.3f then %.3f m/s, rose %.4f at most, %.4f m in a frame at most; %.1f° off across, slid %.3f m in 2 s  -> %s"
@@ -1306,7 +1317,53 @@ func _touring(world: Node3D) -> bool:
 		await physics_frame
 	ok = await _touring_flat(world, skins) and ok
 	ok = await _touring_steep(world) and ok
+	ok = await _touring_bumps(world) and ok
 	return ok
+
+
+## Up ground like the real thing: 2 m cells of a 20° heightmap, each corner off by up to 0.1 m, so that
+## every few decimetres there is a crease between cells pitched 15–25°. A plane has no crease, and a walk
+## that holds its pace on one slows at these or, on real ground (test_ride_mode.gd), stands vibrating. The
+## pace goes by each cell's pitch: 0.22 m/s up a 25° one, so no second should go under 0.2 m.
+func _touring_bumps(world: Node3D) -> bool:
+	var tps := Engine.physics_ticks_per_second
+	var slope := deg_to_rad(20.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var hm := HeightMapShape3D.new()
+	hm.map_width = 21
+	hm.map_depth = 301
+	var data := PackedFloat32Array()
+	for j in hm.map_depth:
+		for i in hm.map_width:
+			data.append(-(150 - j) * 2.0 * tan(slope) + rng.randf_range(-0.1, 0.1))
+	hm.map_data = data
+	var cs := CollisionShape3D.new()
+	cs.shape = hm
+	cs.scale = Vector3(2.0, 1.0, 2.0)
+	var body := StaticBody3D.new()
+	body.add_child(cs)
+	world.add_child(body)
+	var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.BACK)
+	rider.put_on_skins()
+	for i in 2 * tps:
+		await physics_frame
+	rider.driver = HoldTuck.new()
+	var y0 := rider.global_position.y
+	var worst := INF
+	var at := rider.global_position
+	for s in 60:
+		for i in tps:
+			await physics_frame
+		worst = minf(worst, rider.global_position.distance_to(at))
+		at = rider.global_position
+	var gain: float = (rider.global_position.y - y0) * 60.0
+	var good: bool = gain > 280.0 and gain < 350.0 and worst > 0.2 and rider.crashes.is_empty()
+	print("over 20° ground's creases, 60 s: %.0f m/h up, at least %.2f m in any second  -> %s" % [gain, worst, "PASS" if good else "FAIL"])
+	rider.queue_free()
+	body.queue_free()
+	await physics_frame
+	return good
 
 
 ## On the level: Munter's rate itself, a change-over from a slow ride, what stops one, and place().
@@ -1385,6 +1442,21 @@ func _touring_steep(world: Node3D) -> bool:
 	var fell := y0 - rider.global_position.y
 	var slips: bool = fell > 1.0
 	print("walking at a 35° plane: the nap lets go, %.1f m down in 5 s  -> %s" % [fell, "PASS" if slips else "FAIL"])
+	rider.queue_free()
+	await physics_frame
+	# The same slope on a traverse, 45° off the fall line, is a plank pitched 24°: what a skin track does.
+	rider = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3(1.0, 0.0, 1.0))
+	rider.put_on_skins()
+	for i in 2 * tps:
+		await physics_frame
+	var y1 := rider.global_position.y
+	rider.tuck = true
+	for i in 10 * tps:
+		await physics_frame
+	var climbed := rider.global_position.y - y1
+	var traverses: bool = climbed > 0.5
+	print("and on a traverse 45° off its fall line: %.2f m up in 10 s  -> %s" % [climbed, "PASS" if traverses else "FAIL"])
+	slips = slips and traverses
 	rider.queue_free()
 	plane.queue_free()
 	await physics_frame

@@ -906,7 +906,8 @@ func _update_trick_hud() -> void:
 	if rider.changing_over():
 		_trick.text = "Changing over"
 	elif rider.on_skins():
-		_trick.text = "On skins   %d m/h up" % roundi(maxf(rider.velocity.y, 0.0) * 3600.0)
+		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until \
+				else "On skins   %d m/h up" % roundi(maxf(rider.velocity.y, 0.0) * 3600.0)
 	elif rider.wall_riding:
 		_trick.text = "Wallride"
 	elif rider.grinding:

@@ -154,7 +154,11 @@ const MANUAL_MU := 0.05     # added by the tail or nose dragging in the snow; a 
 const MANUAL_DEG := 12.0    # how far the deck tips up, for the figure
 const SLIDE_MIN_S := 0.3    # s the edge has let go for to count as sliding out
 const SLIDE_GAP_S := 0.2    # s it may catch for within one slide
-const SKIN_STEP_M := 0.06   # m ahead a walk on skins looks for a ledge to step up: past the 0.02 m safe margin
+const SAFE_MARGIN := 0.02   # m, the body's safe margin riding
+# ... and on skins. A walk moves 0.004 m a frame. Inside 0.02 m, at a crease between two cells of the
+# ground, the recovery and the snap outrun that, and the rider stands vibrating (ride review of D2).
+const WALK_MARGIN := 0.002
+const SKIN_STEP_M := 0.06   # m ahead a walk on skins looks for a ledge to step up
 const CHANGE_V := 2.0       # m/s, the most a rider can stop from to change over; a choice
 const CHANGE_TURN := 1.0    # rad/s the plank comes round across the fall line, changing over: within a skis' change_s
 
@@ -165,6 +169,7 @@ var profile: Resource = preload("res://riders/ski.tres"):
 		profile = p
 		riding_switch = false
 		_change_left = 0.0
+		safe_margin = WALK_MARGIN if p.on_skins() else SAFE_MARGIN
 		_deck_rest_yaw = 0.0
 		if _visual:
 			remove_child(_visual)
@@ -295,6 +300,7 @@ var _slide: Dictionary = {}
 var _change_left := 0.0     # s left changing over, and the profile it ends on
 var _change_to: Resource = null
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
+var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
 
 
 func _ready() -> void:
@@ -314,7 +320,7 @@ func _ready() -> void:
 	floor_block_on_wall = false
 	floor_constant_speed = false
 	max_slides = 6
-	safe_margin = 0.02
+	safe_margin = WALK_MARGIN if profile.on_skins() else SAFE_MARGIN
 	collision_layer = 2
 	collision_mask = 1 | WATER_LAYER
 	_build_visual()
@@ -326,6 +332,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 		profile = load(profile.ride_path)
 	_change_left = 0.0
 	_walk_v = 0.0
+	_tuck_wait = false
 	global_position = pos
 	heading = Vector3(facing.x, 0.0, facing.z).normalized()
 	velocity = Vector3.ZERO
@@ -384,6 +391,9 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	if driver:
 		driver.drive(self, delta)
+	if _tuck_wait:
+		_tuck_wait = tuck
+		tuck = false
 	if sunk or fallen or _change_left > 0.0:  # in the water, down or changing over, there is nothing to push or steer
 		steer = 0.0
 		tuck = false
@@ -1225,6 +1235,8 @@ func _changing(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		heading = heading.rotated(Vector3.UP, clampf(heading.signed_angle_to(across, Vector3.UP), -most, most)).normalized()
 	_change_left -= dt
 	if _change_left <= 0.0:
+		# Across the slope a riding plank's W would step up at 1 m/s at once, on a pitch of nothing.
+		_tuck_wait = not _change_to.on_skins()
 		profile = _change_to
 		_walk_v = 0.0
 	return v
@@ -1250,7 +1262,7 @@ func _skin(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	else:
 		along = minf(along + tan(hold) * press, 0.0)
 	var stride: float = profile.skin_pace(fwd.y) if tuck and not brake and fwd.y < sin(hold) else 0.0
-	_walk_v = move_toward(_walk_v, stride, profile.skate * dt)
+	_walk_v = move_toward(_walk_v, stride, profile.skate * dt) if stride > 0.0 else 0.0
 	if along >= 0.0:
 		along = maxf(along, _walk_v)
 	if on_water:  # no plank planes on its skins

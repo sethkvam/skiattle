@@ -2,13 +2,26 @@
 # runs and the rider picker puts the rider on the snowboard, a run counts down and starts the
 # clock, the rider rides it (autopilot), R returns to the last checkpoint, and Esc goes back to
 # the menu. On the splitboard T changes over to skins and back on a plain run, an event refuses it
-# until a mode allows it, and tour_from() and a respawn do what R2's free-ride will call them for.
+# until a mode allows it, and tour_from() and a respawn do what R2's free-ride will call them for. And
+# a walk on skins up First Hill: real ground's creases, where a walk once stood vibrating on a 26° cell.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 extends SceneTree
 
 
 func _initialize() -> void:
 	_run.call_deferred()
+
+
+## Holds W and steers up the line, as a player would.
+class WalkUp:
+	var course
+	var s := 0.0
+
+	func drive(r, _delta: float) -> void:
+		r.tuck = true
+		s = course.locate(r.global_position, s).s
+		var up: Vector3 = -course.direction_at(s)
+		r.steer = clampf(-r.heading.signed_angle_to(Vector3(up.x, 0.0, up.z).normalized(), Vector3.UP) * 3.0, -1.0, 1.0)
 
 
 func _run() -> void:
@@ -107,6 +120,23 @@ func _skins(ride: Node) -> bool:
 		await physics_frame
 	var refused: bool = not ride.change_over()
 	ok = _check("a solid board refuses T (%s)" % ride._trick_text, refused and ride._trick_text.ends_with("no skins")) and ok
+	ride.pick_rider("splitboard")
+	ride._respawn(400.0)
+	for i in 30:
+		await physics_frame
+	ride.rider.put_on_skins()
+	var walk := WalkUp.new()
+	walk.course = ride.course
+	walk.s = 400.0
+	ride.rider.driver = walk
+	for i in 2 * Engine.physics_ticks_per_second:  # the nap stops what it slid
+		await physics_frame
+	var y0: float = ride.rider.global_position.y
+	for i in 12 * Engine.physics_ticks_per_second:  # all on cells of 22-26°: then one past what the nap holds
+		await physics_frame
+	var gain: float = (ride.rider.global_position.y - y0) * 3600.0 / 12.0
+	ok = _check("up First Hill on skins: %.0f m/h" % gain, gain > 280.0) and ok
+	ride.rider.driver = null
 	ride._show_menu()
 	return ok
 
