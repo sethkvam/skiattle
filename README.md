@@ -33,7 +33,7 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Seattle Center: MoPOP, Pacific Science Center, International Fountain | Lidar (the DSM and full-density returns); OSM; NAIP; photographs | MoPOP's sheet-metal masses are the lidar surface, coloured per mass from photographs, with its ribs and the Monorail's passage through it. The Science Center's white courtyard buildings, pools and walkways, and its five arches fitted to 70k full-density returns. The International Fountain's dome is a cap fitted to 344 full-density returns, 7.44 m across and 3.09 m tall on a 1.29 m skirt, with the published 77 nozzles and 4 super shooters; its bowl is the lidar terrain, inside a granite seat wall open to the north (`seattle_center.py`) |
 | Kerry Park's *Changing Form* | Lidar (full-density returns); Seattle Office of Arts & Culture; photographs | Doris Chase's 1971 Cor-ten sculpture, 4.55 m on its three-step brick plinth: a triangular base with an oval opening in each face under the hollow top that once turned. Its position, lid height and the base's bearing come from 23 returns off its top (`queen_anne.py`) |
 | Volunteer Park: Seattle Asian Art Museum, *Black Sun* | Lidar; the museum's 2016 National Register nomination and 1932 drawings; the Office of Arts & Culture; conservators' drawings; photographs | Carl Gould's 1933 museum: its roof split into 12 zones from the lidar, the hipped gallery skylights fitted to it, and the sandstone west front in its alternating courses, with the entry's aluminium diamond screens, the fluted ends, their fountains and the two camels; the 2020 addition behind. Noguchi's *Black Sun* (1969) is a faceted ring of black granite 2.79 m wide, 2.74 m tall and 0.94 m thick, its hole turned toward the Space Needle (`volunteer_park.py`) |
-| West Seattle: Little Liberty, Alki Point Light Station, the High Point library | Lidar; the 1913 Lighthouse Service inspection report; OSM; photographs | The Statue of Liberty replica (1952) on Alki Beach: a 2.29 m figure sculpted as a signed distance field, on its faceted 6 ft 6 in pedestal in its brick plaza. The 1913 lighthouse with its fog-signal building, lantern and red roofs, and the two keepers' houses, moved 1–2.5 m from OSM onto the lidar. Miller Hayashi's library (2004), brick and glass under five roof planes fitted to the lidar; the West Seattle run starts on its roof (`west_seattle.py`) |
+| West Seattle: Little Liberty, Alki Point Light Station, the High Point library | Lidar; the 1913 Lighthouse Service inspection report; OSM; photographs | The Statue of Liberty replica (1952) on Alki Beach: a 2.29 m figure sculpted as a signed distance field, on its faceted 6 ft 6 in pedestal in its brick plaza. The 1913 lighthouse with its fog-signal building, lantern and red roofs, and the two keepers' houses, moved 1–2.5 m from OSM onto the lidar. Miller Hayashi's library (2004), brick and glass under five roof planes fitted to the lidar; the West Seattle run starts on Graham Street, off its north side (`west_seattle.py`) |
 | King Street Station, Union Station, Amazon Spheres | Lidar; NGS SY4467 (the tower top); photographs; published facts | The station's hip roofs and campanile, its finial on the NGS station. Union Station's head house and great window. The three Spheres fitted to the full-density returns, with their pentagonal-hexecontahedron frame (`stations.py`, `spheres.py`) |
 | Aurora Bridge, Fremont Troll | The lidar deck; the bridge's NRHP nomination (spans); NAIP (deck joints); photographs | The 1932 cantilever truss: its 800 ft main span, anchor arms, Warren spans and concrete approaches, with true-depth trusses on piers down to the ground. The troll under the north end, clutching its VW Beetle (`fremont.py`) |
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
@@ -118,6 +118,27 @@ stairs, crashing on the West Mercer Street stairs and scraping the sides of Kinn
 stairs; those runs take streets round them. Kinnear Park's run keeps to the street on 3rd Avenue West and
 Mercer Street, where the router had taken the sidewalks, a metre or two from the building walls.
 
+The First Hill run passes under I-5's decks on James Street, 571–633 m along. The lidar finds no ground under
+a deck: near the line its ground returns come only in the strips between the decks (579–585, 597–599 and
+618–621 m), and between them the DEM's gap fill (`fillnodata`, `20_merge_dem.py`) stepped the street. At 3× those
+steps were drops of 6.3 m in 4 m at 593 m, 9.6 m in 8 m at 610 m and 6.5 m in 4 m at 630 m, and the skier landed
+at 5.8 and 6.5 m EFH. The street has no such steps: the 77 ground returns within 2 m of the line on that stretch
+lie on one straight 16.4 % grade, a median 0.01 m and at most 0.26 m off it. So the run names the stretch
+(`"grade"` in `51_runs.py`) and the export sets the ground within 4 m of the line to that grade, blending back over
+2 m more, and past each end meets the ground within 2 m: 198 vertices, moved by at most 3.6 m, with no ground
+moved anywhere else on the map. It rides at 26°, and the steepest 4 m between 500 and 720 m along goes from 59° to
+30°. Moving the line wouldn't help: the steps cross the street's whole width, and lines parallel to it out to 170 m
+either side are as bad (41–280 % true grade over 4 m, against 59 % on this line before and the street's 16 %).
+
+Two runs began in the air, because the street node nearest the start stood under a building. Red Square's lay
+under Raitt Hall's eave, 16 m over the ground below it and 19 m over the snow it lands on, and High Point's on the
+library's roof, 6 m up. Each now starts further along its line (`"start_m"` in `51_runs.py`): Red Square 13 m, on the
+flat past Raitt Hall, and High Point 11 m, on Graham Street. A whole number of metres keeps the rest of the run
+as it was. The autopilot reads the snow every 0.5 m from the start of the line and files each lip by the metre,
+and where those readings fall decides which lips it sees: cut at 10.6 m, the High Point run read a lip at 3,264 m
+that isn't on the whole-metre line, braked for it, reached the flat before Colman Pool at 10.6 m/s instead of 17 and
+sank.
+
 The West Seattle run was asked to pass C&P Coffee, but C&P stands on the ridge west of the Fauntleroy
 valley: from the valley the run would climb at least 8 m, 25 m at about 14° in the engine, steeper than the
 skier can skate. The run passes Morgan Junction instead, 750 m south of it. It enters Lincoln Park at its
@@ -132,16 +153,16 @@ ends at midships.
 
 | Run | Drop | Length | Steepest 100 m | Route |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 104 m | 1.3 km | 25° | Down James Street from Broadway, past Smith Tower on Second Avenue, to Pioneer Square |
+| First Hill to Smith Tower | 104 m | 1.3 km | 24° | Down James Street from Broadway, past Smith Tower on Second Avenue, to Pioneer Square |
 | Pike Street to the piers | 84 m | 2.1 km | 27° | Down Pike Street from Broadway to the Market, along Pike Place, through the North Arcade, over the Desimone Bridge and across MarketFront, then down the Overlook Walk and the Salish Steps |
 | Queen Anne to the Needle | 68 m | 1.7 km | 26° | From Kerry Park down Queen Anne Avenue (the Counterbalance) and Warren Avenue into Seattle Center, past the International Fountain to MoPOP at the foot of the Space Needle |
 | Beacon Hill to the stadiums | 50 m | 2.7 km | 18° | From the Jose Rizal Bridge by Dr. Jose Rizal Park down the South Lane Street steps and Dearborn Street, between T-Mobile Park and Lumen Field, along Lumen Field and King Street to King Street Station |
 | Phinney Ridge to Gas Works | 98 m | 3.4 km | 20° | Down Linden Avenue to the Fremont Troll, under the Aurora Bridge and along the Ship Canal to Gas Works Park |
-| Red Square to Husky Stadium | 38 m | 1.4 km | 13° | From the Quad's cherry trees through Red Square and down Rainier Vista, then along Husky Stadium's west side to the UW light rail station |
+| Red Square to Husky Stadium | 32 m | 1.4 km | 10° | From the Quad's cherry trees through Red Square and down Rainier Vista, then along Husky Stadium's west side to the UW light rail station |
 | Volunteer Park to Lake Union | 130 m | 2.7 km | 20° | From the Water Tower out onto Prospect Street, north along 10th Avenue East and over its bridge at Roanoke Park, then down Roanoke Street over I-5 to the Roanoke Street Mini Park on the lake |
 | Admiral to Alki Beach | 96 m | 2.1 km | 24° | From the Admiral Junction west along Admiral Way, down Lander Street and Lander Place to Alki Beach and along it to Little Liberty, the Statue of Liberty replica |
 | Kinnear Park to Elliott Avenue | 99 m | 1.6 km | 25° | From West Highland Drive down 7th Avenue West to Kinnear Park's upper lawn, along West Olympic Place and West Roy Street, down 3rd Avenue West to Mercer Street, then West Mercer Place to Elliott Avenue |
-| High Point to the Fauntleroy ferry | 112 m | 4.9 km | 25° | From the High Point library down Graham Street to Fauntleroy Way and Morgan Junction, into Lincoln Park at its north end, along the bluff-top trail and down the bluff path to skim Colman Pool, then the shore path and the beach to Cove Park, and along the ferry dock onto the car deck of the ferry in the slip |
+| High Point to the Fauntleroy ferry | 109 m | 4.9 km | 25° | From the High Point library down Graham Street to Fauntleroy Way and Morgan Junction, into Lincoln Park at its north end, along the bluff-top trail and down the bluff path to skim Colman Pool, then the shore path and the beach to Cove Park, and along the ferry dock onto the car deck of the ferry in the slip |
 | Discovery Park to Lawtonwood | 97 m | 1.6 km | 23° | From Fort Lawton's California Avenue along Washington Avenue, down a footway and its steps to Illinois Avenue, down that through the forest to Texas Way and Bernie Whitebear Way, then out of the park's north side down Lawtonwood Road |
 | Interlaken ravine | 71 m | 0.6 km | 32° | Down Interlaken Drive East into the Interlaken Park ravine, then its forest footway to East Interlaken Boulevard |
 
@@ -495,7 +516,8 @@ hand-picked runs, then the three event courses (Built features), then the fall l
 or click one. Over the runs, **Ride on** puts the rider on skis, a snowboard, a splitboard or a snowskate (Rider profiles, below);
 the pick is kept in `rider.json` beside the best times, and each rider's best times are kept apart from
 the skis'. After a three-second count the clock
-runs until you cross the finish banner. Pairs of red and blue poles every 25 m mark the line, and
+runs until you cross the finish banner. Every run starts on the snow, so the count ends with the rider standing on
+it, and none falls or lands over 1.5 m EFH in its first 50 m. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
@@ -684,14 +706,14 @@ line says "Wallride", then the distance and height. The autopilot never rides a 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
 headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
 wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
-city, 33 of 57 were set aside on skis and the board (34 of 58 on the snowskate, one more facade to the ground coming up). On 21 of them the rider found no floor at the start of its run-in,
-on 9 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
+city, 28 of 52 were set aside on each rider. (Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them. The count is of where that scan lands, not a property of the ground: a change to a run's route can still move it.) On 17 of them the rider found no floor at the start of its run-in,
+on 8 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
 rider within 0.05 s of going on the wall, and on 1 something stopped it before the wall. The test allows at most 25
-of a set (now 10 and 23), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 3 of the 24 rides end in a crash on skis and on the board,
+of a set (now 10 and 18), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 2 of the 24 rides end in a crash on skis and on the board,
 and 1 of 24 on the snowskate (the test allows at most 3
 crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls away beside the wall and
-two where the ground meets the body more than 30° off. Two counted rides last under 0.25 s, at spot 2114 and on
-Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
+one where the ground meets the body more than 30° off. Three counted rides last under 0.25 s, at spot 2114, on
+First Hill and on Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard, the splitboard and the snowskate
 
@@ -832,19 +854,19 @@ snow's angle changes by 15° from where it began, or at a crash. It takes a new 
 
 | Course | Result | Why |
 |---|---|---|
-| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides; First Hill falls once on a landing, at 8.2 m EFH |
+| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides |
 | Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
 | Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.4 m off the line at worst |
 | Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
 | Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
-| Red Square to Husky Stadium | 21.2 m off the line | one fall, at its start |
+| Red Square to Husky Stadium | 18.1 m off the line | one fall, a 3.1 m landing at 1012 m |
 | Admiral to Alki Beach | 14.7 m off the line | one fall |
-| High Point to the Fauntleroy ferry | sinks at 3354 m | the skim stalls at 8.3 m/s |
+| High Point to the Fauntleroy ferry | sinks at 3343 m | it comes to the pool at 3.9 m/s, too slow to skim |
 
-Across the 13 courses it slides out 144 times. In 82 the slope took the edge: on pitches of 19.8–52.9° (median 36°),
-with 19.7–48.2° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 55 at
+Across the 13 courses it slides out 147 times. In 83 the slope took the edge: on pitches of 19.8–55.5° (median 36°),
+with 19.7–51.4° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 56 at
 35–40° and nine steeper. 50 of the slope's slides are the two Kinnear Park runs pinned on one 36° pitch at the building, so they
-count one place many times. In the other 62 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
+count one place many times. In the other 64 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
 some of those are its own line, and a rider choosing a wider line would do better. These seven failures are
 reported rather than passed: the limits weren't loosened, and the snowskate has no
 baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
@@ -1418,9 +1440,9 @@ the nearest start and points at it.
 
 | Autopilot, seed 13 | Skis | Snowboard |
 |---|---|---|
-| Survived | 11:20.9 | 11:34.0 |
-| Kills (bowled over) | 4,600 (28) | 4,827 (27) |
-| Level at 5:00, at 10:00, at the end | 8, 18, 27 | 9, 20, 31 |
+| Survived | 11:48.3 | 11:29.8 |
+| Kills (bowled over) | 4,761 (32) | 4,775 (25) |
+| Level at 5:00, at 10:00, at the end | 8, 18, 30 | 9, 19, 29 |
 | Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
 | Medal | Silver | Silver |
 
@@ -1461,7 +1483,8 @@ Known limits:
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
-  it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best. Its health before 10:00
+  it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best (that sweep came before F1
+  moved High Point's start; seed 13 on skis now reaches 11:48.3). Its health before 10:00
   never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
   level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
   these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
@@ -2007,6 +2030,18 @@ Known limits:
   to the floor of the pool or the seabed and is put back at the checkpoint.
 - Where the export levels the ground across a run (5,509 vertices), the engine terrain departs from the
   lidar by design: up to 4 m either side of the line, it stands at the line's height.
+- James Street's grade reaches 4 m either side of the line, and 2 m more to blend. Past that the ground under
+  I-5's decks keeps the gap fill's steps, so a rider well off the line can still meet one, and so can a rider on
+  any other street under a deck: only this stretch was measured against its returns.
+- The lines and the ground don't quite settle. One point of the Pike Street run, on the Overlook Walk, changes
+  between the deck and the ground with each pass of `51_runs.py` then `50_export_engine.py`, which moves 15 vertices
+  under the walk by up to 26 m and that point of the line by 2.2 m. Two passes bring them back to where they were, and
+  `make city`'s order, `50, 51, 50, 51`, is two passes. One pass of `51, 50, 51` leaves them on the other side.
+- The board's skim of Colman Pool is a near thing. In some rides one contact at the pool's rim, at 3,343 m, costs
+  0.5–1 m/s in a tick, and in others it costs under 0.1, depending only on what was ridden before. With that loss
+  the board sinks just short of the far edge. Of five orders tried on the board, one sinks on the line before F1
+  (after Lumen Field's big air) and one on this line (after Red Square). The gate's order passes on both, and the
+  skis have more to spare.
 - Colman Pool opens only in summer. The map keeps it full, as the lidar found it, with its corkscrew slide
   but no lane ropes or diving board, and the floor is in steps of 5 m from its shallow end to its deep end.
   The pool's OSM outline, which the water follows, lies 1.3 m west of the lidar's water edge; the slide's
@@ -2072,7 +2107,7 @@ Known limits:
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
 are the 17 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
-trunks and rejoined the line after a fall). The ski areas' 8 are on K4's ground and reroute (Rideable),
+trunks and rejoined the line after a fall, more before F1 moved two starts onto the snow and graded James Street). The ski areas' 8 are on K4's ground and reroute (Rideable),
 with Baker on all 44 of its lidar tiles: Baker 5, two on The Canyon; Stevens none; Crystal 3, one of them
 Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.2 m EFH. With K4's first
 reroute, which ignored height, Baker fell 8 times on its 44 tiles and 8 on the first build's 35, and
@@ -2086,9 +2121,6 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 
 | Run | At | Landing or hit | Cause | Fixed by |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 593 m, 630 m | 5.8 m, 6.5 m EFH | drops of 6 m in 4 m on James Street that land at 5.7 m and 3.0 m EFH or more at any speed | City map: ease the drops, or move the line |
-| Red Square to Husky Stadium | 4 m | 9.2 m EFH | a start placed about 20 m over the snow | City map: start on the snow |
-| High Point to the Fauntleroy ferry | 9 m | 5.7 m EFH | the start on the High Point library's roof, 5.5 m over the ground | City map: start off the roof, or keep it as a drop |
 | Volunteer Park to Lake Union | 192 m | tilted, 2.7 m EFH | tilted | Rider: line the body up with where it will land |
 | Interlaken ravine | 475 m, 543 m | 5.0 m, 5.4 m EFH | the footway's 30–50° pitches, at 3× relief, onto benches of 2–16°. Ridden alone it falls at 409 m (tilted, 2.8 m) and 529 m (3.4 m) instead: what rode before moves these two | City map: ease the pitches |
 | Kinnear Park to Elliott Avenue, and the slopestyle course on its first 1296 m | 269 m | 3.2 m EFH | off the line | Autopilot: fly the lip from where the rider is |
@@ -2101,13 +2133,12 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Brain Damage (Crystal) | 41 m | 3.9 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Northway Bowl (Crystal) | 65 m | tilted, 10.2 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 16 falls in 12 runs. In the city: the
-three starts (Red Square 9.4 m, High Point 5.7 m, First Hill's first James Street drop at 6.1 m),
+On the snowboard (`--rider snowboard`) the same ride tests take 16 falls in 12 runs. In the city:
 Volunteer Park's tilted landing, a 3.2 m landing at 2071 m on Pike Street to the piers, and three on the
 Interlaken ravine (5.0 m at 475 m, 5.1 m at 507 m, tilted at 6.7 m at 539 m). At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
 9.0 m/s into the ground at 335 m) and Gunners Bowl (5.5 m and 5.8 m, where the skis fall once). At
 Stevens a tilted landing on Tye Cliffs/Chutes (2.0 m), which the skis ride clean. At Crystal: Bear Pits
-(4.3 m) and Northway Bowl (tilted, 9.3 m). It misses First Hill's second drop, Kinnear Park's lip on both
+(4.3 m) and Northway Bowl (tilted, 9.3 m). It misses Kinnear Park's lip on both
 courses, Lower Canuck's, The Canyon's lip at 280 m and Brain Damage: a different speed at the same lips, not
 a better rider.
 
