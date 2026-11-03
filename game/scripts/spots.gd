@@ -18,6 +18,7 @@ extends Node3D
 ## placed but flagged: meta "rideable" false and "why".
 ## Colliders are on layer 1 (the rider's) and SPOT_LAYER, so a query can find spots alone.
 
+const KEY_ROUND_M := 2.0  # m a key's place is rounded to: 3 m and 5 m each give two ledges the same key on S8's spots
 const SPOT_LAYER := 8
 const RAIL_H := 0.9          # m, handrail top over the stair nosings: 34–38 in (IBC 1014.2)
 const RAIL_W := 0.05         # m, a 1¼–2 in round grip (IBC 1014.3.1), as a square bar
@@ -50,6 +51,35 @@ const GROUPS := {"rail": "rail", "ledge": "ledge", "wall": "ledge", "bank": "ban
 
 
 ## street_spots.json in this checkout's data/out, beside game/.
+## The smallest of a spot's OSM ids, 0 if it has none. A way's id outlasts a rebuild, where spot_id, a place in
+## a list sorted by height, doesn't.
+static func osm_id(n: Node) -> int:
+	var ids: Array = n.get_meta("osm_ids", [])
+	var low := 0
+	for id in ids:
+		low = int(id) if low == 0 else mini(low, int(id))
+	return low
+
+
+## What anything kept across rebuilds calls a spot: its kind and its OSM id. A spot with no OSM id, and a
+## plaza's ledge, which shares its plaza's, adds its nearer end rounded to KEY_ROUND_M (the line's other end if
+## the finder reverses it): the place is all that tells them apart. test_spot_book.gd checks the keys are unique.
+static func key_of(n: Node) -> String:
+	var id := osm_id(n)
+	var key := "%s:%d" % [n.get_meta("kind"), id]
+	if id != 0 and n.get_meta("from", "") != "plaza":
+		return key
+	var line: PackedVector3Array = n.get_meta("line")
+	var a := _key_end(line[0])
+	var b := _key_end(line[line.size() - 1])
+	var end: Vector2i = a if a.x < b.x or (a.x == b.x and a.y <= b.y) else b
+	return "%s@%d,%d" % [key, end.x, end.y]
+
+
+static func _key_end(p: Vector3) -> Vector2i:
+	return Vector2i(roundi(p.x / KEY_ROUND_M) * int(KEY_ROUND_M), roundi(p.z / KEY_ROUND_M) * int(KEY_ROUND_M))
+
+
 static func data_path() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("../data/out/street_spots.json").simplify_path()
 
@@ -123,6 +153,7 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 		node.set_meta("kind", kind)
 		node.set_meta("spot_name", s.get("name") if s.get("name") != null else "")
 		node.set_meta("osm_ids", s.get("osm_ids", []))
+		node.set_meta("from", s.get("from", ""))
 		node.set_meta("line", line)
 		for k in m:
 			node.set_meta(k, m[k])

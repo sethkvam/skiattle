@@ -8,6 +8,8 @@
 # tools/validate.sh.
 extends SceneTree
 
+const Scratch = preload("res://tools/scratch.gd")
+
 const Events = preload("res://scripts/events.gd")
 const Course = preload("res://scripts/course.gd")
 
@@ -26,9 +28,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var out: String = OS.get_cmdline_user_args()[0]
-	Events.career_path = out + ".career.json"
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Scratch.saves()
 	var scene: Node3D = load("res://seattle.tscn").instantiate()
 	get_root().add_child(scene)
 	for i in 5:

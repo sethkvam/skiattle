@@ -222,8 +222,11 @@ The street spots are the city's collectibles, as SSX 3's crystals are its peaks'
 `scripts/spot_book.gd` records them. A spot is found the first time the rider grinds it, rides its wall, or is on
 the snow within 3 m of its line in plan (the autopilot keeps within 2.4 m of a line), between 3 m over its top and
 3 m under its foot, so a deck overhead doesn't count. The first find shows a line on the HUD: `Spot found: rail,
-Howe Street Stairs   13 of 1,279`. The set is saved at once in the career file as `found`, each id with the Unix time of
-its find. The picker shows `Spots found 13 of 1,279` under its title and, on a run's line, `spots 1 of 5`: how many of
+Howe Street Stairs   13 of 1,279`. The set is saved at once in the career file as `found`, each spot under a key with the Unix
+time of its find and how it was found (`grind`, `wall` or `pass`), which task Q2 will want. The key is the spot's kind and its
+smallest OSM id, as `rail:311211010`, since a spot's id is only its place in a list sorted by height and S8 moves 947 of them;
+a spot with no OSM id, or a plaza's ledge, which shares its plaza's id, adds its end rounded to 2 m (`Spots.key_of`). Finds under
+the autopilot count, as its best times do, until Q2 says otherwise. The picker shows `Spots found 13 of 1,279` under its title and, on a run's line, `spots 1 of 5`: how many of
 the spots within 25 m of that line in plan are found. It writes nothing to the rider, and it watches only the rider
 you ride, not a heat's others.
 
@@ -256,8 +259,8 @@ Known limits:
 - **Skateparks aren't in the book.** They carry no `rideable`, and their line is one point.
 - **Banks are measured from the line down their middle,** and a slab is up to 10 m wide, so the edge of a wide one can
   be out of reach.
-- **Ids follow the data.** A rebuilt `street_spots.json` can renumber spots. A found id the map no longer has stays in the
-  file and isn't counted.
+- **A key follows its OSM way.** A rebuild that drops a spot leaves its key in the file, not counted, and a key with a place
+  in it moves if the finder moves that end across a 2 m line.
 - **Nothing reads it yet.** Task Q2's goals will. Ski areas have no spots, so their picker shows no count.
 
 ### Built features

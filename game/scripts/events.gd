@@ -219,7 +219,7 @@ static func ordinal(n: int) -> String:
 ## "bronze"}, "best": {id: {place, qualification_s, qualification_boosted, time_s, score, survived_s, kills, level}}, "tricks":
 ## {name: true} landed in a judged event, which the judges' progression reads}.
 class Career:
-	var found := {}  # the spot book (scripts/spot_book.gd): spot id, as a string -> when it was found (Unix s)
+	var found := {}  # the spot book (scripts/spot_book.gd): Spots.key_of -> {t: when it was found (Unix s), how: "grind", "wall" or "pass"}
 	var path := ""
 	var medals := {}
 	var best := {}
