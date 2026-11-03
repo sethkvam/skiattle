@@ -35,7 +35,7 @@ extends Node
 ## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
 ## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
 ## choices. In a free-ride G (the pad's Back) opens the map, P lets the autopilot steer at random and H (the
-## left stick's click) phones a heli (scripts/heli.gd), and Space skips its flight.
+## right stick's click) phones a heli (scripts/heli.gd), and Space skips its flight.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -187,7 +187,7 @@ func _add_actions() -> void:
 	var keys := {"ride_left": [KEY_A, KEY_LEFT], "ride_right": [KEY_D, KEY_RIGHT], "ride_tuck": [KEY_W, KEY_UP],
 			"ride_brake": [KEY_S, KEY_DOWN], "ride_jump": [KEY_SPACE], "ride_reset": [KEY_R],
 			"ride_menu": [KEY_ESCAPE], "ride_free": [KEY_TAB], "ride_autopilot": [KEY_P], "ride_map": [KEY_G], "ride_heli": [KEY_H]}
-	var pad_buttons := {"ride_jump": JOY_BUTTON_A, "ride_reset": JOY_BUTTON_Y, "ride_menu": JOY_BUTTON_START, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_LEFT_STICK}
+	var pad_buttons := {"ride_jump": JOY_BUTTON_A, "ride_reset": JOY_BUTTON_Y, "ride_menu": JOY_BUTTON_START, "ride_map": JOY_BUTTON_BACK, "ride_heli": JOY_BUTTON_RIGHT_STICK}
 	var pad_axes := {"ride_left": [JOY_AXIS_LEFT_X, -1.0], "ride_right": [JOY_AXIS_LEFT_X, 1.0],
 			"ride_tuck": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "ride_brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
 	for action in keys:
@@ -1740,7 +1740,7 @@ func _update_free_ride_hud() -> void:
 	_top.text = "Free-ride   %s" % _time(clock)
 	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
 	_progress.value = 100.0 * inverse_lerp(Biathlon.HR_REST, Biathlon.HR_MAX, free_ride.heart.bpm)  # the bar is the effort
-	_distance.text = "%.1f km ridden%s   G: map   H: heli" % [free_ride.ridden_m / 1000.0, "   autopilot" if _autopilot else ""]
+	_distance.text = "%.1f km ridden%s   G: map%s" % [free_ride.ridden_m / 1000.0, "   autopilot" if _autopilot else "", "   H: heli" if heli_open else ""]
 	_positions.text = "%d bpm" % roundi(free_ride.heart.bpm)
 
 
