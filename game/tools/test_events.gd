@@ -86,6 +86,11 @@ func _rankings() -> bool:
 			and Events.medal_for_score(none.result(), medals) == "") and ok
 	ok = _check("thresholds: 55000 gold, 54999 silver, 25000 bronze, 24999 none",
 			[55000, 54999, 25000, 24999].map(func(x): return Events.medal_for_score(x, medals)) == ["gold", "silver", "bronze", ""]) and ok
+	# A judge marks 0-100 and a big air adds two jumps: a threshold past that can never be met (L1's 55,000s were).
+	var off_scale: Array = Events.load_file().events.filter(func(e: Dictionary) -> bool:
+		return e.has("medals") and not (e.medals.gold <= (200 if e.format == "big_air" else 100)
+				and e.medals.gold > e.medals.silver and e.medals.silver > e.medals.bronze and e.medals.bronze > 0))
+	ok = _check("every judged event's medals are on its judges' scale (off it: %s)" % str(off_scale.map(func(e): return e.id)), off_scale.is_empty()) and ok
 	ok = _check("cross medals by place: 1-3, then none",
 			[1, 2, 3, 4].map(func(p): return Events.medal_for_place(p)) == ["gold", "silver", "bronze", ""]) and ok
 	return ok

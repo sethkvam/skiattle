@@ -84,7 +84,7 @@
    "course": "Bear Pits",
    "gate_s_m": 0,
    "arch_s_m": 480,
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "medals": {"gold": 80, "silver": 65, "bronze": 50},
    "about": "The face within 100 m of the run's line: 9.7 ha, 351 m vertical, median slope 34.4 deg, 7 % over 50 deg, all lidar ground (pipeline/game_loop_courses.py --events). GAME_LOOP's rule takes it over Crystal Peak's face (448 m, 35.4 deg, 7 %), which is steeper but still 92 % the 1/3 arc-second DEM: K4's flight lines stop short of it. The start gate stands at the top of the run's line, the finish arch at its lowest point, the face's foot, 480 m along it and 312 m lower, 3 m before the line's end, where a run finishes."
   },
   {
