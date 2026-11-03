@@ -306,8 +306,6 @@ func _load(path: String) -> Node3D:
 	get_root().add_child(scene)
 	for i in 5:
 		await physics_frame
-	# On skis, as the others ride, whatever user://rider.json holds: test_ride_mode leaves the snowboard there.
-	scene.get_node("Ride")._use_profile("ski")
 	return scene
 
 

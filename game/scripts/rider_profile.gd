@@ -63,6 +63,9 @@ extends Resource
 ## m/s² of push (skating, or a skateboard push) below `skate_max`.
 @export var skate := 2.0
 @export var skate_max := 6.0
+## What skate_max is in a free-ride, at a cross-country pace (README, Free-ride and cross-country). 0: no
+## such pace, and skate_max stands.
+@export var xc_skate_max := 0.0
 
 @export_group("Water")
 ## m/s: the slowest speed the plank planes at, trimmed at `trim_max` (rad); the wetted area (m²)

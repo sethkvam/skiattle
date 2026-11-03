@@ -1230,6 +1230,8 @@ func _clear_others() -> void:
 
 func _end_event() -> void:
 	_clear_others()
+	if free_ride:
+		rider.profile = profile  # the cross-country copy lasts as long as the ride
 	free_ride = null
 	_free_pause = 0.0
 	if _overlay:
@@ -1573,6 +1575,7 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	Features.set_course(get_parent(), "")
 	var places = _free_places()
 	free_ride = FreeRide.Session.new(places)
+	rider.profile = FreeRide.cross_country(profile)
 	if at.x == INF:
 		at = places.marks[0].pos
 		dir = places.marks[0].dir

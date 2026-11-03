@@ -24,6 +24,16 @@ const GATE_Y_M := 8.0        # m over or under it
 const REARM_M := 30.0        # m away from a gate before it can start its event again
 
 
+## The plank a free-ride pushes on: a copy at its cross-country pace where it has one, so that nothing else
+## that reads skate_max moves (the autopilot's plan, every run's baseline), or the plank itself where it hasn't.
+static func cross_country(p: Resource) -> Resource:
+	if p.xc_skate_max <= 0.0:
+		return p
+	var c: Resource = p.duplicate()
+	c.skate_max = p.xc_skate_max
+	return c
+
+
 ## One map's places, read once.
 class Places:
 	var world                    # Survival.CityWorld: the map's ground, water and roofs
