@@ -6,12 +6,13 @@ extends PanelContainer
 ## Tab opens the free camera: the tree runs again, since ride.gd's FREE holds the ride without it, and
 ## the same Tab comes back here.
 
-signal restart      # the run again; in an event, the stage again
-signal leave        # back to the runs
+signal restart      # the run again; in an event, the stage again; a free-ride from where it started
+signal leave        # back to the runs, or to the free-ride an event was entered from
 signal controls     # the controls page, in place of this panel
 signal free_camera  # the tree is running again: ride.gd takes over with FREE
 
 var held := false   # in the free camera, opened from here
+var back_label := "Back to the runs"  # the way out's name; an event entered from a free-ride goes back to that
 var _event := ""    # the event Back to the runs would end, "" on a timed run
 var _only_ask := false  # opened on the question, over a stage's result: Stay goes back to it
 var _scale := 1.0   # the time scale the ride stopped at, a survival's slow time
@@ -67,7 +68,7 @@ func _add_button(box: VBoxContainer, id: String, text: String, on_press: Callabl
 	return b
 
 
-## Holds the tree and shows the panel. event: the event being ridden, "" on a timed run. only_ask: straight
+## Holds the tree and shows the panel. event: the event being ridden, "" on a timed run or a free-ride. only_ask: straight
 ## to the question, for Esc over a stage's result, where only leaving is on offer.
 func open(event: String, only_ask := false) -> void:
 	if not held:
@@ -97,6 +98,7 @@ func back_from_controls() -> void:
 
 
 func _show_main(focus: Button) -> void:
+	_back.text = back_label
 	_main.visible = true
 	_ask.visible = false
 	focus.grab_focus()

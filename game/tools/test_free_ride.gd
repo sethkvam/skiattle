@@ -4,17 +4,19 @@
 #   2. the map holds the runs' starts, the bus stops and the event gates, and a pick on it starts a ride
 #      there, or by the nearest street if that's water or a roof;
 #   3. off the map or sunk goes back to the nearest street, and being far from every line doesn't;
-#   4. riding into each gate starts its event, Esc comes back to the ride, and the autopilot doesn't;
+#   4. riding into each gate starts its event, leaving it comes back to the ride, and the autopilot doesn't;
+#      Esc pauses a free-ride and such an event, Restart and the way out do what the panel says;
 #   5. 5 minutes with the autopilot steering at random, on the flat in Georgetown and on West Seattle's hills
 #      on skis, and at Stevens Pass on the board after taking the bus there: no reset except off the map or
 #      sunk. Then the bus back.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 ## Staunton et al. (2022), Table 4: men in a FIS freestyle distance race, flat section S9, lap 2, 6.8 +- 0.5 m/s.
 const CITED_MS := 6.8
@@ -60,8 +62,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_free_ride_career.json")
+	Scratch.saves()
 	var maps: Node = get_root().get_node("Maps")
 	change_scene_to_file(maps.seattle_scene)
 	for i in 30:
@@ -70,7 +71,7 @@ func _run() -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	ride._use_profile("ski")
 	var ok := true
-	for section in [_flat_push, _the_map, _put_back, _gates, _city_sessions]:
+	for section in [_flat_push, _the_map, _put_back, _gates, _the_pause, _city_sessions]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -300,10 +301,8 @@ func _gates(ride: Node) -> bool:
 			ride.free_ride == null and ride.active_event.get("id", "") == g0.event.id and ride.state == ride.State.COUNT) and ok
 	ok = _check("the push is %.1f m/s free-riding and the plank's own %.1f in the event, its own resource again" % [free_push, ride.rider.profile.skate_max],
 			free_push == CITED_MS and ride.rider.profile == ride.profiles[0] and ride.profiles[0].skate_max < CITED_MS) and ok
-	_press(KEY_ESCAPE)
-	await process_frame
-	await process_frame
-	ok = _check("Esc from it: riding free again at its gate, no event and no menu", ride.free_ride != null and ride.active_event.is_empty() and not ride._menu.visible) and ok
+	await _leave_event(ride)
+	ok = _check("Leaving it: riding free again at its gate, no event and no menu", ride.free_ride != null and ride.active_event.is_empty() and not ride._menu.visible) and ok
 	await _until_riding(ride)
 	for i in Engine.physics_ticks_per_second:
 		await physics_frame
@@ -316,9 +315,15 @@ func _gates(ride: Node) -> bool:
 		await physics_frame
 		await physics_frame
 		ok = _check("%s: its gate starts %s" % [g.name, g.event.format], ride.free_ride == null and ride.active_event.get("id", "") == g.event.id and ride._hub_return) and ok
-		ride._back_to_hub()
-		await process_frame
-		ok = _check("  and Esc comes back", ride.free_ride != null and ride.active_event.is_empty()) and ok
+		var event_id: String = ride.active_event.id
+		await _tap(KEY_ESCAPE)
+		(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+		await physics_frame
+		await physics_frame
+		ok = _check("  Restart: the event again, still from the ride, with the tree running", ride.active_event.get("id", "") == event_id and ride.free_ride == null
+				and ride._hub_return and not paused and ride.state == ride.State.COUNT) and ok
+		await _leave_event(ride)
+		ok = _check("  and leaving it comes back", ride.free_ride != null and ride.active_event.is_empty() and not ride._menu.visible and not ride._hub_return) and ok
 	# The autopilot rides by.
 	ride.start_free_ride(g0.pos + g0.dir * (FreeRide.REARM_M + 10.0), g0.dir)
 	await _until_riding(ride)
@@ -461,6 +466,82 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	ok = _check("the bus back in %.1f s: free-riding in Seattle, %.1f m from the %s stop's sign, offered the bus again (%s)" % [(Time.get_ticks_msec() - t0) / 1000.0, _flat_m(home.rider.global_position, seattle_stop), route.title, maps.nearby.get("title", "none")],
 			maps.current == "seattle" and home.free_ride != null and not maps.nearby.is_empty()) and ok
 	return ok
+
+
+## Esc, Restart and the way out in a free-ride: the ride holds, Restart is the same start again, the map
+## closes for the panel, and the way out reaches the runs with nothing asked. An event over, from a gate,
+## goes straight back to the ride.
+func _the_pause(ride: Node) -> bool:
+	print("The pause")
+	var panel: Control = ride._pause
+	var dir := (STREET_B - STREET_A).normalized()
+	ride.start_free_ride(STREET_A, dir)
+	await _until_riding(ride)
+	var from: Vector3 = ride.rider.global_position
+	ride.rider.driver = Pusher.new(STREET_B)
+	for i in 3 * Engine.physics_ticks_per_second:
+		await physics_frame
+	await _tap(KEY_ESCAPE)
+	var at: Vector3 = ride.rider.global_position
+	var clock: float = ride.clock
+	for i in 60:
+		await physics_frame
+	var ok := _check("Esc: the tree paused, the panel up, the ride where it was (%.1f m along, %.2f s)" % [_flat_m(at, from), clock], paused and panel.visible
+			and ride.rider.global_position == at and ride.clock == clock and ride.free_ride != null and _flat_m(at, from) > 5.0)
+	var back: Button = panel.find_child("Back", true, false)
+	ok = _check("  the way out reads '%s'" % back.text, back.text == "Back to the runs") and ok
+	await _tap(KEY_ESCAPE)
+	for i in 30:
+		await physics_frame
+	ok = _check("Esc again: on it rides", not paused and not panel.visible and ride.state == ride.State.RIDE and ride.clock > clock) and ok
+	await _tap(KEY_ESCAPE)
+	(panel.find_child("Restart", true, false) as Button).pressed.emit()
+	await physics_frame
+	await physics_frame
+	ok = _check("Restart: from the start again, no course, the clock and the distance at nothing, %.1f m off the first start" % _flat_m(ride.rider.global_position, from),
+			not paused and ride.state == ride.State.COUNT and ride.free_ride != null and ride.course == null and ride.clock == 0.0
+			and ride.free_ride.ridden_m == 0.0 and _flat_m(ride.rider.global_position, from) < 1.0) and ok
+	await _until_riding(ride)
+	ride._map_overlay().show_map(true)
+	await _tap(KEY_ESCAPE)
+	ok = _check("Esc with the map open: the map closed, the panel up", paused and panel.visible and not ride._overlay.visible) and ok
+	await _tap(KEY_ESCAPE)
+	await _tap(KEY_ESCAPE)
+	back.pressed.emit()
+	await physics_frame
+	ok = _check("Back to the runs: the menu, nothing asked, the free-ride over and its push gone", ride.state == ride.State.MENU and ride._menu.visible and ride.free_ride == null
+			and not paused and not panel.visible and ride.rider.profile == ride.profile) and ok
+	# Over, from a gate: a stage's result goes straight back to the ride, as an event over goes to the runs.
+	var g: Dictionary = ride._free_places().gates[0]
+	ride.start_free_ride(g.pos + g.dir * (FreeRide.REARM_M + 10.0), g.dir)
+	await _until_riding(ride)
+	ride.rider.place(g.pos + Vector3.UP * 0.2, g.dir)
+	await physics_frame
+	await physics_frame
+	ride.state = ride.State.DONE
+	ride._waiting = false
+	ride._over = true
+	await _tap(KEY_ESCAPE)
+	ok = _check("Esc over an event that's over: back in the free-ride, the panel down", ride.free_ride != null and ride.active_event.is_empty() and not paused and not panel.visible) and ok
+	await _until_riding(ride)
+	return ok
+
+
+## Out of an event ridden into at a gate, through the panel: Esc, the way out, then the question.
+func _leave_event(ride: Node) -> void:
+	await _tap(KEY_ESCAPE)
+	var back: Button = ride._pause.find_child("Back", true, false)
+	assert(back.text == "Back to the free-ride")
+	back.pressed.emit()
+	(ride._pause.find_child("Forfeit", true, false) as Button).pressed.emit()
+	await physics_frame
+	await process_frame
+
+
+func _tap(key: Key) -> void:
+	_press(key)
+	await process_frame
+	await process_frame
 
 
 func _until_riding(ride: Node) -> void:
