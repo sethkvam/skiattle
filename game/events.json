@@ -3,9 +3,27 @@
  "venues": {"seattle": "Seattle", "stevens": "Stevens Pass", "crystal": "Crystal Mountain", "baker": "Mt. Baker"},
  "cross_field": {
   "riders": 16,
-  "caps_ms": [18, 15, 12],
-  "about": "A cross seeds 16 riders (GAME_LOOP.md's session: quarterfinals, semifinals, finals). Until X1 the other 15 are the autopilot at three speed caps, five at each. On the Admiral Way cross course alone the autopilot rides 111.9 s at its own 26 m/s cap, and 117.0, 123.3 and 132.9 s at 18, 15 and 12 m/s."
+  "about": "A cross seeds 16 riders (GAME_LOOP.md's session: quarterfinals, semifinals, finals): the rider and the rivals below, in heats of 4 (ICR 5102.1.2.1, 5502.1)."
  },
+ "about_rivals": "Autopilot riders on racing lines (scripts/rivals.gd, README Ghosts and rivals), faster than the plain autopilot's 6 m/s2 and 26 m/s. a_lat: m/s2 held in a turn; v_cap: m/s; line: the share of the way from the centre line to the line that bends least; side: m it rides to the right of that line where there is room. All game values.",
+ "rivals": [
+  {"id": "kai", "name": "Kai", "a_lat": 10.0, "v_cap": 32, "line": 1.0, "side": 0},
+  {"id": "mina", "name": "Mina", "a_lat": 9.75, "v_cap": 32, "line": 1.0, "side": 1},
+  {"id": "theo", "name": "Theo", "a_lat": 9.5, "v_cap": 31.5, "line": 1.0, "side": -1},
+  {"id": "noor", "name": "Noor", "a_lat": 9.25, "v_cap": 31, "line": 0.8, "side": 0},
+  {"id": "june", "name": "June", "a_lat": 9.0, "v_cap": 31, "line": 0.8, "side": 1},
+  {"id": "bram", "name": "Bram", "a_lat": 8.75, "v_cap": 30.5, "line": 0.8, "side": -1},
+  {"id": "ines", "name": "Ines", "a_lat": 8.5, "v_cap": 30, "line": 1.0, "side": 1},
+  {"id": "otis", "name": "Otis", "a_lat": 8.25, "v_cap": 30, "line": 1.0, "side": -1},
+  {"id": "priya", "name": "Priya", "a_lat": 8.0, "v_cap": 29.5, "line": 0.6, "side": 0},
+  {"id": "dane", "name": "Dane", "a_lat": 7.75, "v_cap": 29, "line": 0.6, "side": 1},
+  {"id": "lupe", "name": "Lupe", "a_lat": 7.5, "v_cap": 29, "line": 0.6, "side": -1},
+  {"id": "sven", "name": "Sven", "a_lat": 7.25, "v_cap": 28.5, "line": 0.8, "side": 1},
+  {"id": "tova", "name": "Tova", "a_lat": 7.0, "v_cap": 28, "line": 0.8, "side": -1},
+  {"id": "remy", "name": "Remy", "a_lat": 6.75, "v_cap": 27.5, "line": 0.6, "side": 1},
+  {"id": "wren", "name": "Wren", "a_lat": 6.5, "v_cap": 27, "line": 0.6, "side": -1}
+ ],
+ "race_rivals": ["kai", "ines", "wren"],
  "events": [
   {
    "id": "admiral_cross",
@@ -77,6 +95,86 @@
    "shuttle": ["West Seattle fall line", "Admiral to Alki Beach", "High Point to the Fauntleroy ferry", "Admiral Way cross"],
    "medals_survived_s": {"gold": 720, "silver": 600, "bronze": 360},
    "about": "Survive the zombies with the guns on automatic (scripts/survival.gd, README Zombie survival). The gate is on Hiawatha Playfield, where the biathlon's mat lies, and its line crosses to the West Seattle fall line 63 m away. A shuttle at each course's finish drops the rider at the next start in the shuttle list, and a course not on the list drops at the list's first. Medals by time survived, game values from the Megabonk milestones: bronze 6:00, silver the 10:00 timer, gold 2:00 inside the Final Swarm."
+  },
+  {
+   "id": "race_first_hill",
+   "name": "Race: First Hill to Smith Tower",
+   "venue": "seattle",
+   "format": "race",
+   "course": "First Hill to Smith Tower",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_pike_street",
+   "name": "Race: Pike Street to the piers",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Pike Street to the piers",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_queen_anne",
+   "name": "Race: Queen Anne to the Needle",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Queen Anne to the Needle",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_beacon_hill",
+   "name": "Race: Beacon Hill to the stadiums",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Beacon Hill to the stadiums",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_phinney_ridge",
+   "name": "Race: Phinney Ridge to Gas Works",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Phinney Ridge to Gas Works",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_red_square",
+   "name": "Race: Red Square to Husky Stadium",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Red Square to Husky Stadium",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_volunteer_park",
+   "name": "Race: Volunteer Park to Lake Union",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Volunteer Park to Lake Union",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_admiral",
+   "name": "Race: Admiral to Alki Beach",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Admiral to Alki Beach",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_kinnear_park",
+   "name": "Race: Kinnear Park to Elliott Avenue",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Kinnear Park to Elliott Avenue",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_high_point",
+   "name": "Race: High Point to the Fauntleroy ferry",
+   "venue": "seattle",
+   "format": "race",
+   "course": "High Point to the Fauntleroy ferry",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   }
  ]
 }
