@@ -40,6 +40,7 @@ const Events = preload("res://scripts/events.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Features = preload("res://scripts/features.gd")
+const SpotBook = preload("res://scripts/spot_book.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -108,6 +109,7 @@ var profile: Resource      # the one the rider is on
 var _picker: HBoxContainer
 var _picked_kind := ""     # what the picker holds; an event's own rider lasts only as long as the event
 var _trick_keys: Label
+var spot_book              # scripts/spot_book.gd: the street spots found, kept in the career file
 
 
 class Keys:
@@ -165,6 +167,10 @@ func _setup() -> void:
 	_build_hud()
 	_build_trick_hud()
 	_build_event_hud()
+	spot_book = SpotBook.new()
+	spot_book.name = "SpotBook"
+	add_child(spot_book)
+	spot_book.setup(root.get_node_or_null("Spots"), career, rider, courses, _hud.get_node("Riding"), _title.get_parent())
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
@@ -409,8 +415,8 @@ func _fill_runs() -> void:
 		var b := Button.new()
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		var bt: float = best.get(_best_key(c), INF)
-		b.text = "%s%s%s   %.0f m drop, %.1f km%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
-				c.points[0].y - c.points[-1].y, c.length / 1000.0, "   best %s" % _time(bt) if bt < INF else ""]
+		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, "   best %s" % _time(bt) if bt < INF else "", spot_book.run_text(c)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(_start.bind(c))
