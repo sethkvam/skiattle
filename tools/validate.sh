@@ -4,7 +4,8 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, the spot book, biathlon, survival, free-ride, bus, trees, settings, sound, the banked slalom, ski areas
+#                                events, the spot book, biathlon, survival, free-ride, bus, trees, settings, sound, the banked
+#                                slalom, the ski areas' events, ski areas
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
@@ -141,6 +142,7 @@ if [ "$mode" = all ]; then
 	fi
 	echo "    ride trace the same with and without sound: $(wc -l <"$logdir/sound_on.trace" | tr -d ' ') frames"
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
+	run_godot resort_events 900 --script res://tools/test_resort_events.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
 		run_resort stevens "$baseline_stevens" "$rider"

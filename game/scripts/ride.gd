@@ -1244,6 +1244,8 @@ func _event_line(e: Dictionary, kind := "") -> String:
 		"banked_slalom":
 			var who := "skis" if kind == "ski" else "the %s" % kind
 			return "on %s, the faster of 2 runs%s" % [who, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
+		"timed":
+			return "timed, %.2f km%s" % [_event_m(e) / 1000.0, "   best %s" % _time(b.time_s) if b.has("time_s") else ""]
 		"cross":
 			return "cross, %d riders, %.2f km%s" % [int(events_data.get("cross_field", {}).get("riders", 16)),
 					_event_m(e) / 1000.0, "   best %s" % Events.ordinal(int(b.place)) if b.has("place") else ""]
@@ -1276,10 +1278,10 @@ func _ridden_line(e: Dictionary, c):
 	return Events.slice(c, e.get("s0_m", 0.0), e.s1_m) if e.has("s1_m") else c
 
 
-## Metres along the line event e rides, or 0 when its course isn't on this map.
+## Metres along the line event e rides; its length_m (events.json) when its course isn't on this map.
 func _event_m(e: Dictionary) -> float:
 	var c = _course_named(e.get("course", ""))
-	return 0.0 if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))
+	return float(e.get("length_m", 0.0)) if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))
 
 
 ## Starts event e (events.json) at its first stage. kind: the rider of its own to ride it on, its default
@@ -1297,7 +1299,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 		_event_rider = kind if kind != "" else String(e.riders[0])
 		_use_profile(_event_rider)
 	match e.format:
-		"banked_slalom":
+		"banked_slalom", "timed":
 			_event_course = c
 			judged = Events.TimedRuns.new(Events.RUNS[e.format])
 			stage = "run"
@@ -1660,7 +1662,7 @@ func _heat_ridden() -> void:
 
 ## A judged run scored by the hook; after the last run the event's score and medal.
 func _judged_run() -> void:
-	if active_event.format == "banked_slalom":
+	if active_event.format in ["banked_slalom", "timed"]:
 		_timed_run()
 		return
 	var run: Dictionary = scoring.watch.run(active_event.format, judged.runs.size() + 1)
@@ -1687,8 +1689,8 @@ func _judged_run() -> void:
 			": %s medal" % medal if medal != "" else ""]
 
 
-## A run of a banked slalom: its time counts unless it missed a gate, and the event's result is the faster
-## of the runs that count, kept for the rider it was ridden on.
+## A run of a banked slalom or a timed event: its time counts unless it missed a gate, and the event's result
+## is the faster of the runs that count, kept for the rider it was ridden on.
 func _timed_run() -> void:
 	judged.add(_player_finish, _missed)
 	var head := _stage_name()
@@ -1705,7 +1707,7 @@ func _timed_run() -> void:
 	if medal != "":
 		career.award(id, medal)
 	_over = true
-	_middle.text = "%s\n%s%s" % [line, "The faster run: %s" % _time(top) if top < INF else "No run counts",
+	_middle.text = "%s\n%s%s" % [line, ("The faster run: %s" if judged.needed > 1 else "Time: %s") % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
 
 

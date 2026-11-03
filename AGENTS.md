@@ -10,7 +10,7 @@ are working from (`tasks/`) before anything else.
 you work and the full `tools/validate.sh` before you open a PR (`make quick`, `make gate`;
 `make` alone lists the build and check targets). It runs the tracker check, the rider
 physics check, the figure, the ride-mode check, the ten city runs, the bus, the tree collision probe,
-the settings test, the sound test, the banked slalom and the three ski areas, each under a timeout, and
+the settings test, the sound test, the banked slalom, the ski areas' events and the three ski areas, each under a timeout, and
 fails on any Godot script error in a log. The ski areas pass against baselines at the top
 of the script: every run since T1 and S3 (45/45 since K2's traced runs and K3's race, 75/75, 139/139). A PR that adds runs
 raises its baseline; nothing lowers one.
