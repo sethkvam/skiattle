@@ -386,6 +386,7 @@ below). At the top of the menu, **Free-ride** leaves out the course altogether (
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
 | G | Back | in a free-ride: the map |
+| H | left stick's click | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
 | R | Y | back to the last checkpoint; in a freeride, start again at the gate; in a survival, back to the last place on the ground, for 10 health; in a free-ride, to the nearest street or piste |
 | P | | autopilot on or off; in an event it stays so for the next heat or run; in a free-ride it wanders |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
@@ -1019,6 +1020,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc from it goes on riding from where you are; a gate counts again once you're 30 m away |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
+| Press H (the left stick's click) | The heli (Phone a heli, below) |
 | Press P | The autopilot wanders: a random way for 3 to 12 s, then another within a quarter turn, and back the way it came when stuck. It doesn't start events |
 
 **Pushing on the flat.** In a free-ride, holding W on skis tops out at 6.8 m/s (`xc_skate_max` in `riders/ski.tres`).
@@ -1047,8 +1049,8 @@ they give. It changes nothing about the push: a rider doesn't tire.
 The streets are dots, the runs' lines blue, the hand-picked runs and event courses red. Over those go you in pink,
 run starts in green, bus stops in blue and event gates in gold, the larger named. Seattle's picture is 682 by 1024
 pixels at 30 m each, and baking it took 1.2 s on the shared machine the gate runs on, once, when free-ride first
-starts or its map first opens. `MapOverlay.pick(done, cancelled)` asks for a place and hands back `{x, z, mark}`,
-the seam for R3's heli. `Places.marks` is the seam for anything else a map should show.
+starts or its map first opens. `MapOverlay.pick(done, cancelled, prompt)` asks for a place and hands back `{x, z, mark}`,
+which the heli takes too. `Places.marks` is the seam for anything else a map should show.
 
 **Streets and pistes.** The game knew only its runs' lines, so `pipeline/free_ride_streets.py` (about 3 s) walks
 6,504 km of OSM streets, less tunnels and bridges, every 10 m and keeps the point nearest the middle of each 100 m
@@ -1070,8 +1072,8 @@ Known limits:
   click land where it looks like it should? The test checks positions and the picture's pixels, not how it looks.
 - **The whole map at once.** There's no zoom, so a pixel is 30 m in Seattle, too coarse to choose a street by eye.
 - **Nearest is straight-line.** From the Sound that can be a long way: 1.6 km from the middle of Elliott Bay.
-- **A ski area's gate is up its mountain.** Only a pick on the map gets you there until a lift, D2's skins or R3's
-  heli does.
+- **A ski area's gate is up its mountain.** Only a pick on the map or the heli (Phone a heli, below) gets you there
+  until a lift or D2's skins do.
 - **The figure is for cross-country skis.** The rider's kit is still alpine: μ 0.035, and 2 m/s² of push, an estimate,
   so it reaches 6.12 m/s, the bottom of the check's ±10 %, in 3.5 s, where a real skier takes longer. It is race pace
   for strong club-level skiers, not a world-class one's or a beginner's.
@@ -1084,6 +1086,100 @@ Known limits:
 Source: Staunton, C. A., Colyer, S. L., Karlsson, Ø., Swarén, M., Ihalainen, S. and McGawley, K. (2022), Performance and
 Micro-Pacing Strategies in a Freestyle Cross-Country Skiing Distance Race, *Frontiers in Sports and Active Living* 4:834474,
 https://doi.org/10.3389/fspor.2022.834474.
+
+### Phone a heli
+
+The owner's "phone a heli to elevate and fast travel". In a free-ride, H (the left stick's click) opens the map with the
+ride held still, and a pick on it is a short flight and a drop. The heli is a scripted camera move, not a flight sim:
+nothing flies but the shot, and the rider waits out of sight until the door opens, then falls and lands as any rider
+does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the keys.
+
+| You pick | It drops you |
+|---|---|
+| Open ground | On the highest safe surface within 150 m of the pick: a roof or a hilltop. Among Seattle's towers that is a roof 329 m over the street |
+| A mark: a run start, a bus stop, a gate, or the top of a lift | On the mark, or the closest safe surface of the same sort, the ground or a structure, so a street's start doesn't land on the roof beside it |
+| Water, or anywhere with nothing safe within 150 m | On the closest safe surface to the nearest street or piste (Free-ride and cross-country, above): 1,591 m from the middle of Elliott Bay |
+| Nothing safe there either | At the map's first run |
+
+**What's safe.** Every candidate is read from the sky down, on a grid every 8 m:
+
+- **The fall.** The door hovers 1.2 m over the surface, so the rider falls 1.2 m and lands at 1.09 to 1.23 m of equivalent
+  fall height. The cap is 1.5 m, `Rider.EFH_CLEAN`: the US Terrain Park Council's limit, which McNeil et al. (2012) take as
+  the most a young athlete absorbs with control (Tricks, landings and crashes, above). A fall from a height h onto the flat
+  is h of EFH, and less on a slope.
+- **The slope.** At most 25°, read over a 3 m ring and along the ground's own 2 m grid, since a collider isn't built till
+  the camera is near. Avalanches starting under 30° "are rare because the incline is so flat" (avalanche.org), and 30° off
+  the slope's normal is also where `rider.gd` calls a landing tilted (`LAND_TOL_DEG`). The 5° between is the room for
+  what's read round a point against the triangle a rider lands on: landings came out at most 12.3° off the snow.
+- **The room.** The 3 m ring must all be the same surface, which keeps a drop off a roof's edge, and off water, lifts and
+  trees.
+- **The rotor.** Nothing may stand in 7 m round the mast, from the rotor's height up to the sky: the H125's 5.35 m blade
+  and 1.65 m for a tree's crown, which has no collider, as the H125 is the A-Star B3 that North Cascade Heli flies out of
+  Mazama. The rotor is 2.8 m over the door, an estimate from its 3.34 m height. A lift's ropes have no collider either,
+  so a drop keeps 9.5 m off each lift's line.
+- **The body.** The rider's capsule, a little off the surface and half as wide again, touches nothing.
+
+**The flight.** 2 s to pick up, 2 to 6 s across and 1 s in the hover: 5 to 9 s. Across is the flight at the H125's fast
+cruise of 252 km/h, 30 times faster, so Seattle's longest crossing in the test, 9.5 km, is 136 s in the air and 7.6 s of
+shot. It flies straight, at 80 m over the highest thing on its way, and goes straight up and straight down at each end, so
+it meets nothing. The camera flies 40 m behind it and swings out to 24 m beside it in the hover, pulled in front of
+anything between and kept 1.5 m over the ground. Space skips to the hover. A bus can't be boarded with the map up or in the
+air (`Maps.held`), and neither Esc nor Tab does anything in the air.
+
+**The second look.** The ground's collider is only built near the camera and the trees' only near their target. So 0.8 s
+into the hover, with both there, the drop is read again and moved to the closest safe surface if it no longer stands up.
+Of the 200 random drops that moved 9, by at most 36.5 m, on steep ground at the ski areas: mostly a triangle over 25°, or a
+bump into the rotor's height between the eight places the ring reads.
+
+**The tops of the lifts** are marks on a ski area's map in purple, read from its manifest. The highest is named, as
+`r50_export.py`'s summit view has it, and a free-ride's start can pick them too.
+
+**The seam for Q2.** The heli is the reward for meeting the city's goal (`docs/GAME_LOOP.md`, "Rewards"). That goal is task
+Q2, so `ride.gd`'s `heli_open` starts true. Q2 sets it from the goal, and when it's false H says "The heli opens with the
+city's goal" and the ride goes on. The test runs it both ways.
+
+| Drops (`test_heli.gd`, 164 s under load 46) | Where they landed | At worst |
+|---|---|---|
+| Seattle's 19 run starts | 16 on the ground, 3 on structures (below) | 32 m from the start |
+| Seattle's 2 bus stops and 5 gates | The gates exactly; the stops at 11.3 and 40 m | Mt. Baker and Stevens' stop is too close to its towers for a rotor |
+| Each ski area's top lift on skis, the board and the snowskate: Baker's Chair 8, Stevens' 7th Heaven, Crystal's Chair 6 | Beside the terminal | 24 m from it |
+| 50 random points on Seattle | 23 roofs, 5 on high ground, 22 by a street, off the map or the water | 72 m over the ground, 4,681 m from the pick |
+| 50 on Baker | 49 on high ground, 1 roof | 10 m over the ground, 158 m from the pick |
+| 50 on Stevens | 49 on high ground, 1 at the first run | 1,371 m from the pick |
+| 50 on Crystal | 50 on high ground | 153 m from the pick |
+
+Finding the place took up to 730 ms on a machine at load 46, in the frame the map closes, for the pick at Stevens that fell
+back twice and tried 3,278 places, and up to 240 ms in Seattle.
+
+Known limits:
+
+- **Nobody has seen it.** The shot, the heli (boxes at an H125's size, its rotor turning) and the map's purple marks need a
+  display. Start a free-ride, press H, and pick somewhere far: does the camera keep the heli in frame, does the cut from the
+  hover to the chase camera read as a drop, and is 5 to 9 s too long to watch?
+- **Two run starts are up on structures until F1.** Red Square's starts 20 m over the snow and High Point's on the library's
+  roof, so the drops for them land 8 m off, on Raitt Hall's roof and the library's. F1 moves those starts. The big air's
+  in-run stands only for its event, so its start's drop is 32 m off on Lumen Field's stands.
+- **A drop can land out of reach of its bus.** Mt. Baker and Stevens' stop is 40 m from the nearest place a rotor fits,
+  over the 15 m that boards it, so that one means riding 25 m.
+- **A drop at a gate doesn't start the event,** as a free-ride started on one doesn't. Ride 30 m off and back.
+- **Getting down off a roof is up to you.** Riding off a 329 m roof is a crash, as it should be, and R goes back to the
+  nearest street.
+- **A crown isn't a surface.** Tree crowns and UW's cherry trees have no collider, so 1.65 m is all the room a drop has from
+  one; a big conifer's crown can still reach the rotor. A lift's line is read straight from its bottom to its top, so a rope
+  past a bend isn't seen.
+- **One pick in 200 went a long way.** On steep ground where the nearest piste is too steep too, the drop is at the map's
+  first run: 1,371 m off at Stevens. A wider search would find something nearer.
+- **It costs nothing.** No fare, no wait, and no limit on calls, and the ride's clock and heart stop in the air, since the
+  flight is a shot rather than time passing. It flies only within the map; the bus goes between them.
+- **The test skips all but one flight.** One flight is watched frame by frame, and the rest skip to the hover, which is
+  where every drop is decided.
+
+Sources: Airbus, H125 technical information (rotor diameter 10.69 m, fast cruise at maximum take-off weight 252 km/h),
+https://www.airbus.com/en/products-services/helicopters/civil-helicopters/h125/h125-technical-information. Rega, Airbus
+Helicopters H125 (height 3.34 m), https://www.rega.ch/en/our-missions/fleet-and-equipment/airbus-helicopters-h125. North
+Cascade Heli, "a powerful A-Star B3 helicopter", https://heli-ski.com/about/FAQs/why-choose-north-cascade-heli. Avalanche
+Encyclopedia, Slope Angle, https://avalanche.org/avalanche-encyclopedia/terrain/slope-characteristics/slope-angle/.
+McNeil, Hubbard and Swedberg (2012), under Tricks, landings and crashes.
 
 ## Graphics settings
 
@@ -1254,6 +1350,7 @@ numbers are in `data/out/verify_report.json`.
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
+| Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 19 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.21 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |

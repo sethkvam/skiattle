@@ -4,7 +4,7 @@
 # alive, so a hang is the usual symptom of a bug).
 #
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, biathlon, survival, free-ride, bus, trees, settings, the banked slalom, ski areas
+#                                events, biathlon, survival, free-ride, bus, trees, settings, the banked slalom, the heli, ski areas
 #   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
@@ -129,6 +129,7 @@ if [ "$mode" = all ]; then
 	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
 	run_godot settings 300 --script res://tools/test_settings.gd
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
+	run_godot heli 600 --script res://tools/test_heli.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
 		run_resort stevens "$baseline_stevens" "$rider"
