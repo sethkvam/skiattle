@@ -1394,8 +1394,8 @@ Known limits:
   any other street under a deck: only this stretch was measured against its returns.
 - The lines and the ground don't quite settle. One point of the Pike Street run, on the Overlook Walk, changes
   between the deck and the ground with each pass of `51_runs.py` then `50_export_engine.py`, which moves 15 vertices
-  under the walk by up to 26 m and that point of the line by 2.2 m. `make city`'s order, `50, 51, 50, 51`, comes out on
-  the same side each time, and `51, 50, 51` on the other.
+  under the walk by up to 26 m and that point of the line by 2.2 m. Two passes bring them back to where they were, and
+  `make city`'s order, `50, 51, 50, 51`, is two passes. One pass of `51, 50, 51` leaves them on the other side.
 - The board's skim of Colman Pool is a near thing. In some rides one contact at the pool's rim, at 3,343 m, costs
   0.5–1 m/s in a tick, and in others it costs under 0.1, depending only on what was ridden before. With that loss
   the board sinks just short of the far edge. Of five orders tried on the board, one sinks on the line before F1
