@@ -1,6 +1,7 @@
 """Measure the event courses docs/GAME_LOOP.md proposes, on the ground the game rides.
 
-    ../.tools/env/bin/python game_loop_courses.py       # -> data/out/game_loop_courses.json
+    ../.tools/env/bin/python game_loop_courses.py            # -> data/out/game_loop_courses.json
+    ../.tools/env/bin/python game_loop_courses.py --events   # the ski areas' events and Crystal's two faces only, ~1 s
 
 City runs are measured on their manifest points (engine y, so the 3x relief is in the numbers);
 ski-area runs on theirs (true scale, the ski areas aren't exaggerated). Street spots count
@@ -11,6 +12,7 @@ ski cross and slopestyle courses; slope statistics of the freeride faces; the UW
 routed like 51_runs.py routes the runs; and the big air jump, sized by equivalent fall height.
 """
 import json
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -85,6 +87,35 @@ def face(key, run):
             "slope_p50_deg": round(float(np.percentile(s, 50)), 1), "slope_p90_deg": round(float(np.percentile(s, 90)), 1),
             **{f"share_over_{a}": round(float((s > a).mean()), 2) for a in (35, 40, 45, 50)},
             "ground": {SOURCE.get(int(v), str(v)): round(float((sv == v).mean()), 2) for v in np.unique(sv)}}
+
+
+CRYSTAL_FREERIDE = ["Crystal peak face", "Bear Pits"]   # docs/GAME_LOOP.md, Ten hours
+LIDAR_FACE = 0.9   # the share of a face on lidar ground that makes it a lidar face (a choice; both faces are far from it)
+RESORT_EVENTS = [("stevens", "Brennan's Trail", None), ("crystal", "Queens", 1296.0), ("crystal", "Exterminator", None)]
+
+
+def lidar_face(faces):
+    """GAME_LOOP's rule for a freeride: of the faces on lidar ground, the steeper by median slope."""
+    on = {n: f for n, f in faces.items() if f["ground"].get("lidar", 0.0) + f["ground"].get("3 m lidar DEM", 0.0) >= LIDAR_FACE}
+    return max(on, key=lambda n: on[n]["slope_p50_deg"]) if on else None
+
+
+def resort_events():
+    """The figures game/events.json gives its ski-area events, on the ground the game rides now."""
+    out = {"lines": {}, "crystal_faces": {}}
+    for key, name, s1 in RESORT_EVENTS:
+        c = next(c for c in json.loads((GAME / "resorts" / key / "manifest.json").read_text())["courses"] if c["name"] == name)
+        pts = np.asarray(c["points"], float)
+        if s1 is not None:
+            s, _ = profile(pts)
+            cut = [np.interp(s1, s, pts[:, i]) for i in range(3)]
+            pts = np.vstack([pts[s < s1], cut])
+        out["lines"][f"{key}: {name}"] = metrics(pts)
+    runs = {r["name"]: r for r in json.loads((ROOT / "data/resorts/crystal/out/runs.json").read_text())["runs"]}
+    for n in CRYSTAL_FREERIDE:
+        out["crystal_faces"][n] = face("crystal", runs[n])
+    out["crystal_freeride"] = lidar_face(out["crystal_faces"])
+    return out
 
 
 G = 9.81
@@ -278,6 +309,10 @@ SLOPESTYLE = {"length": (250, 1300), "drop": (150, 400), "deg": (10, 30)}      #
 
 def main():
     t0 = time.time()
+    if "--events" in sys.argv:
+        print(json.dumps(resort_events(), indent=1))
+        print(f"in {time.time() - t0:.1f}s")
+        return
     m = json.loads((GAME / "manifest.json").read_text())
     spots = {sp["id"]: sp for sp in json.loads((ROOT / "data/out/street_spots.json").read_text())["spots"]}
     xz = [(p[0], p[2], sp["id"]) for sp in spots.values() for p in sp["line"]]
@@ -303,6 +338,7 @@ def main():
             out["faces"][f"{key}: {n}"] = f = face(key, runs[n])
             print(f"  {key}: {n:28} {f}", flush=True)
     print(f"faces in {time.time() - t0:.1f}s", flush=True)
+    out["resort_events"] = resort_events()
     out["big_air"] = b = big_air()
     print(f"big air: { {k: v for k, v in b.items() if k != 'rows'} } in {time.time() - t0:.1f}s", flush=True)
     for r in b["rows"]:

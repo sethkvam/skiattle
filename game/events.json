@@ -13,6 +13,7 @@
    "venue": "seattle",
    "format": "cross",
    "course": "Admiral Way cross",
+   "length_m": 1300,
    "about": "Admiral Way from the Admiral Junction, then Lander Street to the head of Lander Place: the first 1296 m of Admiral to Alki Beach, 203.9 m drop, 8.9 deg mean, steepest 100 m 23.6 deg, no climb. Inside FIS Level A (ICR 5102.1.1: 800-1300 m, 100-250 m, 7-11 deg). J1 built its four berms, rollers and two jumps."
   },
   {
@@ -21,6 +22,7 @@
    "venue": "seattle",
    "format": "slopestyle",
    "course": "Kinnear Park slopestyle",
+   "length_m": 700,
    "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
    "about": "From West Highland Drive down 7th Avenue West and across Kinnear Park's upper lawn to West Olympic Place: the first 696 m of Kinnear Park to Elliott Avenue, 151.3 m drop, 12.3 deg mean (ICR 3102.3.1: at least 150 m and 10 deg). J1 built its three kickers and its jib; S1 supplies one rail and one stair set near it."
   },
@@ -42,7 +44,47 @@
    "gate_s_m": 0,
    "arch_s_m": 808,
    "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
-   "about": "The face within 100 m of the run's line: 18.6 ha, 388 m vertical, median slope 38.3 deg, 16 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch at its lowest point, the face's foot, 808 m along it and 327 m lower; past it the line climbs 50 m to its end."
+   "about": "The face within 100 m of the run's line: 16.5 ha, 356 m vertical, median slope 40.3 deg, 20 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch 808 m along it and 280 m lower. It was set at the line's lowest point; the reroute (README, Rideable) has since moved the line, which now falls 9.5 m more in the 38 m past the arch to its end."
+  },
+  {
+   "id": "brennans_cross",
+   "name": "Brennan's Trail cross",
+   "venue": "stevens",
+   "format": "cross",
+   "course": "Brennan's Trail",
+   "length_m": 1183,
+   "about": "The whole run: 1183 m, 224.8 m drop, 10.8 deg mean, steepest 100 m 18.7 deg, 1.2 m of climb (pipeline/game_loop_courses.py --events). Inside FIS Level A (ICR 5102.1.1: 800-1300 m, 100-250 m, 7-11 deg). The run's own ground, with no built features."
+  },
+  {
+   "id": "queens_cross",
+   "name": "Queens cross",
+   "venue": "crystal",
+   "format": "cross",
+   "course": "Queens",
+   "s1_m": 1296,
+   "length_m": 1296,
+   "about": "The first 1296 m of Queens' 1851 m: 227.7 m drop, 10.0 deg mean, steepest 100 m 18.5 deg, 4.2 m of climb (pipeline/game_loop_courses.py --events). Inside FIS Level A (ICR 5102.1.1). The run's own ground, with no built features."
+  },
+  {
+   "id": "exterminator_race",
+   "name": "The Exterminator",
+   "venue": "crystal",
+   "format": "timed",
+   "course": "Exterminator",
+   "length_m": 1093,
+   "medals_s": {"gold": 99, "silver": 107, "bronze": 120},
+   "about": "Crystal's long race, the whole run: 1093 m, 552.1 m drop, 26.8 deg mean, steepest 100 m 37.4 deg, 0.4 m of climb (pipeline/game_loop_courses.py --events). One run against the clock. Medal limits are the autopilot's on skis, as the biathlon's are: it rides this in 94.8 s, and gold, silver and bronze are that time at the biathlon's ratios of limit to clean run (395, 430 and 480 s on 380 s), to the second."
+  },
+  {
+   "id": "bear_pits_freeride",
+   "name": "Bear Pits freeride",
+   "venue": "crystal",
+   "format": "freeride",
+   "course": "Bear Pits",
+   "gate_s_m": 0,
+   "arch_s_m": 480,
+   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "about": "The face within 100 m of the run's line: 9.7 ha, 351 m vertical, median slope 34.4 deg, 7 % over 50 deg, all lidar ground (pipeline/game_loop_courses.py --events). GAME_LOOP's rule takes it over Crystal Peak's face (448 m, 35.4 deg, 7 %), which is steeper but still 92 % the 1/3 arc-second DEM: K4's flight lines stop short of it. The start gate stands at the top of the run's line, the finish arch at its lowest point, the face's foot, 480 m along it and 312 m lower, 3 m before the line's end, where a run finishes."
   },
   {
    "id": "legendary_banked_slalom",

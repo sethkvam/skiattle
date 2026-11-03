@@ -3,7 +3,8 @@ extends RefCounted
 ## res://events.json. ride.gd rides them; this file holds the formats' rules, the cross bracket and
 ## the career file, which need no map, and the ground a heat's riders ride on away from the camera.
 ##
-##   - timed: a run against the clock. Every run in the menu is one.
+##   - timed: a run against the clock. Every run in the menu is one; as an event (the Exterminator) it
+##     has medals by time.
 ##   - cross: one timed qualification run seeds a knockout (FIS ICR 5501.1.1). Heats are HEAT
 ##     riders and the first THROUGH of each go on (ICR 5502.1), down to a big and a small final
 ##     (ICR 5702.1). Medals go by place in the big final.
@@ -24,7 +25,7 @@ extends RefCounted
 const FILE := "res://events.json"
 const HEAT := 4
 const THROUGH := 2
-const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2}
+const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2, "timed": 1}
 const SLALOM_HALF_W := 5.0  # m either side of the line a slalom's gate counts through: the banks' half-width (a game value; the rules give none)
 const MEDALS := ["gold", "silver", "bronze"]
 const PLAYER := "you"
