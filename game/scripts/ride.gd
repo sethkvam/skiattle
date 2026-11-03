@@ -2249,15 +2249,10 @@ func _follow_body(body: CharacterBody3D) -> void:
 		_overlay.rider = body
 
 
-func _say(what: String) -> void:
-	_trick_text = what
-	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
-
-
 func _new_pilot():
 	if free_ride:
 		return FreeRide.RandomPilot.new(free_ride_seed if free_ride_seed >= 0 else Time.get_ticks_usec())
-	return Autopilot.new(course)
+	return _new_autopilot()
 
 
 func _update_free_ride_hud() -> void:

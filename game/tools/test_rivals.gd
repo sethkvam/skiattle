@@ -10,9 +10,10 @@
 #      a rival with no grudge doesn't.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd [-- [--grudge n] <run> ...]
 # With the names of runs, part 3 races only those; with --grudge, with that many knocks held by each rival. The
-# career file and the ghosts go in a folder of its own under the temp folder, never the player's.
+# files and the ghosts go in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
+const Scratch = preload("res://tools/scratch.gd")
 const Events = preload("res://scripts/events.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const Rivals = preload("res://scripts/rivals.gd")
@@ -50,12 +51,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	var dir: String = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_rivals_%d" % OS.get_process_id())
-	DirAccess.make_dir_recursive_absolute(dir)
-	Events.career_path = dir.path_join("career.json")
+	Scratch.saves()
 	var scene := await _load()
-	scene.get_node("Ride")._use_profile("ski")  # whatever rider.json holds, without changing it
+	scene.get_node("Ride")._use_profile("ski")  # whatever the rider file holds, without changing it
 	print("loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var ok := true
 	var t1 := Time.get_ticks_msec()
