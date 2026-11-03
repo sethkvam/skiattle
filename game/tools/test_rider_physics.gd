@@ -36,11 +36,28 @@
 # a manual counts once held and drags.
 # The boost (scoring.gd): tucked on the flat from 12 m/s, the speed is what its thrust, friction and drag
 # give (integrated here); standing up or braking it adds nothing.
+# Skins, on the skis and the splitboard (a solid board and a snowskate have none): up a 20° plane, on a
+# box and on a heightmap, at the height Munter's own sum gives for that climb, standing still with
+# nothing held, at his 4 km/h on the level, over a curb on either, slipping back past the pitch the
+# nap holds and climbing the same slope on a traverse; and up 20° ground bumped by 0.1 m, whose creases can pin a walk. A change-over from a walk,
+# W held all through it as the keys hold it, and from a slow ride: the speed never rises, it is the same
+# either side of the profile changing, the rider stands across the slope when it does, and it rides
+# off from there with no jump. Fast or in the air it refuses, and place() puts the rider back on its
+# riding plank. The splitboard's riding numbers are the board's, so the gate's rides on the board
+# stand for it.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
 const Spots = preload("res://scripts/spots.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
+const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
+
+
+## Holds W every frame, as the keys do.
+class HoldTuck:
+	func drive(r, _delta: float) -> void:
+		r.tuck = true
+
 
 var _profile: Resource
 
@@ -57,6 +74,12 @@ func _run() -> void:
 		_profile = load(path)
 		print("== %s (%s)" % [_profile.name, path])
 		ok = await _suite(world) and ok
+	for path in TOURERS:
+		_profile = load(path)
+		print("== %s, on skins (%s)" % [_profile.name, path])
+		ok = await _touring(world) and ok
+	ok = await _no_skins(world) and ok
+	ok = _splitboard_is_the_board() and ok
 	quit(0 if ok else 1)
 
 
@@ -71,27 +94,7 @@ func _suite(world: Node3D) -> bool:
 	var ok := true
 	for kind in ["box", "heightmap"]:
 		var slope := deg_to_rad(20.0)
-		var body := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		if kind == "box":
-			var box := BoxShape3D.new()
-			box.size = Vector3(40.0, 1.0, 600.0)
-			cs.shape = box
-			cs.position.y = -0.5
-			body.rotation.x = -slope  # falls away towards -z
-		else:
-			var hm := HeightMapShape3D.new()
-			hm.map_width = 21
-			hm.map_depth = 301
-			var data := PackedFloat32Array()
-			for j in hm.map_depth:
-				for i in hm.map_width:
-					data.append(-(150 - j) * 2.0 * tan(slope))  # 2 m cells, falling towards -z
-			hm.map_data = data
-			cs.shape = hm
-			cs.scale = Vector3(2.0, 1.0, 2.0)
-		body.add_child(cs)
-		world.add_child(body)
+		var body := _plane(world, kind, 20.0)
 		var rider: CharacterBody3D = _rider()
 		world.add_child(rider)
 		await physics_frame
@@ -132,6 +135,33 @@ func _suite(world: Node3D) -> bool:
 		ok = await _ollie_flip(world) and ok
 		ok = await _manual(world) and ok
 	return ok
+
+
+## A plane through the origin pitched deg, falling towards -z: a box, or a heightmap, the shape Terrain3D uses.
+func _plane(world: Node3D, kind: String, deg: float) -> StaticBody3D:
+	var slope := deg_to_rad(deg)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	if kind == "box":
+		var box := BoxShape3D.new()
+		box.size = Vector3(40.0, 1.0, 600.0)
+		cs.shape = box
+		cs.position.y = -0.5
+		body.rotation.x = -slope  # falls away towards -z
+	else:
+		var hm := HeightMapShape3D.new()
+		hm.map_width = 21
+		hm.map_depth = 301
+		var data := PackedFloat32Array()
+		for j in hm.map_depth:
+			for i in hm.map_width:
+				data.append(-(150 - j) * 2.0 * tan(slope))  # 2 m cells, falling towards -z
+		hm.map_data = data
+		cs.shape = hm
+		cs.scale = Vector3(2.0, 1.0, 2.0)
+	body.add_child(cs)
+	world.add_child(body)
+	return body
 
 
 ## A flat box on `layer`, top at y = 0.
@@ -1229,3 +1259,279 @@ func _manual(world: Node3D) -> bool:
 	body.queue_free()
 	await physics_frame
 	return ok
+
+
+## A new rider down on the snow at pos, the plank along facing.
+func _standing(world: Node3D, pos: Vector3, facing: Vector3) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(pos, facing)
+	for i in 30:
+		await physics_frame
+	return rider
+
+
+## The rider's speed and place each frame for s seconds, while it may change over: the most the speed
+## rose in a frame, the furthest the rider moved in one, when the profile changed, and the speed either
+## side of that.
+func _watch(rider: CharacterBody3D, s: float) -> Dictionary:
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var from: Resource = rider.profile
+	var last := rider.velocity.length()
+	var pos := rider.global_position
+	var out := {"rise": 0.0, "step": 0.0, "at": -1.0, "before": 0.0, "after": 0.0}
+	var t := 0.0
+	while t < s:
+		await physics_frame
+		t += dt
+		var v := rider.velocity.length()
+		out.rise = maxf(out.rise, v - last)
+		out.step = maxf(out.step, rider.global_position.distance_to(pos))
+		if out.at < 0.0 and rider.profile != from:
+			out.at = t
+			out.before = last
+			out.after = v
+		last = v
+		pos = rider.global_position
+	return out
+
+
+## See the head of this file. _profile is the riding plank.
+func _touring(world: Node3D) -> bool:
+	var ok := true
+	var skins: Resource = load(_profile.skins_path)
+	var tps := Engine.physics_ticks_per_second
+	var dt := 1.0 / tps
+	var slope := deg_to_rad(20.0)
+	# Munter's sum for a climb of 100 m up this plane, worked here apart from the profile: hours for
+	# the km of level ground and the 100 m of height, at his rate.
+	var hours: float = (100.0 / tan(slope) / 1000.0 + 100.0 / 100.0) / 4.0
+	var gain_ref := 100.0 / hours
+	for kind in ["box", "heightmap"]:
+		var body := _plane(world, kind, 20.0)
+		var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.BACK)
+		var on: bool = rider.put_on_skins()
+		for i in 2 * tps:  # the nap stops what it slid back while it was still riding
+			await physics_frame
+		var p0 := rider.global_position
+		for i in 5 * tps:
+			await physics_frame
+		var slid := rider.global_position.distance_to(p0)
+		rider.tuck = true
+		for i in 2 * tps:  # into its stride
+			await physics_frame
+		var a := rider.global_position
+		for i in 30 * tps:
+			await physics_frame
+		var b := rider.global_position
+		var gain := (b.y - a.y) / 30.0 * 3600.0
+		var pace := b.distance_to(a) / 30.0
+		var good: bool = on and slid < 0.01 and absf(gain - gain_ref) / gain_ref < 0.05 and absf(pace - skins.skin_pace(sin(slope))) / pace < 0.05
+		print("%-9s up 20°: stood %.3f m in 5 s; %.0f m/h up against Munter's %.0f, %.3f m/s along it  -> %s"
+				% [kind, slid, gain, gain_ref, pace, "PASS" if good else "FAIL"])
+		ok = ok and good
+		# From that walk, the change-over back to riding, with W held all through it as the keys hold it.
+		rider.driver = HoldTuck.new()
+		var left: bool = rider.change_over()
+		var watch: Dictionary = await _watch(rider, skins.change_s + 0.5)
+		var across := rad_to_deg(asin(absf(rider.heading.z)))
+		var stood_at := rider.global_position
+		for i in 2 * tps:
+			await physics_frame
+		var stood := rider.global_position.distance_to(stood_at)
+		rider.driver = null
+		rider.tuck = false
+		good = left and rider.profile == _profile and watch.rise < 1e-3 and absf(watch.after - watch.before) < 0.01 \
+				and absf(watch.at - skins.change_s) <= 2.0 * dt and watch.step < pace * dt * 1.5 and across < 1.0 and stood < 0.01
+		print("%-9s change-over at %.1f s: speed %.3f then %.3f m/s, rose %.4f at most, %.4f m in a frame at most; %.1f° off across, slid %.3f m in 2 s  -> %s"
+				% [kind, watch.at, watch.before, watch.after, watch.rise, watch.step, across, stood, "PASS" if good else "FAIL"])
+		ok = ok and good
+		# And off down the fall line, from a stand: gravity builds the speed, with nothing sudden.
+		var most := 0.0
+		var last := rider.velocity.length()
+		for i in 6 * tps:
+			rider.steer = clampf(-rider.heading.signed_angle_to(Vector3.FORWARD, Vector3.UP) * 3.0, -1.0, 1.0)
+			await physics_frame
+			most = maxf(most, rider.velocity.length() - last)
+			last = rider.velocity.length()
+		good = last > 5.0 and most < Rider.G * dt
+		print("%-9s rides off: %.1f m/s after 6 s, rising at most %.3f m/s a frame (g dt %.3f)  -> %s" % [kind, last, most, Rider.G * dt, "PASS" if good else "FAIL"])
+		ok = ok and good
+		rider.queue_free()
+		body.queue_free()
+		await physics_frame
+	ok = await _touring_flat(world, skins) and ok
+	ok = await _touring_steep(world) and ok
+	ok = await _touring_bumps(world) and ok
+	return ok
+
+
+## Up ground like the real thing: 2 m cells of a 20° heightmap, each corner off by up to 0.1 m, so that
+## every few decimetres there is a crease between cells pitched 15–25°. A plane has no crease, and a walk
+## that holds its pace on one slows at these or, on real ground (test_ride_mode.gd), stands vibrating. The
+## pace goes by each cell's pitch: 0.22 m/s up a 25° one, so no second should go under 0.2 m.
+func _touring_bumps(world: Node3D) -> bool:
+	var tps := Engine.physics_ticks_per_second
+	var slope := deg_to_rad(20.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var hm := HeightMapShape3D.new()
+	hm.map_width = 21
+	hm.map_depth = 301
+	var data := PackedFloat32Array()
+	for j in hm.map_depth:
+		for i in hm.map_width:
+			data.append(-(150 - j) * 2.0 * tan(slope) + rng.randf_range(-0.1, 0.1))
+	hm.map_data = data
+	var cs := CollisionShape3D.new()
+	cs.shape = hm
+	cs.scale = Vector3(2.0, 1.0, 2.0)
+	var body := StaticBody3D.new()
+	body.add_child(cs)
+	world.add_child(body)
+	var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.BACK)
+	rider.put_on_skins()
+	for i in 2 * tps:
+		await physics_frame
+	rider.driver = HoldTuck.new()
+	var y0 := rider.global_position.y
+	var worst := INF
+	var at := rider.global_position
+	for s in 60:
+		for i in tps:
+			await physics_frame
+		worst = minf(worst, rider.global_position.distance_to(at))
+		at = rider.global_position
+	var gain: float = (rider.global_position.y - y0) * 60.0
+	var good: bool = gain > 280.0 and gain < 350.0 and worst > 0.2 and rider.crashes.is_empty()
+	print("over 20° ground's creases, 60 s: %.0f m/h up, at least %.2f m in any second  -> %s" % [gain, worst, "PASS" if good else "FAIL"])
+	rider.queue_free()
+	body.queue_free()
+	await physics_frame
+	return good
+
+
+## On the level: Munter's rate itself, a change-over from a slow ride, what stops one, and place().
+func _touring_flat(world: Node3D, skins: Resource) -> bool:
+	var tps := Engine.physics_ticks_per_second
+	var body := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
+	var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	rider.velocity = rider.heading * 1.5
+	await physics_frame
+	var started: bool = rider.change_over()
+	var watch: Dictionary = await _watch(rider, skins.change_s + 0.5)
+	var good: bool = started and rider.on_skins() and watch.rise < 1e-3 and absf(watch.after - watch.before) < 0.01 \
+			and absf(watch.at - skins.change_s) <= 2.0 / tps
+	print("from 1.5 m/s on the level to skins at %.1f s: rose %.4f m/s at most, %.3f then %.3f m/s  -> %s"
+			% [watch.at, watch.rise, watch.before, watch.after, "PASS" if good else "FAIL"])
+	var ok := good
+	rider.tuck = true
+	for i in 3 * tps:
+		await physics_frame
+	var a := rider.global_position
+	for i in 10 * tps:
+		await physics_frame
+	var pace := rider.global_position.distance_to(a) / 10.0
+	var walking := absf(pace - 4.0 / 3.6) / (4.0 / 3.6) < 0.05
+	print("on skins on the level: %.2f m/s against 4 km/h's %.2f  -> %s" % [pace, 4.0 / 3.6, "PASS" if walking else "FAIL"])
+	ok = ok and walking
+	rider.tuck = false
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	var back: bool = rider.profile == _profile and not rider.on_skins()
+	for i in 30:
+		await physics_frame
+	rider.velocity = rider.heading * (Rider.CHANGE_V + 1.0)
+	await physics_frame
+	var fast: bool = rider.change_over()
+	rider.place(Vector3(0.0, 50.0, 0.0), Vector3.FORWARD)
+	for i in 5:  # is_on_floor() reads the last frame's floor for the first of them
+		await physics_frame
+	var high: bool = rider.change_over()
+	good = back and not fast and not high
+	print("place() rides again: %s; change-over refused at %.0f m/s: %s, in the air: %s  -> %s"
+			% [back, Rider.CHANGE_V + 1.0, not fast, not high, "PASS" if good else "FAIL"])
+	rider.queue_free()
+	body.queue_free()
+	await physics_frame
+	return ok and good
+
+
+## At a 0.2 m curb on the level and across a 20° street, at a walk that stops short of one without its
+## own reach; and up a 35° plane, past what the nap holds.
+func _touring_steep(world: Node3D) -> bool:
+	var tps := Engine.physics_ticks_per_second
+	var good := true
+	for deg in [0.0, 20.0]:
+		var ground := _plane(world, "box", deg)
+		var curb := _flat(world, Vector3(40.0, 2.0, 6.0), 1)
+		curb.position = Vector3(0.0, 2.0 * tan(deg_to_rad(deg)) + 0.2, 5.0)
+		var walker: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.BACK)
+		walker.put_on_skins()
+		walker.tuck = true
+		for i in 30 * tps:
+			await physics_frame
+		var along: float = walker.global_position.z
+		print("up a 0.2 m curb on %.0f°: %.1f m along after 30 s  -> %s" % [deg, along, "PASS" if along > 3.0 else "FAIL"])
+		good = good and along > 3.0
+		walker.queue_free()
+		ground.queue_free()
+		curb.queue_free()
+		await physics_frame
+	var plane := _plane(world, "box", 35.0)
+	var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.BACK)
+	rider.put_on_skins()
+	rider.tuck = true
+	var y0 := rider.global_position.y
+	for i in 5 * tps:
+		await physics_frame
+	var fell := y0 - rider.global_position.y
+	var slips: bool = fell > 1.0
+	print("walking at a 35° plane: the nap lets go, %.1f m down in 5 s  -> %s" % [fell, "PASS" if slips else "FAIL"])
+	rider.queue_free()
+	await physics_frame
+	# The same slope on a traverse, 45° off the fall line, is a plank pitched 24°: what a skin track does.
+	rider = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3(1.0, 0.0, 1.0))
+	rider.put_on_skins()
+	for i in 2 * tps:
+		await physics_frame
+	var y1 := rider.global_position.y
+	rider.tuck = true
+	for i in 10 * tps:
+		await physics_frame
+	var climbed := rider.global_position.y - y1
+	var traverses: bool = climbed > 0.5
+	print("and on a traverse 45° off its fall line: %.2f m up in 10 s  -> %s" % [climbed, "PASS" if traverses else "FAIL"])
+	slips = slips and traverses
+	rider.queue_free()
+	plane.queue_free()
+	await physics_frame
+	return good and slips
+
+
+## A solid board and a deck have no halves to walk on.
+func _no_skins(world: Node3D) -> bool:
+	var body := _flat(world, Vector3(40.0, 1.0, 40.0), 1)
+	var ok := true
+	for path in ["res://riders/snowboard.tres", "res://riders/snowskate.tres"]:
+		_profile = load(path)
+		var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+		var refused: bool = not rider.can_tour() and not rider.change_over() and not rider.put_on_skins() and rider.profile == _profile
+		print("%s: no skins  -> %s" % [_profile.name, "PASS" if refused else "FAIL"])
+		ok = ok and refused
+		rider.queue_free()
+		await physics_frame
+	body.queue_free()
+	await physics_frame
+	return ok
+
+
+## The gate rides the board, not the splitboard, so every number that moves a ride has to be the same.
+func _splitboard_is_the_board() -> bool:
+	var board: Resource = load("res://riders/snowboard.tres")
+	var split: Resource = load("res://riders/splitboard.tres")
+	var differ := []
+	for p in board.get_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name in ["kind", "name", "skins_path", "plank_color", "jacket_color", "plank_size"] \
+				and board.get(p.name) != split.get(p.name):
+			differ.append(p.name)
+	print("the splitboard rides on the board's numbers: differs in %s  -> %s" % [differ, "PASS" if differ.is_empty() else "FAIL"])
+	return differ.is_empty()

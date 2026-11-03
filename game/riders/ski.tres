@@ -29,6 +29,7 @@ v_plane = 6.0
 trim_max = 0.21
 wet_area = 0.2
 cf_wet = 0.004
+skins_path = "res://riders/ski_skins.tres"
 plank_color = Color(0.96, 0.8, 0.1, 1)
 jacket_color = Color(0.86, 0.22, 0.12, 1)
 grab_tuck = "Tip grab"

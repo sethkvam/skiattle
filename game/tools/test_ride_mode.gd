@@ -9,6 +9,9 @@
 # finish, and keeps its best beside the best time across a reload; the boost meter fills from tricks,
 # spends as thrust only tucked on the snow in a race, runs out, and fills again. A best time set with
 # boost keeps a mark, in the file and in the menu, that goes with whichever time holds the best.
+# On the splitboard T changes over to skins and back on a plain run, an event refuses it
+# until a mode allows it, and tour_from() and a respawn do what R2's free-ride will call them for. And
+# a walk on skins up First Hill: real ground's creases, where a walk once stood vibrating on a 26° cell.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 extends SceneTree
@@ -25,6 +28,18 @@ func _initialize() -> void:
 	# A spot found on the ride goes in the career file at once (scripts/spot_book.gd): never the player's.
 	load("res://scripts/events.gd").career_path = OS.get_temp_dir().path_join("skiattle_test_ride_mode_%d.json" % OS.get_process_id())
 	_run.call_deferred()
+
+
+## Holds W and steers up the line, as a player would.
+class WalkUp:
+	var course
+	var s := 0.0
+
+	func drive(r, _delta: float) -> void:
+		r.tuck = true
+		s = course.locate(r.global_position, s).s
+		var up: Vector3 = -course.direction_at(s)
+		r.steer = clampf(-r.heading.signed_angle_to(Vector3(up.x, 0.0, up.z).normalized(), Vector3.UP) * 3.0, -1.0, 1.0)
 
 
 func _run() -> void:
@@ -98,6 +113,7 @@ func _run() -> void:
 	ok = await _trick_run(ride) and ok
 	ok = await _boost(ride) and ok
 	ok = await _boosted_best(ride) and ok
+	ok = await _skins(ride) and ok
 	scene.queue_free()
 	await process_frame
 	print("ride mode: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
@@ -575,6 +591,74 @@ func _boosted_best(ride: Node) -> bool:
 	shown = await _run_button(ride)
 	ok = _check("an old save with no mark loads as unboosted ('%s')" % shown,
 			ride.best[key] == 100.0 and shown.contains("best 1:40.00") and not shown.contains("boosted")) and ok
+	return ok
+
+
+func _skins(ride: Node) -> bool:
+	ride.pick_rider("splitboard")
+	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
+	var ok := _check("splitboard picked: on the menu, its T shown", ride.rider.profile.kind == "splitboard"
+			and picker.get_node("Rider_splitboard").button_pressed and ride._trick_keys_text().contains("T skins"))
+	ride._start(ride.courses[0])
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	for i in 30:  # down onto the snow
+		await physics_frame
+	var board: Resource = ride.rider.profile
+	var change_s: float = load(board.skins_path).change_s
+	ride.rider.velocity = Vector3.ZERO
+	ok = _check("T starts a change-over on a plain run", ride.change_over() and ride.rider.changing_over()) and ok
+	await physics_frame
+	await physics_frame
+	ok = _check("the HUD says so (%s)" % ride._trick.text, ride._trick.text == "Changing over") and ok
+	for i in int(change_s * Engine.physics_ticks_per_second) + 2:
+		await physics_frame
+	ok = _check("on skins after %.0f s, the pick still the splitboard" % change_s, ride.rider.on_skins()
+			and ride.profile == board and ride._trick.text.begins_with("On skins")) and ok
+	ride._toggle_autopilot()
+	ok = _check("no autopilot on skins", ride._autopilot == null) and ok
+	ride._respawn(ride.checkpoint)
+	ok = _check("a respawn rides again", ride.rider.profile == board) and ok
+	for i in 30:
+		await physics_frame
+	ride.set_physics_process(false)  # its HUD would read this made-up event
+	var event: Dictionary = ride.active_event
+	ride.active_event = {"format": "cross"}
+	ride.rider.velocity = Vector3.ZERO
+	ok = _check("an event refuses T", not ride.change_over()) and ok
+	ride.tour_allowed = true
+	ok = _check("until a mode allows it (tour_allowed)", ride.change_over()) and ok
+	ride.tour_allowed = false
+	ride.active_event = event
+	ride.set_physics_process(true)
+	var at: Vector3 = ride.rider.global_position
+	ok = _check("tour_from(): placed there on skins", ride.tour_from(at, Vector3.FORWARD) and ride.rider.on_skins()
+			and ride.rider.global_position == at) and ok
+	ride.pick_rider("snowboard")
+	ok = _check("tour_from() on a solid board: placed, riding", not ride.tour_from(at, Vector3.FORWARD) and not ride.rider.on_skins()) and ok
+	ride.rider.velocity = Vector3.ZERO
+	for i in 30:
+		await physics_frame
+	var refused: bool = not ride.change_over()
+	ok = _check("a solid board refuses T (%s)" % ride._trick_text, refused and ride._trick_text.ends_with("no skins")) and ok
+	ride.pick_rider("splitboard")
+	ride._respawn(400.0)
+	for i in 30:
+		await physics_frame
+	ride.rider.put_on_skins()
+	var walk := WalkUp.new()
+	walk.course = ride.course
+	walk.s = 400.0
+	ride.rider.driver = walk
+	for i in 2 * Engine.physics_ticks_per_second:  # the nap stops what it slid
+		await physics_frame
+	var y0: float = ride.rider.global_position.y
+	for i in 12 * Engine.physics_ticks_per_second:  # all on cells of 22-26°: then one past what the nap holds
+		await physics_frame
+	var gain: float = (ride.rider.global_position.y - y0) * 3600.0 / 12.0
+	ok = _check("up First Hill on skins: %.0f m/h" % gain, gain > 280.0) and ok
+	ride.rider.driver = null
+	ride._show_menu()
 	return ok
 
 
