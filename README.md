@@ -39,7 +39,7 @@ slopestyle, big air and freeride events on courses measured by `pipeline/game_lo
 | Gas Works Park, Ballard Locks | Lidar; OSM; photographs; published heights | The gas plant's generator towers, absorbers, piping and fence, and the Play Barn. The Locks' walls, five miter gates, the spillway dam with its six Tainter gates, the fish ladder and the lock buildings (`gasworks.py`, `locks.py`) |
 | Bridges (969), piers (78 named) | OSM `bridge=yes` ways, `man_made=pier` polygons | Deck heights from the lidar surface; gaps in the returns are bridged, not dropped to the ground. A deck end that lands on the ground (within 1.5 m) or on the next way of the same bridge is eased flush with it over 15 m, because the exaggeration triples any step there |
 | Trees (894k) | Lidar canopy height model + NAIP near-infrared (NDVI); the City's street and park tree inventories (species) | Watershed crowns on the CHM; NDVI ≥ 0.15 rejects cranes, masts and unmapped roofs; true height, crown radius from crown area. Snow-laden conifer or bare deciduous: inventory trees by species, the rest by a classifier trained on them (86 % held-out accuracy; 61 % deciduous city-wide). Trunks, and the boughs of conifers under 6 m, collide; both stream in round the camera (`36_tree_kinds.py`, `treekit.py`, `boughs.py`, `tree_collision.gd`) |
-| Street spots: 942 rails, 807 stair sets, 438 ledges, 559 walls, 11 banks, 21 skateparks | OSM steps, handrails, walls, plazas and skateparks; the lidar ground and surface; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, plaza ledges found in it, with each spot's line in the Godot frame. In the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
+| Street spots: 937 rails, 5 flat bars, 807 stair sets, 420 ledges, 559 walls, 11 banks, 21 skateparks, 8 gaps, 3 wallrides, 1 bank to a wall, 637 roof drops | OSM steps, handrails, walls, plazas, roads, buildings and skateparks; the lidar ground and surface; full-density returns; NAIP NDVI | Stair flights chained across landings and streets into stairways (Blaine Street Stairs: 3 flights, 53 m). Profiles, drops and wall heights from the lidar, plaza ledges found on its full-density returns, with each spot's line in the Godot frame. Rails, ledges, walls and banks are in the game as colliders, measured on the engine ground, the ones the 3× relief made too steep flagged; the rest are markers (`56_street_spots.py` → `data/out/street_spots.json`, `spots.gd`; see Street spots) |
 | Built features: the Lumen Field big air, Kinnear Park's three kickers and jib, Admiral Way's four berms, rollers and two jumps | `docs/GAME_LOOP.md`'s designs; FIS ICR 3102 and 5102; McNeil, Hubbard and Swedberg (2012) | Profiles sized by equivalent fall height with the game's drag, placed on the event courses' runs and on Lumen Field's pitch, built as colliders (`features.py` → `game/features.json`, `features.gd`; see Built features) |
 | Mountains | USGS 3DEP 1″ DEM, 320 × 320 km | TIN of 1.5M triangles that keeps every ridge sample; Earth curvature and refraction in the shader |
 | Water levels | NOAA tide station 9447130 (Puget Sound MSL 1.31 m NAVD88); lidar water returns for lakes | Lakes above the Locks pooled at 5.63 m. The Sound, the lakes, Colman Pool and Drumheller Fountain carry a skier fast enough to plane on them |
@@ -259,12 +259,17 @@ saved as `assets/spots/spots.scn`, 1.6 s):
 
 | Kind | In the game | Placed | Too steep on the engine ground | Of those, rideable at true scale |
 |---|---|---|---|---|
-| Rails (stairway handrails, OSM handrails) | A 5 cm bar 0.9 m over the ground, on posts every 2 m; group `rail` | 941 | 631 | 570 |
+| Rails (stairway handrails, OSM handrails) | A 5 cm bar 0.9 m over the ground, on posts every 2 m; group `rail` | 936 | 631 | 570 |
+| Flat bars (level OSM handrails) | The same bar; group `rail` | 5 | 0 | 0 |
 | Stair sets without a rail | A marker: the terrain is the stairs; group `stairs` | 807 | 542 | 515 |
-| Ledges (0.25–1.2 m), 66 of them found on plazas | A 0.4 m concrete box; group `ledge` | 436 | 32 | 23 |
+| Ledges (0.25–1.2 m), 48 of them found on plazas | A 0.4 m concrete box; group `ledge`. The 5 that are rows of blocks are markers | 418 | 32 | 23 |
 | Walls | A 0.3 m box; group `ledge` | 470 | 114 | 81 |
 | Banks | A slab from the bank's top to its foot; group `bank` | 11 | 4 | 4 |
 | Skateparks | A marker; group `skatepark` | 21 | | |
+| Gaps | A marker with the line from lip to landing: the terrain is the gap; group `gap` | 8 | | |
+| Wallrides | A marker along the run-in: its `wall` spot is the wall; group `wallride` | 3 | | |
+| Banks to walls | A marker: the terrain is the bank; group `bank_to_wall` | 1 | | |
+| Roof drops | A marker along the foot of the edge: the building is the roof; group `roof_drop` | 637 | | |
 
 Each spot carries its id, kind, name, OSM ids and the pipeline's line as metadata, with the line it was
 placed on and its drop and pitch on the engine ground. Its collider is on the rider's layer and on a layer
@@ -291,18 +296,25 @@ Square's run is gone. With the spots in place the ten runs still ride 10/10 with
 
 `docs/STREET_SPOT_REFERENCE.md` (S6) checks the finder against 23 Seattle spots from written
 sources (Seattle Met, Daily Hive, skatepark listings, OSM names). S6 found 20, 2 with the wrong dimensions
-and 1 missed; after S7 all 23 are found, and `56_street_spots.py` re-runs the table each time
+and 1 missed; since S7 all 23 are found, and `56_street_spots.py` re-runs the table each time
 (`known_spots`). The finder reads skateparks straight from OSM, so their rows are found by construction and
-the count is not its recall. S7's three rules, with their measurements in that document:
+the count is not its recall. Its rules for what has an OSM line or a lidar shape, with their measurements in that
+document:
 
-- **Plaza ledges.** A granite ledge has no OSM tag, so the lidar surface over the highest ground a DSM cell
-  can see, on hard ground inside a plaza, clear of eaves, roads and every OSM barrier: a line 0.25–1.2 m high,
-  4 m or longer, at most 4 m wide as a mask and level to 0.4 m. 66 lines, `from: "plaza"`. They are candidates:
-  against full-density returns, by eye, 27 follow a continuous low structure, 16 are arguable and 23 aren't
-  ledges, many of those rows of bollards or planters joined by the DSM's 1.41 m reach. Heights match the
-  returns (median −0.01 m). Westlake gets a curved seat wall (6.6 m, 0.79 m) and not the low lines beside its
-  fountain, which the DSM can't separate from the fountain. The same rule on sidewalks gives 2,558 more, of
-  garden curbs, hedges and parked vehicles in a sample read by eye, so it stays off them.
+- **Plaza ledges.** A granite ledge has no OSM tag, and `dsm_1m.tif` takes the highest return within 1.41 m of a
+  cell, so S7's rule on it read 27 of its 66 lines as real and couldn't separate Westlake's fountain from what
+  stands beside it. S8 reads USGS's full-density returns over the plazas instead (about 20 first returns per m²; 1,450
+  tiles of 50 m, 205 MB, under `data/raw/ept_tiles`, about 5 tiles a second the first time, then offline). On a 0.5 m
+  grid of last returns, cells 0.25–1.2 m over the local ground make lines. A line at least 4 m long is a ledge if its
+  returns hold one level band on at least 80 % of its length, with no gap over 1 m, a face on both sides, few returns
+  halfway up those faces and little else low around it. A second pass finds straight rows of thin blocks. 48 lines,
+  4.0–45.3 m and 0.33–1.15 m, 5 of them rows (`broken: true`), and the game places a row as a marker since a box along
+  it would stand across its gaps. **Read by eye against the returns, 18 of a sample of 23 hold one level top, under
+  the task's bar of 20.** Two more are arguable and counted false, and the rule was tuned on draws that held at least 18
+  of these 23, so the figure is more likely high than low: of the 5 it hadn't seen, 3 are real. At Westlake the rule finds
+  the row S7 saw beside the fountain, 14.2 m at 0.57 m, but on the returns it's blocks about 0.7 m long every 2 m, not
+  the long granite ledges the listings describe, and it loses S7's curved seat wall. Sidewalks stay out: this doesn't
+  tell a ledge from a garden curb.
 - **Free-standing wall heights.** With no `height` tag, a wall reading over 3 m takes the 20th percentile of the
   lidar surface over the ground, since crowns, roofs and decks only read high. If that differs from the median
   by over 1 m, or the wall is under canopy, or on a deck, it is `height_from: "lidar-unverified"` and capped at
@@ -314,12 +326,33 @@ the count is not its recall. S7's three rules, with their measurements in that d
   cross Lakeview Boulevard in a 39 m gap: 3 flights, 365 steps against 388 published, 65.1 m, a 0.168 m riser
   on the published count. No rail or stair set moved.
 
-No new spot comes within 16 m of a run, so the cuts above and `features.json` are unchanged. Four walls within
-13 m of a run got shorter, three on Queen Anne and one on High Point. Ridden in sequence on the same code, old
-spots against new, 11 of the 13 courses on skis and 10 on the board match in every field. The rest move by at
-most 0.95 s, with the same falls and hits. The Admiral Way cross, the largest, has no changed spot within 150 m
-and is identical when ridden alone, so a change in the spots can shift a sequence's timings with no spot in reach.
-Flat bars, gaps, wallrides, banks to walls, roof drops and testing plaza ledges on full-density returns are task S8.
+S8 added five kinds, each sampled on the same returns by `57_verify_street_spots.py` and read by eye against a test
+written down before the draw (`street_spot_labels.json` holds each reading). Precision here says the returns show the
+thing, not that it can be ridden, and an agent read them with no photographs:
+
+| Kind | Rule | Found | Read | Real |
+|---|---|---|---|---|
+| Plaza ledges | Above | 48 | 23 | 18 |
+| Flat bars | `barrier=handrail` whose ground varies under 0.3 m along it | 5 | 5 | 0 |
+| Gaps | Walkways 3–10 m apart across a road, the lip's ground climbing 0.5 m from the road and level beyond, the landing 0.5 m lower, the air clear on the returns | 8 | 8 | 7 |
+| Wallrides | A `wall` spot 2 m or more over a walkway along its foot for 6 m of hard, clear ground, read from that foot on the returns | 3 | 3 | 2 |
+| Banks to walls | `banks()`' test up to a footprint or `wall` line, a plane of single returns with a wall rising from its top | 1 | 1 | 1 |
+| Roof drops | An edge of a roof 2–5 m over its foot and about flat, with 4 m of clear, nearly level landing on a walkway or hard open ground | 637 | 23 | 23 |
+
+None of the 5 flat bars shows as a level bar. A 5 cm bar catches about one return a metre, so a missing bar isn't
+proof, but one is a ramp rail falling 0.8 m on a structure the DEM reads flat, two follow a pad and a deck over 1 m above
+the DEM, and two run under eaves. All 8 gaps are a residential sidewalk above the road's far side, and no source names
+one. Most walls have no OSM walkway on their foot, so 3 of the 179 that could qualify have a run-in. One bank to a wall
+is no precision: of 19 candidates near buildings, the other 18 aren't planes on the returns. Roof drops are geometry:
+a low roof with room below it, 85 on a walkway and 552 on hard open ground, with nothing to say a rider can get up
+there. The markers add no collider.
+
+S8's colliders differ from S7's in plaza ledges only, 43 added and 66 gone, the nearest 16.1 m from a run's line and
+16.3 m, so the cuts above are unchanged and `features.json` is byte-identical. Ridden in sequence on the same code, S7's
+spots against S8's, 10 of the 13 courses on skis and 11 on the board match in every field, with the same falls and no
+hits. The rest move by at most 0.95 s, the Admiral Way cross on the board. No changed collider is within 2.3 km of it
+or 1.4 km of High Point, the others that moved, so as in S7 a change in the spots can shift a sequence's timings
+with no spot in reach.
 
 ### The spot book
 
@@ -705,15 +738,31 @@ line says "Wallride", then the distance and height. The autopilot never rides a 
 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
 headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
-wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
-city, 28 of 52 were set aside on each rider. (Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them. The count is of where that scan lands, not a property of the ground: a change to a run's route can still move it.) On 17 of them the rider found no floor at the start of its run-in,
-on 8 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
-rider within 0.05 s of going on the wall, and on 1 something stopped it before the wall. The test allows at most 25
-of a set (now 10 and 18), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 2 of the 24 rides end in a crash on skis and on the board,
-and 1 of 24 on the snowskate (the test allows at most 3
-crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls away beside the wall and
-one where the ground meets the body more than 30° off. Three counted rides last under 0.25 s, at spot 2114, on
-First Hill and on Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
+wall ride, and S8's finder marks only 3 walls with a run-in (Street spots).
+
+(Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them. The count is of where that scan lands, not a property of the ground: a change to a run's route can still move it.)
+
+Of the sites `test_wall_rides.gd` tried in the city, 9 of 33 were set aside on every profile: on 6 the ground at the
+start of the run-in wasn't near level, and on 3 something stopped the rider before the wall. The test allows at most 25 of
+a set (now 3 and 6), and at most 3 of a set to the ground coming up (now none). Steep Seattle makes many a fall: 3 of
+the 24 rides end in a crash on skis and on the board, and 2 of 24 on the snowskate (the test allows at most 3 crashes of a
+set's 12, now at most 2): into the wall at spot 2241 and on a Pike Street facade, and tilted on a First Hill facade. One
+counted ride lasts under 0.25 s, on the snowskate at spot 2243.
+
+S8 fixed two faults in this test. It read `on_snow` six frames after placing the rider 5 cm over the floor, but on the flat
+the rider touches at the 6th frame and is on snow at the 7th. So it set aside about half of all sites as having no floor,
+when all 85 wall spots that got that far read on snow within 8 frames, and 38 of the 43 it had skipped then rode the wall.
+And it took walls by `spot_id`, a place in a list sorted by height, so the count followed which walls came first. S7's
+spots read 31 against the limit of 25, and the pre-S7 spots that main's checkout still holds read 10, on the same code.
+About half of the sites in each read false at the sixth frame (48 % and 51 %), but pre-S7's tallest walls were over-reads on
+hillsides (the first 20 stand on a median of 13.2°, 20 % caught) and S7's honest heights put walls on the flat first (5.8°,
+80 % caught). From each wall's own score, random orders of the same walls ranged from 9 to 37.
+
+The test now waits for the floor, up to 9 frames, and takes walls in OSM way order, so a rebuild rides the same ones. No
+wall rule changed, and neither did any limit. In 20,000 random orders set-aside reaches 16 at most, but the sample still
+matters for crashes: 13 of the 73 walls with a clear run-in on skis end in one, so about 13 % of random orders on skis and
+the board would go over the limit of 3. Way order and the old order both pass. At 3 and 6 the limit of 25 can no longer
+catch a moderate rise in sites set aside, and whether to lower it is left to the owner. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard, the splitboard and the snowskate
 
@@ -1913,7 +1962,8 @@ numbers are in `data/out/verify_report.json`.
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
 | Trunks and boughs (`test_tree_collision.gd`), on Seattle and each ski area: at a small conifer with 8 m of clear ground before it, a ray at 1 m and one just over the collider, a capsule, and the rider at 5 and 12 m/s on skis and on the board; the ray at a conifer just over the 6 m limit and, in the city, a deciduous tree under it; the camera 2 km away and back | Each ray stops at the collider's surface, within 0.02 m, and the one over it passes. The capsule stops within 0.03 m of its contact. At 5 m/s the rider stops within 0.02 m of it with no crash, and at 12 m/s crashes at 11.5 m/s into `TreeCollision`, on both profiles. The taller conifer and the deciduous tree, crowns 3.5–4.2 m, stop the ray at the trunk. 2 km away the ray misses, and back it hits. The frame time is in Forest runs and boughs | ✅ rays within 0.06 m, the capsule and the rider within 0.1 m, the crash by the wall rule |
-| Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
+| Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,835 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
+| Street spot samples on full-density returns (`57_verify_street_spots.py`), read by eye against a test fixed before the draw | Plaza ledges 18 of 23 real; flat bars 0 of 5, gaps 7 of 8, wallrides 2 of 3, banks to walls 1 of 1, roof drops 23 of 23 | ❌ plaza ledges: S8's bar is 20 of 23. The other kinds have no bar: this is their precision |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again | 1,279 rideable of 2,623 placed. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
@@ -2957,7 +3007,7 @@ cd pipeline
 ../.tools/env/bin/python 50_export_engine.py 3 2 # again: levels the ground across the runs' lines
 ../.tools/env/bin/python 51_runs.py             # again, on the levelled ground (clears the trees on the lines)
 ../.tools/env/bin/python 55_snow_textures.py
-../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~2 min)
+../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~10 min at load 30; fetches full-density returns once, about 5 min, s3-us-west-2.amazonaws.com allowed)
 ../.tools/env/bin/python features.py             # built features and event courses -> game/features.json (~20 s)
 ../.tools/env/bin/python free_ride_streets.py    # places on the streets for free-ride -> game/streets.json (~3 s)
 cd .. && godot --headless --path game --import
@@ -2982,6 +3032,7 @@ godot --headless --audio-driver Dummy --fixed-fps 60 --path game --script res://
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
+(cd pipeline && ../.tools/env/bin/python 57_verify_street_spots.py)   # street spot samples on full-density returns -> data/out/street_spot_samples/, scored with street_spot_labels.json, ~30 s
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
 ```
 

@@ -2,15 +2,19 @@ extends Node3D
 ## The street spots of pipeline/56_street_spots.py, placed on the engine's ground.
 ##
 ## Built once by tools/build_scene.gd (build()) and saved as res://assets/spots/spots.scn:
-##   - rails (stairway handrails and OSM handrails): a 5 cm bar RAIL_H over the ground on posts,
-##     a StaticBody3D in the "rail" group;
+##   - rails (stairway handrails and OSM handrails) and flat bars (level OSM handrails): a 5 cm bar
+##     RAIL_H over the ground on posts, a StaticBody3D in the "rail" group;
 ##   - ledges and walls: a concrete box along the wall, in the "ledge" group. A free-standing
 ##     wall stands its measured height over the ground; a retaining wall's line is on its upper
 ##     side, so its box is flush with the upper ground and drops to the lower;
 ##   - banks: a slab from the bank's top to its foot, in the "bank" group;
 ##   - walls OSM puts on a bridge or deck are left out: the lidar's height for them is the deck's;
 ##   - stair sets without a rail and skateparks: markers only (the terrain is the stairs), in the
-##     "stairs" and "skatepark" groups.
+##     "stairs" and "skatepark" groups;
+##   - gaps, wallrides, banks to walls and roof drops: markers only, in groups of their own. The terrain,
+##     the wall spot or the building is the thing itself, so they add no collider and can't move a ride;
+##   - a plaza ledge the finder found as a row of separate blocks (broken): a marker too, in the "ledge"
+##     group. Its line runs across the gaps between the blocks, so a box along it would be no ledge there.
 ## Every spot carries its id, kind, name, OSM ids and exported line as metadata ("line": the
 ## pipeline's line in the Godot frame), the line it was placed on ("placed": the top of the rail
 ## or ledge, one array per piece), and its drop and pitch measured on the engine ground. The 3×
@@ -44,10 +48,11 @@ const BAND_UP := 2.2
 const MIN_PIECE_M := 1.0
 const DRAW_M := 600.0
 
-const COLOURS := {"rail": Color8(70, 76, 84), "ledge": Color8(167, 163, 154),
+const COLOURS := {"rail": Color8(70, 76, 84), "flatbar": Color8(70, 76, 84), "ledge": Color8(167, 163, 154),
 		"wall": Color8(150, 146, 138), "bank": Color8(180, 176, 168)}
-const GROUPS := {"rail": "rail", "ledge": "ledge", "wall": "ledge", "bank": "bank",
-		"stairs": "stairs", "skatepark": "skatepark"}
+const GROUPS := {"rail": "rail", "flatbar": "rail", "ledge": "ledge", "wall": "ledge", "bank": "bank",
+		"stairs": "stairs", "skatepark": "skatepark", "gap": "gap", "wallride": "wallride",
+		"bank_to_wall": "bank_to_wall", "roof_drop": "roof_drop"}
 
 
 ## street_spots.json in this checkout's data/out, beside game/.
@@ -124,8 +129,8 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 			rep.ground_minus_line_m.append(g[g.size() - 1] - p.y)
 		var node: Node3D
 		var m := {}
-		match kind:
-			"rail", "ledge", "wall":
+		match "marker" if s.get("broken", false) else kind:
+			"rail", "flatbar", "ledge", "wall":
 				var res := _linear(s, line, g, data, runs, mat)
 				if res.is_empty():
 					rep.skipped.append({"id": s.id, "kind": kind, "why": "cut away by a run"})
@@ -139,7 +144,7 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 				var res := _bank(s, line, g, mat)
 				node = res.node
 				m = res.metrics
-			_:  # stairs, skatepark
+			_:  # stairs, skatepark, a row of blocks, and the kinds that mark what's already there
 				node = Node3D.new()
 				node.position = Vector3(line[0].x, g[0], line[0].z)
 				if kind == "stairs":
@@ -210,11 +215,12 @@ static func _true_deg(s: Dictionary) -> float:
 static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Array, data: Terrain3DData,
 		runs: _RunGrid, mat: Material) -> Dictionary:
 	var kind: String = s.kind
+	var bar: bool = kind in ["rail", "flatbar"]
 	var retaining: bool = s.get("barrier", "") == "retaining_wall"
 	var n := line.size()
 	var top := PackedFloat32Array()
 	var bottom := PackedFloat32Array()
-	var w := RAIL_W if kind == "rail" else (LEDGE_W if kind == "ledge" else WALL_W)
+	var w := RAIL_W if bar else (LEDGE_W if kind == "ledge" else WALL_W)
 	for i in n:
 		var side := _side(line, i)
 		var lo := g[i]
@@ -223,18 +229,14 @@ static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Arr
 			var h := data.get_height(Vector3(q.x, 0, q.z))
 			if not is_nan(h):
 				lo = minf(lo, h)
-		match kind:
-			"rail":
-				top.append(g[i] + RAIL_H)
-			_:
-				top.append(g[i] + (RETAIN_LIP if retaining else float(s.height_m)))
+		top.append(g[i] + (RAIL_H if bar else (RETAIN_LIP if retaining else float(s.height_m))))
 		bottom.append(lo - BURY)
 	var m := _profile_metrics(line, g)
 	m.true_deg = _true_deg(s)
 	m.engine_deg = m.steepest_deg
 	m.rideable = m.steepest_deg <= MAX_SLIDE_DEG
 	m.width_m = w
-	m.height_over_ground_m = RAIL_H if kind == "rail" else (RETAIN_LIP if retaining else float(s.height_m))
+	m.height_over_ground_m = RAIL_H if bar else (RETAIN_LIP if retaining else float(s.height_m))
 	# Pieces clear of the runs.
 	var keep := []
 	var run_hit := ""
@@ -272,9 +274,9 @@ static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Arr
 			var i1: int = kept[mini(a + 1, kept.size() - 1)]
 			for k in range(i0, i1 + 1):
 				lo = minf(lo, bottom[k])
-			bots.append(lo if kind != "rail" else top[i] - RAIL_W)
+			bots.append(lo if not bar else top[i] - RAIL_W)
 		_tube(faces, pts, bots, w)
-		if kind == "rail":
+		if bar:
 			var since := POST_EVERY
 			var prev := line[idx[0]]
 			for k in idx.size():
