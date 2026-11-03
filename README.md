@@ -955,7 +955,7 @@ rate, with a rate of 4 going uphill (Carpenter 2022). Over a metre along a plank
 | μ going forward | 0.2 | the same | a choice, for the same reason. It only sets where a plank starts to glide pitched down (11°) and how fast it stops, not the climbing pace |
 | Stride builds at | 2 m/s² | the same | the skis' push |
 | Turn | 1.5 rad/s, a kick turn in 2 s | the same | a choice |
-| Changing over | 2 s | 5 s | a choice: a real one takes minutes, and these are seconds of play. The splitboard's is longer since the board has to come apart or together, with its clips and bindings as well as its skins (Grant 2015) |
+| Changing over | 2 s | 5 s | a choice, as seconds of play. The splitboard's is longer since the board has to come apart or together, with its clips and bindings as well as its skins (Grant 2015) |
 
 **On skins** the nap grips backwards and slides forwards. Pointing up a slope under 30° with nothing held the plank
 stands still (0.000 m in 5 s at 20°); past it the plank slips back, 14.2 m in 5 s at 35°, however hard the rider walks.
@@ -1841,7 +1841,7 @@ of the real ones. The velocity lies in the ground's plane, or the slide would sh
 Twenty seconds on South Michigan Street came to 1.093 m/s, 1.6 % under the figure.
 
 **Stairs.** 92 to 95 steps a minute is the self-preferred pace that people climbing 13 and 31 floors sustained, and
-Halder (2020, *The Fight on the Flights*, Lund University) calls about that tolerable for 9 to 15 minutes. It's in
+Halder (2020, *The Fight on the Flights*, Lund University) measures it. It's in
 ordinary shoes, as nothing is published in ski boots. The rate is in steps, so a stairway takes as long as the real
 one, whatever the relief. The Blaine Street Stairs are 255 steps as OSM tags them (293 published) over 148 m in plan: 163.6 s at
 93.5 a minute, and the test's walker took 163.0 s and gained 158.6 m of the engine's ground, where the real stairs

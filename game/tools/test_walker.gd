@@ -9,13 +9,17 @@
 #   4. 5 minutes each of a random walk up and down a stairway, about a steep hillside, and over a building and its
 #      roof never leaves the walker inside a mesh or under the ground, and the look for a mesh does see one inside a
 #      building;
-#   5. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back.
+#   5. the plank and the walker: F waits out a change-over, T does nothing on foot, the skins come off with the plank
+#      and the free-ride's push stays; Esc holds the walker, Restart and the way out end it, and a heli takes it aboard;
+#   6. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Walker = preload("res://scripts/walker.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 const WITHIN := 0.1             # of the cited stair time (the task)
 const PACE_WITHIN := 0.05       # of the cited pace, on a street this flat: Tobler moves it by less
@@ -106,8 +110,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_walker_career_%d.json" % OS.get_process_id())
+	Scratch.saves()
 	var maps: Node = get_root().get_node("Maps")
 	change_scene_to_file(maps.seattle_scene)
 	for i in 30:
@@ -117,7 +120,7 @@ func _run() -> void:
 	ride._use_profile("ski")
 	var ok := true
 	var only := OS.get_cmdline_user_args()
-	for section in [_on_the_flat, _blaine, _walls, _random_walks, _at_a_ski_area]:
+	for section in [_on_the_flat, _blaine, _walls, _the_plank, _random_walks, _at_a_ski_area]:
 		if not only.is_empty() and not String(section.get_method()).substr(1) in only:  # a name from the command line alone
 			continue
 		var t1 := Time.get_ticks_msec()
@@ -230,6 +233,9 @@ func _on_the_flat(ride: Node) -> bool:
 	ok = _check("and P again the keys", w.driver is Walker.Keys) and ok
 	# Esc leaves it, and the next ride starts on skis.
 	_press(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	(ride._pause.find_child("Back", true, false) as Button).pressed.emit()
 	await process_frame
 	await process_frame
 	ok = _check("Esc to the menu puts the walker away and the camera on the rider", not ride.on_foot and not w.visible and ride.chase.rider == r) and ok
@@ -515,6 +521,111 @@ func _smith_tower(ride: Node) -> Dictionary:
 			continue
 		return {"at": Vector3(at.x, ground, at.z), "n": n, "top": box.end.y, "height": box.end.y - ground}
 	return {}
+
+
+## The walker against skins, the pause and the heli. On skins the plank's state goes with the plank: F waits out a
+## change-over, T does nothing on foot, the free-ride's own push is still there after skins and after a click-in.
+func _the_plank(ride: Node) -> bool:
+	print("The plank and the walker")
+	var dir := (STREET_B - STREET_A).normalized()
+	var r: CharacterBody3D = await _riding_at(ride, STREET_A, dir)
+	r.driver = Skis.new()
+	await _standing(r)
+	var push: float = r.profile.skate_max
+	var ok := _check("a free-ride's push is its own: %.1f m/s" % push, push == FreeRide.cross_country(ride.profile).skate_max and push > ride.profile.skate_max)
+	r.velocity = Vector3.ZERO
+	ok = _check("T starts a change-over", ride.change_over() and r.changing_over()) and ok
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	ok = _check("F in a change-over: not out of the bindings (%s)" % ride._trick_text, not ride.on_foot and r.changing_over()) and ok
+	while r.changing_over():
+		await physics_frame
+	ok = _check("on skins, walking on W doesn't spend a boost", r.on_skins() and not _boosts_on_skins(r)) and ok
+	r.velocity = Vector3.ZERO
+	ok = _check("T back to riding", ride.change_over()) and ok
+	while r.changing_over():
+		await physics_frame
+	ok = _check("riding again, with the free-ride's push (%.1f m/s)" % r.profile.skate_max, not r.on_skins() and r.profile.skate_max == push) and ok
+	ok = _check("T again and R: the push through a put-back too", ride.change_over()) and ok
+	while r.changing_over():
+		await physics_frame
+	ride._free_ride_back("asked")
+	await physics_frame
+	ok = _check("  %.1f m/s" % r.profile.skate_max, not r.on_skins() and r.profile.skate_max == push) and ok
+	r = await _riding_at(ride, STREET_A, dir)
+	r.driver = Skis.new()
+	await _standing(r)
+	r.velocity = Vector3.ZERO
+	ride.change_over()
+	while r.changing_over():
+		await physics_frame
+	var w: CharacterBody3D = await _step_out(ride)
+	ok = _check("out of the bindings on skins: the walker carries the plank (%s)" % w.profile.kind, ride.on_foot and w.profile.kind == "ski") and ok
+	ok = _check("T on foot does nothing", not ride.change_over() and not r.changing_over()) and ok
+	await _seconds(Walker.BINDINGS_S + 0.1)
+	# Esc holds the walker; Tab's free camera is the same hold as a rider's.
+	var panel: Control = ride._pause
+	var at: Vector3 = w.global_position
+	(w.driver as Hold).move = 1.0
+	await _seconds(0.5)
+	_press(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	at = w.global_position
+	await _seconds(0.5)
+	ok = _check("Esc on foot: the tree paused, the walker where it was", paused and panel.visible and w.global_position == at and ride.on_foot) and ok
+	(panel.find_child("Restart", true, false) as Button).pressed.emit()
+	await physics_frame
+	await physics_frame
+	ok = _check("Restart on foot: on the plank at the start, in the count, the walker gone", not paused and not ride.on_foot and ride.rider.visible
+			and ride.free_ride != null and ride.state == ride.State.COUNT and not ride.rider.on_skins() and ride.chase.rider == ride.rider) and ok
+	r = await _riding_at(ride, STREET_A, dir)
+	r.driver = Skis.new()
+	await _standing(r)
+	w = await _step_out(ride)
+	await _seconds(Walker.BINDINGS_S + 0.1)
+	# The map opens on foot, and backing out leaves it on foot.
+	var o = ride._map_overlay()
+	ride.phone_heli()
+	await process_frame
+	o.cancel_pick()
+	await physics_frame
+	ok = _check("H on foot, then Esc on the map: still on foot, its trees' colliders round it", ride.on_foot and ride.state == ride.State.RIDE and ride._trees.target == w) and ok
+	var from: Vector3 = w.global_position
+	ride.fly_heli({"x": from.x + 300.0, "z": from.z, "mark": {}})
+	while ride._heli == null or not ride._heli.has_method("skip"):
+		await physics_frame
+	ok = _check("a heli takes the walker aboard: on the plank from here on", not ride.on_foot and ride.state == ride.State.HELI) and ok
+	var t := 0
+	while ride.state == ride.State.HELI and t < 60 * Engine.physics_ticks_per_second:
+		if ride._heli:
+			ride._heli.skip()
+		await physics_frame
+		t += 1
+	ok = _check("  and drops it riding: %.0f m from the pick" % Vector2(ride.rider.global_position.x - from.x - 300.0, ride.rider.global_position.z - from.z).length(),
+			ride.state == ride.State.RIDE and ride.rider.visible and not ride.on_foot) and ok
+	r = await _riding_at(ride, STREET_A, dir)
+	r.driver = Skis.new()
+	await _standing(r)
+	w = await _step_out(ride)
+	await _seconds(Walker.BINDINGS_S + 0.1)
+	ok = _check("on foot once more", ride.on_foot) and ok
+	_press(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	(panel.find_child("Back", true, false) as Button).pressed.emit()
+	await physics_frame
+	return _check("Back to the runs on foot: the menu, the walker gone, the tree running", ride.state == ride.State.MENU and not ride.on_foot and not paused and ride.free_ride == null) and ok
+
+
+## Whether a tuck on skins would spend the boost.
+func _boosts_on_skins(r: CharacterBody3D) -> bool:
+	var tuck: bool = r.tuck
+	r.tuck = true
+	var boosts: bool = r.can_boost()
+	r.tuck = tuck
+	return boosts
 
 
 func _at_a_ski_area(ride: Node) -> bool:

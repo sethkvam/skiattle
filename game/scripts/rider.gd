@@ -293,6 +293,7 @@ var _slip_gap := 0.0
 var _slide: Dictionary = {}
 var _change_left := 0.0     # s left changing over, and the profile it ends on
 var _change_to: Resource = null
+var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
 
@@ -322,7 +323,7 @@ func _ready() -> void:
 
 ## Whether it can step out of its bindings (scripts/walker.gd): up, on what it's standing on, and about stopped.
 func can_step_out() -> bool:
-	return on_snow and velocity.length() <= GETUP_V and not (on_water or sunk or fallen or grinding or wall_riding)
+	return on_snow and velocity.length() <= GETUP_V and not (on_water or sunk or fallen or grinding or wall_riding or changing_over())
 
 
 ## Clicked in by the walker: where it stood, on what it stood on, at a standstill, with no air before the snow.
@@ -339,7 +340,7 @@ func click_in(pos: Vector3, facing: Vector3) -> void:
 ## Stand still at pos with the skis pointing along facing (horizontal part).
 func place(pos: Vector3, facing: Vector3) -> void:
 	if profile.on_skins():  # put back anywhere, it rides: it can change over again
-		profile = load(profile.ride_path)
+		profile = riding_profile()
 	_change_left = 0.0
 	_walk_v = 0.0
 	_tuck_wait = false
@@ -1197,7 +1198,7 @@ func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt
 
 ## Whether a boost pushes now: tucked on the snow, and not braking, planing, down or in a manual.
 func can_boost() -> bool:
-	return on_snow and tuck and not brake and not on_water and not fallen and not _manual
+	return on_snow and tuck and not brake and not on_water and not fallen and not _manual and not profile.on_skins() and _change_left <= 0.0
 
 
 ## Whether this plank takes skins, or has them on.
@@ -1210,6 +1211,16 @@ func on_skins() -> bool:
 	return profile.on_skins()
 
 
+## The plank this rider rides on: its profile, or on skins the one they went on over. A skins' ride_path is
+## the stock plank's, which would lose a free-ride's copy with its own push.
+func riding_profile() -> Resource:
+	if not profile.on_skins():
+		return profile
+	if _ride_profile != null and _ride_profile.skins_path == profile.resource_path:
+		return _ride_profile
+	return load(profile.ride_path)
+
+
 func changing_over() -> bool:
 	return _change_left > 0.0
 
@@ -1220,7 +1231,11 @@ func change_over() -> bool:
 	if not can_tour() or _change_left > 0.0 or not on_snow or fallen or sunk or on_water or velocity.length() > CHANGE_V:
 		return false
 	var skins: Resource = profile if profile.on_skins() else load(profile.skins_path)
-	_change_to = load(skins.ride_path) if profile.on_skins() else skins
+	if profile.on_skins():
+		_change_to = riding_profile()
+	else:
+		_ride_profile = profile
+		_change_to = skins
 	_change_left = skins.change_s
 	charge = 0.0
 	_was_jump = false
@@ -1231,6 +1246,7 @@ func change_over() -> bool:
 ## this plank has them.
 func put_on_skins() -> bool:
 	if profile.skins_path != "":
+		_ride_profile = profile
 		profile = load(profile.skins_path)
 	return profile.on_skins()
 
