@@ -31,7 +31,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_biathlon_career.json")
+	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_biathlon_career_%d.json" % OS.get_process_id())
 	if FileAccess.file_exists(Events.career_path):
 		DirAccess.remove_absolute(Events.career_path)
 	var ok := _shots()

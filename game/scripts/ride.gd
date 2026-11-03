@@ -163,7 +163,7 @@ func _setup() -> void:
 	_load_best()
 	events_data = Events.load_file()
 	career = Events.Career.new(Events.career_path)
-	ghosts = Ghost.Keeper.new(root, Events.career_path.get_base_dir().path_join("ghosts"))
+	ghosts = Ghost.Keeper.new(root, Events.career_path.get_basename() + "_ghosts")
 	if not score_hook.is_valid():
 		score_hook = _no_score
 	_build_hud()
@@ -1372,7 +1372,7 @@ func _take_off(o: Dictionary) -> void:
 func _touch(o: Dictionary) -> void:
 	if clock - o.touched < Rivals.KNOCK_AGAIN_S:
 		return
-	var who: String = Rivals.touch(rider, o.rider, career.grudge(o.id))
+	var who: String = Rivals.touch(rider, o.rider, o.bot.grudge)  # what it started with: a knock counts from the next stage
 	if who == "":
 		return
 	o.touched = clock
