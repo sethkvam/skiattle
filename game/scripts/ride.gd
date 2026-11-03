@@ -40,6 +40,7 @@ const Events = preload("res://scripts/events.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Features = preload("res://scripts/features.gd")
+const Secrets = preload("res://scripts/secrets.gd")
 
 const COUNT_S := 3.0
 const GATE_M := 25.0
@@ -77,6 +78,7 @@ enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT }
 var state := State.MENU
 var _before_free := State.RIDE
 var courses: Array = []
+var _secrets: Node3D  # the map's secret buildings, if it has any
 var course = null
 var rider: CharacterBody3D
 var chase: Camera3D
@@ -141,11 +143,17 @@ func _setup() -> void:
 	for p in root.get_node("Courses").get_children():
 		(picked if p.get_meta("kind", "") == "hand-picked" else fall_lines).append(Course.from_path(p))
 	courses = picked + fall_lines
+	_secrets = root.get_node_or_null(Secrets.NODE)
+	if _secrets:
+		_list_secrets()
+		_secrets.found.connect(func(_id: String) -> void: _list_secrets())
 	for path in PROFILE_PATHS:
 		profiles.append(load(path))
 	rider = Rider.new()
 	rider.name = "Rider"
 	root.add_child(rider)
+	if _secrets:
+		_secrets.rider = rider
 	pick_rider(_load_rider_pick())
 	_pause_rider(true)
 	rider.visible = false
@@ -169,6 +177,13 @@ func _setup() -> void:
 	if _maps:
 		_maps.setup(root)
 	_show_menu()
+
+
+## A found building's run goes after the hand-picked runs (scripts/secrets.gd).
+func _list_secrets() -> void:
+	var rest := courses.filter(func(c) -> bool: return c.kind != "secret")
+	var n := rest.filter(func(c) -> bool: return c.kind == "hand-picked").size()
+	courses = rest.slice(0, n) + _secrets.found_courses() + rest.slice(n)
 
 
 func _add_actions() -> void:
