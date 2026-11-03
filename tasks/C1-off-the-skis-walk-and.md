@@ -25,8 +25,8 @@ new `scripts/walker.gd`; `ride.gd` (switching between rider and walker, the came
 
 ## Done when
 
-- [ ] A headless test steps out at the foot of the Blaine Street Stairs and walks up them in the time the cited stair rate gives (±10 %).
-- [ ] It climbs a punched-window facade to the roof, is refused by a curtain wall, then clicks in on the roof and rides off from a standstill with no speed jump at the switch.
-- [ ] A 5-minute random walk never leaves the walker inside a mesh or under the ground.
+- [x] A headless test steps out at the foot of the Blaine Street Stairs and walks up them in the time the cited stair rate gives (±10 %).
+- [x] It climbs a punched-window facade to the roof, is refused by a curtain wall, then clicks in on the roof and rides off from a standstill with no speed jump at the switch.
+- [x] A 5-minute random walk never leaves the walker inside a mesh or under the ground.
 
 ## Comments

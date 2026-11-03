@@ -107,7 +107,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var tmp := OS.get_environment("TMPDIR")
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_walker_career.json")
+	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_walker_career_%d.json" % OS.get_process_id())
 	var maps: Node = get_root().get_node("Maps")
 	change_scene_to_file(maps.seattle_scene)
 	for i in 30:
@@ -187,6 +187,47 @@ func _on_the_flat(ride: Node) -> bool:
 	w.global_position.y = h - FreeRide.OFF_MAP_M - 5.0
 	await _seconds(1.5)
 	ok = _check("under the ground: back up, on foot, on its feet", ride.on_foot and ride.free_ride.resets[-1].why == "off the map" and w.is_on_floor()) and ok
+	# R while clicking in: put back, on foot, the click-in called off.
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	await _seconds(0.5)
+	_press(KEY_R)
+	await process_frame
+	await process_frame
+	await _seconds(Walker.BINDINGS_S + 1.0)
+	ok = _check("R while clicking in calls the click-in off", ride.on_foot and not w.ready_to_ride) and ok
+	# The autopilot before stepping out doesn't come back with the rider: the keys do.
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	while ride.on_foot:
+		await physics_frame
+	await _standing(r)
+	ride._toggle_autopilot()
+	var piloted: bool = r.driver != ride._keys
+	await _standing(r)
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	var out: bool = ride.on_foot
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	while ride.on_foot:
+		await physics_frame
+	ok = _check("after P, out and back in: the keys drive the rider and P is off", piloted and out and r.driver == ride._keys and ride._autopilot == null) and ok
+	r.driver = skis
+	await _standing(r)
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	w = ride.walker
+	w.driver = hold
+	ride._toggle_autopilot()
+	ok = _check("P on foot gives the walker a random walk", w.driver is Walker.RandomWalk) and ok
+	ride._toggle_autopilot()
+	ok = _check("and P again the keys", w.driver is Walker.Keys) and ok
 	# Esc leaves it, and the next ride starts on skis.
 	_press(KEY_ESCAPE)
 	await process_frame
@@ -271,14 +312,24 @@ func _walls(ride: Node) -> bool:
 	ok = await _refused_by(ride, blank, "blank") and ok
 	ok = await _mantle_a_ledge(ride) and ok
 	var up := false
+	var climbed := {}
 	for wall in punched:
 		var result: Dictionary = await _climb_to_roof(ride, wall)
 		if result.ok:
 			up = true
+			climbed = wall
 			ok = await _ride_off(ride, wall) and ok
 			break
 		print("  not this one (%.0f, %.0f): %s" % [wall.at.x, wall.at.z, result.why])
 	ok = _check("a punched-window facade climbed to its roof", up) and ok
+	for kind in ["snowboard", "snowskate"]:
+		if up:
+			print("  on the %s" % kind)
+			ride._use_profile(kind)
+			var again: Dictionary = await _climb_to_roof(ride, climbed)
+			ok = _check("up it again with the %s on the back" % kind, again.ok and ride.walker.figure.profile.kind == kind) and ok
+			ok = await _ride_off(ride, climbed) and ok
+	ride._use_profile("ski")
 	ok = await _tower(ride) and ok
 	ride._show_menu()
 	return ok
