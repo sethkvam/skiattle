@@ -24,7 +24,7 @@ const Self = preload("res://scripts/web.gd")
 
 const REACH := 60.0         # m, the longest web
 const CONE_DEG := 30.0      # the cone's full width
-const AIM_UP_DEG := 35.0    # the cone's axis over the skis' heading: 20-50° up
+const AIM_UP_DEG := 30.0    # the cone's axis over the skis' heading: 15-45° up (README, the sweep)
 const ABOVE := 10.0         # m the anchor stands over the soles, at least
 const RAYS := 160           # in the cone: 2.2 m apart at REACH, so a thin tower or the Great Wheel is found
 const RETRY_S := 0.1        # s between tries while the key is held after a miss
@@ -263,7 +263,7 @@ class View extends Node3D:
 		if rope == null:
 			return
 		_grown = minf(_grown + delta / SHOOTS_IN_S, 1.0)
-		var hand: Vector3 = rider.global_position + Vector3.UP * 1.55
+		var hand: Vector3 = rider.figure.hand_position(rider.figure.rope_hand)
 		var span: Vector3 = (rope.anchor - hand) * _grown
 		var along := span.normalized()
 		var across := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()

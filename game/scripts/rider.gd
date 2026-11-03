@@ -1391,6 +1391,7 @@ func _pose(delta: float) -> void:
 	p.deck_yaw = _deck_yaw
 	p.deck_rest_yaw = _deck_rest_yaw
 	p.deck_turning = _deck_roll != _deck_roll_to or _deck_yaw != _deck_yaw_to
+	p.rope_up = (rope.anchor - global_position - Vector3.UP * Web.HAND).normalized() if rope else Vector3.ZERO
 	figure.pose(p, delta)
 
 

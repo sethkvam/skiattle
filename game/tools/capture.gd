@@ -21,7 +21,7 @@ const Spots = preload("res://scripts/spots.gd")
 const Features = preload("res://scripts/features.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Figure = preload("res://scripts/rider_figure.gd")
-const RIDER_POSES := ["stand", "tuck", "carve", "air", "air_nose", "crash", "mat"]
+const RIDER_POSES := ["stand", "tuck", "carve", "air", "air_nose", "web", "crash", "mat"]
 const SETTLE_FRAMES := 60  # let Terrain3D LODs, shadows and visibility ranges settle
 
 var _scene: Node3D
@@ -202,7 +202,7 @@ func _pose_rider(shot: Dictionary) -> void:
 	if _rider.profile != prof:
 		_rider.profile = prof
 	var fig: Figure = _rider.figure
-	var height := 2.0 if String(shot.pose).begins_with("air") else 0.0
+	var height := 2.0 if String(shot.pose).begins_with("air") or shot.pose == "web" else 0.0
 	_rider.place(shot.at + Vector3.UP * height, shot.fwd)
 	fig.lie_down(shot.pose == "mat")
 	var p := Figure.Pose.new()
@@ -226,6 +226,9 @@ func _pose_rider(shot: Dictionary) -> void:
 		"air_nose":
 			p.air_s = 0.6
 			p.grab_name = prof.grab_tuck
+		"web":
+			p.air_s = 0.6
+			p.rope_up = (shot.fwd * 0.6 + Vector3.UP).normalized()
 		"crash":
 			p.fallen = true
 			p.velocity = shot.fwd * 4.0
