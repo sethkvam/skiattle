@@ -8,10 +8,11 @@
 #      be skipped, the heart up on arrival and down on the mat, and the time in the career file; then
 #      on its own shooting, on the snowboard, and a bout on the keys.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd
-# The career file it writes is in the temp folder, never the player's user://career.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
+const Scratch = preload("res://tools/scratch.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 
 
@@ -30,10 +31,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_biathlon_career.json")
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Scratch.saves()
 	var ok := _shots()
 	ok = _heart() and ok
 	print("  rules in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
@@ -383,6 +381,7 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 	Input.action_release("ride_brake")
 	var ok := _check("D moves the sight %.2f m a second, Shift holds the breath (%.1f s), S brings it down %.2f m" % [moved, hold, was.y - ride._aim.y],
 			absf(moved - ride.AIM_MS) < 0.02 and hold > 0.9 and ride._aim.y < was.y - 0.4)
+	ok = await _pause_on_the_mat(ride) and ok
 	for i in 5:
 		Input.action_press("ride_jump")
 		for k in 3:
@@ -396,7 +395,34 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 	ok = _check("five wide shots on the keys: %s, %d laps owed, and the keys drive the rider off" % [r.results, r.penalty_laps],
 			r.results.size() == 1 and r.results[0].misses == 5 and r.phase == "penalty" and r.penalty_laps == 5
 			and ride.state == ride.State.RIDE and ride.rider.driver == ride._keys) and ok
+	# A biathlon is one stage: Restart starts it from the top, here from the mat.
+	ride._restart()
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	ride._start_bout()
+	await _tap(KEY_ESCAPE)
+	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+	await physics_frame
+	ok = _check("Restart from the mat: the biathlon from the top, the view off the sights", ride.state == ride.State.COUNT and ride.race != r
+			and ride.race.shots == 0 and ride.race.results.is_empty() and ride.chase.is_current() and not ride._reticle.visible and not paused) and ok
 	return ok
+
+
+## Esc on the mat: the clock, the sight and the heart stop where they are, and Esc again goes on.
+func _pause_on_the_mat(ride: Node) -> bool:
+	await _tap(KEY_ESCAPE)
+	var clock: float = ride.clock
+	var aim: Vector2 = ride._aim
+	var bpm: float = ride.race.heart.bpm
+	var sway: Vector2 = ride.race.sway.offset
+	for i in 60:
+		await physics_frame
+	var ok := _check("Esc on the mat holds the clock, the sight and the heart", paused and ride.state == ride.State.SHOOT and ride.clock == clock
+			and ride._aim == aim and ride.race.heart.bpm == bpm and ride.race.sway.offset == sway)
+	await _tap(KEY_ESCAPE)
+	for i in 10:
+		await physics_frame
+	return _check("Esc again: on the mat still, the clock going", not paused and ride.state == ride.State.SHOOT and ride.clock > clock and ride._scope.is_current()) and ok
 
 
 ## Whether the rays from the muzzle to each target's centre meet nothing, prone and standing.
@@ -415,3 +441,17 @@ func _clear(ride: Node, r) -> bool:
 func _check(what: String, cond: bool) -> bool:
 	print("  %s: %s" % [what, "ok" if cond else "FAIL"])
 	return cond
+
+
+## A key pressed and let go, and the frames for it to arrive.
+func _tap(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
+	var up := e.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
+	await process_frame
