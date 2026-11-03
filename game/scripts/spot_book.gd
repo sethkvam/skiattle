@@ -2,8 +2,9 @@ extends Node
 ## The spot book (task Q1, docs/GAME_LOOP.md section 3): the city's street spots as things to find, as
 ## SSX 3's crystals are. A rideable spot (meta "rideable" true, scripts/spots.gd) is found the first time
 ## the rider grinds it, rides its wall, or passes it on the snow within FIND_M of its line, on any run or
-## event. Found spots go in the career file (Events.Career.found) at once, with the time; the first find
-## shows a line on the HUD, and the run picker shows the count, overall and near each run. Q2 will read it.
+## event. Found spots go in the career file (Events.Career.found) at once, under a key that outlasts a rebuild
+## (Spots.key_of), with the time and how; the first find shows a line on the HUD, and the run picker shows the
+## count, overall and near each run. Q2 will read it. A find under the autopilot counts, as its best times do.
 ##
 ## The book reads the rider and writes nothing to it: a ride with it matches one without it, tick for tick
 ## (tools/trace_game_mode.gd). It watches the rider ride.gd drives, not a heat's other riders. On a map with no
@@ -23,7 +24,7 @@ const RUN_STEP_M := 5.0   # m along a run between lookups: 25.12 m at worst betw
 const LINE_S := 4.0       # s the HUD line stays
 const WALL_REACH_M := 1.0 # m from the rider to the wall it is riding, for the ray that names the wall
 
-var spots: Array = []     # the rideable ones: {id, kind, name, lines: [PackedVector3Array], depth (m)}
+var spots: Array = []     # the rideable ones: {id, key, kind, name, lines: [PackedVector3Array], depth (m)}
 var career                # Events.Career
 var _rider: CharacterBody3D
 var _by_id := {}          # spot id -> spot
@@ -72,8 +73,8 @@ func total() -> int:
 	return spots.size()
 
 
-## How many spots of this map's book are found. A found id the map no longer has (a rebuilt
-## street_spots.json) isn't counted, and stays in the career file.
+## How many spots of this map's book are found. A found key the map no longer has (a spot a rebuilt
+## street_spots.json drops) isn't counted, and stays in the career file.
 func count() -> int:
 	var n := 0
 	for spot: Dictionary in spots:
@@ -83,7 +84,7 @@ func count() -> int:
 
 
 func is_found(spot: Dictionary) -> bool:
-	return career.found.has(str(spot.id))
+	return career.found.has(spot.key)
 
 
 ## The spots within NEAR_RUN_M of course c's line.
@@ -162,7 +163,7 @@ func _on_wall_rode(_w: Dictionary) -> void:
 func _find(spot: Dictionary, how: String) -> void:
 	if is_found(spot):
 		return
-	career.found[str(spot.id)] = int(Time.get_unix_time_from_system())
+	career.found[spot.key] = {"t": int(Time.get_unix_time_from_system()), "how": how}
 	career.save()
 	_line.text = "Spot found: %s%s   %s of %s" % [spot.kind, ", %s" % spot.name if spot.name != "" else "",
 			_thousands(count()), _thousands(total())]
@@ -179,7 +180,7 @@ func _read(spots_node: Node) -> void:
 	for n: Node in spots_node.get_children():
 		if not n.get_meta("rideable", false):
 			continue
-		var spot := {"id": int(n.get_meta("spot_id")), "kind": String(n.get_meta("kind")),
+		var spot := {"id": int(n.get_meta("spot_id")), "key": Spots.key_of(n), "kind": String(n.get_meta("kind")),
 				"name": String(n.get_meta("spot_name", "")), "lines": n.get_meta("placed", [n.get_meta("line")]),
 				"depth": float(n.get_meta("height_over_ground_m", 0.0))}
 		spots.append(spot)

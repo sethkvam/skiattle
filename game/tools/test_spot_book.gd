@@ -14,8 +14,10 @@
 #    5 cm bar, so the cast is a cylinder.
 # 6. A restart: the found set is in the file, and the map loaded again reads it back; the picker's counts show it
 #    and match a scan of each run's line.
-# Rides on skis. The career file it writes is in the temp folder, never the player's user://career.json. Exits 1 if
-# a check fails.
+# 7. A rebuild's new ids: renumbered, the map keeps its finds, each spot under a key only it has; the file says how
+#    each was found.
+# Rides on skis. The files it writes are in a scratch folder (tools/scratch.gd), never the player's. Exits 1 if a
+# check fails.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
@@ -23,6 +25,7 @@ const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Spots = preload("res://scripts/spots.gd")
 const SpotBook = preload("res://scripts/spot_book.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 const RUNS := ["Admiral to Alki Beach", "Queen Anne to the Needle"]
 const DROP_V := 8.0     # m/s, on to a rail along it, as test_grinds.gd
@@ -63,19 +66,14 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	Events.career_path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_spot_book_%d.json" % OS.get_process_id())
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
+	Scratch.saves()
 	await _load()
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var ok := true
-	for part: Callable in [_who_counts, _the_rule, _grinds, _wall_ride, _cut_back, _passing, _restart]:
+	for part: Callable in [_who_counts, _the_rule, _grinds, _wall_ride, _cut_back, _passing, _restart, _renumbered]:
 		var t1 := Time.get_ticks_msec()
 		ok = await part.call() and ok
 		print("  %s in %.1fs" % [part.get_method(), (Time.get_ticks_msec() - t1) / 1000.0])
-	if FileAccess.file_exists(Events.career_path):
-		DirAccess.remove_absolute(Events.career_path)
 	print("spot book: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
 
@@ -86,7 +84,7 @@ func _load() -> void:
 	for i in 5:
 		await physics_frame
 	_ride = _scene.get_node("Ride")
-	_ride._use_profile("ski")  # whatever user://rider.json holds, without writing it
+	_ride._use_profile("ski")  # whatever the rider file holds, without writing it
 	_book = _ride.spot_book
 	_book.spot_found.connect(func(spot: Dictionary, how: String) -> void: _finds.append([spot, how]))
 	_cam = Camera3D.new()
@@ -112,6 +110,10 @@ func _who_counts() -> bool:
 	print("  placed, rideable by kind: %s" % str(by_kind))
 	var ok := _check("the book holds the %d rideable spots of %d placed" % [rideable, nodes.size()],
 			_book.total() == rideable and rideable > 0 and rideable < nodes.size())
+	var keys := {}
+	for spot: Dictionary in _book.spots:
+		keys[spot.key] = true
+	ok = _check("each spot in the book has a key of its own (%d)" % keys.size(), keys.size() == _book.total()) and ok
 	var line: Label = _ride._menu.find_child("SpotsFound", true, false)
 	return _check("picker: %s" % line.text, line.text == "Spots found 0 of %s" % SpotBook._thousands(rideable)) and ok
 
@@ -162,15 +164,16 @@ func _grinds() -> bool:
 	var named: String = rail.node.get_meta("spot_name")
 	ok = _check("HUD: %s" % text, text.begins_with("Spot found: rail") and (named == "" or text.contains(named))
 			and text.ends_with("%d of %s" % [_book.count(), SpotBook._thousands(_book.total())])) and ok
-	ok = _check("in the career file at once", _on_disk().has(str(id))) and ok
+	var key := Spots.key_of(rail.node)
+	ok = _check("in the career file at once, as a grind (%s)" % key, _on_disk().get(key, {}).get("how", "") == "grind") and ok
 	# Down the same rail again, with what the first ride found on the snow at its foot already in the book.
-	var when = _book.career.found[str(id)]
+	var when = _book.career.found[key]
 	var n_before: int = _book.count()
 	_finds.clear()
 	var again := await _drop(rail.line, rail.m / 3.0 + 30.0)
 	ok = _check("ground again (%s m): no second find, the count stays %d" % [again.get("length_m", "not ended"), n_before],
 			again.has("length_m") and not _finds.any(func(f: Array) -> bool: return f[0].id == id)
-			and _book.count() == n_before and _book.career.found[str(id)] == when) and ok
+			and _book.count() == n_before and _book.career.found[key] == when) and ok
 	# The Blaine Street Stairs' rail, which the task named. Its OSM name is "East Blaine Street", so it is found as
 	# probe_spots.gd finds it, by the pipeline's known-spot check.
 	var blaine_id := -1
@@ -188,7 +191,7 @@ func _grinds() -> bool:
 		var g := await _drop(l, 2.0)
 		ok = _check("flagged at %.0f°: no grind, not in the book, not found" % blaine.get_meta("engine_deg"),
 				g.is_empty() and _ride.rider.grinds.is_empty() and not _book._by_id.has(blaine_id)
-				and not _book.career.found.has(str(blaine_id))) and ok
+				and not _book.career.found.has(Spots.key_of(blaine))) and ok
 	_stop()
 	return ok
 
@@ -205,7 +208,7 @@ func _wall_ride() -> bool:
 			break
 		var id: int = n.get_meta("spot_id")
 		if n.get_meta("kind", "") != "wall" or n.get_meta("height_over_ground_m", 0.0) < 3.0 \
-				or not n.get_meta("rideable", false) or _book.career.found.has(str(id)):
+				or not n.get_meta("rideable", false) or _book.career.found.has(Spots.key_of(n)):
 			continue
 		var line: PackedVector3Array = n.get_meta("line")
 		if line.size() < 2:
@@ -249,10 +252,10 @@ func _wall_ride() -> bool:
 		if not rider.wall_rides.is_empty() and _finds.size() > 0 and _finds[0][0].id == id and _finds[0][1] == "wall":
 			print("  wall %d, %.1f m high: %.1f m along it, %.2f m up, its collider reads %s" % [id, n.get_meta("height_over_ground_m"),
 					rider.wall_rides[0].distance_m, rider.wall_rides[0].height_m, rider.wall_rides[0].collider])
-			named = str(id)
+			named = Spots.key_of(n)
 			break
 	_stop()
-	return _check("a wall is found by riding it (%d tried)" % tried, named != "" and _on_disk().has(named))
+	return _check("a wall is found by riding it (%d tried), and the file says so" % tried, named != "" and _on_disk().get(named, {}).get("how", "") == "wall")
 
 
 ## A rideable spot a run cut back keeps only its remnant's lines, and riding that remnant finds it. On today's
@@ -396,7 +399,7 @@ func _ride_and_compare(what: String, short_s := 0.0) -> bool:
 			by_pass[f[0].id] = f[0]
 	var want := {}
 	for id: int in scan:
-		if not before.has(str(id)):
+		if not before.has(Spots.key_of(_node_of(id))):
 			want[id] = true
 	ok = _check("  found by passing %s; a scan of the trace finds %s" % [str(by_pass.keys()), str(want.keys())],
 			_same(by_pass.keys(), want.keys())) and ok
@@ -481,8 +484,8 @@ func _restart() -> bool:
 	print("a restart")
 	var n: int = _book.count()
 	var kept: Dictionary = _on_disk()
-	var ok := _check("%d found, %d in the file, each with its time" % [n, kept.size()], n > 0 and kept.size() == n
-			and kept.values().all(func(t) -> bool: return float(t) > 1.0e9))
+	var ok := _check("%d found, %d in the file, each with its time and how" % [n, kept.size()], n > 0 and kept.size() == n
+			and kept.values().all(func(f) -> bool: return float(f.t) > 1.0e9 and f.how in ["grind", "wall", "pass"]))
 	_finds.clear()
 	var ids: Array = _book.career.found.keys()
 	_scene.queue_free()
@@ -493,7 +496,10 @@ func _restart() -> bool:
 	var line: Label = _ride._menu.find_child("SpotsFound", true, false)
 	ok = _check("picker: %s" % line.text, line.text == "Spots found %s of %s" % [SpotBook._thousands(n), SpotBook._thousands(_book.total())]) and ok
 	var shown := 0
-	for b: Button in _ride._menu_list.get_children().filter(func(x): return x is Button):
+	for row: Control in _ride._menu_list.get_children():
+		var b: Control = row.get_child(0) if row is HBoxContainer else row  # S4's rows: the run, then its Trick variant
+		if not b is Button:
+			continue
 		for c in _ride.courses:
 			if b.text.contains(c.name) and _book.run_text(c) != "":
 				ok = _check("  %s" % b.text.strip_edges(), b.text.ends_with(_book.run_text(c))) and ok
@@ -572,6 +578,29 @@ func _stop() -> void:
 	_ride.rider.driver = null
 	_ride._pause_rider(true)
 	_ride.rider.visible = false
+
+
+## The same map with every spot under a new number, as a rebuild gives it: a book read from it finds what the
+## last one found. With the ids as keys, each find would now name another spot.
+func _renumbered() -> bool:
+	print("a rebuild's new ids")
+	var nodes: Array = _scene.get_node("Spots").get_children()
+	var was := {}
+	for n: Node in nodes:
+		was[n] = int(n.get_meta("spot_id"))
+		n.set_meta("spot_id", int(n.get_meta("spot_id")) + 1)
+	var book := SpotBook.new()
+	book.career = _book.career
+	book._read(_scene.get_node("Spots"))
+	var ok := _check("renumbered: %d found, as before" % book.count(), book.count() == _book.count() and book.count() > 0)
+	var same := true
+	for spot: Dictionary in book.spots:
+		same = same and _book.is_found(_book._by_id[spot.id - 1]) == book.is_found(spot)
+	ok = _check("  and the same spots", same) and ok
+	book.free()
+	for n: Node in nodes:
+		n.set_meta("spot_id", was[n])
+	return ok
 
 
 func _on_disk() -> Dictionary:
