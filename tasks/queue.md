@@ -18,28 +18,33 @@ file by day; the dispatcher reads it at every tick and never edits it.
 
 ## Order
 
-The first task whose `Needs` have all closed, that nobody has taken, and whose lane has
-no open PR or taken task is next. Each "after" names the tasks still open. The order is
-G1's (`docs/GAME_LOOP.md`, section 4), with T2 first because it is the one open bug in the
-Rider lane, with S7 and S8 ahead of the other City map tasks because their rules come from S6,
-and with Z1 ahead of X1 at the owner's word (2026-11-01).
+The first task whose `Needs` have all closed, that nobody has taken, and whose lane holds no
+taken task is next; a taken task that has merged and waits on a person with
+`Status: ready-for-human` holds no lane (`tools/tracker.sh`). Each "after" names the tasks still
+open. A task waiting on a person is not listed, because it is never launched again: Z1, K3 and S2
+today. Tasks 1 to 12 are the backlog audit's, in its ranking by what a player would notice (#51,
+2026-11-03). The rest keep G1's order (`docs/GAME_LOOP.md`, section 4), with S8 ahead of the other
+City map tasks because its rules come from S6.
 
-1. T2 Leave the snow at a lip
-2. B1 Biathlon: ski and shoot
-3. Z1 Zombie survival: ride and shoot (after B1)
-4. X1 Ghosts and rivals (after B1)
-5. R2 Free-ride and cross-country (after X1)
-6. S4 Score, combos, boost and judging
-7. S2 Grinds
-8. D3 Snowskate with skate tricks
-9. S5 Wallrides and banks up buildings
-10. D2 Splitboard and skinning uphill (after R2)
-11. M1 Multiplayer: race a cross heat together (after X1)
-12. C1 Off the skis: walk and climb buildings (after R2)
-13. R3 Phone a heli (after R2)
-14. K2 Baker's trail map, lifts and lodges
-15. K3 The Legendary Banked Slalom at Baker (after K2)
-16. S7 Street spot finder rules from the S6 recall table
-17. S8 Street spot rules for bars, gaps, wallrides and drops (after S7)
-18. R4 Tree runs in the city
-19. E1 Secret buildings, the Central Library first (after R4)
+1. F1 Starts on the snow: Red Square, High Point and James Street
+2. P1 Pause, a results line and the controls on screen
+3. A1 Sound
+4. H1 The rider as a jointed figure
+5. O1 The Sound's water all the way to Alki and Fauntleroy
+6. L2 Events at the ski areas: the crosses, Bear Pits and the Exterminator
+7. Q1 The spot book: street spots as things to find
+8. Q2 Progression: goals that open the next map (after S4)
+9. F2 Ride the fall lines in the gate
+10. G2 The gate fails on a scene older than its inputs
+11. W1 Web slinging
+12. P3 Split ride.gd: the modes out of the ride (after S4, X1, R2)
+13. X1 Ghosts and rivals
+14. R2 Free-ride and cross-country (after X1)
+15. S4 Score, combos, boost and judging
+16. D2 Splitboard and skinning uphill (after R2)
+17. M1 Multiplayer: race a cross heat together (after X1)
+18. C1 Off the skis: walk and climb buildings (after R2)
+19. R3 Phone a heli (after R2)
+20. S8 Street spot rules for bars, gaps, wallrides and drops
+21. R4 Tree runs in the city
+22. E1 Secret buildings, the Central Library first (after R4)
