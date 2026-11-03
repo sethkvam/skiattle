@@ -21,7 +21,7 @@
    "venue": "seattle",
    "format": "slopestyle",
    "course": "Kinnear Park slopestyle",
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "medals": {"gold": 75, "silver": 60, "bronze": 45},
    "about": "From West Highland Drive down 7th Avenue West and across Kinnear Park's upper lawn to West Olympic Place: the first 696 m of Kinnear Park to Elliott Avenue, 151.3 m drop, 12.3 deg mean (ICR 3102.3.1: at least 150 m and 10 deg). J1 built its three kickers and its jib; S1 supplies one rail and one stair set near it."
   },
   {
@@ -30,7 +30,7 @@
    "venue": "seattle",
    "format": "big_air",
    "course": "Lumen Field big air",
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "medals": {"gold": 150, "silver": 120, "bronze": 90},
    "about": "J1's jump on the field, north to south: start 39 m over the field, a 30 deg in-run, a 3 m kicker at 25 deg with its lip 20 m up, a landing shaped for 1.5 m EFH, and a finish on the field. A jump is a run of its course, from the in-run's top to the finish."
   },
   {
@@ -41,7 +41,7 @@
    "course": "Cowboy Cliffs",
    "gate_s_m": 0,
    "arch_s_m": 808,
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "medals": {"gold": 80, "silver": 65, "bronze": 50},
    "about": "The face within 100 m of the run's line: 18.6 ha, 388 m vertical, median slope 38.3 deg, 16 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch at its lowest point, the face's foot, 808 m along it and 327 m lower; past it the line climbs 50 m to its end."
   },
   {
