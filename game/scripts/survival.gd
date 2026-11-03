@@ -79,7 +79,7 @@ const HASH_OFF := 100000.0        # so a coordinate is positive and int() floors
 ## against a guide's level 10 at 5:00 and level 20 at 10:00.
 const XP_FIRST := 5
 const XP_STEP := 15
-const TRICK_XP := 5               # per trick, landed clean; half for a hard landing, none for a crash
+const TRICK_XP := 5               # per trick, landed clean; half for a hard landing or a stumble, none for a crash
 const CHECKPOINT_XP := 4
 const MED_CHANCE := 0.02          # of a kill dropping a med kit
 const MED_HEAL := 15.0
@@ -1032,7 +1032,7 @@ class Run:
 	func landed(result: String, tricks: int) -> void:
 		if result == "clean":
 			add_xp(TRICK_XP * tricks)
-		elif result == "hard":
+		elif result in ["hard", "stumble"]:
 			add_xp(TRICK_XP * tricks / 2)
 
 	## The rider has been put back on the ground, for what that costs.

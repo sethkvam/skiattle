@@ -640,12 +640,12 @@ func _levels() -> bool:
 	ok = _check("death with a choice open: nothing left on offer, time back to full", was_open and dying.dead and dying.offer.is_empty() and dying.pending == 0 and dying.speed == 1.0) and ok
 	# Tricks pay XP.
 	var paid := {}
-	for result in ["clean", "hard", "crash"]:
+	for result in ["clean", "hard", "stumble", "crash"]:
 		var trick = _range()
 		trick.landed(result, 2)
 		paid[result] = trick.xp + _xp_below(trick)
-	return _check("two tricks pay %d XP landed clean, %d hard, %d crashed" % [paid.clean, paid.hard, paid.crash],
-			paid.clean == 2 * Survival.TRICK_XP and paid.hard == Survival.TRICK_XP and paid.crash == 0) and ok
+	return _check("two tricks pay %d XP landed clean, %d hard, %d stumbled, %d crashed" % [paid.clean, paid.hard, paid.stumble, paid.crash],
+			paid.clean == 2 * Survival.TRICK_XP and paid.hard == Survival.TRICK_XP and paid.stumble == Survival.TRICK_XP and paid.crash == 0) and ok
 
 
 # --- The courses ---
