@@ -866,7 +866,11 @@ run below them, those three courses included, is still a timed run, as before.
 | Admiral Way cross | Seattle | J1's Admiral Way cross: the start of Admiral to Alki Beach, 1,300 m along its line and 205.5 m down, over four berms, rollers and two jumps | Cross: one timed qualification run seeds 16 riders into heats of 4, the first 2 of each go through, and it ends in a big and a small final (FIS ICR 5501.1.1, 5502.1, 5702.1). Medals go by place in the big final |
 | Kinnear Park slopestyle | Seattle | J1's Kinnear Park slopestyle: the start of Kinnear Park to Elliott Avenue, 700 m and 152.0 m down, over three kickers and a jib | Judged: the better of 2 runs counts (ICR 3502.1) |
 | Lumen Field big air | Seattle | J1's Lumen Field big air, 130.4 m from the in-run's top to the finish and 39.0 m down; a jump is one run of it | Judged: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1) |
-| Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch at its lowest point, the face's foot: 808 m along it and 327 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+| Cowboy Cliffs freeride | Stevens Pass | From a start gate at the top of the run's line, on the ridge, to a finish arch near the face's foot: 808 m along it and 280 m lower | One run with no line to follow: no poles, no checkpoints, and no reset for straying from the line |
+| Brennan's Trail cross | Stevens Pass | The whole run, 1,183 m and 224.8 m down, on its own snow (Events at Stevens and Crystal, below) | Cross |
+| Queens cross | Crystal Mountain | Its first 1,296 m of 1,851 m, 227.7 m down, on its own snow | Cross |
+| The Exterminator | Crystal Mountain | The whole run, 1,093 m and 552.1 m down | Timed: one run against the clock, poles and checkpoints as any run, with medals by time, 1:39, 1:47 and 2:00 |
+| Bear Pits freeride | Crystal Mountain | From a start gate at the top of the run's line to a finish arch at its lowest point, the face's foot: 480 m along it and 312 m lower | As Cowboy Cliffs |
 | Legendary Banked Slalom | Mt. Baker | Its own line down the Natural Halfpipe from the top of Chair 5, 616 m and 153.7 m down, through 23 gates and banks that stand only for the race (The Legendary Banked Slalom, below) | Two timed runs and the faster counts; a missed gate disqualifies the run. On the snowboard by default, or on skis, each with its own best |
 | Hiawatha Playfield biathlon | Seattle | Its own loop and penalty line (`events.json`) by the West Seattle fall line | Biathlon: 3 loops, prone and standing, a penalty lap per target left standing (Biathlon, below) |
 | West Seattle zombie survival | Seattle | A gate on Hiawatha Playfield, then no line to keep to: every course on the map stays live | Survival: until the zombies win, with medals by time survived, 6:00, 10:00 and 12:00 (Zombie survival, below) |
@@ -908,7 +912,7 @@ arch, out of the map, does that by itself.
 
 **The career file.** `career.json`, beside `best_times.json`, keeps each event's best medal and its best
 results: a cross's best place and qualification time, with a mark if boost set that time, a judged event's
-best score, a freeride's best time, and the tricks landed in judged events, which the judges' progression reads. The picker shows the results
+best score, a freeride's or a timed event's best time, and the tricks landed in judged events, which the judges' progression reads. The picker shows the results
 beside the event. It also keeps the street spots found (The spot book, above).
 
 Known limits:
@@ -1623,6 +1627,7 @@ numbers are in `data/out/verify_report.json`.
 | Scoring (`test_ride_mode.gd`, `test_rider_physics.gd`): a scripted trick sequence on the rider's own signals on a Trick run, a boost meter held and let go on a timed run, and the thrust on the flat on all three profiles | 360 + Safety (2,000) clean and a Backflip (1,500, hard) chain to 3,500 ×2 and bank at 7,000 after 3 s; a 720 is lost to a crash; a grind, a wall ride and a manual (1,500 each) bank ×3 at the finish: 20,500. It is read back from the file, a worse run leaves it, and the menu shows it. A 720 fills half the meter; 1 s held spends a fifth at 1.5 m/s²; in the air it holds, empty it stops, a hard Backflip fills 0.375; a Trick run fills but doesn't spend. A boosted 1:25 beats an unboosted 1:30 and reads `best 1:25.00 boosted` in the menu after a reload; an unboosted 1:28 leaves it, an unboosted 1:20 takes the mark off, a boosted 1:22 is marked as its own and leaves the best unmarked, and a save with no mark loads unboosted. Thrust on the flat from 12 m/s for 2 s: 13.74 m/s on skis and 13.43 on the board and the snowskate, each its integrated figure, 2.88 and 2.81 m/s more than without; standing or braking it adds nothing | ✅ the score fixed; best scores kept as best times are; the meter as specified; a boosted best never mistaken for an unboosted one |
 | Judges (`test_events.gd`): a scripted big air final from a seed, a scripted slopestyle, a scripted freeride on `Judging.Watch`'s frames with and without a 3 s stop, three real jumps with tricks on J1's big air, and scripted landings along Kinnear Park's line going back and a real run down it | Seed 2026: 89.25, 61.25 (the repeat), 58.50, counting 147.75 and not the repeat's 150.50; the same seed gives the same marks, another seed others; six judges a jump, the high and low out. The freeride scores 65.25, and 62.25 with a 3 s stop or side-slip: every judge 3 lower. Deductions 1–3, 15–20 by their bands. The real jumps: 73.25, 48.25, 64.50, 137.75, silver. Going back on Kinnear Park's line: a 1080 at 370 m counts, and after R to 300 m it doesn't, from there or from 360 m, nor does a rail, until past 370 m; the run's difficulty is 10.67, not 18.67. Ridden forward with tricks, 0.00 m back and 0 hits void. A crashed Backflip stays off the career's list, and landing it next counts as new | ✅ the same from a seed; a repeated trick counts once; a 3 s stop loses 3 points; ground scores once; a crash isn't landed |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 116.7 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.7, 123.4 and 117.5 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis: 85.1 s, seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 84.7 s on skis and 88.0 s on the board, both gold. The Exterminator: 94.8 s and 95.6 s, under gold's 99 s. Bear Pits: through the arch in 48.1 s and 48.4 s, put back 0 times | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 119 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
@@ -2068,6 +2073,69 @@ Known limits:
   margins are over 4 s.
 - **No frame has been seen.** Nobody has looked at the banks, the gates or the board in the gully: pictures need a display.
   Ride it from Baker's menu.
+
+### Events at Stevens and Crystal
+
+`docs/GAME_LOOP.md` gives each ski area its events (Ten hours), and these four are in the picker (`events.json`). All the
+figures are on the ground the game rides now, from `pipeline/game_loop_courses.py --events`; GAME_LOOP's were measured before
+K4 and K5 moved it.
+
+| Event | Course | Length | Drop | Mean | Steepest 100 m | Climb | GAME_LOOP's figures |
+|---|---|---|---|---|---|---|---|
+| Brennan's Trail cross | The whole run | 1183 m | 224.8 m | 10.8° | 18.7° | 1.2 m | 1179 m, 225 m, 10.8° |
+| Queens cross | Its first 1296 m of 1851 m | 1296 m | 227.7 m | 10.0° | 18.5° | 4.2 m | 1296 m, 228 m, 10.0° |
+| The Exterminator | The whole run | 1093 m | 552.1 m | 26.8° | 37.4° | 0.4 m | 1098 m, 553 m |
+
+**The crosses.** Both sit inside FIS Level A (ICR 5102.1.1: 800–1300 m, 100–250 m, 7–11°) and ride Admiral Way's format, with
+medals by place in the big final (Events, heats and medals). A ski area's Terrain3D gives a heat its ground as Seattle's does:
+253 heightmaps under Brennan's Trail and 261 under Queens' stretch. At Stevens, by 385 rays within 40 m of the rider, the strip
+lies 0.000 m from Terrain3D's own collision, and by rays every 100 m along the line, past the camera's reach, 0.000 m from the
+terrain's heights. Under the autopilot, with no wall hit and no fall in any stage:
+
+| Course, rider | Qualification | The caps: 18, 15, 12 m/s | The bracket |
+|---|---|---|---|
+| Brennan's Trail, skis | 85.1 s | 87.6, 91.3, 100.2 s | Seeded 1st; 1st in every heat: gold |
+| Brennan's Trail, board (two runs, not in the test) | 87.8 s | 87.6, 91.3, 100.2 s | Seeded 6th; 2nd in its quarterfinal, 1st in its semifinal, 4th in the big final: no medal |
+| Queens, skis | 84.7 s | 88.7, 95.5, 109.3 s | Seeded 1st; 1st in every heat: gold |
+| Queens, board | 88.0 s | 88.5, 95.4, 109.3 s | Seeded 1st; 1st in every heat: gold |
+
+**The Exterminator.** Format `timed`: one run against the clock, with the poles, checkpoints and resets of any run. Its medal
+limits are the autopilot's on skis, as the biathlon's are: it rides this in 94.8 s, and the limits are that time at the biathlon's
+ratios of limit to clean run (395, 430 and 480 s on 380 s), to the second: gold 99 s, silver 107 s, bronze 120 s. On the board it
+rides 95.6 s, also gold. If the skis' time moves more than 3 % from the limits, `test_resort_events.gd` fails and prints the
+times to set. The career file keeps one best and one medal, whichever rider rode it, and an event's time doesn't count as the
+timed run's best.
+
+**The freeride.** GAME_LOOP's rule is the steeper face on lidar ground: "Crystal Peak's face once its ground is lidar, Bear Pits
+until then". The face is the 1 m ground within 100 m of each run's line:
+
+| Face | Area | Vertical | Median slope | 90th percentile | Over 45° | Over 50° | Ground |
+|---|---|---|---|---|---|---|---|
+| Crystal peak face | 12.2 ha | 448 m | 35.4° | 45.9° | 11 % | 7 % | 92 % the 1/3″ DEM, 8 % filled from the edges, no lidar |
+| Bear Pits | 9.7 ha | 351 m | 34.4° | 47.4° | 14 % | 7 % | All lidar |
+
+K4 put Crystal on its point cloud, but not this face: all of its line lies on the 1/3″ DEM, past both flights (Crystal's point
+cloud), so the rule still takes Bear Pits. The start gate stands at the top of the line and the finish arch at its lowest point,
+480 m along it and 312 m lower, 3 m before its end, where a run would finish. Under the autopilot it goes through the arch in
+48.1 s on skis, falling into a trunk at 97 m (Falls the autopilot still takes), and in 48.4 s on the board, with a tilted landing at
+97 m. Neither is put back on a line, and neither strays over 3.4 m from it. Moved 100 m across the face, the rider rides on, 89 m
+from the line 3 s later.
+
+`tools/test_resort_events.gd` (in `tools/validate.sh`) rides all of this but the board on Brennan's Trail, in 3.9 to 7.3 min at
+load 25 to 70; it hasn't been timed on a quiet machine.
+
+Known limits:
+
+- **Brennan's field is close on the board.** The caps are shared (`cross_field`) and were set on Admiral Way, where the 18 m/s cap
+  gives away 5 s to the autopilot on skis. On Brennan's Trail it gives away 2.5 s, and the five riders at it, on skis, beat the
+  autopilot on the board by 0.2 s, about twice what a ride varies by. So the test rides this cross on skis, and the board's place
+  here isn't a result to hold anything to. X1's rivals replace the caps.
+- **No built features.** Both crosses are the runs' own snow, with none of the berms, rollers or jumps J1 built on Admiral Way, and
+  neither run's width has been measured against FIS's 20 m track.
+- **The others ride through trees,** as on Admiral Way (Events, heats and medals): trunks stream round the rider only.
+- **Crystal Peak's face stays out** until a flight that covers it is read. `game_loop_courses.py --events` then picks it by the same rule.
+- **No frame has been seen.** Nobody has looked at the arch or the gate on Bear Pits, or at a heat on either run: pictures need a
+  display. Ride them from each map's menu.
 
 ### Baker's point cloud
 
@@ -2620,6 +2688,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores and judges, the Admiral Way cross, the big air, the slopestyle going back, the Cowboy Cliffs freeride, ~120 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd  # the crosses, the Exterminator and the Bear Pits freeride, 4-7 min under load
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, 5-minute wanders, the bus, ~1 min
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
