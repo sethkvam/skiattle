@@ -28,7 +28,8 @@ colour (plazas);
 venues.terrain_fills() levels terrain the 2021 lidar caught mid-construction,
 fauntleroy.terrain_fills() lowers Colman Pool's floor and campus.terrain_fills() Drumheller
 Fountain's. groom() levels the ground across
-the hand-picked runs where they cross slopes (their lines from 51_runs.py's last run).
+the hand-picked runs where they cross slopes (their lines from 51_runs.py's last run), and
+grades the stretches they name.
 """
 import json
 import math
