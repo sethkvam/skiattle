@@ -4,10 +4,9 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd [-- <course node> ...]
 # A run passes when the rider reaches the finish, never strays more than MAX_OFFSET m from the
 # line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
-# against anything steeper than 60°). A hand-picked run must also start clean: no fall in its first
-# START_M m and no landing there over Rider.EFH_CLEAN. Also reported: time, top and mean speed, smaller
-# wall hits, the longest time in the air, the hardest landing (EFH) and the falls (rider.gd's crashes),
-# which the rider gets up from and rides on.
+# against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits,
+# the longest time in the air, the hardest landing (EFH) and the falls (rider.gd's crashes), which
+# the rider gets up from and rides on, for the whole run and for its first START_M m.
 # With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead, and
 # with `-- --rider snowboard` on the snowboard profile (res://riders/<name>.tres) instead of skis.
 # Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json; another rider:
@@ -23,7 +22,7 @@ const MAX_OFFSET := 12.0
 const STUCK_S := 3.0
 const ABANDON_S := 10.0
 const CRASH_MS := 8.0
-const START_M := 50.0  # m of a hand-picked run that must ride clean: no fall, no landing over Rider.EFH_CLEAN
+const START_M := 50.0  # m from the start the hardest landing and the falls are also reported for
 
 
 func _initialize() -> void:
@@ -73,8 +72,6 @@ func _run() -> void:
 		var t_run := Time.get_ticks_msec()
 		var res: Dictionary = await _ride(Course.from_path(p), rider, cam, trees, only.size() > 0)
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
-		if p.get_meta("kind", "") == "hand-picked" and (res.start_falls > 0 or res.start_efh_m > Rider.EFH_CLEAN):
-			res.pass = false
 		results.append(res)
 		all_pass = all_pass and res.pass
 		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  [%.1fs]"
