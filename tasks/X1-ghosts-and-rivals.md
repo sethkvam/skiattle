@@ -33,3 +33,9 @@ later events.
     semifinal and big final against three rivals each, with touches on and no wall hit by anyone. Heats the rider isn't in
     go by qualification time and form, so they aren't ridden.
   - Nobody has played against the rivals or seen a ghost's see-through figure: the PR says what to look at.
+
+### 2026-11-03, the owner's decision
+
+**Box 1 is accepted as ticked, from races where the rider passes through the rivals.** The box measures how the rivals ride, which
+the touches-off races isolate; with touches on, Wren took a 4.8 m/s hit on First Hill after the rider knocked it down. The rivals
+step keeps its zero tolerance for hits as it stands. A ghost now races the fastest of the matching category (`scripts/bests.gd`).

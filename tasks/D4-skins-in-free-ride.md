@@ -37,3 +37,10 @@ bus stop, "from the bus stop up to runs no lift reaches".
 - [ ] In a headless free-ride session, T changes over to skins and back, and a rider started by `tour_from()` at a bus stop walks uphill at the pace `test_rider_physics.gd` checks.
 
 ## Comments
+
+### 2026-11-03
+
+From the integration of today's PRs (`integration-2026-11-03`). Items 1 and 2 need no wiring: a free-ride rides in `State.RIDE` with `active_event`
+empty, which already allows T. `rider.riding_profile()` now keeps a free-ride's own push through a change-over and a put-back, so item 4 is only what
+the HUD says. T on foot does nothing, and F waits out a change-over (C1). Item 3, a start on skins from a bus stop or the map, still needs a way
+to ask for it, and the owner's two questions stand, so this stays open.
