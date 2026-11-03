@@ -369,7 +369,7 @@ every 100 m you pass is a checkpoint. Straying more than 60 m from the line or f
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
 (Events, heats and medals, below), the biathlon (Biathlon, below) and the zombie survival (Zombie survival,
-below).
+below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below).
 
 | Keys | Pad | |
 |---|---|---|
@@ -385,11 +385,12 @@ below).
 | Shift | right shoulder | on a biathlon's mat: hold the breath |
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
-| R | Y | back to the last checkpoint; in a freeride, start again at the gate; in a survival, back to the last place on the ground, for 10 health |
-| P | | autopilot on or off; in an event it stays so for the next heat or run |
+| G | Back | in a free-ride: the map |
+| R | Y | back to the last checkpoint; in a freeride, start again at the gate; in a survival, back to the last place on the ground, for 10 health; in a free-ride, to the nearest street or piste |
+| P | | autopilot on or off; in an event it stays so for the next heat or run; in a free-ride it wanders |
 | Enter | | after a run: ride it again; in an event, the next heat or run, or the event again |
 | Tab | | free camera: right mouse looks, WASD/QE flies, Shift is faster |
-| Esc | Start | back to the runs (leaves an event) |
+| Esc | Start | back to the runs (leaves an event); from an event ridden into in a free-ride, back to the ride |
 
 The skier (`scripts/rider.gd`, on `riders/ski.tres`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
@@ -398,7 +399,7 @@ skis, never more than the edges took, so turning costs little while skidding cos
 also holds the skis against the part of the slope's pull that lies across them. The snow's push back
 does no work along the skis, so it adds no speed, and a skier stands still across a slope as steep as
 the floor allows. Only the brake, a skidded stop of 0.65 g, lets the skis slip down it. Pushing when
-slow skates at 2 m/s² up to 6 m/s; with the skis pointing up a rise the push can't hold, the skier
+slow skates at 2 m/s² up to 6 m/s, or 6.8 m/s in a free-ride (Free-ride and cross-country, below); with the skis pointing up a rise the push can't hold, the skier
 steps up it (herringbone or side-step) at 1 m/s, gaining at most 0.4 m of height a second, instead of
 sliding back. Both paces are estimates, not measurements. Ledges up to 0.5 m (curbs, stair risers, the
 lip of a deck) are ridden up, even met at a glancing angle; anything taller needs a jump. It tops out
@@ -1000,6 +1001,90 @@ Avalanche Center glossary, http://www.avalanche-center.org/Education/glossary/av
 Imperial Avalancher, https://austinpowder.com/wp-content/uploads/2026/04/Imperial-Avalancher.pdf; Alaska
 Railroad history, https://m.alaskarails.org/pix2/mow/aiadw/Avalauncher.html.
 
+### Free-ride and cross-country
+
+Free-ride is the owner's "cross country skiing / pushing off course", and the hub of the loop
+(`docs/GAME_LOOP.md`): a map with no course and no line to keep to, on Seattle and on each ski area. **Free-ride:
+pick a start on the map**, at the top of the menu, opens the map. Click where to start, or steer its cursor and
+press Enter or A. A pick within 16 px of a mark takes the mark, so a run start or a bus stop is easy to hit, and a
+pick on water or a roof lands on the nearest street or piste. `scripts/free_ride.gd` holds what needs no game mode,
+`scripts/map_overlay.gd` draws the map, and `ride.gd` runs the mode.
+
+| You | What happens |
+|---|---|
+| Ride anywhere | Nothing. No line means no reset for leaving one |
+| Go 30 m under the ground or off the map's edge | Back on the nearest street or piste at once |
+| Sink, or stay under the Sound's level, for 2 s | The same |
+| Press R | The same, if you're stuck somewhere |
+| Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc from it goes on riding from where you are; a gate counts again once you're 30 m away |
+| Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
+| Press G (the pad's Back) | The map, over the ride, which doesn't stop |
+| Press P | The autopilot wanders: a random way for 3 to 12 s, then another within a quarter turn, and back the way it came when stuck. It doesn't start events |
+
+**Pushing on the flat.** In a free-ride, holding W on skis tops out at 6.8 m/s (`xc_skate_max` in `riders/ski.tres`).
+That is what ten tier 3 men held over 282 m of a flat section (S9, lap 2: 6.8 ± 0.5 m/s) in a FIS-sanctioned
+freestyle distance race of 14.7 km, measured by GNSS; the nine women in the same study held 6.4 ± 0.6 (Staunton et
+al. 2022, Tables 2 and 4). The old estimate of 6 m/s is 11.8 % under the men's figure. Skating and poling are one
+push here, with no gears. On the rider's own numbers, 6.8 m/s tucked takes 34 N against friction and drag: 230 W,
+which nothing limits. The snowboard stays at 6 m/s and the snowskate at 3.9, as neither has a cross-country figure,
+so a free-ride changes nothing for them.
+
+**Why only in a free-ride.** The first try raised `skate_max` itself, and the city and every ski area were ridden
+on skis that way. Most runs still passed, but Crystal's Northway Bowl strayed 12.7 m off its line against
+`test_runs.gd`'s limit of 12 (8.0 m at 6 m/s), and no baseline may be lowered. It also moved what others are
+measured against: the city's 13 runs took 2,717 s against 2,919, 7 % faster, with High Point to the Fauntleroy ferry
+at 574.6 s against 623.8 s and the Admiral Way cross at 107.5 s against 112.5 s. So `skate_max` stays 6 m/s, and a
+free-ride pushes on a copy of the profile at the cross-country pace (`FreeRide.cross_country`). Timed runs, events and
+the autopilot's plan read the same numbers as before, and `rider.gd` is unchanged. Whether the push should rise
+everywhere is the owner's call, since it would mean re-riding that run's line and every measured time.
+
+**The heart.** B1's heart (`Biathlon.Heart`, `Biathlon.effort`) runs through the ride, shown under the speed and as
+the bar at the foot of the screen. Pushing 60 s on the flat takes it from 70 to 156 bpm, a little over the 153 its
+constants give because the street's small rises count as climbing, and 60 s at rest takes it from 155 to 96, as
+they give. It changes nothing about the push: a rider doesn't tire.
+
+**The map.** North up, the ground from Terrain3D with the water under the Sound's height, lit from the northwest.
+The streets are dots, the runs' lines blue, the hand-picked runs and event courses red. Over those go you in pink,
+run starts in green, bus stops in blue and event gates in gold, the larger named. Seattle's picture is 682 by 1024
+pixels at 30 m each, and baking it took 1.2 s on the shared machine the gate runs on, once, when free-ride first
+starts or its map first opens. `MapOverlay.pick(done, cancelled)` asks for a place and hands back `{x, z, mark}`,
+the seam for R3's heli. `Places.marks` is the seam for anything else a map should show.
+
+**Streets and pistes.** The game knew only its runs' lines, so `pipeline/free_ride_streets.py` (about 3 s) walks
+6,504 km of OSM streets, less tunnels and bridges, every 10 m and keeps the point nearest the middle of each 100 m
+square: 30,282 places in `game/streets.json`, 334 kB, tracked like `game/features.json`. On top go the runs' lines
+every 50 m, off the water, which on a ski area are the pistes. A rider goes to the nearest one clear of water and
+roofs on the ground the game built, and waits 0.5 s while Terrain3D builds the ground there.
+
+**Gates and stops.** A gate stands where its event starts, on the ground. Two can't: the big air's in-run is up on
+J1's jump, which stands only for the event, so its gate is on the plaza north of Lumen Field; and the survival starts
+on the biathlon's mat, so its gate is 40 m west of it. `ride_in` in `game/events.json` holds those. A bus stop stands
+at the middle of its OSM building (`r50_export.py`), with the Crystal bus's sign 30 m from clear ground, so no rider
+could get within the 15 m that boards it. A free-ride adds a sign on the nearest street and boards from there too,
+about 31 m from each sign in Seattle, and the map marks that one.
+
+Known limits:
+
+- **Nobody has seen it.** The map, its labels, the gates' banners and the street signs need a display. Start a
+  free-ride from the menu and press G: is the map readable, do the labels clear each other downtown, and does a
+  click land where it looks like it should? The test checks positions and the picture's pixels, not how it looks.
+- **The whole map at once.** There's no zoom, so a pixel is 30 m in Seattle, too coarse to choose a street by eye.
+- **Nearest is straight-line.** From the Sound that can be a long way: 1.6 km from the middle of Elliott Bay.
+- **A ski area's gate is up its mountain.** Only a pick on the map gets you there until a lift, D2's skins or R3's
+  heli does.
+- **The figure is for cross-country skis.** The rider's kit is still alpine: μ 0.035, and 2 m/s² of push, an estimate,
+  so it reaches 6.12 m/s, the bottom of the check's ±10 %, in 3.5 s, where a real skier takes longer. It is race pace
+  for strong club-level skiers, not a world-class one's or a beginner's.
+- **Other rules read the same number.** In a free-ride on skis the crouch and the pop's cap off a lip (Tricks,
+  landings and crashes) start at 6.8 m/s, not 6, so a jump up a kicker at 6 to 6.8 m/s pops in full there.
+- **The autopilot's wander is no route test.** In its 5 minutes it rode 1.1 km in Georgetown and 0.4 km on West
+  Seattle's hills, where walls and steps hold it to walking pace, so it shows a ride with no resets, not that the
+  whole map can be ridden.
+
+Source: Staunton, C. A., Colyer, S. L., Karlsson, Ø., Swarén, M., Ihalainen, S. and McGawley, K. (2022), Performance and
+Micro-Pacing Strategies in a Freestyle Cross-Country Skiing Distance Race, *Frontiers in Sports and Active Living* 4:834474,
+https://doi.org/10.3389/fspor.2022.834474.
+
 ## Graphics settings
 
 **Settings: graphics**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
@@ -1168,6 +1253,7 @@ numbers are in `data/out/verify_report.json`.
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
+| Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
@@ -2006,7 +2092,7 @@ above the ride test's 0.6 m/s stall limit. Now I-405 climbs 2.4 m at most and Co
 The routes are in `resort_spec.json` with their sources; `r50_export.py` writes `game/resorts/buses.json`
 with each Seattle stop placed at its OSM building. The Maps autoload (`scripts/maps.gd`) puts a sign
 at each stop, and the run menu lists the buses. A rider or the free camera within 15 m of a stop
-boards with B. The ski area loads behind a screen that shows the trip, and the map starts at the bus
+boards with B, or within 15 m of the sign a free-ride adds on the street outside (Free-ride and cross-country, above). The ski area loads behind a screen that shows the trip, and the map starts at the bus
 stop by the base lodge, with a bus back.
 
 | To | Leaves from | Times | Operator |
@@ -2139,6 +2225,7 @@ cd pipeline
 ../.tools/env/bin/python 55_snow_textures.py
 ../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~2 min)
 ../.tools/env/bin/python features.py             # built features and event courses -> game/features.json (~20 s)
+../.tools/env/bin/python free_ride_streets.py    # places on the streets for free-ride -> game/streets.json (~3 s)
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
 # verification
@@ -2152,6 +2239,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_features.g
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, clock, reset
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, 5-minute wanders, the bus, ~1 min
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s

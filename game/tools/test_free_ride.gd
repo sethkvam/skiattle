@@ -172,6 +172,10 @@ func _the_map(ride: Node) -> bool:
 	ride._pick_free_ride_start()
 	await process_frame
 	ok = _check("the menu's button opens the map to pick on (%s)" % o.size, o.picking and o.visible and not ride._menu.visible and o.size.x > 0.0) and ok
+	_press(KEY_1)
+	await process_frame
+	await process_frame
+	ok = _check("a run's number key does nothing under the map", ride.state == ride.State.MENU and o.picking) and ok
 	var at := to_vec2(FAR_OFF)
 	var back: Vector2 = o.to_world(o.to_px(FAR_OFF))
 	ok = _check("map to world and back: %.2f m out" % at.distance_to(back), at.distance_to(back) < 0.5) and ok
@@ -233,6 +237,14 @@ func _put_back(ride: Node) -> bool:
 	# In the Sound, too slow to skim, after its 2 s.
 	var bay := Vector3(ELLIOTT_BAY.x, places.sound_y + 0.2, ELLIOTT_BAY.z)
 	ok = await _reset_to(ride, bay, "sunk", "in Elliott Bay") and ok
+	# The wait for the ground holds through the free camera.
+	ride._free_ride_back("asked")
+	ride._toggle_free()
+	ride._toggle_free()
+	var held: bool = not r.is_physics_processing()
+	for i in Engine.physics_ticks_per_second:
+		await physics_frame
+	ok = _check("the free camera on and off during a put-back's wait: still waiting, then riding", held and r.is_physics_processing()) and ok
 	return ok
 
 
@@ -395,8 +407,8 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 		await process_frame
 		await process_frame
 		var offered: Dictionary = maps.nearby
-		ok = _check("a rider dropped at the %s stop lands %.0f m from it and is offered a bus (%s)" % [rt.title, _flat_m(ride.rider.global_position, q), offered.get("title", "none")],
-				not offered.is_empty()) and ok
+		ok = _check("a rider dropped at the %s stop lands %.0f m from its sign, by one on the street, and is offered a bus (%s)" % [rt.title, _flat_m(ride.rider.global_position, q), offered.get("title", "none")],
+				not offered.is_empty() and not current_scene.find_children("BusKerb_*", "", false, false).is_empty()) and ok
 	ride.start_free_ride(stop)
 	await _until_riding(ride)
 	await process_frame
@@ -444,8 +456,8 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 		await process_frame
 	var home: Node = current_scene.get_node("Ride")
 	var seattle_stop := Vector3(route.seattle_xz[0], 0.0, route.seattle_xz[1])
-	ok = _check("the bus back in %.1f s: free-riding in Seattle, %.1f m from the %s stop" % [(Time.get_ticks_msec() - t0) / 1000.0, _flat_m(home.rider.global_position, seattle_stop), route.title],
-			maps.current == "seattle" and home.free_ride != null and _flat_m(home.rider.global_position, seattle_stop) < maps.STOP_RADIUS) and ok
+	ok = _check("the bus back in %.1f s: free-riding in Seattle, %.1f m from the %s stop's sign, offered the bus again (%s)" % [(Time.get_ticks_msec() - t0) / 1000.0, _flat_m(home.rider.global_position, seattle_stop), route.title, maps.nearby.get("title", "none")],
+			maps.current == "seattle" and home.free_ride != null and not maps.nearby.is_empty()) and ok
 	return ok
 
 

@@ -94,7 +94,8 @@ class Places:
 		xz.append(Vector2(end.x, end.z))
 		lines.append({"major": major, "xz": xz})
 
-	## A stop two routes share is one mark, naming both.
+	## A stop two routes share is one mark, naming both. A stop no rider can reach, inside its building, is
+	## marked at the nearest street or piste instead, where kerbs() says to board.
 	func _add_stops(stops: Array) -> void:
 		for s in stops:
 			var title := String(s[1].title)
@@ -104,8 +105,19 @@ class Places:
 					same = m
 			if same:
 				same.name += ", %s" % title
+				same.routes.append(s[1])
 			else:
-				marks.append({"kind": "stop", "name": "Bus to %s" % title, "pos": s[0], "dir": Vector3.ZERO, "major": true})
+				marks.append({"kind": "stop", "name": "Bus to %s" % title, "pos": s[0], "dir": Vector3.ZERO, "major": true, "routes": [s[1]]})
+		for m in marks:
+			if m.kind == "stop":
+				var h: float = world.height(m.pos.x, m.pos.z)
+				if is_nan(h) or world.spot(m.pos.x, h, m.pos.z) != 0:
+					m.pos = nearest(m.pos).pos
+					m.kerb = true
+
+	## The stops marked away from their signs: [{pos, routes}].
+	func kerbs() -> Array:
+		return marks.filter(func(m): return m.get("kerb", false))
 
 	## Where a rider rides into event e: its "ride_in" where the event's start can't be ridden into (up on
 	## a built in-run, or shared with another event), else where the event names its start, else the start

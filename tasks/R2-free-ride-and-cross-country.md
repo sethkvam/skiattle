@@ -1,9 +1,8 @@
 # R2: Free-ride and cross-country
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
-Needs: X1
+Needs: -
 Branch: night/R2-free-ride-and-cross-country
 
 ## Task
@@ -22,7 +21,7 @@ event gates, and riding into one starts its event.
 
 ## Done when
 
-- [ ] A headless test pushes on a flat street for 60 s and reaches the cited speed ±10 %.
-- [ ] A 5-minute free-ride session with the autopilot steering randomly never resets except off the map.
+- [x] A headless test pushes on a flat street for 60 s and reaches the cited speed ±10 %.
+- [x] A 5-minute free-ride session with the autopilot steering randomly never resets except off the map.
 
 ## Comments
