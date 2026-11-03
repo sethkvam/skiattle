@@ -344,7 +344,7 @@ func _snowboard(ride: Node, e: Dictionary) -> bool:
 		await physics_frame
 		t += 1.0 / 60.0
 	var stopped: float = r.stopped_m
-	var body: Vector3 = ride.rider._body.rotation
+	var body: Vector3 = ride.rider.figure._body.rotation
 	t = 0.0
 	while not ride._over and t < 900.0:
 		await physics_frame
