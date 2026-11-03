@@ -515,6 +515,57 @@ board's widths from Burton's Custom size table as retailers print it (Blue Tomat
 waist 25.2, tail 29.43 cm, https://www.blue-tomato.com/en-GB/product/Burton-Custom+156+2023+Snowboard-680053);
 Savitsky, D. (1964), Hydrodynamic design of planing hulls, *Marine Technology* 1(4):71–95,
 https://doi.org/10.5957/mt1.1964.1.4.71.
+### Grinds
+
+Land on a rail or ledge, or ride into its end or side, with the travel and the plank within 30° of its
+line, and the rider locks on the frame the body touches it (`rider.gd`, `_try_grind()`), never before; 45° off misses, and the spot stays a wall or
+a floor as before. Only spots S1 marks rideable lock (40° or less on the engine ground; 310 rails), and
+not a retaining wall's 5 cm coping, which is the ground. A landing that would crash on snow, too hard
+or tilted, misses too; one that locks is judged like any other landing.
+
+On the line the rider slides under gravity, friction and air drag, m v' = -m g sin θ - μ m g cos θ -
+½ ρ CdA v²:
+
+| | μ | Source |
+|---|---|---|
+| Base on a steel rail | 0.2 | polyethylene on clean, dry steel in the [Engineering ToolBox friction table](https://engineeringtoolbox.com/friction-coefficients-d_778.html). A ski base is sintered polyethylene. The table cites no source of its own, and its value could not be pinned to the static or the sliding column, so this is a handbook figure taken as sliding |
+| Base on a concrete ledge | 0.3 | a choice, not a measurement: no bench figure for polyethylene on concrete was found, and the slab-on-sheeting values of 0.5–1.0 are not for a sliding base |
+
+All three planks carry the same two numbers (`mu_steel`, `mu_concrete` in the profile): skis and the
+snowboard have the same base, and the snowskate's channelled base is taken as the same plastic. From 8 m/s on a level steel rail the rider stops sliding after 15 m, and at 20°
+it speeds up, since tan 20° is more than 0.2.
+
+A/D lean. Balance is lean' = 1.2 lean + wobble + 1.0 steer (rad/s), and the HUD shows the lean. The
+rates are tuned for play, not measured: the fall is at 35°, full steer saves a lean up to 26° even
+against the wobble at its peak, and with hands off the rider is gone in about a second. The approach angle and each bend in the line add half
+their angle to the lean. A lean past 35°, or under 1 m/s, drops the rider off the side on its feet with
+no crash, and the same rail won't lock again for a second. Only the drop's own height can make that a
+crash. The end of the line sends the rider on with its speed; so does a corner sharper than 30°, where
+it flies straight on. Space jumps off. `rider.grinds` and the `grinded` signal report each one.
+
+Known limits:
+
+- The line is OSM's, the middle of the stair, so a rail's bends are the mapper's. 84 of the 310 rideable
+  rails have a corner sharper than the lock and end there.
+- A model or wall standing on the line ends the grind (`blocked`), and the rider meets it as any wall,
+  a crash above 7.67 m/s. Another rail doesn't: OSM often has two handrails on one stair, closer than
+  the 0.3 m body, so the rider passes through the second bar for the rest of the grind.
+- Rail friction leaves out what a bend adds to the normal force, and the rider never leaves the line
+  over a crest, however fast.
+- The 3× relief makes rails steep, so most of them speed the rider up where the real rail wouldn't.
+- The autopilot balances if it happens onto a rail, but doesn't seek one out, and on the 13 city courses
+  it never locks on one.
+- The lock needs the body to touch the spot, so a rider coming down has to fall on the bar. A capsule's
+  round bottom makes that about 0.3 m either side of the line; the side and end of a rail or ledge lock on
+  contact. A ledge's side has no check of its own in the gate.
+- Nobody has played it yet: the balance rates want a person's hands.
+
+`tools/test_grinds.gd` drops the balancing rider at 8 m/s on the higher end of all 310 rideable rails (20 s
+in the gate). 205 reach the end of their piece, 84 stop at a corner, 14 are blocked, 6 run out of speed
+and 1 loses its balance. Of the 202 with no corner sharper than the lock and a drop that pays their
+friction, all lock and 183 are slid end to end. The longest whole one is rail 266 (OSM ways 51480299 and
+48786854): 52 m, 8.1 to 14.1 m/s.
+
 ### The snowskate
 
 A snowskate is a skateboard-sized deck on a ski base, ridden with no bindings. `riders/snowskate.tres` is the
@@ -914,6 +965,7 @@ numbers are in `data/out/verify_report.json`.
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
+| Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
@@ -995,7 +1047,7 @@ Known limits:
   supports. T-Mobile's upper deck stands about 64 m tall in the engine (45 m real).
 - Street rails follow OSM's stair line, the middle of the stair, not its sides: OSM seldom says which side
   a handrail is on. Where a run takes a stair, its rail is cut back from the run, not moved to one side.
-  Nothing grinds yet: a rail or ledge top is a floor or a wall like any other.
+  A grind follows that line (Grinds), so a rider on a stair's rail is over the middle of the stair.
 - 60 of the placed walls stand over 8 m. The lidar surface over a free-standing wall also takes in hedges,
   trees and buildings beside it (0.24 m high at the median against OSM's heights), so the tallest are
   probably not walls that tall. A stair set is the terrain's 2 m grid, a slope without steps.

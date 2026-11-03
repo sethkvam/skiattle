@@ -29,6 +29,11 @@ extends Resource
 ## Added when the plank travels fully sideways without braking.
 @export var mu_skid := 0.35
 
+@export_group("Grinds")
+## Sliding friction of the base on a steel rail, and on a concrete ledge.
+@export var mu_steel := 0.2
+@export var mu_concrete := 0.3
+
 @export_group("Air")
 ## Drag area (m²) standing, and tucked.
 @export var cda_up := 0.5
