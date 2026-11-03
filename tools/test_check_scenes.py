@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Checks tools/check_scenes.py on a small made-up checkout. Every worker's gate runs that check, so
+a wrong pass hides a stale scene and a wrong failure or command strands all of them. The stamp's
+format itself is checked by the real scenes: Godot writes them and the check reads them in the gate."""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SRC = os.path.dirname(os.path.abspath(__file__))
+CITY_FILES = ["game/features.json", "data/out/street_spots.json", "game/tools/build_scene.gd", "game/scripts/spots.gd"]
+RESORT_FILES = ["game/resorts/baker/features.json", "game/tools/build_resort_scene.gd"]
+SHARED = ["game/tools/built_from.gd", "game/scripts/features.gd", "game/scripts/course.gd"]
+failures = []
+
+
+def write(root, rel, text):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def scene(root, rel, name, inputs, children, stamped=True):
+    """A scene in the format Godot writes: the stamp on the root, the runs under Courses."""
+    stamp = ""
+    if stamped:
+        hashes = {}
+        for p in inputs:
+            with open(os.path.join(root, p), "rb") as f:
+                hashes[p] = hashlib.sha256(f.read()).hexdigest()
+        stamp = 'metadata/built_from = %s\n' % json.dumps({"date": "2026-11-03T00:00:00", "inputs": hashes}, indent=0)
+    runs = "".join(f'[node name="r{i}" type="Path3D" parent="Courses" unique_id={i}]\n\n'
+                   f'[node name="s" type="Node" parent="Courses/r{i}"]\n\n' for i in range(children))
+    write(root, rel, f'[gd_scene format=3]\n\n[node name="{name}" type="Node3D" unique_id=1]\n{stamp}\n'
+                     f'[node name="Courses" type="Node3D" parent="." unique_id=2]\n\n{runs}')
+
+
+def checkout(root, stamped=True, baker_runs=2, baker_scene_runs=2, baseline=2):
+    write(root, "tools/validate.sh", f"baseline_baker={baseline}\n")
+    shutil.copy(os.path.join(SRC, "check_scenes.py"), os.path.join(root, "tools/check_scenes.py"))
+    for p in CITY_FILES + RESORT_FILES + SHARED:
+        write(root, p, "x\n")
+    write(root, "game/features.json", json.dumps({"courses": [{}]}))  # the event course: 1 + 1 under Courses
+    write(root, "game/manifest.json", json.dumps({"courses": [{}]}))
+    write(root, "game/resorts/baker/manifest.json", json.dumps({"courses": [{}] * baker_runs}))
+    scene(root, "game/seattle.tscn", "Seattle", ["game/manifest.json"] + CITY_FILES + SHARED, 2, stamped)
+    scene(root, "game/resorts/baker/baker.tscn", "Baker", ["game/resorts/baker/manifest.json"] + RESORT_FILES + SHARED,
+          baker_scene_runs, stamped)
+
+
+def expect(name, change, ok, *words, **kwargs):
+    with tempfile.TemporaryDirectory() as root:
+        checkout(root, **kwargs)
+        if change:
+            with open(os.path.join(root, change), "a") as f:
+                f.write(" ")
+        r = subprocess.run([sys.executable, "-I", os.path.join(root, "tools/check_scenes.py")],
+                           capture_output=True, text=True)
+    out = r.stdout + r.stderr
+    missing = [w for w in words if w not in out]
+    if (r.returncode == 0) != ok or missing:
+        failures.append(f"{name}: exit {r.returncode}, wanted {'pass' if ok else 'fail'}, without {missing}:\n{out}")
+
+
+expect("fresh", None, True, "scenes: ok", "Seattle 2", "baker 2/2")
+expect("city input", "game/features.json", False, "game/features.json", "this one command, from this checkout: make city-scene\n")
+expect("resort input", "game/resorts/baker/manifest.json", False, "game/resorts/baker/manifest.json",
+       "one command, from this checkout: make resort-scenes AREAS=baker\n")
+expect("shared input", "game/scripts/features.gd", False, "command, from this checkout: make city-scene resort-scenes AREAS=baker\n")
+expect("no stamp", None, False, "game/seattle.tscn has no built_from stamp", "game/resorts/baker/baker.tscn has no built_from stamp",
+       "rebuild with make build", "from this checkout: make build\n", stamped=False)
+expect("scene behind its manifest", None, False, "has 1 runs under Courses, and its data has 2",
+       "from this checkout: make resort-scenes AREAS=baker\n", baker_scene_runs=1)
+expect("baseline outruns the data", None, False, "has 2 runs, under the gate's baseline of 45",
+       "from this checkout: make resort-runs AREAS=baker\n", baseline=45)
+expect("baseline outruns the data, no stamp", None, False, "from this checkout: make resort-runs AREAS=baker && make build\n",
+       baseline=45, stamped=False)
+
+if failures:
+    print("check_scenes: FAIL\n" + "\n".join(failures), file=sys.stderr)
+    sys.exit(1)
+print("check_scenes: PASS")

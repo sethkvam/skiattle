@@ -3376,6 +3376,45 @@ error in its output, since a tool script that throws keeps Godot running. The im
 builds get three tries, because a scene build now and then hangs at startup and passes when run
 again.
 
+Before its first ride the gate runs `tools/check_scenes.py` (0.05 s), because a test proves nothing
+about a change when it rides a scene built from other files. J1 found Seattle's scene older than S1's spots, and K3,
+S7 and Z1 lost time to a Baker older than K2. `build_scene.gd` and `build_resort_scene.gd` stamp each
+scene's root with `built_from`: the build's date and the SHA-256 of what it read, which is its
+manifest, its `features.json`, `street_spots.json` for the city, its builder, `built_from.gd`,
+`features.gd`, `course.gd` (which `features.gd` loads), and `spots.gd` for the city. The check hashes
+those files again. It compares hashes, not times, because a clone or a `git switch` says nothing about
+a file's content by its time. It also counts runs, and its last line is always the one command to run:
+
+| What it finds | The command | Time and disk at a load of 20 to 30, 2026-11-03 |
+|---|---|---|
+| A scene with no stamp, or none at all | `make build` | 150 s (import 75, Seattle 55, ski areas 18), 0.71 GB; 57 s on 2026-10-25 |
+| An input of Seattle's scene moved, or its runs don't match | `make city-scene` | 55 s |
+| An input of a ski area's scene moved, or its runs don't match | `make resort-scenes AREAS=baker` | 18 s for all three |
+| A manifest with fewer runs than the area's baseline | `make resort-runs AREAS=baker` | 216 s, 0.11 GB, no download |
+
+Seattle's scene has 19 runs against 16 in its manifest, since its three event courses come from
+`game/features.json`. Comparing a scene with its manifest alone wouldn't have caught the Baker that K3,
+S7 and Z1 met: its scene and manifest agreed at 38 runs, and its baseline was 44. So the check also
+compares each baseline with its manifest, and that fix reruns the runs rather than rebuilding the
+scene. `make resort-runs` reruns `r48_lodges.py`, `r40_runs.py`, `r41_banked_slalom.py` and
+`r50_export.py` on the ground and trees on disk. On Baker it brought a manifest cut to 38 runs back to
+45, each with the same points as before. It needs no network while `r48_lodges.py` finds its lodge
+points on disk, as Baker's are today. It leaves out `r20_lidar.py`, `r30_trees.py` and
+`r45_backdrop.py`, which K2 and K3 didn't change. The check can't tell what the PR changed, so if the
+PR that raised the baseline changed one of those, use `make resorts AREAS=baker` instead.
+
+**Rebuild the main checkout's scenes (`make build`) once after G2 merges, and again after any merge
+that moves one of those inputs.** `tools/link_main_data.sh` clones what the main checkout holds, so
+until then each worktree's first gate fails with the command above. A scene rebuilt from the same
+files matches the old one: on 2026-11-03 all four `.tscn` files matched line for line apart from the
+stamp, ids aside. Each checkout that rebuilds keeps its 0.71 GB, because a write ends an APFS clone.
+
+Known limits. The check stops at the files the builders read. `heights.exr`, the textures and the tree
+buffers are too big to hash inside a second, so a new ground shows only through the run heights in the
+manifest. Tiles left in `work/` from an old source (Running the ski areas) still pass, since the scene
+matches the manifest they made. Any edit to a builder or a hashed script fails the check, a comment
+included, and `features.gd` and `course.gd` also hold code that only runs in the game.
+
 ```sh
 # one-time, in the main checkout: the conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …)
 micromamba create -y -p .tools/env -f environment.yml
