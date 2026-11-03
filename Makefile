@@ -25,7 +25,7 @@ RUNS ?=
 
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
-.PHONY: help build import scenes city-scene resort-scenes rebuild city resorts osm fetch-crystal \
+.PHONY: help build import scenes city-scene resort-scenes rebuild city library resorts osm fetch-crystal \
 	quick gate gate-city physics runs verify previews play editor captures resort-captures bench \
 	tasks env data
 
@@ -76,6 +76,11 @@ city: ## the city's pipeline, then its scene (~35 min from nothing)
 	cd pipeline && $(PY) features.py
 	$(IMPORT)
 	$(CITY_SCENE)
+
+library: ## the Central Library's shell, inside and doors alone, on a built city (2 min; no scene to rebuild)
+	cd pipeline && $(PY) secret_library.py
+	cd pipeline && $(PY) secret_library.py --verify
+	$(IMPORT)
 
 # r20_lidar.py keeps each 1 km tile already gridded under data/resorts/<key>/work/ and grids only what
 # is missing, so a stopped run resumes. After an area's lidar source changes, move its work/dtm, dsm,

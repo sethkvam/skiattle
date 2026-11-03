@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: City map
 Needs: S1, J1, R4
-Branch: -
+Branch: night/E1-secret-buildings-the-central-library
 
 ## Task
 
@@ -22,7 +22,7 @@ under Pioneer Square, and the Space Needle's elevator to the top house.
 
 ## Touches
 
-`pipeline/downtown.py` (the doorway and interior), `build_scene.gd`, new `scripts/secrets.gd`, one entry in the run picker (coordinate with the Game mode lane).
+`pipeline/downtown.py` (the doorway), new `pipeline/secret_library.py` (the interior), new `game/secrets.json`, `scripts/seattle.gd` (attaches them, so `build_scene.gd` needs no change), new `scripts/secrets.gd`, one entry in the run picker (coordinate with the Game mode lane).
 
 ## Done when
 
