@@ -1,10 +1,10 @@
 # A1: Sound
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Look
 Needs: -
-Branch: -
+Branch: night/A1-sound
 
 ## Task
 
@@ -44,12 +44,14 @@ carries them (coordinate with the Game mode lane).
 
 ## Done when
 
-- [ ] A headless test under `--audio-driver Dummy` loads Seattle, rides 20 s on the autopilot and finds the snow and wind players playing, with a volume that rose with speed and fell in a tuck; a scripted `landed` at 1.0 m and at 3.5 m EFH plays the landing and the crash sounds at the loudness the rule gives; the count's beeps play on the three count frames.
-- [ ] The three volumes apply, save, read back from a scratch settings file and apply again, as `test_settings.gd` does for the presets, and muted gives silence on every bus.
-- [ ] Every sound either is generated in code or has its source and licence in the README.
+- [x] A headless test under `--audio-driver Dummy` loads Seattle, rides 20 s on the autopilot and finds the snow and wind players playing, with a volume that rose with speed and fell in a tuck; a scripted `landed` at 1.0 m and at 3.5 m EFH plays the landing and the crash sounds at the loudness the rule gives; the count's beeps play on the three count frames.
+- [x] The three volumes apply, save, read back from a scratch settings file and apply again, as `test_settings.gd` does for the presets, and muted gives silence on every bus.
+- [x] Every sound either is generated in code or has its source and licence in the README.
 - [ ] `tools/validate.sh` passes with every ride trace unchanged: the sound layer reads the rider and writes nothing to it.
 - [ ] A person listens to a run, the count, a landing, a crash and the bus, and says whether the mix reads.
 
 ## Comments
 
 - 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`). The last box needs a person: the task closes `ready-for-human` with the rest ticked.
+- 2026-11-03: the audit's evidence holds: `grep -rn AudioStream game/scripts game/tools` found nothing and no audio file was tracked. Built as `scripts/sound.gd` and `scripts/sound_synth.gd`, plus `default_bus_layout.tres`, `tools/test_sound.gd`, a check in `test_bus.gd` and a step in `tools/validate.sh`. Two departures from the task, for reasons in the README: the sounds render ahead as `AudioStreamWAV`, not through `AudioStreamGenerator`, and the buses are a layout file rather than `project.godot`, which only names the autoload. It needed no hook in `ride.gd`: it polls the count, gates and finish. The one line changed there is the settings button's label, so the volumes can be found.
+- 2026-11-03, for the person listening: ride a run from the count to the finish, land something small and something big, crash, brake hard, and take a bus from a stop. Say whether the mix reads: the hiss against the wind at speed, whether the 25 m gate ticks grate, and whether the landing and the bus's engine carry on your speakers (the engine has 20 % of its energy over 200 Hz). `LEVEL` and `ENGINE_DB` in `sound.gd`, and each shape in `sound_synth.gd`, are the places to change it.

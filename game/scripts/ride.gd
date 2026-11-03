@@ -788,7 +788,7 @@ func _add_settings_entry(box: VBoxContainer) -> void:
 	_hud.add_child(screen)
 	var b := Button.new()
 	b.name = "SettingsButton"
-	b.text = "Settings: graphics"
+	b.text = "Settings: graphics and sound"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(func() -> void:
 		_menu.visible = false
