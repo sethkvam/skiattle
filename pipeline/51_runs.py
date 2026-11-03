@@ -308,6 +308,7 @@ def start_at(xy, start_m):
     to the next exported point (every third is exported), and the exported points after it stay where they were."""
     s = course_s(xy)
     k = 3 * (int(np.searchsorted(s[::3], start_m, side="right")) - 1)
+    assert start_m < s[k + 1], f"start_m {start_m} passes routed point {k + 1} at {s[k + 1]:.1f} m: the line would double back"
     out = xy[k:].copy()
     out[0] += (start_m - s[k]) / (s[k + 3] - s[k]) * (xy[k + 3] - xy[k])
     return out
@@ -404,9 +405,10 @@ def main():
         lines.append(np.column_stack([gx(np.interp(t0_, s0, xy[:, 0])), gz(np.interp(t0_, s0, xy[:, 1]))]))
         surf = Surface(m, xy)
         y, walls = surf.ride(xy)
+        assert surf.on_terrain[0], f"{name} starts on a model, not the snow: give it a start_m"
         ground[name] = {"en": xy.round(2).tolist(), "terrain": surf.on_terrain.tolist()}
         if "grade" in spec:
-            ground[name]["grade"] = [[int(np.argmin(np.hypot(*(xy - np.array(q)).T))) for q in ends] for ends in spec["grade"]]
+            ground[name]["grade"] = [sorted(int(np.argmin(np.hypot(*(xy - np.array(q)).T))) for q in ends) for ends in spec["grade"]]
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
         zt = true_z(y, k)
         up = np.diff(y)
