@@ -63,9 +63,10 @@ func _brennans(ride: Node) -> bool:
 	var ok := _check("menu at Stevens: the cross open (%s), Queens by bus (%s)" % [_text(here), _text(away)],
 			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km")
 			and here.get_index() < away.get_index())
+	ride._use_profile("ski")  # not the player's last pick (user://rider.json): on the board the big final hangs on 0.1 s (README)
 	ride.start_event(e)
-	ok = _check("the whole run: %.0f m, %.1f m down" % [ride.course.length, _drop(ride.course)],
-			ride.course == ride._course_named("Brennan's Trail")) and ok
+	ok = _check("%s, the whole run: %.0f m, %.1f m down" % [ride.profile.kind, ride.course.length, _drop(ride.course)],
+			ride.profile.kind == "ski" and ride.course == ride._course_named("Brennan's Trail")) and ok
 	ok = await _strip(ride) and ok
 	ok = await _bracket(ride, e, true) and ok
 	var b = ride.bracket
@@ -195,7 +196,7 @@ func _exterminator(ride: Node) -> bool:
 		ride._show_menu()
 	var t: float = times.ski
 	# The limits are the skis' time at the biathlon's ratios, kept in events.json; if the autopilot moves past the
-	# slack they are set again (README, The Exterminator).
+	# slack they are set again (README, Events at Stevens and Crystal).
 	ok = _check("limits %s are the skis' %.1f s at the biathlon's ratios, %.1f %.1f %.1f, within %d %%" % [limits, t, t * GOLD_OVER, t * SILVER_OVER,
 			t * BRONZE_OVER, roundi(LIMIT_SLACK * 100.0)], absf(limits.gold / (t * GOLD_OVER) - 1.0) <= LIMIT_SLACK
 			and absf(limits.silver / (t * SILVER_OVER) - 1.0) <= LIMIT_SLACK and absf(limits.bronze / (t * BRONZE_OVER) - 1.0) <= LIMIT_SLACK) and ok
