@@ -1336,15 +1336,20 @@ func _web_wall(world: Node3D, out: float, top: float, tall: float, wide := 60.0,
 func _web_shots(world: Node3D) -> bool:
 	var ok := true
 	var floor := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
+	var trunk := {}
 	for c in [["40 m out, 20 m up", [[40.0, 22.0, 4.0, 60.0, 0.0]], 0],
 			["70 m out: past its reach", [[70.0, 60.0, 60.0, 60.0, 0.0]], -1],
 			["only 8 m up, 30 m out", [[30.0, 8.0, 8.0, 60.0, 0.0]], -1],
 			["25 m to the side, 30 m out", [[30.0, 40.0, 40.0, 20.0, 35.0]], -1],
 			["behind it", [[-40.0, 40.0, 40.0, 60.0, 0.0]], -1],
+			["a trunk's body, 30 m out", [[30.0, 40.0, 40.0, 60.0, 0.0]], -1],
 			["30 m and 50 m out: the nearer", [[50.0, 45.0, 45.0, 60.0, 0.0], [30.0, 30.0, 30.0, 60.0, 0.0]], 1]]:
 		var walls := []
 		for w in c[1]:
 			walls.append(_web_wall(world, w[0], w[1], w[2], w[3], w[4]))
+		if c[0].begins_with("a trunk"):
+			walls[0].collision_layer = 0
+			trunk = _body_with_no_node(world, Vector3(60.0, 40.0, 1.0), Transform3D(Basis.IDENTITY, Vector3(0.0, 20.0, -30.5)))
 		var rider: CharacterBody3D = await _clear_rider(world)
 		rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
 		await _until(func(): return rider.on_snow, 1.0)
@@ -1359,6 +1364,8 @@ func _web_shots(world: Node3D) -> bool:
 		print("web shot, %s: %s  -> %s" % [c[0], "stuck at %s" % rider.rope.anchor if rider.rope else "a miss", "PASS" if good else "FAIL"])
 		ok = ok and good
 		await _free(rider)
+		_free_body(trunk)
+		trunk = {}
 		for w in walls:
 			w.queue_free()
 		await physics_frame
@@ -1367,11 +1374,32 @@ func _web_shots(world: Node3D) -> bool:
 	return ok
 
 
-## A slope of `deg` rising towards -z, through the origin.
-func _web_slope(world: Node3D, deg: float) -> StaticBody3D:
-	var slope := _flat(world, Vector3(80.0, 1.0, 600.0), 1)
-	slope.rotation.x = deg_to_rad(deg)
-	return slope
+## A body on layer 1 with no StaticBody3D of its own, as Terrain3D and tree_collision.gd make theirs: the
+## rider stands on it and a web's ray goes through it. {body, shape}: _free_body() frees them.
+func _body_with_no_node(world: Node3D, size: Vector3, at: Transform3D) -> Dictionary:
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, size * 0.5)
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_collision_layer(body, 1)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	PhysicsServer3D.body_attach_object_instance_id(body, world.get_instance_id())
+	PhysicsServer3D.body_add_shape(body, shape, at)
+	PhysicsServer3D.body_set_space(body, world.get_world_3d().space)
+	return {"body": body, "shape": shape}
+
+
+func _free_body(b: Dictionary) -> void:
+	if b.is_empty():
+		return
+	PhysicsServer3D.free_rid(b.body)
+	PhysicsServer3D.free_rid(b.shape)
+
+
+## Ground of `deg` rising towards -z, its top through the origin, as the terrain would be.
+func _web_slope(world: Node3D, deg: float) -> Dictionary:
+	var tilt := Basis(Vector3.RIGHT, deg_to_rad(deg))
+	return _body_with_no_node(world, Vector3(80.0, 1.0, 600.0), Transform3D(tilt, tilt * Vector3(0.0, -0.5, 0.0)))
 
 
 ## A web at a wall 40 m out and 20 m up from a stopped rider on a 20° slope: the climb the rope's angle
@@ -1415,7 +1443,7 @@ func _web_tow(world: Node3D) -> bool:
 	print(line, "  -> %s" % ("PASS" if good else "FAIL"))
 	await _free(rider)
 	wall.queue_free()
-	slope.queue_free()
+	_free_body(slope)
 	await physics_frame
 	return good
 
@@ -1437,7 +1465,7 @@ func _web_tow_across(world: Node3D) -> bool:
 	var good: bool = rose > 2.0 and off < 10.0 and rider.crashes.is_empty()
 	print("web, stopped with its skis across the slope: %.2f m up in 4 s, skis %.1f° off the rope  -> %s" % [rose, off, "PASS" if good else "FAIL"])
 	await _free(rider)
-	slope.queue_free()
+	_free_body(slope)
 	await physics_frame
 	return good
 
@@ -1457,7 +1485,7 @@ func _web_miss(world: Node3D) -> bool:
 			ropes += 1 if rider.rope else 0
 		ends.append([rider.global_position, rider.velocity, rider.heading, rider.landings.size(), rider.air_s, rider.swings.size()])
 		await _free(rider)
-	slope.queue_free()
+	_free_body(slope)
 	await physics_frame
 	var good: bool = ends[0] == ends[1] and ropes == 0
 	print("web into nothing, the key held for 3 s: the same ride to the bit %s, %d frames on a rope  -> %s" % [ends[0] == ends[1], ropes, "PASS" if good else "FAIL"])
@@ -1471,13 +1499,14 @@ func _web_release(world: Node3D, where: String) -> bool:
 	var rider := await _on_rope(world, 60.0, 20.0, true, Vector3(0.0, 22.0, 0.0))
 	var v := 0.0
 	var at := 0
+	var climbed := false
 	for i in 600:
 		await physics_frame
 		at = i
-		var bottom: bool = i > 3 and rider.velocity.y >= 0.0
-		if where == "bottom" and bottom:
+		if where == "bottom" and i > 3 and rider.velocity.y >= 0.0:
 			break
-		if where == "high" and bottom and rider.velocity.y < 1.0:  # slowing near the top of the far side
+		climbed = climbed or rider.velocity.y > 3.0
+		if where == "high" and climbed and rider.velocity.y < 1.0:  # slowing near the top of the far side
 			break
 	v = rider.velocity.length()
 	rider.web = false
@@ -1545,12 +1574,15 @@ func _web_ends(world: Node3D) -> bool:
 	await physics_frame
 	var off_wall: bool = rode and rider.rope == null
 	await _free(rider)
-	# The same swing at the wall, its bottom against it at 14 m/s.
-	var fast := await _on_rope(world, 60.0, 8.0, false, Vector3(-101.0, 10.0, 0.0))
-	var hit := await _until(func(): return fast.fallen or fast.rope == null, 4.0)
+	# A swing's bottom against a wall, at 14 m/s.
+	var block := _flat(world, Vector3(4.0, 60.0, 60.0), 1)
+	block.position = Vector3(-3.0, 30.0 + 60.0, 200.0)
+	var fast := await _on_rope(world, 60.0, 20.0, false, Vector3(0.0, 100.0, 200.0))
+	var hit := await _until(func(): return fast.fallen, 4.0)
 	await physics_frame
 	var down: bool = hit and fast.rope == null
 	await _free(fast)
+	block.queue_free()
 	for b in site:
 		b.queue_free()
 	await physics_frame

@@ -45,6 +45,7 @@ class Pose:
 	var deck_yaw := 0.0             # ... and under the feet
 	var deck_rest_yaw := 0.0        # rad, tail first after an odd shove-it
 	var deck_turning := false       # it has further to turn
+	var rope_up := Vector3.ZERO     # unit, from the hand to a web's anchor (scripts/web.gd); zero with no web
 
 
 ## Segment lengths as fractions of stature, Drillis and Contini (1966), as Winter's Biomechanics and Motor
@@ -77,6 +78,8 @@ const FALL_LEAN := 1.4      # rad, down on its side
 const GETUP_S := 0.5        # s to come up off the snow
 const EXTEND_S := 0.2       # s the legs stay long off a jump
 const AIR_POSE_S := 0.1     # s off the snow before it looks like air: a bump's flicker, or just placed, doesn't
+const HANG_UP := 0.25       # share of plain up in the line the body hangs on, so it is never along the heading
+const HANG_Y := 1.0         # m over the soles the body hangs from under a web: web.gd's HAND
 const MANUAL_DEG := 12.0    # how far the deck tips up on a manual
 const DECK_LIFT := 0.25     # m, the deck lifted clear of the snow while it turns
 const BOOT_BACK := 0.083    # m, the ankle behind the middle of the foot
@@ -122,6 +125,8 @@ var _splashed := false
 var _lean := 0.0
 var _up := Vector3.UP
 var _wall_lean := 0.0       # how far the figure has gone over onto the wall, 0..1
+var _hang := 0.0            # how far it hangs from a web, 0..1
+var rope_hand := 1.0        # the hand on the web (side -1 left, +1 right): the free one in a grab
 var _ease := Vector3.ZERO   # what a grind's lock moved the body by, eased out of the figure
 var _yaw_ease := 0.0        # what a snap of the heading turned it by, the same way
 var _plank_heading := Vector3.ZERO  # where the plank's nose pointed last frame
@@ -256,6 +261,7 @@ func _joint(parent: Node3D, joint_name: String, pos: Vector3) -> Node3D:
 func reset() -> void:
 	_up = Vector3.UP
 	_lean = 0.0
+	_hang = 0.0
 	_ease = Vector3.ZERO
 	_yaw_ease = 0.0
 	_plank_heading = Vector3.ZERO
@@ -313,6 +319,11 @@ func _place_root(p: Pose, delta: float) -> Vector3:
 	# On a wall the figure leans out from it, its soles at the wall rather than a body's radius off it.
 	if p.wall_riding:
 		n = p.wall_normal.lerp(Vector3.UP, 0.35).normalized()
+	# Off the snow on a web the body hangs along it, the feet swinging out under the hand.
+	var hanging := not p.on_snow and p.rope_up.y > 0.0
+	if hanging:
+		n = p.rope_up.lerp(Vector3.UP, HANG_UP).normalized()
+	_hang = lerpf(_hang, 1.0 if hanging else 0.0, 1.0 - exp(-delta * UP_RATE))
 	_wall_lean = lerpf(_wall_lean, 1.0 if p.wall_riding else 0.0, 1.0 - exp(-delta * UP_RATE))
 	_up = _up.lerp(n, 1.0 - exp(-delta * UP_RATE)).normalized()
 	var fwd := (p.heading - _up * p.heading.dot(_up)).normalized()
@@ -329,7 +340,7 @@ func _place_root(p: Pose, delta: float) -> Vector3:
 	var lean := _lean_for(p, right)
 	_lean = lerpf(_lean, lean, 1.0 - exp(-delta * LEAN_RATE))
 	_ease *= exp(-delta * UP_RATE)  # the lock's jump to the line is the body's; the figure comes after
-	position = _ease - p.wall_normal * body_radius * _wall_lean
+	position = _ease - p.wall_normal * body_radius * _wall_lean + (Vector3.UP - _up) * HANG_Y * _hang
 	global_basis = Basis.looking_at(fwd, up * cos(_lean) + fwd.cross(up) * sin(_lean))
 	# A landing that brings the plank round, or a crash that turns the body down its slide, turns the
 	# heading at a stroke. The figure comes round after it.
@@ -479,6 +490,8 @@ func _choose(p: Pose, delta: float, right: Vector3) -> void:
 		_in_air(w, p)
 	else:
 		_on_snow(w, p, right)
+	if p.rope_up != Vector3.ZERO and not (_prone or p.fallen or p.grinding or p.wall_riding):
+		_on_the_web(w, p)
 	w[PELVIS_Y] -= 0.16 * _absorb if not _prone else 0.0
 
 
@@ -500,6 +513,22 @@ func _in_air(w: PackedFloat64Array, p: Pose) -> void:
 	w[SPINE_YAW] -= p.spin * 0.45  # the shoulders lead the spin
 	if _deck:
 		_deck_in_air(w, p)
+
+
+## A hand straight up the web from its shoulder, the free one in a grab. In the air with nothing else to
+## do the legs hang long and the other arm goes out; on the snow, or in a trick, only that arm changes.
+func _on_the_web(w: PackedFloat64Array, p: Pose) -> void:
+	rope_hand = -float(grab_point(p.grab_name)[0]) if p.grab_name != "" else 1.0
+	if not p.on_snow and p.grab_name == "" and p.flip == 0.0:
+		if p.tuck:
+			_at(w, 0.70, 0.08, 0.45, 0.25)
+		else:
+			_at(w, 0.84, 0.02, 0.05, 0.0)
+		_hand(w, -rope_hand, 0.45, 0.95, 0.10)
+		w[POLE_ANGLE] = 1.0
+	var up: Vector3 = _rig.global_basis.inverse() * p.rope_up
+	var shoulder := Vector3(rope_hand * SHOULDER_X, w[PELVIS_Y] + TRUNK_LENGTH, w[PELVIS_Z]).rotated(Vector3.UP, _torso_yaw)
+	_hand_at(w, rope_hand, shoulder + up * (UPPER_ARM + FOREARM))
 
 
 ## The deck turning under the feet: it comes up clear of the snow, and the feet higher still, out of its way.

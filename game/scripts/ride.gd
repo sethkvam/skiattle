@@ -232,6 +232,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if rider and rider.driver != _keys:  # only the keys hold a web: the autopilot, or a run's end, lets go
+		rider.web = false
 	match state:
 		State.COUNT:
 			count -= delta
