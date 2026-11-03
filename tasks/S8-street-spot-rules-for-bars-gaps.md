@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: City map
 Needs: S7
-Branch: -
+Branch: night/S8-street-spot-rules-for-bars-gaps
 
 ## Task
 
