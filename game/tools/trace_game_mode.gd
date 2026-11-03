@@ -1,6 +1,7 @@
 # A full-precision trace of the rider through the game mode (scripts/ride.gd), for diffing a change to
-# what runs beside the rider: test_runs.gd removes the Ride node, so its results can't show one.
-#   godot --headless --fixed-fps 60 --path game --script res://tools/trace_ride.gd -- <out file>
+# what runs beside the rider. tools/ride_trace.sh rides test_runs.gd, which removes the Ride node, so its
+# traces can't show one.
+#   godot --headless --fixed-fps 60 --path game --script res://tools/trace_game_mode.gd -- <out file>
 # Rides RUNS and a line laid over a stair set under the autopilot on every profile, from the count to the
 # finish or the time limit, and writes each tick's position and velocity. Run it before and after, then diff
 # the files; the career file it writes is <out file>.career.json, never the player's. Not part of

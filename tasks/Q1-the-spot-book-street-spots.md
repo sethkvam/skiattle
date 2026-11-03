@@ -34,7 +34,7 @@ The find is Q2's goal; this task only records it.
 
 `scripts/spot_book.gd` (the book: the find, the HUD line, the picker's counts), `scripts/ride.gd` (starts it,
 adds its text to a run's line), `scripts/events.gd` (the career file's `found` set), `tools/test_spot_book.gd`,
-`tools/trace_ride.gd`, `tools/validate.sh`, the README's new section after Street spots. `scripts/spots.gd`
+`tools/trace_game_mode.gd`, `tools/validate.sh`, the README's new section after Street spots. `scripts/spots.gd`
 didn't need the lookup. `ride.gd` means a ride review (`AGENTS.md`).
 
 ## Done when
