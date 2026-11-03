@@ -1138,7 +1138,7 @@ bump into the rotor's height between the eight places the ring reads.
 Q2, so `ride.gd`'s `heli_open` starts true. Q2 sets it from the goal, and when it's false H says "The heli opens with the
 city's goal" and the ride goes on. The test runs it both ways.
 
-| Drops (`test_heli.gd`, 164 s under load 46) | Where they landed | At worst |
+| Drops (`test_heli.gd`, 44 s at load 19 to 30) | Where they landed | At worst |
 |---|---|---|
 | Seattle's 19 run starts | 16 on the ground, 3 on structures (below) | 32 m from the start |
 | Seattle's 2 bus stops and 5 gates | The gates exactly; the stops at 11.3 and 40 m | Mt. Baker and Stevens' stop is too close to its towers for a rotor |
@@ -1148,8 +1148,9 @@ city's goal" and the ride goes on. The test runs it both ways.
 | 50 on Stevens | 49 on high ground, 1 at the first run | 1,371 m from the pick |
 | 50 on Crystal | 50 on high ground | 153 m from the pick |
 
-Finding the place took up to 730 ms on a machine at load 46, in the frame the map closes, for the pick at Stevens that fell
-back twice and tried 3,278 places, and up to 240 ms in Seattle.
+Finding the place took up to 320 ms at that load, in the frame the map closes, for the pick at Stevens that fell back twice
+and tried 3,278 places, and up to 58 ms in Seattle. At load 46 those were 730 and 240 ms. The slowest frame of the whole
+flight was 5.5 ms at that load, and 204 ms at load 43.
 
 Known limits:
 
