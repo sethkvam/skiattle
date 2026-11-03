@@ -98,7 +98,7 @@ func trunks_near(p: Vector2, r: float) -> Array:
 	for cz in range(lo.y, hi.y + 1):
 		for cx in range(lo.x, hi.x + 1):
 			var t := Vector2i(floori(float(cx) / _cpt), floori(float(cz) / _cpt))
-			var d = _tile(t)
+			var d = _tile(t, _tiles, "col")
 			if d == null:
 				continue
 			var ci := (cz - t.y * _cpt) * _cpt + (cx - t.x * _cpt)

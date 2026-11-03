@@ -59,7 +59,8 @@ func _brennans(ride: Node) -> bool:
 	var ok := _check("menu at Stevens: the cross open (%s), Queens by bus (%s)" % [_text(here), _text(away)],
 			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km")
 			and here.get_index() < away.get_index())
-	ride._use_profile("ski")  # not the player's last pick: on the board the big final hangs on 0.2 s (README)
+	ride._use_profile("ski")  # not the player's last pick, and rivals ride skis whatever the rider picked (X1)
+	_race_with_rivals(ride)
 	ride.start_event(e)
 	ok = _check("%s, the whole run: %.0f m, %.1f m down" % [ride.profile.kind, ride.course.length, _drop(ride.course)],
 			ride.profile.kind == "ski" and ride.course == ride._course_named("Brennan's Trail")) and ok
@@ -138,7 +139,7 @@ static func _ray_y(space: PhysicsDirectSpaceState3D, q: Vector3, h: float, mask:
 ## field's three caps all finishing, the rider's stages all ridden, and, if clean, no wall hit on any of them.
 func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 	var run := await _ride_stage(ride)
-	var ok := _check("qualification %s: %s" % [_stage_line(run), ride.others.map(func(o): return "%.0f m/s %.1f s" % [o.cap, o.finish])],
+	var ok := _check("qualification %s: %s" % [_stage_line(run), ride.others.map(func(o): return "%s %.1f s" % [o.id, o.finish])],
 			run.done and run.time < INF and ride.others.all(func(o): return o.finish < INF))
 	ok = _clean(run, clean) and ok
 	var b = ride.bracket
@@ -158,6 +159,13 @@ func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 	return ok
 
 
+## The test's rider rides the best line at the most a rival can reach, or a plain autopilot goes out in its
+## quarterfinal: test_events.gd's rider, on its seed.
+func _race_with_rivals(ride: Node) -> void:
+	ride.autopilot_limits = {"a_lat": 12.0, "v_cap": 34.0, "line": 1.0, "side": 0.0}
+	ride.bracket_seed = 1
+
+
 func _clean(run: Dictionary, clean: bool) -> bool:
 	return not clean or _check("  no wall hit", run.hits.is_empty() and run.walls == 0)
 
@@ -165,12 +173,14 @@ func _clean(run: Dictionary, clean: bool) -> bool:
 func _queens(ride: Node, kind: String) -> bool:
 	var e := _event(ride, "queens_cross")
 	ride._use_profile(kind)
+	_race_with_rivals(ride)
 	ride.start_event(e)
 	var whole = ride._course_named("Queens")
 	var ok := _check("%s: its first %.0f m of %.0f, %.1f m down, %d heightmaps under it" % [ride.profile.kind, ride.course.length, whole.length,
 			_drop(ride.course), ride._ground.get_child_count()], ride.profile.kind == kind and absf(ride.course.length - e.s1_m) < 0.5
 			and whole.length > e.s1_m and ride._ground.get_child_count() > 100)
 	ok = await _bracket(ride, e, false) and ok
+	ride.autopilot_limits = {}  # the Exterminator's limits are the plain autopilot's
 	ride._show_menu()
 	return ok
 

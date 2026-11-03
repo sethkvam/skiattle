@@ -350,7 +350,7 @@ func _controls_page(ride: Node) -> bool:
 ## table says: the left shoulder by profile, and a level-up's D-pad choices, read only in a survival's level-up,
 ## with the heli (a free-ride), skins (refused in an event) and the boost (a race).
 func _one_binding_each() -> bool:
-	var allowed := [["ride_shove", "ride_wall"], ["ride_choice_1", "ride_heli"], ["ride_choice_2", "ride_skins"], ["ride_choice_3", "ride_boost"]]
+	var allowed := [["ride_shove", "ride_wall"], ["ride_choice_1", "ride_heli"], ["ride_choice_2", "ride_skins"], ["ride_boost", "ride_choice_3"]]
 	var taken := {}
 	for a in InputMap.get_actions():
 		if String(a).begins_with("ride_"):
