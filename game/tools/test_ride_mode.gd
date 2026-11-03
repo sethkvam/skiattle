@@ -11,7 +11,6 @@
 # boost keeps a mark, in the file and in the menu, that goes with whichever time holds the best.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
-# The best file it writes is in the temp folder, never the player's user://best_times.json.
 extends SceneTree
 
 const Scratch = preload("res://tools/scratch.gd")
