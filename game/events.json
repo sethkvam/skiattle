@@ -1,5 +1,5 @@
 {
- "about": "The events on the map (task L1, docs/GAME_LOOP.md section 2): a course and a format each, read by scripts/events.gd. The city's three ride J1's event courses (game/features.json, kind \"event\" in the scene): the stretches pipeline/game_loop_courses.py measured, with their built features. Lengths are horizontal metres along the line, drops engine metres (3x relief in the city, true scale at the ski areas). An event may ride a stretch of its course, s0_m to s1_m. Every run in the menu is also a timed-run event.",
+ "about": "The events on the map (task L1, docs/GAME_LOOP.md section 2): a course and a format each, read by scripts/events.gd. The city's three ride J1's event courses (game/features.json, kind \"event\" in the scene): the stretches pipeline/game_loop_courses.py measured, with their built features. Lengths are horizontal metres along the line, drops engine metres (3x relief in the city, true scale at the ski areas). An event may ride a stretch of its course, s0_m to s1_m. Every run in the menu is also a timed-run event. ride_in [x, z] is where free-ride's gate stands when it can't stand at the event's start: the big air's in-run is up on J1's built jump, which only stands for the event, so its gate is on the plaza north of the stadium; the survival starts where the biathlon does, so its gate is 40 m west of the mat.",
  "venues": {"seattle": "Seattle", "stevens": "Stevens Pass", "crystal": "Crystal Mountain", "baker": "Mt. Baker"},
  "cross_field": {
   "riders": 16,
@@ -30,6 +30,7 @@
    "venue": "seattle",
    "format": "big_air",
    "course": "Lumen Field big air",
+   "ride_in": [0.0, -100.0],
    "medals": {"gold": 150, "silver": 120, "bronze": 90},
    "about": "J1's jump on the field, north to south: start 39 m over the field, a 30 deg in-run, a 3 m kicker at 25 deg with its lip 20 m up, a landing shaped for 1.5 m EFH, and a finish on the field. A jump is a run of its course, from the in-run's top to the finish."
   },
@@ -74,6 +75,7 @@
    "format": "survival",
    "course": "West Seattle fall line",
    "gate": [-4030.0, 2088.0],
+   "ride_in": [-4070.0, 2088.0],
    "shuttle": ["West Seattle fall line", "Admiral to Alki Beach", "High Point to the Fauntleroy ferry", "Admiral Way cross"],
    "medals_survived_s": {"gold": 720, "silver": 600, "bronze": 360},
    "about": "Survive the zombies with the guns on automatic (scripts/survival.gd, README Zombie survival). The gate is on Hiawatha Playfield, where the biathlon's mat lies, and its line crosses to the West Seattle fall line 63 m away. A shuttle at each course's finish drops the rider at the next start in the shuttle list, and a course not on the list drops at the list's first. Medals by time survived, game values from the Megabonk milestones: bronze 6:00, silver the 10:00 timer, gold 2:00 inside the Final Swarm."

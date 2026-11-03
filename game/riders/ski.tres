@@ -24,6 +24,7 @@ switch_keep = 0.7
 rides_switch = false
 skate = 2.0
 skate_max = 6.0
+xc_skate_max = 6.8
 v_plane = 6.0
 trim_max = 0.21
 wet_area = 0.2
