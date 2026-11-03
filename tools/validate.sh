@@ -9,7 +9,7 @@
 #   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
-#                                the events, the biathlon, the survival, and ghosts and rivals (about 15 min more)
+#                                the events, the biathlon, the survival, and ghosts and rivals (about 13 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the

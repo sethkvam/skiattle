@@ -1,7 +1,6 @@
 # X1: Ghosts and rivals
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: B1, L1
 Branch: night/X1-ghosts-and-rivals
@@ -16,7 +15,21 @@ later events.
 
 ## Done when
 
-- [ ] A recorded run replays deterministically within 0.1 m at `--fixed-fps 60`, and three rivals finish each city run without a wall hit.
-- [ ] A 16-rider cross on Admiral Way runs from qualification to its final with rivals and no wall hit.
+- [x] A recorded run replays deterministically within 0.1 m at `--fixed-fps 60`, and three rivals finish each city run without a wall hit.
+- [x] A 16-rider cross on Admiral Way runs from qualification to its final with rivals and no wall hit.
 
 ## Comments
+
+- 2026-11-03: closed by this PR. `7951432` adds ghosts and rivals, `04206e6` keeps a rival's run-in to water on the plain
+  autopilot's plan, and `8aa4ab4` answers the ride review. The strict `tools/validate.sh` passed at `8aa4ab4`, merged with
+  `main` at `617ba28`, in 1507 s at a load of 7 to 10: city 13/13 on both riders, Baker 45/45, Stevens 75/75, Crystal
+  139/139 on both. Later commits change only the README, this file and two comments' timings.
+  - First box, `tools/test_rivals.gd`: replayed from its file 0.0000 m off the ride it recorded, drawn on a second ride
+    0.0001 m off, and the same inputs through the physics on a newly loaded map 0.0000 m off, over 6,634 frames. Kai, Ines
+    and Wren finish all ten city runs with no wall hit. That is with the rider passing through them. With touches on,
+    nine runs have no knock and no hit, and on First Hill the rider knocks Wren down at 622 m and Wren then loses 4.8 m/s
+    on the face at 629 m (README, Known limits). The owner may want the box read either way.
+  - Second box, `tools/test_events.gd`: all 15 rivals ride the qualification, and the rider rides its quarterfinal,
+    semifinal and big final against three rivals each, with touches on and no wall hit by anyone. Heats the rider isn't in
+    go by qualification time and form, so they aren't ridden.
+  - Nobody has played against the rivals or seen a ghost's see-through figure: the PR says what to look at.
