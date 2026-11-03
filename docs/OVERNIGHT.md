@@ -139,13 +139,13 @@ thread.
 
 ## Budget
 
-- Each tick costs a small call; the dispatcher runs on `dispatcher_model`, the cheapest
-  model that follows the steps reliably. A tick is about ten tool calls with a few
-  conditions, and a wrong one (a duplicate worker) costs a usage window, so it runs on
-  Sonnet 5.5 at low effort: a fifth of Fable 5.1's per-token price and half of Opus 5.5's
-  (`$2/$10` against `$10/$50` and `$4/$20` per million tokens in and out, Anthropic's API
-  list prices on 2026-10-06). Haiku 5.5 is the next step down once a week of Sonnet's
-  night logs reads clean. Workers and the reviewer are where the budget goes.
+- Each tick costs a small call; the dispatcher runs on `dispatcher_model`, Opus 5.5 at low
+  effort. A tick is about ten tool calls with a few conditions, and a wrong one (a duplicate
+  worker) costs a usage window. Sonnet 5.5 ran 88 ticks without trouble at half the per-token
+  price (`$2/$10` against `$4/$20` per million tokens in and out, Anthropic's API list prices
+  on 2026-10-06); the owner moved it to Opus on 2026-11-03, when usage stopped being the limit
+  on their plan. Workers and the reviewer are where the budget goes, and they run on Opus or
+  Fable unless the owner names another model in a task's `Model:` line.
 - The reviewer runs on Fable 5.1, at 2.5 times Opus 5.5's per-token price. A review
   reads one diff and one task file, so the price lands on a short job, and it is the
   call the owner's morning, and later `auto_merge`, rests on. A task that needs Fable
@@ -183,7 +183,7 @@ stayed in its own worktree, and ten blocked ticks ran side by side. A task bound
 thread in the project root fixes all three: ticks run in the main checkout, so they make
 no worktree and can write `tasks/night-log.md`, and they queue in one thread, one after
 another. The thread's context grows by one tick's worth each turn and compacts on its own;
-at a few thousand tokens a tick on Sonnet that is cheaper than the worktrees.
+at a few thousand tokens a tick that is cheaper than the worktrees.
 
 To set it up, the owner opens a new thread in the project root on `dispatcher_model` at
 full access, titled `Dispatcher`, and from it deletes the old task and registers the
