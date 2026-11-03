@@ -74,6 +74,7 @@ city: ## the city's pipeline, then its scene (~35 min from nothing)
 	cd pipeline && $(PY) 55_snow_textures.py
 	cd pipeline && $(PY) 56_street_spots.py
 	cd pipeline && $(PY) features.py
+	cd pipeline && $(PY) free_ride_streets.py
 	$(IMPORT)
 	$(CITY_SCENE)
 

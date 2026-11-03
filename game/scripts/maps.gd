@@ -11,7 +11,9 @@ extends Node
 signal travelled(key: String)
 
 const BUSES := "res://resorts/buses.json"
-const STOP_RADIUS := 15.0
+## m from a stop that it can be boarded. A stop stands at the middle of its building (r50_export.py takes the
+## OSM building's position), and the Crystal bus's is 30 m from the nearest clear ground: its street is at 40.
+const STOP_RADIUS := 45.0
 const SIGN_RGB := Color(0.1, 0.3, 0.65)
 
 var routes: Array = []
@@ -20,6 +22,9 @@ var seattle_scene := "res://seattle.tscn"
 var current := "seattle"
 ## The route the player can board here and now (near a stop), or {}.
 var nearby: Dictionary = {}
+## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
+var free_riding := false
+var came_from := ""
 var _loading := ""
 var _boarding: Dictionary = {}
 var _screen: CanvasLayer
@@ -70,6 +75,19 @@ func setup(root: Node3D) -> void:
 				var p := Vector3(a[0], a[1] - 1.0, a[2])
 				_stops.append([p, back])
 				root.add_child(_sign(p, back))
+
+
+## This map's stops, [[position, route]].
+func stops() -> Array:
+	return _stops
+
+
+## Where a bus that has just come in stops: back in Seattle, the stop for the map it left.
+func arrival_stop() -> Vector3:
+	for s in _stops:
+		if current != "seattle" or s[1].key == came_from:
+			return s[0]
+	return Vector3.INF
 
 
 ## The buses that leave this map: every ski area from Seattle, Seattle from a ski area.
@@ -136,6 +154,7 @@ func board(route: Dictionary) -> void:
 	if _loading != "":
 		return
 	_boarding = route
+	came_from = current
 	_title.text = "Bus to %s" % route.title
 	_detail.text = describe(route)
 	_bar.value = 0.0
