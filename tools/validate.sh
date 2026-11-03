@@ -6,7 +6,7 @@
 #   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
 #                                events, biathlon, survival, ghosts and rivals, bus, trees, settings, the banked
 #                                slalom, ski areas
-#   tools/validate.sh quick      tracker, physics, ride mode (about a minute)
+#   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
 #   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
 #                                the events, the biathlon, the survival, and ghosts and rivals (about 15 min more)
@@ -106,6 +106,7 @@ tools/tracker.sh check
 tools/test_tracker.sh
 
 run_godot physics 300 --script res://tools/test_rider_physics.gd
+run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
@@ -118,6 +119,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	run_godot survival 600 --script res://tools/test_survival.gd
 	run_godot rivals 1500 --script res://tools/test_rivals.gd
+	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd

@@ -117,6 +117,8 @@ func _ride_taped(ride: Node, tape, c) -> Dictionary:
 	var path := PackedVector3Array()
 	var times := PackedFloat32Array()
 	var ghost := PackedVector3Array()
+	var facing := PackedVector3Array()  # where the rider's figure and the ghost's look
+	var ghost_facing := PackedVector3Array()
 	while ride.state == ride.State.RIDE and ride.clock < limit:
 		await physics_frame
 		if ride.state != ride.State.RIDE:  # past the last snapshot
@@ -124,8 +126,11 @@ func _ride_taped(ride: Node, tape, c) -> Dictionary:
 		path.append(ride.rider.global_position)
 		times.append(ride.clock)
 		ghost.append(ride.ghosts.figure.global_position if ride.ghosts.figure else Vector3.INF)
+		facing.append(-ride.rider.figure.global_basis.z)
+		ghost_facing.append(-ride.ghosts.figure.figure.global_basis.z if ride.ghosts.figure else Vector3.ZERO)
 	ride._keys = keys_were
-	return {"path": path, "times": times, "ghost": ghost, "time": ride.clock, "finished": ride.state == ride.State.DONE}
+	return {"path": path, "times": times, "ghost": ghost, "facing": facing, "ghost_facing": ghost_facing, "time": ride.clock,
+			"finished": ride.state == ride.State.DONE}
 
 
 func _replay(ride: Node, first: Dictionary, tape) -> bool:
@@ -169,6 +174,12 @@ func _replay(ride: Node, first: Dictionary, tape) -> bool:
 		drawn = maxf(drawn, second.ghost[i].distance_to(first.path[i]))
 	ok = _check("its figure drawn on a second ride is within %.1f m of the first at each of %d frames: %.4f m"
 			% [REPLAY_M, n, drawn], drawn <= REPLAY_M and second.ghost[0] != Vector3.INF) and ok
+	var off := PackedFloat32Array()
+	for i in n:
+		off.append(rad_to_deg(second.ghost_facing[i].angle_to(first.facing[i])))
+	off.sort()
+	ok = _check("its figure faces as the rider's did: %.1f° off at the median, %.1f° at the 99th percentile"
+			% [off[off.size() / 2], off[int(off.size() * 0.99)]], off[off.size() / 2] < 5.0 and off[int(off.size() * 0.99)] < 45.0) and ok
 	ok = _check("the same inputs ridden through the physics again stay within %.1f m of the first ride: %.4f m, %.2f s against %.2f s"
 			% [REPLAY_M, through, second.time, first.time], through <= REPLAY_M) and ok
 	# A slower run keeps the ghost; an unfinished one doesn't; a faster one replaces it.
