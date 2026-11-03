@@ -60,7 +60,9 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    are fewer than `max_launches_per_night`, launch the first task in
    `tools/tracker.sh ready`. That list already leaves out tasks an agent has taken (a
    `night/<id>-*` branch, or a `Branch:` line set on `main` or on the agent's own branch)
-   and every task in a lane that has one. Title `Night: <id> <title>`, a new worktree on
+   and every task in a lane that has one, unless that task's `Status:` on `main` is
+   `ready-for-human`: its PR has merged and it waits on a person, so it stays taken and is
+   never launched again, but its lane is free. Title `Night: <id> <title>`, a new worktree on
    the branch `tools/tracker.sh branch <id>` prints, from `main`, `modelSelection` from
    `tools/tracker.sh model <id>`, and the message below. That prints the task's `Model:`
    line, or `worker_model` when it has none; without `modelSelection` the worker inherits
