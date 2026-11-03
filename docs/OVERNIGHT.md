@@ -32,12 +32,18 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
 
 ## A tick
 
-0. **Start.** Run `tools/tick.sh start`, then `git pull --ff-only` in the main checkout,
+0. **Start.** Run `tools/tick.sh start`, then `tools/tick.sh pull` in the main checkout,
    before anything reads `tasks/` or runs `tools/tracker.sh`. Nothing else updates that
    checkout, so without the pull a PR merged on GitHub keeps its task looking open and
    its lane busy, and new workers branch from an old `main`. If the pull fails (a dirty
-   tree or a `main` that has diverged), log the error in `tasks/night-log.md` and end the
-   tick without launching anything; the owner sorts out the checkout in the morning.
+   tree the fast-forward would overwrite, a `main` that has diverged, or a fetch that
+   failed for any reason but another fetch running), log the error in
+   `tasks/night-log.md` and end the tick without launching anything; the owner sorts out
+   the checkout in the morning. The pull is `git fetch -q origin main` and then
+   `git merge --ff-only origin/main`. `git pull --ff-only` failed on 4 of 15 ticks on the
+   night of 2026-11-02 with `fatal: Cannot fast-forward to multiple branches.`; the likely
+   cause, unconfirmed, is another process fetching in this checkout and leaving two merge
+   candidates in `FETCH_HEAD`, which the merge never reads.
    Before every resume, review and launch below, run `tools/tick.sh fresh`; when it
    fails, the tick has waited on something for more than ten minutes and its inventory is
    stale, so log one line and stop.
@@ -223,7 +229,7 @@ of truth; change it here first, then update the scheduled task.
 ```
 You are the overnight dispatcher for Skiattle. Follow docs/OVERNIGHT.md in the project
 root exactly; it is the procedure, this message is only the trigger. Run
-tools/tick.sh start first, then git pull --ff-only in the main checkout; if the pull
+tools/tick.sh start first, then tools/tick.sh pull in the main checkout; if the pull
 fails, log the error to tasks/night-log.md and end the tick without launching. Run
 tools/tick.sh fresh before every resume, review and launch; stop when it fails. Never run
 gh. Read tasks/queue.md for settings and order. Do
