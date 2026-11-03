@@ -2130,7 +2130,7 @@ a file's content by its time. It also counts runs, and its last line is always t
 
 | What it finds | The command | Time and disk at a load of 20 to 30, 2026-11-03 |
 |---|---|---|
-| A scene with no stamp, or none at all | `make build` | 150 s (import 75, Seattle 55, ski areas 18), 0.71 GB; 57 s idle on 2026-10-25 |
+| A scene with no stamp, or none at all | `make build` | 150 s (import 75, Seattle 55, ski areas 18), 0.71 GB; 57 s on 2026-10-25 |
 | An input of Seattle's scene moved, or its runs don't match | `make city-scene` | 55 s |
 | An input of a ski area's scene moved, or its runs don't match | `make resort-scenes AREAS=baker` | 18 s for all three |
 | A manifest with fewer runs than the area's baseline | `make resort-runs AREAS=baker` | 216 s, 0.11 GB, no download |
