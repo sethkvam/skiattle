@@ -7,6 +7,8 @@ extends SceneTree
 
 
 func _initialize() -> void:
+	# A spot found on the ride goes in the career file at once (scripts/spot_book.gd): never the player's.
+	load("res://scripts/events.gd").career_path = OS.get_temp_dir().path_join("skiattle_test_ride_mode_%d.json" % OS.get_process_id())
 	_run.call_deferred()
 
 

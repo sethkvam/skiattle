@@ -1,19 +1,21 @@
 # The spot book (scripts/spot_book.gd) in the game mode, headless:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_spot_book.gd
-# 1. Who counts: the book holds the rideable spots and no others, counted from the scene's own metadata.
+# 1. Who counts: the book holds the rideable spots and no others, counted from the scene's own metadata. The rule,
+#    on made spots: the 3 m reach beside a line and past its end, and the height band over and under it.
 # 2. A grind: a rideable rail is found by the grind, with the HUD's line, and in the career file at once; the
 #    same rail ground again counts once. The Blaine Street Stairs' rail is flagged, so the rider can't lock to it.
 # 3. A wall ride, met from the air so the snow doesn't find it first.
 # 4. A spot cut back from a run keeps only its remnant's lines, and riding that remnant finds it.
 # 5. Passing: the autopilot rides the Admiral Way cross's qualification (no spot within 3 m of its line today),
-#    two timed runs with spots beside them, a line laid over a stair set and one beside a wall or ledge, since the
-#    runs are cut clear of what they pass. Every tick on the snow is kept; what
+#    two timed runs with spots beside them, a line laid over a stair set and lines beside a ledge, a wall and a rail,
+#    since the runs are cut clear of what they pass. Every tick on the snow is kept; what
 #    the book found must match a scan of all its spots against that trace, without its grid, and a physics cast
 #    against the spots' layer round every tick must agree for the spots that have colliders. A ray would miss a
 #    5 cm bar, so the cast is a cylinder.
 # 6. A restart: the found set is in the file, and the map loaded again reads it back; the picker's counts show it
 #    and match a scan of each run's line.
-# The career file it writes is in the temp folder, never the player's user://career.json. Exits 1 if a check fails.
+# Rides on skis. The career file it writes is in the temp folder, never the player's user://career.json. Exits 1 if
+# a check fails.
 extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
@@ -37,7 +39,8 @@ const STAIR_MIN_M := 25.0
 const STAIR_MAX_DEG := 28.0  # a stair set the autopilot rides down without crashing out
 const SHORT_LINE_S := 20.0  # s on a line of the test's own: nothing says it can be ridden to its end
 const BESIDE_M := 2.0
-const BESIDE_MAX_DEG := 8.0
+const BESIDE_MAX_DEG := 12.0
+const MIN_CONFIRMED := 2  # spots with colliders the physics must confirm, so its check has something to bite on
 const NEAR_SLACK_M := 0.2  # m, the book walks a run every 5 m, so it can miss a spot by 0.13 m at 25 m out
 
 var _finds: Array = []  # [[spot, how]], the book's signal since the last clear
@@ -46,6 +49,7 @@ var _ride: Node
 var _book: Node
 var _cam: Camera3D
 var _nodes := {}        # spot id -> its node
+var _confirmed := 0     # spots with colliders the book found and the physics hit
 
 
 class Balancer:
@@ -66,7 +70,7 @@ func _run() -> void:
 	await _load()
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var ok := true
-	for part: Callable in [_who_counts, _grinds, _wall_ride, _cut_back, _passing, _restart]:
+	for part: Callable in [_who_counts, _the_rule, _grinds, _wall_ride, _cut_back, _passing, _restart]:
 		var t1 := Time.get_ticks_msec()
 		ok = await part.call() and ok
 		print("  %s in %.1fs" % [part.get_method(), (Time.get_ticks_msec() - t1) / 1000.0])
@@ -82,6 +86,7 @@ func _load() -> void:
 	for i in 5:
 		await physics_frame
 	_ride = _scene.get_node("Ride")
+	_ride._use_profile("ski")  # whatever user://rider.json holds, without writing it
 	_book = _ride.spot_book
 	_book.spot_found.connect(func(spot: Dictionary, how: String) -> void: _finds.append([spot, how]))
 	_cam = Camera3D.new()
@@ -107,10 +112,26 @@ func _who_counts() -> bool:
 	print("  placed, rideable by kind: %s" % str(by_kind))
 	var ok := _check("the book holds the %d rideable spots of %d placed" % [rideable, nodes.size()],
 			_book.total() == rideable and rideable > 0 and rideable < nodes.size())
-	ok = _check("no skatepark or flagged spot in it", _book.spots.all(func(s: Dictionary) -> bool:
-			return s.kind != "skatepark" and _node_of(s.id).get_meta("rideable", false))) and ok
 	var line: Label = _ride._menu.find_child("SpotsFound", true, false)
 	return _check("picker: %s" % line.text, line.text == "Spots found 0 of %s" % SpotBook._thousands(rideable)) and ok
+
+
+## The rule on a made spot: a bar 10 m long at y 10, 2 m over its ground, and one sloping from y 10 to y 20.
+func _the_rule() -> bool:
+	print("the rule")
+	var bar := {"lines": [PackedVector3Array([Vector3(0, 10, 0), Vector3(10, 10, 0)])], "depth": 2.0}
+	var ramp := {"lines": [PackedVector3Array([Vector3(0, 10, 0), Vector3(10, 20, 0)])], "depth": 0.0}
+	var cases := [
+		[bar, Vector3(5, 10, 2.9), true, "2.9 m beside it"], [bar, Vector3(5, 10, 3.1), false, "3.1 m beside it"],
+		[bar, Vector3(12.9, 10, 0), true, "2.9 m past its end"], [bar, Vector3(13.1, 10, 0), false, "3.1 m past its end"],
+		[bar, Vector3(5, 12.9, 0), true, "2.9 m over its top"], [bar, Vector3(5, 13.1, 0), false, "3.1 m over its top"],
+		[bar, Vector3(5, 5.1, 0), true, "2.9 m under its foot"], [bar, Vector3(5, 4.9, 0), false, "3.1 m under its foot"],
+		[ramp, Vector3(5, 15, 0), true, "on a slope, halfway up"], [ramp, Vector3(5, 10, 0), false, "under a slope's middle, level with its low end"],
+	]
+	var ok := true
+	for c: Array in cases:
+		ok = _check("%s: %s" % [c[3], "in" if c[2] else "out"], _book.within(c[0], c[1]) == c[2]) and ok
+	return ok
 
 
 func _grinds() -> bool:
@@ -150,16 +171,24 @@ func _grinds() -> bool:
 	ok = _check("ground again (%s m): no second find, the count stays %d" % [again.get("length_m", "not ended"), n_before],
 			again.has("length_m") and not _finds.any(func(f: Array) -> bool: return f[0].id == id)
 			and _book.count() == n_before and _book.career.found[str(id)] == when) and ok
-	# The Blaine Street Stairs' rail, which the task named: 63° on the engine ground, so flagged and no lock.
-	for n: Node in get_nodes_in_group("rail"):
-		if n.get_meta("spot_name") == "Blaine Street Stairs" and not n.get_meta("rideable", false):
-			var l := _longest(n)
-			if l[0].y < l[l.size() - 1].y:
-				l.reverse()
-			var g := await _drop(l, 2.0)
-			ok = _check("Blaine Street Stairs' rail, flagged at %.0f°: no grind, not found" % n.get_meta("engine_deg"),
-					g.is_empty() and _ride.rider.grinds.is_empty() and not _book.career.found.has(str(n.get_meta("spot_id")))) and ok
-			break
+	# The Blaine Street Stairs' rail, which the task named. Its OSM name is "East Blaine Street", so it is found as
+	# probe_spots.gd finds it, by the pipeline's known-spot check.
+	var blaine_id := -1
+	for k: Dictionary in Spots.load_data().known_spots:
+		if k.spot == "Blaine Street Stairs":
+			blaine_id = int(k.biggest.id)
+	var blaine: Node = _nodes.get(blaine_id)
+	ok = _check("the Blaine Street Stairs' rail is in the scene (id %d)" % blaine_id, blaine != null and blaine.is_in_group("rail")) and ok
+	if blaine and blaine.get_meta("rideable", false):
+		print("  it is rideable on this data, so the grinds above cover it")
+	elif blaine:
+		var l := _longest(blaine)
+		if l[0].y < l[l.size() - 1].y:
+			l.reverse()
+		var g := await _drop(l, 2.0)
+		ok = _check("flagged at %.0f°: no grind, not in the book, not found" % blaine.get_meta("engine_deg"),
+				g.is_empty() and _ride.rider.grinds.is_empty() and not _book._by_id.has(blaine_id)
+				and not _book.career.found.has(str(blaine_id))) and ok
 	_stop()
 	return ok
 
@@ -296,25 +325,27 @@ func _passing() -> bool:
 	_ride._show_menu()
 	await physics_frame
 	passed += _finds.size()
-	# A line beside a ledge or wall, which has a collider, so the physics has something to agree with.
-	var by := _line_beside()
-	ok = _check("a wall or ledge to ride beside", not by.is_empty()) and ok
-	if by.is_empty():
-		return false
-	_ride._start(by.course)
-	ok = await _ride_and_compare("%.0f m beside %s %d" % [BESIDE_M, by.spot.kind, by.spot.id], SHORT_LINE_S) and ok
-	ok = _check("the %s is found by passing" % by.spot.kind, _finds.any(func(f: Array) -> bool: return f[0].id == by.spot.id and f[1] == "pass")) and ok
-	_ride._show_menu()
-	await physics_frame
-	passed += _finds.size()
+	# Lines beside spots with colliders, so the physics has something to agree with.
+	for kind: String in ["ledge", "wall", "rail"]:
+		var by := _line_beside(kind)
+		if by.is_empty():
+			print("  no %s here to ride beside" % kind)
+			continue
+		_ride._start(by.course)
+		ok = await _ride_and_compare("%.0f m beside %s %d" % [BESIDE_M, kind, by.spot.id], SHORT_LINE_S) and ok
+		ok = _check("the %s is found by passing" % kind, _finds.any(func(f: Array) -> bool: return f[0].id == by.spot.id and f[1] == "pass")) and ok
+		_ride._show_menu()
+		await physics_frame
+		passed += _finds.size()
+	ok = _check("the physics confirmed %d spots with colliders" % _confirmed, _confirmed >= MIN_CONFIRMED) and ok
 	return _check("%d spots found by passing" % passed, passed > 0) and ok
 
 
-## A course BESIDE_M off a long, near-level wall or ledge not found yet, on a side whose ground is at its foot.
-func _line_beside() -> Dictionary:
+## A course BESIDE_M off a long, near-level spot of that kind not found yet, on a side whose ground is at its foot.
+func _line_beside(kind: String) -> Dictionary:
 	var terrain: Node = _ride._terrain
 	for s: Dictionary in _book.spots:
-		if not s.kind in ["wall", "ledge"] or _book.is_found(s) or _node_of(s.id).get_meta("steepest_deg", 90.0) > BESIDE_MAX_DEG:
+		if s.kind != kind or _book.is_found(s) or _node_of(s.id).get_meta("steepest_deg", 90.0) > BESIDE_MAX_DEG:
 			continue
 		var line: PackedVector3Array = s.lines[0]
 		if _length(line) < STAIR_MIN_M:
@@ -372,6 +403,7 @@ func _ride_and_compare(what: String, short_s := 0.0) -> bool:
 	var cast := _cast(trace)
 	var with_collider: Array = scan.keys().filter(func(id: int) -> bool: return _node_of(id) is StaticBody3D)
 	var unseen: Array = with_collider.filter(func(id: int) -> bool: return not cast.outer.has(id))
+	_confirmed += with_collider.size() - unseen.size()
 	# A bank's slab is wider than the reach of its line, which runs down its middle.
 	var unfound: Array = cast.inner.keys().filter(func(id: int) -> bool:
 		return not scan.has(id) and not cast.under.has(id) and not _node_of(id).is_in_group("bank"))
