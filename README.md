@@ -536,14 +536,14 @@ line says "Wallride", then the distance and height. The autopilot never rides a 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
 headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
 wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
-city, 33 of 57 were set aside on skis and the board (34 of 58 on the snowskate, one more facade to the ground coming up). On 21 of them the rider found no floor at the start of its run-in,
-on 9 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
+city, 28 of 52 were set aside on each rider. (Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them.) On 17 of them the rider found no floor at the start of its run-in,
+on 8 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
 rider within 0.05 s of going on the wall, and on 1 something stopped it before the wall. The test allows at most 25
-of a set (now 10 and 23), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 3 of the 24 rides end in a crash on skis and on the board,
+of a set (now 10 and 18), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 2 of the 24 rides end in a crash on skis and on the board,
 and 1 of 24 on the snowskate (the test allows at most 3
 crashes of a set's 12, now at most 2), one at 1.04 m up where the ground falls away beside the wall and
-two where the ground meets the body more than 30° off. Two counted rides last under 0.25 s, at spot 2114 and on
-Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
+one where the ground meets the body more than 30° off. Three counted rides last under 0.25 s, at spot 2114, on
+First Hill and on Phinney Ridge. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard and the snowskate
 
