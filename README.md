@@ -497,11 +497,11 @@ has kicked off onto something else or gone over the top. Barely reaching the top
 a contact far more than 30° off the body. That is a stumble and not a crash, as is a steep roof that starts at the wall's top, whose pitch the body hasn't lined up with yet: the rider stays up, pays a hard landing's
 friction and keeps 70 % of its speed (a choice). At a 3 m wall on skis or the board it takes rising at 6.8–7.2 m/s,
 where 7.3 m/s lands clean on the top. At 6.8–7.0 m/s the rider then drops back off the edge, a landing of its own at
-the foot of the wall; at 7.1–7.2 m/s it ends up on the top. On the snowskate the stumbles run from 6.9 to 7.4 m/s. A stumble needs the first touchdown since the top, within 0.5 m of the height the Over a `wall` spot, which S2 also counts as a ledge, a rider that comes down on the coping within 30° of its line locks a grind (at 7.5 m/s, 0.22 m EFH on skis) instead; rising past a wall spot's top doesn't lock it.
+the foot of the wall; at 7.1–7.2 m/s it ends up on the top. On the snowskate the stumbles run from 6.9 to 7.4 m/s. A stumble needs the first touchdown since the top, within 0.5 m of the height the
 rider left the wall, with no flip past 30°. Flipped on the way over, it crashes on the same edge. A jump let go on the wall kicks off it at the jump's
 3–7 m/s, square off it, and the skis turn to the new travel; 3 m across, the next wall can be ridden in turn.
 Letting go of E drops off the wall, and a wall that bends away by a little is followed round the bend. An outside
-corner ends the ride, and an inside one is met like any wall.
+corner ends the ride, and an inside one is met like any wall. Over a `wall` spot, which S2 also counts as a ledge, a rider that comes down on the coping within 30° of its line locks a grind (at 7.5 m/s, 0.22 m EFH on skis) instead; rising past a wall spot's top doesn't lock it.
 
 The rider emits `wall_rode(ride)` as each ride of 0.15 s or more ends (the air a landing counts from) and keeps
 them in `rider.wall_rides`: its name (on a board,
