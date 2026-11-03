@@ -536,7 +536,7 @@ line says "Wallride", then the distance and height. The autopilot never rides a 
 Known limits: the capsule stays upright and only the figure leans out from the wall, so the view is unchecked
 headless (`capture.gd` has no wall ride view yet; a person should look at the lean). No run or event asks for a
 wall ride, and no spot finder rule marks the walls with a run-in: of the sites `test_wall_rides.gd` tried in the
-city, 28 of 52 were set aside on each rider. (Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them.) On 17 of them the rider found no floor at the start of its run-in,
+city, 28 of 52 were set aside on each rider. (Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them. The count is of where that scan lands, not a property of the ground: a change to a run's route can still move it.) On 17 of them the rider found no floor at the start of its run-in,
 on 8 the ground there wasn't near level, on 2 (spots 2116 and 2144) a 30–40° rise at the wall's foot came up under the
 rider within 0.05 s of going on the wall, and on 1 something stopped it before the wall. The test allows at most 25
 of a set (now 10 and 18), and at most 3 of a set to the ground coming up (now at most 2). Steep Seattle makes many a fall: 2 of the 24 rides end in a crash on skis and on the board,
@@ -1043,9 +1043,9 @@ the nearest start and points at it.
 
 | Autopilot, seed 13 | Skis | Snowboard |
 |---|---|---|
-| Survived | 11:20.9 | 11:34.0 |
-| Kills (bowled over) | 4,600 (28) | 4,827 (27) |
-| Level at 5:00, at 10:00, at the end | 8, 18, 27 | 9, 20, 31 |
+| Survived | 11:48.3 | 11:29.8 |
+| Kills (bowled over) | 4,761 (32) | 4,775 (25) |
+| Level at 5:00, at 10:00, at the end | 8, 18, 30 | 9, 19, 29 |
 | Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
 | Medal | Silver | Silver |
 
@@ -1086,7 +1086,8 @@ Known limits:
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
-  it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best. Its health before 10:00
+  it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best (that sweep came before F1
+  moved High Point's start; seed 13 on skis now reaches 11:48.3). Its health before 10:00
   never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
   level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
   these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
