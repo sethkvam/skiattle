@@ -29,6 +29,11 @@ extends Resource
 ## Added when the plank travels fully sideways without braking.
 @export var mu_skid := 0.35
 
+@export_group("Grinds")
+## Sliding friction of the base on a steel rail, and on a concrete ledge.
+@export var mu_steel := 0.2
+@export var mu_concrete := 0.3
+
 @export_group("Air")
 ## Drag area (m²) standing, and tucked.
 @export var cda_up := 0.5
@@ -89,3 +94,11 @@ func spin_name(halves: int, sign: float, chest: int) -> String:
 	if chest == 0:
 		return deg
 	return ("Frontside " if sign * chest < 0.0 else "Backside ") + deg
+
+
+## A wall ride's name, with the wall on side (+1 the right) and the chest towards `chest`: on a board,
+## frontside with the chest to the wall and backside with the back to it.
+func wall_ride_name(side: int, chest: int) -> String:
+	if chest == 0:
+		return "Wallride"
+	return "Frontside wallride" if side * chest > 0 else "Backside wallride"

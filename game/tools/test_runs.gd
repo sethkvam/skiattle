@@ -16,6 +16,7 @@ extends SceneTree
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
+const Features = preload("res://scripts/features.gd")
 
 const MAX_OFFSET := 12.0
 const STUCK_S := 3.0
@@ -72,10 +73,10 @@ func _run() -> void:
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
 		results.append(res)
 		all_pass = all_pass and res.pass
-		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  [%.1fs]"
+		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  [%.1fs]"
 				% [res.name, "PASS" if res.pass else "FAIL", res.result, res.time_s, res.top_ms, res.mean_ms,
 				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s,
-				res.worst_efh_m, res.falls.size(), res.wall_s])
+				res.worst_efh_m, res.falls.size(), rider.grinds.size(), res.wall_s])
 		for h in res.hits:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
 		for c in res.falls:
@@ -96,6 +97,7 @@ func _run() -> void:
 ## trace: print the rider and autopilot state every simulated second.
 func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := false) -> Dictionary:
 	var start: Vector3 = course.point_at(0.0)
+	Features.set_course(rider.get_parent(), course.name)
 	rider.set_physics_process(false)
 	rider.place(start + Vector3.UP * 0.15, course.direction_at(3.0))
 	cam.global_position = start + Vector3.UP * 2.0

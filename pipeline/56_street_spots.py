@@ -15,16 +15,30 @@ the survey data rather than placed by hand:
   ground and as built risers on the surface. A stairway with a handrail tagged on at least half
   its length is a rail, the rest are stair sets (gaps). OSM step_count,
   where tagged, checks the lidar: drop / steps is the riser height, 15-19 cm
-  on built stairs.
+  on built stairs. Flights of one OSM name either side of a gap wider than
+  LANDING, up to STREET_GAP m, stay separate spots (a bar across the street
+  would be wrong), and each carries the whole stairway's figures: the Howe
+  Street Stairs cross Lakeview Boulevard in a 39 m gap.
 - Rails: OSM barrier=handrail on its own.
 - Ledges and walls: OSM barrier=wall and retaining_wall. The height is the
   OSM height tag where there is one. A retaining wall's is otherwise the
   ground step across it (lidar ground OFFSET m either side, less the
   terrain's own slope across it), and a free-standing wall's the lidar
-  surface on it above the ground. LEDGE_M is ledge height, above it a wall
-  to drop off or ride. Against the walls OSM gives a height: retaining
-  walls come out 0.20 m low (median), 88 % in the right class; free-standing
-  walls 0.24 m high, 67 %, where hedges and trees overhang them.
+  surface on it above the ground: the median, or over WALL_SUSPECT_M the 20th
+  percentile, since crowns, roofs and decks only ever read high. Above
+  WALL_SUSPECT_M a wall whose two figures differ by WALL_UNSURE_M, or under
+  canopy, and any wall on a bridge or deck, is height_from "lidar-unverified"
+  and capped at WALL_SUSPECT_M. LEDGE_M is ledge height, above it a wall to
+  drop off or ride. Against the walls OSM gives a height: retaining walls come
+  out 0.20 m low (median), 88 % in the right class; free-standing walls: see
+  the README, Street spots.
+- Plaza ledges: a granite ledge or planter edge has no OSM tag, so read the
+  lidar surface over the highest ground the DSM cell can see, on hard ground
+  (NAIP NDVI below HARD_NDVI) inside a plaza (highway=pedestrian or
+  place=square area), 2 m clear of eaves and clear of roads, water and every
+  OSM barrier or stair. A connected line LEDGE_M high, at least WALL_MIN_M long
+  once the DSM's reach is taken off its ends, no wider than PLAZA_LEDGE_W and
+  level to within LEVEL_M, is a ledge. They are candidates: see the README.
 - Banks: smooth concrete on a walkway or plaza (lidar ground returns only,
   NAIP NDVI below BANK_NDVI; 2 m clear of building outlines and their eaves;
   not on roads, ramps, bridges, car parks, building sites, beaches or the
@@ -51,13 +65,17 @@ import time
 import geopandas as gpd
 import matplotlib
 import numpy as np
+from pyproj import Transformer
 import rasterio
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
 from rasterio.windows import Window, from_bounds
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, box
+from shapely.ops import substring, unary_union
 
 from config import CRS, OUT, RAW, WORK, engine_slope, engine_y
 from meshkit import gx, gz
@@ -68,11 +86,17 @@ import matplotlib.pyplot as plt  # noqa: E402
 NODATA = -9999.0
 STEP = 1.0           # m between profile samples
 LANDING = 30.0       # m from one flight's bottom to the next one's top that still makes one stairway (a street or plaza crossed)
+STREET_GAP = 45.0    # m, the same across a wider street when the flights share an OSM name (Howe's 39 m over Lakeview Boulevard)
 MIN_DROP = 1.0       # m; less than this is a curb, not a stair set
 RISER = (0.15, 0.19) # m, a built stair's riser height
 OFFSET = 2.0         # m either side of a retaining wall where its ground is read
 LEDGE_M = (0.25, 1.2)
 WALL_MIN_M = 4.0     # m of wall length worth riding
+WALL_SUSPECT_M = 3.0 # m; S6's threshold: 13 of the 14 free-standing walls with an OSM height are 2 m or under
+WALL_UNSURE_M = 1.0  # m between a wall's median and 20th percentile that says the median is not the wall (S6)
+DSM_REACH = 1.41     # m, how far a return reaches in the DSM: PDAL writers.gdal's default radius, resolution x sqrt(2)
+PLAZA_LEDGE_W = 4.0  # m of mask: a ledge up to 1.2 m wide, plus DSM_REACH either side
+LEVEL_M = 0.4        # m between the 10th and 90th percentile of height along a ledge: a ledge's top is level
 BANK_DEG = (18.0, 40.0)
 BANK_AREA = 20.0     # m2
 BANK_RISE = 1.5      # m
@@ -82,18 +106,35 @@ ROAD_M = 6.0         # m either side of a road, bridge or parking aisle that is 
 BLOCK, HALO = 2000, 8
 RAIL_TAGS = {"yes", "both", "multiple", "left", "right", "center"}
 
-# Spots every Seattle street edit knows, to check the finder against: name, kinds, UTM point,
-# search radius, and the OSM name the stairway must carry. Published step counts (Seattle Parks,
-# Wikipedia) check the chaining of flights into one stairway.
+# docs/STREET_SPOT_REFERENCE.md's table, to check the finder against: name, lat, lon, search radius, the
+# kinds that count, the OSM name the spot must carry, the published step count (Seattle Parks, Wikipedia)
+# and the tallest the spot can honestly be unless flagged unverified.
 KNOWN = [
-    ("Howe Street Stairs", ("rail", "stairs"), (550800.0, 5276050.0), 250.0, "Howe", 388),
-    ("Blaine Street Stairs", ("rail", "stairs"), (550950.0, 5275955.0), 150.0, "Blaine", 293),
-    ("Harbor Steps", ("rail", "stairs"), (549690.0, 5272785.0), 60.0, "Harbor", None),
-    ("Pike Street Hillclimb", ("rail", "stairs"), (549490.0, 5272970.0), 60.0, "Pike", None),
-    ("International Fountain bowl", ("bank",), (548690.0, 5274520.0), 60.0, None, None),
-    ("Freeway Park", ("bank", "ledge", "wall"), (550242.0, 5273138.0), 200.0, None, None),
-    ("Seattle Center Skate Plaza", ("skatepark",), (549087.0, 5274430.0), 60.0, None, None),
+    ("Howe Street Stairs", 47.63582, -122.32325, 150.0, ("rail", "stairs"), "Howe", 388, None),
+    ("Blaine Street Stairs", 47.63493, -122.32181, 150.0, ("rail", "stairs"), "Blaine", 293, None),
+    ("Harbor Steps", 47.60675, -122.33859, 60.0, ("rail", "stairs"), "Harbor", None, None),
+    ("Pike Street Hillclimb", 47.60825, -122.34152, 60.0, ("rail", "stairs"), "Pike", None, None),
+    ("Yesler Hillclimb", 47.59993, -122.31974, 60.0, ("rail", "stairs"), "Yesler", None, None),
+    ("Galer Street stairs", 47.63231, -122.34838, 60.0, ("rail", "stairs"), "Galer", None, None),
+    ("Crockett Street stairs", 47.63802, -122.34146, 60.0, ("rail", "stairs"), "Crockett", None, None),
+    ("West Howe Street stairs", 47.63603, -122.37324, 80.0, ("rail", "stairs"), "West Howe", None, None),
+    ("South Lane Street stairs", 47.59664, -122.29016, 60.0, ("rail", "stairs"), "South Lane", None, None),
+    ("Day Street Hillclimb", 47.59034, -122.29336, 60.0, ("rail", "stairs"), "Day Street", None, None),
+    ("Randolph Avenue stairs", 47.60666, -122.28596, 60.0, ("rail", "stairs"), "Randolph", None, None),
+    ("UW Red Square rail", 47.65603, -122.30944, 120.0, ("rail", "stairs"), None, None, None),
+    ("Westlake Plaza ledges", 47.61091, -122.33699, 80.0, ("ledge",), None, None, None),
+    ("Seattle Center Skate Plaza", 47.62141, -122.34672, 60.0, ("skatepark",), None, None, None),
+    ("Lower Woodland skatepark", 47.66779, -122.34223, 60.0, ("skatepark",), None, None, None),
+    ("Ballard Bowl", 47.67046, -122.38566, 60.0, ("skatepark",), None, None, None),
+    ("Delridge Skatepark", 47.56446, -122.36419, 60.0, ("skatepark",), None, None, None),
+    ("Jefferson Park skatepark", 47.56922, -122.30909, 60.0, ("skatepark",), None, None, None),
+    ("Roxhill Skatepark", 47.52064, -122.36948, 60.0, ("skatepark",), None, None, None),
+    ("Judkins Park skatepark", 47.59166, -122.30409, 60.0, ("skatepark",), None, None, None),
+    ("Marginal Way Skatepark", 47.57583, -122.33942, 60.0, ("skatepark",), None, None, None),
+    ("Freeway Park", 47.60970, -122.33150, 200.0, ("bank", "ledge", "wall"), None, None, 3.0),
+    ("International Fountain bowl", 47.62225, -122.35199, 60.0, ("bank",), None, None, None),
 ]
+STEPS_OFF = 0.25     # of the published count, the most a stairway's steps can be off and still be right (S6)
 
 
 def tag(other, key):
@@ -196,26 +237,9 @@ def stairways(ground, k):
     fl = [f for f in (Flight(r, ground, surface, ndvi) for _, r in steps[~inside].iterrows()) if f.ok]
 
     risers = np.array([(np.ptp(f.z) / f.steps, f.steps) for f in fl if f.steps and f.steps >= 5])
-    # A flight follows another when its top is within LANDING of the other's bottom and lower down.
-    # Of those, the one that goes on down furthest, less a metre per 10 m of landing: a stairway
-    # carries on down its main flights, not into the stub at a doorway beside its landing.
-    tops = np.array([f.xy[0] for f in fl])
-    tree = cKDTree(tops)
-    nxt, best = {}, {}
-    for i, f in enumerate(fl):
-        for j in tree.query_ball_point(f.xy[-1], LANDING):
-            g = fl[j]
-            if j == i or g.z[0] > f.z[-1] + 0.5 or g.z[-1] >= f.z[-1]:
-                continue
-            score = float(f.z[-1] - g.z[-1] - np.hypot(*(g.xy[0] - f.xy[-1])) / 10)
-            if score > best.get(i, (-np.inf,))[0]:
-                best[i] = (score, j)
-    taken = {}
-    for i, (_, j) in sorted(best.items(), key=lambda x: -x[1][0]):
-        if j not in taken:
-            taken[j] = i
-            nxt[i] = j
-    spots = []
+    tree = cKDTree(np.array([f.xy[0] for f in fl]))
+    nxt, taken = link_flights(fl, tree, range(len(fl)), LANDING)
+    by_head, tail = {}, {}
     for i in range(len(fl)):
         if i in taken:
             continue
@@ -224,8 +248,56 @@ def stairways(ground, k):
             chain.append(nxt[chain[-1]])
         s = stairway([fl[j] for j in chain], ground, k)
         if s:
-            spots.append(s)
-    return spots, risers
+            by_head[i] = s
+            tail[i] = chain[-1]
+
+    # A stairway OSM names, carrying on across a street wider than LANDING: its pieces stay apart.
+    def same_name(i, j):
+        return j in by_head and isinstance(fl[i].r["name"], str) and fl[i].r["name"] == fl[j].r["name"]
+    across, crossed = link_flights(fl, tree, tail.values(), STREET_GAP, same_name)
+    for h in by_head:
+        if h in crossed:
+            continue
+        group = [h]
+        while tail[group[-1]] in across:
+            group.append(across[tail[group[-1]]])
+        if len(group) > 1:
+            pieces = [by_head[g] for g in group]
+            whole = whole_stairway(pieces)
+            for piece in pieces:
+                piece["stairway"] = whole
+    return list(by_head.values()), risers
+
+
+def link_flights(fl, tree, ends, radius, keep=None):
+    """Which flight each of ends carries on into: {flight: next}, {next: flight}. A flight follows another
+    when its top is within radius of the other's bottom and lower down. Of those, the one that goes on
+    down furthest, less a metre per 10 m of landing: a stairway carries on down its main flights, not into
+    the stub at a doorway beside its landing."""
+    nxt, best, taken = {}, {}, {}
+    for i in ends:
+        f = fl[i]
+        for j in tree.query_ball_point(f.xy[-1], radius):
+            g = fl[j]
+            if j == i or g.z[0] > f.z[-1] + 0.5 or g.z[-1] >= f.z[-1] or (keep and not keep(i, j)):
+                continue
+            score = float(f.z[-1] - g.z[-1] - np.hypot(*(g.xy[0] - f.xy[-1])) / 10)
+            if score > best.get(i, (-np.inf,))[0]:
+                best[i] = (score, j)
+    for i, (_, j) in sorted(best.items(), key=lambda x: -x[1][0]):
+        if j not in taken:
+            taken[j] = i
+            nxt[i] = j
+    return nxt, taken
+
+
+def whole_stairway(pieces):
+    """The figures of a stairway split across streets, top piece first."""
+    top, bottom = np.array(pieces[0]["utm"][0]), np.array(pieces[-1]["utm"][-1])
+    gaps = sum(float(np.hypot(*(np.array(b["utm"][0]) - np.array(a["utm"][-1]))[:2])) for a, b in zip(pieces, pieces[1:]))
+    return {"flights": sum(p["flights"] for p in pieces), "steps": sum(p["steps"] for p in pieces),
+            "steps_tagged": all(p["steps_tagged"] for p in pieces), "drop_m": round(float(top[2] - bottom[2]), 2),
+            "length_m": round(sum(p["length_m"] for p in pieces) + gaps, 1)}
 
 
 def stairway(flights, ground, k):
@@ -297,20 +369,41 @@ def handrails(ground, k):
 
 # ----------------------------------------------------------------- walls ----
 
+def free_wall_height(over, on_structure, ndvi):
+    """A free-standing wall's height from the lidar surface over the ground along it, and whether that is
+    unverified. Crowns, roofs and decks only ever read high, so a tall median takes the 20th percentile; if
+    the two disagree, or the wall is under canopy or on a deck, the reading is not the wall's."""
+    h = float(np.nanmedian(over))
+    if not np.isfinite(h):
+        return h, False
+    suspect = h > WALL_SUSPECT_M
+    low = float(np.nanpercentile(over, 20))
+    unverified = on_structure or (suspect and (h - low > WALL_UNSURE_M or ndvi >= HARD_NDVI))
+    if suspect:
+        h = low
+    return (min(h, WALL_SUSPECT_M) if unverified else h), unverified
+
+
 def walls(ground, k):
     g = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["osm_id", "name", "barrier", "other_tags"],
                       where="barrier IN ('wall','retaining_wall')").to_crs(CRS)
     g = g[g.length >= WALL_MIN_M]
     dsm = rasterio.open(OUT / "dsm_1m.tif")
+    ndvi = NDVI(RAW / "naip_ndvi" / "naip.vrt")
     out = []
     for _, r in g.iterrows():
         xy = resample(r.geometry)
         z = ground(xy)
         if not np.isfinite(z).all():
             continue
+        # A parapet on a bridge or deck (I-5's raised lanes): the ground model runs under the deck, so a
+        # height read off the lidar is mostly the deck's.
+        layer = tag(r.other_tags, "layer") or "0"
+        on_structure = tag(r.other_tags, "bridge") is not None or (layer.isdigit() and int(layer) > 0)
         h = parse_m(tag(r.other_tags, "height"))
         source = "osm"
         if not np.isfinite(h):
+            unverified = False
             if r.barrier == "retaining_wall":
                 t = np.gradient(xy, axis=0)
                 t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
@@ -327,15 +420,11 @@ def walls(ground, k):
             else:
                 s = np.array([v[0] for v in dsm.sample(xy)], float)
                 s[s == NODATA] = np.nan
-                h = float(np.nanmedian(s - z))
-            source = "lidar"
+                h, unverified = free_wall_height(s - z, on_structure, float(np.nanmedian(ndvi(xy))))
+            source = "lidar-unverified" if unverified else "lidar"
         if not np.isfinite(h) or h < LEDGE_M[0]:
             continue
         kind = "ledge" if h <= LEDGE_M[1] else "wall"
-        # A parapet on a bridge or deck (I-5's raised lanes): the ground model runs under the deck, so a
-        # height read off the lidar is mostly the deck's.
-        layer = tag(r.other_tags, "layer") or "0"
-        on_structure = tag(r.other_tags, "bridge") is not None or (layer.isdigit() and int(layer) > 0)
         out.append({"kind": kind, "barrier": r.barrier, "name": r["name"] if isinstance(r["name"], str) else None,
                     "osm_ids": [int(r.osm_id)], "height_m": round(h, 2), "height_from": source,
                     "on_structure": on_structure,
@@ -345,19 +434,16 @@ def walls(ground, k):
     return out
 
 
-# ----------------------------------------------------------------- banks ----
+# ------------------------------------------------------- built ground, shared ----
 
-def banks(k):
-    b = gpd.read_file(OUT / "buildings.gpkg", columns=["height"]).geometry
-    bidx = b.sindex
-    # Built ground is ridden from a walkway: footways, paths, steps and plazas, 3 m either side.
-    paths = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["highway"],
-                          where="highway IN ('footway','path','pedestrian','steps','cycleway')").to_crs(CRS)
-    plazas = gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["name"],
-                           where="other_tags LIKE '%\"highway\"=>\"pedestrian\"%' OR other_tags LIKE '%\"place\"=>\"square\"%'"
-                           ).to_crs(CRS)
-    paths = gpd.GeoSeries(list(paths.geometry.buffer(3.0)) + list(plazas.geometry), crs=CRS)
-    widx = paths.sindex
+def plaza_areas():
+    return gpd.read_file(WORK / "osm.gpkg", layer="multipolygons", columns=["osm_id", "osm_way_id", "name"],
+                         where="other_tags LIKE '%\"highway\"=>\"pedestrian\"%' OR other_tags LIKE '%\"place\"=>\"square\"%'"
+                         ).to_crs(CRS)
+
+
+def off_limits():
+    """Where nothing lidar reads on built ground is a feature."""
     # Roads, their ramps and decks, and car parks: the lidar keeps the ground on ramps and overpasses.
     roads = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["highway"],
                           where="(highway IS NOT NULL AND highway NOT IN ('footway','path','pedestrian','steps',"
@@ -373,9 +459,139 @@ def banks(k):
     shore = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["name"],
                           where="other_tags LIKE '%\"natural\"=>\"coastline\"%'").to_crs(CRS)
     wide = roads.highway.isin(["motorway", "motorway_link", "trunk", "trunk_link"])
-    roads = gpd.GeoSeries(list(roads.geometry.buffer(np.where(wide, 3 * ROAD_M, ROAD_M))) + list(bare.geometry)
-                          + list(water.geometry.buffer(10.0))
-                          + list(shore.geometry.buffer(15.0)), crs=CRS)
+    return gpd.GeoSeries(list(roads.geometry.buffer(np.where(wide, 3 * ROAD_M, ROAD_M))) + list(bare.geometry)
+                         + list(water.geometry.buffer(10.0))
+                         + list(shore.geometry.buffer(15.0)), crs=CRS)
+
+
+def burn(shapes, sindex, bounds, shape, transform, **kw):
+    """The shapes that touch bounds, as a boolean mask."""
+    ids = sindex.query(box(*bounds))
+    if not len(ids):
+        return np.zeros(shape, bool)
+    return rasterize(((shapes.iloc[i], 1) for i in ids), out_shape=shape, transform=transform, dtype="uint8", **kw) > 0
+
+
+# ---------------------------------------------------------- plaza ledges ----
+
+def centreline(cells):
+    """The longest path through a connected mask, kept to its middle: rows and columns, end to end."""
+    clear = ndimage.distance_transform_edt(np.pad(cells, 1))[1:-1, 1:-1]
+    rr, cc = np.nonzero(cells)
+    at = np.full(cells.shape, -1)
+    at[rr, cc] = np.arange(len(rr))
+    ii, jj, cost = [], [], []
+    for dr, dc, step in ((0, 1, 1.0), (1, 0, 1.0), (1, 1, 2 ** 0.5), (1, -1, 2 ** 0.5)):
+        r2, c2 = rr + dr, cc + dc
+        ok = (r2 >= 0) & (r2 < cells.shape[0]) & (c2 >= 0) & (c2 < cells.shape[1])
+        a = np.nonzero(ok)[0]
+        a = a[at[r2[a], c2[a]] >= 0]
+        b = at[r2[a], c2[a]]
+        w = step / np.minimum(clear[rr[a], cc[a]], clear[rr[b], cc[b]])
+        ii += [a, b]
+        jj += [b, a]
+        cost += [w, w]
+    g = coo_matrix((np.concatenate(cost), (np.concatenate(ii), np.concatenate(jj))), shape=(len(rr), len(rr))).tocsr()
+    d = dijkstra(g, indices=0)
+    d[~np.isfinite(d)] = -1
+    start = int(np.argmax(d))
+    d, before = dijkstra(g, indices=start, return_predecessors=True)
+    d[~np.isfinite(d)] = -1
+    path = [int(np.argmax(d))]
+    while path[-1] != start:
+        path.append(int(before[path[-1]]))
+    path = np.array(path[::-1])
+    return rr[path], cc[path]
+
+
+def plaza_ledges(ground, k):
+    areas = plaza_areas()
+    aidx = areas.sindex
+    buildings = gpd.read_file(OUT / "buildings.gpkg", columns=["height"]).geometry
+    bidx = buildings.sindex
+    limits = off_limits()
+    lidx = limits.sindex
+    # OSM's own lines, each a rail, wall or stair already, or a fence or hedge that reads as a ledge.
+    drawn = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["barrier"],
+                          where="barrier IS NOT NULL OR highway='steps'").to_crs(CRS)
+    drawn = gpd.GeoSeries(list(drawn.geometry.buffer(DSM_REACH + 0.6)), crs=CRS)
+    didx = drawn.sindex
+    r = int(np.ceil(DSM_REACH))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    reach = xx * xx + yy * yy <= DSM_REACH ** 2
+    merged = unary_union(list(areas.geometry))
+    out = []
+    with rasterio.open(OUT / "dem_1m.tif") as dem, rasterio.open(OUT / "dsm_1m.tif") as dsm, \
+            rasterio.open(RAW / "naip_ndvi" / "naip.vrt") as nv:
+        for plaza in getattr(merged, "geoms", [merged]):
+            x0, y0, x1, y1 = plaza.bounds
+            pad = r + 1
+            win = from_bounds(x0 - pad, y0 - pad, x1 + pad, y1 + pad, dem.transform).round_offsets().round_lengths()
+            z = dem.read(1, window=win, boundless=True, fill_value=NODATA).astype(float)
+            s = dsm.read(1, window=win, boundless=True, fill_value=NODATA).astype(float)
+            tr = dem.window_transform(win)
+            bounds = rasterio.windows.bounds(win, dem.transform)
+            inside = rasterize([(plaza, 1)], out_shape=z.shape, transform=tr, dtype="uint8", all_touched=True) > 0
+            rn = nv.read(window=from_bounds(*bounds, nv.transform), out_shape=(2, *z.shape), boundless=True,
+                         fill_value=0, resampling=Resampling.nearest).astype(np.float32)
+            ndvi = (rn[1] - rn[0]) / (rn[1] + rn[0] + 1e-6)
+            eave = ndimage.binary_dilation(burn(buildings, bidx, bounds, z.shape, tr, all_touched=True), iterations=2)
+            limit = burn(limits, lidx, bounds, z.shape, tr)
+            taken = burn(drawn, didx, bounds, z.shape, tr, all_touched=True)
+            # Over the highest ground the cell can see, or a slope reads as a ledge: the DSM takes the
+            # highest return within DSM_REACH, the DEM the ground at the cell.
+            top = ndimage.maximum_filter(np.where(z == NODATA, -1e6, z), footprint=reach)
+            over = s - top
+            over[(s == NODATA) | (z == NODATA)] = np.nan
+            with np.errstate(invalid="ignore"):
+                m = inside & ~eave & ~limit & ~taken & (ndvi < HARD_NDVI) & (over >= LEDGE_M[0]) & (over <= LEDGE_M[1])
+            lab, _ = ndimage.label(m, structure=np.ones((3, 3)))
+            for i, sl in enumerate(ndimage.find_objects(lab), 1):
+                cells = lab[sl] == i
+                # Too small to reach WALL_MIN_M: a line 1 cell wide still needs its length in cells.
+                if cells.sum() < WALL_MIN_M + 2 * DSM_REACH:
+                    continue
+                pr, pc = centreline(cells)
+                pr, pc = pr + sl[0].start, pc + sl[1].start
+                e, nn = rasterio.transform.xy(tr, pr, pc)
+                e, nn = np.array(e), np.array(nn)
+                # The cells' staircase, smoothed; its ends reach DSM_REACH past the last return.
+                kernel = np.ones(3) / 3
+                line = LineString(np.c_[np.r_[e[0], np.convolve(e, kernel, "valid"), e[-1]],
+                                        np.r_[nn[0], np.convolve(nn, kernel, "valid"), nn[-1]]]).simplify(0.3)
+                if line.length - 2 * DSM_REACH < WALL_MIN_M or cells.sum() / line.length > PLAZA_LEDGE_W:
+                    continue
+                along = over[pr, pc]
+                if np.ptp(np.nanpercentile(along, [10, 90])) > LEVEL_M:
+                    continue
+                line = substring(line, DSM_REACH, line.length - DSM_REACH)
+                xy = resample(line)
+                zl = ground(xy)
+                if not np.isfinite(zl).all():
+                    continue
+                mid = line.interpolate(0.5, normalized=True)
+                near = aidx.query(mid, predicate="within")
+                a = areas.iloc[near[0]] if len(near) else areas.iloc[aidx.nearest(mid)[1][0]]
+                osm = a.osm_id if isinstance(a.osm_id, str) else a.osm_way_id
+                out.append({"kind": "ledge", "from": "plaza", "name": a["name"] if isinstance(a["name"], str) else None,
+                            "osm_ids": [int(osm)], "height_m": round(float(np.nanmedian(along)), 2),
+                            "height_from": "lidar", "on_structure": False, "length_m": round(line.length, 1),
+                            "utm": [[round(p, 1), round(q, 1), round(float(v), 2)] for (p, q), v in zip(xy, zl)],
+                            "line": engine_line(xy, zl, k)})
+    return out
+
+
+# ----------------------------------------------------------------- banks ----
+
+def banks(k):
+    b = gpd.read_file(OUT / "buildings.gpkg", columns=["height"]).geometry
+    bidx = b.sindex
+    # Built ground is ridden from a walkway: footways, paths, steps and plazas, 3 m either side.
+    paths = gpd.read_file(WORK / "osm.gpkg", layer="lines", columns=["highway"],
+                          where="highway IN ('footway','path','pedestrian','steps','cycleway')").to_crs(CRS)
+    paths = gpd.GeoSeries(list(paths.geometry.buffer(3.0)) + list(plaza_areas().geometry), crs=CRS)
+    widx = paths.sindex
+    roads = off_limits()
     ridx = roads.sindex
     out = []
     with rasterio.open(WORK / "dtm.vrt") as dtm, rasterio.open(RAW / "naip_ndvi" / "naip.vrt") as nv:
@@ -469,8 +685,11 @@ def skateparks(ground, k):
 # ----------------------------------------------------------------- check ----
 
 def known_spots(spots):
+    """docs/STREET_SPOT_REFERENCE.md's table: found, wrong dimensions or missed, by the rules it states."""
+    to_utm = Transformer.from_crs("EPSG:4326", CRS, always_xy=True)
     rows = []
-    for label, kinds, (e, n), rad, name, published in KNOWN:
+    for label, lat, lon, rad, kinds, name, published, tallest in KNOWN:
+        e, n = to_utm.transform(lon, lat)
         hits = []
         for s in spots:
             if s["kind"] not in kinds or (name and name not in (s.get("name") or "")):
@@ -479,11 +698,16 @@ def known_spots(spots):
             if np.hypot(p[:, 0] - e, p[:, 1] - n).min() <= rad:
                 hits.append(s)
         best = max(hits, key=lambda s: s.get("drop_m", s.get("height_m", s.get("area_m2", 0))), default=None)
-        row = {"spot": label, "found": len(hits)}
+        row = {"spot": label, "found": len(hits), "result": "missed" if best is None else "found"}
         if best:
-            row["biggest"] = {k: best.get(k) for k in ("id", "kind", "name", "flights", "steps", "steps_tagged",
-                                                      "drop_m", "length_m", "deg", "engine_deg", "height_m",
-                                                      "area_m2") if best.get(k) is not None}
+            row["biggest"] = {k: best.get(k) for k in ("id", "kind", "name", "flights", "steps", "steps_tagged", "drop_m",
+                                                      "length_m", "deg", "engine_deg", "height_m", "height_from",
+                                                      "area_m2", "stairway") if best.get(k) is not None}
+            steps = best.get("stairway", best).get("steps")
+            if published and steps and abs(steps - published) > STEPS_OFF * published:
+                row["result"] = "wrong dimensions"
+            if tallest and best.get("height_m", 0) > tallest and best.get("height_from") != "lidar-unverified":
+                row["result"] = "wrong dimensions"
         if published:
             row["published_steps"] = published
         rows.append(row)
@@ -547,10 +771,13 @@ def main():
     print(f"handrails {len(rails)}, ledges/walls {len(wl)}, skateparks {len(parks)} in {time.time() - t:.1f}s",
           flush=True)
     t = time.time()
+    pl = plaza_ledges(ground, k)
+    print(f"plaza ledges: {len(pl)} in {time.time() - t:.1f}s", flush=True)
+    t = time.time()
     bk = banks(k)
     print(f"banks: {len(bk)} in {time.time() - t:.1f}s", flush=True)
 
-    spots = st + rails + wl + bk + parks
+    spots = st + rails + wl + pl + bk + parks
     order = {"rail": 0, "stairs": 1, "ledge": 2, "wall": 3, "bank": 4, "skatepark": 5}
     spots.sort(key=lambda s: (order[s["kind"]], -s.get("drop_m", s.get("height_m", s.get("area_m2", 0)))))
     for i, s in enumerate(spots):
