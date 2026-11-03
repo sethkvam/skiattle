@@ -14,6 +14,7 @@ extends RefCounted
 ## under `folder`, and draws that one alongside the next run. A ghost is only drawn: it has no collider,
 ## and no ride reads it, so it can't change a ride.
 
+const Bests = preload("res://scripts/bests.gd")
 const Rider = preload("res://scripts/rider.gd")
 const RiderFigure = preload("res://scripts/rider_figure.gd")
 
@@ -200,6 +201,8 @@ class Keeper:
 	var recording: Track = null  # the run under way, null where there's nothing to record
 	var best: Track = null       # the ghost it races, null without one
 	var figure: CharacterBody3D = null
+	var category: String = Bests.CLEAN  # of the run under way: the ghost it races, and the file it is kept in
+	var _course = null
 	var _ghost = load("res://scripts/ghost.gd")  # an inner class sees the outer constants, not its functions
 	var _gap_s := PackedFloat32Array()  # the arc length the ghost had reached each GAP_EVERY_S
 
@@ -207,23 +210,37 @@ class Keeper:
 		root = map_root
 		folder = ghost_folder
 
-	func path_of(key: String) -> String:
-		return folder.path_join(key.validate_filename() + EXT)
+	## The file a key's ghost is kept in, one for each category (scripts/bests.gd).
+	func path_of(key: String, cat := Bests.CLEAN) -> String:
+		return folder.path_join(Bests.key_in(key, cat).validate_filename() + EXT)
 
-	## A run begins: record it under key ("" for nothing) on the plank of that kind, and bring out the best
-	## ghost kept under that key, on course c.
+	## A run begins: record it under key ("" for nothing) on the plank of that kind, and bring out the clean ghost
+	## kept under that key, on course c. It stays clean until the run uses an assist (assisted()).
 	func begin(key: String, kind: String, c) -> void:
 		stop()
+		category = Bests.CLEAN
 		if key == "":
 			return
 		recording = Track.new()
 		recording.key = key
 		recording.kind = kind
-		best = Track.read(path_of(key))
+		_course = c
+		_bring_out()
+
+	## The run has used an assist, so it is assisted from here on: it races the fastest assisted ghost, if any.
+	func assisted() -> void:
+		if category == Bests.ASSISTED or recording == null:
+			return
+		category = Bests.ASSISTED
+		_drop_ghost()
+		_bring_out()
+
+	func _bring_out() -> void:
+		best = Track.read(path_of(recording.key, category))
 		if best == null:
 			return
-		figure = _ghost.make_figure(root, best.kind, "Your best")
-		_read_gaps(c)
+		figure = _ghost.make_figure(root, best.kind, "Your best" if category == Bests.CLEAN else "Your assisted best")
+		_read_gaps(_course)
 		_ghost.draw(figure, best.at(0.0), 1.0)
 
 	## Each physics frame of the ride, at time t, before the rider moves: so the rider is where it was a frame
@@ -244,11 +261,14 @@ class Keeper:
 			return false
 		run.time_s = t
 		DirAccess.make_dir_recursive_absolute(folder)
-		return run.save(path_of(run.key))
+		return run.save(path_of(run.key, category))
 
 	## The run's over, or left: the ghost goes.
 	func stop() -> void:
 		recording = null
+		_drop_ghost()
+
+	func _drop_ghost() -> void:
 		best = null
 		_gap_s = PackedFloat32Array()
 		if figure:

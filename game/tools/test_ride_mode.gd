@@ -8,8 +8,8 @@
 # Then the scoring (scripts/scoring.gd), with landings scripted on the rider's own signals:
 # a Trick run scores a fixed total through a chain, a chain lost to a crash and a chain banked at the
 # finish, and keeps its best beside the best time across a reload; the boost meter fills from tricks,
-# spends as thrust only tucked on the snow in a race, runs out, and fills again. A best time set with
-# boost keeps a mark, in the file and in the menu, that goes with whichever time holds the best.
+# spends as thrust only tucked on the snow in a race, runs out, and fills again. Each run keeps a clean best
+# and an assisted one (scripts/bests.gd), saved and shown apart, and neither displaces the other, nor do their ghosts.
 # On the splitboard T changes over to skins and back on a plain run, an event refuses it
 # until a mode allows it, and tour_from() and a respawn do what R2's free-ride will call them for. And
 # a walk on skins up First Hill: real ground's creases, where a walk once stood vibrating on a 26° cell.
@@ -21,6 +21,8 @@ const Scratch = preload("res://tools/scratch.gd")
 const Ride = preload("res://scripts/ride.gd")
 const Events = preload("res://scripts/events.gd")
 const Scoring = preload("res://scripts/scoring.gd")
+const Bests = preload("res://scripts/bests.gd")
+const Ghost = preload("res://scripts/ghost.gd")
 
 var _saves := ""
 
@@ -114,7 +116,7 @@ func _run() -> void:
 	ride.pick_rider("ski")
 	ok = await _trick_run(ride) and ok
 	ok = await _boost(ride) and ok
-	ok = await _boosted_best(ride) and ok
+	ok = await _clean_and_assisted(ride) and ok
 	ok = await _skins(ride) and ok
 	scene.queue_free()
 	await process_frame
@@ -225,13 +227,13 @@ func _results(ride: Node) -> float:
 	for i in 200:
 		await physics_frame
 	ok = await _over_the_line(ride, c, first + 2.31) and ok
-	var line := "%s   best %s   +%.2f" % [Ride._time(ride.clock), Ride._time(first), ride.clock - first]
+	var line := "%s clean   best %s   +%.2f" % [Ride._time(ride.clock), Ride._time(first), ride.clock - first]
 	ok = _check("a slower run: %s, the best unchanged" % ride._middle.text.replace("\n", ", "), ride._middle.text.contains(line) and ride.best[key] == first) and ok
 	await _tap(KEY_ENTER)
 	for i in 200:
 		await physics_frame
 	ok = await _over_the_line(ride, c, first - 1.04) and ok
-	line = "%s   best by %.2f, was %s" % [Ride._time(ride.clock), first - ride.clock, Ride._time(first)]
+	line = "%s clean   best by %.2f, was %s" % [Ride._time(ride.clock), first - ride.clock, Ride._time(first)]
 	ok = _check("a faster run: %s, the best moved" % ride._middle.text.replace("\n", ", "), ride._middle.text.contains(line) and ride.best[key] == ride.clock) and ok
 	ok = _check("a run that missed a gate says so, however fast", Ride._results_line(1.0, 2.0, 3).contains("missed 3 gates")) and ok
 	return ride.best[key] if ok else 0.0
@@ -563,10 +565,11 @@ func _boost(ride: Node) -> bool:
 
 
 ## Rides courses[0] to its finish in the seconds given, spending a little boost or none.
-func _timed(ride: Node, seconds: float, boosted: bool) -> void:
+func _timed(ride: Node, seconds: float, boosted: bool, web := false) -> void:
 	ride._start(ride.courses[0])
 	ride.count = 0.0
 	await _riding_still(ride)
+	ride.scoring.web_used = web
 	if boosted:
 		ride.rider.tuck = true
 		ride.rider.landed.emit(_landing(["720"], "clean", 720.0))
@@ -585,46 +588,106 @@ func _run_button(ride: Node) -> String:
 	return ride._menu_list.get_child(0).get_child(0).text
 
 
-## A best time set with boost keeps a mark, saved with it and shown with it. One best a run: the faster
-## wins, boosted or not, and the mark goes with it. A save with no mark loads as unboosted.
-func _boosted_best(ride: Node) -> bool:
-	print("Boosted best times")
+## Each run keeps a clean best and an assisted one, both saved and both shown, and neither can displace the other.
+## A save with no mark loads as clean, and one S4 marked boosted as assisted. Trick scores and ghosts go the same way.
+func _clean_and_assisted(ride: Node) -> bool:
+	print("Clean and assisted bests")
 	var ok := true
 	var key: String = ride._best_key(ride.courses[0])
-	var mark_key: String = Scoring.BOOSTED_PREFIX + key
-	ride.best.erase(key)
+	var assisted: String = Bests.key_in(key, Bests.ASSISTED)
+	ride.best = {}
 	await _timed(ride, 90.0, false)
-	ok = _check("unboosted 1:30: best, no mark ('%s')" % ride._middle.text.get_slice("\n", 1),
-			ride._middle.text.contains("1:30.00   best!") and not ride.best.has(mark_key)) and ok
+	ok = _check("clean 1:30: the clean best, nothing assisted ('%s')" % ride._middle.text.get_slice("\n", 1),
+			ride.best[key] == 90.0 and not ride.best.has(assisted) and ride._middle.text.contains("1:30.00 clean   best!")) and ok
 	await _timed(ride, 85.0, true)
-	ok = _check("boosted 1:25 beats it, and says so ('%s')" % ride._middle.text.get_slice("\n", 1),
-			ride.best[key] == 85.0 and ride._middle.text.contains("1:25.00 boosted   best by 5.00, was 1:30.00")) and ok
+	ok = _check("boosted 1:25: the assisted best, the clean one untouched ('%s')" % ride._middle.text.get_slice("\n", 1),
+			ride.best[key] == 90.0 and ride.best[assisted] == 85.0 and ride._middle.text.contains("1:25.00 assisted (boost)   best!")) and ok
 	ride.best = {}
 	ride._load_best()
 	var shown: String = await _run_button(ride)
-	ok = _check("the mark is saved with it and the menu shows it ('%s')" % shown,
-			ride.best[key] == 85.0 and ride.best.has(mark_key) and shown.contains("best 1:25.00 boosted")) and ok
+	ok = _check("both read back from the file and on the button ('%s')" % shown, ride.best[key] == 90.0 and ride.best[assisted] == 85.0
+			and shown.contains("clean best 1:30.00") and shown.contains("assisted best 1:25.00 (boost)")) and ok
 	await _timed(ride, 88.0, false)
-	ok = _check("unboosted 1:28 is slower: the boosted best stands, marked ('%s')" % ride._middle.text.get_slice("\n", 1),
-			ride.best[key] == 85.0 and ride.best.has(mark_key) and ride._middle.text.contains("1:28.00   best 1:25.00 boosted")) and ok
+	ok = _check("clean 1:28: only the clean best moves ('%s')" % ride._middle.text.get_slice("\n", 1), ride.best[key] == 88.0 and ride.best[assisted] == 85.0
+			and ride._middle.text.contains("1:28.00 clean   best by 2.00, was 1:30.00")) and ok
+	await _timed(ride, 87.0, true)
+	ok = _check("boosted 1:27 beats the clean best and moves neither, against its own ('%s')" % ride._middle.text.get_slice("\n", 1), ride.best[key] == 88.0
+			and ride.best[assisted] == 85.0 and ride._middle.text.contains("1:27.00 assisted (boost)   best 1:25.00   +2.00")) and ok
 	await _timed(ride, 80.0, false)
+	ok = _check("clean 1:20 beats both and moves only the clean best", ride.best[key] == 80.0 and ride.best[assisted] == 85.0) and ok
+	await _timed(ride, 70.0, false, true)
+	shown = await _run_button(ride)
+	ok = _check("a web is an assist too, and the best says which ('%s')" % shown, ride.best[key] == 80.0 and ride.best[assisted] == 70.0
+			and shown.contains("clean best 1:20.00") and shown.contains("assisted best 1:10.00 (web)")) and ok
+	await _timed(ride, 65.0, true, true)
+	shown = await _run_button(ride)
+	ok = _check("both at once ('%s')" % shown, shown.contains("assisted best 1:05.00 (boost, web)")) and ok
+	# Old saves.
+	var file := _saves.path_join(Ride.BEST_FILE)
+	_write(file, {key: 100.0})
 	ride.best = {}
 	ride._load_best()
 	shown = await _run_button(ride)
-	ok = _check("unboosted 1:20 beats it, and the mark goes ('%s')" % shown,
-			ride.best[key] == 80.0 and not ride.best.has(mark_key) and shown.contains("best 1:20.00") and not shown.contains("boosted")) and ok
-	await _timed(ride, 82.0, true)
-	ok = _check("boosted 1:22 is slower: marked as its own, the best stays unmarked ('%s')" % ride._middle.text.get_slice("\n", 1),
-			ride.best[key] == 80.0 and not ride.best.has(mark_key) and ride._middle.text.contains("1:22.00 boosted   best 1:20.00")
-			and not ride._middle.text.contains("1:20.00 boosted")) and ok
-	var f := FileAccess.open(_saves.path_join(Ride.BEST_FILE), FileAccess.WRITE)
-	f.store_string(JSON.stringify({key: 100.0}))
-	f.close()
+	ok = _check("a save with no mark loads as clean ('%s')" % shown, ride.best[key] == 100.0 and shown.contains("clean best 1:40.00") and not shown.contains("assisted")) and ok
+	_write(file, {key: 100.0, Bests.OLD_BOOSTED_PREFIX + key: true})
+	ride.best = {}
 	ride._load_best()
 	shown = await _run_button(ride)
-	ok = _check("an old save with no mark loads as unboosted ('%s')" % shown,
-			ride.best[key] == 100.0 and shown.contains("best 1:40.00") and not shown.contains("boosted")) and ok
-	return ok
+	ok = _check("one S4 marked boosted loads as assisted, with no clean best ('%s')" % shown, not ride.best.has(key) and ride.best[assisted] == 100.0
+			and not ride.best.has(Bests.OLD_BOOSTED_PREFIX + key) and shown.contains("assisted best 1:40.00 (boost)") and not shown.contains("clean best")) and ok
+	# A Trick score is the same.
+	var trick: String = Scoring.best_key(key)
+	var scored := func(points: int, web: bool) -> void:
+		ride.start_trick(ride.courses[0])
+		ride.count = 0.0
+		await _riding_still(ride)
+		ride.scoring.web_used = web
+		ride.scoring.score.total = points
+		ride._finish()
+	await scored.call(5000, true)
+	await scored.call(3000, false)
+	ok = _check("Trick scores keep both: 5,000 assisted, 3,000 clean ('%s')" % ride._middle.text.get_slice("\n", 1), ride.best[trick] == 3000
+			and ride.best[Bests.key_in(trick, Bests.ASSISTED)] == 5000) and ok
+	ride._show_menu()
+	await physics_frame
+	var trick_button: String = ride._menu_list.get_child(0).get_child(1).text
+	ok = _check("and on the Trick button ('%s')" % trick_button, trick_button.contains("clean best 3,000") and trick_button.contains("assisted best 5,000")) and ok
+	return await _ghosts_by_category(ride) and ok
+
+
+## A run races the clean ghost until it uses an assist, then the assisted one, and each keeps its own file.
+func _ghosts_by_category(ride: Node) -> bool:
+	var c = ride.courses[0]
+	var keeper = Ghost.Keeper.new(ride.get_parent(), _saves.path_join("ghost_categories"))
+	var r: CharacterBody3D = ride.rider
+	var a_ride := func(seconds: float, assisted: bool) -> bool:
+		keeper.begin("the run", "ski", c)
+		if assisted:
+			keeper.assisted()
+		keeper.tick(r, 1.0, 1.0 / 60.0)
+		keeper.tick(r, 2.0, 1.0 / 60.0)
+		return keeper.finish(seconds, true)
+	var ok := _check("a clean ride kept as the clean ghost", a_ride.call(90.0, false))
+	ok = _check("an assisted one kept beside it, faster, with the clean one left", a_ride.call(85.0, true)
+			and Ghost.Track.read(keeper.path_of("the run")).time_s == 90.0
+			and Ghost.Track.read(keeper.path_of("the run", Bests.ASSISTED)).time_s == 85.0) and ok
+	ok = _check("a slower assisted ride displaces neither, though it beats the clean one", not a_ride.call(87.0, true)
+			and Ghost.Track.read(keeper.path_of("the run")).time_s == 90.0) and ok
+	ok = _check("a clean ride beats only the clean ghost", a_ride.call(89.0, false)
+			and Ghost.Track.read(keeper.path_of("the run")).time_s == 89.0 and Ghost.Track.read(keeper.path_of("the run", Bests.ASSISTED)).time_s == 85.0) and ok
+	keeper.begin("the run", "ski", c)
+	ok = _check("a run starts against the clean ghost (%.0f s)" % keeper.best.time_s, keeper.best.time_s == 89.0) and ok
+	keeper.assisted()
+	ok = _check("and races the assisted one from its first assist (%.0f s)" % keeper.best.time_s, keeper.best.time_s == 85.0) and ok
+	keeper.stop()
+	await _timed(ride, 95.0, true)
+	return _check("on a run, the boost turns the ride's ghost to the assisted one", ride.ghosts.category == Bests.ASSISTED) and ok
+
+
+func _write(path: String, d: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
 
 
 func _skins(ride: Node) -> bool:

@@ -343,24 +343,19 @@ func _course_checks() -> void:
 	ride._missed -= 1
 	await physics_frame
 	# The finish, as _finish sets it, without its write to the player's best times.
-	var key: String = ride._best_key(ride.course)
-	var had: Variant = ride.best.get(key)
-	ride.best[key] = 1000.0
+	ride.new_best = false
 	await _go_again()
 	ride.state = ride.State.DONE
 	await physics_frame
 	await physics_frame
 	_check("the finish, no best: %s" % str(_names()), _names() == ["finish"])
 	await _go_again()
-	ride.best[key] = 1.0
+	ride.new_best = true
 	ride.state = ride.State.DONE
 	await physics_frame
 	await physics_frame
 	_check("a best time: %s" % str(_names()), _names() == ["best"])
-	if had == null:
-		ride.best.erase(key)
-	else:
-		ride.best[key] = had
+	ride.new_best = false
 
 
 ## The count and the go, as the rule for a best time reads them, without starting a run.

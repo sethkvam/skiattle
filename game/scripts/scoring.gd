@@ -5,6 +5,7 @@ extends RefCounted
 ## boost's fill and spend are game values, set against the rider's rates (540°/s of spin, 360°/s of
 ## flip, about 1.4 s of air off a charged jump on the flat) and open to a playtest.
 
+const Bests = preload("res://scripts/bests.gd")
 const SPIN_HALF := 500      # points a half turn of spin: a 360 is 1,000
 const FLIP_WHOLE := 2000    # points a whole flip
 const GRAB_BASE := 500      # points a grab (held GRAB_MIN_S, rider.gd) ...
@@ -29,10 +30,6 @@ const COMBO_MAX := 5        # the most a chain multiplies by
 const MEDALS_PER_KM := {"gold": 55000.0, "silver": 40000.0, "bronze": 25000.0}
 const MEDAL_MIN_KM := 0.25
 const BEST_PREFIX := "trick: "
-## A best time set with boost: a mark under its own key beside the time, so a save with none reads as
-## unboosted and the time stays a plain number; and what the HUD and the menu show after the time.
-const BOOSTED_PREFIX := "boosted: "
-const BOOST_MARK := " boosted"
 ## A full meter takes this many points of tricks, and empties in BOOST_S of holding the key.
 const BOOST_FILL_POINTS := 4000.0
 const BOOST_S := 5.0
@@ -104,20 +101,6 @@ static func medals_for(length_m: float) -> Dictionary:
 ## The key a run's best Trick score is kept under, beside its best time's.
 static func best_key(time_key: String) -> String:
 	return BEST_PREFIX + time_key
-
-
-## Puts the boost mark on the best time under time_key, or takes it off. It goes with whichever time holds
-## the best: one best a run, the faster, boosted or not.
-static func mark_time(best: Dictionary, time_key: String, boosted: bool) -> void:
-	if boosted:
-		best[BOOSTED_PREFIX + time_key] = true
-	else:
-		best.erase(BOOSTED_PREFIX + time_key)
-
-
-## BOOST_MARK if boost set the best time under time_key, else nothing.
-static func time_mark(best: Dictionary, time_key: String) -> String:
-	return BOOST_MARK if best.has(BOOSTED_PREFIX + time_key) else ""
 
 
 ## 12345 as "12,345".
@@ -205,6 +188,7 @@ class Session:
 	var mode := ""
 	var score := Score.new()
 	var boost := Boost.new()
+	var web_used := false
 	var watch = null
 	var hud: Control
 	var _score_label: Label
@@ -214,15 +198,26 @@ class Session:
 		mode = run_mode
 		score = Score.new()
 		boost = Boost.new()
+		web_used = false
 		watch = run_watch
 		if hud:
 			hud.visible = mode != ""
 			_score_label.visible = mode == "trick"
 			_bar.visible = mode == "race"
 
+	## The assists this run has used (scripts/bests.gd): any boost, any web.
+	func assists() -> Array:
+		var used := []
+		if boost.used:
+			used.append(Bests.BOOST)
+		if web_used:
+			used.append(Bests.WEB)
+		return used
+
 	## A frame ridden: the chain's clock, the judges' eye, and the meter spent while wanted and the
 	## rider can use it (rider.gd's can_boost()), so none is spent for nothing.
 	func tick(dt: float, r: CharacterBody3D, wanted: bool) -> void:
+		web_used = web_used or r.rope != null
 		if watch:
 			watch.see(r, dt)
 		if mode == "":

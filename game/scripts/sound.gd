@@ -66,7 +66,6 @@ var _ride: Node
 var _rider: Node
 var _state := -1
 var _count_shown := -1
-var _best_before := INF
 var _gate := 0
 var _missed := 0
 var _checkpoint := 0.0
@@ -314,11 +313,8 @@ func _read_ride(st: int) -> void:
 		_count_shown = -1
 		if st == states.RIDE and _state == states.COUNT:
 			play("go")
-			# A free ride (R2) counts down with no course, so it has no best to beat.
-			_best_before = INF if _ride.course == null else _ride.best.get(_ride._best_key(_ride.course), INF)
 	if st == states.DONE and _state == states.RIDE:
-		var now: float = INF if _ride.course == null else _ride.best.get(_ride._best_key(_ride.course), INF)
-		play("best" if now < _best_before else "finish")
+		play("best" if _ride.new_best else "finish")
 	if _ride.course == null:
 		return
 	# A slalom counts its gates; any other run has its poles every GATE_M (ride.gd's _gates).
