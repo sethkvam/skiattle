@@ -27,7 +27,7 @@ const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res:
 const RUN_IN_Y := 1.0  # m the run-in's ground may differ from the site's
 const ENERGY_M := 0.25
 const MAX_CRASHED := 3  # of SITES; 2 and 1 now
-const MAX_SET_ASIDE := 25  # of a set; 10 and 23 now
+const MAX_SET_ASIDE := 25  # of a set; 10 and 18 now
 const MAX_GROUND_ROSE := 3  # of a set, of those set aside; at most 2 now: more is a rider ending its rides early
 const GROUND_ROSE := "the ground came up under it on the wall"
 
@@ -101,7 +101,8 @@ func _wall_sites(terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 	return sites
 
 
-## Facades beside the runs: scanned along each hand-picked run, every SCAN_M.
+## Facades beside the runs: scanned along each hand-picked run, every SCAN_M of horizontal metres, as a
+## course measures them, so that grading the ground under a run doesn't move the sites after it.
 func _facade_sites(m: Dictionary, terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 	var sites := []  # every SCAN_M of every hand-picked run
 	for course: Dictionary in m.courses:
@@ -112,7 +113,7 @@ func _facade_sites(m: Dictionary, terrain: Terrain3D, rider: CharacterBody3D) ->
 		for i in range(1, pts.size()):
 			var a := Vector3(pts[i - 1][0], pts[i - 1][1], pts[i - 1][2])
 			var b := Vector3(pts[i][0], pts[i][1], pts[i][2])
-			run += a.distance_to(b)
+			run += Vector2(b.x - a.x, b.z - a.z).length()
 			if run < SCAN_M:
 				continue
 			run = 0.0
