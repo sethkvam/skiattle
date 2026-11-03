@@ -159,7 +159,10 @@ def groom(hts):
     stands more than GROOM_CROSS off the line's height (and a few metres either side of that), the
     ground within GROOM_W of the line is set to the line's height (its true height along the line, a
     5-point running median), blending back over GROOM_BLEND. Only where the run rides the ground, not
-    a deck, a roof or water. Edits hts (true heights) in place; returns the number of vertices moved."""
+    a deck, a roof or water. Then the stretches a run names as "grade" are set straight between their
+    ends, over the same width, and past an end meet the ground again within GROOM_BLEND, so the end of
+    a slope isn't capped with a shelf. Edits hts (true heights) in place; returns the number of
+    vertices moved."""
     from scipy.spatial import cKDTree
     f = OUT / "run_lines.json"
     if not f.exists():
@@ -169,7 +172,25 @@ def groom(hts):
     def at(e, n):
         return ndimage.map_coordinates(hts, [(YMAX - np.asarray(n)) / SPACING, (np.asarray(e) - XMIN) / SPACING],
                                        order=1, mode="nearest")
-    pts, zs = [], []
+
+    def level(pts, zs, past=None):
+        """Set the vertices within GROOM_W of the points to their heights, blending back over GROOM_BLEND.
+        past(V): how far past the stretch's ends each vertex stands, for the blend to count that too."""
+        tree = cKDTree(pts)
+        lo, hi = pts.min(0) - GROOM_W - GROOM_BLEND, pts.max(0) + GROOM_W + GROOM_BLEND
+        j0, j1 = int((lo[0] - XMIN) // SPACING), int((hi[0] - XMIN) // SPACING) + 2
+        i0, i1 = int((YMAX - hi[1]) // SPACING), int((YMAX - lo[1]) // SPACING) + 2
+        J, I = np.meshgrid(np.arange(j0, j1), np.arange(i0, i1))
+        V = np.column_stack([XMIN + SPACING * J.ravel(), YMAX - SPACING * I.ravel()])
+        dist, k = tree.query(V, distance_upper_bound=GROOM_W + GROOM_BLEND)
+        near = np.isfinite(dist)
+        over = dist[near] - GROOM_W if past is None else np.maximum(dist[near] - GROOM_W, past(V[near]))
+        w = np.clip(over / GROOM_BLEND, 0.0, 1.0)
+        ii, jj = I.ravel()[near], J.ravel()[near]
+        hts[ii, jj] = zs[k[near]] + w * (hts[ii, jj] - zs[k[near]])
+        return set(zip(ii.tolist(), jj.tolist()))
+
+    pts, zs, stretches = [], [], []
     for r in runs.values():
         P, on = np.asarray(r["en"], float), np.asarray(r["terrain"], bool)
         d = np.gradient(P, axis=0)
@@ -182,21 +203,16 @@ def groom(hts):
             t = np.linspace(0, 1, max(int(np.hypot(*(P[i + 1] - P[i])) / 0.5), 1), endpoint=False)[:, None]
             pts.append(P[i] + t * (P[i + 1] - P[i]))
             zs.append(zc[i] + t[:, 0] * (zc[i + 1] - zc[i]))
-    if not pts:
-        return 0
-    pts, zs = np.vstack(pts), np.concatenate(zs)
-    tree = cKDTree(pts)
-    lo, hi = pts.min(0) - GROOM_W - GROOM_BLEND, pts.max(0) + GROOM_W + GROOM_BLEND
-    j0, j1 = int((lo[0] - XMIN) // SPACING), int((hi[0] - XMIN) // SPACING) + 2
-    i0, i1 = int((YMAX - hi[1]) // SPACING), int((YMAX - lo[1]) // SPACING) + 2
-    J, I = np.meshgrid(np.arange(j0, j1), np.arange(i0, i1))
-    V = np.column_stack([XMIN + SPACING * J.ravel(), YMAX - SPACING * I.ravel()])
-    dist, k = tree.query(V, distance_upper_bound=GROOM_W + GROOM_BLEND)
-    near = np.isfinite(dist)
-    w = np.clip((dist[near] - GROOM_W) / GROOM_BLEND, 0.0, 1.0)
-    ii, jj = I.ravel()[near], J.ravel()[near]
-    hts[ii, jj] = zs[k[near]] + w * (hts[ii, jj] - zs[k[near]])
-    return int(near.sum())
+        stretches += [(P[i0:i1 + 1], zc[i0], zc[i1]) for i0, i1 in r.get("grade", [])]
+    moved = level(np.vstack(pts), np.concatenate(zs)) if pts else set()
+    for Q, z0, z1 in stretches:
+        L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(Q, axis=0).T))])
+        t = np.arange(0, L[-1], 0.5)
+        q = np.column_stack([np.interp(t, L, Q[:, 0]), np.interp(t, L, Q[:, 1])])
+        d0, d1 = q[1] - q[0], q[-1] - q[-2]
+        d0, d1 = d0 / np.linalg.norm(d0), d1 / np.linalg.norm(d1)
+        moved |= level(q, z0 + (z1 - z0) * t / L[-1], lambda V: np.maximum((q[0] - V) @ d0, (V - q[-1]) @ d1))
+    return len(moved)
 
 
 # ---------------------------------------------------------------- meshes -----

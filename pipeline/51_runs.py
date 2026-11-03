@@ -54,6 +54,11 @@ ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "
 # ("line", e, n) a point reached in a straight line from the previous one.
 # The Overlook Walk's points are its deck's guide line in market.walk_profile (entered clear of its
 # rails), ending on the Ocean Pavilion's roof, then the Salish Steps.
+# "start_m" starts the run that far along its routed line, where the street node nearest a start lies under a
+# building, so the run starts on the snow. A whole number of metres: the autopilot reads the snow every 0.5 m of
+# the line from its start, so the readings past the new start fall where they fell, and its plan stays (start_at).
+# "grade" names stretches ((e, n), (e, n)) of the line whose ground 50_export_engine.groom() grades straight between
+# the two ends, where the lidar shows a steady street that the DEM's gap fill has stepped.
 WALK = [(549379.0, 5273087.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
         (549398.0, 5272998.0), (549379.0, 5273001.0), (549356.0, 5273000.0), (549338.0, 5272993.0),
         (549318.0, 5272986.0)]
@@ -61,7 +66,8 @@ RUNS = {
     "First Hill to Smith Tower": {
         "about": "Down James Street from First Hill, past Smith Tower on Second Avenue, to Pioneer Square",
         "via": [("x", "James Street", "Broadway"), ("x", "James Street", "2nd Avenue"),
-                ("x", "Yesler Way", "2nd Avenue"), ("x", "Yesler Way", "1st Avenue")]},
+                ("x", "Yesler Way", "2nd Avenue"), ("x", "Yesler Way", "1st Avenue")],
+        "grade": [((550568.3, 5272564.7), (550515.9, 5272531.3))]},                  # under I-5's decks
     "Pike Street to the piers": {
         "about": "Down Pike Street from Capitol Hill to the Market, under the PUBLIC MARKET sign, along Pike Place, "
                  "through the North Arcade, over the Desimone Bridge and across MarketFront's plaza, then down "
@@ -101,7 +107,8 @@ RUNS = {
                  "Stadium's west side to the light rail station in front of it (the plaza south of the station "
                  "climbs again)",
         "via": [("pt", 552030.0, 5278510.0), ("pt", 552016.0, 5278449.0), ("pt", 551872.0, 5278284.0),
-                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0)]},
+                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0)],
+        "start_m": 13.0},                                                            # off Raitt Hall's eave and its bank
     "Volunteer Park to Lake Union": {
         "about": "From the Volunteer Park Water Tower out onto East Prospect Street, north along 10th Avenue East "
                  "and over its bridge at Roanoke Park, then down Roanoke Street over I-5 to Lake Union at the "
@@ -152,7 +159,8 @@ RUNS = {
                 ("line", 545616.0, 5263560.0), ("line", 545615.0, 5263510.0),        # Cove Park, beside the dock
                 ("line", 545628.0, 5263515.0), ("pt", 545685.0, 5263512.0),          # its path up to the street
                 ("pt", 545461.0, 5263483.0),                                          # along the dock
-                ("line", 545429.2, 5263483.2), ("line", 545379.7, 5263476.4)]},      # the span; the car deck
+                ("line", 545429.2, 5263483.2), ("line", 545379.7, 5263476.4)],       # the span; the car deck
+        "start_m": 11.0},                                                            # off the library's roof, onto Graham Street
 }
 
 
@@ -295,6 +303,16 @@ def course_s(xy):
     return np.interp(np.arange(len(xy)), sub, s_sub)
 
 
+def start_at(xy, start_m):
+    """The routed points from arc length start_m on, as the game measures it. The first moves along the chord
+    to the next exported point (every third is exported), and the exported points after it stay where they were."""
+    s = course_s(xy)
+    k = 3 * (int(np.searchsorted(s[::3], start_m, side="right")) - 1)
+    out = xy[k:].copy()
+    out[0] += (start_m - s[k]) / (s[k + 3] - s[k]) * (xy[k + 3] - xy[k])
+    return out
+
+
 def spans(s, flag):
     """[[s0, s1], ...] arc lengths (m) of the runs of True in flag."""
     edges = np.diff(np.concatenate([[0], flag.astype(int), [0]]))
@@ -379,12 +397,16 @@ def main():
             prev = waypoint(g, w, prev)
             via.append(prev)
         xy = route(G, nodes, via, [w[0] for w in spec["via"]])
+        if "start_m" in spec:
+            xy = start_at(xy, spec["start_m"])
         s0 = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
         t0_ = np.arange(0, s0[-1], 0.5)
         lines.append(np.column_stack([gx(np.interp(t0_, s0, xy[:, 0])), gz(np.interp(t0_, s0, xy[:, 1]))]))
         surf = Surface(m, xy)
         y, walls = surf.ride(xy)
         ground[name] = {"en": xy.round(2).tolist(), "terrain": surf.on_terrain.tolist()}
+        if "grade" in spec:
+            ground[name]["grade"] = [[int(np.argmin(np.hypot(*(xy - np.array(q)).T))) for q in ends] for ends in spec["grade"]]
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
         zt = true_z(y, k)
         up = np.diff(y)
