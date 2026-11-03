@@ -41,6 +41,8 @@ func _run() -> void:
 	t1 = Time.get_ticks_msec()
 	ok = await _freeride() and ok
 	print("  freeride in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
+	if FileAccess.file_exists(Events.career_path):
+		DirAccess.remove_absolute(Events.career_path)
 	print("events: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
 
@@ -331,6 +333,19 @@ func _freeride_panel() -> bool:
 			[Judging.deductions({}, [], [{"into": 16.0}]).crashes, 20],
 			[Judging.deductions({"stopped_s": 2.9}, [], []).stops, 2]]
 	ok = _check("the FWT's bands: a hand drag 1-3, a crash 15-20, whole seconds: %s" % [bands], bands.all(func(b): return b[0] == b[1])) and ok
+	# Getting up after a crash: the moment it takes to get going isn't a stop, but standing there is.
+	var up := Judging.Watch.new()
+	var dt := 1.0 / 60.0
+	var going := func(still_s: float) -> void:
+		up.frame(Vector3.ZERO, Vector3.FORWARD, Vector3.UP, 0.0, true, true, dt)
+		for i in roundi(still_s * 60.0):
+			up.frame(Vector3.ZERO, Vector3.FORWARD, Vector3.UP, 0.0, true, false, dt)
+		up.frame(Vector3.FORWARD * 5.0, Vector3.FORWARD, Vector3.UP, 0.0, true, false, dt)
+	going.call(0.2)
+	var after_short := up.stopped_s
+	going.call(4.0)
+	ok = _check("up after a crash: 0.2 s to get going is no stop (%.2f s), 4 s standing is 3 of them (%.2f s)" % [after_short, up.stopped_s],
+			after_short == 0.0 and absf(up.stopped_s - 3.0) < 0.05) and ok
 	var w := _watched()
 	w.airs = [_air(["360"], 360.0, 0.0, 0.0, 2.6, 3.0, false, "hard")]
 	w.crashes = [{"why": "efh", "efh": 6.0}]
@@ -440,6 +455,7 @@ func _freeride() -> bool:
 	var scene := await _load("res://resorts/stevens/stevens.tscn")
 	var ride: Node = scene.get_node("Ride")
 	var e := _event(ride, "cowboy_freeride")
+	ride.judge_seed = 2026  # the panel's noise as the big air's is, so the score below repeats
 	var b: Button = ride._event_list.get_node_or_null("Event_cowboy_freeride")
 	ok = _check("menu at Stevens: the freeride open", b and not b.disabled) and ok
 	ride.start_event(e)

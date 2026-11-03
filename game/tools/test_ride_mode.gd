@@ -181,6 +181,11 @@ func _boost(ride: Node) -> bool:
 	await physics_frame
 	ok = _check("in the air it doesn't spend", meter.level == before and r.boost == 0.0) and ok
 	r.on_snow = true
+	r.on_water = true
+	await physics_frame
+	await physics_frame
+	ok = _check("nor planing on water", meter.level == before and r.boost == 0.0) and ok
+	r.on_water = false
 	for i in 2 * Engine.physics_ticks_per_second:
 		await physics_frame
 	ok = _check("it runs out and the thrust stops: %.3f, %.1f m/s²" % [meter.level, r.boost], meter.level == 0.0 and r.boost == 0.0) and ok
