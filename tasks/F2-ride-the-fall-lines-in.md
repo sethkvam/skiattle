@@ -1,0 +1,43 @@
+# F2: Ride the fall lines in the gate
+
+State: open
+Status: ready-for-agent
+Lane: City map
+Needs: -
+Branch: -
+
+## Task
+
+The run picker lists the fall lines after the ten hand-picked runs and the three event courses
+(README, Playing; `ride.gd` `_setup` puts every course whose kind isn't "hand-picked" after them;
+`pipeline/40_courses.py` traces one from every local summit and `tools/build_scene.gd:170` gives them
+the kind "fall line"), and a player can click any of them. The gate never rides them:
+`tools/test_runs.gd:69` rides only "hand-picked", "piste" and "event". The one place a fall line is
+ridden, the survival, found that the autopilot stalls 137 m from the end of the High Point fall line
+"in a timed run too" (README, Zombie survival, Known limits), so at least one run in the menu is known
+not to finish, and the rest are unknown. A player who picks one can be stuck with no message: the
+ride's own reset fires only at 60 m off the line or 30 m under it.
+
+Ride every fall line in `test_runs.gd` under the ride test's rules (finish, within 12 m of the line,
+never under 0.6 m/s for 3 s, no hit over 8 m/s), on both main profiles. For each one that fails, fix its
+line in `40_courses.py` or `51_runs.py` (a start on the snow, a stretch rerouted round a building or
+water, an end moved up from a dead flat), or take it out of the picker with the reason in the README,
+as T1 brought the ski areas' runs to 252/252. The High Point stall is a line that goes flat: look at
+whether the course should end where pushing can't carry it, as K4's reroute ends a course "at the
+bottom of a final climb". Report the count and each failure as the README's ski-area sections do.
+
+## Touches
+
+`tools/test_runs.gd` (kind "fall line"; a ride-review file), `pipeline/40_courses.py` and `51_runs.py`
+(the lines), `tools/validate.sh` (the city's count), `game/seattle.tscn` (rebuilt), the README's Playing
+section and Verification rows.
+
+## Done when
+
+- [ ] `test_runs.gd` rides the fall lines by default, every fall line left in the picker rides on skis and on the snowboard under the ride test's rules, and each one taken out is named in the README with why.
+- [ ] The High Point fall line finishes, or ends where a rider can reach, and the survival's known limit about it is updated.
+- [ ] The hand-picked and event courses' ride traces are unchanged, and the `ride-reviewer` has read the diff.
+
+## Comments
+
+- 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`).
