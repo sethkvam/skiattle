@@ -85,7 +85,7 @@ func _run() -> void:
 	scene = await _load()
 	ride = scene.get_node("Ride")
 	var read_back: float = ride.best.get(course_key, INF)
-	var run_button: Button = ride._menu_list.get_child(0)
+	var run_button: Button = ride._menu_list.get_child(0).get_child(0)  # a row: the run, then its Trick variant
 	ok = _check("the map again: the rider read back (%s), %s's best read back (%.2f s) and on its button (%s)" % [
 			ride.profile.kind, course_name, read_back, run_button.text.strip_edges()],
 			ride.profile.kind == "snowboard" and absf(read_back - best_kept) < 0.01 and run_button.text.contains("best %s" % Ride._time(read_back))) and ok
