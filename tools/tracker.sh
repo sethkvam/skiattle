@@ -5,8 +5,10 @@
 #                             ticked/total, "pr" when a commit subject on HEAD names it, title
 #   tools/tracker.sh ready    the open ready-for-agent or blocked tasks whose Needs have all
 #                             closed, that nobody has taken, and whose lane has no taken
-#                             task, in queue order ("blocked" only means Needs are open)
-#   tools/tracker.sh taken    one line per taken open task: id, lane, the branch that took it
+#                             task, in queue order ("blocked" only means Needs are open).
+#                             A taken task whose Status in this checkout is ready-for-human
+#                             stays taken but leaves its lane free: on main, its PR has merged
+#   tools/tracker.sh taken   one line per taken open task: id, lane, the branch that took it
 #   tools/tracker.sh branch ID the branch a worker for the task is launched on
 #   tools/tracker.sh check    exit 1 when a task file breaks the rules below
 #   tools/tracker.sh model ID the model to launch the task's worker with: its "Model:"
@@ -90,11 +92,23 @@ cmd_taken() {
 	done
 }
 
+# The lanes that cmd_taken's lines on stdin keep busy. A ready-for-human task keeps none:
+# the dispatcher reads task files on main, where that status means the PR has merged and
+# the task only waits on a person. On a worker's unmerged branch, main still has its old
+# status, so the lane stays busy until the merge.
+busy_lanes() {
+	while read -r id lane ref; do
+		[ -n "$id" ] || continue
+		f=$(ls tasks/"$id"-*.md | head -1)
+		[ "$(field "$f" Status)" = ready-for-human ] || echo "$lane"
+	done
+}
+
 cmd_ready() {
 	closed=$(closed_ids)
 	taken=$(cmd_taken)
 	taken_ids=$(printf '%s\n' "$taken" | cut -d' ' -f1)
-	busy_lanes=$(printf '%s\n' "$taken" | cut -d' ' -f2)
+	busy_lanes=$(printf '%s\n' "$taken" | busy_lanes)
 	order=$(sed -n 's/^[0-9]*\. *\([A-Z][0-9]\)[^A-Za-z0-9].*/\1/p' tasks/queue.md 2>/dev/null || true)
 	for f in tasks/[A-Z][0-9]-*.md; do
 		[ "$(field "$f" State)" = closed ] && continue
@@ -192,5 +206,5 @@ taken) cmd_taken ;;
 branch) cmd_branch "${2:?usage: tools/tracker.sh branch ID}" ;;
 check) cmd_check ;;
 model) cmd_model "${2:?usage: tools/tracker.sh model ID}" ;;
-*) sed -n '2,20p' "$0" >&2; exit 2 ;;
+*) sed -n '2,22p' "$0" >&2; exit 2 ;;
 esac
