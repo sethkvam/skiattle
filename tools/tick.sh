@@ -25,22 +25,39 @@ max=${TICK_MAX_AGE:-600}
 case "${1:-}" in
 start) date +%s >"$f" ;;
 pull)
+	# Only main is fast-forwarded: a checkout left on another branch ends the tick.
+	branch=$(git -C "$root" symbolic-ref --short -q HEAD || true)
+	if [ "$branch" != main ]; then
+		printf 'tick: the checkout is on %s, not main\n' "${branch:-a detached HEAD}" >&2
+		exit 1
+	fi
 	# Two fetches racing for origin/main: the loser fails with "is at <sha> but expected
-	# <sha>" or finds the winner's lock. The ref moved or is about to, so go on to the merge;
-	# at worst this tick works from the last fetch and the next one catches up. Any other
-	# fetch failure ends the tick. So does the merge, on a diverged main or on local changes
-	# the fast-forward would overwrite; other untracked or modified files don't stop it.
-	if ! err=$(git -C "$root" fetch -q origin main 2>&1); then
+	# <sha>", so the ref just moved and the merge goes on, or it finds the winner's lock, so
+	# it tries again. A lock that outlasts three tries is a crashed fetch's, and working from
+	# an old origin/main all night is worse than a tick that says so. Any other fetch failure
+	# ends the tick. So does the merge, on a diverged main or on local changes the
+	# fast-forward would overwrite; other untracked or modified files don't stop it.
+	tries=1
+	while ! err=$(git -C "$root" fetch -q origin main 2>&1); do
 		case "$err" in
-		*"cannot lock ref"*"but expected"* | *"cannot lock ref"*".lock': File exists"*)
-			printf 'tick: another fetch is running, merging origin/main as it stands: %s\n' "$err" >&2
+		*"cannot lock ref"*"but expected"*)
+			printf 'tick: another fetch moved origin/main, merging it: %s\n' "$err" >&2
+			break
+			;;
+		*"cannot lock ref"*".lock': File exists"*)
+			if [ "$tries" -ge 3 ]; then
+				printf 'tick: origin/main stays locked, so a fetch may have crashed: %s\n' "$err" >&2
+				exit 1
+			fi
+			tries=$((tries + 1))
+			sleep "${TICK_LOCK_WAIT:-5}"
 			;;
 		*)
 			printf '%s\n' "$err" >&2
 			exit 1
 			;;
 		esac
-	fi
+	done
 	git -C "$root" merge --ff-only origin/main
 	;;
 fresh)
