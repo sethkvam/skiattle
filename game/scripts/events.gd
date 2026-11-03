@@ -216,7 +216,7 @@ static func ordinal(n: int) -> String:
 
 
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
-## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}, "tricks":
+## "bronze"}, "best": {id: {place, qualification_s, qualification_boosted, time_s, score, survived_s, kills, level}}, "tricks":
 ## {name: true} landed in a judged event, which the judges' progression reads}.
 class Career:
 	var path := ""

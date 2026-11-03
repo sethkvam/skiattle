@@ -2,13 +2,15 @@
 #   1. scripted score lists ranked by slopestyle's best of 2 and big air's best 2 of 3 different
 #      tricks, a judged event scored through the hook, and the medal thresholds; the judges
 #      (scripts/judging.gd): a scripted big air final that scores the same every time from a seed,
-#      with the high and low dropped and a repeated trick counted once, a slopestyle's criteria, and a
-#      scripted freeride that stops for 3 s and loses 3 points, with the FWT's other deductions;
+#      with the high and low dropped and a repeated trick counted once, a slopestyle's criteria (a trick
+#      that crashed isn't landed), and a scripted freeride that stops for 3 s and loses 3 points, with the
+#      FWT's other deductions;
 #   2. the Admiral Way cross ridden end to end under the autopilot on J1's course: a qualification
 #      time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big and a
 #      small final, and the medal kept in the career file and read back after Seattle is loaded
 #      again; then the Lumen Field big air's three jumps on J1's jump, scored through the hook, and
-#      three jumps with real tricks on it, scored by the judges;
+#      three jumps with real tricks on it, scored by the judges; then the slopestyle's rule that ground
+#      scores once, with scripted landings at places along its line;
 #   3. the Cowboy Cliffs freeride at Stevens: it starts at its gate and finishes at its arch, and
 #      a rider far off the line is not put back on it; the judges score that ride.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd
@@ -181,6 +183,18 @@ func _cross() -> bool:
 	var places_ok: bool = b.places.size() == 16 and b.places.slice(0, 4) == finals[0].order and b.places.slice(4, 8) == finals[1].order
 	ok = _check("places 1-16 from the finals down; the rider %s, medal %s" % [Events.ordinal(place), medal],
 			places_ok and medal != "" and ride.career.medals.get("admiral_cross", "") == medal) and ok
+	# A qualification time keeps its boost mark as a run's best time does: the autopilot spends none.
+	var cross_best: Dictionary = ride.career.best.get("admiral_cross", {})
+	var plain: bool = cross_best.has("qualification_boosted") and not cross_best.qualification_boosted
+	ride.scoring.boost.used = true
+	ride._keep_qualification(qual - 1.0)
+	var marked: bool = cross_best.qualification_boosted
+	ride._keep_qualification(qual + 5.0)
+	var stands: bool = cross_best.qualification_boosted and cross_best.qualification_s == qual - 1.0
+	ride.scoring.boost.used = false
+	ride._keep_qualification(qual - 2.0)
+	ok = _check("the qualification's boost mark: none under the autopilot, on a boosted best, kept against a slower time, off a faster unboosted one",
+			plain and marked and stands and not cross_best.qualification_boosted) and ok
 	scene.queue_free()
 	await process_frame
 	# A restart: Seattle again, reading the career file.
@@ -192,6 +206,7 @@ func _cross() -> bool:
 			kept == medal and button.text.contains(medal.capitalize())) and ok
 	ok = await _big_air(ride2) and ok
 	ok = await _big_air_judged(ride2) and ok
+	ok = await _slopestyle_going_back(ride2) and ok
 	again.queue_free()
 	await process_frame
 	return ok
@@ -276,6 +291,19 @@ func _slopestyle_panel() -> bool:
 	var known := {}
 	judge.call(run, [], [], known)
 	ok = _check("what it landed is known after: %s" % [known.keys()], known.size() == 3 and known.has("540 + Mute")) and ok
+	# A trick that crashed wasn't landed: it isn't known after, and landing it next counts as new.
+	var career := {}
+	var fell_at := _air(["Backflip"], 0.0, -360.0, 0.0, 1.2, 3.0, true, "crash")
+	var crash_run: Dictionary = judge.call([_air(["360"], 360.0), fell_at], [{"why": "tilted", "efh": 1.2}], [], career)
+	var landed_run: Dictionary = judge.call([_air(["Backflip"], 0.0, -360.0)], [], [], career)
+	ok = _check("a crashed Backflip isn't landed: progression %.0f, then %.0f on landing it; known %s" % [crash_run.criteria.progression, landed_run.criteria.progression, career.keys()],
+			crash_run.criteria.progression == 100.0 and landed_run.criteria.progression == 100.0 and career.has("Backflip") and career.size() == 2) and ok
+	var crash_only := {}
+	judge.call([fell_at], [{"why": "tilted", "efh": 1.2}], [], crash_only)
+	ok = _check("a run that only crashes it leaves the career's list empty: %s" % [crash_only.keys()], crash_only.is_empty()) and ok
+	var bad = Judging.new(5, {})
+	bad.score(_jump(1, fell_at))
+	ok = _check("nor does a crashed jump count as an earlier trick of the final: %s" % [bad.earlier], bad.earlier.is_empty()) and ok
 	return ok
 
 
@@ -419,6 +447,76 @@ func _big_air_judged(ride: Node) -> bool:
 	return ok
 
 
+## Stands the rider on the snow at arc length at of the line, as if it had ridden or been put back there.
+func _stand_at(ride: Node, at: float) -> void:
+	ride._respawn(at)
+	ride.rider.on_snow = true
+	await physics_frame
+	await physics_frame
+
+
+## Going back in a judged slopestyle pays nothing: ground scores once. Landings are scripted on the rider's
+## signals at places along Kinnear Park's line, with the first kicker's lip at 358 m.
+func _slopestyle_going_back(ride: Node) -> bool:
+	print("Kinnear Park slopestyle, going back")
+	var ok := true
+	ride.score_hook = ride._judge
+	ride.judge_seed = 2026
+	ride.start_event(_event(ride, "kinnear_slopestyle"))
+	ride.count = 0.0
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	ride._pause_rider(true)
+	var w = ride.scoring.watch
+	var r: CharacterBody3D = ride.rider
+	var air := func(name: String, spin: float) -> Dictionary:
+		return {"t": 0.0, "pos": r.global_position, "air_s": 1.0, "efh": 1.2, "v_perp": 4.8, "speed": 10.0, "result": "clean", "why": "",
+				"tilt_deg": 2.0, "yaw_deg": 2.0, "switch": false, "spin_deg": spin, "flip_deg": 0.0, "grabs": [], "tricks": [name]}
+	await _stand_at(ride, 370.0)
+	r.landed.emit(air.call("1080", 1080.0))
+	ok = _check("first time over the ground, 370 m along: the 1080 counts", w.fresh and w.airs.size() == 1) and ok
+	await _stand_at(ride, 300.0)
+	r.landed.emit(air.call("1080", 1080.0))
+	r.grinded.emit({"t": 0.0, "pos": r.global_position, "length_m": 10.0, "end": "end", "spot_id": 0, "kind": "rail", "spot_name": "", "s": 1.0, "v_in": 8.0, "v_out": 7.0})
+	ok = _check("R to 300 m: the kicker hit again counts for nothing, nor a rail, and the HUD says so ('%s')" % ride._trick_text,
+			not w.fresh and w.airs.size() == 1 and w.grinds.is_empty() and w.replayed == 1 and ride._trick_text.contains("no score")) and ok
+	await _stand_at(ride, 360.0)
+	r.landed.emit(air.call("1080", 1080.0))
+	ok = _check("nor taking off from 360 m, short of the 370 m reached", not w.fresh and w.airs.size() == 1) and ok
+	await _stand_at(ride, 400.0)
+	r.landed.emit(air.call("360", 360.0))
+	ok = _check("past the furthest reached, 400 m along: hits count again", w.fresh and w.airs.size() == 2) and ok
+	r.crashed.emit({"t": 0.0, "pos": r.global_position, "why": "tilted", "efh": 1.2})
+	await _stand_at(ride, 300.0)
+	r.crashed.emit({"t": 0.0, "pos": r.global_position, "why": "tilted", "efh": 1.2})
+	ok = _check("a crash on ground ridden already still counts, so going back costs", w.crashes.size() == 2) and ok
+	ride._finish()
+	var d: float = ride.panel.last.criteria.difficulty
+	ok = _check("the run's difficulty counts the 1080 once: %.2f, not %.2f" % [d, (48.0 + 48.0 + 16.0) / 6.0], is_equal_approx(d, (48.0 + 16.0) / 6.0)) and ok
+	# The rule mustn't cost a run that only goes forward: ridden down the real line with a 360 off each air,
+	# the line never reads as going back and no hit is lost.
+	ride._next()
+	ride.count = 0.0
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	w = ride.scoring.watch
+	r.driver = TrickDriver.new(ride.course, 360.0, 0.0, 0.0)
+	var t := 0.0
+	var back := 0.0
+	var stale := 0
+	while ride.state == ride.State.RIDE and t < 240.0:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		back = maxf(back, w.furthest_s - w.at_s)
+		stale += int(not w.fresh)
+	var hits: Array = w.airs.filter(func(x): return not x.tricks.is_empty())
+	print("    ridden in %.1f s: %s" % [t, hits.map(func(x): return "%s, %.2f m up (of %.2f), EFH %.2f, %s%s" % [Judging.trick_of(x), x.height_m, x.top_m, x.efh, x.result, ", sweet" if x.sweet else ""])])
+	print("    %s -> %s, %.2f" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score])
+	ok = _check("ridden forward: at most %.2f m back on the line, %d frames off new ground, %d hits void, %d counted" % [back, stale, w.replayed, hits.size()],
+			ride._over and stale == 0 and w.replayed == 0 and hits.size() >= 1 and back <= Judging.BACK_M) and ok
+	return ok
+
+
 ## The big air on J1's jump: three runs of its course, each scored by a scripted hook. The autopilot
 ## does no tricks, so its three jumps are one trick and only the best counts.
 func _big_air(ride: Node) -> bool:
@@ -489,6 +587,8 @@ func _freeride() -> bool:
 	ok = _check("the judges score the ride: %.2f, kept in the career file; '%s'" % [marks.score, ride._middle.text.replace("\n", " | ")],
 			marks.judges.size() == 6 and marks.score >= 0.0 and marks.score <= 100.0
 			and is_equal_approx(ride.career.best.get("cowboy_freeride", {}).get("score", -1.0), marks.score)) and ok
+	ok = _check("a freeride has no line to go back along: nothing it does is on ground ridden already",
+			ride.scoring.watch.furthest_s == 0.0 and ride.scoring.watch.replayed == 0) and ok
 	# Off the line: 100 m across the face from it, the rider rides on where it is.
 	ride._next()
 	while ride.state == ride.State.COUNT:

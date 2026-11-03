@@ -255,6 +255,8 @@ func _physics_process(delta: float) -> void:
 				_pause_rider(false)
 		State.RIDE, State.DONE:
 			if state == State.RIDE:
+				if scoring.watch and active_event.get("format", "") != "freeride":
+					scoring.watch.at_s = s  # on a line, ground scores once; a freeride has none to keep to
 				scoring.tick(delta, rider, Input.is_action_pressed("ride_boost"))
 			_follow(delta)
 		State.SHOOT:
@@ -365,13 +367,17 @@ func _finish(crossed := true) -> void:
 	if trick_run:
 		_trick_finish()
 		return
-	var prev: float = best.get(_best_key(course), INF)
+	var key := _best_key(course)
+	var prev: float = best.get(key, INF)
+	var prev_mark := Scoring.time_mark(best, key)
+	var boosted: bool = scoring.boost.used
 	if clock < prev and _missed == 0:  # a run that missed a slalom's gate doesn't count
-		best[_best_key(course)] = clock
+		best[key] = clock
+		Scoring.mark_time(best, key, boosted)
 		_save_best()
-	_middle.text = "%s\n%s%s\nEnter: again   Esc: runs" % [course.name, _time(clock),
+	_middle.text = "%s\n%s%s%s\nEnter: again   Esc: runs" % [course.name, _time(clock), Scoring.BOOST_MARK if boosted else "",
 			"   missed %d gates: it doesn't count" % _missed if _missed > 0
-			else "   best!" if clock < prev else "   best %s" % _time(prev)]
+			else "   best!" if clock < prev else "   best %s%s" % [_time(prev), prev_mark]]
 
 
 ## Rides a run's Trick variant: scored instead of timed.
@@ -475,7 +481,8 @@ func _fill_runs() -> void:
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		var bt: float = best.get(_best_key(c), INF)
 		b.text = "%s%s%s   %.0f m drop, %.1f km%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
-				c.points[0].y - c.points[-1].y, c.length / 1000.0, "   best %s" % _time(bt) if bt < INF else ""]
+				c.points[0].y - c.points[-1].y, c.length / 1000.0,
+				"   best %s%s" % [_time(bt), Scoring.time_mark(best, _best_key(c))] if bt < INF else ""]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(_start.bind(c))
@@ -1466,15 +1473,22 @@ func _qualified() -> void:
 		if id != Events.PLAYER:
 			times[id] = caps.get(bracket.riders[id].cap, INF)
 	bracket.seed_from(times)
-	career.keep(active_event.id, "qualification_s", _player_finish)
+	_keep_qualification(_player_finish)
 	career.save()
 	stage = "heat"
 	heat = bracket.heat_of(Events.PLAYER)
 	var who := []
 	for id in heat.riders:
 		who.append(bracket.riders[id].name)
-	_middle.text = "Qualified %s of %d in %s\n%s: %s" % [Events.ordinal(bracket.seeds.find(Events.PLAYER) + 1),
-			bracket.seeds.size(), _time(_player_finish), heat.name, ", ".join(PackedStringArray(who))]
+	_middle.text = "Qualified %s of %d in %s%s\n%s: %s" % [Events.ordinal(bracket.seeds.find(Events.PLAYER) + 1),
+			bracket.seeds.size(), _time(_player_finish), Scoring.BOOST_MARK if scoring.boost.used else "",
+			heat.name, ", ".join(PackedStringArray(who))]
+
+
+## Keeps a qualification time if it is the best, with whether boost set it, as a run's best time has.
+func _keep_qualification(t: float) -> void:
+	if career.keep(active_event.id, "qualification_s", t):
+		career.best[active_event.id].qualification_boosted = scoring.boost.used
 
 
 ## The heat into the bracket, the other heats of the round decided, and the next round drawn. A

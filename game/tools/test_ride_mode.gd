@@ -4,7 +4,8 @@
 # the menu. Then the scoring (scripts/scoring.gd), with landings scripted on the rider's own signals:
 # a Trick run scores a fixed total through a chain, a chain lost to a crash and a chain banked at the
 # finish, and keeps its best beside the best time across a reload; the boost meter fills from tricks,
-# spends as thrust only tucked on the snow in a race, runs out, and fills again.
+# spends as thrust only tucked on the snow in a race, runs out, and fills again. A best time set with
+# boost keeps a mark, in the file and in the menu, that goes with whichever time holds the best.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 # The best file it writes is in the temp folder, never the player's user://best_times.json.
 extends SceneTree
@@ -69,6 +70,7 @@ func _run() -> void:
 	ride.pick_rider("ski")
 	ok = await _trick_run(ride) and ok
 	ok = await _boost(ride) and ok
+	ok = await _boosted_best(ride) and ok
 	if FileAccess.file_exists(best_path):
 		DirAccess.remove_absolute(best_path)
 	print("ride mode: %s" % ("PASS" if ok else "FAIL"))
@@ -167,14 +169,14 @@ func _boost(ride: Node) -> bool:
 	ok = _check("a timed run is a race, its meter empty", ride.scoring.mode == "race" and meter.level == 0.0) and ok
 	await physics_frame
 	await physics_frame
-	ok = _check("empty: no thrust", r.boost == 0.0) and ok
+	ok = _check("empty: no thrust, and the run isn't a boosted one", r.boost == 0.0 and not meter.used) and ok
 	r.landed.emit(_landing(["720"], "clean", 720.0))  # 2,000 points: half the meter
 	ok = _check("a 720 fills half the meter: %.3f" % meter.level, is_equal_approx(meter.level, 0.5)) and ok
 	var before: float = meter.level
 	for i in Engine.physics_ticks_per_second:
 		await physics_frame
 	ok = _check("1 s held spends a fifth, %.3f left, at %.1f m/s²" % [meter.level, r.boost],
-			absf(before - meter.level - 0.2) < 0.01 and r.boost == Scoring.BOOST_THRUST) and ok
+			absf(before - meter.level - 0.2) < 0.01 and r.boost == Scoring.BOOST_THRUST and meter.used) and ok
 	r.on_snow = false
 	before = meter.level
 	await physics_frame
@@ -209,6 +211,71 @@ func _boost(ride: Node) -> bool:
 	ok = _check("a Trick run fills but doesn't spend it", ride.scoring.mode == "trick" and ride.scoring.boost.level == 0.5 and r.boost == 0.0) and ok
 	Input.action_release("ride_boost")
 	ride._show_menu()
+	return ok
+
+
+## Rides courses[0] to its finish in the seconds given, spending a little boost or none.
+func _timed(ride: Node, seconds: float, boosted: bool) -> void:
+	ride._start(ride.courses[0])
+	ride.count = 0.0
+	await _riding_still(ride)
+	if boosted:
+		ride.rider.tuck = true
+		ride.rider.landed.emit(_landing(["720"], "clean", 720.0))
+		Input.action_press("ride_boost")
+		await physics_frame
+		await physics_frame
+		Input.action_release("ride_boost")
+	ride.clock = seconds
+	ride._finish()
+
+
+## The run's button in the menu.
+func _run_button(ride: Node) -> String:
+	ride._show_menu()
+	await physics_frame
+	return ride._menu_list.get_child(0).get_child(0).text
+
+
+## A best time set with boost keeps a mark, saved with it and shown with it. One best a run: the faster
+## wins, boosted or not, and the mark goes with it. A save with no mark loads as unboosted.
+func _boosted_best(ride: Node) -> bool:
+	print("Boosted best times")
+	var ok := true
+	var key: String = ride._best_key(ride.courses[0])
+	var mark_key: String = Scoring.BOOSTED_PREFIX + key
+	ride.best.erase(key)
+	await _timed(ride, 90.0, false)
+	ok = _check("unboosted 1:30: best, no mark ('%s')" % ride._middle.text.get_slice("\n", 1),
+			ride._middle.text.contains("1:30.00   best!") and not ride.best.has(mark_key)) and ok
+	await _timed(ride, 85.0, true)
+	ok = _check("boosted 1:25 beats it, and says so ('%s')" % ride._middle.text.get_slice("\n", 1),
+			ride.best[key] == 85.0 and ride._middle.text.contains("1:25.00 boosted   best!")) and ok
+	ride.best = {}
+	ride._load_best()
+	var shown: String = await _run_button(ride)
+	ok = _check("the mark is saved with it and the menu shows it ('%s')" % shown,
+			ride.best[key] == 85.0 and ride.best.has(mark_key) and shown.contains("best 1:25.00 boosted")) and ok
+	await _timed(ride, 88.0, false)
+	ok = _check("unboosted 1:28 is slower: the boosted best stands, marked ('%s')" % ride._middle.text.get_slice("\n", 1),
+			ride.best[key] == 85.0 and ride.best.has(mark_key) and ride._middle.text.contains("1:28.00   best 1:25.00 boosted")) and ok
+	await _timed(ride, 80.0, false)
+	ride.best = {}
+	ride._load_best()
+	shown = await _run_button(ride)
+	ok = _check("unboosted 1:20 beats it, and the mark goes ('%s')" % shown,
+			ride.best[key] == 80.0 and not ride.best.has(mark_key) and shown.contains("best 1:20.00") and not shown.contains("boosted")) and ok
+	await _timed(ride, 82.0, true)
+	ok = _check("boosted 1:22 is slower: marked as its own, the best stays unmarked ('%s')" % ride._middle.text.get_slice("\n", 1),
+			ride.best[key] == 80.0 and not ride.best.has(mark_key) and ride._middle.text.contains("1:22.00 boosted   best 1:20.00")
+			and not ride._middle.text.contains("1:20.00 boosted")) and ok
+	var f := FileAccess.open(Ride.best_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({key: 100.0}))
+	f.close()
+	ride._load_best()
+	shown = await _run_button(ride)
+	ok = _check("an old save with no mark loads as unboosted ('%s')" % shown,
+			ride.best[key] == 100.0 and shown.contains("best 1:40.00") and not shown.contains("boosted")) and ok
 	return ok
 
 

@@ -29,6 +29,10 @@ const COMBO_MAX := 5        # the most a chain multiplies by
 const MEDALS_PER_KM := {"gold": 55000.0, "silver": 40000.0, "bronze": 25000.0}
 const MEDAL_MIN_KM := 0.25
 const BEST_PREFIX := "trick: "
+## A best time set with boost: a mark under its own key beside the time, so a save with none reads as
+## unboosted and the time stays a plain number; and what the HUD and the menu show after the time.
+const BOOSTED_PREFIX := "boosted: "
+const BOOST_MARK := " boosted"
 ## A full meter takes this many points of tricks, and empties in BOOST_S of holding the key.
 const BOOST_FILL_POINTS := 4000.0
 const BOOST_S := 5.0
@@ -102,6 +106,20 @@ static func best_key(time_key: String) -> String:
 	return BEST_PREFIX + time_key
 
 
+## Puts the boost mark on the best time under time_key, or takes it off. It goes with whichever time holds
+## the best: one best a run, the faster, boosted or not.
+static func mark_time(best: Dictionary, time_key: String, boosted: bool) -> void:
+	if boosted:
+		best[BOOSTED_PREFIX + time_key] = true
+	else:
+		best.erase(BOOSTED_PREFIX + time_key)
+
+
+## BOOST_MARK if boost set the best time under time_key, else nothing.
+static func time_mark(best: Dictionary, time_key: String) -> String:
+	return BOOST_MARK if best.has(BOOSTED_PREFIX + time_key) else ""
+
+
 ## 12345 as "12,345".
 static func comma(n: int) -> String:
 	var s := str(absi(n))
@@ -167,6 +185,7 @@ class Score:
 ## SSX's boost: tricks fill the meter, and holding the key spends it as thrust. level is 0 to 1.
 class Boost:
 	var level := 0.0
+	var used := false     # any of it has pushed the rider this run, so a time from it carries the mark
 
 	func fill(points: int) -> void:
 		level = minf(level + points / BOOST_FILL_POINTS, 1.0)
@@ -176,6 +195,7 @@ class Boost:
 		if not wanted or level <= 0.0:
 			return 0.0
 		level = maxf(level - dt / BOOST_S, 0.0)
+		used = true
 		return BOOST_THRUST
 
 
@@ -234,21 +254,21 @@ class Session:
 		score.lose()
 
 	func grinded(g: Dictionary) -> int:
-		if watch:
+		if watch and watch.fresh:
 			watch.grinds.append(g)
 		var points: int = load("res://scripts/scoring.gd").grind_points(g)
 		_trick(points)
 		return points
 
 	func wall_rode(w: Dictionary) -> int:
-		if watch:
+		if watch and watch.fresh:
 			watch.wall_rides.append(w)
 		var points: int = load("res://scripts/scoring.gd").wall_points(w)
 		_trick(points)
 		return points
 
 	func manualled(m: Dictionary) -> int:
-		if watch:
+		if watch and watch.fresh:
 			watch.manuals.append(m)
 		var points: int = load("res://scripts/scoring.gd").manual_points(m)
 		_trick(points)
@@ -258,8 +278,10 @@ class Session:
 		score.add(points)
 		boost.fill(points)
 
-	## What the HUD's trick line adds for a trick that paid, on a Trick run.
+	## What the HUD's trick line adds for a trick that paid on a Trick run, or that a judge won't count.
 	func paid_line(points: int) -> String:
+		if points > 0 and watch and not watch.fresh:
+			return "   ground ridden already: no score"
 		if mode != "trick" or points <= 0:
 			return ""
 		return "   +%s x%d" % [load("res://scripts/scoring.gd").comma(points), score.multiplier()]
