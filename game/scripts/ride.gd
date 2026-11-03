@@ -1705,6 +1705,7 @@ func _step_out() -> void:
 		walker.refused.connect(_say)
 	_autopilot = null
 	_autopilot_on = false
+	rider.driver = _keys  # it's the keys when it clicks back in, whatever was steering it
 	on_foot = true
 	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.profile)
 	_pause_rider(false)
@@ -1716,8 +1717,8 @@ func _step_out() -> void:
 func _click_in() -> void:
 	var at: Vector3 = walker.global_position
 	var way: Vector3 = walker.heading
+	rider.click_in(at, way)  # first: _end_foot() fills the trees' colliders round the rider
 	_end_foot()
-	rider.click_in(at, way)
 	_pause_rider(false)
 	free_ride.settle(at)  # a gate it clicks in at waits till it has been ridden out of
 

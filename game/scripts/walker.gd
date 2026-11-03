@@ -440,6 +440,8 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	sunk = false
 	fallen = false
 	ready_to_ride = false
+	_clicking = false
+	_bind_s = 0.0
 	move = 0.0
 	turn = 0.0
 	act = false
@@ -880,6 +882,8 @@ func _leave_stairs() -> void:
 	mode = Mode.WALK
 	velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(WALK_MS)
 	global_position += Vector3.UP * 0.35
+	move_and_collide(Vector3.DOWN * 0.6)
+	_find_floor()
 
 
 ## Too deep to walk in a lake's or the Sound's collider: on this layer a walker has no footing, so it goes on

@@ -369,7 +369,8 @@ every 100 m you pass is a checkpoint. Straying more than 60 m from the line or f
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
 run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
 (Events, heats and medals, below), the biathlon (Biathlon, below) and the zombie survival (Zombie survival,
-below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below).
+below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below), and there
+F takes you out of the bindings to walk and climb (Off the skis, below).
 
 | Keys | Pad | |
 |---|---|---|
@@ -1167,6 +1168,75 @@ Source: Staunton, C. A., Colyer, S. L., Karlsson, Ø., Swarén, M., Ihalainen, S
 Micro-Pacing Strategies in a Freestyle Cross-Country Skiing Distance Race, *Frontiers in Sports and Active Living* 4:834474,
 https://doi.org/10.3389/fspor.2022.834474.
 
+### Off the skis
+
+The owner's "ability to take off skis and climb buildings". In a free-ride, F (the pad's left stick pressed) steps out
+of the bindings once you're about stopped, with the plank on your back, and F again clicks back in wherever you're
+standing, a roof included. `scripts/walker.gd` is a second body with the rider's capsule and the jointed figure
+(`scripts/rider_figure.gd`): while it's out the rider is paused and hidden, and the camera, the trees' colliders, the
+map and the free-ride's heart go with the walker. `rider.gd` gains only `can_step_out()` and `click_in()`.
+
+| On foot | What happens |
+|---|---|
+| W/S (or the triggers) | Walk at 4.0 km/h, backwards at 60 % of that |
+| A/D (or the left stick) | Turn |
+| Walk along a stairway | Up or down it, at 93.5 steps a minute |
+| Space at a ledge or roof up to 2.2 m over your soles | Mantle onto it, 1.5 s |
+| Space at a punched-window wall | Take hold: W/S climb at 5.52 m/min, A/D go along, over the top is a mantle, Space lets go |
+| Space at a curtain wall, a blank wall or anything else | Refused, and the HUD says why |
+| Fall so that the speed into the ground is over a 3 m fall (rider.gd's `EFH_CRASH`) | Down for 2 s |
+| F | 2 s to click in, then you're on the plank at a standstill. Refused with nothing to stand on |
+| P | A random walk, which takes the walls it walks into, climbs them a while and lets go |
+| Esc, R, off the map, in over the knees | As in a free-ride, and you stay on foot, but for Esc. Gates start nothing on foot |
+
+**The pace.** 4.0 km/h (1.11 m/s) is what Lasshofer et al. (2022, *Front. Sports Act. Living* 4:886025) had skiers
+hold at 1.5 mmol/L of blood lactate on a treadmill at 8 to 24 % grades, in touring boots on skis. It's the only measured
+pace in ski boots I found: the one gait study of alpine boots, in *Biomedical Human Kinetics* 13 (2021), left speed
+uncontrolled and reports none. On a slope it takes the share of Tobler's hiking function (Tobler 1993, W = 6 exp(-3.5
+|S + 0.05|) km/h) at the true grade, the ground's over the map's relief, so Seattle's 3× hills are walked at the pace
+of the real ones. The velocity lies in the ground's plane, or the slide would shorten the pace in plan, by half at 45°.
+A hundred metres on South Michigan Street came to 1.093 m/s, 1.6 % under, as Tobler's rule has it on that street's
+small rises and falls.
+
+**Stairs.** 92 to 95 steps a minute is the self-preferred pace that people climbing 13 and 31 floors sustained, and
+Halder (2020, *The Fight on the Flights*, Lund University) calls about that tolerable for 9 to 15 minutes. It's in
+ordinary shoes, as nothing is published in ski boots. The rate is in steps, so a stairway takes as long as the real
+one, whatever the relief. The Blaine Street Stairs are 255 steps as OSM tags them (293 published) over 148 m in plan: 163.6 s at
+93.5 a minute, and the test's walker took 163.0 s and gained 158.6 m of the engine's ground, where the real stairs
+gain 53. The 3× ground under a stairway is up to 63°, past the 55° a body stands on, so on a stairway the walker
+follows the line 0.45 m to one side, reads the ground under it, and goes round to the other side of the line if
+something built is in the way. `pipeline/walk_stairs.py` (0.2 s) writes the 1,680 stairways with a count of steps to
+the tracked `game/stairs.json` (141 kB), leaving out the 40 OSM puts on a bridge or deck, whose ground isn't the stairs.
+The steps are spread evenly along the line, landings and all, and going down takes as long as going up.
+
+**Walls.** A wall's style is read from the building mesh it belongs to, as `building.gdshader` reads it: vertex alpha
+under 0.2 is blank, over 0.75 a curtain wall, and between them punched windows, which give a sill and a lintel each
+3.4 m floor, 1.7 m apart. So what's climbed is the grid the shader paints, in metres of the world: taking hold moves
+the walker to the middle of the nearest bay, and a hand goes to each hold in turn. The mesh's walls are filed by place the
+first time a tile is read (`Walker.Facades`). The rate is 508 m in 92 minutes, 5.52 m/min, Alex Honnold up Taipei 101
+with no rope on 2026-01-25 (CNN); Alain Robert took nearly four hours there in the wet with an injured elbow (*Climbing*),
+about 2.1 m/min. Honnold wore climbing shoes and had no skis on his back, so this is the most it could be. A 13.5 m
+climb in the test took 146.7 s at 5.52 m/min and passed 8 holds in its 4.0 floors.
+
+**How long a tower takes.** The stretch that makes towers up to 2× taller (Vertical exaggeration, above) makes more
+metres, not bigger moves, since the shader paints a window every 3.4 m of the world whatever the stretch. Smith Tower's
+punched facade rises 215 m over the street in the engine: 39 minutes at 5.52 m/min, or 102 at Robert's rate. Its crown is
+painted and has no holds, so the climb stops under it. Columbia Center, the other named tower, is glass above its base.
+
+**Clicking in.** The rider takes the walker's place and heading at 0 m/s, on the same capsule, and meets the floor
+there first, since `is_on_floor()` and its normal otherwise stay where the rider last was. That stale normal showed as a
+jump to 0.78 m/s on the first frame, by the rule for stepping up a rise. On a roof the speed now goes from 0.00 m/s
+and rises by at most 0.119 m/s a frame until it leaves the roof, on all three planks.
+
+**Known limits.** The buildings' colliders are one-sided: a body or a ray from inside one passes out through its walls.
+Nothing puts a walker in one in the test's 15 minutes of random walks, and a ledge has to be under open sky for a mantle
+to take it, because a lower part's roof can run on inside a taller part where nothing would stop the body. That also
+turns down a ledge under a bridge. Clicking in on a stairway's ramp is allowed where the ramp is a floor (55° or less),
+and the rider then does what any rider does there: on the Blaine stairs, 128 m up, it slid and crashed within 3 s.
+Falls cost 2 s and nothing else. The climbing pose and the plank on the back have been checked only by where the joints
+are, as nobody has seen them on a display. At a ski area there's nothing to climb, since no building there has the
+facade shader.
+
 ## Graphics settings
 
 **Settings: graphics**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
@@ -1337,6 +1407,7 @@ numbers are in `data/out/verify_report.json`.
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
+| On foot (`test_walker.gd`): out of the bindings on South Michigan Street; up the Blaine Street Stairs; a curtain wall, a blank wall and a ledge; a punched-window facade to its roof and riding off it on all three planks; 60 s up Smith Tower; three 5-minute random walks (a stairway, a steep hillside, a building and its roof) with a look every 0.1 s for a mesh around the walker, which is shown to see one from inside a building; the bus to Stevens Pass and walking there | 1.093 m/s against the cited 1.111 ± 5 %. Blaine in 163.0 s against the cited 163.6 ± 10 %. The curtain and blank walls refuse it, and a 1.2 m ledge is mantled. 13.5 m climbed at 5.52 m/min with 8 holds in 4.0 floors. The click-in goes from 0.00 m/s to 0.00, then at most 0.119 m/s in any frame to the roof's edge. In a mesh on none of the looks, and under the collider's ground on no frame | ✅ within the cited rates, no mesh, no ground |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
@@ -2313,6 +2384,7 @@ cd pipeline
 ../.tools/env/bin/python 56_street_spots.py      # street spots -> data/out/street_spots.json (~2 min)
 ../.tools/env/bin/python features.py             # built features and event courses -> game/features.json (~20 s)
 ../.tools/env/bin/python free_ride_streets.py    # places on the streets for free-ride -> game/streets.json (~3 s)
+../.tools/env/bin/python walk_stairs.py          # stairways for walking them -> game/stairs.json (0.2 s)
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
 # verification
@@ -2327,6 +2399,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores, the Admiral Way cross, the big air, the Cowboy Cliffs freeride, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, 5-minute wanders, the bus, ~1 min
+godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd  # on foot: the pace, Blaine, walls, the switch, 5-minute walks, a ski area, ~3 min (names sections after --)
 godot --headless --path game --script res://tools/test_settings.gd    # the sun, and the presets on disk and on the maps, ~15 s
 godot --headless --path game --script res://tools/bench.gd            # the bench's path runs (frame times need a display), ~25 s
 godot --headless --path game --script res://tools/probe_spots.gd   # street spots on their lines, ~11 s
