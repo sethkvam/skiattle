@@ -1030,6 +1030,8 @@ class Run:
 
 	## A landing, from the rider's `landed` signal: XP for the tricks in it.
 	func landed(result: String, tricks: int) -> void:
+		if dead:  # killed in the air: the result is already in the career file
+			return
 		if result == "clean":
 			add_xp(TRICK_XP * tricks)
 		elif result in ["hard", "stumble"]:
