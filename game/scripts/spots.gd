@@ -2,8 +2,8 @@ extends Node3D
 ## The street spots of pipeline/56_street_spots.py, placed on the engine's ground.
 ##
 ## Built once by tools/build_scene.gd (build()) and saved as res://assets/spots/spots.scn:
-##   - rails (stairway handrails and OSM handrails) and flat bars (level OSM handrails): a 5 cm bar
-##     RAIL_H over the ground on posts, a StaticBody3D in the "rail" group;
+##   - rails (stairway handrails and OSM handrails): a 5 cm bar RAIL_H over the ground on posts, a
+##     StaticBody3D in the "rail" group;
 ##   - ledges and walls: a concrete box along the wall, in the "ledge" group. A free-standing
 ##     wall stands its measured height over the ground; a retaining wall's line is on its upper
 ##     side, so its box is flush with the upper ground and drops to the lower;
@@ -48,9 +48,9 @@ const BAND_UP := 2.2
 const MIN_PIECE_M := 1.0
 const DRAW_M := 600.0
 
-const COLOURS := {"rail": Color8(70, 76, 84), "flatbar": Color8(70, 76, 84), "ledge": Color8(167, 163, 154),
+const COLOURS := {"rail": Color8(70, 76, 84), "ledge": Color8(167, 163, 154),
 		"wall": Color8(150, 146, 138), "bank": Color8(180, 176, 168)}
-const GROUPS := {"rail": "rail", "flatbar": "rail", "ledge": "ledge", "wall": "ledge", "bank": "bank",
+const GROUPS := {"rail": "rail", "ledge": "ledge", "wall": "ledge", "bank": "bank",
 		"stairs": "stairs", "skatepark": "skatepark", "gap": "gap", "wallride": "wallride",
 		"bank_to_wall": "bank_to_wall", "roof_drop": "roof_drop"}
 
@@ -130,7 +130,7 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 		var node: Node3D
 		var m := {}
 		match "marker" if s.get("broken", false) else kind:
-			"rail", "flatbar", "ledge", "wall":
+			"rail", "ledge", "wall":
 				var res := _linear(s, line, g, data, runs, mat)
 				if res.is_empty():
 					rep.skipped.append({"id": s.id, "kind": kind, "why": "cut away by a run"})
@@ -215,7 +215,7 @@ static func _true_deg(s: Dictionary) -> float:
 static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Array, data: Terrain3DData,
 		runs: _RunGrid, mat: Material) -> Dictionary:
 	var kind: String = s.kind
-	var bar: bool = kind in ["rail", "flatbar"]
+	var bar: bool = kind == "rail"
 	var retaining: bool = s.get("barrier", "") == "retaining_wall"
 	var n := line.size()
 	var top := PackedFloat32Array()

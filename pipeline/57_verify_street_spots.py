@@ -10,7 +10,6 @@ The labels are an agent's reading of lidar, with no photographs. They say whethe
 whether it can be ridden or is any fun. What counts as real, fixed before the sample was read:
 - plaza_ledge: one level top 0.25 to 1.2 m over the ground on at least three quarters of the line, with a face on each
   side. Anything else is false, the arguable ones too: a fence, a row of separate planters, half a line.
-- flatbar: returns on a level bar over the ground along the line. A bar the returns don't show is false.
 - gap: the lip and the landing are ground at the step the spot says, with a road between and nothing in the way.
 - wallride: a wall face of 2 m or more rising from the run-in, the run-in flat, nothing in the way.
 - bank_to_wall: a plane of returns rising to a wall that stands 2 m over its top. Not a roof or a planted slope.
@@ -38,7 +37,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 LABELS = Path(__file__).with_name("street_spot_labels.json")
 SHEETS = OUT / "street_spot_samples"
 SEED = 20261103      # set when the rules froze, before this draw was read. 2026 was the draw the rules were tuned on.
-SAMPLE = {"plaza_ledge": 23, "flatbar": 23, "gap": 23, "wallride": 23, "bank_to_wall": 23, "roof_drop": 23}
+SAMPLE = {"plaza_ledge": 23, "gap": 23, "wallride": 23, "bank_to_wall": 23, "roof_drop": 23}
 LINE_SHEET = 6       # plan, sections and along-the-line view: six to a sheet stay legible
 SECTION_SHEET = 12
 
@@ -74,9 +73,6 @@ def line_figures(s, r, p):
     if not near.any():
         return {}
     g = float(np.percentile(z[near], 10))
-    if s["kind"] == "flatbar":
-        on = near & (z - g >= 0.4) & (z - g <= 1.3)
-        return {"ground_m": round(float(g), 1), "bar_returns": int(on.sum()), "bar_per_m": round(float(on.sum()) / max(ln.length, 1.0), 1)}
     return {"top_over_ground_m": round(float(np.percentile(z[near], 90) - g), 2)}
 
 
@@ -271,7 +267,7 @@ def main():
             r, p, f = read(s)
             items.append((len(items), s, r, p, f))
             rows.append({"key": key(s), "id": s["id"], "name": s.get("name"), "figures": f, "label": labels.get(key(s))})
-        step = LINE_SHEET if kind in ("plaza_ledge", "flatbar", "wallride") else SECTION_SHEET
+        step = LINE_SHEET if kind in ("plaza_ledge", "wallride") else SECTION_SHEET
         for n in range(0, len(items), step):
             draw = draw_lines if step == LINE_SHEET else draw_sections
             print(draw(items[n:n + step], kind, n // step), flush=True)

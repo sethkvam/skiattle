@@ -19,8 +19,7 @@ found in the survey data rather than placed by hand:
   LANDING, up to STREET_GAP m, stay separate spots (a bar across the street
   would be wrong), and each carries the whole stairway's figures: the Howe
   Street Stairs cross Lakeview Boulevard in a 39 m gap.
-- Rails: OSM barrier=handrail on its own. One whose ground varies under FLATBAR_DROP along it is a flat bar, not a
-  stair or ramp rail.
+- Rails: OSM barrier=handrail on its own.
 - Ledges and walls: OSM barrier=wall and retaining_wall. The height is the
   OSM height tag where there is one. A retaining wall's is otherwise the
   ground step across it (lidar ground OFFSET m either side, less the
@@ -105,7 +104,6 @@ LANDING = 30.0       # m from one flight's bottom to the next one's top that sti
 STREET_GAP = 45.0    # m, the same across a wider street when the flights share an OSM name (Howe's 39 m over Lakeview Boulevard)
 MIN_DROP = 1.0       # m; less than this is a curb, not a stair set
 RISER = (0.15, 0.19) # m, a built stair's riser height
-FLATBAR_DROP = 0.3   # m a handrail's ground may vary along it and it still be a flat bar, not a stair or ramp rail
 OFFSET = 2.0         # m either side of a retaining wall where its ground is read
 LEDGE_M = (0.25, 1.2)
 WALL_MIN_M = 4.0     # m of wall length worth riding
@@ -447,8 +445,7 @@ def handrails(ground, k):
             xy, z = xy[::-1], z[::-1]
         drop = float(z[0] - z[-1])
         deg = float(np.degrees(np.arctan2(drop, r.geometry.length)))
-        # Over its whole length, not end to end: a rail up one side of a hump isn't level.
-        out.append({"kind": "flatbar" if np.ptp(z) < FLATBAR_DROP else "rail",
+        out.append({"kind": "rail",
                     "name": r["name"] if isinstance(r["name"], str) else None,
                     "osm_ids": [int(r.osm_id)], "flights": 0, "drop_m": round(drop, 2),
                     "length_m": round(r.geometry.length, 1), "deg": round(deg, 1),
@@ -1452,7 +1449,7 @@ def hillshade(src, x0, x1, y0, y1, f):
 def draw(spots, path):
     style = {"rail": ("#d62728", 1.6), "stairs": ("#ff7f0e", 1.0), "ledge": ("#1f77b4", 0.8),
              "wall": ("#17becf", 0.8), "bank": ("#2ca02c", 0), "skatepark": ("#9467bd", 0),
-             "flatbar": ("#e377c2", 1.6), "gap": ("#000000", 1.6), "wallride": ("#bcbd22", 1.2),
+             "gap": ("#000000", 1.6), "wallride": ("#bcbd22", 1.2),
              "bank_to_wall": ("#8c564b", 1.2), "roof_drop": ("#7f7f7f", 1.2)}
     fig, axes = plt.subplots(1, 2, figsize=(18, 13), dpi=110, gridspec_kw={"width_ratios": [1, 1.25]})
     src = rasterio.open(OUT / "dem_1m.tif")
@@ -1519,8 +1516,7 @@ def main():
     print(f"roof drops: {len(rd)} in {time.time() - t:.1f}s", flush=True)
 
     spots = st + rails + wl + pl + bk + parks + gp + wr + bw + rd
-    # A flat bar keeps the place among the rails it had as one, so the ids of the rails and stair sets stay put.
-    order = {"rail": 0, "flatbar": 0, "stairs": 1, "ledge": 2, "wall": 3, "bank": 4, "skatepark": 5, "gap": 6,
+    order = {"rail": 0, "stairs": 1, "ledge": 2, "wall": 3, "bank": 4, "skatepark": 5, "gap": 6,
              "wallride": 7, "bank_to_wall": 8, "roof_drop": 9}
     spots.sort(key=lambda s: (order[s["kind"]], -s.get("drop_m", s.get("height_m", s.get("area_m2", 0)))))
     for i, s in enumerate(spots):
