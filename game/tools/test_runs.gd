@@ -26,7 +26,8 @@ const STUCK_S := 3.0
 const ABANDON_S := 10.0
 const CRASH_MS := 8.0
 const START_M := 50.0  # m from the start the hardest landing and the falls are also reported for
-## What a trace folds in each tick: everything of the rider's that the physics reads or a driver sets.
+## What a trace folds in each tick: everything of the rider's that the physics reads or a driver sets, but for
+## the web's key and rope (web.gd), which no bot holds.
 const TRACE_FIELDS := ["global_position", "velocity", "heading", "ground_normal", "on_snow", "on_water", "sunk",
 		"air_s", "charge", "clock", "fallen", "fall_s", "wall_riding", "wall_normal", "grinding", "grind_lean",
 		"grind_m", "grind_v", "riding_switch", "steer", "tuck", "brake", "jump", "spin", "flip", "grab", "wall_ride",

@@ -369,6 +369,24 @@ func _handed(rider: CharacterBody3D, stand: Dictionary) -> void:
 	_check("wall ride: the soles to the wall by %.2f m, the lower hand %.2f m nearer it" % [-fig.position.dot(p.wall_normal), reach_in],
 			-fig.position.dot(p.wall_normal) > 0.25 and reach_in > 0.3 and w.knee_l > stand.knee_l)
 	_snapshot("wall", rider)
+	# On a web, 40° off the vertical ahead: hanging along it, the hand up it from the shoulder.
+	rider.place(Vector3(0.0, 8.0, 0.0), Vector3.FORWARD)
+	p = Figure.Pose.new()
+	p.rope_up = Vector3(0.0, cos(deg_to_rad(40.0)), -sin(deg_to_rad(40.0)))
+	p.spot_up = Vector3.UP
+	p.air_s = 1.0
+	p.velocity = Vector3(0.0, 0.0, -14.0)
+	for i in 60:
+		fig.pose(p, 1.0 / 60.0)
+	var hand: Vector3 = fig.hand_position(fig.rope_hand)
+	var shoulder: Vector3 = fig.joint("ShoulderR" if fig.rope_hand > 0.0 else "ShoulderL").global_position
+	var off := rad_to_deg((hand - shoulder).angle_to(p.rope_up))
+	var tilt := rad_to_deg(fig.global_basis.y.angle_to(Vector3.UP))
+	_check("on a web: the hand %.2f m from its shoulder, %.0f° off the rope, the body over by %.0f°" % [hand.distance_to(shoulder), off, tilt],
+			off < 15.0 and tilt > 20.0 and hand.distance_to(shoulder) > 0.5)
+	_feet_on_plank(rider, "on a web")
+	_snapshot("web", rider)
+	fig.reset()
 	rider.set_physics_process(true)
 
 

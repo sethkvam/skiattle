@@ -1,6 +1,7 @@
 # Headless check of the game mode (scripts/ride.gd) in the built scene: the run menu lists the
 # runs and the rider picker puts the rider on the snowboard, a run counts down and starts the
-# clock, the keys ride it and the autopilot rides it, R returns to the last checkpoint, and Esc pauses:
+# clock, the dot marks a wall a web would stick to and the key shoots one, shows its line and names it
+# on the HUD, the keys ride it and the autopilot rides it, R returns to the last checkpoint, and Esc pauses:
 # the free camera and the controls page from there, Restart, and Back to the runs from a cross, which asks
 # first. A finished run writes its best time, and its results line says how it stood against the last; the
 # map loaded again reads the time and the rider back. The controls page against the InputMap.
@@ -76,6 +77,7 @@ func _run() -> void:
 		await physics_frame
 	ok = _check("riding after the count", ride.state == ride.State.RIDE and not paused) and ok
 	ok = await _tuck_on_the_keys(ride) and ok
+	ok = await _web_key(scene, ride) and ok
 	_key(KEY_P)
 	for i in 20 * 60:
 		await physics_frame
@@ -659,6 +661,49 @@ func _skins(ride: Node) -> bool:
 	ok = _check("up First Hill on skins: %.0f m/h" % gain, gain > 280.0) and ok
 	ride.rider.driver = null
 	ride._show_menu()
+	return ok
+
+
+## The web on the keys path, at a wall put 30 m ahead and 20 m up of wherever the run starts.
+func _web_key(scene: Node3D, ride: Node) -> bool:
+	var r: CharacterBody3D = ride.rider
+	var wall := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60.0, 30.0, 1.0)
+	cs.shape = box
+	wall.add_child(cs)
+	scene.add_child(wall)
+	wall.global_position = r.global_position + r.heading * 30.0 + Vector3.UP * 25.0
+	wall.look_at(wall.global_position + r.heading, Vector3.UP)
+	var view: Node = scene.get_node_or_null("Web")
+	for i in 12:  # a sweep of the cone takes 8 frames
+		await physics_frame
+	var ok := _check("the dot marks where a web would stick", view != null and view._dot.visible and not view._line.visible)
+	Input.action_press("ride_web")
+	for i in 3:
+		await physics_frame
+	ok = _check("F: a web to the wall, its line, the HUD's %s" % ride._trick.text, r.web and r.rope != null and view._line.visible and not view._dot.visible
+			and ride._trick.text.begins_with("Web")) and ok
+	Input.action_release("ride_web")
+	for i in 3:
+		await physics_frame
+	ok = _check("let go: off it, the line gone, one swing kept", r.rope == null and not view._line.visible and r.swings.size() == 1) and ok
+	# Held as a run ends or the autopilot takes over: nothing else would ever let it go.
+	Input.action_press("ride_web")
+	for i in 3:
+		await physics_frame
+	var held: bool = r.rope != null
+	r.driver = null
+	for i in 3:
+		await physics_frame
+	ok = _check("no keys driving: it lets go with F still down", held and r.rope == null and not r.web) and ok
+	r.driver = ride._keys
+	Input.action_release("ride_web")
+	await physics_frame
+	r.swings.clear()
+	wall.queue_free()
+	await physics_frame
 	return ok
 
 

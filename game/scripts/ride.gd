@@ -48,6 +48,7 @@ extends Node
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
+const Web = preload("res://scripts/web.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 const ChaseCamera = preload("res://scripts/chase_camera.gd")
 const Events = preload("res://scripts/events.gd")
@@ -154,6 +155,8 @@ var spot_book              # scripts/spot_book.gd: the street spots found, kept 
 
 
 class Keys:
+	var shoots := true  # scripts/web.gd's dot shows where a web would stick, for a player and not a bot
+
 	func drive(r, _delta: float) -> void:
 		r.steer = Input.get_axis("ride_left", "ride_right")
 		r.tuck = Input.is_action_pressed("ride_tuck") or Input.is_action_pressed("ride_boost")
@@ -163,6 +166,7 @@ class Keys:
 		r.flip = Input.get_axis("ride_flip_back", "ride_flip_front")
 		r.grab = Input.is_action_pressed("ride_grab")
 		r.wall_ride = Input.is_action_pressed("ride_wall")
+		r.web = Input.is_action_pressed("ride_web")
 		r.deck_flip = int(Input.is_action_pressed("ride_kickflip")) - int(Input.is_action_pressed("ride_heelflip"))
 		r.deck_shove = 2 if Input.is_action_pressed("ride_shove_360") else int(Input.is_action_pressed("ride_shove"))
 
@@ -195,6 +199,10 @@ func _setup() -> void:
 	root.add_child(rider)
 	if _secrets:
 		_secrets.rider = rider
+	var web_view := Web.View.new()
+	web_view.name = "Web"
+	web_view.rider = rider
+	root.add_child(web_view)
 	pick_rider(_load_rider_pick())
 	_pause_rider(true)
 	rider.visible = false
@@ -314,6 +322,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if rider and rider.driver != _keys:  # only the keys hold a web: the autopilot, or a run's end, lets go
+		rider.web = false
 	match state:
 		State.COUNT:
 			count -= delta
@@ -1091,16 +1101,17 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 
 
 ## The trick keys: J/L spin, I/K flip forward and back, Shift grabs (with W the tips, with S the
-## tails), E rides a wall; on a pad the right stick, the right shoulder and the left shoulder.
+## tails), E rides a wall, F holds a web; on a pad the right stick, the right shoulder, the left
+## shoulder and a click of the right stick.
 func _add_trick_actions() -> void:
 	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
 			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_wall": KEY_E, "ride_kickflip": KEY_U, "ride_heelflip": KEY_O,
-			"ride_shove": KEY_M, "ride_shove_360": KEY_N, "ride_skins": KEY_T}
+			"ride_shove": KEY_M, "ride_shove_360": KEY_N, "ride_skins": KEY_T, "ride_web": KEY_F}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
 	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_B, "ride_heelflip": JOY_BUTTON_X,
 			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_wall": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP,
-			"ride_skins": JOY_BUTTON_BACK}
+			"ride_skins": JOY_BUTTON_BACK, "ride_web": JOY_BUTTON_RIGHT_STICK}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
@@ -1143,11 +1154,12 @@ func _build_trick_hud() -> void:
 	rider.wall_rode.connect(_on_wall_rode)
 	rider.grinded.connect(_on_grinded)
 	rider.manualled.connect(_on_manualled)
+	rider.swung.connect(_on_swung)
 
 
 ## The trick keys for the profile the rider is on; a deck with no bindings adds its own.
 func _trick_keys_text() -> String:
-	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall" % [
+	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall   F web" % [
 			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	if profile.deck_free:
 		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
@@ -1168,6 +1180,8 @@ func _update_trick_hud() -> void:
 	elif rider.grinding:
 		var mark := clampi(roundi(rider.grind_lean / Rider.GRIND_FALL * 5.0) + 5, 0, 10)
 		_trick.text = "Grind %d m   %s|%s" % [roundi(rider.grind_m), "-".repeat(mark), "-".repeat(10 - mark)]
+	elif rider.rope:
+		_trick.text = " + ".join(PackedStringArray(["Web %d m" % roundi(rider.rope.length)] + names))
 	elif not names.is_empty():
 		_trick.text = " + ".join(PackedStringArray(names))
 	else:
@@ -1200,6 +1214,13 @@ func _on_grinded(g: Dictionary) -> void:
 
 func _on_manualled(m: Dictionary) -> void:
 	_trick_text = "%s %.1f s%s" % [m.name, m.s, scoring.paid_line(scoring.manualled(m))]
+	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
+
+
+func _on_swung(w: Dictionary) -> void:
+	if w.s < Rider.WALL_RIDE_MIN_S:  # a tap, as for a wall ride
+		return
+	_trick_text = "Web %.1f s   top %d km/h" % [w.s, roundi(w.top_v * 3.6)]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
