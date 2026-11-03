@@ -18,8 +18,10 @@ const Features = preload("res://scripts/features.gd")
 const TOLERANCE := 0.05     # the task's "within 5 %"
 const RIDERS := ["ski", "snowboard"]
 const ON_SPIRAL_M := 40.0   # m down the Spiral the restart's ride goes before it stops, short of a best time
+const PAUSE_S := 15.0       # s of free camera in the elevator: past the time it takes to the top
 
 var _ok := true
+var _skipped := false
 
 
 func _initialize() -> void:
@@ -41,7 +43,8 @@ func _run() -> void:
 		if FileAccess.file_exists(Secrets.save_path):
 			DirAccess.remove_absolute(Secrets.save_path)
 		await _first_run()
-	print("secret buildings: %s" % ("PASS" if _ok else "FAIL"))
+	print("secret buildings: %s" % ("PASS, but nothing checked: this map has no library inside yet (make library)"
+			if _skipped else "PASS" if _ok else "FAIL"))
 	quit(0 if _ok else 1)
 
 
@@ -55,7 +58,7 @@ func _first_run() -> void:
 	get_root().add_child(scene)
 	var secrets: Node3D = scene.get_node_or_null(Secrets.NODE)
 	if secrets == null:
-		print("SKIP: this map has no library inside yet (make library)")
+		_skipped = true
 		return
 	var b: Dictionary = secrets.buildings[0]
 	var terrain: Terrain3D = scene.get_node("Terrain3D")
@@ -108,7 +111,7 @@ func _after_restart() -> void:
 	get_root().add_child(scene)
 	var secrets: Node3D = scene.get_node_or_null(Secrets.NODE)
 	if secrets == null:
-		print("SKIP: this map has no library inside yet (make library)")
+		_skipped = true
 		return
 	for i in 10:
 		await physics_frame
@@ -133,6 +136,11 @@ func _after_restart() -> void:
 		if c.kind == "hand-picked":
 			n_picked += 1
 	_check("after a restart: it comes after the %d hand-picked runs" % n_picked, ride.courses[n_picked] == run)
+	_check("a survival leaves it out", not ride._open_courses().has(run) and ride._open_courses().size() == ride.courses.size() - 1)
+	await _find_from_the_menu(ride, secrets, b)
+	for c in ride.courses:
+		if c.name == b.run:
+			run = c
 	# The game's own ride, not the test's: on the keys' place, with the autopilot, past the elevator.
 	ride._start(run)
 	for i in int(ride.COUNT_S * 60.0) + 5:
@@ -140,6 +148,12 @@ func _after_restart() -> void:
 	ride._toggle_autopilot()
 	var spiral: float = float(b.s.spiral_head) + ON_SPIRAL_M
 	var frames := 0
+	var waited := 0
+	while not secrets.lifting() and waited < 60 * 60:
+		await physics_frame
+		waited += 1
+	_check("under the game's ride: into the elevator in %.0f s" % (waited / 60.0), secrets.lifting())
+	await _pause_in_the_elevator(ride, secrets, b)
 	while ride.s < spiral and frames < 60 * 120 and ride.state == ride.State.RIDE:
 		await physics_frame
 		frames += 1
@@ -148,6 +162,48 @@ func _after_restart() -> void:
 	_check("under the game's ride: no reset, no wall hit", ride.respawns == 0 and ride.rider.impacts.is_empty())
 	ride._show_menu()
 	await physics_frame
+
+
+## The way to the library until R2's free-ride: fly the camera from the run picker in through a door. The list
+## on the screen takes the run there and then.
+func _find_from_the_menu(ride: Node, secrets: Node3D, b: Dictionary) -> void:
+	secrets.finds.clear()
+	ride._list_secrets()
+	_check("not found: the picker doesn't list it", not _menu_has(ride, b.run))
+	ride.free_cam.global_position = Secrets._v(b.doors[0].find)
+	await physics_frame
+	await physics_frame
+	_check("the camera through the door finds it", secrets.is_found(b.id))
+	_check("the picker on the screen lists it at once", _menu_has(ride, b.run))
+
+
+func _menu_has(ride: Node, run: String) -> bool:
+	for child in ride._menu_list.get_children():
+		if child is Button and child.text.contains(run):
+			return true
+	return false
+
+
+## The free camera, part way up: the rider stays in the car, past when the car would have reached the top, and goes
+## on up when the ride does.
+func _pause_in_the_elevator(ride: Node, secrets: Node3D, b: Dictionary) -> void:
+	for i in 120:
+		await physics_frame
+	ride._toggle_free()
+	var y: float = ride.rider.global_position.y
+	var p0: Vector3 = ride.rider.global_position
+	for i in int(PAUSE_S * 60.0):
+		await physics_frame
+	var drift: float = ride.rider.global_position.distance_to(p0)
+	_check("free camera in the elevator: the rider waits, %.2f m in %.0f s at y %.1f, physics off" % [drift, PAUSE_S, y],
+			drift < 0.01 and secrets.lifting() and not ride.rider.is_physics_processing())
+	ride._toggle_free()
+	var n := 0
+	while secrets.lifting() and n < 60 * 30:
+		await physics_frame
+		n += 1
+	_check("back from it: up and out at the top, y %.1f" % ride.rider.global_position.y, not secrets.lifting()
+			and absf(ride.rider.global_position.y - float(b.levels.head_y)) < 0.5)
 
 
 ## Reads the floors the rider stands on back from the collision, and holds each to its figure.

@@ -2,7 +2,8 @@
 
 Called from downtown.central_library, which cuts the doors out of the shell with cut_doors() and then
 writes the rest with build(). `python secret_library.py` rebuilds this one model on a built map
-(`make library`), and `python secret_library.py --verify` checks that the inside stays inside the shell.
+(`make library`). `python secret_library.py --verify` checks that the inside stays inside the shell and that
+the shell, doors cut, still passes 64_verify_models' ray check.
 
 Everything is laid out in downtown's block frame: A toward 4th Avenue, B toward Spring Street, heights in
 Godot metres. (A, y, B) has the handedness of Godot's (x, y, z). Unlike the shell, the inside does not go
@@ -753,7 +754,19 @@ def verify():
     if stray.any():
         print("  strays (A, B, y):", [(round(float(a), 1), round(float(b), 1), round(float(y), 1)) for a, b, y in
                                       zip(A[stray][:20], B[stray][:20], V[stray][:20, 1])])
-    return not stray.any()
+    return not stray.any() and shell_rays(m)
+
+
+def shell_rays(m):
+    """64_verify_models' ray check, on the library alone."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("verify_models", ROOT / "pipeline" / "64_verify_models.py")
+    vm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vm)
+    v = m["landmarks"]["central_library"]
+    res = vm.check("central_library", v["glb"], v, m["exaggeration"])
+    print("the shell's ray check:", json.dumps(res))
+    return res["pass"]
 
 
 def main():
