@@ -4,7 +4,8 @@
 #   reports, apart from the cost of a shot, which has a budget: a shot is all its rays in one frame.
 # - The terrain is no anchor: a ray down through it finds the terrain, and the web's ray goes through.
 # - The landmarks a player tries first (LANDMARKS): a shot from the ground on a grid round each sticks to it from
-#   somewhere. T-Mobile Park's and Husky Stadium's roofs stand past a web's reach from the ground, and are only reported.
+#   somewhere. T-Mobile Park's and Husky Stadium's roofs are over a web's 95 m at its steepest 45° from the ground, so
+#   each is reported from the ground and must stick from no more than ROOF_OVER_M up, as on a swing.
 # - A swing downtown onto a roof, on each profile: a rider going at a SITES speed along a downtown street holds
 #   the key and swings off the snow. It lets go as a player judges it, on the first frame whose flight (integrated
 #   here, gravity and drag) comes down clean on a building's roof, ROOF_M or more over the ground, with
@@ -31,7 +32,8 @@ const ROOF_M := 4.0  # m over the ground that makes a floor a roof, not a step u
 const SHOT_BUDGET_MS := 8.0  # half a 60 Hz frame, on an average shot
 const SETTLE_FRAMES := 6
 const LANDMARKS := ["space_needle", "great_wheel", "lumen_field_roof"]
-const OUT_OF_REACH := ["t_mobile_park_roof", "husky_stadium_roof"]
+const ROOFS := ["t_mobile_park_roof", "husky_stadium_roof"]
+const ROOF_OVER_M := 30.0   # m over the ground a rider must be at most for a web to reach each roof
 const LANDMARK_GRID_M := 20.0
 
 ## [run, metres along it, m/s, ° off the line], from --search.
@@ -135,7 +137,7 @@ func _landmarks(rider: CharacterBody3D) -> bool:
 	rider.set_physics_process(false)
 	var ok := true
 	var models := _scene.get_node("Landmarks")
-	for name_of: String in LANDMARKS + OUT_OF_REACH:
+	for name_of: String in LANDMARKS + ROOFS:
 		var model: Node = models.get_node(name_of)
 		var box := AABB()
 		var first := true
@@ -143,28 +145,43 @@ func _landmarks(rider: CharacterBody3D) -> bool:
 			var b: AABB = mi.global_transform * mi.get_aabb()
 			box = b if first else box.merge(b)
 			first = false
-		var stuck := 0
-		var tried := 0
-		var x := box.position.x - 40.0
-		while x < box.end.x + 40.0:
-			var z := box.position.z - 40.0
-			while z < box.end.z + 40.0:
-				var ground: float = _terrain.data.get_height(Vector3(x, 0.0, z))
-				if not is_nan(ground):
-					for i in 4:
-						rider.global_position = Vector3(x, ground, z)
-						rider.heading = Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 4.0)
-						tried += 1
-						var hit: Dictionary = Web.find(rider)
-						if not hit.is_empty() and model.is_ancestor_of(hit.collider):
-							stuck += 1
-				z += LANDMARK_GRID_M
-			x += LANDMARK_GRID_M
-		var good: bool = stuck > 0 or name_of in OUT_OF_REACH
-		print("| %s | %d of %d |  -> %s" % [name_of, stuck, tried, "PASS" if good else "FAIL"])
+		var from_ground := _shots_at(rider, model, box, 0.0)
+		var good: bool = from_ground[0] > 0
+		var said := ""
+		if name_of in ROOFS:
+			var over := 0.0
+			var stuck := from_ground[0]
+			while stuck == 0 and over < ROOF_OVER_M:
+				over += 5.0
+				stuck = _shots_at(rider, model, box, over)[0]
+			good = stuck > 0
+			said = ", first sticking from %.0f m up: %d" % [over, stuck]
+		print("| %s | %d of %d%s |  -> %s" % [name_of, from_ground[0], from_ground[1], said, "PASS" if good else "FAIL"])
 		ok = ok and good
 	rider.set_physics_process(true)
 	return ok
+
+
+## Shots round model's box from over m over the ground, each of four ways: [stuck to it, tried].
+func _shots_at(rider: CharacterBody3D, model: Node, box: AABB, over: float) -> Array:
+	var stuck := 0
+	var tried := 0
+	var x := box.position.x - 40.0
+	while x < box.end.x + 40.0:
+		var z := box.position.z - 40.0
+		while z < box.end.z + 40.0:
+			var ground: float = _terrain.data.get_height(Vector3(x, 0.0, z))
+			if not is_nan(ground):
+				for i in 4:
+					rider.global_position = Vector3(x, ground + over, z)
+					rider.heading = Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 4.0)
+					tried += 1
+					var hit: Dictionary = Web.find(rider)
+					if not hit.is_empty() and model.is_ancestor_of(hit.collider):
+						stuck += 1
+			z += LANDMARK_GRID_M
+		x += LANDMARK_GRID_M
+	return [stuck, tried]
 
 
 ## From every SAMPLE_M along each run, looking along it: whether a shot sticks, and how long its rope is.
