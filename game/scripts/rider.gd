@@ -39,7 +39,11 @@ extends CharacterBody3D
 ##   - a wall ridden while wall_ride is held (see _can_ride_wall()): met at a shallow angle, the share
 ##     `carve` of the energy of the speed into it turns up the wall. Nothing then presses the plank to
 ##     a plain wall, so gravity and drag alone act and the rider flies along it, kicks off it, or
-##     comes down onto the snow, where the landing is measured like any other.
+##     comes down onto the snow, where the landing is measured like any other;
+##   - a rail or ledge met within GRIND_ALIGN_DEG of its line locks the rider onto it: it slides under
+##     gravity along the line, the plank's friction on steel or concrete (rider_profile.gd) and air
+##     drag. Steer leans against the wobble; a lean past GRIND_FALL, or too little speed, drops it off
+##     the side on its feet. The end of the line, or a jump, sends it off with its speed.
 ## Each physics frame the rider reads steer, tuck, brake and jump, and in the air spin, flip and
 ## grab. A driver sets them first through drive(rider, delta): the keys and pad (ride.gd) or the
 ## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
@@ -57,6 +61,11 @@ signal crashed(crash: Dictionary)
 ## into (m/s into it), distance_m (along it), height_m (gained on it), collider, why ("floor", "top",
 ## "end", "let go", "kick" or "crash")}. Also kept in `wall_rides` since place().
 signal wall_rode(ride: Dictionary)
+
+## A grind ended: {t, pos, spot_id, kind, spot_name, length_m, s, v_in, v_out (m/s), end ("end",
+## "corner", "jump", "balance", "slow" or "blocked")}. Also kept in `grinds` since place().
+signal grinded(grind: Dictionary)
+
 ## A manual held at least MANUAL_MIN_S, when it ends: {t, pos, s, name ("Manual" or "Nose manual"),
 ## lost (a bump knocked it down)}. Also kept in `manuals` since place().
 signal manualled(manual: Dictionary)
@@ -109,6 +118,28 @@ const FEATURE_LAYER := 16   # collision layer of built features (scripts/feature
 const TAKEOFFS := ["kicker", "jump", "big air"]  # the feature types with a lip
 const RHO_WATER := 1025.0   # kg/m³; Colman Pool is filled from the Sound
 const SINK_DAMP := 4.0      # 1/s, how fast the water stops a sunk rider
+const SPOT_LAYER := 8       # collision layer of street spots (scripts/spots.gd)
+const GRIND_ALIGN_DEG := 30.0  # travel and plank off a rail's line for the lock (the task; LAND_TOL_DEG)
+const GRIND_TOUCH := 0.03   # m past the capsule that counts as touching: move_and_slide stops safe_margin (0.02 m) short
+const GRIND_REACH := 0.55   # m in plan from the line of a spot it touches: the 0.3 m body and half a ledge
+const GRIND_ABOVE := 0.35   # m the soles may be over the line to land on it, and ...
+const GRIND_BELOW := 1.1    # ... under it to ride into it: spots.gd's 0.9 m rail and some margin
+const GRIND_SINK := 0.15    # m the soles may already be through the top
+const GRIND_MIN_LOCK := 2.0 # m/s of travel in plan to lock on
+const GRIND_MIN_V := 1.0    # m/s under which the plank stops sliding and the rider steps off
+const GRIND_MIN_LEDGE := 0.2  # m over the ground; a retaining wall's 5 cm coping is the ground
+const GRIND_CLOSING := 0.3  # m/s towards the line that counts as riding into its side
+## The balance, choices tuned for play rather than measurements: lean' = DIVERGE lean + wobble +
+## LEAN_RATE steer. Full steer outruns the divergence up to LEAN_RATE / DIVERGE (48°) on a still rail,
+## and up to 26° against the wobble at its peak of 1.5 GRIND_WOBBLE; GRIND_FALL is 35°.
+const GRIND_DIVERGE := 1.2  # 1/s
+const GRIND_LEAN_RATE := 1.0  # rad/s at full steer
+const GRIND_WOBBLE := 0.3   # rad/s, the rail's chatter
+const GRIND_FALL := 0.61    # rad
+const GRIND_KINK_LEAN := 0.5  # rad of lean per rad the travel is turned, on the lock and at a bend
+const GRIND_FALL_KICK := 2.0  # m/s off the side when it falls, clear of the rail
+const GRIND_SKIP_S := 1.0   # s the rail it fell off is not locked again
+const GRIND_HOP_S := 0.25   # s after a jump off it
 const FLICK_RATE := 5.0 * PI  # rad/s (900°/s) a flicked deck turns: a kickflip in 0.4 s; a choice
 const CATCH_TOL_DEG := 20.0 # deck off base down, or off under the feet, for a landing (task D3)
 const MANUAL_V := 2.0       # m/s, the slowest a manual holds at
@@ -180,6 +211,14 @@ var crashes: Array = []
 var wall_riding := false
 var wall_normal := Vector3.ZERO
 var wall_rides: Array = []
+
+## On a rail or ledge's line (not on_snow, not in the air). The lean (rad, + right) the steer holds
+## against; the metres slid and the speed along the line. Grinds since place() (see the signal).
+var grinding := false
+var grind_lean := 0.0
+var grind_m := 0.0
+var grind_v := 0.0
+var grinds: Array = []
 ## Manuals, and each time the edge let go of the snow for SLIDE_MIN_S since place(): {t, pos, s,
 ## pitch_deg (the steepest snow it slid on), side_deg (the most of that across the plank), turn
 ## (a turn took the edge, not the slope)}.
@@ -214,6 +253,18 @@ var _topped := false        # gone over a wall's top, and not down yet ...
 var _top_y := 0.0           # ... from this height
 var _ride_y := 0.0          # the height it started from
 var _wall_lean := 0.0       # how far the figure has gone over onto the wall, 0..1
+var _grind_line := PackedVector3Array()  # the piece being slid, in the direction of travel
+var _grind_i := 0           # the segment the rider is on
+var _grind_body: Node = null
+var _grind_passed: Array = []  # other rails standing on this line, passed through
+var _grind_v_in := 0.0
+var _grind_s := 0.0
+var _grind_phase := 0.0
+var _left_grind := false    # is_on_floor() still reads the frame before the lock
+var _skip_body: Node = null  # the spot just left ...
+var _skip_until := 0.0      # ... and the clock it can be locked again at
+var _ease := Vector3.ZERO   # what the lock moved the body by, eased out of the figure
+static var _grind_touch: CapsuleShape3D  # the body and GRIND_TOUCH, to find what it touches
 var _deck: Node3D           # a snowskate's deck, turned apart from the rider
 var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
 var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
@@ -285,6 +336,11 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_down_s = 0.0
 	riding_switch = false
 	collision_mask = 1 | WATER_LAYER
+	_unlock_grind()
+	_left_grind = false
+	_skip_body = null
+	_ease = Vector3.ZERO
+	grinds.clear()
 	clock = 0.0
 	impacts.clear()
 	landings.clear()
@@ -328,9 +384,13 @@ func _physics_process(delta: float) -> void:
 	if wall_riding and _ride_wall(delta):
 		_pose(delta)
 		return
+	if grinding:
+		_grind(delta)
+		_pose(delta)
+		return
 	_launched = false
 	var v := velocity
-	if is_on_floor():
+	if is_on_floor() and not _left_grind:
 		v = _on_snow(v, get_floor_normal(), delta)
 	else:
 		v = _in_air(v, delta)
@@ -361,7 +421,12 @@ func _physics_process(delta: float) -> void:
 			_touch_v = v
 			_touch_vn = maxf(-v.dot(get_floor_normal()), 0.0)
 		velocity = _along_floor(v, get_floor_normal(), was_on_snow, wall != null)
-	if wall:
+	on_water = is_on_floor() and _floor_is_water()
+	_left_grind = false
+	# Before the wall below: the rail's side or end is one until the rider locks on.
+	if not fallen and not sunk and not on_water and not _launched:
+		_try_grind(v)
+	if wall and not grinding:
 		# Met partway through a frame, a wall takes its speed over two frames, so the crash goes by
 		# the speed into it as it is met rather than by the speed lost.
 		var who := wall.get_collider()
@@ -372,7 +437,6 @@ func _physics_process(delta: float) -> void:
 		if into > WALL_CRASH_V and not fallen:  # the body takes the hit and drops where it met the wall
 			velocity = Vector3(0.0, minf(velocity.y, 0.0), 0.0)
 			_crash("wall", {"into": into, "collider": collider_name(who)})
-	on_water = is_on_floor() and _floor_is_water()
 	_pose(delta)
 
 
@@ -553,6 +617,238 @@ func _sink() -> void:
 	sunk = true
 	on_water = false
 	collision_mask = 1
+
+
+## Locks onto a rail or ledge the body is touching, if the rider is landing on its line or riding into
+## it (at its end, or closing on its side) with the travel and plank within GRIND_ALIGN_DEG of it. A
+## landing that would crash on snow, too hard or tilted, misses the lock and meets the spot as what it
+## is. A landing that locks is judged like any other. v0 is the velocity before this frame's slide,
+## which turns a rider along whatever it hit: the angle it met the spot at is the one that counts.
+func _try_grind(v0: Vector3) -> void:
+	var travel := Vector3(v0.x, 0.0, v0.z)
+	if travel.length() < GRIND_MIN_LOCK:
+		return
+	if _grind_touch == null:
+		_grind_touch = CapsuleShape3D.new()
+		_grind_touch.radius = RADIUS + GRIND_TOUCH
+		_grind_touch.height = 1.7 + 2.0 * GRIND_TOUCH
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _grind_touch
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * 0.85)
+	q.collision_mask = SPOT_LAYER
+	q.exclude = [get_rid()]
+	var best := {}
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var at := _grind_spot(hit.collider, v0)
+		if not at.is_empty() and (best.is_empty() or at.dist < best.dist):
+			best = at
+	if best.is_empty():
+		return
+	var t: Vector3 = (best.line[best.i + 1] - best.line[best.i]).normalized()
+	var n := (Vector3.UP - t * t.y).normalized()
+	var airborne := not on_snow
+	var vn := maxf(-v0.dot(n), 0.0)
+	if v0.dot(t) - (profile.mu_glide + profile.mu_skid) * vn < GRIND_MIN_V:
+		return  # what the landing leaves wouldn't slide
+	# On a pitched rail a rider stands upright as readily as square to the line.
+	var square := n if body_up().angle_to(n) < body_up().angle_to(Vector3.UP) else Vector3.UP
+	if airborne and (vn * vn / (2.0 * G) > EFH_CRASH or rad_to_deg(body_up().angle_to(square)) > LAND_TOL_DEG
+			or _deck_off_deg() > CATCH_TOL_DEG):
+		return
+	# Skis may come down backwards, as on snow, but not across the line or the travel.
+	var flat := Vector3(t.x, 0.0, t.z).normalized()
+	if rad_to_deg(asin(clampf(absf(heading.cross(flat).y), 0.0, 1.0))) > GRIND_ALIGN_DEG \
+			or rad_to_deg(asin(clampf(absf(heading.cross(travel.normalized()).y), 0.0, 1.0))) > GRIND_ALIGN_DEG:
+		return
+	var v := v0
+	if airborne and air_s > 0.15:
+		_touch_v = v
+		_touch_vn = vn
+		v = _land(v, square)
+	grind_lean = -flat.signed_angle_to(travel, Vector3.UP) * GRIND_KINK_LEAN
+	heading = flat if heading.dot(flat) >= 0.0 else -flat
+	var to: Vector3 = best.point
+	_ease += global_position - to
+	global_position = to
+	grinding = true
+	_topped = false
+	on_snow = false
+	air_s = 0.0
+	charge = 0.0
+	_was_jump = jump
+	_grind_line = best.line
+	_grind_i = best.i
+	_grind_body = best.body
+	add_collision_exception_with(_grind_body)
+	grind_m = 0.0
+	grind_v = maxf(v.dot(t), 0.0)
+	_grind_v_in = grind_v
+	_grind_s = 0.0
+	_grind_phase = float(best.body.get_meta("spot_id", 0))
+	_start_air(n)
+	velocity = t * grind_v
+
+
+## Where this spot could take the rider: {dist, i, line (in the direction of travel), point, body},
+## or {} if it's no rail or ledge, or isn't within reach and aligned.
+func _grind_spot(body: Object, v0: Vector3) -> Dictionary:
+	if not body is Node or not (body.is_in_group("rail") or body.is_in_group("ledge")):
+		return {}
+	if not body.get_meta("rideable", false) or (body == _skip_body and clock < _skip_until):
+		return {}
+	if not body.is_in_group("rail") and body.get_meta("height_over_ground_m", 0.0) < GRIND_MIN_LEDGE:
+		return {}
+	var at := Vector2(global_position.x, global_position.z)
+	var way := Vector2(v0.x, v0.z).normalized()
+	var best := {}
+	for line: PackedVector3Array in body.get_meta("placed", []):
+		for i in line.size() - 1:
+			var a := Vector2(line[i].x, line[i].z)
+			var b := Vector2(line[i + 1].x, line[i + 1].z)
+			var c := Geometry2D.get_closest_point_to_segment(at, a, b)
+			var dist := c.distance_to(at)
+			if dist > GRIND_REACH or (not best.is_empty() and dist >= best.dist) or a.distance_to(b) < 1e-3:
+				continue
+			var along := (b - a).normalized()
+			if rad_to_deg(absf(asin(clampf(along.cross(way), -1.0, 1.0)))) > GRIND_ALIGN_DEG:
+				continue
+			var forward := along.dot(way) > 0.0
+			var f := a.distance_to(c) / a.distance_to(b)
+			if (forward and i == line.size() - 2 and f > 1.0 - 1e-3) or (not forward and i == 0 and f < 1e-3):
+				continue  # past the end, going away from it
+			var top := lerpf(line[i].y, line[i + 1].y, f)
+			var over := global_position.y - top
+			# Touching the top first makes it a floor for a frame, so a floor doesn't rule this out.
+			var landing := v0.y <= 0.0 and over >= -GRIND_SINK and over <= GRIND_ABOVE
+			var closing := (c - at).normalized().dot(Vector2(v0.x, v0.z)) >= GRIND_CLOSING and dist > 0.01
+			var at_end := (forward and i == 0 and f < 1e-3) or (not forward and i == line.size() - 2 and f > 1.0 - 1e-3)
+			var into := over >= -GRIND_BELOW and over <= GRIND_SINK and (closing or at_end)
+			if not landing and not into:
+				continue
+			var ordered := line.duplicate()
+			var seg := i
+			if not forward:
+				ordered.reverse()
+				seg = line.size() - 2 - i
+			best = {"dist": dist, "i": seg, "line": ordered, "point": Vector3(c.x, top, c.y), "body": body}
+	return best
+
+
+## A frame on the line: gravity along it, friction on what it's made of (the normal force m g cos of
+## its pitch, leaving out what its bends add), drag, the lean, and the move along it. The end of the
+## line, a jump, a fall or anything standing on the line ends the grind.
+func _grind(dt: float) -> void:
+	var t := (_grind_line[_grind_i + 1] - _grind_line[_grind_i]).normalized()
+	grind_v += -G * t.y * dt
+	var mu: float = profile.mu_steel if _grind_body.is_in_group("rail") else profile.mu_concrete
+	grind_v = maxf(absf(grind_v) - mu * G * sqrt(maxf(1.0 - t.y * t.y, 0.0)) * dt, 0.0) * signf(grind_v)
+	grind_v = _drag(t * grind_v, dt).dot(t)
+	_grind_s += dt
+	var wobble := GRIND_WOBBLE * (sin(1.3 * _grind_s + _grind_phase) + 0.5 * sin(2.9 * _grind_s + 2.0 * _grind_phase))
+	grind_lean += (GRIND_DIVERGE * grind_lean + wobble + GRIND_LEAN_RATE * steer) * dt
+	if jump:
+		charge = minf(charge + dt, CHARGE_S)
+	elif _was_jump:
+		var pop := lerpf(JUMP_MIN, JUMP_MAX, charge / CHARGE_S)
+		velocity = t * grind_v + Vector3.UP * pop
+		charge = 0.0
+		_was_jump = false
+		_leave_grind("jump", GRIND_HOP_S)
+		return
+	_was_jump = jump
+	if absf(grind_lean) > GRIND_FALL or grind_v < GRIND_MIN_V:
+		var why := "balance" if absf(grind_lean) > GRIND_FALL else "slow"
+		_fall_off(t, why)
+		return
+	var left := grind_v * dt
+	var from := global_position
+	var to := from
+	var ended := false
+	var cornered := false
+	while left > 0.0:
+		var next := _grind_line[_grind_i + 1]
+		var d := to.distance_to(next)
+		if left < d:
+			to += (next - to) / d * left
+			break
+		left -= d
+		to = next
+		if _grind_i + 2 >= _grind_line.size():
+			ended = true
+			break
+		var after := _grind_line[_grind_i + 2] - next
+		var was := Vector3(t.x, 0.0, t.z)
+		var now := Vector3(after.x, 0.0, after.z)
+		if was.length() > 1e-3 and now.length() > 1e-3:
+			var turn := was.signed_angle_to(now, Vector3.UP)
+			if rad_to_deg(absf(turn)) > GRIND_ALIGN_DEG:  # sharper than it would lock on: straight on
+				cornered = true
+				break
+			grind_lean += turn * GRIND_KINK_LEAN
+		_grind_i += 1
+		t = after.normalized()
+	var hit := KinematicCollision3D.new()
+	while test_move(global_transform, to - from, hit) and hit.get_collider() is Node and hit.get_collider().is_in_group("rail"):
+		# OSM often has two handrails on one stair, closer than the body: the other bar is passed.
+		add_collision_exception_with(hit.get_collider())
+		_grind_passed.append(hit.get_collider())
+	if test_move(global_transform, to - from):
+		velocity = t * grind_v
+		_leave_grind("blocked", GRIND_SKIP_S)
+		return
+	global_position = to
+	grind_m += from.distance_to(to)
+	velocity = t * grind_v
+	var flat := Vector3(t.x, 0.0, t.z)
+	if flat.length() > 1e-3:
+		heading = flat.normalized() * (1.0 if heading.dot(flat) >= 0.0 else -1.0)
+	_spot_up = (Vector3.UP - t * t.y).normalized()
+	if ended:
+		_leave_grind("end", 0.0)
+	elif cornered:
+		_leave_grind("corner", GRIND_HOP_S)
+
+
+## Off the side the lean goes, on its feet: the plank turns to the way it now travels, so the short
+## drop lands like any other, and only its height can make it a crash.
+func _fall_off(t: Vector3, why: String) -> void:
+	var side := Vector3(t.x, 0.0, t.z).normalized().cross(Vector3.UP)
+	velocity = t * grind_v + side * (1.0 if grind_lean >= 0.0 else -1.0) * GRIND_FALL_KICK
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if flat.length() > 1e-3:
+		heading = flat.normalized()
+	_leave_grind(why, GRIND_SKIP_S)
+
+
+func _leave_grind(why: String, skip_s: float) -> void:
+	var g := {"t": clock, "pos": global_position, "spot_id": _grind_body.get_meta("spot_id", -1),
+			"kind": _grind_body.get_meta("kind", ""), "spot_name": _grind_body.get_meta("spot_name", ""),
+			"length_m": grind_m, "s": _grind_s, "v_in": _grind_v_in, "v_out": grind_v, "end": why}
+	_skip_body = _grind_body
+	_skip_until = clock + skip_s
+	_unlock_grind()
+	_left_grind = true
+	air_s = 0.0
+	_start_air(Vector3.UP)
+	grinds.append(g)
+	grinded.emit(g)
+
+
+func _unlock_grind() -> void:
+	if _grind_body and is_instance_valid(_grind_body):
+		remove_collision_exception_with(_grind_body)
+	for bar in _grind_passed:
+		if is_instance_valid(bar):
+			remove_collision_exception_with(bar)
+	_grind_passed.clear()
+	_grind_body = null
+	grinding = false
+	grind_lean = 0.0
+
+
+## The steer that rights the lean, for a driver that only wants to stay on.
+func balance_steer() -> float:
+	return clampf(-grind_lean * 4.0, -1.0, 1.0)
 
 
 ## Whether the floor snap should hold the rider down. It does on the terrain and on models: the 2 m
@@ -1047,7 +1343,6 @@ func _pose(delta: float) -> void:
 	if wall_riding:
 		n = wall_normal.lerp(Vector3.UP, 0.35).normalized()
 	_wall_lean = lerpf(_wall_lean, 1.0 if wall_riding else 0.0, 1.0 - exp(-delta * 12.0))
-	_visual.position = -wall_normal * RADIUS * _wall_lean
 	_up = _up.lerp(n, 1.0 - exp(-delta * 12.0)).normalized()
 	var fwd := (heading - _up * heading.dot(_up)).normalized()
 	var up := _up
@@ -1058,9 +1353,13 @@ func _pose(delta: float) -> void:
 	var lean := steer * clampf(velocity.length() / 12.0, 0.0, 1.0) * 0.45 if on_snow else 0.0
 	if fallen:
 		lean = 1.4  # down on its side
+	elif grinding:
+		lean = grind_lean
 	_lean = lerpf(_lean, lean, 1.0 - exp(-delta * 8.0))
+	_ease *= exp(-delta * 12.0)  # the lock's jump to the line is the body's; the figure comes after
+	_visual.position = _ease - wall_normal * RADIUS * _wall_lean
 	_visual.global_basis = Basis.looking_at(fwd, up * cos(_lean) + fwd.cross(up) * sin(_lean))
-	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing else 0.0
+	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing or grinding else 0.0
 	_crouch = lerpf(_crouch, crouch, 1.0 - exp(-delta * 10.0))
 	_body.scale = Vector3(1.0, 1.0 - 0.3 * _crouch, 1.0)
 	_body.rotation.x = -0.25 - 0.45 * _crouch
