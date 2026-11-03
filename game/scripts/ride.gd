@@ -332,7 +332,7 @@ func _physics_process(delta: float) -> void:
 			if state == State.RIDE:
 				if scoring.watch and active_event.get("format", "") != "freeride":
 					scoring.watch.at_s = s  # on a line, ground scores once; a freeride has none to keep to
-				scoring.tick(delta, rider, Input.is_action_pressed("ride_boost"))
+				scoring.tick(delta, rider, Input.is_action_pressed("ride_boost") and not on_foot)
 			_follow(delta)
 		State.SHOOT:
 			_shoot(delta)
@@ -691,7 +691,7 @@ var tour_allowed := false
 ## T: on skins or off them, on a plank that has them. Returns whether the change-over started; the HUD
 ## says why when it didn't.
 func change_over() -> bool:
-	if _autopilot or not (tour_allowed or active_event.is_empty()):
+	if on_foot or _autopilot or not (tour_allowed or active_event.is_empty()):  # on foot the plank is on the back
 		return false
 	if rider.change_over():
 		return true
@@ -1976,6 +1976,9 @@ func phone_heli() -> void:
 
 ## Flies to a pick {x, z, mark}, as the map hands it over.
 func fly_heli(p: Dictionary) -> void:
+	if on_foot:  # aboard from where the walker stands, and it rides from the drop
+		rider.place(walker.global_position, walker.heading)
+		_end_foot()
 	state = State.HELI
 	_pause_rider(true)
 	if _maps:
@@ -1990,7 +1993,7 @@ func _heli_back() -> void:
 	if _maps:
 		_maps.held = false
 	if _trees:
-		_trees.target = rider
+		_trees.target = _free_body()
 		_trees.fill_now()
 	_pause_rider(_free_pause > 0.0)
 
@@ -2042,7 +2045,7 @@ func _step_out() -> void:
 	_autopilot_on = false
 	rider.driver = _keys  # it's the keys when it clicks back in, whatever was steering it
 	on_foot = true
-	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.profile)
+	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.riding_profile())  # the skins come off with the plank
 	_pause_rider(false)
 	rider.visible = false
 	_follow_body(walker)

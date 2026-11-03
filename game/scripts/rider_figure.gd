@@ -300,7 +300,7 @@ func _build_carried() -> void:
 	var plank := _paint(profile.plank_color)
 	if profile.kind == "snowskate":
 		_part(_carried, _box(Vector3(0.216, 0.826, 0.025)), plank, Vector3.ZERO)
-	elif profile.kind == "snowboard":
+	elif profile.kind in ["snowboard", "splitboard"]:  # a splitboard's halves are clipped together to carry
 		_part(_carried, _box(Vector3(0.25, 1.56, 0.03)), plank, Vector3(0.0, 0.2, 0.0))
 	else:
 		var shaft := _paint(Color(0.55, 0.57, 0.60))
