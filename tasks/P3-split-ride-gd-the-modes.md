@@ -1,0 +1,50 @@
+# P3: Split ride.gd: the modes out of the ride
+
+State: open
+Status: blocked
+Lane: Game mode
+Needs: S4, X1, R2
+Branch: -
+
+## Task
+
+`scripts/ride.gd` is 1,963 lines and holds the run picker, the HUD, the markers, the timed run, the
+cross bracket's riders, the judged runs, the banked slalom, the biathlon's ride side (the mat, the
+bout, the scope, the penalty laps) and the survival's (the shuttle, the level-up, its HUD). Every Game
+mode task edits it (B1, L1, K3 and Z1 did; X1, S4, R2, M1, C1 and R3 will), every edit needs a ride
+review ("`ride.gd` means a ride review", `tasks/Z1-zombie-survival-ride-and-shoot.md`;
+`docs/OVERNIGHT.md`, Review), and Z1's merge with `main` conflicted in it (the same file, 2026-11-02:
+"format comments and `_gates`' signature"). A HUD or menu change that can't move a ride still goes
+through the review, and two tasks in the lane can't run on one night because both would edit one file.
+
+Split it along the seams the code already has, with no change in behaviour:
+
+- `scripts/hud.gd`: `_build_hud`, `_build_trick_hud`, `_build_event_hud`, `_build_survival_hud` and
+  the `_update_*` and `_on_*` functions that write labels, reading a state the ride exposes.
+- `scripts/run_picker.gd`: `_show_menu`'s panel, `_fill_runs`, `_fill_events`, the rider picker and the
+  settings entry.
+- `scripts/markers.gd`: `_build_markers`, `_gates`, `_slalom_gates`, `_banner`.
+- `scripts/biathlon_ride.gd` and `scripts/survival_ride.gd`: each format's `_follow_*`, its start and
+  its result, behind one interface the ride calls (`start`, `follow(delta, at)`, `result`), so the next
+  format (M1's heat, R2's free ride) is a file of its own and the review reads only the ride.
+- `ride.gd` keeps the state machine, the course, the rider, the checkpoints and the drivers.
+
+Do it after S4, X1 and R2 have merged, on a quiet night, with `main` merged in first: a refactor under
+three open branches is a conflict for all of them.
+
+## Touches
+
+`scripts/ride.gd` and the new files above; every `tools/test_*.gd` that reaches into
+`ride._menu_list`, `ride._top` and the like (`test_ride_mode.gd`, `test_events.gd`,
+`test_biathlon.gd`, `test_survival.gd`, `test_banked_slalom.gd`, `test_bus.gd`) gets the new path;
+`docs/OVERNIGHT.md`'s review list. `ride.gd` means a ride review (`AGENTS.md`).
+
+## Done when
+
+- [ ] Every ride trace and the events', the biathlon's and the survival's test outputs are identical to `main`'s before the split, field for field, on all three profiles.
+- [ ] `ride.gd` is under 800 lines, and no new file reaches into another's private (`_`) members.
+- [ ] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list says which of the new files need a ride review (the ride, not the HUD or the picker).
+
+## Comments
+
+- 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`).
