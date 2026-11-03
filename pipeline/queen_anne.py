@@ -20,7 +20,6 @@ rise with the exaggerated terrain under them (each 0.48 m in the engine, the 0.1
 tripled, as the 2021 bare earth under it is). The sculpture stands on the plinth's top at true size
 (config.structure_scale of 4.55 m is 1): y = E(PLINTH_TOP) + (z - PLINTH_TOP).
 """
-import json
 import math
 
 import mapbox_earcut as earcut
@@ -28,7 +27,7 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 
-from config import OUT, ROOT, engine_y, structure_scale
+from config import ROOT, engine_y, run_lines, structure_scale
 from lidarkit import SNOW
 from meshkit import export_glb, gx, gz, merge
 
@@ -242,8 +241,8 @@ def colour(kind, Vg, F):
 
 
 def run_line():
-    runs = json.loads((OUT / "run_lines.json").read_text())
-    return LineString(np.asarray(runs[RUN]["en"], float))
+    runs = run_lines()
+    return LineString(np.asarray(runs[RUN]["en"], float)) if RUN in runs else None
 
 
 def build(b, k, tower_scale):
@@ -270,7 +269,7 @@ def build(b, k, tower_scale):
     half = PLINTH_STEPS[-1][0]
     plinth_sq = box(PLINTH_C[0] - half, PLINTH_C[1] - half, PLINTH_C[0] + half, PLINTH_C[1] + half)
     line = run_line()
-    start = Point(line.coords[0])
+    start = Point(line.coords[0]) if line is not None else None
     info = {
         "glb": "res://assets/changing_form.glb", "lidar_check": False,
         "why_not_in_lidar": "It is in the 2021 lidar (23 returns on its lid at 108.72-108.89 m), but at 1.3-1.7 m across "
@@ -302,7 +301,7 @@ def build(b, k, tower_scale):
                             "line_to_sculpture": round(line.distance(sculpture), 2),
                             "line_to_plinth": round(line.distance(plinth_sq), 2),
                             "start_to_sculpture": round(start.distance(sculpture), 2),
-                            "start_to_plinth": round(start.distance(plinth_sq), 2)},
+                            "start_to_plinth": round(start.distance(plinth_sq), 2)} if line is not None else None,
         "winding": {"solids": len(checks), "closed_and_consistent": int(sum(c for _, c, _ in checks)),
                     "positive_volume": int(sum(v > 0 for _, _, v in checks))},
         "sources": SOURCES,

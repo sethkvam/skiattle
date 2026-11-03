@@ -2121,8 +2121,9 @@ again.
 
 ```sh
 # one-time, in the main checkout: the conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …)
-micromamba create -y -p .tools/env -f environment.yml
+micromamba create -y -p "$PWD/.tools/env" -f environment.yml
 cd pipeline
+../.tools/env/bin/python -I 05_sources.py        # OSM, the city limits, CUDEM, NGS marks (~8 min; keeps what it has)
 ../.tools/env/bin/python 10_lidar_tiles.py 8     # stream lidar -> 1 km DTM/DSM tiles (~25 min, resumable)
 ../.tools/env/bin/python 20_merge_dem.py         # + CUDEM -> data/out/dem_1m.tif, dsm_1m.tif
 ../.tools/env/bin/python 30_buildings.py         # OSM footprints + lidar heights + tiers
