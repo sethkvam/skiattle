@@ -21,6 +21,7 @@ const STOP_MS := 1.0        # m/s, under which a rider has stopped (ride.gd's MA
 const SLIP_MS := 6.0        # m/s, under which a slide across the skis is a side-slip (the profiles' skate_max), not a turn
 const SLIP_SKID := 0.7      # share of the speed across the skis at which rider.gd's carve gives nothing back
 const CARVE_SKID := 0.35    # ... and under which it gives back all it can
+const GETUP_S := 1.0        # s after getting up that being still isn't a stop: the 2 m/s² push is at STOP_MS in 0.5 s, a game value
 const STEEP_DEG := 45.0     # degrees: how docs/GAME_LOOP.md's face table measures exposure
 const EFH_CLEAN := 1.5      # m, rider.gd's: a clean landing ...
 const EFH_CRASH := 3.0      # ... and a crash
@@ -346,6 +347,7 @@ class Watch:
 	var _steep_s := 0.0
 	var _carve_s := 0.0
 	var _left_gate := false
+	var _getting_up := 0.0  # s left of GETUP_S
 	var _slides := []     # the rider's, for the seconds its edge let go
 	var _from_y := INF    # the height of the last frame on the snow, and the top since
 	var _top_y := -INF
@@ -366,10 +368,15 @@ class Watch:
 		_from_y = y
 		_top_y = y
 		if fallen:
+			_getting_up = GETUP_S
 			return
 		var spd := v.length()
 		if spd >= STOP_MS:
 			_left_gate = true
+			_getting_up = 0.0
+		elif _getting_up > 0.0:
+			_getting_up -= dt
+			return
 		elif _left_gate:
 			stopped_s += dt
 			return

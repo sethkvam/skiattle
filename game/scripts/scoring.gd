@@ -200,16 +200,15 @@ class Session:
 			_score_label.visible = mode == "trick"
 			_bar.visible = mode == "race"
 
-	## A frame ridden: the chain's clock, the judges' eye, and the meter spent while wanted, tucked on
-	## the snow. The thrust goes to the rider, which applies it only on the snow in a tuck.
+	## A frame ridden: the chain's clock, the judges' eye, and the meter spent while wanted and the
+	## rider can use it (rider.gd's can_boost()), so none is spent for nothing.
 	func tick(dt: float, r: CharacterBody3D, wanted: bool) -> void:
 		if watch:
 			watch.see(r, dt)
 		if mode == "":
 			return
 		score.tick(dt, r.on_snow and not r.fallen)
-		var spending: bool = mode == "race" and wanted and r.on_snow and r.tuck and not r.brake and not r.fallen
-		r.boost = boost.spend(dt, spending)
+		r.boost = boost.spend(dt, mode == "race" and wanted and r.can_boost())
 		update_hud()
 
 	func update_hud() -> void:
