@@ -74,7 +74,7 @@ func _run() -> void:
 	for r: Dictionary in rails:
 		var id: int = r.node.get_meta("spot_id")
 		var s: Dictionary = by_id.get(id, {})
-		var in_file: bool = s.get("kind", "") == "rail" and Array(s.get("osm_ids", [])) == Array(r.node.get_meta("osm_ids"))
+		var in_file: bool = s.get("kind", "") in ["rail", "flatbar"] and Array(s.get("osm_ids", [])) == Array(r.node.get_meta("osm_ids"))
 		var g := await _drop(r.line, 0.0, r.m / 3.0 + 30.0)
 		var end: String = g.get("end", "no lock")
 		ends[end] = ends.get(end, 0) + 1
