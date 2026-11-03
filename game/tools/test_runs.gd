@@ -11,6 +11,9 @@
 # with `-- --rider snowboard` on the snowboard profile (res://riders/<name>.tres) instead of skis.
 # Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json; another rider:
 # ride_test_out_<name>.json beside it); exits 1 if any run fails.
+# With `-- --trace <file>` it also writes a full-precision trace to <file> (tools/ride_trace.sh rides them
+# all): each run's name, every second's state to 17 digits, a SHA-256 of TRACE_FIELDS on every tick, and
+# the run's result without its wall-clock time. Two riders that ride alike write the same bytes.
 extends SceneTree
 
 const Course = preload("res://scripts/course.gd")
@@ -23,6 +26,16 @@ const STUCK_S := 3.0
 const ABANDON_S := 10.0
 const CRASH_MS := 8.0
 const START_M := 50.0  # m from the start the hardest landing and the falls are also reported for
+## What a trace folds in each tick: everything of the rider's that the physics reads or a driver sets.
+const TRACE_FIELDS := ["global_position", "velocity", "heading", "ground_normal", "on_snow", "on_water", "sunk",
+		"air_s", "charge", "clock", "fallen", "fall_s", "wall_riding", "wall_normal", "grinding", "grind_lean",
+		"grind_m", "grind_v", "riding_switch", "steer", "tuck", "brake", "jump", "spin", "flip", "grab", "wall_ride",
+		"deck_flip", "deck_shove", "_air_yaw", "_air_pitch", "_spot_up", "_down_s", "_touch_v", "_touch_vn",
+		"_deck_roll", "_deck_yaw", "_deck_rest_yaw", "_manual", "_slip_s"]
+const TRACE_LOGS := ["impacts", "landings", "crashes", "wall_rides", "grinds", "manuals", "slides"]
+
+var _trace: FileAccess = null
+var _trace_sha: HashingContext = null
 
 
 func _initialize() -> void:
@@ -43,6 +56,11 @@ func _run() -> void:
 	at = args.find("--rider")
 	if at >= 0:
 		rider_name = args[at + 1]
+		args.remove_at(at + 1)
+		args.remove_at(at)
+	at = args.find("--trace")
+	if at >= 0:
+		_trace = FileAccess.open(args[at + 1], FileAccess.WRITE)
 		args.remove_at(at + 1)
 		args.remove_at(at)
 	var scene: Node3D = load(scene_path).instantiate()
@@ -70,8 +88,11 @@ func _run() -> void:
 		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
-		var res: Dictionary = await _ride(Course.from_path(p), rider, cam, trees, only.size() > 0)
+		var course = Course.from_path(p)
+		var res: Dictionary = await _ride(course, rider, cam, trees, only.size() > 0)
+		_trace_end(res)  # before the wall-clock time, the one field that differs between two rides
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
+		_report_start(res, course, rider)
 		results.append(res)
 		all_pass = all_pass and res.pass
 		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  [%.1fs]"
@@ -90,6 +111,9 @@ func _run() -> void:
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(results, " "))
 	f.close()
+	if _trace:
+		_trace.store_line("done %d runs" % results.size())
+		_trace.close()
 	print("%d runs, %s; total %.1fs" % [results.size(), "all pass" if all_pass else "FAILURES",
 			(Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if all_pass else 1)
@@ -98,6 +122,7 @@ func _run() -> void:
 ## trace: print the rider and autopilot state every simulated second.
 func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := false) -> Dictionary:
 	var start: Vector3 = course.point_at(0.0)
+	_trace_start(course.name)
 	Features.set_course(rider.get_parent(), course.name)
 	rider.set_physics_process(false)
 	rider.place(start + Vector3.UP * 0.15, course.direction_at(3.0))
@@ -129,6 +154,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		await physics_frame
 		t += dt
 		tick += 1
+		_trace_tick(rider, tick)
 		cam.global_position = rider.global_position + Vector3.UP * 2.0
 		var at: Dictionary = course.locate(rider.global_position, s)
 		s = at.s
@@ -183,19 +209,59 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	for d in rider.slides:
 		slides.append({"t": d.t, "s_m": course.locate(d.pos).s, "s": d.s, "pitch_deg": d.pitch_deg, "side_deg": d.side_deg, "turn": d.turn})
 	var worst_efh := 0.0
-	var start_efh := 0.0
-	var touchdowns := []
 	for l in rider.landings:
 		worst_efh = maxf(worst_efh, l.efh)
-		var at_s: float = course.locate(l.pos).s
-		touchdowns.append({"t": l.t, "s": at_s, "efh": l.efh, "result": l.result})
-		if at_s <= START_M:
-			start_efh = maxf(start_efh, l.efh)
-	var start_falls := falls.filter(func(c): return c.s <= START_M).size()
 	var ok := result == "finished" and max_off <= MAX_OFFSET and longest_stuck < STUCK_S and worst <= CRASH_MS
 	return {"name": course.name, "pass": ok, "result": result, "time_s": t, "length_m": course.length,
 			"end": [rider.global_position.x, rider.global_position.y, rider.global_position.z],
 			"top_ms": top, "mean_ms": dist_sum / maxf(t, dt), "max_offset_m": max_off,
 			"longest_stuck_s": longest_stuck, "max_air_s": max_air, "hits": hits, "worst_hit_ms": worst,
-			"landings": rider.landings.size(), "worst_efh_m": worst_efh, "falls": falls, "slides": slides,
-			"touchdowns": touchdowns, "start_efh_m": start_efh, "start_falls": start_falls}
+			"landings": rider.landings.size(), "worst_efh_m": worst_efh, "falls": falls, "slides": slides}
+
+
+func _trace_start(run: String) -> void:
+	if _trace == null:
+		return
+	_trace_sha = HashingContext.new()
+	_trace_sha.start(HashingContext.HASH_SHA256)
+	_trace.store_line("run " + run)
+
+
+## Every tick into the hash, with no rounding: var_to_bytes keeps a float's bits. Each second also in
+## text, so a diff shows when two rides parted.
+func _trace_tick(rider: CharacterBody3D, tick: int) -> void:
+	if _trace == null:
+		return
+	var state := []
+	for field: String in TRACE_FIELDS:
+		state.append(rider.get(field))
+	for log_name: String in TRACE_LOGS:
+		state.append(rider.get(log_name).size())
+	_trace_sha.update(var_to_bytes(state))
+	if tick % Engine.physics_ticks_per_second == 0:
+		var row := []
+		for v in state:
+			row.append([v.x, v.y, v.z] if v is Vector3 else v)
+		_trace.store_line("%d %s" % [tick, JSON.stringify(row, "", false, true)])
+
+
+func _trace_end(res: Dictionary) -> void:
+	if _trace == null:
+		return
+	_trace.store_line("sha256 " + _trace_sha.finish().hex_encode())
+	_trace.store_line("result " + JSON.stringify(res, "", true, true))
+
+
+## The hardest landing and the falls in the first START_M m, with where each landing came down. Added
+## after the trace's result line, so a trace stays as it was.
+func _report_start(res: Dictionary, course, rider: CharacterBody3D) -> void:
+	var start_efh := 0.0
+	var touchdowns := []
+	for l in rider.landings:
+		var at_s: float = course.locate(l.pos).s
+		touchdowns.append({"t": l.t, "s": at_s, "efh": l.efh, "result": l.result})
+		if at_s <= START_M:
+			start_efh = maxf(start_efh, l.efh)
+	res["touchdowns"] = touchdowns
+	res["start_efh_m"] = start_efh
+	res["start_falls"] = res.falls.filter(func(c): return c.s <= START_M).size()
