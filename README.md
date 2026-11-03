@@ -1264,7 +1264,8 @@ all (`default_bus_layout.tres`, with a hard limiter on Master for when everythin
 The sounds are rendered ahead as `AudioStreamWAV`, not filled into an `AudioStreamGenerator` every frame as the task
 suggested: playing one costs the mixer's C++ and no GDScript, and a slow frame can't starve it into a crackle. The
 bank is 1.3 MB and took 1.0 s to render at a load average of 33; reading the rider and the ride took 60 µs a
-frame at that load. The render happens once, on the main thread, while the first map loads. It is 22,050 Hz, which
+frame at that load, and 95 µs at a load of 43 in a survival with 300 zombies alive, with a 470 µs scan for the
+nearest about once a second of game time. The render happens once, on the main thread, while the first map loads. It is 22,050 Hz, which
 holds everything the synth makes.
 
 **The ride doesn't move.** `test_runs.gd` removes the Ride node, so its traces can't show this. `test_sound.gd`
