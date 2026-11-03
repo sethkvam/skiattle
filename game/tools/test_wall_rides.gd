@@ -26,7 +26,7 @@ const MIN_RODE := 0.9
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 const RUN_IN_Y := 1.0  # m the run-in's ground may differ from the site's
 const SETTLE_MIN := 6   # frames after placing before the run-in starts
-const SETTLE_MAX := 30  # frames to wait for the floor: at most 8 at 85 wall spots, so not finding it by 30 is no floor
+const SETTLE_MAX := 9   # frames to wait for the floor: at most 8 at 85 wall spots, and past 10 rider.gd counts a landing
 const ENERGY_M := 0.25
 const MAX_CRASHED := 3  # of SITES; at most 2 now
 const MAX_SET_ASIDE := 25  # of a set; 3 and 6 now
@@ -83,7 +83,7 @@ func _wall_sites(terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 			spots.append(n)
 	# By OSM way, so a rebuild rides the same walls: spot_id is a place in a list sorted by height, and a new wall or a
 	# new height there changes the sample. The sample matters: of 73 walls with a clear run-in, 13 end in a crash.
-	spots.sort_custom(func(a: Node, b: Node) -> bool: return a.get_meta("osm_ids")[0] < b.get_meta("osm_ids")[0])
+	spots.sort_custom(func(a: Node, b: Node) -> bool: return _way(a) < _way(b))
 	var sites := []
 	for node: Node in spots:
 		var line: PackedVector3Array = node.get_meta("line")
@@ -103,6 +103,12 @@ func _wall_sites(terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 				sites.append(site)
 				break
 	return sites
+
+
+## A wall's first OSM way, or 0 if it has none: a comparator that throws hangs the test.
+func _way(n: Node) -> float:
+	var ids: Array = n.get_meta("osm_ids", [])
+	return ids[0] if not ids.is_empty() else 0.0
 
 
 ## Facades beside the runs: scanned along each hand-picked run, every SCAN_M.
