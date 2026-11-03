@@ -1,8 +1,8 @@
 extends CharacterBody3D
-## A skier, snowboarder or snowskater on the map's snow, terrain, decks and roofs.
+## A skier, snowboarder, splitboarder or snowskater on the map's snow, terrain, decks and roofs.
 ##
 ## The body is here: its mass, how it jumps, spins, flips, lands, falls and gets up. What it stands
-## on is a `profile` (scripts/rider_profile.gd; riders/ski.tres, snowboard.tres, snowskate.tres): the
+## on is a `profile` (scripts/rider_profile.gd; riders/ski.tres, snowboard.tres, splitboard.tres, snowskate.tres): the
 ## plank's friction, drag areas, edge grip, turn rates, push, planing and stance. A board rides
 ## sideways: its heelside and toeside edges grip differently, a landing come down backwards leaves
 ## it riding switch (the chest towards the other edge) at no cost, and its spins are named
@@ -43,7 +43,12 @@ extends CharacterBody3D
 ##   - a rail or ledge met within GRIND_ALIGN_DEG of its line locks the rider onto it: it slides under
 ##     gravity along the line, the plank's friction on steel or concrete (rider_profile.gd) and air
 ##     drag. Steer leans against the wobble; a lean past GRIND_FALL, or too little speed, drops it off
-##     the side on its feet. The end of the line, or a jump, sends it off with its speed.
+##     the side on its feet. The end of the line, or a jump, sends it off with its speed;
+##   - skins (see _skin()): skis and a splitboard can change over (change_over()) to a walk uphill at
+##     Munter's touring pace, on the same plank with `ride_path` set in its profile. The nap slides
+##     forward and grips back, so the plank stands still pointing up a slope until it slips past
+##     skin_hold_deg. Changing over stops the rider and brings the plank across the fall line, so it
+##     stands on its edges when the next profile takes over: the speed carries through unchanged.
 ## Each physics frame the rider reads steer, tuck, brake and jump, and in the air spin, flip and
 ## grab. A driver sets them first through drive(rider, delta): the keys and pad (ride.gd) or the
 ## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
@@ -149,6 +154,9 @@ const MANUAL_MU := 0.05     # added by the tail or nose dragging in the snow; a 
 const MANUAL_DEG := 12.0    # how far the deck tips up, for the figure
 const SLIDE_MIN_S := 0.3    # s the edge has let go for to count as sliding out
 const SLIDE_GAP_S := 0.2    # s it may catch for within one slide
+const SKIN_STEP_M := 0.06   # m ahead a walk on skins looks for a ledge to step up: past the 0.02 m safe margin
+const CHANGE_V := 2.0       # m/s, the most a rider can stop from to change over; a choice
+const CHANGE_TURN := 1.0    # rad/s the plank comes round across the fall line, changing over: within a skis' change_s
 
 ## What it stands on: skis unless set otherwise. Setting it rebuilds the figure and puts a board back
 ## in its regular stance; the physics reads it every frame.
@@ -156,6 +164,7 @@ var profile: Resource = preload("res://riders/ski.tres"):
 	set(p):
 		profile = p
 		riding_switch = false
+		_change_left = 0.0
 		_deck_rest_yaw = 0.0
 		if _visual:
 			remove_child(_visual)
@@ -283,6 +292,9 @@ var _manual_out := false    # one ended with the grab held: no new one until it 
 var _slip_s := 0.0          # how long the edge has been letting go, and since when it last held
 var _slip_gap := 0.0
 var _slide: Dictionary = {}
+var _change_left := 0.0     # s left changing over, and the profile it ends on
+var _change_to: Resource = null
+var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 
 
 func _ready() -> void:
@@ -310,6 +322,10 @@ func _ready() -> void:
 
 ## Stand still at pos with the skis pointing along facing (horizontal part).
 func place(pos: Vector3, facing: Vector3) -> void:
+	if profile.on_skins():  # put back anywhere, it rides: it can change over again
+		profile = load(profile.ride_path)
+	_change_left = 0.0
+	_walk_v = 0.0
 	global_position = pos
 	heading = Vector3(facing.x, 0.0, facing.z).normalized()
 	velocity = Vector3.ZERO
@@ -368,10 +384,11 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	if driver:
 		driver.drive(self, delta)
-	if sunk or fallen:  # in the water, or down, there is nothing to push, steer or jump off
+	if sunk or fallen or _change_left > 0.0:  # in the water, down or changing over, there is nothing to push or steer
 		steer = 0.0
 		tuck = false
 		brake = false
+	if sunk or fallen or _change_left > 0.0 or profile.on_skins():  # nor, on skins, anything to jump or spin on
 		jump = false
 		spin = 0.0
 		flip = 0.0
@@ -398,7 +415,10 @@ func _physics_process(delta: float) -> void:
 		v *= exp(-SINK_DAMP * delta)
 	velocity = v
 	var was_on_snow := on_snow
-	if was_on_snow and not _launched and _step_up(v * delta):
+	var ahead := v * delta
+	if profile.on_skins() and ahead.length() > 0.0:  # a walk's frame doesn't reach across the safe margin to a curb
+		ahead = ahead.normalized() * maxf(ahead.length(), SKIN_STEP_M)
+	if was_on_snow and not _launched and _step_up(ahead):
 		_pose(delta)
 		return
 	move_and_slide()
@@ -424,7 +444,7 @@ func _physics_process(delta: float) -> void:
 	on_water = is_on_floor() and _floor_is_water()
 	_left_grind = false
 	# Before the wall below: the rail's side or end is one until the rider locks on.
-	if not fallen and not sunk and not on_water and not _launched:
+	if not fallen and not sunk and not on_water and not _launched and not profile.on_skins():
 		_try_grind(v)
 	if wall and not grinding:
 		# Met partway through a frame, a wall takes its speed over two frames, so the crash goes by
@@ -935,6 +955,10 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	ground_normal = n
 	if fallen:
 		return _slide_down(v, n, dt)
+	if _change_left > 0.0:
+		return _changing(v, n, dt)
+	if profile.on_skins():
+		return _skin(v, n, dt)
 	var rate: float = lerpf(profile.turn_slow, profile.turn_fast, clampf(v.length() / TURN_V, 0.0, 1.0))
 	# The plank turns no faster than its edges can bring the speed round with it, v·rate ≤ what they
 	# hold; a rider doesn't pivot a loose deck out from under itself by leaning harder.
@@ -1150,6 +1174,90 @@ func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt
 	_slide.turn = _slide.turn and not off_slope
 
 
+## Whether this plank takes skins, or has them on.
+func can_tour() -> bool:
+	return profile.on_skins() or profile.skins_path != ""
+
+
+## On skins, not changing over: the profile is the skins' (`ride_path` says what it rides on).
+func on_skins() -> bool:
+	return profile.on_skins()
+
+
+func changing_over() -> bool:
+	return _change_left > 0.0
+
+
+## Starts changing over, from riding to skins or back; only standing on the snow, or slow enough to
+## stop within a step or two. Returns whether it started. See _changing().
+func change_over() -> bool:
+	if not can_tour() or _change_left > 0.0 or not on_snow or fallen or sunk or on_water or velocity.length() > CHANGE_V:
+		return false
+	var skins: Resource = profile if profile.on_skins() else load(profile.skins_path)
+	_change_to = load(skins.ride_path) if profile.on_skins() else skins
+	_change_left = skins.change_s
+	charge = 0.0
+	_was_jump = false
+	return true
+
+
+## Skins on at once, with no change-over: for a rider just placed (Ride.tour_from). Returns whether
+## this plank has them.
+func put_on_skins() -> bool:
+	if profile.skins_path != "":
+		profile = load(profile.skins_path)
+	return profile.on_skins()
+
+
+## A frame changing over. On a platform stamped in the snow, nothing pulls the rider: it comes to a
+## stop as a brake would stop it, and the plank comes round across the fall line, where its edges will
+## hold it. So the speed only ever falls, and is nothing by the time the next profile takes over, which
+## finds the rider standing across the slope.
+func _changing(v: Vector3, n: Vector3, dt: float) -> Vector3:
+	v -= n * v.dot(n)
+	v = _slow(v, (profile.mu_brake + profile.mu_glide) * G * maxf(n.y, 0.0) * dt)
+	var fall := Vector3(n.x, 0.0, n.z)
+	if fall.length() > 0.02:
+		var across := fall.cross(Vector3.UP).normalized()
+		if across.dot(heading) < 0.0:
+			across = -across
+		var most := CHANGE_TURN * dt
+		heading = heading.rotated(Vector3.UP, clampf(heading.signed_angle_to(across, Vector3.UP), -most, most)).normalized()
+	_change_left -= dt
+	if _change_left <= 0.0:
+		profile = _change_to
+		_walk_v = 0.0
+	return v
+
+
+## A frame on skins. Tuck walks, at the profile's pace for the plank's pitch, up to where the nap lets
+## go; the stride builds at the push's rate, and it carries the rider up against the pull rather than
+## adding to it. Across the plank the edges hold, as on any plank. Along it, gravity acts against the
+## nap's friction: mu_glide going forward, and going back whatever holds a plank pitched at
+## skin_hold_deg. So below that pitch a plank stands still with nothing held, and past it, it slips
+## back. No jump or trick input reaches here: _physics_process() clears them on skins.
+func _skin(v: Vector3, n: Vector3, dt: float) -> Vector3:
+	heading = heading.rotated(Vector3.UP, -steer * profile.turn_slow * dt)
+	var fwd := (heading - n * heading.dot(n)).normalized()
+	var right := fwd.cross(n)
+	v -= n * v.dot(n)
+	var lat := v.dot(right) * exp(-profile.grip * dt)
+	var along := v.dot(fwd) - G * fwd.y * dt
+	var press := G * maxf(n.y, 0.0) * dt
+	var hold := deg_to_rad(profile.skin_hold_deg)
+	if along > 0.0:
+		along = maxf(along - (profile.mu_glide + (profile.mu_brake if brake else 0.0)) * press, 0.0)
+	else:
+		along = minf(along + tan(hold) * press, 0.0)
+	var stride: float = profile.skin_pace(fwd.y) if tuck and not brake and fwd.y < sin(hold) else 0.0
+	_walk_v = move_toward(_walk_v, stride, profile.skate * dt)
+	if along >= 0.0:
+		along = maxf(along, _walk_v)
+	if on_water:  # no plank planes on its skins
+		_sink()
+	return _drag(fwd * along + right * lat, dt)
+
+
 ## In the air the body lines up with the snow under it, as a skier spots the landing.
 func _spot(dt: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5,
@@ -1290,6 +1398,7 @@ func _on_wall_edge() -> bool:
 ## Down: inputs are ignored until it gets up (see _slide_down()).
 func _crash(why: String, info: Dictionary) -> void:
 	_end_manual(true)
+	_walk_v = 0.0
 	fallen = true
 	fall_s = 0.0
 	_down_s = 0.0
@@ -1362,7 +1471,7 @@ func _pose(delta: float) -> void:
 	_ease *= exp(-delta * 12.0)  # the lock's jump to the line is the body's; the figure comes after
 	_visual.position = _ease - wall_normal * RADIUS * _wall_lean
 	_visual.global_basis = Basis.looking_at(fwd, up * cos(_lean) + fwd.cross(up) * sin(_lean))
-	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing or grinding else 0.0
+	var crouch := 1.0 if (tuck and velocity.length() > profile.skate_max) or charge > 0.0 or _grabbing or grinding or _change_left > 0.0 else 0.0
 	_crouch = lerpf(_crouch, crouch, 1.0 - exp(-delta * 10.0))
 	_body.scale = Vector3(1.0, 1.0 - 0.3 * _crouch, 1.0)
 	_body.rotation.x = -0.25 - 0.45 * _crouch
@@ -1437,7 +1546,9 @@ func _build_water_fx() -> void:
 
 ## The figure, from primitives, for the profile's kind: two skis with poles, one board with its
 ## bindings (front +15°, back -6° off across the board, a common all-mountain setting) and no poles,
-## or a snowskate's deck, 21.6 by 82.6 cm with its kicked nose and tail, and the feet loose on it.
+## or a snowskate's deck, 21.6 by 82.6 cm with its kicked nose and tail, and the feet loose on it. A
+## splitboard is the board with its seam showing; on skins it, or a pair of skis, is two planks of the
+## profile's plank_size, skins under them, with the poles.
 ## The visual looks along -z, the nose; `_body` holds what turns with the chest.
 func _build_visual() -> void:
 	_visual = Node3D.new()
@@ -1467,8 +1578,10 @@ func _build_visual() -> void:
 			_part(_legs, _capsule(0.08, 0.8), pants, Vector3(0.0, 0.38, z))
 		for x in [-0.12, 0.12]:
 			_part(_body, _capsule(0.055, 0.62), jacket, Vector3(x * 2.6, 0.95, 0.0), Vector3(0.0, 0.0, -x * 4.0))
-	elif profile.kind == "snowboard":
+	elif profile.kind in ["snowboard", "splitboard"]:
 		_part(_visual, _box(Vector3(0.25, 0.03, 1.56)), plank, Vector3(0.0, 0.015, 0.0))
+		if profile.kind == "splitboard":
+			_part(_visual, _box(Vector3(0.01, 0.004, 1.56)), pants, Vector3(0.0, 0.031, 0.0))
 		_legs = Node3D.new()
 		_legs.position.y = 0.18
 		_visual.add_child(_legs)
@@ -1481,7 +1594,9 @@ func _build_visual() -> void:
 	else:
 		var poles := _paint(Color(0.55, 0.57, 0.60))
 		for x in [-0.13, 0.13]:
-			_part(_visual, _box(Vector3(0.09, 0.03, 1.7)), plank, Vector3(x, 0.015, -0.1))
+			_part(_visual, _box(Vector3(profile.plank_size.x, 0.03, profile.plank_size.y)), plank, Vector3(x, 0.015, -0.1))
+			if profile.on_skins():
+				_part(_visual, _box(Vector3(profile.plank_size.x * 0.8, 0.006, profile.plank_size.y * 0.92)), pants, Vector3(x, 0.0, -0.1))
 			_part(_visual, _box(Vector3(0.12, 0.16, 0.30)), pants, Vector3(x, 0.11, 0.0))
 		for x in [-0.12, 0.12]:
 			_part(_body, _capsule(0.08, 0.8), pants, Vector3(x, 0.38, 0.0))

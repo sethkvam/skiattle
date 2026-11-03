@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Rider
 Needs: D1, R2
-Branch: -
+Branch: night/D2-splitboard-and-skinning-uphill
 
 ## Task
 

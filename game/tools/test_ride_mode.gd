@@ -1,7 +1,8 @@
 # Headless check of the game mode (scripts/ride.gd) in the built scene: the run menu lists the
 # runs and the rider picker puts the rider on the snowboard, a run counts down and starts the
 # clock, the rider rides it (autopilot), R returns to the last checkpoint, and Esc goes back to
-# the menu.
+# the menu. On the splitboard T changes over to skins and back on a plain run, an event refuses it
+# until a mode allows it, and tour_from() and a respawn do what R2's free-ride will call them for.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 extends SceneTree
 
@@ -54,8 +55,60 @@ func _run() -> void:
 	await physics_frame
 	ok = _check("Esc: menu up, rider hidden and still", ride.state == ride.State.MENU and not ride.rider.visible
 			and not ride.rider.is_physics_processing()) and ok
+	ok = await _skins(ride) and ok
 	print("ride mode: %s" % ("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)
+
+
+func _skins(ride: Node) -> bool:
+	ride.pick_rider("splitboard")
+	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
+	var ok := _check("splitboard picked: on the menu, its T shown", ride.rider.profile.kind == "splitboard"
+			and picker.get_node("Rider_splitboard").button_pressed and ride._trick_keys_text().contains("T skins"))
+	ride._start(ride.courses[0])
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	for i in 30:  # down onto the snow
+		await physics_frame
+	var board: Resource = ride.rider.profile
+	var change_s: float = load(board.skins_path).change_s
+	ride.rider.velocity = Vector3.ZERO
+	ok = _check("T starts a change-over on a plain run", ride.change_over() and ride.rider.changing_over()) and ok
+	await physics_frame
+	await physics_frame
+	ok = _check("the HUD says so (%s)" % ride._trick.text, ride._trick.text == "Changing over") and ok
+	for i in int(change_s * Engine.physics_ticks_per_second) + 2:
+		await physics_frame
+	ok = _check("on skins after %.0f s, the pick still the splitboard" % change_s, ride.rider.on_skins()
+			and ride.profile == board and ride._trick.text.begins_with("On skins")) and ok
+	ride._toggle_autopilot()
+	ok = _check("no autopilot on skins", ride._autopilot == null) and ok
+	ride._respawn(ride.checkpoint)
+	ok = _check("a respawn rides again", ride.rider.profile == board) and ok
+	for i in 30:
+		await physics_frame
+	ride.set_physics_process(false)  # its HUD would read this made-up event
+	var event: Dictionary = ride.active_event
+	ride.active_event = {"format": "cross"}
+	ride.rider.velocity = Vector3.ZERO
+	ok = _check("an event refuses T", not ride.change_over()) and ok
+	ride.tour_allowed = true
+	ok = _check("until a mode allows it (tour_allowed)", ride.change_over()) and ok
+	ride.tour_allowed = false
+	ride.active_event = event
+	ride.set_physics_process(true)
+	var at: Vector3 = ride.rider.global_position
+	ok = _check("tour_from(): placed there on skins", ride.tour_from(at, Vector3.FORWARD) and ride.rider.on_skins()
+			and ride.rider.global_position == at) and ok
+	ride.pick_rider("snowboard")
+	ok = _check("tour_from() on a solid board: placed, riding", not ride.tour_from(at, Vector3.FORWARD) and not ride.rider.on_skins()) and ok
+	ride.rider.velocity = Vector3.ZERO
+	for i in 30:
+		await physics_frame
+	var refused: bool = not ride.change_over()
+	ok = _check("a solid board refuses T (%s)" % ride._trick_text, refused and ride._trick_text.ends_with("no skins")) and ok
+	ride._show_menu()
+	return ok
 
 
 func _check(what: String, cond: bool) -> bool:
