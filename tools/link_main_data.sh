@@ -10,9 +10,10 @@
 # volume can't clone, the item is symlinked instead and the script says so; it
 # never makes a full copy. Anything already in the worktree is left alone.
 #
-# On Windows, under Git Bash, `ln -s` makes a full copy without Developer Mode and GNU `cp -c`
-# is no clone, so nothing is cloned: a directory is an NTFS junction and a file a hard link,
-# neither of which needs an administrator, and writes reach the main checkout (README, Windows).
+# On Windows, under Git Bash, `ln -s` makes a full copy without Developer Mode and GNU `cp -c` is
+# no clone, and NTFS has neither. So .tools and data/ are NTFS junctions, which need no
+# administrator and which a pipeline step writes through to the main checkout, and the generated
+# game files, a few GB, are copied (README, Windows).
 set -eu
 
 case $(uname -s) in
@@ -23,10 +24,8 @@ esac
 symlink() { # symlink <target> <link>
 	if [ "$windows" = 0 ]; then
 		ln -s "$1" "$2"
-	elif [ -d "$1" ]; then
-		MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
 	else
-		MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /H "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
+		MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
 	fi
 }
 
@@ -61,7 +60,10 @@ clone() {
 		return
 	fi
 	mkdir -p "$(dirname "$here/$1")"
-	if [ "$windows" = 0 ] && cp -cpR "$main/$1" "$here/$1" 2>/dev/null; then
+	if [ "$windows" = 1 ] && [ "$1" != data ]; then
+		cp -pR "$main/$1" "$here/$1"
+		cloned=$((cloned + 1))
+	elif [ "$windows" = 0 ] && cp -cpR "$main/$1" "$here/$1" 2>/dev/null; then
 		echo "cloned  $1"
 		cloned=$((cloned + 1))
 	else
