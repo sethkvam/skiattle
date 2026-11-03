@@ -76,7 +76,7 @@ func _run() -> void:
 	var lines := await _ride_and_check()
 	if trace_path != "":
 		var f := FileAccess.open(trace_path, FileAccess.WRITE)
-		f.store_string("\n".join(lines))
+		f.store_string("\n".join(lines) + "\n")
 		f.close()
 		print("  trace of %d frames in %s" % [lines.size(), trace_path])
 	if no_sound:
@@ -318,6 +318,15 @@ func _course_checks() -> void:
 	await physics_frame
 	await physics_frame
 	_check("past a gate's poles: %s" % str(_names()), _names().has("gate"))
+	sound.heard.clear()
+	var at: float = ride.s
+	rider.global_position = ride.course.point_at(at - 25.0)
+	await physics_frame
+	await physics_frame
+	rider.global_position = ride.course.point_at(at)
+	await physics_frame
+	await physics_frame
+	_check("back over those poles and past them again: no second tick %s" % str(_names()), not _names().has("gate"))
 	ride.checkpoint += 100.0  # what ride.gd does at the next hundred metres
 	await physics_frame
 	await physics_frame
