@@ -91,7 +91,8 @@ resorts: ## the ski areas' pipeline from their downloads, then their scenes (~53
 	$(IMPORT)
 	$(RESORT_SCENES)
 
-# For data older than a PR that changed the runs (tools/check_scenes.py): no download, so no r20_lidar.py.
+# For data older than a PR that changed the runs (tools/check_scenes.py). It leaves out r20_lidar.py, r30_trees.py
+# and r45_backdrop.py; after a PR that changed one of those, use make resorts.
 resort-runs: ## the ski areas' lodges and runs on the ground on disk, then their scenes
 	cd pipeline && $(PY) -I r48_lodges.py $(AREAS)
 	cd pipeline && $(PY) r40_runs.py $(AREAS)

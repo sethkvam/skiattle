@@ -96,7 +96,8 @@ class Check:
         if baseline is not None and runs < baseline:  # its fix rebuilds the scene too, so stop here
             self.lines.append(f"{manifest} has {runs} runs, under the gate's baseline of {baseline}: this "
                               f"checkout's {label} data is older than the PR that raised it, so leave the "
-                              f"baseline and rebuild with make resort-runs {areas_arg([area])}")
+                              f"baseline and rebuild with make resort-runs {areas_arg([area])} (make resorts {areas_arg([area])} "
+                              "if that PR also changed r20_lidar.py, r30_trees.py or r45_backdrop.py)")
             self.behind_areas.append(area)
             return
 

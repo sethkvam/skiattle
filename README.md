@@ -2139,8 +2139,12 @@ Seattle's scene has 19 runs against 16 in its manifest, since its three event co
 `game/features.json`. Comparing a scene with its manifest alone wouldn't have caught the Baker that K3,
 S7 and Z1 met: its scene and manifest agreed at 38 runs, and its baseline was 44. So the check also
 compares each baseline with its manifest, and that fix reruns the runs rather than rebuilding the
-scene. `make resort-runs` skips `r20_lidar.py`, so it needs no network; on Baker it brought a manifest
-cut to 38 runs back to 45, each with the same points as before.
+scene. `make resort-runs` reruns `r48_lodges.py`, `r40_runs.py`, `r41_banked_slalom.py` and
+`r50_export.py` on the ground and trees on disk. On Baker it brought a manifest cut to 38 runs back to
+45, each with the same points as before. It needs no network while `r48_lodges.py` finds its lodge
+points on disk, as Baker's are today. It leaves out `r20_lidar.py`, `r30_trees.py` and
+`r45_backdrop.py`, which K2 and K3 didn't change. The check can't tell what the PR changed, so if the
+PR that raised the baseline changed one of those, use `make resorts AREAS=baker` instead.
 
 **Rebuild the main checkout's scenes (`make build`) once after G2 merges, and again after any merge
 that moves one of those inputs.** `tools/link_main_data.sh` clones what the main checkout holds, so
