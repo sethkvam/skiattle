@@ -16,8 +16,9 @@ file by day; the dispatcher reads it at every tick and never edits it.
 | worker_model | claude-opus-5-5, effort xhigh, fast mode off | what a worker is launched with when its task has no `Model:` line; passed explicitly, because a launched thread otherwise inherits the dispatcher's model |
 | reviewer | claude-fable-5-1, effort high | model and effort that review each finished PR; a different model from the workers', so it doesn't share their blind spots |
 
-Every agent runs on Opus or Fable: the dispatcher, workers, reviewers and their subagents. Sonnet
-and Haiku run only when the owner names one in a task's `Model:` line.
+The dispatcher, workers and reviewers run on Opus or Fable. A task's `Model:` line names another
+model only when the owner asks for it. Subagents they start can use what suits the job, such as
+`sweep` on Haiku for a search.
 
 ## Order
 

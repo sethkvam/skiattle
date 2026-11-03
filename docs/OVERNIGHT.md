@@ -141,11 +141,11 @@ thread.
 
 - Each tick costs a small call; the dispatcher runs on `dispatcher_model`, Opus 5.5 at low
   effort. A tick is about ten tool calls with a few conditions, and a wrong one (a duplicate
-  worker) costs a usage window, so the owner set Opus as the floor for every agent on
-  2026-11-03. Opus costs twice Sonnet 5.5's per-token price and two-fifths of Fable 5.1's
-  (`$4/$20` against `$2/$10` and `$10/$50` per million tokens in and out, Anthropic's API
-  list prices on 2026-10-06). Workers and the reviewer are where the budget
-  goes. Sonnet and Haiku run only when the owner names one in a task's `Model:` line.
+  worker) costs a usage window. Sonnet 5.5 ran 88 ticks without trouble at half the per-token
+  price (`$2/$10` against `$4/$20` per million tokens in and out, Anthropic's API list prices
+  on 2026-10-06); the owner moved it to Opus on 2026-11-03, when usage stopped being the limit
+  on their plan. Workers and the reviewer are where the budget goes, and they run on Opus or
+  Fable unless the owner names another model in a task's `Model:` line.
 - The reviewer runs on Fable 5.1, at 2.5 times Opus 5.5's per-token price. A review
   reads one diff and one task file, so the price lands on a short job, and it is the
   call the owner's morning, and later `auto_merge`, rests on. A task that needs Fable
