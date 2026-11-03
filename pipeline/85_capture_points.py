@@ -146,7 +146,9 @@ RUN_VIEWS = [("run_james_street", "First Hill to Smith Tower", None), ("run_pike
              ("run_lander_street", "Admiral to Alki Beach", (545100.0, 5269690.0)),
              ("run_mercer_place", "Kinnear Park to Elliott Avenue", (547790.0, 5274785.0)),
              ("run_colman_pool", "High Point to the Fauntleroy ferry", (545079.0, 5264247.0)),
-             ("run_fauntleroy_dock", "High Point to the Fauntleroy ferry", (545500.0, 5263485.0))]
+             ("run_fauntleroy_dock", "High Point to the Fauntleroy ferry", (545500.0, 5263485.0)),
+             ("run_illinois_avenue", "Discovery Park to Lawtonwood", (544280.0, 5279000.0)),
+             ("run_interlaken_ravine", "Interlaken ravine", (552050.0, 5275950.0))]
 
 
 class Site:
