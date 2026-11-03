@@ -1,10 +1,10 @@
 # X1: Ghosts and rivals
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Game mode
 Needs: B1, L1
-Branch: -
+Branch: night/X1-ghosts-and-rivals
 
 ## Task
 
