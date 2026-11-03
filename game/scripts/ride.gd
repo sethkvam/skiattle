@@ -6,7 +6,7 @@ extends Node
 ## clock runs until the rider crosses the finish. Gate poles every 25 m mark the line, and every
 ## 100 m passed is a checkpoint that R (or a fall off the course, or sinking in water too slowly
 ## skimmed) returns to. Best times are kept in best_times.json in save_dir, per run and, off skis, per
-## rider. The menu's rider picker puts the rider on skis, a snowboard or a snowskate (riders/*.tres); the
+## rider. The menu's rider picker puts the rider on skis, a snowboard, a splitboard or a snowskate (riders/*.tres); the
 ## pick is kept in rider.json beside them.
 ##
 ## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
@@ -39,7 +39,8 @@ extends Node
 ## each landing went (rider.gd's `landed` and `crashed`). On a rail, A/D lean against the balance
 ## the HUD shows, and Space jumps off. On a biathlon's mat A/D and W/S aim, Shift holds the breath
 ## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
-## choices. In a free-ride G (the pad's Back) opens the map and P lets the autopilot steer at random.
+## choices. In a free-ride G opens the map and P lets the autopilot steer at random. On skis or a splitboard
+## T changes over to skins and back; on skins W walks.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -68,7 +69,7 @@ const BEST_FILE := "best_times.json"
 const RIDER_FILE := "rider.json"
 const CAREER_FILE := "career.json"
 ## The rider profiles the menu offers, in order (scripts/rider_profile.gd); the first is the default.
-const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
+const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/splitboard.tres", "res://riders/snowskate.tres"]
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
 const LANE_M := 2.5         # m between a heat's riders at the start
@@ -266,6 +267,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_survival_back()
 		else:
 			_respawn(checkpoint)
+	elif event.is_action_pressed("ride_skins") and state == State.RIDE:
+		change_over()
 	elif event.is_action_pressed("ride_autopilot") and state == State.RIDE:
 		_toggle_autopilot()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ENTER and state == State.DONE:
@@ -625,7 +628,7 @@ func _fill_runs() -> void:
 			_menu_list.add_child(b)
 
 
-## Put the rider on the profile of that kind ("ski", "snowboard"), remember it, and show that
+## Put the rider on the profile of that kind ("ski", "snowboard", ...), remember it, and show that
 ## rider's best times and grab names. An unknown kind picks the first profile.
 func pick_rider(kind: String) -> void:
 	_use_profile(kind)
@@ -637,6 +640,30 @@ func pick_rider(kind: String) -> void:
 				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
 	if state == State.MENU and _menu_list:
 		_fill_runs()
+
+
+## Set by a mode where T changes over (rider.gd); a plain run always allows it, an event only with this.
+## With tour_from() below, this is what R2's free-ride calls (tasks/D4).
+var tour_allowed := false
+
+
+## T: on skins or off them, on a plank that has them. Returns whether the change-over started; the HUD
+## says why when it didn't.
+func change_over() -> bool:
+	if _autopilot or not (tour_allowed or active_event.is_empty()):
+		return false
+	if rider.change_over():
+		return true
+	_trick_text = "Stop to change over" if rider.can_tour() else "%s: no skins" % rider.profile.name
+	_trick_until = Engine.get_physics_frames() + 2 * Engine.physics_ticks_per_second
+	return false
+
+
+## Starts the rider at pos already on skins, for a free-ride begun below the snow it came for: a bus
+## stop, or a run's foot. Returns false, riding, on a plank with no skins.
+func tour_from(pos: Vector3, facing: Vector3) -> bool:
+	rider.place(pos, facing)
+	return rider.put_on_skins()
 
 
 ## Puts the rider on the profile of that kind (the first if it's unknown), without keeping it as the pick.
@@ -1023,11 +1050,12 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 func _add_trick_actions() -> void:
 	var keys := {"ride_spin_left": KEY_J, "ride_spin_right": KEY_L, "ride_flip_front": KEY_I,
 			"ride_flip_back": KEY_K, "ride_grab": KEY_SHIFT, "ride_wall": KEY_E, "ride_kickflip": KEY_U, "ride_heelflip": KEY_O,
-			"ride_shove": KEY_M, "ride_shove_360": KEY_N}
+			"ride_shove": KEY_M, "ride_shove_360": KEY_N, "ride_skins": KEY_T}
 	var pad_axes := {"ride_spin_left": [JOY_AXIS_RIGHT_X, -1.0], "ride_spin_right": [JOY_AXIS_RIGHT_X, 1.0],
 			"ride_flip_front": [JOY_AXIS_RIGHT_Y, -1.0], "ride_flip_back": [JOY_AXIS_RIGHT_Y, 1.0]}
 	var pad_buttons := {"ride_grab": JOY_BUTTON_RIGHT_SHOULDER, "ride_kickflip": JOY_BUTTON_B, "ride_heelflip": JOY_BUTTON_X,
-			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_wall": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP}
+			"ride_shove": JOY_BUTTON_LEFT_SHOULDER, "ride_wall": JOY_BUTTON_LEFT_SHOULDER, "ride_shove_360": JOY_BUTTON_DPAD_UP,
+			"ride_skins": JOY_BUTTON_BACK}
 	for action in keys:
 		if InputMap.has_action(action):
 			continue
@@ -1078,12 +1106,19 @@ func _trick_keys_text() -> String:
 			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
 	if profile.deck_free:
 		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
+	if profile.skins_path != "":
+		keys += "\nT skins on or off: W walks uphill"
 	return keys
 
 
 func _update_trick_hud() -> void:
 	var names: Array = rider.air_tricks()
-	if rider.wall_riding:
+	if rider.changing_over():
+		_trick.text = "Changing over"
+	elif rider.on_skins():
+		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until \
+				else "On skins   %d m/h up" % roundi(maxf(rider.velocity.y, 0.0) * 3600.0)
+	elif rider.wall_riding:
 		_trick.text = "Wallride"
 	elif rider.grinding:
 		var mark := clampi(roundi(rider.grind_lean / Rider.GRIND_FALL * 5.0) + 5, 0, 10)
@@ -1467,6 +1502,8 @@ func _end_event() -> void:
 
 
 func _toggle_autopilot() -> void:
+	if rider.on_skins() or rider.changing_over():  # it plans with a riding plank's numbers
+		return
 	_autopilot = null if _autopilot else _new_pilot()
 	if _autopilot:
 		_autopilot.s = s

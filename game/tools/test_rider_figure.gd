@@ -3,14 +3,16 @@
 # Reads the joints in a tuck, a carve each way, the air with each grab, a crash, getting up and prone, each
 # against standing in the joint the pose names; the segment lengths against Drillis and Contini; that the
 # feet stay on the plank and a grab's hand reaches the part it names; that a pose blends over about 0.15 s;
-# and that the figure has no collision and writes nothing to the rider. Exits 1 on any failure.
+# that the figure has no collision and writes nothing to the rider; and on skins that a stride slides the
+# skis apart with the feet on them, and that a change-over bends to the plank and hands on to the next
+# profile's figure with no jump. Exits 1 on any failure.
 # With `-- --dump <file>` it writes every part of every pose as JSON for tools/figure_preview.py, which
 # draws them on the CPU: a headless run has no pictures.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
 const Figure = preload("res://scripts/rider_figure.gd")
-const PROFILES := ["ski", "snowboard", "snowskate"]
+const PROFILES := ["ski", "snowboard", "splitboard", "snowskate"]
 const CHASE_HEAD_Y := 1.6  # chase_camera.gd looks from here
 const SLOPE_DEG := 30.0
 const SLOPE_AT := Vector3(0.0, 0.0, -1500.0)  # a point on the slope, which falls towards -z through it
@@ -40,6 +42,8 @@ func _run() -> void:
 		await _lengths()
 		await _riding()
 		await _blend_and_writes()
+		if _profile_name in ["ski", "splitboard"]:
+			await _on_skins()
 	var args := Array(OS.get_cmdline_user_args())
 	var at := args.find("--dump")
 	if at >= 0:
@@ -375,6 +379,52 @@ func _feet_on_plank(rider: CharacterBody3D, label: String) -> void:
 	for side in [-1.0, 1.0]:
 		worst = maxf(worst, fig.ankle_position(side).distance_to(fig.foot_rest_position(side)))
 	_check("%s: feet within %.3f m of the plank" % [label, worst], worst < 0.03)
+
+
+## Walks on a traverse of the slope, whose 30° is the most the nap holds straight up, with the skis apart and
+## the feet on them, and changes over to riding: the body bends to the plank, and no frame moves the head far
+## as the next profile's figure takes over.
+func _on_skins() -> void:
+	var rider := _new_rider()
+	var ride_profile: Resource = rider.profile
+	rider.place(SLOPE_AT + Vector3(0.0, 0.05, 0.0), Vector3(1.0, 0.0, 1.0).normalized())
+	await _frames(40)
+	rider.put_on_skins()
+	await _frames(120)
+	var fig: Figure = rider.figure
+	var standing: float = fig.head_position().y - rider.global_position.y
+	rider.tuck = true
+	var apart := 0.0
+	var worst := 0.0
+	for i in 8 * Engine.physics_ticks_per_second:
+		await physics_frame
+		apart = maxf(apart, absf((fig.ankle_position(-1.0) - fig.ankle_position(1.0)).dot(rider.heading)))
+		for side in [-1.0, 1.0]:
+			worst = maxf(worst, fig.ankle_position(side).distance_to(fig.foot_rest_position(side)))
+	_check("on skins: the feet up to %.2f m apart along the plank, on it within %.3f m" % [apart, worst], apart > 0.25 and worst < 0.03)
+	_snapshot("skinning", rider)
+	var moved: bool = rider.change_over()
+	await _frames(45)
+	var bent: float = fig.head_position().y - rider.global_position.y
+	_check("changing over: bent to the plank, the head %.2f m up (%.2f m walking)" % [bent, standing], moved and bent < standing - 0.2)
+	_snapshot("changing over", rider)
+	var bent_at: Vector3 = fig.head_position()
+	var was := bent_at
+	var most := 0.0
+	while rider.changing_over():
+		await physics_frame
+		most = maxf(most, rider.figure.head_position().distance_to(was))
+		was = rider.figure.head_position()
+	for i in 3:  # the first frames of the new figure's blend
+		await physics_frame
+		most = maxf(most, rider.figure.head_position().distance_to(was))
+		was = rider.figure.head_position()
+	await _frames(30)
+	# A blend takes 28 % of the way in its first frame; a figure that started afresh would take all of it.
+	var whole: float = rider.figure.head_position().distance_to(bent_at)
+	_check("the next profile's figure takes over: the head %.3f m in a frame at most, of the %.2f m it rises" % [most, whole],
+			rider.profile == ride_profile and whole > 0.3 and most < whole * 0.5)
+	await _free(rider)
 
 
 ## A step to a crash takes about 0.15 s and never jumps; and the figure writes nothing back.

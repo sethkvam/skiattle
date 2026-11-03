@@ -1,0 +1,36 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rider_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+kind = "splitboard"
+name = "Splitboard"
+stance = 1
+shoulder_open_deg = 25.0
+mu_glide = 0.035
+mu_brake = 0.65
+mu_skid = 0.35
+mu_steel = 0.2
+mu_concrete = 0.3
+cda_up = 0.5
+cda_tuck = 0.35
+grip = 10.0
+grip_heel = 8.5
+carve = 0.75
+turn_slow = 2.6
+turn_fast = 0.85
+switch_keep = 1.0
+rides_switch = true
+skate = 2.0
+skate_max = 6.0
+v_plane = 5.3
+trim_max = 0.21
+wet_area = 0.2
+cf_wet = 0.004
+skins_path = "res://riders/splitboard_skins.tres"
+plank_color = Color(0.72, 0.38, 0.12, 1)
+jacket_color = Color(0.55, 0.3, 0.65, 1)
+grab_tuck = "Nose grab"
+grab_brake = "Tail grab"
+grab_plain = "Indy"

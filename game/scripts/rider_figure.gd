@@ -45,6 +45,7 @@ class Pose:
 	var deck_yaw := 0.0             # ... and under the feet
 	var deck_rest_yaw := 0.0        # rad, tail first after an odd shove-it
 	var deck_turning := false       # it has further to turn
+	var changing := false           # changing over between skins and riding
 
 
 ## Segment lengths as fractions of stature, Drillis and Contini (1966), as Winter's Biomechanics and Motor
@@ -83,17 +84,22 @@ const BOOT_BACK := 0.083    # m, the ankle behind the middle of the foot
 const GRAB_HALF := {"ski": 0.72, "snowboard": 0.68, "snowskate": 0.36}  # m from the feet to where a grab holds the end
 const GRAB_TIP := {"ski": 0.95, "snowboard": 0.80, "snowskate": 0.50}   # rad the plank tips to bring that end to the hand
 const GRAB_LIFT := {"ski": 0.15, "snowboard": 0.15, "snowskate": 0.38}  # m the knees bring it up by: a deck is short
+const SHAPE_OF := {"splitboard": "snowboard", "skins": "ski"}  # the profile kinds built as one of the three shapes
+const STRIDE_M := 0.88      # m walked to a whole stride on skins, each ski ahead once; a choice
+const STRIDE_HALF := 0.22   # m a ski slides ahead of the middle at the end of its step
 
 enum {
 	PELVIS_X, PELVIS_Y, PELVIS_Z, PELVIS_PITCH, PELVIS_YAW, PELVIS_ROLL,
 	SPINE_PITCH, SPINE_YAW, SPINE_ROLL, HEAD_PITCH, HEAD_YAW,
 	PLANK_LIFT, PLANK_PITCH, PLANK_YAW, WEDGE, FOOT_LIFT, FOOT_PITCH, KNEE_DOWN,
 	HAND_LX, HAND_LY, HAND_LZ, HAND_RX, HAND_RY, HAND_RZ, ELBOW_DOWN, POLE_ANGLE,
-	RIG_X, RIG_Y, RIG_Z, NUMBERS,
+	RIG_X, RIG_Y, RIG_Z, STRIDE, NUMBERS,
 }
 
 var profile: Resource
 var body_radius := 0.3      # m, rider.gd's RADIUS
+var _shape := "ski"         # which of the three bodies this profile's kind is built as
+var _stride_at := 0.0       # rad, how far through a stride the walk is
 
 var _rig: Node3D
 var _plank: Node3D          # the skis, the board or the deck, and the feet with them
@@ -139,9 +145,11 @@ var _look_yaw := 0.0        # ... and the head off the chest, towards the way it
 
 ## The body for the profile's kind: two skis with poles, one board with its bindings (front +15°, back
 ## -6° off across the board, a common all-mountain setting) and no poles, or a snowskate's deck, 21.6 by
-## 82.6 cm with its kicked nose and tail, and the feet loose on it.
+## 82.6 cm with its kicked nose and tail, and the feet loose on it. A splitboard is the board with its seam
+## showing; on skins it, or a pair of skis, is two planks of the profile's plank_size with skins under them.
 func build(prof: Resource, radius: float) -> void:
 	profile = prof
+	_shape = SHAPE_OF.get(profile.kind, profile.kind)
 	body_radius = radius
 	_want.resize(NUMBERS)
 	_now.resize(NUMBERS)
@@ -155,7 +163,7 @@ func build(prof: Resource, radius: float) -> void:
 	_foot_rest.clear()
 	_foot_yaw.clear()
 	var top := 0.03
-	if profile.kind == "snowskate":
+	if _shape == "snowskate":
 		top = 0.0625
 		_deck = Node3D.new()
 		_deck.name = "Deck"
@@ -163,18 +171,23 @@ func build(prof: Resource, radius: float) -> void:
 		_part(_deck, _box(Vector3(0.216, 0.025, 0.56)), plank, Vector3(0.0, 0.05, 0.0))
 		for z in [-1.0, 1.0]:  # the kicks, nose at -z
 			_part(_deck, _box(Vector3(0.216, 0.025, 0.14)), plank, Vector3(0.0, 0.07, z * 0.343), Vector3(z * -0.3, 0.0, 0.0))
-	elif profile.kind == "snowboard":
+	elif _shape == "snowboard":
 		_part(_plank, _box(Vector3(0.25, 0.03, 1.40)), plank, Vector3(0.0, 0.015, 0.0))
 		for z in [-1.0, 1.0]:
 			_part(_plank, _box(Vector3(0.25, 0.02, 0.10)), plank, Vector3(0.0, 0.03, z * 0.74), Vector3(z * -0.35, 0.0, 0.0))
+		if profile.kind == "splitboard":
+			_part(_plank, _box(Vector3(0.01, 0.004, 1.40)), _paint(Color(0.10, 0.12, 0.18)), Vector3(0.0, 0.031, 0.0))
 	else:
+		var size: Vector2 = profile.plank_size
 		for x in [-0.13, 0.13]:
 			var ski := Node3D.new()
 			ski.position.x = x
 			_plank.add_child(ski)
 			_skis.append(ski)
-			_part(ski, _box(Vector3(0.09, 0.03, 1.7)), plank, Vector3(0.0, 0.015, -0.1))
-			_part(ski, _box(Vector3(0.09, 0.02, 0.12)), plank, Vector3(0.0, 0.05, -0.99), Vector3(0.45, 0.0, 0.0))
+			_part(ski, _box(Vector3(size.x, 0.03, size.y)), plank, Vector3(0.0, 0.015, -0.1))
+			_part(ski, _box(Vector3(size.x, 0.02, 0.12)), plank, Vector3(0.0, 0.05, -0.14 - size.y / 2.0), Vector3(0.45, 0.0, 0.0))
+			if profile.on_skins():
+				_part(ski, _box(Vector3(size.x * 0.8, 0.006, size.y * 0.92)), _paint(Color(0.10, 0.12, 0.18)), Vector3(0.0, 0.0, -0.1))
 	for side in [-1.0, 1.0]:  # left, right
 		_rest_foot(side, top)
 	_build_body()
@@ -191,9 +204,9 @@ func _rest_foot(side: float, top: float) -> void:
 	var at := Vector3(side * 0.13, top + ANKLE_Y, 0.0)
 	if profile.stance != 0:
 		var front: bool = side * profile.stance < 0.0
-		var z: float = 0.22 if profile.kind == "snowskate" else 0.28
+		var z: float = 0.22 if _shape == "snowskate" else 0.28
 		at = Vector3(0.0, top + ANKLE_Y, -z if front else z)
-		var bind := 0.0 if profile.kind == "snowskate" else deg_to_rad(15.0 if front else -6.0)
+		var bind := 0.0 if _shape == "snowskate" else deg_to_rad(15.0 if front else -6.0)
 		yaw = -profile.stance * (PI / 2.0 - bind)
 	_foot_rest.append(at + Vector3(0.0, 0.0, BOOT_BACK).rotated(Vector3.UP, yaw))
 	_foot_yaw.append(yaw)
@@ -236,7 +249,7 @@ func _build_body() -> void:
 		_part(hand, _capsule(0.04, HAND_LENGTH), gloves, Vector3(0.0, -HAND_LENGTH / 2.0, 0.0))
 		_upper.append(upper)
 		_fore.append(fore)
-		if profile.kind == "ski":
+		if _shape == "ski":
 			var pole := _joint(_rig, "Pole" + tag, Vector3.ZERO)
 			var shaft := _paint(Color(0.55, 0.57, 0.60))
 			_part(pole, _cylinder(0.01, 1.15), shaft, Vector3(0.0, -1.15 / 2.0 + 0.08, 0.0))
@@ -250,6 +263,16 @@ func _joint(parent: Node3D, joint_name: String, pos: Vector3) -> Node3D:
 	j.position = pos
 	parent.add_child(j)
 	return j
+
+
+## Stands as `was` stood, the figure this one replaces: a change of profile under a rider goes on blending
+## from there, with nothing jumping.
+func carry_from(was: Node3D) -> void:
+	_now = was._now.duplicate()
+	_up = was._up
+	_lean = was._lean
+	_plank_heading = was._plank_heading
+	_stride_at = was._stride_at
 
 
 ## Back to rest after a place(): the next pose starts from upright, and takes all of it at once.
@@ -477,9 +500,31 @@ func _choose(p: Pose, delta: float, right: Vector3) -> void:
 		w[POLE_ANGLE] = 1.0
 	elif not p.on_snow and (p.air_s > AIR_POSE_S or p.popped or p.grab_name != ""):
 		_in_air(w, p)
+	elif p.changing:
+		_changing_over(w)
+	elif profile.on_skins():
+		_skinning(w, p, delta)
 	else:
 		_on_snow(w, p, right)
 	w[PELVIS_Y] -= 0.16 * _absorb if not _prone else 0.0
+
+
+## Changing over: bent to the plank, the hands down at it.
+func _changing_over(w: PackedFloat64Array) -> void:
+	_at(w, 0.62, 0.10, 0.85, 0.35)
+	_hands(w, 0.20, 0.40, 0.20)
+	w[POLE_ANGLE] = 1.3
+
+
+## Walking on skins: upright, one ski slid ahead of the other by how far it has walked, and the hands swinging
+## against the feet. Slipping back or standing still it holds where the stride had got to.
+func _skinning(w: PackedFloat64Array, p: Pose, delta: float) -> void:
+	_at(w, 0.93, 0.04, 0.12, 0.06)
+	_stride_at = fmod(_stride_at + maxf(p.velocity.dot(p.heading), 0.0) * delta / STRIDE_M * TAU, TAU)
+	var swing := sin(_stride_at) if p.tuck else 0.0
+	w[STRIDE] = STRIDE_HALF * swing
+	_hand(w, -1.0, 0.30, 1.02, 0.27 - 0.12 * swing)
+	_hand(w, 1.0, 0.30, 1.02, 0.27 + 0.12 * swing)
 
 
 func _in_air(w: PackedFloat64Array, p: Pose) -> void:
@@ -517,7 +562,7 @@ func _deck_in_air(w: PackedFloat64Array, p: Pose) -> void:
 func grab_point(grab: String) -> Array:
 	var stance: int = profile.stance
 	var back_hand := -1.0 if stance < 0 else 1.0
-	var half: float = GRAB_HALF[profile.kind]
+	var half: float = GRAB_HALF[_shape]
 	var on_ski := 0.13 if stance == 0 else 0.0
 	if grab == profile.grab_tuck:
 		var hand := back_hand if stance == 0 else -back_hand
@@ -531,14 +576,14 @@ func grab_point(grab: String) -> Array:
 
 ## A grab: the knees up and the plank tipped to bring the part it names to the hand, and the other arm out.
 func _grabbing(w: PackedFloat64Array, p: Pose) -> void:
-	var tip: float = GRAB_TIP[profile.kind]
+	var tip: float = GRAB_TIP[_shape]
 	if p.grab_name == profile.grab_tuck:
 		w[PLANK_PITCH] = tip
-		w[PLANK_LIFT] = GRAB_LIFT[profile.kind]
+		w[PLANK_LIFT] = GRAB_LIFT[_shape]
 		_at(w, 0.62, 0.12, 0.60, 0.30)
 	elif p.grab_name == profile.grab_brake:
 		w[PLANK_PITCH] = -tip
-		w[PLANK_LIFT] = GRAB_LIFT[profile.kind]
+		w[PLANK_LIFT] = GRAB_LIFT[_shape]
 		_at(w, 0.62, 0.20, 0.30, 0.15)
 	else:
 		w[PLANK_LIFT] = 0.25
@@ -690,8 +735,8 @@ func _leg(i: int, side: float, s: PackedFloat64Array, plank_xf: Transform3D, pel
 	var wedge := s[WEDGE] * side
 	if not _skis.is_empty():
 		_skis[i].rotation = Vector3(0.0, wedge, 0.0)
-		_skis[i].position.x = side * (0.13 + s[WEDGE] * 0.4)
-	var rest := _foot_rest[i] + Vector3(side * s[WEDGE] * 0.4, s[FOOT_LIFT], 0.0)
+		_skis[i].position = Vector3(side * (0.13 + s[WEDGE] * 0.4), 0.0, side * s[STRIDE])
+	var rest := _foot_rest[i] + Vector3(side * s[WEDGE] * 0.4, s[FOOT_LIFT], side * s[STRIDE])
 	var foot_basis := plank_xf.basis * Basis(Vector3.UP, _foot_yaw[i] + wedge)
 	var ankle: Vector3 = plank_xf * rest
 	var hip: Vector3 = pelvis_xf * Vector3(side * HIP_WIDTH / 2.0, 0.0, 0.0)
@@ -793,7 +838,7 @@ func plank_position(at: Vector3) -> Vector3:
 
 ## The ankle's rest on the plank (side -1 left, +1 right), and where the ankle is, in world space.
 func foot_rest_position(side: float) -> Vector3:
-	return _plank.global_transform * _foot_rest[0 if side < 0.0 else 1]
+	return _plank.global_transform * (_foot_rest[0 if side < 0.0 else 1] + Vector3(0.0, 0.0, side * _now[STRIDE]))
 
 
 func ankle_position(side: float) -> Vector3:
