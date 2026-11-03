@@ -22,11 +22,14 @@ const Rider = preload("res://scripts/rider.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Synth = preload("res://scripts/sound_synth.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 const RIDE_S := 20
 const HOLD_V := 20.0        # m/s the rider is held at for the rules
 const SETTLE_FRAMES := 40   # physics frames for a loop to reach its level (RISE_DB_S and FALL_DB_S)
 const TOL_DB := 0.01
+
+var _saves := ""  # the scratch folder
 
 var _ok := true
 var sound: Node
@@ -55,6 +58,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
+	_saves = Scratch.saves()
 	var args := Array(OS.get_cmdline_user_args())
 	var at := args.find("--trace")
 	var trace_path: String = args[at + 1] if at >= 0 else ""
@@ -452,8 +456,7 @@ func _modes_checks() -> void:
 ## Each volume applied, saved, read back from a scratch file and applied again; muted, every bus silent.
 func _volume_checks() -> void:
 	var settings: Node = get_root().get_node("Settings")
-	var tmp := OS.get_environment("TMPDIR")
-	settings.path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_sound_%d.json" % OS.get_process_id())
+	settings.path = _saves.path_join("settings.json")
 	settings.load_file()
 	settings.apply()
 	_check("no file: the volumes at their defaults", settings.values.volume_master == 1.0 and settings.values.volume_effects == 1.0
