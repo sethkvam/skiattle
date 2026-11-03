@@ -622,8 +622,7 @@ m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m
 tucked, so it comes off Colman Pool at about 6 m/s where the skis come off at 7, and a 180 that rides away
 rather than costing 30 % of the speed. The autopilot rides every run on it: the city 13/13, Baker 38/38, Stevens
 75/75 and Crystal 139/139, with 5, 5, 1 and 3 falls (skis: 7, 5, 0 and 6), all listed in Falls the autopilot
-still takes. Known limits: the figure is still
-primitives (one plank, two angled bindings, no poles, the torso turned to the stance), the heelside figure is a
+still takes. Known limits: the heelside figure is a
 choice, and the push and turn rates are the skis'; the picker adds D2's profile when it lands.
 
 Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
@@ -742,12 +741,95 @@ reported rather than passed: the limits weren't loosened, and the snowskate has 
 baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
 
 Known limits: a spin or a flip of the body carries the deck with it, as if held, where a loose deck might leave; a bailed
-deck is back under the rider when it gets up; grinds wait for S2, and S4 hasn't scored the names yet; the figure is
-primitives, headless, and nobody has looked at it. A manual has no balance to keep beyond the 15° rule.
+deck is back under the rider when it gets up; grinds wait for S2, and S4 hasn't scored the names yet. A manual has no
+balance to keep beyond the 15° rule.
 
 Sources: Ambition's decks (8.5" × 32.5", channelled base) as SkatePro lists them, https://www.skatepro.ca/en/327-33521.htm;
 Crockett, K. and Jensen, J. (2007), Kinematic analysis and muscular activity of skateboard propulsion in experienced
 participants, ISBS proceedings, https://ojs.ub.uni-konstanz.de/cpa/article/view/555.
+
+### The rider's figure
+
+What the player sees of a rider is `scripts/rider_figure.gd`, a jointed body built from primitives, on skis with
+poles, a board or a deck. `rider.gd` keeps the capsule and the physics, and each physics frame hands the figure a
+`Pose`, a plain copy of the state it needs. The figure holds no reference to the rider, has no collision, and casts
+shadows; the chase camera's ray and every contact stay on the capsule. Work on the figure stays off the physics, so it
+needs no ride review.
+
+The body is 1.75 m, with its segments from Drillis and Contini's fractions of stature, as Winter prints them:
+
+| Segment | Fraction of H | m |
+|---|---|---|
+| Head, chin to crown | 0.130 | 0.228 |
+| Shoulder line to chin | 0.870 − 0.818 | 0.091 |
+| Hip to shoulder line | 0.818 − 0.530 | 0.504 |
+| Shoulder width | 0.259 | 0.453 |
+| Chest width | 0.174 | 0.305 |
+| Hip width | 0.191 | 0.334 |
+| Upper arm | 0.186 | 0.326 |
+| Forearm | 0.146 | 0.256 |
+| Hand | 0.108 | 0.189 |
+| Thigh | 0.530 − 0.285 | 0.429 |
+| Shin | 0.285 − 0.039 | 0.431 |
+| Ankle height | 0.039 | 0.068 |
+| Foot length, breadth | 0.152, 0.055 | 0.266, 0.096 |
+
+Standing, the knees bent and the back over, the middle of the head is 1.575 m over the soles on skis and
+1.534 m on the board and the deck, within 0.1 m of the 1.6 m the chase camera works from.
+
+Each pose is a row of numbers: where the pelvis is and how the spine bends, where the plank is, and where the hands go.
+A frame picks the row its state wants and blends towards it, 95 % of the way in 0.15 s (a rate of 20/s), then solves the
+legs and arms by two-bone IK, so the feet stay on the plank and a hand on what it holds.
+
+| Pose | What moves | Set by |
+|---|---|---|
+| Standing | Knees bent 42° on skis, poles trailing | `on_snow` |
+| Tuck | Knees 105°, the back 74° over and the hands ahead of the chin, the poles under the arms; on a board and a deck 52° over | `tuck` above the push's top speed, as for the drag area |
+| Carve | Over by the angle whose tangent is the turn's sideways acceleration over gravity, v·ω/g, up to the 50° cap and to what the edges hold (19° on a deck); fading out below 12 m/s. The hips give and the upper body stands back up by 35 % of the lean | `steer` and the profile's turn rates |
+| Skid | Weight back, knees deep, the shoulders towards the slide, up on the edge that holds it; skis braking with no slide in a wedge | `brake`, or a slide past 25–70 % of the speed |
+| Jump | A crouch with the charge, the legs long and the arms up for 0.2 s after the pop, knees up in the air | `charge`, `popped`, `air_s` |
+| Grab | The plank tipped and the knees up until the hand is on the part the grab names: tip or nose, leading hand; tail, trailing hand; a safety outside the ski; an indy on the toe edge between the bindings. On skis it is the right hand | `grab` with `tuck` or `brake`, as `rider.gd` names them |
+| Flip, spin | Tucked up in a flip; the shoulders lead a spin | `flip`, `spin` |
+| Switch | The board and body stay where they were and the heading turns round them; the shoulders open towards the tail and the head looks over the other shoulder | `riding_switch` |
+| Manual | The deck's end up 12°, the other on the snow, the weight over it | `manual` |
+| Flick | The deck up 0.25 m and the feet 0.14 m above it while it turns | `deck_turning` |
+| Crash | On its side, 80° over, drawn in so the body lies over the capsule, curled with the arms out | `fallen` |
+| Getting up | 0.5 s rolling back up off the snow, knees deep, a hand on the snow | `fallen` ending |
+| Grind | Over by the lean, crouched, arms out, the upper body against the lean | `grinding`, `grind_lean` |
+| Wall ride | The soles on the wall, one hand reaching in towards it | `wall_riding` |
+| Prone | Flat on the mat, square to the lane, up on the elbows with the head at the sights' 0.35 m (`biathlon.gd`). The body lies behind the rider's spot, so a board and a deck lie across behind the feet. Poles left aside | `ride.gd`'s `_lie_down()` asks the figure |
+
+A heading that jumps in one frame (a backwards landing, a crash turning down its slide) is eased out over the same 0.15 s,
+as a grind's lock already was. The rifle hangs on the figure's spine, so it stays on the back in a tuck and on a boarder.
+
+Seen along its heading (`tools/figure_preview.py`), the skier's silhouette is 0.62 m² standing and 0.38 m² tucked, without
+the poles, which with the drag areas of 0.5 and 0.22 m² makes a drag coefficient of 0.81 and 0.58. That is a comparison and
+not a check: nothing in the physics reads the figure. On the board the figure is side on to the wind, 0.45 m² standing and
+0.42 m² tucked: it folds less, and the board's 0.35 m² tucked says so too (Rider profiles).
+
+A pose took 26 to 110 µs in a loop. A whole frame with one rider on a made slope, the old figure and this one riding side by
+side at a load average of about 25, took a median of 604 and 713 µs, so the figure adds about 18 % to a ride's frames and to
+the gate's rides; those numbers are noisy at that load. One of a heat's others out of sight isn't posed.
+
+`capture.gd -- --riders` renders the views with the rider in them for the owner: seven poses on each profile, from ahead
+and from the side. Headless it checks that each view holds the figure, and `tools/figure_preview.py` draws the poses from
+`test_rider_figure.gd -- --dump` on the CPU, flat shaded, which shows their shape and nothing of the game's light.
+
+Known limits:
+
+- The body is primitives, and nobody has looked at it at a real display yet: the poses are choices, checked only by
+  those CPU drawings. The carve's 50° cap and everything in the pose table but the lean's formula and the blend are looks.
+- The figure rolls about the soles, so in a hard carve the head is well inside the capsule's line while the physics, the
+  camera and the shadow's contact with the snow stay on the capsule.
+- It stands square to the snow under it, as the old figure did, where a skier on a steep slope stays nearer upright.
+- Pushing, stepping up a rise and a slow turn have no pose of their own: the rider stands through them.
+- In a standing bout the hands stay at the sides with the rifle shouldered in front; only prone puts them on it.
+- The ground under a crash is taken as level across the figure, so on a side slope part of the body can lie in the snow.
+
+Sources: Drillis, R. and Contini, R. (1966), *Body segment parameters*, New York University report 1166-03, as printed in
+Winter, D. A., *Biomechanics and Motor Control of Human Movement*, Figure 4.1 (the course copy at
+https://courses.grainger.illinois.edu/me481/sp2021/Anthro-Winter.pdf); the grabs from https://en.wikipedia.org/wiki/Indy_grab
+and Snowboard Addiction's guide, https://snowboardaddiction.com/blogs/tramp-board-training/112716804-the-complicated-world-of-snowboard-grabs.
 
 ### Events, heats and medals
 
@@ -1178,6 +1260,8 @@ $G --path game --script res://tools/bench.gd -- --presets high --terrain /tmp/sk
 (cd ~/.t3/projects/skiattle && $G --path game --script res://tools/capture.gd)   # main: game/captures there
 for p in medium high; do SKIATTLE_PRESET=$p $G --path game --script res://tools/capture.gd && mv game/captures game/captures-$p; done
 SKIATTLE_PRESET=high $G --path game --script res://tools/capture_resorts.gd -- crystal
+# the rider's figure: seven poses on each of three profiles, from two sides, in game/captures/rider_*.png (about a minute)
+$G --path game --script res://tools/capture.gd -- --riders
 ```
 
 The bench flies three stops: the Elliott Bay waterfront from Pier 66 to Colman Dock, 40 m up, facing the
@@ -1196,7 +1280,6 @@ Known limits:
   occlusion's radius haven't been tuned against them.
 - The resolution sets the window. Fullscreen draws at the screen's size, and the render scale brings
   it down.
-- The skier is still built from capsules.
 
 ## Verification
 
@@ -1225,12 +1308,13 @@ numbers are in `data/out/verify_report.json`.
 | The ten hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks, the street spots, the built features) | 13/13: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the ten runs finish in 111–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 3.6 m off the line, no wall hit; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 5 runs fall 6 times and get up (Falls the autopilot still takes, below). On the snowboard 13/13 as well, 5 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course with the autopilot as the rider, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). The cross qualifies 1st of 16 in 112.67 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it wins its quarterfinal, semifinal and big final against three autopilots each (132.9, 123.5 and 117.3 s ridden until all four are in); the small final holds the semifinals' 3rd and 4th; gold is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (30,000 of 30,000, 29,000 and 12,000) counts: bronze. The freeride starts 0.00 m from its gate, 327 m over the arch, and finishes through the arch, 0.3 m from its middle, in 107.7 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
-| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 130 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
+| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 119 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,858 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
+| The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
 
@@ -2174,7 +2258,10 @@ stream 6.2; Baker alone took 17.2 min, its stream 15.7). `make city` does the sa
 and `make rebuild` runs both. `AREAS=crystal` (or `AREAS="baker stevens"`) limits the ski-area
 steps to those areas. `make quick` and `make gate` run `tools/validate.sh`, and `make runs
 AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'` rides only those,
-with a trace each second). `make data` in a worktree runs `tools/link_main_data.sh`. Every headless
+with a trace each second). `tools/ride_trace.sh record <dir>` rides every run on all three profiles and writes a
+full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27), and
+`tools/ride_trace.sh diff <a> <b>` compares two sets, for a change that shouldn't move a ride.
+`make data` in a worktree runs `tools/link_main_data.sh`. Every headless
 Godot step goes through `tools/godot.sh`, which ends it after a time limit and fails on a script
 error in its output, since a tool script that throws keeps Godot running. The import and the scene
 builds get three tries, because a scene build now and then hangs at startup and passes when run
