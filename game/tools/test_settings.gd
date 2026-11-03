@@ -6,12 +6,13 @@
 #     the environment's and the sun's values read back off Seattle's scene and a ski area's;
 #   - Medium against the scene as built (the look before the settings), a missing, unreadable or
 #     partly wrong file, SKIATTLE_PRESET, and the screen off the run picker.
-# The file it writes is in the temp folder, never the player's user://settings.json.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --path game --script res://tools/test_settings.gd
 extends SceneTree
 
 const Sun = preload("res://scripts/sun.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 ## NOAA_Solar_Calculations_day.xls (gml.noaa.gov/grad/solcalc/calcdetails.html) as published: lat 40° N,
 ## lon 105° W, UTC-6, 21 Jun 2010. [local hour, refraction-corrected elevation, azimuth] from its cached
@@ -43,8 +44,7 @@ func _run() -> void:
 	if not _check("Settings autoload present", settings != null):
 		quit(1)
 		return
-	var tmp := OS.get_environment("TMPDIR")  # a sandbox may allow only its own
-	settings.path = (tmp if tmp != "" else OS.get_temp_dir()).path_join("skiattle_test_settings.json")
+	settings.path = Scratch.saves().path_join("settings.json")
 	_file_checks()
 	settings.values = SettingsScript.preset_values("high")
 	settings.apply()

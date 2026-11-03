@@ -30,7 +30,7 @@ const MEDALS := ["gold", "silver", "bronze"]
 const PLAYER := "you"
 const GROUND_CHUNK := 16  # terrain cells a side per heightmap of ground_strip(), as Terrain3D's own
 
-## The career file; a test points it at a scratch file before the map loads.
+## The career file; ride.gd's save_dir sets it.
 static var career_path := "user://career.json"
 
 
