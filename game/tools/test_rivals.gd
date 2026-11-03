@@ -253,7 +253,8 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 				int(b.get("place", 0)) == place and b.has("time_s") and String(ride.career.medals.get(e.id, "")) == Events.medal_for_place(place)) and ok
 		slowest = maxf(slowest, d.ms)
 		for o in ride.others:
-			times["%s %s" % [e.id, o.id]] = o.finish
+			if ride.career.grudge(o.id) == 0:  # with --grudge these are no measure of riding without one
+				times["%s %s" % [e.id, o.id]] = o.finish
 		ride._show_menu()
 		await physics_frame
 	print("    slowest race: %.1f ms a physics frame" % slowest)
