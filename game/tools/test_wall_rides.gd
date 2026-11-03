@@ -16,6 +16,7 @@
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
+const Spots = preload("res://scripts/spots.gd")
 
 const SITES := 12
 const SCAN_M := 150.0
@@ -105,10 +106,10 @@ func _wall_sites(terrain: Terrain3D, rider: CharacterBody3D) -> Array:
 	return sites
 
 
-## A wall's first OSM way, or 0 if it has none: a comparator that throws hangs the test.
-func _way(n: Node) -> float:
-	var ids: Array = n.get_meta("osm_ids", [])
-	return ids[0] if not ids.is_empty() else 0.0
+## A wall's OSM way, as in the key saved finds use (Spots.key_of), or 0 if it has none: a comparator that throws
+## hangs the test.
+func _way(n: Node) -> int:
+	return Spots.osm_id(n)
 
 
 ## Facades beside the runs: scanned along each hand-picked run, every SCAN_M of horizontal metres, as a
