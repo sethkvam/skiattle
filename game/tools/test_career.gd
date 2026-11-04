@@ -19,7 +19,7 @@ const Ride = preload("res://scripts/ride.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
-const FINDS := 1300  # #62's review: the spot book holds under 1,300
+const FINDS := 1319  # the spots the book holds (README, The spot book)
 
 var _dir := ""
 
