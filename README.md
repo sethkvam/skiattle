@@ -101,7 +101,7 @@ metre of climb costs 30 m of distance. Each point sits on the surface a skier ri
 terraces and plazas included, under roofs and skybridges, and only surfaces Godot collides with (the
 mesh nodes named `-col`, and the water of Colman Pool and Drumheller Fountain), so a cherry crown is not a floor. No run meets a
 wall, that is a rise of more than 1.5 m between points 2 m apart, or anything a level ray 1 m above the
-snow hits, and the 46 trees whose trunks stood on a run's line (mostly street trees on footways) are
+snow hits, and the 45 trees whose trunks stood on a run's line (mostly street trees on footways) are
 cleared. The rider rides all twelve under the game's own physics (see Verification). Seattle Center's Space
 Needle and Science Center stand on a rise above Mercer Street, so the Queen Anne run ends at MoPOP below
 them. The plaza south of Husky Stadium climbs, so the Red Square run ends at the light rail station in
@@ -111,7 +111,7 @@ Three times the relief turns some stairs and paths into cliffs and ledges. A fli
 about 40–55°, and a path cut across a slope keeps its width while the slope beside it triples: on the 2 m
 grid it is a knife edge. A real path is level across its width, so wherever the ground 4 m to one side of a
 run stands more than 1 m off the line's height, the export levels the ground within 4 m of the line to the
-line's height, blending back over 2 m more (`groom` in `50_export_engine.py`, 5,509 vertices on the twelve runs;
+line's height, blending back over 2 m more (`groom` in `50_export_engine.py`, 5,723 vertices on the twelve runs;
 not under decks, roofs or water). The path becomes an 8 m piste with the slope's cliff beyond it. Stairs
 are along the line, not across it, so the ride test still sent the skier flying down the Blaine Street
 stairs, crashing on the West Mercer Street stairs and scraping the sides of Kinnear Park's switchback
@@ -221,17 +221,16 @@ so they hold exactly the trees that are drawn. No ride in the last gate touched 
 
 `test_tree_collision.gd` reports what they cost: the frame time riding 500 m through each map's densest tile of
 them, 2,400 frames with the boughs and 2,400 without, in turn, casting what the autopilot casts and moving as the
-rider does. Headless there is no drawing, which colliders don't add to. These ran at a load of 22–40 on 12 cores,
-so the worst frames (up to 126 ms either way) are the machine's:
+rider does. Headless there is no drawing, which colliders don't add to. These ran in the strict gate at a load of 4–8 on 12 cores:
 
-| Map | Boughs in the tile (at most live) | Frame p50, without / with | Frame p99, without / with | `fill_now`, without / with |
+| Map | Boughs in the tile (at most live) | The node's `update` p99, without / with | Frame p99, without / with | `fill_now`, without / with |
 |---|---|---|---|---|
-| Seattle | 60 (14) | 0.141 / 0.049 ms | 0.748 / 0.662 ms | 1.3 / 1.7 ms |
-| Mt. Baker | 2,492 (847) | 0.157 / 0.152 ms | 2.288 / 2.295 ms | 9.2 / 7.4 ms |
-| Stevens Pass | 1,655 (814) | 0.335 / 0.237 ms | 4.581 / 4.358 ms | 13.0 / 5.6 ms |
-| Crystal Mountain | 1,204 (330) | 0.230 / 0.079 ms | 2.863 / 2.866 ms | 2.7 / 8.9 ms |
+| Seattle | 60 (14) | 0.092 / 0.098 ms | 0.292 / 0.288 ms | 0.9 / 1.2 ms |
+| Mt. Baker | 2,492 (847) | 0.110 / 0.139 ms | 0.300 / 0.323 ms | 1.3 / 2.0 ms |
+| Stevens Pass | 1,655 (814) | 0.115 / 0.125 ms | 0.302 / 0.327 ms | 1.5 / 2.2 ms |
+| Crystal Mountain | 1,204 (330) | 0.132 / 0.151 ms | 0.320 / 0.338 ms | 1.4 / 1.6 ms |
 
-The boughs' cost doesn't show above that noise: the p99s stay within 0.23 ms of each other, of a 16.7 ms frame.
+The figure to read is the node's own `update` p99, of a 16.7 ms frame: at most 0.03 ms more with the boughs on a quiet machine, and 0.2–0.3 ms more at Stevens (0.445 to 0.774 ms) and Crystal (0.597 to 0.815 ms) at a load of 22–40. A frame's p99 is the machine's load, up to 4.6 ms at that load either way, so it says nothing of the boughs.
 
 Known limits:
 
@@ -358,24 +357,25 @@ The street spots are the city's collectibles, as SSX 3's crystals are its peaks'
 `scripts/spot_book.gd` records them. A spot is found the first time the rider grinds it, rides its wall, or is on
 the snow within 3 m of its line in plan (the autopilot keeps within 2.4 m of a line), between 3 m over its top and
 3 m under its foot, so a deck overhead doesn't count. The first find shows a line on the HUD: `Spot found: rail,
-Howe Street Stairs   13 of 1,279`. The set is saved at once in the career file as `found`, each spot under a key with the Unix
+Howe Street Stairs   13 of 1,319`. The set is saved at once in the career file as `found`, each spot under a key with the Unix
 time of its find and how it was found (`grind`, `wall` or `pass`), which task Q2 will want. The key is the spot's kind and its
 smallest OSM id, as `rail:311211010`, since a spot's id is only its place in a list sorted by height and S8 moves 947 of them;
 a spot with no OSM id, or a plaza's ledge, which shares its plaza's id, adds its end rounded to 2 m (`Spots.key_of`). Finds under
-the autopilot count, as its best times do, until Q2 says otherwise. The picker shows `Spots found 13 of 1,279` under its title and, on a run's line, `spots 1 of 5`: how many of
+the autopilot count, as its best times do, until Q2 says otherwise. The picker shows `Spots found 13 of 1,319` under its title and, on a run's line, `spots 1 of 5`: how many of
 the spots within 25 m of that line in plan are found. It writes nothing to the rider, and it watches only the rider
 you ride, not a heat's others.
 
-Only spots with meta `rideable` true count. On the current `street_spots.json` that is 1,279 of the 2,623 placed:
+Only spots with meta `rideable` true count. On the current `street_spots.json` that is 1,319 of the 3,317 placed:
 
 | Kind | Placed | In the book |
 |---|---|---|
 | Rails | 941 | 310 |
 | Stair sets | 807 | 265 |
-| Ledges | 356 | 326 |
-| Walls | 487 | 371 |
+| Ledges | 418 | 381 |
+| Walls | 470 | 356 |
 | Banks | 11 | 7 |
 | Skateparks | 21 | 0 |
+| Gaps, wallrides, banks to walls, roof drops | 649 | 0: markers, with nothing to grind or ride |
 
 Both counts come from the map, not from the code, so they follow a rebuilt `street_spots.json`.
 
@@ -386,9 +386,9 @@ the spots' layer (8) while the ride lasts and takes the spot from what it hits.
 
 Known limits:
 
-- **Half the book is out of reach for now.** Of the 1,279, 31 lie within 25 m of any of the 19 courses, 80 within the
-  60 m that puts a rider back on the line, 151 within 150 m and 367 within 500 m. `docs/GAME_LOOP.md`'s goal of half
-  the spots (640) needs a way to ride off the lines: task R2's free ride, which the book needs no change to count.
+- **Half the book is out of reach of the runs.** Of the 1,319, 32 lie within 25 m of any of the 21 courses, 87 within the
+  60 m that puts a rider back on the line, 165 within 150 m and 397 within 500 m. `docs/GAME_LOOP.md`'s goal of half
+  the spots (660) needs a way to ride off the lines: R2's free ride, which the book counts with no change.
 - **A run rarely finds one on its own.** S1 clears spots from a hand-picked run's line out to 3 m, the same as the
   book's reach. The autopilot finds none on the Admiral Way cross (no rideable spot within 3 m of its line), Admiral to
   Alki Beach or Queen Anne to the Needle. On those a player has to leave the line to find one.
@@ -1019,12 +1019,13 @@ https://www.tetongravity.com/complete-guide-to-improving-your-splitboard-transit
 
 ### Web slinging
 
-Hold C, or press the right stick, and the rider shoots a web at the nearest built thing in a cone 30° wide. The
-cone is centred 30° over the skis' heading, so it covers 15–45° up, reaching 60 m and only to places at least 10 m
+Hold C, or press the right stick, and the rider shoots a web at a built thing in a cone 30° wide: the highest place within 8 m
+of the nearest, since the nearest alone is low on its wall and the arc runs into that wall under the anchor. The
+cone is centred 30° over the skis' heading, so it covers 15–45° up, reaching 95 m and only to places at least 10 m
 over the soles. Its 160 rays run against layer 1 and stick only to a `StaticBody3D`, so they go through the terrain
 and the streamed trunks. A miss changes nothing, and with the key still down the shot is tried again every 0.1 s.
 A yellow dot marks where a shot would stick, a white line shows the web, and the HUD gives its length. The cone's
-width, the 60 m and the 10 m are the task's game values; the aim, the 0.1 s and the dot are choices. Spider-Man 2 (2004) is
+width and the 10 m are the task's game values, the 95 m and the 8 m are game values the owner chose on 2026-11-03 (95 m for Husky Stadium's roof at 90 m and the hand), and the aim, the 0.1 s and the dot are choices. Spider-Man 2 (2004) is
 credited with this: in its console versions he could "shoot webbing at an actual building, unlike previous games where
 he shot webbing up into the sky", with ray casting finding the places (Wikipedia, below). That is why a web here needs a building.
 
@@ -1032,20 +1033,22 @@ Where a shot sticks depends on the height around it. From every 25 m of the hand
 
 | Run | Places | A shot sticks | Median rope (m) |
 |---|---|---|---|
-| First Hill to Smith Tower | 51 | 51 % | 44 |
-| Pike Street to the piers | 85 | 48 % | 47 |
-| Queen Anne to the Needle | 67 | 28 % | 50 |
-| Beacon Hill to the stadiums | 108 | 54 % | 40 |
-| Phinney Ridge to Gas Works | 135 | 16 % | 29 |
-| Red Square to Husky Stadium | 55 | 13 % | 46 |
-| Volunteer Park to Lake Union | 108 | 2 % | 36 |
-| Admiral to Alki Beach | 83 | 1 % | 39 |
-| Kinnear Park to Elliott Avenue | 66 | 12 % | 38 |
-| High Point to the Fauntleroy ferry | 197 | 6 % | 24 |
+| First Hill to Smith Tower | 51 | 65 % | 51 |
+| Pike Street to the piers | 85 | 61 % | 53 |
+| Queen Anne to the Needle | 67 | 37 % | 57 |
+| Beacon Hill to the stadiums | 108 | 65 % | 45 |
+| Phinney Ridge to Gas Works | 135 | 19 % | 39 |
+| Red Square to Husky Stadium | 54 | 24 % | 63 |
+| Volunteer Park to Lake Union | 108 | 2 % | 38 |
+| Admiral to Alki Beach | 83 | 6 % | 76 |
+| Kinnear Park to Elliott Avenue | 66 | 18 % | 53 |
+| High Point to the Fauntleroy ferry | 196 | 6 % | 27 |
+| Discovery Park to Lawtonwood | 65 | 0 % | - |
+| Interlaken ravine | 26 | 12 % | 59 |
 
-The aim came from the same count: 25°, 30°, 35° and 40° stick at 53, 51, 45 and 43 % of First Hill and 59, 54, 49 and 44 %
+The aim came from the same count at the first 60 m of reach: 25°, 30°, 35° and 40° stuck at 53, 51, 45 and 43 % of First Hill and 59, 54, 49 and 44 %
 of Beacon Hill. 30° is the highest of them within a few points of the best, since a lower aim takes
-lower anchors further off, which lift the rider less. A shot costs about 1 ms on average (0.5–1.9 ms over these runs, at a load of 30–50 on 12 cores), and the dot spreads its rays
+lower anchors further off, which lift the rider less. A shot costs 0.3 ms on average, and at worst under 5 ms at a load of 4–8 on 12 cores, and the dot spreads its rays
 over 8 frames.
 
 **The swing.** The rope takes the speed along itself and nothing else, so it is at right angles to the motion and does no
@@ -1085,33 +1088,32 @@ The landmarks a player will try first are not all in reach. From the ground, on 
 
 | Landmark | Shots that stick to it |
 |---|---|
-| Space Needle | 22 of 196 |
-| Great Wheel | 16 of 168 |
+| Space Needle | 27 of 196 |
+| Great Wheel | 23 of 168 |
 | Lumen Field's roof | 9 of 1,088 |
 | T-Mobile Park's roof | 0 of 600 |
 | Husky Stadium's roof | 0 of 1,020 |
 
-Those last two roofs start 72 m and 90 m over the ground, stretched as towers are, so they are past a web's 60 m from the ground, and only something higher can reach them.
+Those last two roofs start 72 m and 90 m over the ground, stretched as towers are. At the cone's steepest 45°, 95 m reaches 68 m up from flat ground, so neither sticks from the ground. From 5 m up a shot sticks to each, which a jump or a swing gives, and `test_web.gd` fails if either takes more than 30 m. A shot from the ground would take about 100 m to T-Mobile Park's and 126 m to Husky Stadium's, or a steeper cone.
 
-A roof is a hard target from the street, and a held web usually ends against a wall. From every 10 m of First Hill and Pike Street, heading along the run,
+A roof is a hard target from the street. Holding a web used to end against a wall by default, 116 of 168 at 18 m/s and 156 of 168 at 24 m/s, so the owner asked for two rules on 2026-11-03: the higher anchor above, and a web asks for no key to ride a wall it meets under the 7.67 m/s of a crash. From every 10 m of First Hill and Pike Street, heading along the run,
 not steering, and holding on for up to 7 s unless a flight to a roof turns up:
 
 | Speed | Places | A web sticks | Crashed into a wall on the web | The same starts with no web: crashed |
 |---|---|---|---|---|
-| 18 m/s | 341 | 168 | 116 | 24 (17 walls, 7 landings) |
-| 24 m/s | 341 | 168 | 156 | 31 (24 walls, 7 landings) |
+| 18 m/s | 341 | 210 | 47 | 18 |
+| 24 m/s | 341 | 210 | 93 | 27 |
 
-The anchor is on a wall, so the arc reaches that wall about a quarter of a swing after the closest approach: 8 m/s into it for 18 m/s on a rope
-from 10 m up, just over the crash. Let go before then and the rider flies on. Over five headings (the line, and 15° and 30° to each side), 1 of 1,079 swings at 18 m/s and 7 of 1,079 at
+The anchor is on a wall, so the arc can still reach that wall about a quarter of a swing after the closest approach, and faster than the crash. The rest mostly end riding the wall, or hang on with nothing in reach. Turned toward the buildings it stays a wall: at 30° off the line 241 of 276 at 18 m/s and 253 of 276 at 24 m/s crash. Let go before then and the rider flies on. Over five headings (the line, and 15° and 30° to each side), 2 of 1,194 swings at 18 m/s and 13 of 1,194 at
 24 m/s reached a roof and rode off it; those are the test's sites. These count a rider that never lets go early, so they say nothing of how often a person would crash.
 
 Known limits: the web passes through whatever comes between the hand and the anchor, and doesn't wrap a corner. It takes
-the nearest face in the cone, as the task says, not the best for a swing, so a low one gives a short rope. A rope can't add energy, so there
+the highest of what is near in the cone, not the best for a swing. A rope can't add energy, so there
 is no pumping, and a chain of swings only lasts while the rider has height or speed to spend. The tow's lift doesn't unload the
 snow's friction, which is under 0.2 m/s² at the most. The physics swings from a point 1 m over the soles; only the figure tilts, about that point, and its hand is about
 1 m higher. On a timed run, more than 60 m off the line still resets the rider, so a long swing can be cut short. Webs work in events too. Standing higher than its anchor, as on a roof it swung onto,
-the rider's web lets go. A person should try: whether a web should reach the stadium roofs (it would take about 90 m, or a longer reach only for them), the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
-is fair or needs a rule (a wall ride taking the hit, or a higher anchor than the nearest), and whether the last two limits need one.
+the rider's web lets go. A person should try: whether reaching the stadium roofs only from 5 m up is enough, the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
+is now fair, and whether the last two limits need a rule.
 
 Sources: OpenStax, *University Physics Volume 1*, section 8.3, Example 8.7,
 https://openstax.org/books/university-physics-volume-1/pages/8-3-conservation-of-energy. *Spider-Man 2 (2004 video
@@ -1431,7 +1433,7 @@ Known limits:
 ### Ghosts and rivals
 
 **Ghosts.** Each run is recorded at every physics frame, and the fastest on each line and rider is kept in a `career_ghosts`
-folder beside the career file: 292 kB for the 110.6 s of First Hill to Smith Tower, so about 1.6 MB for the longest
+folder beside the career file, one for each category (Clean and assisted bests): 240 kB for the 90.9 s of First Hill to Smith Tower, so about 1.6 MB for the longest
 run. It rides alongside the next run as a see-through figure labelled Your best, with the gap to it on the HUD. A
 run that didn't cross the line or missed a gate isn't kept. A timed run, a cross's heats and a race share one ghost per
 line and rider; a freeride and a biathlon, which end elsewhere on their courses, each keep their own, and a survival
@@ -1440,16 +1442,16 @@ has none. A ghost has no collider and no ride reads it, so it can't change a rid
 A snapshot is 11 floats (`ghost.gd`): the time, the position, the heading, the normal the body lines up with, the
 steer, the time in the air, the flip so far and a set of flags. That is the state H1's figure takes, bar the velocity,
 which comes from the positions either side, so a ghost has the rider's jointed figure and its lean, tuck and falls.
-`test_rivals.gd` checks a recorded ride of First Hill to Smith Tower, which falls and so asks the most of a replay, at
+`test_rivals.gd` checks a recorded ride of First Hill to Smith Tower at
 `--fixed-fps 60`:
 
-| Check | Over 6,634 frames | Limit |
+| Check | Over 5,451 frames | Limit |
 |---|---|---|
 | Read back from its file, against the rider it recorded | 0.0000 m at worst | 0.1 m |
 | Its figure drawn on a second ride, against the first ride | 0.0001 m at worst | 0.1 m |
 | Which way its figure faces, against the rider's | 0.0° at the median and the 99th percentile | 5° and 45° |
-| The same inputs ridden again through the physics on a newly loaded map | 0.0000 m at worst, 110.58 s both times | 0.1 m |
-| The same run at 20 Hz, as M1 would send it | 0.106 m at worst, 0.036 m at the 99th percentile | M1's own 0.5 m |
+| The same inputs ridden again through the physics on a newly loaded map | 0.0000 m at worst, 90.87 s both times | 0.1 m |
+| The same run at 20 Hz, as M1 would send it | 0.091 m at worst, 0.042 m at the 99th percentile | M1's own 0.5 m |
 
 **Rivals.** A rival is the autopilot on a racing line, at limits over its 6 m/s² and 26 m/s (`rivals.gd`, the roster in
 `events.json`). The roster's 15 go from 6.5 m/s² and 27 m/s up to 10 m/s² and 32 m/s, and a grudge can take the fastest
@@ -1474,34 +1476,34 @@ Three rules keep the rivals from what the plain autopilot's look-ahead would cos
   the table 16 riders take 2.47 ms a physics frame at a load of 8 and 4.45 ms at 26, against 26 ms before it at about
   30, and 4 riders 1.1 ms at a load of 8.
 - **No crawling over a lip.** A rival plans to come off a lip at 8 m/s or more. At the autopilot's 4 m/s, 3 of the 15
-  dropped down the face of James Street's second 5 m drop and touched its steepest triangle, losing 2.4–3.1 m/s (6
+  dropped down the face of James Street's second 5 m drop, before F1 graded it, and touched its steepest triangle, losing 2.4–3.1 m/s (6
   and 8 m/s touched none of them; 10 m/s touched 1).
 - **The run-in to water is the plain autopilot's.** For 130 m before water a line is the centre line's own points and
   takes the plain autopilot's reading of its lips and its 6 m/s². Read from another start along the line, the same
   snow reads other speeds (12.5 m/s for 16.2 at Colman Pool), and braking for them left 9 of the 15 too slow to skim.
 
-**Races.** The rider and three rivals (Kai, Ines and Wren, the fastest, the middle and the slowest kind) race each hand-picked
-run on its own ground (above) to SSX's finish order: the places as riders cross the line, the rest by how far they got.
+**Races.** The rider and three rivals (Kai, Ines and Wren, the fastest, the middle and the slowest kind) race each of the first ten hand-picked
+runs on its own ground (above) to SSX's finish order: the places as riders cross the line, the rest by how far they got.
 You ride on to the line even if all three are in. Medals go by place, as in SSX Tricky's finals (the game's manual, `docs/GAME_LOOP.md`), and the best
 place and time go in the career file. The rider below is the plain autopilot, passing through the rivals, in the order `test_rivals.gd` rides them:
 
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 111.1 s | 107.9 s | 108.7 s | 113.2 s |
+| First Hill to Smith Tower | 91.4 s | 85.3 s | 88.2 s | 93.5 s |
 | Pike Street to the piers | 228.6 s | 228.3 s | 226.3 s | 231.5 s |
 | Queen Anne to the Needle | 193.4 s | 181.7 s | 184.1 s | 189.4 s |
 | Beacon Hill to the stadiums | 370.8 s | 352.5 s | 357.2 s | 365.5 s |
 | Phinney Ridge to Gas Works | 376.5 s | 345.8 s | 353.0 s | 365.3 s |
-| Red Square to Husky Stadium | 176.5 s | 157.2 s | 160.0 s | 168.4 s |
+| Red Square to Husky Stadium | 172.9 s | 155.1 s | 158.0 s | 166.0 s |
 | Volunteer Park to Lake Union | 250.8 s | 238.5 s | 241.8 s | 246.6 s |
 | Admiral to Alki Beach | 216.4 s | 204.9 s | 210.6 s | 212.0 s |
 | Kinnear Park to Elliott Avenue | 157.3 s | 151.4 s | 145.1 s | 158.5 s |
-| High Point to the Fauntleroy ferry | 624.0 s | 600.7 s | 603.9 s | 613.7 s |
+| High Point to the Fauntleroy ferry | 619.1 s | 596.5 s | 600.5 s | 609.3 s |
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
-They fall 0–3 times a run, where the plain autopilot falls 0–2 times (Falls the autopilot still takes), and get up
-and ride on. Wren falls more often than the plain autopilot on First Hill, Pike Street and Kinnear Park, and finishes
-behind it on those three.
+They fall 0–2 times a run, where the plain autopilot falls 0–1 times (Falls the autopilot still takes), and get up
+and ride on. Wren falls more often than the plain autopilot on Pike Street and Kinnear Park and finishes behind it on those
+two, and on First Hill, where nobody falls since F1 graded James Street, it finishes behind at its lower limits.
 
 **Knocks and grudges.** Two riders touch within 0.8 m of each other (the 0.3 m bodies and their arms) and 1.5 m of height.
 At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
@@ -1516,9 +1518,9 @@ knock the plain autopilot down once.
 Known limits:
 
 - **No wall hit holds with the rider passing through.** The gate's ten races have touches off, so that they measure how
-  the rivals ride. With touches on and the plain autopilot as the rider, nine runs have no knock and no hit. On First
-  Hill the rider knocks Wren down at 622 m, where all four are falling at the same drops, and Wren then loses 4.8 m/s on
-  the face at 629 m. The cross and one race with every grudge at its most have touches on, with no wall hit.
+  the rivals ride, as the owner accepted for box 1 on 2026-11-03: none hits a wall on the rebuilt data, F1's James Street included. With touches on and the plain autopilot
+  as the rider, before F1, nine runs had no knock and no hit, and on First Hill the rider knocked Wren down at 622 m and Wren lost 4.8 m/s on
+  a face F1 has since graded. That one hasn't been ridden again with touches on. The cross and one race with every grudge at its most have touches on, with no wall hit.
 - **A fall can still meet a wall.** Over all 15 rivals on all ten runs, 150 rides all finish and 149 hit nothing. Wren
   lost 14 m/s on the end of Admiral Way's second berm in that sweep's sequence, having fallen first. Raced alone, or in the
   same field on that run alone, it took no hit.
@@ -1715,9 +1717,9 @@ the nearest start and points at it.
 
 | Autopilot, seed 13 | Skis | Snowboard |
 |---|---|---|
-| Survived | 11:48.3 | 11:29.8 |
-| Kills (bowled over) | 4,761 (32) | 4,775 (25) |
-| Level at 5:00, at 10:00, at the end | 8, 18, 30 | 9, 19, 29 |
+| Survived | 11:10.5 | 11:22.0 |
+| Kills (bowled over) | 4,433 (34) | 4,470 (24) |
+| Level at 5:00, at 10:00, at the end | 8, 20, 27 | 9, 20, 30 |
 | Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
 | Medal | Silver | Silver |
 
@@ -1759,7 +1761,7 @@ Known limits:
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
   it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best (that sweep came before F1
-  moved High Point's start; seed 13 on skis now reaches 11:48.3). Its health before 10:00
+  moved High Point's start and S8's spots; seed 13 now reaches 11:10.5 on skis and 11:22.0 on the board, still silver). Its health before 10:00
   never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
   level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
   these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
@@ -1991,15 +1993,15 @@ bump into the rotor's height between the eight places the ring reads.
 Q2, so `ride.gd`'s `heli_open` starts true. Q2 sets it from the goal, and when it's false H says "The heli opens with the
 city's goal" and the ride goes on. The test runs it both ways.
 
-| Drops (`test_heli.gd`, 44 s at load 19 to 30) | Where they landed | At worst |
+| Drops (`test_heli.gd`, 24 s at a load of 4–8) | Where they landed | At worst |
 |---|---|---|
-| Seattle's 19 run starts | 16 on the ground, 3 on structures (below) | 32 m from the start |
+| Seattle's 21 run starts | 20 on the ground, and the big air's on Lumen Field's stands (below) | 32 m from the start |
 | Seattle's 2 bus stops and 5 gates | The gates exactly; the stops at 11.3 and 40 m | Mt. Baker and Stevens' stop is too close to its towers for a rotor |
 | Each ski area's top lift on skis, the board and the snowskate: Baker's Chair 8, Stevens' 7th Heaven, Crystal's Chair 6 | Beside the terminal | 24 m from it |
 | 50 random points on Seattle | 23 roofs, 5 on high ground, 22 by a street, off the map or the water | 72 m over the ground, 4,681 m from the pick |
-| 50 on Baker | 49 on high ground, 1 roof | 10 m over the ground, 158 m from the pick |
+| 50 on Baker | 49 on high ground, 1 roof | 10 m over the ground, 149 m from the pick |
 | 50 on Stevens | 49 on high ground, 1 at the first run | 1,371 m from the pick |
-| 50 on Crystal | 50 on high ground | 153 m from the pick |
+| 50 on Crystal | 49 on high ground, 1 on a piste | 1,903 m from the pick |
 
 Finding the place took up to 320 ms at that load, in the frame the map closes, for the pick at Stevens that fell back twice
 and tried 3,278 places, and up to 58 ms in Seattle. At load 46 those were 730 and 240 ms. The slowest frame of the whole
@@ -2010,9 +2012,8 @@ Known limits:
 - **Nobody has seen it.** The shot, the heli (boxes at an H125's size, its rotor turning) and the map's purple marks need a
   display. Start a free-ride, press H, and pick somewhere far: does the camera keep the heli in frame, does the cut from the
   hover to the chase camera read as a drop, and is 5 to 9 s too long to watch?
-- **Two run starts are up on structures until F1.** Red Square's starts 20 m over the snow and High Point's on the library's
-  roof, so the drops for them land 8 m off, on Raitt Hall's roof and the library's. F1 moves those starts. The big air's
-  in-run stands only for its event, so its start's drop is 32 m off on Lumen Field's stands.
+- **One run start is up on a structure.** The big air's in-run stands only for its event, so its start's drop is 32 m off on
+  Lumen Field's stands. F1 moved Red Square's and High Point's starts onto the snow.
 - **A drop can land out of reach of its bus.** Mt. Baker and Stevens' stop is 40 m from the nearest place a rotor fits,
   over the 15 m that boards it, so that one means riding 25 m.
 - **A drop at a gate doesn't start the event,** as a free-ride started on one doesn't. Ride 30 m off and back.
@@ -2339,13 +2340,13 @@ numbers are in `data/out/verify_report.json`.
 | Skins (`test_rider_physics.gd`, `test_ride_mode.gd`), on the skis and the splitboard: up a 20° plane on a box and on a heightmap against Munter's own sum; standing on it; on the level; over a 0.2 m curb on both; at a 35° plane, straight up and on a traverse; up 20° ground bumped by 0.1 m; up First Hill's real cells of 22–26°; a change-over from a walk on the plane, W held all through it, and from 1.5 m/s on the level; refused fast and in the air; T on a plain run, in an event and from `tour_from()` | 314 m/h up against 314, 0.255 m/s along it, on both shapes; 0.000 m stood in 5 s; 1.11 m/s on the level against 1.11; both curbs passed; 14.2 m down the 35° plane in 5 s, and 0.88 m up it in 10 s on the traverse; 312 m/h over the bumps, 0.24 m at least in any second; 327 m/h up First Hill. The profile changes at 2.0 s on skis and 5.0 s on the splitboard, the speed 0.000 m/s either side and rising 0.0000 m/s at most through it, 0.0° off across the slope and 0.000 m slid in the next 2 s; 15.3 m/s after 6 s riding off, rising at most 0.050 m/s a frame. The figure (`test_rider_figure.gd`): the feet up to 0.41 m apart in a stride and on the plank within 0.015 m; the head down from 1.43 to 0.85 m changing over, and at most 0.205 m in a frame (0.281 on the splitboard) of the 0.67–0.73 m it rises as the next figure takes over | ✅ within 5 % of the pace; over the bumps 280–350 m/h and 0.2 m in any second; First Hill over 280 m/h; under 0.001 m/s of rise and 0.01 m/s across the change; profile within 2 frames of `change_s`; under 1° off across and 0.01 m slid; the feet on the plank within 0.03 m; the head under half its rise in a frame |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
-| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features) | 15/15: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 69–624 s, mean 7.2–12.0 m/s, top 17.8–27.5 m/s, at most 6.1 m off the line (Interlaken; the others 3.6 m), one hit of 4.8 m/s on Interlaken's ground; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 6 runs fall 8 times and get up (Falls the autopilot still takes, below). On the snowboard 15/15 as well, 6 runs with 8 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
+| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features) | 15/15: the event courses in 10–113 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 69–620 s, mean 7.2–14.5 m/s, top 17.4–27.5 m/s, at most 6.1 m off the line (Interlaken; the others 3.6 m), one hit of 4.8 m/s on Interlaken's ground; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from about 11.9 to 8.0 m/s. 4 runs fall 5 times and get up (Falls the autopilot still takes, below). On the snowboard 15/15 as well, 3 runs with 5 falls | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s |
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls | ✅ |
 | Scoring (`test_ride_mode.gd`, `test_rider_physics.gd`): a scripted trick sequence on the rider's own signals on a Trick run, a boost meter held and let go on a timed run, and the thrust on the flat on all three profiles | 360 + Safety (2,000) clean and a Backflip (1,500, hard) chain to 3,500 ×2 and bank at 7,000 after 3 s; a 720 is lost to a crash; a grind, a wall ride and a manual (1,500 each) bank ×3 at the finish: 20,500. It is read back from the file, a worse run leaves it, and the menu shows it. A 720 fills half the meter; 1 s held spends a fifth at 1.5 m/s²; in the air it holds, empty it stops, a hard Backflip fills 0.375; a Trick run fills but doesn't spend. A boosted 1:25 goes beside a clean 1:30 and the button reads both, labelled, after a reload; a clean 1:28 moves only the clean best, a boosted 1:27 moves neither, and a web counts as an assist too. A save with no mark loads as clean, and one S4 marked boosted as assisted. Ghosts keep a file for each category. Thrust on the flat from 12 m/s for 2 s: 13.74 m/s on skis and 13.43 on the board and the snowskate, each its integrated figure, 2.88 and 2.81 m/s more than without; standing or braking it adds nothing | ✅ the score fixed; best scores kept as best times are; the meter as specified; a clean best and an assisted one, neither displacing the other |
 | Judges (`test_events.gd`): a scripted big air final from a seed, a scripted slopestyle, a scripted freeride on `Judging.Watch`'s frames with and without a 3 s stop, three real jumps with tricks on J1's big air, and scripted landings along Kinnear Park's line going back and a real run down it | Seed 2026: 89.25, 61.25 (the repeat), 58.50, counting 147.75 and not the repeat's 150.50; the same seed gives the same marks, another seed others; six judges a jump, the high and low out. The freeride scores 65.25, and 62.25 with a 3 s stop or side-slip: every judge 3 lower. Deductions 1–3, 15–20 by their bands. The real jumps: 73.25, 48.25, 64.50, 137.75, silver. Going back on Kinnear Park's line: a 1080 at 370 m counts, and after R to 300 m it doesn't, from there or from 360 m, nor does a rail, until past 370 m; the run's difficulty is 10.67, not 18.67. Ridden forward with tricks, 0.00 m back and 0 hits void. A crashed Backflip stays off the career's list, and landing it next counts as new | ✅ the same from a seed; a repeated trick counts once; a 3 s stop loses 3 points; ground scores once; a crash isn't landed |
-| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course against 15 rivals, with the autopilot as the rider on the best line at the most a rival can reach, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). All 15 rivals ride the qualification in 109.3–113.7 s with no wall hit, and the rider qualifies 1st of 16 in 108.95 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it rides its quarterfinal, semifinal and big final against three rivals each with no wall hit by anyone, and takes bronze, a place that its own knocks on the line it shares with them make no measure of pace; the small final holds the semifinals' 3rd and 4th; the medal is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 79.4 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a 16-rider cross from qualification to its final with no wall hit; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
+| Events (`test_events.gd`): scripted score lists through the rankings and the score hook; the Admiral Way cross ridden end to end on J1's course against 15 rivals, with the autopilot as the rider on the best line at the most a rival can reach, then Seattle loaded again and the Lumen Field big air's three jumps ridden with a scripted hook; the Cowboy Cliffs freeride ridden from its gate, then the rider moved 100 m off the line | slopestyle B 80 > C 71.5 > A 71.5 (on the other run) > D 55; big air B 160 > D 142 > A 140 (its second backflip not counted) > C 95 (one trick three times: one jump counts). All 15 rivals ride the qualification with no wall hit, and the rider qualifies 1st of 16 in 108.95 s; the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it rides its quarterfinal, semifinal and big final against three rivals each with no wall hit by anyone, and takes bronze, a place that its own knocks on the line it shares with them make no measure of pace; the small final holds the semifinals' 3rd and 4th; the medal is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.9 m from its middle, in 78.8 s, put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a 16-rider cross from qualification to its final with no wall hit; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Ghosts and rivals (`test_rivals.gd`): a ride recorded and replayed four ways (Ghosts and rivals, above); each of the ten runs raced by the plain autopilot and three rivals; a rival knocked down, across a restart, then all three at their worst grudge | The replay at most 0.0001 m off the ride it recorded, and the same inputs through the physics again 0.0000 m off. With the rider passing through them, all three rivals finish all ten runs with no wall hit, each over the plain autopilot's limits, in a finish order that goes by the line, with the place, time and medal in the career file (with touches on, Known limits above). A brush at 1 m/s closing knocks nobody down; 5 m/s closing does, each rider left at 12.5 m/s; the grudge is read back after a restart at 10.65 m/s² and 32.65 m/s for 10 and 32, and that rival steers at the rider from 6 m and knocks it down. With every grudge at its most all three are faster than without, with no wall hit | ✅ the replay within 0.1 m; no wall hit on any run with the rider passing through; every rival over 6 m/s² and 26 m/s; the grudge faster, with no wall hit |
-| Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis: 85.1 s, seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 84.7 s on skis and 88.0 s on the board, both gold. The Exterminator: 94.8 s and 95.6 s, under gold's 99 s. Bear Pits: through the arch in 48.1 s and 48.4 s, put back 0 times | ✅ every event finishes on its ski area's ground, on each rider the box names |
+| Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis against 15 rivals: 70.5 s, seeded 2nd, 2nd in the big final, silver kept in the career file and shown in the picker, no wall hit. Queens: 65.1 s on skis, gold, and 72.4 s on the board, 9th. The Exterminator: 94.9 s and 95.6 s, under gold's 99 s. Bear Pits: through the arch in 47.7 s and 47.9 s, put back 0 times, scoring 43.50 and 45.00 of 100 | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 24.9 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.1, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:08.88. On the snowboard, 5 of 5 and 4 of 5, 6:48.90 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above) | ✅ all but a look at it, which needs a display |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
@@ -2354,14 +2355,14 @@ numbers are in `data/out/verify_report.json`.
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.1, 0.4 and 2.1 km, up to 1,745, 1,324 and 4,465 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
-| Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 19 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.29 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
+| Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 21 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.29 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
 | On foot (`test_walker.gd`): out of the bindings on South Michigan Street; up the Blaine Street Stairs; a curtain wall, a blank wall and a ledge; a punched-window facade to its roof and riding off it on all three planks; 60 s up Smith Tower; three 5-minute random walks (a stairway, a steep hillside, a building and its roof) with a look every 0.1 s for a mesh around the walker, which is shown to see one from inside a building; the bus to Stevens Pass and walking there | 1.093 m/s against the cited 1.111 ± 5 %. Blaine in 163.0 s against the cited 163.6 ± 10 %. The curtain and blank walls refuse it, and a 1.2 m ledge is mantled. 13.5 m climbed at 5.52 m/min with 8 holds in 4.0 floors. The click-in goes from 0.00 m/s to 0.00, then at most 0.119 m/s in any frame to the roof's edge. In a mesh on none of the looks, and under the collider's ground on no frame | ✅ within the cited rates, no mesh, no ground |
 | Trunks and boughs (`test_tree_collision.gd`), on Seattle and each ski area: at a small conifer with 8 m of clear ground before it, a ray at 1 m and one just over the collider, a capsule, and the rider at 5 and 12 m/s on skis and on the board; the ray at a conifer just over the 6 m limit and, in the city, a deciduous tree under it; the camera 2 km away and back | Each ray stops at the collider's surface, within 0.02 m, and the one over it passes. The capsule stops within 0.03 m of its contact. At 5 m/s the rider stops within 0.02 m of it with no crash, and at 12 m/s crashes at 11.5 m/s into `TreeCollision`, on both profiles. The taller conifer and the deciduous tree, crowns 3.5–4.2 m, stop the ray at the trunk. 2 km away the ray misses, and back it hits. The frame time is in Forest runs and boughs | ✅ rays within 0.06 m, the capsule and the rider within 0.1 m, the crash by the wall rule |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,835 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Street spot samples on full-density returns (`57_verify_street_spots.py`), read by eye against a test fixed before the draw | Plaza ledges 18 of 23 real; gaps 7 of 8, wallrides 2 of 3, banks to walls 1 of 1, roof drops 23 of 23 | ❌ plaza ledges: S8's bar is 20 of 23. The other kinds have no bar: this is their precision |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
-| The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again | 1,279 rideable of 2,623 placed. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
-| Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 12.4 m over the ground and rides 87 m and off its edge, on skis, and 85 and 80 m on the board and the deck. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (816 rides, 42,046 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
+| The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again; the map renumbered | 1,319 rideable of 3,317 placed, each under a key of its own. Renumbered, as a rebuild does, the map keeps its finds. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
+| Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, the higher anchor, a wall met with no key, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 13.5 m over the ground and rides 81 m and off its edge, on skis, and 83 and 84 m on the board and the deck. A web's higher anchor stands up the wall from the nearest hit, and a wall met on a web at a wall ride's angle is ridden with no key, where the same run with no web isn't. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (816 rides, 42,046 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
@@ -2458,7 +2459,7 @@ Known limits:
   are named by the keys held, not by a hand on the plank. The skier and the boarder are figures built from
   primitives (Rider profiles).
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
-  harder: 14 of the 274 runs have a fall on skis and 12 on the snowboard (Falls the autopilot still takes, below).
+  harder: 11 of the 274 runs have a fall on skis and 9 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
@@ -2474,7 +2475,7 @@ Known limits:
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
   to the floor of the pool or the seabed and is put back at the checkpoint.
-- Where the export levels the ground across a run (5,509 vertices), the engine terrain departs from the
+- Where the export levels the ground across a run (5,723 vertices), the engine terrain departs from the
   lidar by design: up to 4 m either side of the line, it stands at the line's height.
 - James Street's grade reaches 4 m either side of the line, and 2 m more to blend. Past that the ground under
   I-5's decks keeps the gap fill's steps, so a rider well off the line can still meet one, and so can a rider on
@@ -2552,10 +2553,12 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 17 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
-trunks and rejoined the line after a fall, more before F1 moved two starts onto the snow and graded James Street). The ski areas' 8 are on K4's ground and reroute (Rideable),
+are the 13 falls on skis in the last run of every ride test (25 before the autopilot read the snow, dodged
+trunks and rejoined the line after a fall, 17 before F1 moved two starts onto the snow and graded James Street). The ski areas' 8 are on K4's ground and reroute (Rideable),
 with Baker on all 44 of its lidar tiles: Baker 5, two on The Canyon; Stevens none; Crystal 3, one of them
-Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.2 m EFH. With K4's first
+Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.2 m EFH. Crystal's went from 6 to 3 by
+changing the course, not by riding better: R4's 12 m clearing deleted the 5.5 m conifer behind Bear Pits' fall at 97 m and
+the 4.9 m one behind Northway Bowl's at 214 m, and Snorting Elk Bowl's lip fall at 76 m went with them as a knock-on. With K4's first
 reroute, which ignored height, Baker fell 8 times on its 44 tiles and 8 on the first build's 35, and
 Crystal 3; with the blend alone Baker fell 6 times on 35 tiles, before that 7, and on the gridded DEM 8,
 The Chute among them.
@@ -2579,11 +2582,11 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Brain Damage (Crystal) | 41 m | 3.9 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Northway Bowl (Crystal) | 65 m | tilted, 10.2 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 16 falls in 12 runs. In the city:
+On the snowboard (`--rider snowboard`) the same ride tests take 13 falls in 9 runs. In the city:
 Volunteer Park's tilted landing, a 3.2 m landing at 2071 m on Pike Street to the piers, and three on the
 Interlaken ravine (5.0 m at 475 m, 5.1 m at 507 m, tilted at 6.7 m at 539 m). At Baker: Pan Face (4.6 m), The Canyon (tilted at 272 m, then
 9.0 m/s into the ground at 335 m) and Gunners Bowl (5.5 m and 5.8 m, where the skis fall once). At
-Stevens a tilted landing on Tye Cliffs/Chutes (2.0 m), which the skis ride clean. At Crystal: Bear Pits
+Stevens a tilted landing on Tye Cliffs/Chutes (2.3 m), which the skis ride clean. At Crystal: Bear Pits
 (4.3 m) and Northway Bowl (tilted, 9.3 m). It misses Kinnear Park's lip on both
 courses, Lower Canuck's, The Canyon's lip at 280 m and Brain Damage: a different speed at the same lips, not
 a better rider.
@@ -2820,17 +2823,16 @@ K4 and K5 moved it.
 medals by place in the big final (Events, heats and medals). A ski area's Terrain3D gives a heat its ground as Seattle's does:
 253 heightmaps under Brennan's Trail and 261 under Queens' stretch. At Stevens, by 385 rays within 40 m of the rider, the strip
 lies 0.000 m from Terrain3D's own collision, and by rays every 100 m along the line, past the camera's reach, 0.000 m from the
-terrain's heights. Under the autopilot, with no wall hit and no fall in any stage:
+terrain's heights. The field is X1's 15 rivals (Ghosts and rivals), and the test's rider is `test_events.gd`'s: the autopilot on the best line at the most a rival can reach, on seed 1, since a plain autopilot goes out in its quarterfinal. With no wall hit and no fall in any stage of the rider's:
 
-| Course, rider | Qualification | The caps: 18, 15, 12 m/s | The bracket |
+| Course, rider | Its qualification | The field's | The bracket |
 |---|---|---|---|
-| Brennan's Trail, skis | 85.1 s | 87.6, 91.3, 100.2 s | Seeded 1st; 1st in every heat: gold |
-| Brennan's Trail, board (two runs, not in the test) | 87.8 s | 87.6, 91.3, 100.2 s | Seeded 6th; 2nd in its quarterfinal, 1st in its semifinal, 4th in the big final: no medal |
-| Queens, skis | 84.7 s | 88.7, 95.5, 109.3 s | Seeded 1st; 1st in every heat: gold |
-| Queens, board | 88.0 s | 88.5, 95.4, 109.3 s | Seeded 1st; 1st in every heat: gold |
+| Brennan's Trail, skis | 70.5 s | 69.9–79.9 s | Seeded 2nd; 1st in its quarterfinal and semifinal, 2nd in the big final: silver |
+| Queens, skis | 65.1 s | 67.1–78.7 s | Seeded 1st; 1st in every heat: gold |
+| Queens, board | 72.4 s | 67.1–78.5 s | Seeded 9th; 3rd in its quarterfinal and out: 9th, no medal |
 
 **The Exterminator.** Format `timed`: one run against the clock, with the poles, checkpoints and resets of any run. Its medal
-limits are the autopilot's on skis, as the biathlon's are: it rides this in 94.8 s, and the limits are that time at the biathlon's
+limits are the autopilot's on skis, as the biathlon's are: it rides this in 94.9 s, and the limits are that time at the biathlon's
 ratios of limit to clean run (395, 430 and 480 s on 380 s), to the second: gold 99 s, silver 107 s, bronze 120 s. On the board it
 rides 95.6 s, also gold. If the skis' time moves more than 3 % from the limits, `test_resort_events.gd` fails and prints the
 times to set. The career file keeps one best and one medal, whichever rider rode it, and an event's time doesn't count as the
@@ -2847,19 +2849,16 @@ until then". The face is the 1 m ground within 100 m of each run's line:
 K4 put Crystal on its point cloud, but not this face: all of its line lies on the 1/3″ DEM, past both flights (Crystal's point
 cloud), so the rule still takes Bear Pits. The start gate stands at the top of the line and the finish arch at its lowest point,
 480 m along it and 312 m lower, 3 m before its end, where a run would finish. Under the autopilot it goes through the arch in
-48.1 s on skis, falling into a trunk at 97 m (Falls the autopilot still takes), and in 48.4 s on the board, with a tilted landing at
-97 m. Neither is put back on a line, and neither strays over 3.4 m from it. Moved 100 m across the face, the rider rides on, 89 m
+47.7 s on skis and 47.9 s on the board, each falling once on a lip at 157 m, 4.4 m and 4.3 m EFH (Falls the autopilot still takes). R4's clearing took out the
+conifer behind the fall both used to take at 97 m. Neither is put back on a line, and neither strays over 3.5 m from it. It medals on the judges' scale, as Cowboy Cliffs does: 80, 65 and 50, where the autopilot, which does no tricks, scores 43.50 and 45.00. Moved 100 m across the face, the rider rides on, 89 m
 from the line 3 s later.
 
-`tools/test_resort_events.gd` (in `tools/validate.sh`) rides all of this but the board on Brennan's Trail, in 3.9 to 7.3 min at
-load 25 to 70; it hasn't been timed on a quiet machine.
+`tools/test_resort_events.gd` (in `tools/validate.sh`) rides all of this in 67 s at a load of 4–8.
 
 Known limits:
 
-- **Brennan's field is close on the board.** The caps are shared (`cross_field`) and were set on Admiral Way, where the 18 m/s cap
-  gives away 5 s to the autopilot on skis. On Brennan's Trail it gives away 2.5 s, and the five riders at it, on skis, beat the
-  autopilot on the board by 0.2 s, about twice what a ride varies by. So the test rides this cross on skis, and the board's place
-  here isn't a result to hold anything to. X1's rivals replace the caps.
+- **Rivals ride skis, and this cross is ridden on them.** The test pins skis on Brennan's Trail, where the board has no result to hold anything to, since X1's rivals ride skis whatever the rider picked. On Queens the board goes out in its quarterfinal.
+- **These crosses are all the riding rivals have had at a ski area.** Each is one bracket on one seed.
 - **No built features.** Both crosses are the runs' own snow, with none of the berms, rollers or jumps J1 built on Admiral Way, and
   neither run's width has been measured against FIS's 20 m track.
 - **The others ride through trees,** as on Admiral Way (Events, heats and medals): trunks stream round the rider only.

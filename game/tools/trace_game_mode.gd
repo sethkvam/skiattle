@@ -4,7 +4,8 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/trace_game_mode.gd -- <out file>
 # Rides RUNS and a line laid over a stair set under the autopilot on every profile, from the count to the
 # finish or the time limit, and writes each tick's position and velocity. Run it before and after, then diff
-# the files; the career file it writes is <out file>.career.json, never the player's. Not part of
+# the files. `-- <out file> --no-book` rides it with the spot book asleep, so the two files show it writes nothing to the rider.
+# The files it writes are in a scratch folder (tools/scratch.gd), never the player's. Not part of
 # tools/validate.sh.
 extends SceneTree
 
@@ -34,6 +35,10 @@ func _run() -> void:
 	for i in 5:
 		await physics_frame
 	var ride: Node = scene.get_node("Ride")
+	if "--no-book" in OS.get_cmdline_user_args():
+		ride.spot_book.set_physics_process(false)
+		ride.rider.grinded.disconnect(ride.spot_book._on_grinded)
+		ride.rider.wall_rode.disconnect(ride.spot_book._on_wall_rode)
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var lines: Array = RUNS.map(func(n: String): return ride._course_named(n))
 	lines.append(_over_stairs(scene))
