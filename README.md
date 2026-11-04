@@ -1485,7 +1485,7 @@ Three rules keep the rivals from what the plain autopilot's look-ahead would cos
 **Races.** The rider and three rivals (Kai, Ines and Wren, the fastest, the middle and the slowest kind) race each of the first ten hand-picked
 runs on its own ground (above) to SSX's finish order: the places as riders cross the line, the rest by how far they got.
 You ride on to the line even if all three are in. Medals go by place, as in SSX Tricky's finals (the game's manual, `docs/GAME_LOOP.md`), and the best
-place and time go in the career file. The rider below is the plain autopilot, passing through the rivals, and each race reads the same in any order:
+place and time go in the career file. The rider below is the plain autopilot, passing through the rivals, and each race reads the same raced alone or in `test_rivals.gd`'s order:
 
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
@@ -1524,9 +1524,9 @@ Known limits:
 - **A fall can still meet a wall.** Over all 15 rivals on all ten runs, 150 rides all finish and 149 hit nothing. Wren
   lost 14 m/s on the end of Admiral Way's second berm in that sweep's sequence, having fallen first. Raced alone, or in the
   same field on that run alone, it took no hit. That sweep is from before T4, and nobody has ridden it since.
-- **A race's riders are checked in one order.** The gate races the ten in `test_rivals.gd`'s order, and only Kinnear Park was also
-  raced alone: Kai 142.0 s with no fall, Ines 145.7 s and Wren 159.3 s with 2 falls, the same both ways. Before T4 Kai read
-  142.0 s alone and 151.4 s with 2 falls in sequence (What rode before a ride).
+- **The gate races the ten in one order.** Each was also raced once alone in a new scene, and all ten read the same as in the sequence,
+  every rider's time and falls. Before T4 Kai rode Kinnear Park in 142.0 s alone and 151.4 s with 2 falls in sequence (What rode before a
+  ride). Nothing in the gate races them alone, so a change that brought this back would show in `tools/ride_order.sh`, on the plain autopilot, and not here.
 - **No lines at the ski areas.** The lines read corridors the same way there, but only the city is tested: no ski area
   has a race or a cross yet.
 - **A ghost leaves things out.** Grabs, spins as input, a charged jump and a snowskate's deck aren't in the snapshot, so
@@ -2580,8 +2580,9 @@ changed.
   tick hash, and every ride on skis and on the board does.
 - **High Point after every other course.** Alone and after each of the other 14 city courses, on skis and on the board: 28 rides, each the
   same as alone on every tick. The board leaves Colman Pool at 5.94 m/s over its 5.3 m/s stall in all 15 (Known limits, above).
-- **Kai on Kinnear Park.** 142.0 s with no fall, alone and in `test_rivals.gd`'s sequence, as Ines and Wren read the same both ways.
-  Before T4 it read 142.0 s alone and 151.4 s with 2 falls in sequence. The rivals come from a pool that goes through `place()` too.
+- **The rivals.** Each of the ten races reads the same alone and in `test_rivals.gd`'s sequence, every rider's time and falls. Kai on
+  Kinnear Park is 142.0 s with no fall both ways, where before T4 it read 142.0 s alone and 151.4 s with 2 falls in sequence. The rivals
+  come from a pool of riders that goes through `place()` too.
 
 A player's second start, played through `ride.gd`'s own paths and compared on every tick with a first ride
 (`probe_player_start.gd`; on the board, 360 ticks, or 6 s):

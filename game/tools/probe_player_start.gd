@@ -1,6 +1,9 @@
 # One-off probe for T4: does a player's second start ride as a first one? Plays the game mode's own paths and compares
 # the rider's state on every tick with a first ride:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/probe_player_start.gd -- <plain|putback|bus|direct> <rider> [rows-file]
+# It backs the README's table in "What rode before a ride". It's in no gate step and reaches into ride.gd's private names, so
+# expect to mend it before running it again. `plain` compares Restart and R with a first ride, `putback` a free-ride's put-back
+# with the same place in a new scene; `bus` and `direct` write the rows to compare with cmp.
 extends SceneTree
 
 const Scratch = preload("res://tools/scratch.gd")
