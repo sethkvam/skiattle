@@ -7,10 +7,12 @@ area's baseline in tools/validate.sh outruns its data, and print the one command
 tools/build_scene.gd and tools/build_resort_scene.gd stamp each scene's root with the SHA-256 of
 what they read (game/tools/built_from.gd). This reads the stamp as text and hashes those files
 again. Hashes, not times: tools/link_main_data.sh clones the files, and git sets a checkout's times.
-It runs in tools/validate.sh before the first Godot run, so it stays under a second.
+It runs in tools/validate.sh before the first Godot run and in tools/tick.sh built, so it stays under
+a second.
 
-It sees what a scene read directly. heights.exr, the textures and the tree buffers are too big to
-hash in that time; a new ground reaches the check through the run heights in the manifest.
+It sees the files in the lists below. The builders also read heights.exr, the colour maps and the tree
+buffers, which aren't on them (README, "Running it", Known limits): a new ground reaches the check
+through the run heights in the manifest, and new trees through each tile's count.
 """
 import hashlib
 import json
