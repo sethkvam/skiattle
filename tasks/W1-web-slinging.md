@@ -60,3 +60,7 @@ building.
 ### 2026-11-03: the owner's decisions, and the gate
 
 `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner changed the held web and the reach, and kept webs in every keyed mode, with a clean and an assisted best (`d9e4a91`, `61c0abe`). Held along the line, a web now ends in a wall 47 times of 210 at 18 m/s and 93 of 210 at 24 m/s, where it was 116 of 168 and 156 of 168. At 95 m the stadium roofs stick from 5 m up, and from the ground still don't, as the cone tops out at 45°. It stays open for a person to play it.
+
+### 2026-11-03: the reach
+
+The owner has chosen a 130 m reach, up from the 95 m above. A separate PR makes that change, so nothing here does. By #73's figures a shot from the ground needs about 100 m for T-Mobile Park's roof and 126 m for Husky Stadium's at the cone's 45°, so 130 m should reach both; that PR's test is what shows it. This stays open for a person to play it.
