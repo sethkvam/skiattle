@@ -31,3 +31,4 @@ Headless results on this branch, merged with `main` at `<sha>`:
 ## Risk
 
 <!-- What breaks if this is wrong, and how to roll it back. If the change is docs only, write "None: docs only." -->
+<!-- A change to a pipeline input names the rebuild the main checkout needs after the merge, in order, with its time and disk, as #73 does (docs/OVERNIGHT.md, "The merge step"). -->

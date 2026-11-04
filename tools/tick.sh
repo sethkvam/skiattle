@@ -6,6 +6,9 @@
 #                          non-zero when it can't, and the tick ends without launching
 #   tools/tick.sh fresh    exit 0 while the tick is under 10 minutes old; otherwise print its
 #                          age and exit 1, and the tick stops without acting
+#   tools/tick.sh built    exit 0 when this checkout's scenes match the files beside them and the
+#                          Central Library's inside is built; otherwise print one line, what is
+#                          out of date and the command that fixes it, and exit 1: the tick launches nothing
 #
 # A tick that waits (on an approval, a rate limit, a sleeping Mac) wakes up holding a
 # thread list and a ready list from when it started. On 2026-10-24 about ten such ticks
@@ -68,5 +71,34 @@ fresh)
 		exit 1
 	fi
 	;;
-*) sed -n '2,9p' "$0" >&2; exit 2 ;;
+built)
+	# In this state every gate here fails at scenes or at the secrets steps (tools/validate.sh), and a
+	# worker launched now clones what is stale and fails its first gate. The tick only reports it:
+	# #73's rebuild took 1,404 s and about 2 GB, and a tick stops at ten minutes. The one line is the
+	# night log's, so a check that stops some other way fails here too, rather than reading as built.
+	stale= fix=
+	if ! out=$(python3 -I "$root/tools/check_scenes.py" 2>&1); then
+		fix=$(printf '%s\n' "$out" | sed -n 's/^scenes: fix it with this one command, from this checkout: //p')
+		if [ -z "$fix" ]; then
+			printf 'tick: tools/check_scenes.py stopped with no command to run: %s\n' "$(printf '%s\n' "$out" | tail -1)" >&2
+			exit 1
+		fi
+		stale=$(printf '%s\n' "$out" | sed -e '/^scenes: fix it with/d' -e 's/^scenes: //' -e 's/: rebuild with make .*//' |
+			awk 'NR > 1 { printf "; " } { printf "%s", $0 }')
+	fi
+	library=game/assets/central_library_interior.glb
+	if [ ! -f "$root/$library" ]; then
+		stale="${stale:+$stale; }$library is missing, so the gate's secrets steps fail"
+		case "$fix" in
+		"make rebuild" | tools/link_main_data.sh) ;; # no data here, and either one brings the inside
+		*) fix="make library${fix:+ && $fix}" ;;      # first: it rewrites game/manifest.json, which a scene hashes
+		esac
+	fi
+	if [ -n "$fix" ]; then
+		printf 'tick: needs a rebuild, so launch nothing: %s. Fix it in this checkout with: %s\n' "$stale" "$fix" >&2
+		exit 1
+	fi
+	printf '%s\n' "$out"
+	;;
+*) sed -n '2,12p' "$0" >&2; exit 2 ;;
 esac

@@ -3552,11 +3552,28 @@ until then each worktree's first gate fails with the command above. A scene rebu
 files matches the old one: on 2026-11-03 all four `.tscn` files matched line for line apart from the
 stamp, ids aside. Each checkout that rebuilds keeps its 0.71 GB, because a write ends an APFS clone.
 
-Known limits. The check stops at the files the builders read. `heights.exr`, the textures and the tree
-buffers are too big to hash inside a second, so a new ground shows only through the run heights in the
-manifest. Tiles left in `work/` from an old source (Running the ski areas) still pass, since the scene
-matches the manifest they made. Any edit to a builder or a hashed script fails the check, a comment
-included, and `features.gd` and `course.gd` also hold code that only runs in the game.
+`tools/tick.sh built` runs that check and also fails when `game/assets/central_library_interior.glb` is
+missing, which the gate's secrets steps need. It prints one line, what is out of date and the one command
+that fixes it, in 0.07 s on these four scenes at a load of 11. The overnight dispatcher runs it after each
+pull, because a worker launched from a stale main checkout clones the stale files and fails its first gate:
+on a failure the tick logs the line and launches nothing, and it never rebuilds (`docs/OVERNIGHT.md`, "A tick"
+and "The merge step"). The command puts `make library` first because it rewrites `game/manifest.json`, an input
+of Seattle's scene. On an unchanged map it took 70 s at a load of 11, and the manifest and the inside's glb
+came out byte for byte the same, so the check passed after it.
+
+Known limits. The check stops at the files it hashes, and the builders read more: `heights.exr` and
+`color.png` (8 files, 599 MB, 0.37 s to hash) and each tile's tree buffer (1,062 `.bin` files, 89.9 MB,
+0.28 s on a first read and 0.07 s after), measured on 2026-11-03 at a load of 4 to 8. Size isn't why they are
+left out. Adding an input fails every checkout's stamp once, at the 150 s and 0.71 GB above, and the
+manifest nearly always moves with them, through each tile's tree count and each run's heights. So new trees
+with the same count on every tile leave a stale scene that passes, as `build_scene.gd` writes each tile's
+`.res` from its `.bin` as it builds, and a new ground shows only through the run heights in the manifest.
+Tiles left in `work/` from an old source (Running the ski areas) still pass, since the scene
+matches the manifest they made. So does a merge that changes a pipeline step, `51_runs.py` say, with no
+pipeline run, which is why a PR that moves a pipeline input names its rebuild in its description, as #73 does
+(`docs/OVERNIGHT.md`, "The merge step"). `tools/tick.sh built` finds a missing library's inside, not an old
+one. Any edit to a builder or a hashed script fails the check, a comment included, and `features.gd` and
+`course.gd` also hold code that only runs in the game.
 
 ```sh
 # one-time, in the main checkout: the conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …)
