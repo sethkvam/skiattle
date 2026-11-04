@@ -155,9 +155,6 @@ bench: ## frame times on the bench's paths, per preset
 # An absolute prefix: on Windows micromamba writes a relative one into the files it patches (README, Windows).
 env: ## the conda-forge environment in .tools/env (once, in the main checkout)
 	micromamba create -y -p "$(CURDIR)/.tools/env" -f environment.yml
-ifeq ($(OS),Windows_NT)
-	tools/windows_env.sh
-endif
 
 data: ## in a worktree: link .tools and clone the main checkout's data and generated files
 	tools/link_main_data.sh
