@@ -14,6 +14,7 @@
 #   .tools/env/bin/python    python.exe with that and what activation would set, in UTF-8 mode: conda's
 #                            Windows layout has no bin/, and an interpreter started without activation has
 #                            no GDAL_DATA or PROJ_DATA and decodes text as cp1252
+#   .tools/env/bin/python3   the same, as the name the repo's tools use, ahead of the Store's stub on PATH
 #   .tools/env/bin/make      Library\bin\make.exe (environment.yml installs it on Windows only)
 #
 # tools/godot.sh and tools/validate.sh source .tools/windows.env themselves; anything else that runs Godot
@@ -53,7 +54,7 @@ export USERPROFILE='$w\\home' HOME='$cache/home'
 # With APPDATA and HOME moved, git and gh still read the user's own identity and login, and never prompt:
 export GIT_CONFIG_GLOBAL="\$SKIATTLE_USER_HOME/.gitconfig" GH_CONFIG_DIR="\$SKIATTLE_USER_APPDATA\\\\GitHub CLI"
 export GH_NO_UPDATE_NOTIFIER=1 GCM_INTERACTIVE=never GIT_TERMINAL_PROMPT=0
-export GODOT='$godot'
+: "\${GODOT:=$godot}"; export GODOT
 case ":\$PATH:" in *":$env/bin:"*) ;; *) export PATH="$env/bin:\$PATH" ;; esac
 ENV
 
@@ -82,7 +83,8 @@ cat >"$env/bin/make" <<'SHIM'
 exec "$(dirname "$0")/../Library/bin/make.exe" "$@"
 SHIM
 
-chmod +x "$env/bin/python" "$env/bin/make"
+cp "$env/bin/python" "$env/bin/python3"
+chmod +x "$env/bin/python" "$env/bin/python3" "$env/bin/make"
 echo "windows_env.sh: wrote $root/.tools/windows.env, with its caches under $cache"
 if [ -e "$env/python.exe" ]; then
 	"$env/bin/python" -c "import sys, pdal, rasterio, cv2; print('python', sys.version.split()[0], 'utf8', sys.flags.utf8_mode, 'pdal', pdal.__version__, 'rasterio', rasterio.__version__, 'cv2', cv2.__version__)"
