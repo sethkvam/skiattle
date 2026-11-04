@@ -13,6 +13,7 @@ extends Node3D
 signal found(id: String)
 
 const Course = preload("res://scripts/course.gd")
+const WholeFile = preload("res://scripts/whole_file.gd")
 
 const DATA := "res://secrets.json"
 const SAVE_FILE := "secrets.json"
@@ -282,16 +283,13 @@ func _build_toast() -> void:
 
 
 func _load() -> void:
-	if FileAccess.file_exists(save_path):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-		if d is Dictionary and d.get("found") is Dictionary:
-			finds = d.found
+	var d = WholeFile.read_json(save_path)
+	if d is Dictionary and d.get("found") is Dictionary:
+		finds = d.found
 
 
 func _save() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"found": finds}))
+	WholeFile.write(save_path, JSON.stringify({"found": finds}))
 
 
 static func _v(q: Array) -> Vector3:

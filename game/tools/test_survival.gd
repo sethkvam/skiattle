@@ -1258,6 +1258,7 @@ func _whole_event(kind: String) -> bool:
 	var best: Dictionary = ride.career.best.get(EVENT_ID, {})
 	var medal := Events.medal_for_survival(r.t, e.medals_survived_s)
 	ok = _check("the result reaches the career object: %s, medal %s" % [best, medal], best.get("survived_s", 0.0) >= r.t - 1e-3) and ok
+	ride.career.flush()
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(Events.career_path))
 	ok = _check("and the career file", saved is Dictionary and saved.best.has(EVENT_ID) and saved.best[EVENT_ID].survived_s >= r.t - 1e-3 and saved.medals.get(EVENT_ID, "") != "") and ok
 	await physics_frame

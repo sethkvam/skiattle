@@ -144,6 +144,7 @@ func _event(ride: Node, kind: String, arg: String, id: String) -> bool:
 	_kept[id] = best
 	ok = _check("the faster of %s counts: %s kept" % [times, ride._time(best)], is_equal_approx(best, minf(times[0], times[1]))) and ok
 	print("    medal: %s (limits %s)" % [ride.career.medals.get(id, "none"), _entry(ride).medals_s])
+	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
 	ok = _check("in the career file", is_equal_approx(kept.best.get(id, {}).get("time_s", INF), best)) and ok
 	ride._show_menu()
