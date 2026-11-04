@@ -178,8 +178,9 @@ func _differing(a: CharacterBody3D, b: CharacterBody3D) -> Array:
 
 
 ## Every script variable place() must clear set to something else, so a variable no ride happens to touch, and
-## one added later, is tested too. A variable holding what no one can make here is left as the ride left it.
-func _dirty(r: CharacterBody3D, body: Node) -> void:
+## one added later, is tested too. Returns the variables it has no way to set, which fail the test: teach it their type.
+func _dirty(r: CharacterBody3D, body: Node) -> Array:
+	var unknown := []
 	for p in r.get_script().get_script_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE == 0 or PLACE_KEEPS.has(p.name):
 			continue
@@ -207,6 +208,11 @@ func _dirty(r: CharacterBody3D, body: Node) -> void:
 						r.set(p.name, _profile)
 					"RefCounted":
 						r.set(p.name, Web.new(Vector3.UP * 50.0, 30.0))
+					_:
+						unknown.append("%s (%s)" % [p.name, p.class_name])
+			_:
+				unknown.append("%s (%s)" % [p.name, type_string(typeof(v))])
+	return unknown
 
 
 ## place() leaves nothing of the ride before (task T4). A rider that has landed and ground, and on a deck ridden a
@@ -241,7 +247,7 @@ func _place_resets(world: Node3D) -> bool:
 	await _until(func(): return used.on_snow, 1.0)
 	await physics_frame
 	var stood: bool = used.is_on_floor() and used.get_floor_normal().y < 0.95
-	_dirty(used, ground)
+	var undirtied := _dirty(used, ground)
 
 	var at := Vector3(0.0, 0.15, 150.0)
 	var fresh: CharacterBody3D = _rider()
@@ -262,9 +268,9 @@ func _place_resets(world: Node3D) -> bool:
 			break
 		await physics_frame
 	var landed: bool = used.on_snow and fresh.on_snow
-	var good: bool = rode and stood and left.is_empty() and not contacts and no_floor and parted.is_empty() and landed
-	print("place() after a ride, keeping only %s: left %s, engine contacts %s, first tick reads a floor %s, parted from a new rider %s  -> %s"
-			% [PLACE_KEEPS.keys(), left, contacts, not no_floor, parted, "PASS" if good else "FAIL"])
+	var good: bool = rode and stood and undirtied.is_empty() and left.is_empty() and not contacts and no_floor and parted.is_empty() and landed
+	print("place() after a ride, keeping only %s: no way to set %s, left %s, engine contacts %s, first tick reads a floor %s, parted from a new rider %s  -> %s"
+			% [PLACE_KEEPS.keys(), undirtied, left, contacts, not no_floor, parted, "PASS" if good else "FAIL"])
 	if not (rode and stood and landed):
 		print("  the ride it's meant to follow: rode all of it %s, stood on the slope %s, landed after %s  -> FAIL" % [rode, stood, landed])
 	used.queue_free()
