@@ -20,6 +20,11 @@ var seattle_scene := "res://seattle.tscn"
 var current := "seattle"
 ## The route the player can board here and now (near a stop), or {}.
 var nearby: Dictionary = {}
+## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
+var free_riding := false
+var came_from := ""
+## No bus just now: the rider is on the heli (scripts/heli.gd), or asked to be.
+var held := false
 var _loading := ""
 var _boarding: Dictionary = {}
 var _screen: CanvasLayer
@@ -28,6 +33,7 @@ var _detail: Label
 var _bar: ProgressBar
 var _prompt: Label
 var _stops: Array = []   # [[Vector3 position, route]] on this map
+var _root: Node3D
 
 
 func _ready() -> void:
@@ -45,6 +51,7 @@ func _ready() -> void:
 
 ## Called by the map's Ride node once the map is up: which map this is, and its bus stops.
 func setup(root: Node3D) -> void:
+	_root = root
 	current = String(root.get_meta("map_key", "seattle"))
 	_stops.clear()
 	if current == "seattle":
@@ -70,6 +77,29 @@ func setup(root: Node3D) -> void:
 				var p := Vector3(a[0], a[1] - 1.0, a[2])
 				_stops.append([p, back])
 				root.add_child(_sign(p, back))
+
+
+## This map's stops, [[position, route]].
+func stops() -> Array:
+	return _stops
+
+
+## One more place to board these routes, with a sign of its own. A stop stands at the middle of its OSM
+## building, where no rider can reach it, so free-ride adds one on the street outside.
+func add_stop(p: Vector3, here: Array) -> void:
+	for r in here:
+		_stops.append([p, r])
+	var s := _sign(p, here[0], here)
+	s.name = "BusKerb_%s" % String(here[0].key)
+	_root.add_child(s)
+
+
+## Where a bus that has just come in stops: back in Seattle, the stop for the map it left.
+func arrival_stop() -> Vector3:
+	for s in _stops:
+		if current != "seattle" or s[1].key == came_from:
+			return s[0]
+	return Vector3.INF
 
 
 ## The buses that leave this map: every ski area from Seattle, Seattle from a ski area.
@@ -117,7 +147,7 @@ func _process(_delta: float) -> void:
 		return
 	nearby = {}
 	var who := _who()
-	if who:
+	if who and not held:
 		for s in _stops:
 			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS:
 				nearby = s[1]
@@ -136,6 +166,7 @@ func board(route: Dictionary) -> void:
 	if _loading != "":
 		return
 	_boarding = route
+	came_from = current
 	_title.text = "Bus to %s" % route.title
 	_detail.text = describe(route)
 	_bar.value = 0.0
@@ -155,7 +186,8 @@ func _who() -> Node3D:
 	return get_viewport().get_camera_3d()
 
 
-func _sign(p: Vector3, r: Dictionary) -> Node3D:
+## A stop's sign, listing the routes in here or else those that leave from p.
+func _sign(p: Vector3, r: Dictionary, here := []) -> Node3D:
 	var s := Node3D.new()
 	s.name = "BusStop_%s" % String(r.key)
 	s.position = p
@@ -171,8 +203,8 @@ func _sign(p: Vector3, r: Dictionary) -> Node3D:
 	post.material_override = mat
 	s.add_child(post)
 	var lines := ["BUS"]
-	for q in (routes if current == "seattle" else [r]):
-		if current != "seattle" or Vector2(q.seattle_xz[0], q.seattle_xz[1]).distance_to(Vector2(p.x, p.z)) < 1.0:
+	for q in (here if not here.is_empty() else routes if current == "seattle" else [r]):
+		if not here.is_empty() or current != "seattle" or Vector2(q.seattle_xz[0], q.seattle_xz[1]).distance_to(Vector2(p.x, p.z)) < 1.0:
 			lines.append(q.title)
 	var l := Label3D.new()
 	l.text = "\n".join(lines)

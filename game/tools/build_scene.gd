@@ -5,10 +5,13 @@ extends SceneTree
 
 const Spots = preload("res://scripts/spots.gd")
 const Features = preload("res://scripts/features.gd")
+const BuiltFrom = preload("res://tools/built_from.gd")
 
 
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
+	var built_from := BuiltFrom.of(["res://manifest.json", Features.data_path(), Spots.data_path(), "res://tools/build_scene.gd",
+			"res://tools/built_from.gd", "res://scripts/spots.gd", "res://scripts/features.gd", "res://scripts/course.gd"])
 	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
 	var k: float = m.exaggeration
 
@@ -253,6 +256,7 @@ func _initialize() -> void:
 	root.set_meta("origin_utm10n", m.origin_utm10n)
 	root.set_meta("tower_scale", m.tower_scale)
 	root.set_meta("aoi_godot", m.aoi_godot)
+	root.set_meta("built_from", built_from)
 	var scene := PackedScene.new()
 	var err := scene.pack(root)
 	err = max(err, ResourceSaver.save(scene, "res://seattle.tscn"))

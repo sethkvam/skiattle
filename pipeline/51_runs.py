@@ -16,7 +16,8 @@ the way is a step up of more than 1.5 m between points 2 m apart, or anything a
 level ray 1 m above the snow hits before the next point.
 
 Trees whose trunks stand on a run's line (street trees on a footway's centreline,
-mostly) are cleared from the exported tree and trunk-collision tiles.
+mostly), and small conifers whose drawn crown the line passes under, are cleared from the
+exported tree and trunk-collision tiles, and the bough tiles are written from what stands.
 
 Each run's line, with where it rides the bare ground, goes to data/out/run_lines.json:
 50_export_engine.groom() levels the ground across the lines where they cross slopes,
@@ -38,6 +39,7 @@ import rasterio
 import trimesh
 from shapely.geometry import LineString, Point
 
+import boughs
 from config import CRS, ROOT, WORK, true_z
 from meshkit import gx, gz
 
@@ -54,6 +56,11 @@ ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "
 # ("line", e, n) a point reached in a straight line from the previous one.
 # The Overlook Walk's points are its deck's guide line in market.walk_profile (entered clear of its
 # rails), ending on the Ocean Pavilion's roof, then the Salish Steps.
+# "start_m" starts the run that far along its routed line, where the street node nearest a start lies under a
+# building, so the run starts on the snow. A whole number of metres: the autopilot reads the snow every 0.5 m of
+# the line from its start, so the readings past the new start fall where they fell, and its plan stays (start_at).
+# "grade" names stretches ((e, n), (e, n)) of the line whose ground 50_export_engine.groom() grades straight between
+# the two ends, where the lidar shows a steady street that the DEM's gap fill has stepped.
 WALK = [(549379.0, 5273087.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
         (549398.0, 5272998.0), (549379.0, 5273001.0), (549356.0, 5273000.0), (549338.0, 5272993.0),
         (549318.0, 5272986.0)]
@@ -61,7 +68,8 @@ RUNS = {
     "First Hill to Smith Tower": {
         "about": "Down James Street from First Hill, past Smith Tower on Second Avenue, to Pioneer Square",
         "via": [("x", "James Street", "Broadway"), ("x", "James Street", "2nd Avenue"),
-                ("x", "Yesler Way", "2nd Avenue"), ("x", "Yesler Way", "1st Avenue")]},
+                ("x", "Yesler Way", "2nd Avenue"), ("x", "Yesler Way", "1st Avenue")],
+        "grade": [((550568.3, 5272564.7), (550515.9, 5272531.3))]},                  # under I-5's decks
     "Pike Street to the piers": {
         "about": "Down Pike Street from Capitol Hill to the Market, under the PUBLIC MARKET sign, along Pike Place, "
                  "through the North Arcade, over the Desimone Bridge and across MarketFront's plaza, then down "
@@ -101,7 +109,8 @@ RUNS = {
                  "Stadium's west side to the light rail station in front of it (the plaza south of the station "
                  "climbs again)",
         "via": [("pt", 552030.0, 5278510.0), ("pt", 552016.0, 5278449.0), ("pt", 551872.0, 5278284.0),
-                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0)]},
+                ("pt", 551979.0, 5278056.0), ("pt", 552086.0, 5277835.0), ("pt", 552300.0, 5277560.0)],
+        "start_m": 13.0},                                                            # off Raitt Hall's eave and its bank
     "Volunteer Park to Lake Union": {
         "about": "From the Volunteer Park Water Tower out onto East Prospect Street, north along 10th Avenue East "
                  "and over its bridge at Roanoke Park, then down Roanoke Street over I-5 to Lake Union at the "
@@ -152,7 +161,18 @@ RUNS = {
                 ("line", 545616.0, 5263560.0), ("line", 545615.0, 5263510.0),        # Cove Park, beside the dock
                 ("line", 545628.0, 5263515.0), ("pt", 545685.0, 5263512.0),          # its path up to the street
                 ("pt", 545461.0, 5263483.0),                                          # along the dock
-                ("line", 545429.2, 5263483.2), ("line", 545379.7, 5263476.4)]},      # the span; the car deck
+                ("line", 545429.2, 5263483.2), ("line", 545379.7, 5263476.4)],       # the span; the car deck
+        "start_m": 11.0},                                                            # off the library's roof, onto Graham Street
+    "Discovery Park to Lawtonwood": {
+        "about": "Through the forest of Discovery Park: from Fort Lawton's California Avenue along Washington Avenue, "
+                 "down a footway and its steps to Illinois Avenue, down that through the trees to Texas Way and "
+                 "Bernie Whitebear Way, then out of the park's north side down Lawtonwood Road (the North Beach "
+                 "Trail's stairs, 40-55 deg at the map's exaggeration, throw the rider off the bluff)",
+        "via": [("pt", 544131.4, 5278469.5), ("pt", 544074.6, 5279761.8)]},
+    "Interlaken ravine": {
+        "about": "Capitol Hill: down Interlaken Drive East into the Interlaken Park ravine, then its forest footway "
+                 "to East Interlaken Boulevard",
+        "via": [("pt", 551972.5, 5275674.4), ("pt", 552134.7, 5276130.7)]},
 }
 
 
@@ -295,6 +315,17 @@ def course_s(xy):
     return np.interp(np.arange(len(xy)), sub, s_sub)
 
 
+def start_at(xy, start_m):
+    """The routed points from arc length start_m on, as the game measures it. The first moves along the chord
+    to the next exported point (every third is exported), and the exported points after it stay where they were."""
+    s = course_s(xy)
+    k = 3 * (int(np.searchsorted(s[::3], start_m, side="right")) - 1)
+    assert start_m < s[k + 1], f"start_m {start_m} passes routed point {k + 1} at {s[k + 1]:.1f} m: the line would double back"
+    out = xy[k:].copy()
+    out[0] += (start_m - s[k]) / (s[k + 3] - s[k]) * (xy[k + 3] - xy[k])
+    return out
+
+
 def spans(s, flag):
     """[[s0, s1], ...] arc lengths (m) of the runs of True in flag."""
     edges = np.diff(np.concatenate([[0], flag.astype(int), [0]]))
@@ -313,6 +344,9 @@ def clear_trees(m, lines):
     cells, cm, tile = col["cells_per_tile"], col["cell_m"], trees["tile_m"]
     ox, oz = col["origin_xz"]
     head = (cells * cells + 1) * 4
+    small = boughs.small_conifers(d)
+    small = small[boughs.on_lines(small[:, [0, 2]], small[:, 3], qt)][:, [0, 2]]
+    sq = cKDTree(small) if len(small) else None
     gone = []
     for t in col["tiles"]:
         i, j = t[0], t[1]
@@ -321,6 +355,8 @@ def clear_trees(m, lines):
         rec = np.frombuffer(raw[head:].tobytes(), np.float32).reshape(-1, 5)
         dist, _ = qt.query(rec[:, [0, 2]])
         bad = dist < rec[:, 3] + CLEAR
+        if sq is not None:
+            bad |= sq.query(rec[:, [0, 2]])[0] < 0.01
         if not bad.any():
             continue
         gone.append(rec[bad][:, [0, 2]])
@@ -333,6 +369,7 @@ def clear_trees(m, lines):
             fh.write(rec.astype(np.float32).tobytes())
         t[2] = int(len(rec))
     if not gone:
+        col["boughs"] = boughs.write_tiles(d, col, tile)
         return np.zeros((0, 2))
     gone = np.vstack(gone)
     gt = cKDTree(gone)
@@ -349,6 +386,7 @@ def clear_trees(m, lines):
         kd["count"] = int(sum(t["count"] for t in kd["tiles"]))
         total += kd["count"]
     trees["count"] = total
+    col["boughs"] = boughs.write_tiles(d, col, tile)
     return gone
 
 
@@ -379,12 +417,17 @@ def main():
             prev = waypoint(g, w, prev)
             via.append(prev)
         xy = route(G, nodes, via, [w[0] for w in spec["via"]])
+        if "start_m" in spec:
+            xy = start_at(xy, spec["start_m"])
         s0 = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
         t0_ = np.arange(0, s0[-1], 0.5)
         lines.append(np.column_stack([gx(np.interp(t0_, s0, xy[:, 0])), gz(np.interp(t0_, s0, xy[:, 1]))]))
         surf = Surface(m, xy)
         y, walls = surf.ride(xy)
+        assert surf.on_terrain[0], f"{name} starts on a model, not the snow: give it a start_m"
         ground[name] = {"en": xy.round(2).tolist(), "terrain": surf.on_terrain.tolist()}
+        if "grade" in spec:
+            ground[name]["grade"] = [sorted(int(np.argmin(np.hypot(*(xy - np.array(q)).T))) for q in ends) for ends in spec["grade"]]
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
         zt = true_z(y, k)
         up = np.diff(y)
@@ -406,7 +449,7 @@ def main():
             print(f"   wall at {s[i]:.0f} m ({xy[i, 0]:.1f}, {xy[i, 1]:.1f}): {y[i - 1]:.1f} -> {y[i]:.1f}")
     gone = clear_trees(m, lines)
     for r, ln in zip(out, lines):
-        r["trees_cleared"] = int(sum(np.hypot(*(ln - g).T).min() < 3.0 for g in gone)) if len(gone) else 0
+        r["trees_cleared"] = int(sum(np.hypot(*(ln - g).T).min() < 4.0 for g in gone)) if len(gone) else 0
     print(f"{len(gone)} trees cleared off the run lines", flush=True)
     m["courses"] = [c for c in m["courses"] if c.get("kind") != "hand-picked"] + out
     for path in (GAME / "manifest.json", ROOT / "data" / "out" / "engine" / "manifest.json"):

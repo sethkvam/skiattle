@@ -7,6 +7,7 @@
 extends SceneTree
 
 const Features = preload("res://scripts/features.gd")
+const BuiltFrom = preload("res://tools/built_from.gd")
 
 
 func _initialize() -> void:
@@ -22,6 +23,8 @@ func _initialize() -> void:
 func _build(key: String) -> int:
 	var t0 := Time.get_ticks_msec()
 	var dir := "res://resorts/%s" % key
+	var built_from := BuiltFrom.of([dir + "/manifest.json", dir + "/features.json", "res://tools/build_resort_scene.gd",
+			"res://tools/built_from.gd", "res://scripts/features.gd", "res://scripts/course.gd"])
 	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/manifest.json"))
 
 	var root := Node3D.new()
@@ -159,6 +162,7 @@ func _build(key: String) -> int:
 	root.set_meta("title", m.title)
 	root.set_meta("arrival", arr)
 	root.set_meta("aoi_godot", m.aoi_godot)
+	root.set_meta("built_from", built_from)
 	root.set_script(load("res://scripts/resort.gd"))
 	var scene := PackedScene.new()
 	var err := scene.pack(root)

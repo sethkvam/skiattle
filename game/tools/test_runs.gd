@@ -6,7 +6,7 @@
 # line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
 # against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits,
 # the longest time in the air, the hardest landing (EFH) and the falls (rider.gd's crashes), which
-# the rider gets up from and rides on.
+# the rider gets up from and rides on, for the whole run and for its first START_M m.
 # With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead, and
 # with `-- --rider snowboard` on the snowboard profile (res://riders/<name>.tres) instead of skis.
 # Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json; another rider:
@@ -25,7 +25,9 @@ const MAX_OFFSET := 12.0
 const STUCK_S := 3.0
 const ABANDON_S := 10.0
 const CRASH_MS := 8.0
-## What a trace folds in each tick: everything of the rider's that the physics reads or a driver sets.
+const START_M := 50.0  # m from the start the hardest landing and the falls are also reported for
+## What a trace folds in each tick: everything of the rider's that the physics reads or a driver sets, but for
+## the web's key and rope (web.gd), which no bot holds.
 const TRACE_FIELDS := ["global_position", "velocity", "heading", "ground_normal", "on_snow", "on_water", "sunk",
 		"air_s", "charge", "clock", "fallen", "fall_s", "wall_riding", "wall_normal", "grinding", "grind_lean",
 		"grind_m", "grind_v", "riding_switch", "steer", "tuck", "brake", "jump", "spin", "flip", "grab", "wall_ride",
@@ -87,15 +89,17 @@ func _run() -> void:
 		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
-		var res: Dictionary = await _ride(Course.from_path(p), rider, cam, trees, only.size() > 0)
+		var course = Course.from_path(p)
+		var res: Dictionary = await _ride(course, rider, cam, trees, only.size() > 0)
 		_trace_end(res)  # before the wall-clock time, the one field that differs between two rides
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
+		_report_start(res, course, rider)
 		results.append(res)
 		all_pass = all_pass and res.pass
-		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  [%.1fs]"
+		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  [%.1fs]"
 				% [res.name, "PASS" if res.pass else "FAIL", res.result, res.time_s, res.top_ms, res.mean_ms,
 				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s,
-				res.worst_efh_m, res.falls.size(), rider.grinds.size(), res.wall_s])
+				res.worst_efh_m, res.falls.size(), rider.grinds.size(), START_M, res.start_efh_m, res.start_falls, res.wall_s])
 		for h in res.hits:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
 		for c in res.falls:
@@ -247,3 +251,18 @@ func _trace_end(res: Dictionary) -> void:
 		return
 	_trace.store_line("sha256 " + _trace_sha.finish().hex_encode())
 	_trace.store_line("result " + JSON.stringify(res, "", true, true))
+
+
+## The hardest landing and the falls in the first START_M m, with where each landing came down. Added
+## after the trace's result line, so a trace stays as it was.
+func _report_start(res: Dictionary, course, rider: CharacterBody3D) -> void:
+	var start_efh := 0.0
+	var touchdowns := []
+	for l in rider.landings:
+		var at_s: float = course.locate(l.pos).s
+		touchdowns.append({"t": l.t, "s": at_s, "efh": l.efh, "result": l.result})
+		if at_s <= START_M:
+			start_efh = maxf(start_efh, l.efh)
+	res["touchdowns"] = touchdowns
+	res["start_efh_m"] = start_efh
+	res["start_falls"] = res.falls.filter(func(c): return c.s <= START_M).size()

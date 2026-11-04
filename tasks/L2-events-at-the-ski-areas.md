@@ -1,10 +1,9 @@
 # L2: Events at the ski areas: the crosses, Bear Pits and the Exterminator
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Baker
 Needs: -
-Branch: -
+Branch: night/L2-events-at-the-ski-areas
 
 ## Task
 
@@ -41,11 +40,18 @@ or `events.gd` needs a change for a resort, coordinate with the Game mode lane.
 
 ## Done when
 
-- [ ] A headless test rides the Brennan's Trail cross from qualification to its final under the autopilot with no wall hit, and the result reaches the career file.
-- [ ] The Queens cross and the Exterminator finish under the autopilot on skis and on the board, and the Exterminator's medal times are the autopilot's, with their rule in the README.
-- [ ] The Crystal freeride starts at its gate, ends through its arch and is never put back on a line, and the README gives the face's vertical, median slope and share over 50° on K4's ground.
-- [ ] Every ski area holds its baseline on both profiles.
+- [x] A headless test rides the Brennan's Trail cross from qualification to its final under the autopilot with no wall hit, and the result reaches the career file.
+- [x] The Queens cross and the Exterminator finish under the autopilot on skis and on the board, and the Exterminator's medal times are the autopilot's, with their rule in the README.
+- [x] The Crystal freeride starts at its gate, ends through its arch and is never put back on a line, and the README gives the face's vertical, median slope and share over 50° on K4's ground.
+- [x] Every ski area holds its baseline on both profiles.
 
 ## Comments
 
 - 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`). GAME_LOOP's course figures were measured before K4 and K5 moved the ground (2026-10-23): measure again before placing.
+- 2026-11-03: the audit's evidence, checked on `main`'s data before placing anything (`pipeline/game_loop_courses.py --events`). One claim is wrong: "K4 put Crystal on its own point cloud" doesn't reach Crystal Peak's face. Its whole line is on the 1/3 arc-second DEM (`ground_source.tif` code 3) and its face is 92 % that and 8 % filled, with no lidar, so GAME_LOOP's rule still takes Bear Pits (351 m, 34.4 deg, 7 % over 50 deg, all lidar). "These are data and a test" is also short by a little: `ride.gd` had no `timed` event, whose run would have gone to the judged path with no medals by time, and it showed another map's cross as 0.00 km, so it gained a `timed` branch and a `length_m` fallback. The figures moved slightly: Brennan's Trail is 1183 m as a whole run (1179 m was the window search's), and the Exterminator 1093 m and 552.1 m (not 1098 m and 553 m). Queens holds. `ground_strip` works from a resort's Terrain3D unchanged.
+- 2026-11-03: `events.json` and the README had Cowboy Cliffs' arch at its line's lowest point, 327 m under the gate. The line has moved since: the arch is 280 m under it, and the line falls 9.5 m more in the 38 m to its end. This corrects the text and leaves `arch_s_m` at 808 for the owner to decide. `docs/GAME_LOOP.md`'s table of faces is also out of date; it's the Design lane's, so it stays, and the new figures are in the README.
+- 2026-11-03: all four boxes ran on `7b07a3c`, but the gate hasn't passed, so this stays open. `tools/validate.sh` stopped at survival: its 600 s limit under load 83 (1 min average at the failure), with the tick budget's 2 ms at the 99th percentile read as 5.055 and 4.620 ms. L2 doesn't touch `survival.gd` or what it calls. The steps after survival ran by hand, once each, and passed. To close: a strict `tools/validate.sh` on a quiet machine, then step 4 of `tasks/README.md`. The ride review ran; the PR answers its findings.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `resort_events` in it. Against X1's rivals Brennan's Trail reads silver and Queens gold on skis; the ski pin stays. Bear Pits' medals are on S4's scale (`3057724`), and with R4's clearing its fall is the lip at 157 m. Cowboy Cliffs' arch stays where it is, the owner's to decide.

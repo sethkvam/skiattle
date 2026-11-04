@@ -1,0 +1,37 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rider_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+kind = "skins"
+name = "Splitboard on skins"
+stance = 0
+shoulder_open_deg = 0.0
+mu_glide = 0.2
+mu_brake = 0.65
+mu_skid = 0.35
+mu_steel = 0.2
+mu_concrete = 0.3
+cda_up = 0.5
+cda_tuck = 0.5
+grip = 10.0
+grip_heel = 10.0
+carve = 0.0
+turn_slow = 1.5
+turn_fast = 1.5
+switch_keep = 0.7
+rides_switch = false
+skate = 2.0
+skate_max = 6.0
+v_plane = 6.0
+trim_max = 0.21
+wet_area = 0.2
+cf_wet = 0.004
+ride_path = "res://riders/splitboard.tres"
+skin_rate = 4.0
+skin_hold_deg = 30.0
+change_s = 5.0
+plank_size = Vector2(0.125, 1.56)
+plank_color = Color(0.72, 0.38, 0.12, 1)
+jacket_color = Color(0.55, 0.3, 0.65, 1)

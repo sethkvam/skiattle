@@ -45,11 +45,13 @@ import shapely  # noqa: E402
 from rasterio.features import rasterize  # noqa: E402
 from rasterio.transform import from_origin  # noqa: E402
 from scipy import ndimage  # noqa: E402
+from scipy.spatial import cKDTree  # noqa: E402
 
 from config import ORIGIN_E, ORIGIN_N, ROOT, SUN_ALTITUDE_AZIMUTH_DEG  # noqa: E402
 from meshkit import export_glb, merge, oriented, prism  # noqa: E402
 from resortkit import Grid, lift_lines  # noqa: E402
 from resorts import GAME_RESORTS, REGION_M, SPACING, Resort, keys  # noqa: E402
+import boughs  # noqa: E402
 import treekit  # noqa: E402
 
 SPEC = json.loads((ROOT / "pipeline" / "resort_spec.json").read_text())
@@ -408,11 +410,30 @@ def lodges(r, g, has_returns):
 
 # ---------------------------------------------------------------- trees ------
 
-def standing(r, cleared):
-    """The trees the runs leave standing: easting, northing, height and crown radius, m."""
+def run_line_points(runs):
+    """Every run's line, (easting, northing) every 0.5 m at most."""
+    pts = []
+    for d in runs:
+        p = np.asarray(d["points_utm"], float)[:, :2]
+        for a, b in zip(p[:-1], p[1:]):
+            n = max(int(np.hypot(*(b - a)) / 0.5), 1)
+            pts.append(a + np.linspace(0, 1, n, endpoint=False)[:, None] * (b - a))
+        pts.append(p[-1:])
+    return np.vstack(pts)
+
+
+def standing(r, cleared, runs):
+    """The trees the runs leave standing: easting, northing, height and crown radius, m. A small conifer within
+    boughs.PISTE_M of a line goes too, as a rider thrown off the line would meet its bough collider;
+    r40_runs.py cleared the trunks on the lines, whatever their size."""
     t = np.load(r.out / "trees.npz")
     keep = np.ones(len(t["e"]), bool)
     keep[list(cleared)] = False
+    small = np.nonzero(keep & (t["height"] < boughs.MAX_H))[0]
+    near = boughs.on_lines(np.column_stack([t["e"][small], t["n"][small]]), boughs.PISTE_M,
+                           cKDTree(run_line_points(runs)))
+    keep[small[near]] = False
+    print(f"{r.key}: {int(near.sum())} small conifers cleared off the run lines, of {len(small)}", flush=True)
     if (r.out / "lodge_models.json").exists():    # the lidar's roof can reach past OSM's footprint, which masked the trees
         for m in json.loads((r.out / "lodge_models.json").read_text()).values():
             keep &= ~shapely.contains_xy(shapely.Polygon(m["outline"]).buffer(1.0), t["e"], t["n"])
@@ -457,11 +478,13 @@ def trees(r, g, stand):
             f.write(off.tobytes())
             f.write(rec[grp].tobytes())
         col.append([int(i), int(j), int(len(grp))])
+    collision = {"dir": f"{res}/trees", "file": "col_{i}_{j}.bin", "cell_m": C, "cells_per_tile": treekit.CELLS,
+                 "origin_xz": [r.gx(g.x0), r.gz(g.y1)], "record": ["x", "y_base", "z", "radius", "height"],
+                 "tiles": col}
+    collision["boughs"] = boughs.write_tiles(d, collision, T)
     return {"count": int(len(e)), "tile_m": T,
             "kinds": {"conifer": {"mesh": f"{res}/tree.glb", "tiles": tiles, "count": int(len(e))}},
-            "collision": {"dir": f"{res}/trees", "file": "col_{i}_{j}.bin", "cell_m": C, "cells_per_tile": treekit.CELLS,
-                          "origin_xz": [r.gx(g.x0), r.gz(g.y1)], "record": ["x", "y_base", "z", "radius", "height"],
-                          "tiles": col}}
+            "collision": collision}
 
 
 # ---------------------------------------------------------------- buses ------
@@ -595,7 +618,7 @@ def main():
             has_returns = lambda X, Y: g.sample(first, X, Y, order=0).mean() > 0.9  # noqa: E731
         lodge_info = lodges(r, g, has_returns)
         runs = json.loads((r.out / "runs.json").read_text())
-        stand = standing(r, set(runs["cleared_tree_ids"]))
+        stand = standing(r, set(runs["cleared_tree_ids"]), runs["runs"])
         tree_info = trees(r, g, stand)
         t2 = time.time()
         courses = []
