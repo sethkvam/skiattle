@@ -2,8 +2,8 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_spot_book.gd
 # 1. Who counts: the book holds the rideable spots and no others, counted from the scene's own metadata. The rule,
 #    on made spots: the 3 m reach beside a line and past its end, and the height band over and under it.
-# 2. A grind: a rideable rail is found by the grind, with the HUD's line, and in the career file at once; the
-#    same rail ground again counts once. The Blaine Street Stairs' rail is flagged, so the rider can't lock to it.
+# 2. A grind: a rideable rail is found by the grind, inside the rider's tick, with the HUD's line, and in the career
+#    file once that physics step has returned (task L3); the same rail ground again counts once. The Blaine Street Stairs' rail is flagged, so the rider can't lock to it.
 # 3. A wall ride, met from the air so the snow doesn't find it first.
 # 4. A spot cut back from a run keeps only its remnant's lines, and riding that remnant finds it.
 # 5. Passing: the autopilot rides the Admiral Way cross's qualification (no spot within 3 m of its line today),
@@ -47,6 +47,7 @@ const MIN_CONFIRMED := 2  # spots with colliders the physics must confirm, so it
 const NEAR_SLACK_M := 0.2  # m, the book walks a run every 5 m, so it can miss a spot by 0.13 m at 25 m out
 
 var _finds: Array = []  # [[spot, how]], the book's signal since the last clear
+var _at_find: Array = []  # each find as it happened: inside a physics step? in the file yet? (task L3)
 var _scene: Node3D
 var _ride: Node
 var _book: Node
@@ -86,7 +87,9 @@ func _load() -> void:
 	_ride = _scene.get_node("Ride")
 	_ride._use_profile("ski")  # whatever the rider file holds, without writing it
 	_book = _ride.spot_book
-	_book.spot_found.connect(func(spot: Dictionary, how: String) -> void: _finds.append([spot, how]))
+	_book.spot_found.connect(func(spot: Dictionary, how: String) -> void:
+		_finds.append([spot, how])
+		_at_find.append({"key": spot.key, "in_step": Engine.is_in_physics_frame(), "on_disk": _on_disk().has(spot.key)}))
 	_cam = Camera3D.new()
 	_scene.add_child(_cam)
 	_nodes = {}
@@ -165,7 +168,10 @@ func _grinds() -> bool:
 	ok = _check("HUD: %s" % text, text.begins_with("Spot found: rail") and (named == "" or text.contains(named))
 			and text.ends_with("%d of %s" % [_book.count(), SpotBook._thousands(_book.total())])) and ok
 	var key := Spots.key_of(rail.node)
-	ok = _check("in the career file at once, as a grind (%s)" % key, _on_disk().get(key, {}).get("how", "") == "grind") and ok
+	var at_grind: Array = _at_find.filter(func(a: Dictionary) -> bool: return a.key == key)
+	ok = _check("found inside the rider's physics step, and not written until it has returned (%s)" % [at_grind], at_grind.size() == 1 and at_grind[0].in_step and not at_grind[0].on_disk) and ok
+	await physics_frame
+	ok = _check("in the career file by the next step, as a grind (%s)" % key, _on_disk().get(key, {}).get("how", "") == "grind") and ok
 	# Down the same rail again, with what the first ride found on the snow at its foot already in the book.
 	var when = _book.career.found[key]
 	var n_before: int = _book.count()
@@ -482,6 +488,7 @@ func _cast(trace: PackedVector3Array) -> Dictionary:
 
 func _restart() -> bool:
 	print("a restart")
+	_book.career.flush()
 	var n: int = _book.count()
 	var kept: Dictionary = _on_disk()
 	var ok := _check("%d found, %d in the file, each with its time and how" % [n, kept.size()], n > 0 and kept.size() == n

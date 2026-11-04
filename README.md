@@ -377,7 +377,7 @@ The street spots are the city's collectibles, as SSX 3's crystals are its peaks'
 `scripts/spot_book.gd` records them. A spot is found the first time the rider grinds it, rides its wall, or is on
 the snow within 3 m of its line in plan (the autopilot keeps within 2.4 m of a line), between 3 m over its top and
 3 m under its foot, so a deck overhead doesn't count. The first find shows a line on the HUD: `Spot found: rail,
-Howe Street Stairs   13 of 1,319`. The set is saved at once in the career file as `found`, each spot under a key with the Unix
+Howe Street Stairs   13 of 1,319`. The set goes in the career file as `found` straight after the physics step (Saved files), each spot under a key with the Unix
 time of its find and how it was found (`grind`, `wall` or `pass`), which task Q2 will want. The key is the spot's kind and its
 smallest OSM id, as `rail:311211010`, since a spot's id is only its place in a list sorted by height and S8 moves 947 of them;
 a spot with no OSM id, or a plaza's ledge, which shares its plaza's id, adds its end rounded to 2 m (`Spots.key_of`). Finds under
@@ -641,6 +641,37 @@ finishing a run both write. Until task P1 every gate run in the owner's Terminal
 `test_ride_mode.gd` makes (the sandbox can't write `user://`, so an agent's gate didn't). `test_ride_mode.gd` now fails if any file
 in `game/tools` names the user folder or keeps the Ride node without a scratch folder, and if `ride.gd` names the folder anywhere
 but `save_dir`'s default.
+
+**A save is always whole (task L3).** `FileAccess.WRITE` truncates first, so a quit or a crash before the close left a cut file, and a cut
+career read as a new one, which the next save then wrote back. `scripts/whole_file.gd` writes a temp file (`career.json.tmp`) in the same folder,
+reads it back, and renames it over the file. `Career.save()` only marks the career changed: it writes once, after the physics step, since a
+grind's find comes inside the rider's tick, and two finds in a step write once. `Career.flush()` writes at once, and `ride.gd`'s `_exit_tree` calls
+it, so leaving the map or quitting from any state reaches the disk. A career holding all 1,319 spots is 85.8 kB and took 1.6 ms to write
+on the owner's Mac at a load of 26 (`test_career.gd` prints it each run).
+
+| On loading | What happens |
+|---|---|
+| A career file that doesn't parse: cut at half, at one byte, at nothing, or not a career | Moved to `career.json.bad`, or `.bad.2` and on, so an earlier one stays. The career starts empty and the menu says so, in orange under its title, naming the file |
+| A career file that won't open, or a cut one that can't be moved | It stays where it is. The career starts empty, the menu says so, and nothing is saved that session |
+| A temp beside a good career, whole or partial | Ignored; the next save replaces it |
+| No career and a whole temp | The temp is the save a rename was carrying, on Windows, and becomes the career |
+| No career and a partial temp | The first save was cut, so nothing is lost: a new career |
+
+**The rename on Windows isn't atomic.** That comes from reading the engine's source at the commit the game runs, `ed1daf0bf` (Godot 4.7.2), not from a test on Windows.
+`DirAccessWindows::rename` (`drivers/windows/dir_access_windows.cpp`) deletes an existing target, then calls `MoveFileW`, so a crash between the two leaves no
+file and a whole temp, which is why a load takes that temp back. `DirAccessUnix::rename` calls `rename(2)`, which replaces the file in one step. The engine does have a replacing call on Windows, `ReplaceFileW`, through
+`OS.set_use_file_access_save_and_swap` (`FileAccessWindows::_close`), but its swap happens when the file closes, with no way to stop it, so a write that failed would replace the career. Writing is
+buffered and `FileAccess` ignores what `fclose` returns on both platforms, so that failure reports nothing: under a file size limit, without the read-back, the save returned true and cut the career.
+
+The best times, `rider.json`, the secret buildings and the settings go through the same helper, one line each. Of those, the best times and the secret buildings save inside a
+physics step (a run's finish, a door found), and still do: only the career defers. The rider and the settings save from the menu.
+
+Known limits:
+
+- **A power cut can still cut a file.** `FileAccess` has no `fsync`, so the rename can reach the disk before the data does. A crash of the game can't do this: the data is with the operating system by then.
+- **Only the career goes aside.** A best times, rider, secrets or settings file that doesn't parse still reads as empty or default, and its next save replaces it. `whole_file.gd` means the game can no longer cut one itself.
+- **Ghosts write as they did.** `Track.save` uses `store_var`, which isn't one line through the helper, and it runs at a run's finish, inside the physics step. A cut ghost costs that one ghost: `Track.read` returned null for one cut at half, at 40, 3 and 1 bytes and at nothing, checked once by hand.
+- **A temp beside a good career can be the newer save.** A crash after the temp closed and before the rename loses that last save, by the task's rule that a leftover temp is ignored.
 
 The skier (`scripts/rider.gd`, on `riders/ski.tres`) weighs 80 kg with kit. Gravity pulls it along the slope against
 gliding friction (μ 0.035, waxed ski on packed snow) and air drag (0.5 m² standing, 0.22 m² tucked).
@@ -1286,7 +1317,7 @@ finer rules.
 15 m of its height. Both are choices. R starts the run again at the gate; only falling 60 m under the
 arch, out of the map, does that by itself.
 
-**The career file.** `career.json`, beside `best_times.json`, keeps each event's best medal and its best
+**The career file.** `career.json`, beside `best_times.json` (a save is always whole: Saved files, above), keeps each event's best medal and its best
 results: a cross's best place and qualification time, with a mark if boost set that time, a judged event's
 best score, a freeride's or a timed event's best time, and the tricks landed in judged events, which the judges' progression reads. The picker shows the results
 beside the event. It also keeps the street spots found (The spot book, above).
@@ -2385,6 +2416,7 @@ numbers are in `data/out/verify_report.json`.
 | The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again; the map renumbered | 1,319 rideable of 3,317 placed, each under a key of its own. Renumbered, as a rebuild does, the map keeps its finds. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
 | Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, the higher anchor, a wall met with no key, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 13.5 m over the ground and rides 81 m and off its edge, on skis, and 83 and 84 m on the board and the deck. A shot from the ground sticks to every landmark tried, T-Mobile Park's roof 63 of 600 and Husky Stadium's 8 of 1,020. A web's higher anchor stands up the wall from the nearest hit, and a wall met on a web at a wall ride's angle is ridden with no key, where the same run with no web isn't. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (822 rides, 42,709 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
+| The career file (`test_career.gd`): a file cut at half, at one byte and at nothing, a second cut file, and JSON that isn't a career; a cut file that can't move and a whole one that won't open; a partial and a whole temp, beside a career and with none; five saves in a row and a reader holding the old file; a temp that can't be written and a rename that can't land; two finds in a physics step; a career dropped with a save due; on the map, the menu's message and leaving the map; then a quit, paused in a run, on the frame of a save, read back in a new process (`career_quit`, `career_after_quit`). A real grind's find in `test_spot_book.gd` | Each cut reads empty and stays byte for byte as `.bad`; no save writes over a held file; each save leaves no temp and a whole file; the reader still reads the old file; two finds write once, after the step, and the grind's find comes with `Engine.is_in_physics_frame()` true and nothing yet in the file; the quit's save is in the file. Breaking each of these in turn fails its check. The read-back has no gate check: it ran once by hand under `ulimit -f 40`, where a 214 kB save returned false and left the career as it was, and without the read-back cut it | ✅ on macOS; not run on Windows |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |
