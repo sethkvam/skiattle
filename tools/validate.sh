@@ -198,6 +198,7 @@ run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot city_runs_ski 900 --script res://tools/test_runs.gd -- --rider ski
 	run_godot city_runs_snowboard 900 --script res://tools/test_runs.gd -- --rider snowboard
+	run_step ride_order sh tools/ride_order.sh "$logdir/ride_order"
 	run_godot features 300 --script res://tools/test_features.gd
 	run_godot wall_rides 300 --script res://tools/test_wall_rides.gd
 	run_godot grinds 300 --script res://tools/test_grinds.gd

@@ -238,7 +238,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 			clean = clean and o.finish < INF and o.rider.impacts.is_empty() and walls.is_empty()
 			for h in o.rider.impacts:
 				print("    %s hit at %.0f m (%.1f s): -%.1f m/s on %s" % [o.name, ride.course.locate(h.pos).s, h.t, h.loss, h.collider])
-		ok = _check("%s in %s: %s" % [e.course, ride._time(ride._player_finish), ", ".join(PackedStringArray(lines))], clean) and ok
+		ok = _check("%s in %s (falls %d): %s" % [e.course, ride._time(ride._player_finish), ride.rider.crashes.size(), ", ".join(PackedStringArray(lines))], clean) and ok
 		var order: Array = ride._heat_order()
 		var rows: Array = ride.others.map(func(o): return {"id": o.id, "t": o.finish})
 		rows.append({"id": Events.PLAYER, "t": ride._player_finish})

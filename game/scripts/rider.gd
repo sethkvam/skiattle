@@ -341,7 +341,7 @@ func can_step_out() -> bool:
 ## Clicked in by the walker: where it stood, on what it stood on, at a standstill, with no air before the snow.
 func click_in(pos: Vector3, facing: Vector3) -> void:
 	place(pos, facing)
-	velocity = Vector3.DOWN  # to meet what's here: is_on_floor() and its normal are still where the rider last was
+	velocity = Vector3.DOWN  # to meet what's here: place() leaves no floor, and only a slide finds one
 	move_and_slide()
 	velocity = Vector3.ZERO
 	on_snow = is_on_floor()
@@ -353,12 +353,18 @@ func click_in(pos: Vector3, facing: Vector3) -> void:
 func place(pos: Vector3, facing: Vector3) -> void:
 	if profile.on_skins():  # put back anywhere, it rides: it can change over again
 		profile = riding_profile()
+	_ride_profile = null
 	_change_left = 0.0
+	_change_to = null
 	_walk_v = 0.0
 	_tuck_wait = false
 	global_position = pos
 	heading = Vector3(facing.x, 0.0, facing.z).normalized()
+	ground_normal = Vector3.UP
 	velocity = Vector3.ZERO
+	_touch_v = Vector3.ZERO
+	_touch_vn = 0.0
+	_launched = false
 	steer = 0.0
 	tuck = false
 	boost = 0.0
@@ -375,7 +381,10 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	wall_riding = false
 	wall_normal = Vector3.ZERO
 	wall_rides.clear()
+	_ride = {}
 	_topped = false
+	_top_y = 0.0
+	_ride_y = 0.0
 	charge = 0.0
 	_was_jump = false
 	air_s = 0.0
@@ -390,6 +399,14 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_unlock_grind()
 	_left_grind = false
 	_skip_body = null
+	_skip_until = 0.0
+	grind_m = 0.0
+	grind_v = 0.0
+	_grind_line = PackedVector3Array()
+	_grind_i = 0
+	_grind_v_in = 0.0
+	_grind_s = 0.0
+	_grind_phase = 0.0
 	grinds.clear()
 	clock = 0.0
 	impacts.clear()
@@ -403,14 +420,33 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_was_shove = 0
 	_popped = false
 	_manual = false
+	_manual_t = 0.0
+	_manual_nose = false
+	_manual_n = Vector3.UP
+	_manual_out = false
 	_deck_rest_yaw = 0.0
 	_slip_s = 0.0
 	_slip_gap = 0.0
 	_slide = {}
 	_start_air(Vector3.UP)
 	_deck_rest_yaw = 0.0  # after the air above, which settles a deck still turning
+	_forget_contacts()
 	figure.reset()
 	_pose(1.0)
+
+
+## Clears what the engine keeps from the last move_and_slide(): is_on_floor() and its normal, which the next
+## frame would read for snow it isn't on, the snap that goes with having been on a floor, and the slide's
+## collisions. Only another slide clears those, so this is a slide that can touch nothing. Something moving
+## under the last floor still carries the body in it, so the position and velocity go back afterwards.
+func _forget_contacts() -> void:
+	var at := global_position
+	var mask := collision_mask
+	collision_mask = 0
+	move_and_slide()
+	collision_mask = mask
+	global_position = at
+	velocity = Vector3.ZERO
 
 
 func _physics_process(delta: float) -> void:
