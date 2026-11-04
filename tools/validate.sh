@@ -3,12 +3,13 @@
 # and a scan of its log for script errors (a tool script that throws keeps the process
 # alive, so a hang is the usual symptom of a bug).
 #
-#   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, biathlon, survival, bus, trees, settings, the banked slalom, ski areas
-#   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
-#   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
+#   tools/validate.sh            everything: tracker, scenes, physics, city runs, features, wall rides and grinds, ride mode,
+#                                events, the spot book, biathlon, survival, ghosts and rivals, free-ride, the secret buildings, bus, trees,
+#                                settings, sound, the banked slalom, the ski areas' events, the heli, the walker, ski areas
+#   tools/validate.sh quick      tracker, scenes, physics, the figure, ride mode (about a minute)
+#   tools/validate.sh city       + the twelve city runs and the three event courses on skis and on the
 #                                snowboard, the built features, wall rides, a grind down real rails,
-#                                the events, the biathlon and the survival (about 9 min more)
+#                                a web onto a roof, the events, the spot book, the biathlon, the survival, ghosts and rivals, free-ride, the walker and the secret buildings (about 15 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
@@ -16,13 +17,18 @@
 # PR that adds runs raises them, and nothing lowers one.
 #
 # Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
-# tools/link_main_data.sh first. Exit 1 on the first failure; the failing log is printed.
+# tools/link_main_data.sh first. tools/check_scenes.py fails before the first ride if a scene
+# was not built from the files beside it, and prints the command that fixes it.
+# Exit 1 on the first failure; the failing log is printed.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files and caches on this drive (README)
 mode=${1:-all}
+# The gate's Python is stdlib only, so any python3 will do; on Windows that name is usually the Store's stub, which exits 49.
+py=python3
+python3 -c '' >/dev/null 2>&1 || py=.tools/env/bin/python
 
 godot=${GODOT:-}
 for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/Godot.app/Contents/MacOS/Godot; do
@@ -105,6 +111,10 @@ echo "==> tracker"
 tools/tracker.sh check
 tools/test_tracker.sh
 
+echo "==> scenes"
+"$py" -I tools/test_check_scenes.py
+"$py" -I tools/check_scenes.py
+
 run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
@@ -115,25 +125,43 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot features 300 --script res://tools/test_features.gd
 	run_godot wall_rides 300 --script res://tools/test_wall_rides.gd
 	run_godot grinds 300 --script res://tools/test_grinds.gd
+	run_godot web 300 --script res://tools/test_web.gd
 	run_godot events 600 --script res://tools/test_events.gd
+	run_godot spot_book 600 --script res://tools/test_spot_book.gd
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	run_godot survival 600 --script res://tools/test_survival.gd
+	[ -f game/assets/central_library_interior.glb ] || { echo "validate: the library's inside isn't built (make library)" >&2; exit 1; }
+	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
+	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
+	run_godot rivals 1500 --script res://tools/test_rivals.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
+	run_godot free_ride 600 --script res://tools/test_free_ride.gd
+	run_godot walker 600 --script res://tools/test_walker.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
-	# The trunk and gap the collision test probes, picked from the trunk tiles each run.
-	# Stdlib only, so any python3 will do; on Windows that name is usually the Store's stub, which exits 49.
-	py=python3
-	python3 -c '' >/dev/null 2>&1 || py=.tools/env/bin/python
-	if ! "$py" tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
-		echo "validate: tools/tree_probe.py failed" >&2
-		cat "$logdir/tree_probe.log" >&2
+	# The trunk, gap and small conifer the collision test probes, picked from each map's tiles each run.
+	for area in city baker stevens crystal; do
+		if ! "$py" tools/tree_probe.py "$logdir/tree_probe_$area.json" "$area" >"$logdir/tree_probe_$area.log" 2>&1; then
+			echo "validate: tools/tree_probe.py $area failed" >&2
+			cat "$logdir/tree_probe_$area.log" >&2
+			exit 1
+		fi
+		run_godot "tree_collision_$area" 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe_$area.json"
+	done
+	run_godot settings 300 --script res://tools/test_settings.gd
+	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
+	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
+	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
+	run_godot sound_off 300 --script res://tools/test_sound.gd -- --no-sound --trace "$logdir/sound_off.trace"
+	if ! cmp "$logdir/sound_on.trace" "$logdir/sound_off.trace"; then
+		echo "validate: the sound layer moved the ride: $logdir/sound_on.trace against sound_off.trace" >&2
 		exit 1
 	fi
-	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
-	run_godot settings 300 --script res://tools/test_settings.gd
+	echo "    ride trace the same with and without sound: $(wc -l <"$logdir/sound_on.trace" | tr -d ' ') frames"
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
+	run_godot resort_events 900 --script res://tools/test_resort_events.gd
+	run_godot heli 600 --script res://tools/test_heli.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
 		run_resort stevens "$baseline_stevens" "$rider"

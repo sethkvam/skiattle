@@ -20,6 +20,7 @@ Writes into game/assets/ (or out_dir):
                                           257 int32 offsets (16 x 16 cells of 64 m, row-major from the
                                           tile's north-west corner, cell c holds records off[c]..off[c+1])
                                           then float32 [x, y_base, z, radius, height] per trunk (Godot m)
+  trees/bough_<i>_<j>.bin                 bough colliders of the small conifers, in the same layout (boughs.py)
 Tile (i, j) covers E = XMIN + 1024 i .. + 1024, N = YMAX - 1024 j .. - 1024 (Godot x, z from
 gx(XMIN) + 1024 i, gz(YMAX) + 1024 j).
 """
@@ -28,6 +29,7 @@ import math
 import numpy as np
 import shapely
 
+import boughs
 from config import OUT, ROOT, XMAX, XMIN, YMAX, YMIN
 from meshkit import export_glb, gx, gz, merge
 
@@ -291,6 +293,7 @@ def build(k, cleared, ground_y, out_dir=None, deciduous=None):
                          "cells_per_tile": CELLS, "origin_xz": [gx(XMIN), gz(YMAX)], "record": ["x", "y_base", "z",
                                                                                              "radius", "height"],
                          "tiles": col_tiles}
+    info["collision"]["boughs"] = boughs.write_tiles(d, info["collision"], TREE_TILE)
     return info
 
 

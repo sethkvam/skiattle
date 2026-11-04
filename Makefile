@@ -25,7 +25,7 @@ RUNS ?=
 
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
-.PHONY: help build import scenes city-scene resort-scenes rebuild city resorts osm fetch-crystal \
+.PHONY: help build import scenes city-scene resort-scenes rebuild city library resorts resort-runs osm fetch-crystal \
 	quick gate gate-city physics runs verify previews play editor captures resort-captures bench \
 	tasks env data
 
@@ -75,8 +75,15 @@ city: ## the city's pipeline, then its scene (~35 min on a Mac with its sources 
 	cd pipeline && $(PY) 55_snow_textures.py
 	cd pipeline && $(PY) 56_street_spots.py
 	cd pipeline && $(PY) features.py
+	cd pipeline && $(PY) free_ride_streets.py
+	cd pipeline && $(PY) walk_stairs.py
 	$(IMPORT)
 	$(CITY_SCENE)
+
+library: ## the Central Library's shell, inside and doors alone, on a built city (2 min; no scene to rebuild)
+	cd pipeline && $(PY) secret_library.py
+	cd pipeline && $(PY) secret_library.py --verify
+	$(IMPORT)
 
 # r20_lidar.py keeps each 1 km tile already gridded under data/resorts/<key>/work/ and grids only what
 # is missing, so a stopped run resumes. After an area's lidar source changes, move its work/dtm, dsm,
@@ -92,6 +99,16 @@ resorts: ## the ski areas' pipeline from their downloads, then their scenes (~53
 	$(IMPORT)
 	$(RESORT_SCENES)
 
+# For data older than a PR that changed the runs (tools/check_scenes.py). It leaves out r20_lidar.py, r30_trees.py
+# and r45_backdrop.py; after a PR that changed one of those, use make resorts.
+resort-runs: ## the ski areas' lodges and runs on the ground on disk, then their scenes
+	cd pipeline && $(PY) -I r48_lodges.py $(AREAS)
+	cd pipeline && $(PY) r40_runs.py $(AREAS)
+	cd pipeline && $(PY) r41_banked_slalom.py $(AREAS)
+	cd pipeline && $(PY) r50_export.py $(AREAS)
+	$(IMPORT)
+	$(RESORT_SCENES)
+
 osm: ## the ski areas' OSM again from Overpass (it can move the runs, so resorts skips it)
 	cd pipeline && $(PY) r10_osm.py $(AREAS)
 
@@ -101,10 +118,10 @@ fetch-crystal: ## Crystal's flight lines from rockyweb: 2.9 GB, ~2.5 h, resumabl
 
 ##@ Check
 
-quick: ## tools/validate.sh quick: tracker, physics, ride mode (about a minute)
+quick: ## tools/validate.sh quick: tracker, scenes, physics, ride mode (about a minute)
 	tools/validate.sh quick
 
-gate: ## tools/validate.sh: the full gate, on skis and on the board (about 17 min)
+gate: ## tools/validate.sh: the full gate, on skis and on the board (about 25 min)
 	tools/validate.sh
 
 gate-city: ## tools/validate.sh city: quick, plus the city's runs, features and events
@@ -122,6 +139,7 @@ verify: ## the pipeline's checks against its sources, and the engine's (reports 
 	$(HEADLESS) -t 600 --script res://tools/verify_engine.gd
 	cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match \
 		82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do $(PY) $$s.py || exit 1; done
+	cd pipeline && $(PY) secret_library.py --verify
 	cd pipeline && $(PY) r60_verify.py
 
 previews: ## CPU renders of the capture views -> data/out/preview/, data/resorts/<key>/preview/
