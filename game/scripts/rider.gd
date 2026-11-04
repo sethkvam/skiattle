@@ -194,7 +194,8 @@ var tuck := false
 var brake := false
 var jump := false
 ## In the air: spin -1 (left) .. 1 (right); flip -1 (back) .. 1 (forward); grab held (with tuck
-## the tips, with brake the tails, else a safety grab).
+## the tips, with brake the tails, else a safety grab). What a driver sets for these and the deck's two
+## goes through _gate_tricks() first.
 var spin := 0.0
 var flip := 0.0
 var grab := false
@@ -308,6 +309,8 @@ var _change_to: Resource = null
 var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
+var _come_down := false     # the snow met since place(), or a real air (_gate_tricks()): trick keys count ...
+var _held_tricks := {}      # ... but for these, down since before that: {key: the way it's held}, dead until let go
 
 
 func _ready() -> void:
@@ -358,6 +361,8 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_change_to = null
 	_walk_v = 0.0
 	_tuck_wait = false
+	_come_down = false
+	_held_tricks = {}
 	global_position = pos
 	heading = Vector3(facing.x, 0.0, facing.z).normalized()
 	ground_normal = Vector3.UP
@@ -449,10 +454,46 @@ func _forget_contacts() -> void:
 	velocity = Vector3.ZERO
 
 
+## Placed to fall for real, as out of a heli's door, rather than to come down on the snow it was placed over: trick keys count from
+## here, and it is an air like any other.
+func drop_for_real() -> void:
+	_come_down = true
+
+
+## A start is 0.15 m of air, too short for any trick, and a flip held through it crashes the rider at the gate. So until the rider has
+## come down, what a driver reads for a trick counts for nothing, and a key held across that moment stays dead until it is let go: a
+## player presses again. A web taken in the drop is the one real air a start can lead to (README, Tricks, landings and crashes). This
+## sits between a driver and the rider: a test that sets these fields by hand, with no driver, flies as it asks.
+func _gate_tricks() -> void:
+	_come_down = _come_down or on_snow or rope != null
+	if _come_down and _held_tricks.is_empty():
+		return
+	spin = _through_gate("spin", spin)
+	flip = _through_gate("flip", flip)
+	grab = _through_gate("grab", 1.0 if grab else 0.0) != 0.0
+	deck_flip = int(_through_gate("deck_flip", deck_flip))
+	deck_shove = int(_through_gate("deck_shove", deck_shove))
+
+
+## What this reading of a trick key counts for. Held the other way (I for K) is a new press; further the same way is the same one.
+func _through_gate(key: String, read: float) -> float:
+	if read == 0.0:
+		_held_tricks.erase(key)
+		return 0.0
+	if not _come_down:
+		_held_tricks[key] = signf(read)
+		return 0.0
+	if _held_tricks.get(key, 0.0) == signf(read):
+		return 0.0
+	_held_tricks.erase(key)
+	return read
+
+
 func _physics_process(delta: float) -> void:
 	clock += delta
 	if driver:
 		driver.drive(self, delta)
+		_gate_tricks()
 	if _tuck_wait:
 		_tuck_wait = tuck
 		tuck = false
