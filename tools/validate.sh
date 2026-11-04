@@ -188,6 +188,7 @@ run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on an
 
 run_step tracker sh -c 'tools/tracker.sh check && tools/test_tracker.sh'
 run_step tools tools/test_tools.sh
+run_step returnkit .tools/env/bin/python -I pipeline/test_returnkit.py
 
 run_step scenes sh -c 'python3 -I tools/test_check_scenes.py && python3 -I tools/check_scenes.py'
 
