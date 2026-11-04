@@ -9,11 +9,16 @@
   raw/ngs/marks.json     NGS Data Explorer's marks over the map (the fields 65_checkpoints.py and
                          the landmarks read are its own)
   raw/photo/kerry_2026.jpg  Kerry Park photo for 75_photo_match.py alone; a failure here only warns
-  work/sources.json      what came from where, when, with the extract's checksum
+  work/sources.json      what came from where, when, with the extract's MD5 as a fingerprint (nothing compares it);
+                         not written when every file above was already there, so it never reads as the record
+                         of a checkout whose files came from elsewhere
 
 The first build made these by hand and no script kept how, so this was written back from what the steps
 read. Its result is not the first build's file for file: OSM moves, and Geofabrik's daily files don't go
-back far, so OSM_EXTRACT is the oldest that was there on 2026-11-03 (README, Windows).
+back far, so OSM_EXTRACT is the oldest that was there on 2026-11-03 (README, Windows). The review of #72 read
+what that build left on the Mac: raw/osm/seattle.osm.pbf, clipped from the extract before converting, and 31 NGS
+tiles. A clip with complete ways (osmium) is the standard way round the relation trouble in build_osm(), and
+would take its five passes to one; the Mac can rebuild its own osm.gpkg from its October extract to compare.
 """
 import hashlib
 import json
@@ -153,7 +158,8 @@ def build_cudem():
     if abs(off[0]) > CUDEM_MARK_M:
         raise SystemExit(f"cudem: median {off[0]:+.2f} m from {off[1]} NGS marks, over {CUDEM_MARK_M} m: a vertical datum shift?")
     part.replace(dest)
-    print(f"cudem_1m.tif: {dest.stat().st_size / 1e6:.0f} MB in {time.time() - t0:.0f} s", flush=True)
+    print(f"cudem_1m.tif: {dest.stat().st_size / 1e6:.0f} MB in {time.time() - t0:.0f} s, "
+          f"median {off[0]:+.2f} m from {off[1]} NGS marks", flush=True)
 
 
 def cudem_off_marks(path):
@@ -218,6 +224,10 @@ def main():
     gdal.UseExceptions()
     WORK.mkdir(parents=True, exist_ok=True)
     report = WORK / "sources.json"
+    if all(f.exists() for f in (WORK / "osm.gpkg", WORK / "aoi.gpkg", WORK / "bathy" / "cudem_1m.tif",
+                                RAW / "ngs" / "marks.json", RAW / "photo" / "kerry_2026.jpg")):
+        print(f"sources: all there, nothing fetched, in {time.time() - t0:.1f} s", flush=True)
+        return
     sources = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
     if not (WORK / "osm.gpkg").exists():            # a checkout that has it needs no 365 MB extract
         pbf, url, md5 = osm_extract()
