@@ -29,8 +29,8 @@ const RUN_IN_Y := 1.0  # m the run-in's ground may differ from the site's
 const SETTLE_MIN := 6   # frames after placing before the run-in starts
 const SETTLE_MAX := 9   # frames to wait for the floor: at most 8 at 85 wall spots, and past 10 rider.gd counts a landing
 const ENERGY_M := 0.25
-const MAX_CRASHED := 3  # of SITES; at most 2 now
-const MAX_SET_ASIDE := 25  # of a set; 3 and 6 now
+const MAX_CRASHED := 3  # of SITES; 1 now, on every set
+const MAX_SET_ASIDE := 12  # of a set, one for each site ridden; 3 and 5 now, on the rebuilt spots (the owner's decision, 2026-11-03)
 const MAX_GROUND_ROSE := 3  # of a set, of those set aside; none now: more is a rider ending its rides early
 const GROUND_ROSE := "the ground came up under it on the wall"
 
