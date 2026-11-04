@@ -204,6 +204,9 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot web 300 --script res://tools/test_web.gd
 	run_godot events 600 --script res://tools/test_events.gd
 	run_godot spot_book 600 --script res://tools/test_spot_book.gd
+	run_godot career 300 --script res://tools/test_career.gd
+	run_godot career_quit 300 --script res://tools/test_career.gd -- --quit "$logdir/career_quit"
+	run_godot career_after_quit 60 --script res://tools/test_career.gd -- --after-quit "$logdir/career_quit"
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	run_godot survival 600 --script res://tools/test_survival.gd
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
