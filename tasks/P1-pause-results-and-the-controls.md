@@ -1,7 +1,6 @@
 # P1: Pause, a results line and the controls on screen
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/P1-pause-results-and-the-controls
@@ -46,7 +45,7 @@ the owner's machine leaves the rider set to the snowboard. Give `ride.gd` a stat
 - [x] The same test rides the keys path, not only the autopilot: it presses tuck (`Input.action_press`) for 5 s on a run and the speed rises; then it finishes a course (or sets `s` to the finish) and the best time is written to the scratch `save_dir` and read back after the Ride node is rebuilt.
 - [x] The controls page names every action in the InputMap that starts with `ride_`, with at least one key each and the pad's control where one is mapped.
 - [x] No test writes under `user://`: `grep -n 'user://' game/tools` finds nothing, and `ride.gd` reaches its three files only through `save_dir`.
-- [ ] `tools/validate.sh` passes with the city's ride traces unchanged on both profiles.
+- [x] `tools/validate.sh` passes with the city's ride traces unchanged on both profiles.
 
 ## Comments
 
@@ -54,3 +53,7 @@ the owner's machine leaves the rider set to the snowboard. Give `ride.gd` a stat
 - 2026-11-03: checked the audit's evidence against `eb7e97d`. The line numbers and the behaviour it describes hold, with these corrections. There are four action tables, not three: `maps.gd` adds `ride_bus`, so the page has 23 rows, ride.gd's 22 and that one. `Engine.time_scale` is also written by `_toggle_free()`, `_end_event()` and `_exit_tree()`, each only to end a survival's slow time. The grep needs `-r`; with it, it found six comment lines and no code, and those comments are reworded. Seven tests keep the Ride node: `test_ride_mode`, `test_events`, `test_biathlon`, `test_survival`, `test_banked_slalom`, `test_bus` and `test_settings`. Two of them kept a career file at a fixed path that two gates would share; `tools/scratch.gd` gives each process its own folder.
 - 2026-11-03: choices the task left open. A biathlon or a survival is one stage whose state is in its race or its run, so Restart starts it from the top. Esc over a stage's result asks the same question as Back to the runs, because it forfeits the event too. Esc with a heat's others still riding pauses them. Esc in the free camera goes to the pause, because it used to end the run with no question.
 - 2026-11-03: the first four boxes are ticked: `test_ride_mode.gd` passed on `68ac36a` and `grep -rn` finds nothing. The last box stays unticked and the task stays open. The city's traces are unchanged, 442 values on two profiles with 0 different. `tools/validate.sh` hasn't passed as one run: `test_survival.gd`'s `_budget` failed at load 31 on 12 cores, p99 8.318 and 5.398 ms against the 2 ms budget, means 1.083 and 0.643 ms. `survival.gd` has no diff here, and `_budget` calls `Run.tick` directly, so nothing in P1 can change that cost. On the parent's note of 2026-11-03, the steps after survival ran by hand once each, and all passed. To close: run a strict `tools/validate.sh` on a quiet machine, tick the box, set `State: closed`, drop `Status:` and add the closing note. The ride review ran; the PR answers its findings.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The city's traces: this branch's code on main's data is byte for byte main's on all 12 traces, so no code moved a ride; on the rebuilt data only F1's, R4's and S8's data moved them (the PR says which). `git grep 'user://' game/tools` finds nothing but the tripwire's own split string. The free-ride's Esc, Restart and way out are `010ba2b`, tested in `test_free_ride.gd`. Nobody has seen the panel or the page rendered: the PR's display list names them.

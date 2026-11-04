@@ -1,7 +1,6 @@
 # G2: The gate fails on a scene older than its inputs
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: -
 Branch: night/G2-the-gate-fails-on-a
@@ -71,3 +70,7 @@ note), the README's Running it.
   average. This diff changes nothing under `game/scripts`. No control run was made, to keep the load down, so load as the cause is an inference.
   Every step after `survival` passed once by hand at `12a6a51` (1971 s, load 32 to 36), with the ski areas at 45/45, 75/75 and 139/139 on both
   riders. The task stays open until that strict gate passes; nothing here changes a threshold or a baseline.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, `scenes: ok` at its head, after one `make build`. The main checkout needs that build after this merges: the PR lists the commands.

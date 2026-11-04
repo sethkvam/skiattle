@@ -1,7 +1,6 @@
 # D2: Splitboard and skinning uphill
 
-State: open
-Status: blocked
+State: closed
 Lane: Rider
 Needs: D1, R2
 Branch: night/D2-splitboard-and-skinning-uphill
@@ -34,3 +33,7 @@ smaller safe margin on skins, and `test_ride_mode.gd` walks that spot.
 Left open: the gate has not passed. Survival's tick budget failed under load, and the steps after it were run by hand, as
 the parent's note of today asks. The parent runs a strict `tools/validate.sh` on a quiet machine. When that passes, set
 `State: closed`, drop `Status:` and add a closing note here. Nobody has looked at the figure on skins at a display.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. `5cab99d` answers the review: `can_boost()` is off on skins, and `rider.riding_profile()` keeps a free-ride's push. Its pad binding is D-pad down, in the one table (`4b29fdc`). Nobody has looked at the figure on skins at a display, and D4 holds the free-ride's start on skins.

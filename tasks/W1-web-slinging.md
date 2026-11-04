@@ -56,3 +56,7 @@ building.
   6. Should a web work in events and on timed runs? It does now, and on a timed run going 60 m off the line still resets the rider, which cuts a long swing short. R2's free ride may be the place for it.
   7. Render `capture.gd -- --riders` for the `web` views: the hang and the arm are checked only by `test_rider_figure.gd` and a CPU drawing (`tools/figure_preview.py`).
 - 2026-11-03: the ride review found no ride moved, and two defects in the new web, both fixed in `7cee0ac`. Its findings are answered in the PR.
+
+### 2026-11-03: the owner's decisions, and the gate
+
+`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner changed the held web and the reach, and kept webs in every keyed mode, with a clean and an assisted best (`d9e4a91`, `61c0abe`). Held along the line, a web now ends in a wall 47 times of 210 at 18 m/s and 93 of 210 at 24 m/s, where it was 116 of 168 and 156 of 168. At 95 m the stadium roofs stick from 5 m up, and from the ground still don't, as the cone tops out at 45°. It stays open for a person to play it.

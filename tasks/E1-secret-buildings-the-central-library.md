@@ -63,3 +63,7 @@ Each box's check:
 a door: the nearest run is 420 m off and the reset is at 60 m. Until then the free camera can find it from the run
 picker. **After merging,** run `make library` in the main checkout (2 min). Until then the map there has no inside and
 the gate's secrets steps say `PASS, but nothing checked`.
+
+### 2026-11-03: the gate
+
+`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with the secrets steps checking the library, and failing where the inside isn't built (`00b4535`). Every box is ticked. It stays `ready-for-human`, as nobody has been inside: the list above says what to look at. E2 waits on it.

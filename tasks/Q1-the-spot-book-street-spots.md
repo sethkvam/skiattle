@@ -1,7 +1,6 @@
 # Q1: The spot book: street spots as things to find
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/Q1-the-spot-book-street-spots
@@ -41,7 +40,7 @@ didn't need the lookup. `ride.gd` means a ride review (`AGENTS.md`).
 
 - [x] A headless test grinds a rideable rail (the Blaine Street Stairs' rail is flagged, so it asserts that rail neither locks nor counts: see Comments) and rides the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail: the rail is found by the grind, every spot within 3 m of each ride is found by passing, the counts match a scan of the ride's trace and a physics cast round it (a cylinder: a ray misses a 5 cm bar), and a spot found twice counts once.
 - [x] The found set is in the career file after the run and read back after a restart, and the picker's count shows it.
-- [ ] `tools/validate.sh` passes with the ride traces unchanged on all three profiles: the book reads the rider and writes nothing to it.
+- [x] `tools/validate.sh` passes with the ride traces unchanged on all three profiles: the book reads the rider and writes nothing to it.
 
 ## Comments
 
@@ -54,3 +53,7 @@ didn't need the lookup. `ride.gd` means a ride review (`AGENTS.md`).
   5. **The cut-back rule has little to bite on.** The one rideable spot cut back is rail 830, which lost 1 m, so where it was cut is still within 3 m of what's left. The rails that lost more (313, 15.3 m; 513, 4.6 m) are flagged. The book reads `placed` as the task asks, and the test checks that and rides rail 830's remnant.
 - 2026-11-03, for Q2: half the book can't be reached yet. Of the 1,279, 31 are within 25 m of any of the 19 courses, 80 within the 60 m that resets a rider, 151 within 150 m, 367 within 500 m; half is 640. S1 clears spots from a hand-picked run's line out to 3 m, the book's own reach, so the autopilot finds none on the cross, Admiral to Alki Beach or Queen Anne to the Needle. Q2's "half the spot book" goal needs R2's free ride, or a lower share. The book counts whatever the rider rides, so R2 needs no change to it.
 - 2026-11-03: boxes 1 and 2 ran in `test_spot_book.gd`, the gate's `spot_book` step, on the code at c1b2c7c: PASS in 137 s. Box 3 stays open. Its trace half has run: `trace_game_mode.gd` through `ride.gd`, on all three profiles, is 87,119 ticks byte for byte equal to `main` at 617ba28, with stair set 1279 found and saved on the way. `tools/ride_trace.sh` can't show the book, because `test_runs.gd` frees the Ride node before it sets up, and `rider.gd`, `autopilot.gd` and `test_runs.gd` are unchanged. Its gate half hasn't passed: at load 85, `test_survival.gd` failed its tick budget (6.41 and 5.19 ms at the 99th percentile against 2 ms) and hit its 600 s limit, so the task stays open. Every other step passed, the ones after survival by hand. It closes once a strict `tools/validate.sh` passes on a quiet machine. The ride review ran at 51de8ec and its findings are answered in the PR. Nobody has seen the HUD line or the picker's count on a display.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The gate box's check ran on this branch: `trace_game_mode.gd` with and without the book, `cmp` the same over 87,119 ticks on all three profiles. `64fa426` keys finds by `Spots.key_of` and saves how each came. The book holds 1,319 of 3,317 on the rebuilt spots. The HUD line and the picker's row want a display.

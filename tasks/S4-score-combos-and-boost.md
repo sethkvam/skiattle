@@ -1,7 +1,6 @@
 # S4: Score, combos, boost and judging
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: S3, L1
 Branch: night/S4-score-combos-and-boost
@@ -52,3 +51,7 @@ Then judge L1's events the way `docs/GAME_LOOP.md` sets out.
     rails and flat jumps. Ridden forward down Kinnear Park's line, it reads 0.00 m back and voids no hit.
   - **A trick that crashed isn't landed.** It stays out of progression, the career's list and big air's earlier
     tricks.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner replaced S4's boosted mark with a clean best and an assisted best (`61c0abe`, `scripts/bests.gd`). Bear Pits' medals joined the judges' scale in `3057724`, and `test_events.gd` fails any judged event off it.
