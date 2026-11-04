@@ -51,6 +51,11 @@ static func read_json(path: String) -> Variant:
 	return whole
 
 
+## Whether the file at path opens. One that doesn't may be whole, held by another program, so it says nothing about the save.
+static func readable(path: String) -> bool:
+	return FileAccess.open(path, FileAccess.READ) != null
+
+
 ## Moves the file at path to <path>.bad, or <path>.bad.2 and on: an earlier one is never replaced. Returns where it went, or
 ## "" if it couldn't be moved.
 static func move_aside(path: String) -> String:

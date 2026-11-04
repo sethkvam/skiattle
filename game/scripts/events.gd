@@ -239,7 +239,8 @@ class Career:
 	var _queued := false  # a write is on its way, once this physics step has returned
 
 	## A file that isn't a whole save isn't a new career: it goes aside as <path>.bad, for a person to rescue, and the career
-	## starts empty and says so. If it can't be moved, this session saves nothing rather than write over it.
+	## starts empty and says so. If it won't open it may be whole and only held, and if it can't be moved it is still in the
+	## way, so either way it stays and this session saves nothing rather than write over it.
 	func _init(p: String) -> void:
 		path = p
 		var d = WholeFile.read_json(path)
@@ -252,7 +253,7 @@ class Career:
 			tricks = d.get("tricks", {})
 			grudges = d.get("grudges", {})
 		elif FileAccess.file_exists(path):
-			var kept := WholeFile.move_aside(path)
+			var kept := WholeFile.move_aside(path) if WholeFile.readable(path) else ""
 			_held = kept == ""
 			if _held:
 				note = "Your career file couldn't be read or moved, so nothing will be saved until it can: %s" % ProjectSettings.globalize_path(path)
@@ -264,13 +265,13 @@ class Career:
 	## (spot_book.gd), and two finds in a step write once.
 	func save() -> void:
 		dirty = true
-		if not _queued:
-			_queued = true
-			_write_queued.call_deferred()
-
-	func _write_queued() -> void:
-		_queued = false
-		flush()
+		if _queued:
+			return
+		_queued = true
+		var write := func() -> void:  # a lambda that uses self keeps its RefCounted: a career dropped with a save due lives to write it
+			_queued = false
+			flush()
+		write.call_deferred()
 
 	## Writes now if anything has changed: for leaving the map or quitting (ride.gd's _exit_tree), and for tests. Returns whether
 	## the file holds the career. If not, the last whole save is still there, and the next save or flush tries again.
