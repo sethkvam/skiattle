@@ -1082,7 +1082,7 @@ report each one. The autopilot never shoots, and a ride that never presses the k
 Downtown, `test_web.gd` starts a rider at 24 m/s on First Hill with the key held, and lets go as a player would judge it: on
 the first frame whose flight comes down clean on a building's roof with a metre of it all round. On skis it lets go after 3.03 s on a 32 m rope
 at 15.2 m/s, lands clean (EFH 0.14 m) on a roof 13.5 m over the ground at 11.9 m/s, rides 81 m and goes off the far edge at 7.1 m/s. The board and the
-deck do the same within 3 m of that ride. The fall off the edge is a crash, an EFH of 29.5 m, as any fall from that height is, and another web would catch it.
+deck do the same within 4 m of that ride. The fall off the edge is a crash, an EFH of 29.5 m, as any fall from that height is, and another web would catch it.
 
 The landmarks a player will try first are all in reach, some from few places. From the ground, on a 20 m grid round each and looking four ways:
 
