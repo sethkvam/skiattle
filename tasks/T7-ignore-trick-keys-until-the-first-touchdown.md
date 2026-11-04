@@ -28,14 +28,14 @@ before a ride. The rider means a ride review (`AGENTS.md`).
 
 ## Done when
 
-- [ ] A flip key held from before GO through the drop lands clean, scores nothing and leaves the rider up, on the first start, Restart, R, a free-ride put-back and a bus trip, and pressing it again after touchdown turns the rider. The check fails on `main`.
-- [ ] `test_rider_physics.gd`, on all three profiles: every trick input the gate covers is dead through the drop and past touchdown, and counts once pressed again; a real air before any touchdown keeps its tricks.
-- [ ] `tools/ride_trace.sh record` before and after, on all three profiles: `compare` shows no run moved, and `diff` reads the traces byte for byte equal.
-- [ ] `tools/ride_order.sh` reads 12 of 12.
-- [ ] `test_events.gd`'s scripted tricks keep their results.
-- [ ] `_dirty()` fails on a variable type it doesn't know, shown by adding one.
+- [x] A flip key held from before GO through the drop lands clean, scores nothing and leaves the rider up, on the first start, Restart, R, a free-ride put-back and a bus trip, and pressing it again after touchdown turns the rider. The check fails on `main`.
+- [x] `test_rider_physics.gd`, on all three profiles: every trick input the gate covers is dead through the drop and past touchdown, and counts once pressed again; a real air before any touchdown keeps its tricks.
+- [x] `tools/ride_trace.sh record` before and after, on all three profiles: `compare` shows no run moved, and `diff` reads the traces byte for byte equal.
+- [x] `tools/ride_order.sh` reads 12 of 12.
+- [x] `test_events.gd`'s scripted tricks keep their results.
+- [x] `_dirty()` fails on a variable type it doesn't know, shown by adding one.
 - [ ] The strict, whole `tools/validate.sh` ends `validate: ok`, with no baseline lowered and no limit loosened.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
 

@@ -742,7 +742,7 @@ each landing went: "Landed", "Hard landing", "Stumbled" or "Crashed", with the E
 **Trick keys at GO.** A rider starts 0.15 m over the snow, which is 0.18 s of air, too short for any trick. So trick keys count for
 nothing until it has come down (task T7, the owner's choice on 2026-11-04), and a key held across the touchdown stays dead until it is let
 go: a player presses again. This holds on every start, since all of them go through `place()`: a first start, Restart, R, a free-ride's
-put-back and a bus trip. What the keys do in that drop without the gate, read from `rider.gd` and measured on `main`:
+put-back and a bus trip. Clicking back in from the walker puts the rider on the snow with no drop, so it has nothing to hold back. What the keys do in that drop without the gate, read from `rider.gd` and measured on `main`:
 
 | Input | In the drop, ungated | Gated | Why |
 |---|---|---|---|
@@ -770,7 +770,8 @@ gate at all and reads as it did before T7, which means a flip held through the d
 the rates above. The owner's list of starts doesn't name it. The gate sits between a driver and the rider, so a test that sets the fields by hand, with no driver, flies as it asks.
 
 Known limits: a key first pressed on the tick of touchdown or the tick after reads as held, so it needs pressing again. A stick pushed from
-half to full the same way is the same press, and only coming back to the middle or going the other way makes a new one.
+half to full the same way is the same press, and only coming back to the middle or going the other way makes a new one: that follows from the
+code, and no test drives a pad's axis.
 
 For the scoring and the judges (Trick runs, combos and boost; The judges) the rider emits `landed(landing)` after every landing: the
 EFH and v⊥, the result (clean, hard, stumble or crash) and why, the skis' and body's angles off, whether it was
