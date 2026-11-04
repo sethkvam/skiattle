@@ -748,12 +748,10 @@ wall ride, and S8's finder marks only 3 walls with a run-in (Street spots).
 
 (Its facades are scanned every 150 horizontal metres of a run, as a course measures it, so grading a run's ground doesn't move them. The count is of where that scan lands, not a property of the ground: a change to a run's route can still move it.)
 
-Of the sites `test_wall_rides.gd` tried in the city, 9 of 33 were set aside on every profile: on 6 the ground at the
-start of the run-in wasn't near level, and on 3 something stopped the rider before the wall. The test allows at most 25 of
-a set (now 3 and 6), and at most 3 of a set to the ground coming up (now none). Steep Seattle makes many a fall: 3 of
-the 24 rides end in a crash on skis and on the board, and 2 of 24 on the snowskate (the test allows at most 3 crashes of a
-set's 12, now at most 2): into the wall at spot 2241 and on a Pike Street facade, and tilted on a First Hill facade. One
-counted ride lasts under 0.25 s, on the snowskate at spot 2243.
+Of the sites `test_wall_rides.gd` tried in the city, 8 of 32 were set aside on every profile: on 5 the ground at the
+start of the run-in wasn't near level, and on 3 something stopped the rider before the wall. The test allows at most 12 of
+a set (now 3 and 5), and at most 3 of a set to the ground coming up (now none). Steep Seattle makes many a fall: 2 of
+the 24 rides end in a crash on every profile, 1 of each set's 12, where the test allows at most 3: into the wall at spot 2241 and on a Pike Street facade.
 
 S8 fixed two faults in this test. It read `on_snow` six frames after placing the rider 5 cm over the floor, but on the flat
 the rider touches at the 6th frame and is on snow at the 7th. So it set aside about half of all sites as having no floor,
@@ -764,11 +762,11 @@ About half of the sites in each read false at the sixth frame (48 % and 51 %), b
 hillsides (the first 20 stand on a median of 13.2°, 20 % caught) and S7's honest heights put walls on the flat first (5.8°,
 80 % caught). From each wall's own score, random orders of the same walls ranged from 9 to 37.
 
-The test now waits for the floor, up to 9 frames, and takes walls in OSM way order, so a rebuild rides the same ones. No
-wall rule changed, and neither did any limit. In 20,000 random orders set-aside reaches 16 at most, but the sample still
+The test now waits for the floor, up to 9 frames, and takes walls in OSM way order, with F1's facades scanned in horizontal
+metres, so a rebuild rides the same ones. No wall rule changed. In 20,000 random orders set-aside reaches 16 at most, but the sample still
 matters for crashes: 13 of the 73 walls with a clear run-in on skis end in one, so about 13 % of random orders on skis and
-the board would go over the limit of 3. Way order and the old order both pass. At 3 and 6 the limit of 25 can no longer
-catch a moderate rise in sites set aside, and whether to lower it is left to the owner. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
+the board would go over the limit of 3. Way order and the old order both pass. The owner lowered the limit from 25 to 12 on 2026-11-03, one set-aside for each site
+ridden, once F1's and S8's fixes together read 3 and 5. A stumble's tall-wall case is a plain fall: dropping back off the edge of a wall over 3 m is a crash.
 
 ### Rider profiles: skis, the snowboard, the splitboard and the snowskate
 
