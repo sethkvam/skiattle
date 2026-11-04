@@ -1,9 +1,9 @@
 # V3: Find the look's ceiling on one city block
 
 State: open
-Status: needs-info
+Status: blocked
 Lane: Look
-Needs: -
+Needs: V4
 Branch: -
 
 ## Task
@@ -44,11 +44,19 @@ ride tests, and no change to the shipped scene until the owner has chosen.
 - [ ] Captures of the block on Medium, High and Ultra, from a skier's height and from Kerry Park's distance, beside the same views today.
 - [ ] A frame-time table for the block on the Mac and the desktop, with each addition's cost.
 - [ ] A short written verdict: what limited the result (engine, content or time), and what the rest of the city would cost at that quality.
+- [ ] The owner has looked at it and chosen: stay in Godot and roll it out (V5 to V8), or try the block in Unreal. A person checks this, so the task stays open as `ready-for-human`, and V5 to V7 wait on it.
 
 ## Comments
 
 ### 2026-11-03
 
-Needs the owner first: what the vision looks like, ideally a few reference images or games, and whether stylised
-or photoreal is the aim. `needs-info` keeps it off the dispatcher's list until then. Set it to `ready-for-agent`
-with those answers in the task.
+Needs the owner's vision first, which is V4.
+
+What Godot has and hasn't, checked on 2026-11-03. [4.7's release notes](https://godotengine.org/releases/4.7/) add
+`AreaLight3D`, HDR output on Windows, macOS, iOS, visionOS and Linux under Wayland, and clearcoat that conserves energy,
+and don't mention ray tracing, virtual geometry, LOD, SDFGI or VoxelGI. The [priorities page](https://godotengine.org/priorities/)
+lists an SDFGI overhaul as a long-term effort, hardware ray tracing as an API first with built-in effects later, and texture and
+mesh streaming. In [the ray tracing discussion](https://github.com/godotengine/godot-proposals/discussions/5162), commenters say the
+API merged in January 2026 and the built-in renderer doesn't use it yet. Nothing official found ties virtual geometry to the
+roadmap; [GodotNext](https://github.com/Legoless/GodotNext/issues/2), a community project, plans it. Check these again when
+this task starts, since a newer Godot or a fork could change what a block can reach.
