@@ -1794,7 +1794,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Go 30 m under the ground or off the map's edge | Back on the nearest street or piste at once |
 | Sink, or stay under the Sound's level, for 2 s | The same |
 | Press R | The same, if you're stuck somewhere |
-| Ride within 8 m of an event's gate, and 8 m of its height | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away |
+| Ride within 8 m of an event's gate, and 8 m of its height (a race has none: it starts from the picker, at its run's start) | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
 | Press H (the pad's D-pad left) | The heli (Phone a heli, below) |

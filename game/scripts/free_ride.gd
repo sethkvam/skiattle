@@ -140,6 +140,8 @@ class Places:
 			var c = by_name.get(e.get("course", ""), null)
 			if e.venue != key or e.get("needs", "") != "" or c == null:
 				continue
+			if e.format == "race":  # a race starts at its run's own start, already a mark: no gate to ride into on every street
+				continue
 			var at: Dictionary = gate_of(e, c)
 			var q: Vector3 = at.pos
 			var h: float = world.height(q.x, q.z)

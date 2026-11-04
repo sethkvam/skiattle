@@ -159,8 +159,8 @@ func _the_map(ride: Node) -> bool:
 	var stands := current_scene.find_children("BusStop_*", "", false, false)
 	ok = _check("%d bus stops, one for each sign (%s)" % [stops.size(), ", ".join(PackedStringArray(stops.map(func(m): return m.name)))],
 			stops.size() == stands.size() and stops.size() >= 2 and maps.routes.size() >= stops.size()) and ok
-	var here: Array = ride.events_data.events.filter(func(e): return e.venue == "seattle" and e.get("needs", "") == "")
-	ok = _check("%d event gates, one for each event on this map" % gates.size(), gates.size() == here.size()) and ok
+	var here: Array = ride.events_data.events.filter(func(e): return e.venue == "seattle" and e.get("needs", "") == "" and e.format != "race")
+	ok = _check("%d event gates, one for each event on this map but its races, which start at their runs' own starts" % gates.size(), gates.size() == here.size()) and ok
 	ok = _check("%d places on streets and %d on the runs" % [places.streets.size(), places._xz.size() - places.streets.size()],
 			places.streets.size() > 10000 and places._xz.size() > places.streets.size()) and ok
 	# Its picture: north up, the Sound where the Sound is.
@@ -434,7 +434,7 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	var runs: Array = places.marks.filter(func(m): return m.kind == "run")
 	var gates: Array = places.gates
 	ok = _check("this map's own: %d run starts, none named, the Seattle stop, %d gate (%s), no streets" % [runs.size(), gates.size(), gates[0].name if gates else ""],
-			runs.size() == there.courses.size() and runs.filter(func(m): return m.major).is_empty() and gates.size() == 1 and places.streets.is_empty()) and ok
+			runs.size() == there.courses.size() and runs.filter(func(m): return m.major).is_empty() and gates.size() == 2 and places.streets.is_empty()) and ok
 	var o = there._map_overlay()
 	o.bake()
 	ok = _check("its picture %s" % o.image.get_size(), o.image.get_width() > 100) and ok

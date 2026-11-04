@@ -52,6 +52,11 @@ func _run() -> void:
 	quit(0 if _ok else 1)
 
 
+## A row of the run picker's list: a run's own button, ahead of its Trick variant, or a bus's.
+func _run_button_of(row: Node) -> Button:
+	return row.get_child(0) if row is HBoxContainer else row
+
+
 func _first_run() -> void:
 	var t0 := Time.get_ticks_msec()
 	var scene: Node3D = load("res://seattle.tscn").instantiate()
@@ -132,7 +137,7 @@ func _after_restart() -> void:
 		return
 	var listed := false
 	for child in ride._menu_list.get_children():
-		if child is Button and child.text.contains(b.run):
+		if _run_button_of(child).text.contains(b.run):
 			listed = true
 	_check("after a restart: the menu has its button", listed)
 	var n_picked := 0
@@ -183,7 +188,7 @@ func _find_from_the_menu(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 
 func _menu_has(ride: Node, run: String) -> bool:
 	for child in ride._menu_list.get_children():
-		if child is Button and child.text.contains(run):
+		if _run_button_of(child).text.contains(run):
 			return true
 	return false
 
