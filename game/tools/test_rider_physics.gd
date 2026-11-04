@@ -1817,7 +1817,7 @@ func _web_shots(world: Node3D) -> bool:
 	var floor := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
 	var trunk := {}
 	for c in [["40 m out, 20 m up", [[40.0, 22.0, 4.0, 60.0, 0.0]], 0],
-			["105 m out: past its reach", [[105.0, 90.0, 90.0, 60.0, 0.0]], -1],
+			["140 m out: past its reach", [[140.0, 90.0, 90.0, 60.0, 0.0]], -1],
 			["only 8 m up, 30 m out", [[30.0, 8.0, 8.0, 60.0, 0.0]], -1],
 			["25 m to the side, 30 m out", [[30.0, 40.0, 40.0, 20.0, 35.0]], -1],
 			["behind it", [[-40.0, 40.0, 40.0, 60.0, 0.0]], -1],
