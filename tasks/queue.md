@@ -25,30 +25,32 @@ model only when the owner asks for it. Subagents they start can use what suits t
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane holds no
 taken task is next; a taken task that has merged and waits on a person with
 `Status: ready-for-human` holds no lane (`tools/tracker.sh`). Each "after" names the tasks still
-open. A task waiting on a person is not listed, because it is never launched again: Z1, K3 and S2
-today. Tasks 1 to 12 are the backlog audit's, in its ranking by what a player would notice (#51,
-2026-11-03). The rest keep G1's order (`docs/GAME_LOOP.md`, section 4), with S8 ahead of the other
-City map tasks because its rules come from S6.
+open. A task waiting on a person is not listed, because it is never launched again: A1, E1, H1, K3,
+S2, S8, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`).
 
-1. F1 Starts on the snow: Red Square, High Point and James Street
-2. P1 Pause, a results line and the controls on screen
-3. A1 Sound
-4. H1 The rider as a jointed figure
-5. O1 The Sound's water all the way to Alki and Fauntleroy
-6. L2 Events at the ski areas: the crosses, Bear Pits and the Exterminator
-7. Q1 The spot book: street spots as things to find
-8. Q2 Progression: goals that open the next map (after S4)
-9. F2 Ride the fall lines in the gate
-10. G2 The gate fails on a scene older than its inputs
-11. W1 Web slinging
-12. P3 Split ride.gd: the modes out of the ride (after S4, X1, R2)
-13. X1 Ghosts and rivals
-14. R2 Free-ride and cross-country (after X1)
-15. S4 Score, combos, boost and judging
-16. D2 Splitboard and skinning uphill (after R2)
-17. M1 Multiplayer: race a cross heat together (after X1)
-18. C1 Off the skis: walk and climb buildings (after R2)
-19. R3 Phone a heli (after R2)
-20. S8 Street spot rules for bars, gaps, wallrides and drops
-21. R4 Tree runs in the city
-22. E1 Secret buildings, the Central Library first (after R4)
+The owner set this order on 2026-11-03 (#74), and tasks closed by then are gone from it. T4 comes
+first because a run's result depends on what rode before it, and whatever measures a ride after it
+should measure one that doesn't. G6, S9 and G5 stop the ticks, the rebuild and the gate failing for
+reasons outside the work under test, and G4 makes F1's start check hard. L3 and L4 come ahead of Q2:
+Q2 makes the career file matter more and builds on the picker. The rest keep the backlog audit's
+ranking by what a player would notice (#51) and then G1's order (`docs/GAME_LOOP.md`, section 4), with
+R5 just ahead of F2: both change `51_runs.py` and rebuild the city, and R5 is the smaller. A place here
+orders launches, and only `Needs` holds a task back until another has merged.
+
+1. T4 Reset the rider fully in place()
+2. G6 Say so when the main checkout needs a rebuild
+3. S9 Retry a failed read of the lidar tiles
+4. G5 Survival's tick budget by a reference workload
+5. G4 A hard start check in test_runs.gd
+6. T5 The board's Colman Pool margin (after T4)
+7. G7 Stable test sorts and two unexplained drifts (after T4)
+8. L3 Save the career outside the physics tick
+9. L4 Fold the races, and other maps' events behind their bus entries
+10. D4 Skins in free-ride
+11. O1 The Sound's water all the way to Alki and Fauntleroy
+12. Q2 Progression: goals that open the next map
+13. R5 Ease the Interlaken ravine's falls
+14. F2 Ride the fall lines in the gate
+15. P3 Split ride.gd: the modes out of the ride
+16. M1 Multiplayer: race a cross heat together
+17. E2 More secret buildings (after E1)
