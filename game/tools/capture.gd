@@ -163,6 +163,8 @@ func _rider_shots() -> Array:
 					mid = at + Vector3.UP * 0.25
 				elif pose_name.begins_with("air"):
 					mid = at + Vector3.UP * 2.2
+				elif pose_name == "web":  # higher still: the head and the hand on the rope
+					mid = at + Vector3.UP * 2.8
 				var dir: Vector3 = fwd.rotated(Vector3.UP, -float(view[1]))
 				var eye: Vector3 = mid + dir * float(view[2]) + Vector3.UP * (float(view[3]) - 0.85)
 				eye.y = maxf(eye.y, _terrain.data.get_height(eye) + 0.4)

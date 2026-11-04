@@ -145,12 +145,12 @@ func _landmarks(rider: CharacterBody3D) -> bool:
 			var b: AABB = mi.global_transform * mi.get_aabb()
 			box = b if first else box.merge(b)
 			first = false
-		var from_ground := _shots_at(rider, model, box, 0.0)
+		var from_ground: Array = _shots_at(rider, model, box, 0.0)
 		var good: bool = from_ground[0] > 0
 		var said := ""
 		if name_of in ROOFS:
 			var over := 0.0
-			var stuck := from_ground[0]
+			var stuck: int = from_ground[0]
 			while stuck == 0 and over < ROOF_OVER_M:
 				over += 5.0
 				stuck = _shots_at(rider, model, box, over)[0]
