@@ -2224,6 +2224,7 @@ func _heli_dropped(f) -> void:
 	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
 	rider.visible = true
 	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
+	rider.drop_for_real()
 	free_ride.settle(f.drop.pos)
 	_heli_back()
 

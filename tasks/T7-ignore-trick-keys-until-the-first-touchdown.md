@@ -22,9 +22,9 @@ it doesn't know, and `tools/ride_order.sh`'s header says what its before-runs do
 
 ## Touches
 
-`scripts/rider.gd` (the gate, and `place()` to arm it), `tools/test_rider_physics.gd`, `tools/test_ride_mode.gd`, `tools/test_free_ride.gd`,
-`tools/test_events.gd` (`TrickDriver`), `tools/ride_order.sh` (its header), the README's sections on tricks and on what rode before a ride.
-The rider means a ride review (`AGENTS.md`).
+`scripts/rider.gd` (the gate, and `place()` to arm it), `scripts/ride.gd` (the heli's door), `tools/test_rider_physics.gd`, `tools/test_free_ride.gd`,
+`tools/test_heli.gd`, `tools/test_events.gd` (`TrickDriver`), `tools/ride_order.sh` (its header), the README's sections on tricks and on what rode
+before a ride. The rider means a ride review (`AGENTS.md`).
 
 ## Done when
 
