@@ -1,10 +1,10 @@
 # G6: Say so when the main checkout needs a rebuild
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Tools
 Needs: G2
-Branch: -
+Branch: night/G6-say-so-when-the-main-checkout-needs
 
 ## Task
 
@@ -26,10 +26,10 @@ Branch: -
 
 ## Done when
 
-- [ ] `tools/tick.sh` has a check that exits non-zero on a stale or missing stamp and on a missing library, printing the one command to run, and exits 0 on a good checkout, in under a second. A small test on a made-up checkout covers all three, and it runs in the gate's first steps.
-- [ ] `docs/OVERNIGHT.md`'s tick runs it after the pull, and on a failure logs the plain line and launches nothing; the registered prompt's text in that file says so too.
-- [ ] `docs/OVERNIGHT.md` has the merge step for `make build`, `make library` and a PR naming its rebuild.
-- [ ] The README's known limit gives the tree buffers' real size and reason, or they are hashed and the PR gives the cost.
+- [x] `tools/tick.sh` has a check that exits non-zero on a stale or missing stamp and on a missing library, printing the one command to run, and exits 0 on a good checkout, in under a second. A small test on a made-up checkout covers all three, and it runs in the gate's first steps.
+- [x] `docs/OVERNIGHT.md`'s tick runs it after the pull, and on a failure logs the plain line and launches nothing; the registered prompt's text in that file says so too.
+- [x] `docs/OVERNIGHT.md` has the merge step for `make build`, `make library` and a PR naming its rebuild.
+- [x] The README's known limit gives the tree buffers' real size and reason, or they are hashed and the PR gives the cost.
 - [ ] A tick on a checkout with a stale stamp logs the line and launches nothing. Needs the dispatcher: rehearse it outside the hours, or set `Status: ready-for-human` and say what to look at.
 - [ ] The owner has updated the scheduled task's text from `docs/OVERNIGHT.md`. Needs a person, as the task is bound to the Dispatcher thread.
 
