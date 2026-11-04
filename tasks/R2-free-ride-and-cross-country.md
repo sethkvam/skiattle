@@ -1,7 +1,6 @@
 # R2: Free-ride and cross-country
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
 Needs: X1
 Branch: night/R2-free-ride-and-cross-country
@@ -43,3 +42,7 @@ event gates, and riding into one starts its event.
 - 2026-11-03: nobody has seen the map, its labels, the gates' banners or the street signs, which need a display. Start
   a free-ride from the menu and press G. Is the map readable, do the labels clear each other downtown, and does a click
   land where it looks like it should?
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `free_ride` in it. `010ba2b` decides Esc, Restart and the way out in a free-ride; `5cab99d` keeps the 6.8 m/s push through a change-over and a put-back. Races have no gate of their own. The map, the gates' banners and the street signs still want a display.

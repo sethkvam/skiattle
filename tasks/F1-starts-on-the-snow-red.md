@@ -1,7 +1,6 @@
 # F1: Starts on the snow: Red Square, High Point and James Street
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: -
 Branch: night/F1-starts-on-the-snow-red
@@ -45,3 +44,7 @@ changes, `game/seattle.tscn` (rebuilt), the README's falls table and its Playing
 - 2026-11-03: the third box. 13/13 on both profiles. Against main's build, in `tools/ride_trace.sh`'s format: 8 of the other 10 courses are byte for byte. Pike Street and Volunteer Park, each ridden straight after a changed run, are unchanged in every per-second value and result, with sequence noise of 2-4e-9 m/s in `_touch_v` (Volunteer Park) and in the tick hash; ridden without a changed run before them, both are byte for byte. The `ride-reviewer` read the diff twice. Its findings are answered in the PR.
 - 2026-11-03: the gate is not yet passed. `tools/validate.sh` stopped at survival's tick budget under load (load average 48 to 55): 3.373 and 3.969 ms at the 99th percentile against 2 ms, the only failing lines; every step after it passed by hand, once each. It needs a strict `tools/validate.sh` on a quiet machine, run in this worktree or after rebuilding the city as below, since main's data has the old starts and would pass without riding this change. Then set `State: closed` and drop `Status:`.
 - 2026-11-03: main's data needs the city rebuilt when this merges: `50_export_engine.py 3 2`, `51_runs.py`, `50_export_engine.py 3 2`, `51_runs.py`, then import and `build_scene.gd`, in that order (README, Known limits, on the Overlook Walk's flag). About 35 min under load and about 2 GB. Until then main still rides the old starts and passes.
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The city rebuilt with `50, 51, 50, 51`, and all three runs ride with no fall in their first 50 m on both profiles. `test_wall_rides.gd` keeps F1's horizontal scan beside S8's fixes, and reads 3 and 5 set aside.

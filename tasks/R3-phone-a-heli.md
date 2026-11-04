@@ -1,7 +1,6 @@
 # R3: Phone a heli
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
 Needs: R2
 Branch: night/R3-phone-a-heli
@@ -34,3 +33,7 @@ goal in `docs/GAME_LOOP.md`.
 - 2026-11-03: nobody has seen the flight, which needs a display. Start a free-ride, press H and pick somewhere far. Does the
   camera keep the heli in frame, does the cut from the hover to the chase camera read as a drop, and is 5 to 9 s too long to
   watch?
+
+### 2026-11-03: closed
+
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `heli` in it, on F1's starts: 20 of the 21 run starts on the ground. Esc stays out of the flight; a heli takes a walker aboard (`5cab99d`). The flight itself wants a display.

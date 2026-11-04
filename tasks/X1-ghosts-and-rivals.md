@@ -39,3 +39,7 @@ later events.
 **Box 1 is accepted as ticked, from races where the rider passes through the rivals.** The box measures how the rivals ride, which
 the touches-off races isolate; with touches on, Wren took a 4.8 m/s hit on First Hill after the rider knocked it down. The rivals
 step keeps its zero tolerance for hits as it stands. A ghost now races the fastest of the matching category (`scripts/bests.gd`).
+
+### 2026-11-03: the integration's gate
+
+`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, on the rebuilt data, F1's James Street among it, with no rival hitting a wall in the ten races or the cross.

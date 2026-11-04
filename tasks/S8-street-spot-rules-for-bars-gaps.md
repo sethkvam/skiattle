@@ -72,3 +72,7 @@ isn't checked here. Spot ids are places in a list, and this task moves them, whi
 they were, so no rider sees a change. Box 1 is judged on the kinds that remain: plaza ledges, gaps, wallrides, banks to walls and
 roof drops. **The plaza ledges ship.** Box 2 stays unticked at 18 of 23, and the task stays open as `ready-for-human` until someone
 checks photographs of Westlake.
+
+### 2026-11-03: the gate
+
+`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. `test_wall_rides.gd` read 3 and 5 sites set aside with F1's fix beside S8's, so the limit came down to 12 after the gate (`9f57aef`). Box 2 stays unticked at 18 of 23.
