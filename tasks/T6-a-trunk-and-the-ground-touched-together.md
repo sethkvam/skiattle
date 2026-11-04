@@ -28,6 +28,11 @@ and Parachute 2 read the same in all three orders. Winnie Chute 1 then matches a
 in. That order would follow the bodies' history: which tree cells `fill_now()` left standing and which it built. Nobody has read Jolt's
 code for this, and Winnie Chute 1 after Wild Katz says the trees' cells are not all of it.
 
+T4's one slide in `place()` moves a tie of the same shape. High Point alone comes down on the ferry's deck with two contacts on one mesh at
+tick 38469 on the board. From there it parts from its ride on `main` by 1.6 mm at most, and on skis from tick 36720 by about a micrometre, with the
+same time and falls. With `_forget_contacts()` empty, it keeps `main`'s hash on both; with the slide alone, with or without the mask of 0, it
+doesn't. Nothing else differs in a first ride, so this is a clean case to read Jolt's order from.
+
 Skis and the board have ridden no such contact in a way that shows, which is luck rather than a rule: a rider leaning on a trunk beside a
 slope could part the same way on any run. So find the cause and decide. Rebuilding the cells at each `place()` costs a frame at each R,
 so measure that first (`test_tree_collision.gd` times `fill_now()`). If nothing small makes the tie repeatable, say so in the README's
