@@ -23,6 +23,8 @@ Check `tools/` before writing a script for one of these; each is one agents kept
 - **Which open branches this one conflicts with:** `tools/merge_check.sh`.
 - **What a change moved in the rides:** `tools/ride_trace.sh record <dir>` before and after (`TRACE_RIDERS`
   picks the profiles), then `compare` for each run's results and `diff` for where two traces parted.
+- **Whether a run depends on what rode before it:** `tools/ride_order.sh <dir>`, or `test_runs.gd`'s `--order` to name your own
+  order and `--trace-every 1` to find the tick two rides part at.
 - **Rebuilding from one step:** `make city FROM=51`, `make resorts AREAS=baker FROM=r48`.
 - **Whether a checkout's data meets the baselines:** `tools/count_courses.py`.
 
