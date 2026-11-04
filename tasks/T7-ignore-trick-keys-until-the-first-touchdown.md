@@ -1,7 +1,6 @@
 # T7: Ignore trick keys until the first touchdown
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: T4
 Branch: night/T7-ignore-trick-keys-until-the-first-touchdown
@@ -34,7 +33,7 @@ before a ride. The rider means a ride review (`AGENTS.md`).
 - [x] `tools/ride_order.sh` reads 12 of 12.
 - [x] `test_events.gd`'s scripted tricks keep their results.
 - [x] `_dirty()` fails on a variable type it doesn't know, shown by adding one.
-- [ ] The strict, whole `tools/validate.sh` ends `validate: ok`, with no baseline lowered and no limit loosened.
+- [x] The strict, whole `tools/validate.sh` ends `validate: ok`, with no baseline lowered and no limit loosened.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
@@ -42,3 +41,9 @@ before a ride. The rider means a ride review (`AGENTS.md`).
 ### 2026-11-04
 
 Filed from the owner's decision on #81's review, decision 1.
+
+Closed by `018ba35` (the gate, its checks and the README), `dbbaab0`, and the two follow-ups from T4's review, `f0a47ac` and `776c95c`. The strict, whole `tools/validate.sh`
+ended `validate: ok (all)` in 1811 s at `dbbaab0`, begun at a load of 1.55 with nothing beside it; no baseline moved and no limit changed. All 822 rides on all three profiles read byte for
+byte as on `main` (`tools/ride_trace.sh diff`, 603 s and 600 s to record), and `ride_order` read 12 of 12 in 108 s. On `main` the new checks fail on all six starts, each a crash at the
+gate. `test_events.gd` reads the same as on `main` but for the log's name, its own line numbers and a frame's milliseconds. The `ride-reviewer` found no defect that fails a run or buys a
+pass, and the PR answers each finding. A heli's door keeps what it did, so a flip held through it still crashes on landing: the PR puts that to the owner.
