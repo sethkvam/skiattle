@@ -1041,11 +1041,11 @@ https://www.tetongravity.com/complete-guide-to-improving-your-splitboard-transit
 
 Hold C, or press the right stick, and the rider shoots a web at a built thing in a cone 30° wide: the highest place within 8 m
 of the nearest, since the nearest alone is low on its wall and the arc runs into that wall under the anchor. The
-cone is centred 30° over the skis' heading, so it covers 15–45° up, reaching 95 m and only to places at least 10 m
+cone is centred 30° over the skis' heading, so it covers 15–45° up, reaching 130 m and only to places at least 10 m
 over the soles. Its 160 rays run against layer 1 and stick only to a `StaticBody3D`, so they go through the terrain
 and the streamed trunks. A miss changes nothing, and with the key still down the shot is tried again every 0.1 s.
 A yellow dot marks where a shot would stick, a white line shows the web, and the HUD gives its length. The cone's
-width and the 10 m are the task's game values, the 95 m and the 8 m are game values the owner chose on 2026-11-03 (95 m for Husky Stadium's roof at 90 m and the hand), and the aim, the 0.1 s and the dot are choices. Spider-Man 2 (2004) is
+width and the 10 m are the task's game values, the 130 m and the 8 m are game values the owner chose on 2026-11-03, not measurements of anything (130 m so that a shot from the ground reaches T-Mobile Park's and Husky Stadium's roofs at the cone's steepest), and the aim, the 0.1 s and the dot are choices. Spider-Man 2 (2004) is
 credited with this: in its console versions he could "shoot webbing at an actual building, unlike previous games where
 he shot webbing up into the sky", with ray casting finding the places (Wikipedia, below). That is why a web here needs a building.
 
@@ -1053,16 +1053,16 @@ Where a shot sticks depends on the height around it. From every 25 m of the hand
 
 | Run | Places | A shot sticks | Median rope (m) |
 |---|---|---|---|
-| First Hill to Smith Tower | 51 | 65 % | 51 |
+| First Hill to Smith Tower | 51 | 71 % | 52 |
 | Pike Street to the piers | 85 | 61 % | 53 |
 | Queen Anne to the Needle | 67 | 37 % | 57 |
-| Beacon Hill to the stadiums | 108 | 65 % | 45 |
+| Beacon Hill to the stadiums | 108 | 69 % | 47 |
 | Phinney Ridge to Gas Works | 135 | 19 % | 39 |
 | Red Square to Husky Stadium | 54 | 24 % | 63 |
 | Volunteer Park to Lake Union | 108 | 2 % | 38 |
-| Admiral to Alki Beach | 83 | 6 % | 76 |
-| Kinnear Park to Elliott Avenue | 66 | 18 % | 53 |
-| High Point to the Fauntleroy ferry | 196 | 6 % | 27 |
+| Admiral to Alki Beach | 83 | 7 % | 93 |
+| Kinnear Park to Elliott Avenue | 66 | 21 % | 61 |
+| High Point to the Fauntleroy ferry | 196 | 7 % | 27 |
 | Discovery Park to Lawtonwood | 65 | 0 % | - |
 | Interlaken ravine | 26 | 12 % | 59 |
 
@@ -1100,39 +1100,39 @@ let go high on the far side, it falls to an EFH of 8.75 m and crashes. A wall me
 report each one. The autopilot never shoots, and a ride that never presses the key runs none of this.
 
 Downtown, `test_web.gd` starts a rider at 24 m/s on First Hill with the key held, and lets go as a player would judge it: on
-the first frame whose flight comes down clean on a building's roof with a metre of it all round. On skis it lets go after 2.95 s on a 28 m rope
-at 15.7 m/s, lands clean (EFH 0.13 m) on a roof 12.4 m over the ground at 12.2 m/s, rides 87 m and goes off the far edge at 6.8 m/s. The board and the
-deck do the same within 8 m of that ride. The fall off the edge is a crash, an EFH of 34.6 m, as any fall from that height is, and another web would catch it.
+the first frame whose flight comes down clean on a building's roof with a metre of it all round. On skis it lets go after 3.03 s on a 32 m rope
+at 15.2 m/s, lands clean (EFH 0.14 m) on a roof 13.5 m over the ground at 11.9 m/s, rides 81 m and goes off the far edge at 7.1 m/s. The board and the
+deck do the same within 3 m of that ride. The fall off the edge is a crash, an EFH of 29.5 m, as any fall from that height is, and another web would catch it.
 
-The landmarks a player will try first are not all in reach. From the ground, on a 20 m grid round each and looking four ways:
+The landmarks a player will try first are all in reach, some from few places. From the ground, on a 20 m grid round each and looking four ways:
 
 | Landmark | Shots that stick to it |
 |---|---|
 | Space Needle | 27 of 196 |
 | Great Wheel | 23 of 168 |
-| Lumen Field's roof | 9 of 1,088 |
-| T-Mobile Park's roof | 0 of 600 |
-| Husky Stadium's roof | 0 of 1,020 |
+| Lumen Field's roof | 10 of 1,088 |
+| T-Mobile Park's roof | 63 of 600 |
+| Husky Stadium's roof | 8 of 1,020 |
 
-Those last two roofs start 72 m and 90 m over the ground, stretched as towers are. At the cone's steepest 45°, 95 m reaches 68 m up from flat ground, so neither sticks from the ground. From 5 m up a shot sticks to each, which a jump or a swing gives, and `test_web.gd` fails if either takes more than 30 m. A shot from the ground would take about 100 m to T-Mobile Park's and 126 m to Husky Stadium's, or a steeper cone.
+Those last two roofs start 72 m and 90 m over the ground, stretched as towers are. At the cone's steepest 45°, 130 m reaches 92 m up from flat ground, where 95 m reached 68 m and neither stuck from the ground (0 of 600 and 0 of 1,020), and `test_web.gd` fails if a shot from the ground sticks to neither. T-Mobile Park's ropes run from 102 m to the full 130 m. Husky Stadium's is the tight one: its grid's ground runs from 14 m to 43 m, its roof starts at 104.6 m, and all 8 shots start on the high side, on ground 36–43 m up to the stadium's west, on ropes of 109–129 m, 4 of the 8 under open sky. From its lowest ground the roof is the 90 m, and 130 m at 45° clears that by about 2 m, so no shot on this grid sticks from under 36 m.
 
 A roof is a hard target from the street. Holding a web used to end against a wall by default, 116 of 168 at 18 m/s and 156 of 168 at 24 m/s, so the owner asked for two rules on 2026-11-03: the higher anchor above, and a web asks for no key to ride a wall it meets under the 7.67 m/s of a crash. From every 10 m of First Hill and Pike Street, heading along the run,
 not steering, and holding on for up to 7 s unless a flight to a roof turns up:
 
 | Speed | Places | A web sticks | Crashed into a wall on the web | The same starts with no web: crashed |
 |---|---|---|---|---|
-| 18 m/s | 341 | 210 | 47 | 18 |
-| 24 m/s | 341 | 210 | 93 | 27 |
+| 18 m/s | 341 | 220 | 46 | 20 |
+| 24 m/s | 341 | 220 | 95 | 30 |
 
-The anchor is on a wall, so the arc can still reach that wall about a quarter of a swing after the closest approach, and faster than the crash. The rest mostly end riding the wall, or hang on with nothing in reach. Turned toward the buildings it stays a wall: at 30° off the line 241 of 276 at 18 m/s and 253 of 276 at 24 m/s crash. Let go before then and the rider flies on. Over five headings (the line, and 15° and 30° to each side), 2 of 1,194 swings at 18 m/s and 13 of 1,194 at
-24 m/s reached a roof and rode off it; those are the test's sites. These count a rider that never lets go early, so they say nothing of how often a person would crash.
+The anchor is on a wall, so the arc can still reach that wall about a quarter of a swing after the closest approach, and faster than the crash. The rest mostly end riding the wall, or hang on with nothing in reach. Turned toward the buildings it stays a wall: at 30° off the line 241 of 276 at 18 m/s and 253 of 276 at 24 m/s crash. Let go before then and the rider flies on. Over five headings (the line, and 15° and 30° to each side), 3 of 1,216 swings at 18 m/s and 14 of 1,216 at
+24 m/s reached a roof and rode off it; those are the test's sites. These count a rider that never lets go early, so they say nothing of how often a person would crash. The longer reach hardly moved them: at 95 m the table's rows were 47 of 210 and 93 of 210, and the 30° figures were the same.
 
 Known limits: the web passes through whatever comes between the hand and the anchor, and doesn't wrap a corner. It takes
-the highest of what is near in the cone, not the best for a swing. A rope can't add energy, so there
+the highest of what is near in the cone, not the best for a swing. The 160 rays stand 2.2 m apart at 60 m and 4.8 m at 130 m, so a thin tower far off can fall between them. A rope can't add energy, so there
 is no pumping, and a chain of swings only lasts while the rider has height or speed to spend. The tow's lift doesn't unload the
 snow's friction, which is under 0.2 m/s² at the most. The physics swings from a point 1 m over the soles; only the figure tilts, about that point, and its hand is about
 1 m higher. On a timed run, more than 60 m off the line still resets the rider, so a long swing can be cut short. Webs work in events too. Standing higher than its anchor, as on a roof it swung onto,
-the rider's web lets go. A person should try: whether reaching the stadium roofs only from 5 m up is enough, the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
+the rider's web lets go. A person should try: whether a rope of over 100 m to a stadium roof is fun to swing on, the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
 is now fair, and whether the last two limits need a rule.
 
 Sources: OpenStax, *University Physics Volume 1*, section 8.3, Example 8.7,
@@ -2382,7 +2382,7 @@ numbers are in `data/out/verify_report.json`.
 | Street spot samples on full-density returns (`57_verify_street_spots.py`), read by eye against a test fixed before the draw | Plaza ledges 18 of 23 real; gaps 7 of 8, wallrides 2 of 3, banks to walls 1 of 1, roof drops 23 of 23 | ❌ plaza ledges: S8's bar is 20 of 23. The other kinds have no bar: this is their precision |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again; the map renumbered | 1,319 rideable of 3,317 placed, each under a key of its own. Renumbered, as a rebuild does, the map keeps its finds. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
-| Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, the higher anchor, a wall met with no key, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 13.5 m over the ground and rides 81 m and off its edge, on skis, and 83 and 84 m on the board and the deck. A web's higher anchor stands up the wall from the nearest hit, and a wall met on a web at a wall ride's angle is ridden with no key, where the same run with no web isn't. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (816 rides, 42,046 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
+| Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, the higher anchor, a wall met with no key, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 13.5 m over the ground and rides 81 m and off its edge, on skis, and 83 and 84 m on the board and the deck. A shot from the ground sticks to every landmark tried, T-Mobile Park's roof 63 of 600 and Husky Stadium's 8 of 1,020. A web's higher anchor stands up the wall from the nearest hit, and a wall met on a web at a wall ride's angle is ridden with no key, where the same run with no web isn't. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (822 rides, 42,709 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
