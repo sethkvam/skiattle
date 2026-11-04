@@ -62,6 +62,7 @@ clone() {
 	mkdir -p "$(dirname "$here/$1")"
 	if [ "$windows" = 1 ] && [ "$1" != data ]; then
 		cp -pR "$main/$1" "$here/$1"
+		echo "copied  $1"
 		cloned=$((cloned + 1))
 	elif [ "$windows" = 0 ] && cp -cpR "$main/$1" "$here/$1" 2>/dev/null; then
 		echo "cloned  $1"

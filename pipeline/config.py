@@ -26,7 +26,10 @@ def run_lines():
     50_export_engine.py comes before it, so {} then: the landmarks read them only for their clearance
     reports, and the steps' second 50_export_engine.py has them."""
     f = OUT / "run_lines.json"
-    return json.loads(f.read_text()) if f.exists() else {}
+    if not f.exists():
+        print(f"no {f.name} yet: no run clearance in this pass's reports", flush=True)
+        return {}
+    return json.loads(f.read_text())
 
 
 # Seattle city limits (OSM relation extent) snapped outward to 1 km.
