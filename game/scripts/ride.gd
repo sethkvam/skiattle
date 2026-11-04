@@ -1959,7 +1959,7 @@ func _judged_run() -> void:
 		return
 	var run: Dictionary = scoring.watch.run(active_event.format, judged.runs.size() + 1)
 	run.merge({"event": active_event.id, "time_s": _player_finish, "landings": rider.landings.duplicate(true),
-			"trick": Judging.main_trick(run.airs)})
+			"trick": Judging.main_trick(run.airs), "assists": scoring.assists()})
 	var score = judged.add(run)
 	if active_event.format == "freeride":
 		career.keep(active_event.id, "time_s", _player_finish, false, scoring.assists())
@@ -1972,10 +1972,14 @@ func _judged_run() -> void:
 		return
 	var result = judged.result()
 	var medal := Events.medal_for_score(result, active_event.get("medals", {}))
-	if result != null:
-		career.keep(active_event.id, "score", result, true, _event_used())
-	if medal != "":
-		career.award(active_event.id, medal, _event_used())
+	var counted: Dictionary = judged.by_category()
+	for assists: Array in [[], counted.how]:  # a score and a medal for each category, by the runs that count for it
+		var score_of = counted[Bests.category(assists)]
+		if score_of != null:
+			career.keep(active_event.id, "score", score_of, true, assists)
+			var won := Events.medal_for_score(score_of, active_event.get("medals", {}))
+			if won != "":
+				career.award(active_event.id, won, assists)
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, "%.2f points" % result if result != null else "No score",
 			": %s medal" % medal if medal != "" else ""]

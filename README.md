@@ -1330,8 +1330,10 @@ score goes the same way, by the web, since a Trick run spends no boost.
 
 Everything the career file keeps of an event goes the same way: a cross's qualification time and best place, a race's place and
 time, a judged event's score, a freeride's or a timed event's time, a biathlon's time, and a survival's time, kills and level. A
-multi-stage event's place and medal are assisted if any stage it was won through used an assist, and a stage restarted from the
-pause leaves nothing behind. A banked slalom keeps each run's time in that run's category, and its medal goes by the faster run.
+cross's place and medal, and a biathlon's or survival's result, are assisted if any stage of it used an assist, and a stage restarted from the
+pause leaves nothing behind. A judged event's score and medal go by the runs that count: its clean score counts only clean runs, and
+its assisted score is the best result an assisted run counts in, so a clean 80 stays clean beside a web's 60. A banked slalom
+keeps each run's time in that run's category, and its medal goes by the faster run.
 **A medal reads the result that won it, in that result's category.** The career keeps a clean medal and an assisted medal of each
 event, and the picker shows both, `Silver clean   Gold assisted (web)`. `Career.best_medal(id)` is the better of the two, for a goal
 that asks only for a medal (task Q2). A ghost goes the same way: a run starts against the clean ghost, and from its first assist

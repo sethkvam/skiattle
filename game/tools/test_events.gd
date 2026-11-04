@@ -92,6 +92,21 @@ func _rankings() -> bool:
 		return e.has("medals") and not (e.medals.gold <= (200 if e.format == "big_air" else 100)
 				and e.medals.gold > e.medals.silver and e.medals.silver > e.medals.bronze and e.medals.bronze > 0))
 	ok = _check("every judged event's medals are on its judges' scale (off it: %s)" % str(off_scale.map(func(e): return e.id)), off_scale.is_empty()) and ok
+	# Each category by the runs that count for it: a wasted run with a web doesn't turn a clean score assisted.
+	var slope = Events.Judged.new("slopestyle", func(run): return run.points)
+	slope.add({"points": 80.0, "assists": []})
+	slope.add({"points": 60.0, "assists": ["web"]})
+	var slope_by: Dictionary = slope.by_category()
+	ok = _check("a slopestyle's clean 80 and web 60: %s" % slope_by, slope_by.clean == 80.0 and slope_by.assisted == 60.0 and slope_by.how == ["web"] and slope.result() == 80.0) and ok
+	var air = Events.Judged.new("big_air", func(run): return run.points)
+	air.add({"points": 90.0, "trick": "A", "assists": []})
+	air.add({"points": 80.0, "trick": "B", "assists": []})
+	air.add({"points": 85.0, "trick": "C", "assists": ["web"]})
+	var air_by: Dictionary = air.by_category()
+	ok = _check("a big air's clean 90 + 80, and a pair with the web's 85 in it: %s" % air_by, air_by.clean == 170.0 and air_by.assisted == 175.0) and ok
+	var clean_only = Events.Judged.new("slopestyle", func(run): return run.points)
+	clean_only.add({"points": 70.0})
+	ok = _check("a run with no assists is clean and nothing else", clean_only.by_category().clean == 70.0 and clean_only.by_category().assisted == null) and ok
 	ok = _check("cross medals by place: 1-3, then none",
 			[1, 2, 3, 4].map(func(p): return Events.medal_for_place(p)) == ["gold", "silver", "bronze", ""]) and ok
 	return ok
