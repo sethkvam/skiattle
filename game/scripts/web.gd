@@ -24,11 +24,11 @@ extends RefCounted
 
 const Self = preload("res://scripts/web.gd")
 
-const REACH := 95.0         # m, the longest web: a game value, Husky Stadium's roof at 90 m plus the hand
+const REACH := 130.0        # m, the longest web: a game value, so a shot from the ground at 45° reaches Husky Stadium's roof, 90 m up
 const CONE_DEG := 30.0      # the cone's full width
 const AIM_UP_DEG := 30.0    # the cone's axis over the skis' heading: 15-45° up (README, the sweep)
 const ABOVE := 10.0         # m the anchor stands over the soles, at least
-const RAYS := 160           # in the cone: 2.2 m apart at 60 m and 3.5 m at REACH, so a thin tower or the Great Wheel is found
+const RAYS := 160           # in the cone: 2.2 m apart at 60 m and 4.8 m at REACH, so a thin tower or the Great Wheel is found near to
 const HIGHER_WITHIN_M := 8.0  # m further than the nearest hit a higher one is taken from: a game value
 const RETRY_S := 0.1        # s between tries while the key is held after a miss
 const HAND := 1.0           # m over the soles the rope pulls at
