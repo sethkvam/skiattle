@@ -34,13 +34,17 @@ README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools
 
 ## Done when
 
-- [ ] `tools/test_tools.sh` passes, as the gate's `tools` step: a failed or partial run never reads
+- [x] `tools/test_tools.sh` passes, as the gate's `tools` step: a failed or partial run never reads
       `validate: ok`, an unknown step runs nothing, and each new tool says what it is relied on to say
-- [ ] `tools/validate.sh --keep-going --only` runs on past a real Godot failure and names it
-- [ ] `tools/pipeline.sh --dry-run` prints the same commands as `make -n` did for the old `city` and `resorts` recipes
-- [ ] A real `make resorts AREAS=baker FROM=scene` rebuilds Baker's scene
-- [ ] Two real `tools/ride_trace.sh record` rides compare as alike, and one with a changed result shows the change
-- [ ] `tools/merge_check.sh` runs against the open branches on origin
+- [x] `tools/validate.sh --keep-going --only` runs on past a real Godot failure and names it
+- [x] `tools/pipeline.sh --dry-run` prints the same commands as `make -n` did for the old `city` and `resorts` recipes
+- [x] A real `make resorts AREAS=baker FROM=scene` rebuilds Baker's scene
+- [x] Two real `tools/ride_trace.sh record` rides compare as alike, and one with a changed result shows the change
+- [x] `tools/merge_check.sh` runs against the open branches on origin
 - [ ] `tools/validate.sh` passes
 
 ## Comments
+
+- 2026-11-03: The owner chose to open the PR without a whole gate, because the change is agent
+  tooling and can't move a ride. A run on `562968e` passed 17 steps through `settings` and stopped
+  during `banked_slalom` when the session ended, so the banked slalom and the ski areas' rides did not run.
