@@ -57,7 +57,7 @@ resort-scenes: ## game/resorts/<key>/<key>.tscn for AREAS (all three by default)
 
 rebuild: city resorts ## both pipelines, each followed by import and its scenes
 
-city: ## the city's pipeline, then its scene (~35 min on a Mac once its sources are there, ~65 min on Windows from nothing)
+city: ## the city's pipeline, then its scene (~35 min on a Mac with its sources there; 87 min on Windows from nothing)
 	cd pipeline && $(PY) -I 05_sources.py
 	cd pipeline && $(PY) 10_lidar_tiles.py 8
 	cd pipeline && $(PY) 20_merge_dem.py
