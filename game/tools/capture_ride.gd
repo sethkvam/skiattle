@@ -294,17 +294,36 @@ func _pause() -> void:
 	ride._pause._pressed_controls()
 	await _frames(10)
 	await _shoot("ride_controls.png")
-	var pages: Array = ride._hud.find_children("*", "PanelContainer", true, false).filter(func(n): return n.has_method("close") and n.has_signal("closed"))
-	_check("the controls page opened", not pages.is_empty() and pages[0].visible)
-	if not pages.is_empty():
-		_report["controls"] = {"page_px": pages[0].size, "screen_px": get_root().get_visible_rect().size}
+	var page: Control = ride._hud.find_child("ControlsPage", true, false)
+	_check("the controls page opened", page != null and page.visible)
+	if page:
+		var scroll: ScrollContainer = page.find_children("*", "ScrollContainer", true, false)[0]
+		_report["controls"] = {"page_px": page.size, "list_px": scroll.size, "rows_px": scroll.get_child(0).size, "screen_px": get_root().get_visible_rect().size}
 		print("controls: %s" % _report["controls"])
-		pages[0].close()
+		scroll.scroll_vertical = int(scroll.get_child(0).size.y)  # the rows past the fold, and the trick keys under them
+		await _frames(10)
+		await _shoot("ride_controls_end.png")
+		page.close()
 	await _frames(5)
 	ride._pause.close()
 	await _frames(5)
 	ride._show_menu()
 	await _frames(5)
+	await _shoot("ride_picker_fresh.png")
+	var list: ScrollContainer = ride._menu_list.get_parent().get_parent()
+	list.scroll_vertical = int(ride._menu_list.position.y)
+	await _frames(10)
+	await _shoot("ride_picker_fresh_runs.png")
+	list.scroll_vertical = 0
+	var open_settings: Button = ride._menu.find_child("SettingsButton", true, false)
+	var screens: Array = ride._hud.get_children().filter(func(n): return n.get("_preset") != null)
+	if open_settings and not screens.is_empty():
+		open_settings.pressed.emit()
+		await _frames(10)
+		await _shoot("ride_settings.png")
+		_report["settings"] = {"px": screens[0].size, "screen_px": get_root().get_visible_rect().size}
+		screens[0]._back.pressed.emit()
+		await _frames(5)
 	ride.start_event(_event(ride, RACE))
 	await _until_riding(ride)
 	ride._open_pause()
@@ -322,8 +341,6 @@ func _pause() -> void:
 func _race() -> void:
 	var ride: Node = await _city()
 	var c = ride._course_named(RUN)
-	var found := [false]
-	ride.spot_book.spot_found.connect(func(_spot, _how): found[0] = true, CONNECT_ONE_SHOT)
 	ride._start(c)
 	await _frames(30)
 	await _shoot("ride_timed_count.png")
@@ -331,13 +348,9 @@ func _race() -> void:
 	ride._toggle_autopilot()
 	var t := 0.0
 	var shot_hud := false
-	var shot_find := false
 	while ride.state == ride.State.RIDE and t < RIDE_LIMIT_S:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
-		if found[0] and not shot_find:
-			shot_find = true
-			await _shoot("ride_hud_spot_found.png")
 		if t > 20.0 and not shot_hud:
 			shot_hud = true
 			await _shoot("ride_hud_timed.png")
@@ -345,7 +358,7 @@ func _race() -> void:
 	await _shoot("ride_timed_result.png")
 	var key: String = ride._best_key(c)
 	var clean: Variant = Bests.read(ride.best, key, Bests.CLEAN)
-	_check("the clean run keeps a best (%s), and a spot was found on the way: %s" % [clean, shot_find], clean != null)
+	_check("the clean run keeps a best (%s)" % clean, clean != null)
 	ride._show_menu()
 	await _frames(5)
 
@@ -380,9 +393,15 @@ func _race() -> void:
 	_check("the run's ghost is out", ghost != null)
 	if ghost:
 		_report["ghost"] = {"apart_m": ride.rider.global_position.distance_to(ghost.global_position)}
-		await _beside(ride, ride.rider, "ride_ghost_rider_beside.png", 6.0, 1.0, 70.0)
+		await _beside(ride, ghost, "ride_ghost_beside.png", 3.5, 0.4)
 	await _seconds(6.0)
 	await _shoot("ride_ghost_chase_8s.png")
+	# A find, by the book's own call: no run's line here passes a spot within its 3 m. Its line on the HUD, and the picker's counts.
+	var finds: Array = ride.spot_book.near(ride.courses[1])
+	if _check("a spot near the next run to find", not finds.is_empty()):
+		ride.spot_book._find(finds[0], "pass")
+		await _frames(5)
+		await _shoot("ride_hud_spot_found.png")
 	ride._show_menu()
 	await _frames(5)
 
@@ -428,6 +447,10 @@ func _race() -> void:
 	scroll.scroll_vertical = int(ride._menu_list.position.y)
 	await _frames(10)
 	await _shoot("ride_picker_runs.png")
+	scroll.scroll_horizontal = 10000  # what the panel's width hides
+	await _frames(10)
+	await _shoot("ride_picker_runs_scrolled_right.png")
+	scroll.scroll_horizontal = 0
 	var row: Button = ride._menu_list.get_child(0).get_child(0)
 	_report["picker"] = {"row": row.text, "row_px": row.size, "spots": ride.spot_book.count(), "list_px": scroll.size,
 			"text_px": row.get_theme_font("font").get_string_size(row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, row.get_theme_font_size("font_size"))}
@@ -598,7 +621,7 @@ func _library() -> void:
 	_look(cam, door + out * 6.0 + Vector3.UP * 1.0, door + Vector3.UP * 1.0, 70.0)
 	await _settle()
 	await _shoot("ride_library_door_open.png")
-	var stops := {"lobby": 25.0, "elevator": float(b.s.lift) - 6.0, "head": float(b.s.spiral_head) + 8.0, "spiral_200": 200.0, "spiral_400": 400.0,
+	var stops := {"lobby": 25.0, "elevator": float(b.s.lift) - 15.0, "head": float(b.s.spiral_head) + 8.0, "spiral_200": 200.0, "spiral_400": 400.0,
 			"spiral_600": 600.0, "foot": float(b.s.spiral_foot), "out": float(b.s.door_out) - 8.0}
 	for name: String in stops:
 		var s: float = stops[name]
