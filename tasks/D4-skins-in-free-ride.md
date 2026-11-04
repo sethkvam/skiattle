@@ -37,7 +37,7 @@ bus stop, "from the bus stop up to runs no lift reaches".
 
 - [ ] In a headless free-ride session, T changes over to skins and back, and a rider started by `tour_from()` at a bus stop walks uphill at the pace `test_rider_physics.gd` checks.
 - [ ] **The step-up budget.** In a headless free-ride with `tour_allowed` true, W steps up a 20° plane at T1's 1,231 m/h until the budget's height is spent, and past it the step-up gains no more height while skins still climb at 314 m/h; the PR states how the budget comes back. An event ridden into from the free-ride has no budget. `tools/ride_trace.sh diff` shows every gate ride's trace byte for byte the same.
-- [ ] **The time on skins.** In a headless free-ride, 100 m of height at 20° on skins takes much less real time than the 19 minutes of holding W, the PR gives the figure, and the pace in simulated seconds still reads 314 m/h within `test_rider_physics.gd`'s 5 %. Off skins, and in every gate ride, time runs as it did.
+- [ ] **The time on skins.** In a headless free-ride, 100 m of height at 20° on skins takes much less real time than the 19 minutes of holding W, the PR gives the figure, the pace in simulated seconds still reads 314 m/h within `test_rider_physics.gd`'s 5 %, and the in-game clock counts the simulated time. Off skins, and in every gate ride, time runs as it did.
 
 ## Comments
 
@@ -58,3 +58,7 @@ The owner decided both questions above, and the two new boxes check them.
 What that means for the items above. Nothing but a test sets `tour_allowed` on `main`, because T didn't need it. The budget does, so item 1 comes back: the free-ride sets it as it starts and clears it as it ends, and an event ridden into from a free-ride clears it too. `test_runs.gd` frees the Ride node and rides the rider alone, so the rider's default must be no budget.
 
 How to compress the time is the worker's to propose, and my reading of the owner's words is that the simulated pace and the physics stay and only the real seconds shrink. `Engine.time_scale` would do that by running more physics ticks a real second, at a cost nobody has measured, and it would also speed anything else running in the free-ride. The README's two known limits on this go when it lands.
+
+### 2026-11-03: "compress time", confirmed
+
+The owner confirmed the reading above: the simulated pace, the physics and the in-game clock stay the honest ones, and only the real seconds shrink. A climb of 100 m at 20° still reads 19 minutes on the in-game clock.
