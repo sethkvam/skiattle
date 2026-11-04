@@ -4,12 +4,14 @@ per 4 m2; this flight has about 20 first returns per m2, which is what tells a l
 it. 56_street_spots.py reads them over the plazas and 57_verify_street_spots.py over its samples.
 
 A fetch needs s3-us-west-2.amazonaws.com allowed in the sandbox. Tiles already on disk need no network, so a
-rebuild with the cache in place runs offline.
+rebuild with the cache in place runs offline. A failed read is tried again (TRIES); a tile that still fails stops
+the run, and a re-run resumes from the tiles on disk.
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
+import random
 import time
 
 import numpy as np
@@ -21,27 +23,50 @@ CACHE = RAW / "ept_tiles"
 TILE = 50.0          # m
 NOISE = (7, 18)      # ASPRS low and high noise
 COLS = ("x", "y", "z", "cls", "rn", "nr")
+# One outage stopped a rebuild at about 700 of 1,151 tiles on 2026-11-03, with the host back seconds later. Waits of
+# about 2, 4, 8 and 16 s, 30 s in all, each 25% either way so that four threads don't all come back at once.
+TRIES = 5
+WAIT = 2.0           # s, before the second try; doubles each try
+# PDAL's words for a failed read, which test_returnkit.py asks PDAL for. ept.json or a hierarchy page: "Could not read
+# from '...'". A data tile: "Error reading tile <key>: Could not read from '...'", or, as arbiter passes on a body cut
+# off part way, "Error reading tile <key>: readers.las: Couldn't read LAS header...".
+READ_FAILED = ("Could not read from", "Error reading tile")
 
 
 def _tile_path(i, j):
     return CACHE / f"{i}_{j}.npz"
 
 
+def _read(i, j, spec):
+    """Run the pipeline, a new one each try since a failed one can't be run again. Only a failed read is tried again."""
+    import pdal
+    for attempt in range(1, TRIES + 1):
+        try:
+            pipe = pdal.Pipeline(spec)
+            pipe.execute()
+            return pipe.arrays[0]
+        except RuntimeError as e:
+            if not any(words in str(e) for words in READ_FAILED):
+                raise
+            if attempt == TRIES:
+                raise RuntimeError(f"tile {i}_{j}: reading the lidar failed after {TRIES} tries: {e} The tiles on disk "
+                                   "stay, so a re-run resumes from the cache. A host the sandbox denies fails the same "
+                                   "way, so check that s3-us-west-2.amazonaws.com is allowed.") from e
+            time.sleep(WAIT * 2 ** (attempt - 1) * random.uniform(0.75, 1.25))
+
+
 def _fetch(i, j):
     """Every return (not noise) of one tile, as cm off its south-west corner, written atomically."""
     if _tile_path(i, j).exists():
         return
-    import pdal
     x0, y0 = i * TILE, j * TILE
     to3857 = Transformer.from_crs(CRS, "EPSG:3857", always_xy=True)
     xs, ys = zip(*(to3857.transform(x, y) for x in (x0 - 1, x0 + TILE + 1) for y in (y0 - 1, y0 + TILE + 1)))
     keep = " && ".join(f"Classification != {c}" for c in NOISE)
-    pipe = pdal.Pipeline(json.dumps([
+    a = _read(i, j, json.dumps([
         {"type": "readers.ept", "filename": EPT_URL, "bounds": f"([{min(xs)},{max(xs)}],[{min(ys)},{max(ys)}])"},
         {"type": "filters.expression", "expression": keep},
         {"type": "filters.reprojection", "in_srs": "EPSG:3857", "out_srs": CRS}]))
-    pipe.execute()
-    a = pipe.arrays[0]
     a = a[(a["X"] >= x0) & (a["X"] < x0 + TILE) & (a["Y"] >= y0) & (a["Y"] < y0 + TILE)]
     CACHE.mkdir(parents=True, exist_ok=True)
     f = _tile_path(i, j)
