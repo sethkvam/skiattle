@@ -128,7 +128,20 @@ func _held() -> bool:
 	var ok := _check("it can't be moved: empty, and says so: %s" % c.note, _empty(c) and c.note.contains("nothing will be saved"))
 	c.award("x", "gold")
 	c.save()
-	return _check("no save writes over it", not c.flush() and _bytes(path) == cut and not FileAccess.file_exists(path + WholeFile.TEMP)) and ok
+	ok = _check("no save writes over it", not c.flush() and _bytes(path) == cut and not FileAccess.file_exists(path + WholeFile.TEMP)) and ok
+	# A whole career another program holds, as a virus scan does on Windows: not damaged, and there again next time.
+	var locked := folder.path_join("locked.json")
+	var whole := _whole_career(locked)
+	FileAccess.set_unix_permissions(locked, 0)
+	c = Events.Career.new(locked)
+	var note: String = c.note
+	c.award("x", "bronze")
+	c.save()
+	var flushed: bool = c.flush()
+	FileAccess.set_unix_permissions(locked, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+	ok = _check("a whole file that won't open stays where it is, unsaved over: %s" % note, _empty(c) == false and note.contains("nothing will be saved") and not flushed
+			and _bytes(locked) == whole and not FileAccess.file_exists(locked + WholeFile.BAD)) and ok
+	return _check("  and the next load reads it", Events.Career.new(locked).medals.get("x", "") == "gold") and ok
 
 
 func _temps() -> bool:
@@ -237,7 +250,18 @@ func _in_a_physics_step() -> bool:
 	ok = _check("flush() writes at once", c.flush() and c.writes == 2 and int(JSON.parse_string(FileAccess.get_file_as_string(path)).grudges.rival) == 1) and ok
 	await physics_frame
 	await physics_frame
-	return _check("and the write that was on its way finds nothing to do", c.writes == 2) and ok
+	ok = _check("and the write that was on its way finds nothing to do", c.writes == 2) and ok
+	var dropped := _file("dropped.json")
+	_dropped_with_a_save_due(dropped)
+	await physics_frame
+	await physics_frame
+	return _check("a career dropped with a save due lives to write it", _parses(dropped)) and ok
+
+
+func _dropped_with_a_save_due(path: String) -> void:
+	var c = Events.Career.new(path)
+	c.award("x", "gold")
+	c.save()
 
 
 ## What a write costs at the most the book can hold. Printed, not judged: #62's review found it no concern.
