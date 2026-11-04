@@ -64,3 +64,9 @@ building.
 ### 2026-11-03: the reach
 
 The owner has chosen a 130 m reach, up from the 95 m above. A separate PR makes that change, so nothing here does. By #73's figures a shot from the ground needs about 100 m for T-Mobile Park's roof and 126 m for Husky Stadium's at the cone's 45°, so 130 m should reach both; that PR's test is what shows it. This stays open for a person to play it.
+
+### 2026-11-03: 130 m, measured
+
+The reach is 130 m, a game value. `test_web.gd` now fails unless a shot from the ground sticks to both stadium roofs, which replaces the check from 5 m up. From the ground, T-Mobile Park's roof sticks 63 of 600 times (0 at 95 m), on ropes of 102–130 m, and Husky Stadium's 8 of 1,020 (0 at 95 m), on ropes of 109–129 m. Husky's is thin: all 8 start on ground 36–43 m up to the stadium's west, 4 of them under open sky, and none from under 36 m, since from its lowest ground 130 m at 45° clears the roof by about 2 m.
+
+The held web barely moved, along the line from every 10 m of First Hill and Pike Street: 46 of 220 at 18 m/s and 95 of 220 at 24 m/s end in a wall, against 47 of 210 and 93 of 210 at 95 m. Turned 30° toward buildings it is still 241 of 276 and 253 of 276. A search at 95 m on the same code gave the old figures exactly, so the difference is the reach. `tools/ride_trace.sh` before and after: all 12 traces byte for byte the same (822 rides, 42,709 simulated seconds). This stays open for a person to play it, and question 2 above now reads: are 8 places enough for Husky's roof?
