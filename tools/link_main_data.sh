@@ -72,3 +72,5 @@ if [ ! -e "$here/data/out/street_spots.json" ]; then
 	echo "note: data/out/street_spots.json isn't built yet:" \
 		"(cd pipeline && ../.tools/env/bin/python 56_street_spots.py)"
 fi
+# Main's generated data can lag a baseline this branch's gate expects; say so now, not after the gate.
+python3 -I "$here/tools/count_courses.py" "$here" || true
