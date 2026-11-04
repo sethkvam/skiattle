@@ -49,3 +49,10 @@ Build the career's goals, with the doc's table as data:
 ## Comments
 
 - 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`). Needs S4 so the judged events can award the medals the first goal asks for; the peak-race goal would work today.
+
+### 2026-11-03
+
+Three seams this task can use, from the integration of today's PRs (`integration-2026-11-03`): `ride.gd`'s `heli_open` starts true and is
+this task's to set from the city's goal (R3); a find in `career.found` is keyed by `Spots.key_of` and says how it came, in `how` ("grind",
+"wall" or "pass"), and finds under the autopilot count for now (Q1); and a medal is either clean or assisted, with
+`Career.best_medal(id)` the better of the two (`scripts/bests.gd`).

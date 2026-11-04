@@ -98,7 +98,7 @@ func _run() -> void:
 		if not ok:
 			bad.append({"node": String(body.name), "worst_off_m": snappedf(worst, 0.01), "missed": missed})
 	var groups := {}
-	for g in ["rail", "ledge", "bank", "stairs", "skatepark"]:
+	for g in ["rail", "ledge", "bank", "stairs", "skatepark", "gap", "wallride", "bank_to_wall", "roof_drop"]:
 		groups[g] = get_nodes_in_group(g).size()
 	var out := {"blaine": b, "spots_checked": checked, "spots_failing": bad, "worst_off_m": snappedf(worst_all, 0.001),
 			"groups": groups}
