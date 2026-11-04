@@ -62,7 +62,8 @@ cat >"$env/bin/python" <<'SHIM'
 #!/bin/sh
 # Written by tools/windows_env.sh. -X utf8 because -I ignores PYTHONUTF8; PYTHONUTF8 for the
 # subprocesses that don't pass -X themselves.
-env=$(cd "$(dirname "$0")/.." && pwd)
+# cygpath: under Windows' native make pwd reads D:/..., whose colon breaks the PATH below.
+env=$(cd "$(dirname "$0")/.." && cygpath -u "$(pwd)")
 . "$env/../windows.env"
 PATH="$env:$env/Library/mingw-w64/bin:$env/Library/usr/bin:$env/Library/bin:$env/Scripts:$PATH"
 CONDA_PREFIX=$env
