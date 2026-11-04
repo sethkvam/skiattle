@@ -21,6 +21,7 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+[ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files and caches on this drive (README)
 mode=${1:-all}
 
 godot=${GODOT:-}
