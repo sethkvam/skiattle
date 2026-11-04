@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Rider
 Needs: -
-Branch: -
+Branch: night/T4-reset-the-rider-fully-in-place
 
 ## Task
 

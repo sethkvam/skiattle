@@ -94,6 +94,29 @@ check "differing traces exit 1" test "$rc" -eq 1
 check "a trace names the first tick and the fields" says "$work/tr" 'Parts: tick 120 (2 s): global_position .*; _slip_s 0.0 -> 0.25'
 check "a run alike in both isn't listed" silent "$work/tr" 'Alike:'
 
+# The order check: a run that rides alike after another run passes, one that parts fails, and a trace that
+# doesn't ride the run can't pass by leaving the comparison out.
+order=$work/order
+mkdir "$order"
+ride_row() { printf 'run %s\n60 %s\nsha256 %s\nresult {"falls":[],"result":"finished","time_s":%s}\n' "$1" "$(row 3.0 0.0)" "$2" "$3"; }
+{ ride_row Target aa 5.0; echo "done 1 runs"; } >"$order/ski_alone_target.trace"
+{ ride_row Before ff 1.0; ride_row Target aa 5.0; echo "done 2 runs"; } >"$order/ski_after_before.trace"
+python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" || check "orders that ride alike exit 0" false
+check "the comparisons are counted" says "$work/ord" '1 of 1 orders'
+{ ride_row Before ff 1.0; ride_row Target ab 5.5; echo "done 2 runs"; } >"$order/ski_after_before.trace"
+rc=0
+python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" || rc=$?
+check "an order that parts exits 1" test "$rc" -eq 1
+check "it says where it parted" says "$work/ord" 'PARTS after 1 others'
+{ ride_row Before ff 1.0; echo "done 1 runs"; } >"$order/ski_after_before.trace"
+rc=0
+python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" 2>&1 || rc=$?
+check "an order that leaves the run out exits 2" test "$rc" -eq 2
+mkdir "$work/no_orders"
+rc=0
+python3 -I tools/ride_compare.py --orders "$work/no_orders" >"$work/ord" 2>&1 || rc=$?
+check "nothing to compare exits 2" test "$rc" -eq 2
+
 # --- tools/merge_check.sh, in a repo of its own
 repo=$work/repo
 git init -q -b main "$repo"
