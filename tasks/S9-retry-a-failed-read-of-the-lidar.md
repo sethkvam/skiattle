@@ -61,4 +61,5 @@ Filed from the main checkout's rebuild today and #68's review. Nobody has re-run
 - `test_returnkit.py`: the stand-in's part in 0.09 s, PDAL's wording in about 1 s. Broken twelve ways on a copy (no retries, retrying everything, each half of the wording, one pipeline for all tries, no jitter, no doubling, the tile or the host gone from the error, the queue running on, a temp file before the read, refetching a cached tile), it fails on all twelve.
 - `56_street_spots.py` on a clone of the main checkout's 1,288 tiles, with the proxy set to a port nothing listens on: 297 s at a load of about 7, `street_spots.json` the same bytes as the main checkout's (`5816c4e`), the tile cache's hash the same before and after.
 - `57_verify_street_spots.py` the same way, 18 s, exit 0.
+- `tools/validate.sh` at `c40602c`, merged with `main` at `308ada2`: `validate: ok (all)` in 2,167 s, at a load of 5 to 27, with the ski areas at 45/45, 75/75 and 139/139 on both profiles.
 - No real outage has been re-run, as this task's first comment says.
