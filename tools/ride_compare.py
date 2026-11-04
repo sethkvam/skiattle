@@ -4,6 +4,7 @@
   tools/ride_compare.py <dir-a> <dir-b>          every <area>_<rider>.json in both (tools/ride_trace.sh record)
   tools/ride_compare.py <a.json> <b.json>        two ride_test_out files
   tools/ride_compare.py --trace <a.trace> <b.trace>   each run's first second that differs, field by field
+  tools/ride_compare.py --orders <dir>           each run alone against the same run after others (tools/ride_order.sh)
 
 Exit 0 when nothing moved, 1 when something did, 2 when a file is missing. The wall-clock time is
 left out, the one field that differs between two rides of the same code (test_runs.gd). A trace keeps
@@ -75,9 +76,11 @@ def read_trace(path):
             line = line.rstrip("\n")
             if line.startswith("run "):
                 name = line[4:]
-                runs[name] = {"rows": [], "sha": None}
-            elif name is None or line.startswith(("done ", "result ")):
+                runs[name] = {"rows": [], "sha": None, "result": None}
+            elif name is None or line.startswith("done "):
                 continue
+            elif line.startswith("result "):
+                runs[name]["result"] = line[7:]
             elif line.startswith("sha256 "):
                 runs[name]["sha"] = line[7:]
             else:
@@ -123,7 +126,48 @@ def compare_traces(label, path_a, path_b):
     return moved
 
 
+def result_line(run):
+    """A run's result as the order check reports it: what it came to, its time, its falls, where it ended."""
+    res = json.loads(run.get("result") or "{}")
+    return f"{res.get('result', '?')} in {res.get('time_s', 0.0):.2f} s, {len(res.get('falls', []))} falls"
+
+
+def compare_orders(folder):
+    """tools/ride_order.sh: each run in a <rider>_alone_*.trace against the same run in every <rider>_after_*.trace."""
+    fields = trace_fields()
+    same, parted = 0, 0
+    alones = sorted(Path(folder).glob("*_alone_*.trace"))
+    if not alones:
+        print(f"ride_compare: no *_alone_*.trace in {folder}", file=sys.stderr)
+        return 2
+    for path in alones:
+        rider = path.name.split("_alone_")[0]
+        afters = sorted(Path(folder).glob(f"{rider}_after_*.trace"))
+        if not afters:
+            print(f"ride_compare: no {rider}_after_*.trace in {folder}", file=sys.stderr)
+            return 2
+        for name, alone in read_trace(path).items():
+            parts = []
+            for after_path in afters:
+                after = read_trace(after_path).get(name)
+                if after is None:
+                    print(f"ride_compare: {after_path.name} doesn't ride {name}", file=sys.stderr)
+                    return 2
+                if after["sha"] == alone["sha"] and after["result"] == alone["result"]:
+                    same += 1
+                    continue
+                parted += 1
+                parts.append(f"  {after_path.stem}: {result_line(after)}; {first_parting(alone['rows'], after['rows'], fields)}")
+            print(f"{rider} {name}: {result_line(alone)} alone, {'PARTS' if parts else 'the same'} after {len(afters)} others")
+            for line in parts:
+                print(line[:600])
+    print(f"ride_order: {same} of {same + parted} orders ride as the run does alone")
+    return 1 if parted else 0
+
+
 def main(args):
+    if args[:1] == ["--orders"]:
+        return compare_orders(args[1]) if len(args) == 2 else 2
     trace = args[:1] == ["--trace"]
     args = args[1:] if trace else args
     if len(args) != 2:

@@ -347,12 +347,14 @@ func _walls_hold(b: Dictionary, rider: CharacterBody3D) -> void:
 		rider.place(at, to)
 		rider.velocity = to * 5.0
 		var floored := false
+		var went := -INF
 		for i in 150:  # 2.5 s: time to reach the furthest of them at 5 m/s
 			await physics_frame
 			floored = floored or rider.is_on_floor()
-		var went: float = (rider.global_position - at).dot(to)
+			# The furthest it got, not where it ended: a wall hands back up to 1 m/s, by where in a tick the body met it (T4).
+			went = maxf(went, (rider.global_position - at).dot(to))
 		var stands: float = float(w.m) - Rider.RADIUS
-		_check("%s holds: the rider stopped %.2f m on, the wall %.2f m off" % [w.what, went, stands + Rider.RADIUS],
+		_check("%s holds: the rider got %.2f m on, the wall %.2f m off" % [w.what, went, stands + Rider.RADIUS],
 				floored and absf(went - stands) < 0.2 and rider.velocity.dot(to) < 0.5)
 	rider.visible = false
 	rider.set_physics_process(false)

@@ -55,6 +55,9 @@
 # changes nothing. A release at the bottom lands fast and soft, one high up crashes on its EFH; a rope comes
 # taut past its anchor with no jerk and lifts the rider off the snow; a wall ride, a wall met too fast, or
 # standing higher than its anchor ends it.
+#
+# place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
+# rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -62,6 +65,13 @@ const Web = preload("res://scripts/web.gd")
 const Spots = preload("res://scripts/spots.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
+## What place() leaves as it was, each with its reason; anything else in rider.gd must read as on a new rider.
+const PLACE_KEEPS := {
+	"driver": "whoever steers set it, and steers on after a restart",
+	"profile": "what it rides: the player's pick outlasts a run",
+	"figure": "the node the player sees",
+	"_figure_pose": "the figure's scratch, written whole by place()",
+}
 
 
 ## Holds W every frame, as the keys do.
@@ -146,7 +156,124 @@ func _suite(world: Node3D) -> bool:
 		ok = await _deck_tricks(world) and ok
 		ok = await _ollie_flip(world) and ok
 		ok = await _manual(world) and ok
+	ok = await _place_resets(world) and ok
 	return ok
+
+
+## The script variables on which a differs from b, but for those place() keeps (PLACE_KEEPS), and the engine's
+## own settings the rider changes.
+func _differing(a: CharacterBody3D, b: CharacterBody3D) -> Array:
+	var names := []
+	for p in a.get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE != 0 and not PLACE_KEEPS.has(p.name):
+			names.append(p.name)
+	names.append_array(["global_position", "velocity", "safe_margin", "floor_snap_length", "collision_mask", "collision_layer"])
+	var out := []
+	for name: String in names:
+		var x = a.get(name)
+		var y = b.get(name)
+		if typeof(x) != typeof(y) or x != y:
+			out.append("%s %s against %s" % [name, x, y])
+	return out
+
+
+## Every script variable place() must clear set to something else, so a variable no ride happens to touch, and
+## one added later, is tested too. A variable holding what no one can make here is left as the ride left it.
+func _dirty(r: CharacterBody3D, body: Node) -> void:
+	for p in r.get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE == 0 or PLACE_KEEPS.has(p.name):
+			continue
+		var v = r.get(p.name)
+		match typeof(v):
+			TYPE_BOOL:
+				r.set(p.name, not v)
+			TYPE_INT:
+				r.set(p.name, v + 7)
+			TYPE_FLOAT:
+				r.set(p.name, v + 0.5)
+			TYPE_VECTOR3:
+				r.set(p.name, v + Vector3(0.1, 0.2, 0.3))
+			TYPE_ARRAY:
+				r.set(p.name, [null])
+			TYPE_DICTIONARY:
+				r.set(p.name, {"left": true})
+			TYPE_PACKED_VECTOR3_ARRAY:
+				r.set(p.name, PackedVector3Array([Vector3.ONE, Vector3.ZERO]))
+			TYPE_OBJECT, TYPE_NIL:
+				match String(p.class_name):
+					"Node":
+						r.set(p.name, body)
+					"Resource":
+						r.set(p.name, _profile)
+					"RefCounted":
+						r.set(p.name, Web.new(Vector3.UP * 50.0, 30.0))
+
+
+## place() leaves nothing of the ride before (task T4). A rider that has landed and ground, and on a deck ridden a
+## manual and flicked it, is left standing on a slope, so the floor it last read tilts, then placed over flat ground
+## beside a new rider: every script variable matches the new one's but for PLACE_KEEPS, the engine holds no contact,
+## and the first tick reads no floor. Then the two ride on together, the same on each tick.
+func _place_resets(world: Node3D) -> bool:
+	var ground := _flat(world, Vector3(80.0, 1.0, 400.0), 1)
+	var bar := Vector3.UP * Spots.RAIL_H
+	var rail := _spot(world, "rail", bar + Vector3(0.0, 0.0, 10.0), bar + Vector3(0.0, 0.0, -30.0), Spots.RAIL_H)
+	var slope := _plane(world, "box", 20.0)
+	slope.position.x = 200.0
+	var used := await _send(world, bar + Vector3(0.0, 0.3, 5.0), Vector3(0.0, 0.0, -8.0))
+	var rode := await _until(func(): return used.grinds.size() > 0, 8.0)
+	used.place(Vector3(0.0, 2.0, 150.0), Vector3.FORWARD)
+	rode = await _until(func(): return used.landings.size() > 0, 2.0) and rode
+	if _profile.deck_free:
+		used.velocity = Vector3.FORWARD * 10.0
+		used.grab = true
+		await _until(func(): return used._manual, 1.0)
+		for i in Engine.physics_ticks_per_second:
+			await physics_frame
+		used.grab = false
+		await physics_frame
+		rode = used.manuals.size() == 1 and rode
+		used.place(Vector3(0.0, 3.0, 100.0), Vector3.FORWARD)
+		used.deck_flip = 1
+		await _until(func(): return used.on_snow, 2.0)
+		rode = used.landings.size() > 0 and rode
+	used.driver = null
+	used.place(Vector3(200.0, 0.05, 0.0), Vector3.RIGHT)
+	await _until(func(): return used.on_snow, 1.0)
+	await physics_frame
+	var stood: bool = used.is_on_floor() and used.get_floor_normal().y < 0.95
+	_dirty(used, ground)
+
+	var at := Vector3(0.0, 0.15, 150.0)
+	var fresh: CharacterBody3D = _rider()
+	world.add_child(fresh)
+	fresh.place(at, Vector3.FORWARD)
+	used.place(at, Vector3.FORWARD)
+	var left := _differing(used, fresh)
+	var contacts: bool = used.is_on_floor() or used.is_on_wall() or used.is_on_ceiling() or used.get_floor_normal() != Vector3.ZERO \
+			or used.get_slide_collision_count() != 0 or used.get_platform_velocity() != Vector3.ZERO \
+			or used.get_last_motion() != Vector3.ZERO or used.get_collision_exceptions().size() != 0
+	await _until(func(): return used.clock > 0.0, 1.0)
+	var no_floor: bool = not used.on_snow and used.ground_normal == Vector3.UP and used.air_s > 0.0
+	var parted := []
+	for i in Engine.physics_ticks_per_second:
+		parted = _differing(used, fresh)
+		if not parted.is_empty():
+			parted.push_front("tick %d" % (i + 1))
+			break
+		await physics_frame
+	var landed: bool = used.on_snow and fresh.on_snow
+	var good: bool = rode and stood and left.is_empty() and not contacts and no_floor and parted.is_empty() and landed
+	print("place() after a ride, keeping only %s: left %s, engine contacts %s, first tick reads a floor %s, parted from a new rider %s  -> %s"
+			% [PLACE_KEEPS.keys(), left, contacts, not no_floor, parted, "PASS" if good else "FAIL"])
+	if not (rode and stood and landed):
+		print("  the ride it's meant to follow: rode all of it %s, stood on the slope %s, landed after %s  -> FAIL" % [rode, stood, landed])
+	used.queue_free()
+	fresh.queue_free()
+	rail.queue_free()
+	slope.queue_free()
+	ground.queue_free()
+	await physics_frame
+	return good
 
 
 ## A plane through the origin pitched deg, falling towards -z: a box, or a heightmap, the shape Terrain3D uses.
