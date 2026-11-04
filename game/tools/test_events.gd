@@ -434,7 +434,6 @@ class TrickDriver:
 	var spin_deg := 0.0
 	var flip_deg := 0.0
 	var grab_s := 0.0
-	var rode := false  # a rider starts 0.15 m over the snow: that drop isn't the jump, and a flip in it crashes at the gate
 
 	func _init(c, spin: float, flip: float, grab: float) -> void:
 		pilot = Autopilot.new(c)
@@ -444,8 +443,7 @@ class TrickDriver:
 
 	func drive(r, delta: float) -> void:
 		pilot.drive(r, delta)
-		rode = rode or r.on_snow
-		if r.on_snow or not rode:
+		if r.on_snow:
 			return
 		r.spin = signf(spin_deg) if absf(rad_to_deg(r._air_yaw)) < absf(spin_deg) else 0.0
 		r.flip = signf(flip_deg) if absf(rad_to_deg(r._air_pitch)) < absf(flip_deg) else 0.0
