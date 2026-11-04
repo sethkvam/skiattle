@@ -38,3 +38,18 @@ Branch: night/G6-say-so-when-the-main-checkout-needs
 ### 2026-11-03
 
 Filed from #55's review and #73's Risk section. Lane Tools, as G3 in #71 uses it; `tasks/README.md`'s table doesn't list that lane yet.
+
+### 2026-11-04
+
+`tools/tick.sh built` is the check (`97ea66d`). On this worktree's real scenes it exited 0 in 0.065 to 0.125 s at a load of 11. With one byte on `data/out/street_spots.json` it exited 1 and named `game/seattle.tscn` and `make city-scene`; with the library's inside moved aside it exited 1 and named `make library`. `tools/test_check_scenes.py` covers those cases on a made-up checkout, in the gate's `scenes` step, and five mutations of `tick.sh` each failed it. The real `make library` left a checkout that passes, in 70 s at a load of 11, with the manifest and the inside's glb byte for byte the same.
+
+**Paused workers resume, and reviews go on.** The task left this call to the worker. A worker's gate reads the scenes cloned into its own worktree, and `tools/check_scenes.py` looks only at the checkout it sits in, so a stale main checkout doesn't fail it. It fails once the worker merges the moved `main`, and its check then names a command that it can run in its own worktree (#55's review, "Rollout"). This comes from reading the code and that review: no paused worker has been run through it.
+
+**The tree buffers stay unhashed.** They are 1,062 files and 89.9 MB, not the 47 MB #55's review estimated, and they hash in 0.28 s on a first read, so the README's "too big" was wrong. The same holds for `heights.exr` and `color.png`: 599 MB, 0.37 s. The README now gives the real reason: a new input fails every checkout's stamp once (150 s, 0.71 GB each), and each tile's tree count in the manifest nearly always moves with the trees.
+
+`tools/validate.sh` on this branch, merged with `main` at `308ada2`: `validate: ok (all)` in 2,308 s at a load of up to 29.
+
+**For the owner: two boxes need you, so the task stays open.** A tick reads `docs/OVERNIGHT.md` and `tools/tick.sh` from `main`, so neither can run before this merges.
+
+1. Update the scheduled task's text from `docs/OVERNIGHT.md`, "The dispatcher prompt". The registered prompt already says the doc is the procedure, so ticks follow the new step before you do this.
+2. By day, rehearse with the commands under "Rehearsal and registration". Look for the one line in `tasks/night-log.md` and in the tick's reply, naming `game/seattle.tscn` and `make city-scene`. Look also for no "would launch" line and no new `Night:` thread. Then put the file back and run `tools/tick.sh built`, which should exit 0.
