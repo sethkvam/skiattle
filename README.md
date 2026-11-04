@@ -2350,8 +2350,10 @@ Known limits:
   `git config --local credential.helper ""`, then `git config --local --add credential.helper "!gh auth git-credential"`.
 - The first `--import` of a checkout logs a script error from Terrain3D's editor plugin (`double_slider.gd:25`) and
   passes on its second try.
-- With `.tools/windows.env` sourced, a 25-minute run of every capture and bench wrote nothing of its own to the system
-  drive. Git's identity and `gh`'s login are still read from it, not written.
+- With `.tools/windows.env` sourced, a 25-minute run of every capture and bench left nothing of its own on the system
+  drive that a search of the profile could find, but two driver caches can't be moved for one process, since both
+  ignore `LOCALAPPDATA`: Direct3D's `%LOCALAPPDATA%\D3DSCache\<hash>` and NVIDIA's `DXCache\*.nvph`, under 0.3 MB
+  together, touched as Godot starts. Git's identity and `gh`'s login are still read from it, not written.
 
 ## Sources and licences
 
