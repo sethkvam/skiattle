@@ -3525,9 +3525,10 @@ source it themselves; source it yourself before anything else that runs Godot. M
 tools/windows_env.sh /d/tools/Godot_v4.7-stable_win64.exe /d/tools/cache   # cache_dir defaults to .tools/cache
 . .tools/windows.env                                                       # in each new shell
 micromamba create -y -p "$PWD/.tools/env" -f environment.yml               # also installs make, on Windows only
-make city osm fetch-crystal resorts verify gate                            # as on a Mac; make verify writes captures.json
+make city library osm fetch-crystal resorts verify gate                    # as on a Mac; make verify writes captures.json
 "$GODOT" --path game                                                       # play
 SKIATTLE_WINDOW=fullscreen make captures bench                             # true 1080p (below)
+tools/validate.sh --keep-going                                             # names every step that fails, not only the first
 ```
 
 | Step, from nothing | Time | The Mac's |
@@ -3542,6 +3543,7 @@ SKIATTLE_WINDOW=fullscreen make captures bench                             # tru
 | Crystal's flight lines | 3 of 134 parts in 85.7 min, stopped | ~2.5 h |
 | The rest of `make resorts` | 19.7 min | |
 | `make build` | 88 s | 57 s |
+| The rebuild #73 lists, on these grids and an empty returns cache (`56_street_spots.py` 26.4 min, 1,243 tiles) | 51.7 min | 23.4 min |
 
 Frame p50 / p95 in ms, 1920 × 1080 borderless, vsync off, `bench.gd`'s 10 s a stop. GPU times are real here, unlike
 under Metal, and set the frame: Medium downtown is 2.18 of its 2.57 ms. The two Medium passes drift at most 0.02 ms.
@@ -3553,23 +3555,33 @@ under Metal, and set the frame: Medium downtown is 2.18 of its 2.57 ms. The two 
 | High | 2.97 / 3.44 | 3.12 / 3.54 | 2.75 / 3.15 | 3.22 / 3.55 |
 | Ultra | 4.28 / 4.74 | 4.27 / 4.59 | 4.32 / 4.89 | 9.72 / 10.41 |
 
-`game/tools/capture_ride.gd` renders what the other capture tools can't: a grind on S2's rail, the Legendary Banked
-Slalom's banks and gates and a run down them, and West Seattle's survival under the autopilot. That survival, on
-Medium, with up to 111 alive in 200 s: 2.99 ms, p95 3.88, p99 4.36.
+`game/tools/capture_ride.gd` renders what the other capture tools can't, each view with the ride set up and its files in
+a scratch folder: a grind on S2's rail, the Legendary Banked Slalom, West Seattle's survival, the pause and controls
+page, a clean and an assisted run with the picker after them, a ghost, a race, the map, a heli's flight, web swings, the
+library's inside, skins and walking. West Seattle's survival, on the High preset, with up to 111 alive in 200 s: 3.53 ms,
+p95 4.92, p99 5.14. A race against three rivals with a ghost: 3.20 ms, p99 5.31.
 
 The rebuild agrees with the Mac's. `features.py` writes `game/features.json` with 4 of its values 0.001 m off the
-tracked file; 29 of 32 capture eyes read the same terrain height as `game/captures-high`; and `make verify` gives the
-Verification table's figures: 63 NGS marks at RMSE 0.32 m, the Needle's apex 0.72 m off at 226.24 m, towers at a median
-of 0.54 m and 15 of 15, OSM's buildings at 0.68 and 1.04 m, lidar against NAIP at 2.15 and 4.57 m, 38 of 38 cameras.
+tracked file; `make verify` gives the Verification table's figures: 63 NGS marks at RMSE 0.32 m, the Needle's apex 0.72 m
+off at 226.24 m, towers at a median of 0.54 m and 15 of 15, OSM's buildings at 0.68 and 1.04 m, lidar against NAIP at
+2.15 and 4.57 m, 38 of 38 cameras; and 29 of 32 capture eyes read the same terrain height as `game/captures-high`, the
+others being `blind_02` (395.22 m against 392.73), `landmark_pioneer_square_pergola` (11.87 against 11.59) and
+`landmark_smith_tower` (12.85 against 12.95). `tools/validate.sh --keep-going`, on `main` at 32a0d33 and this data:
+
+- Passes as on the Mac: the city's 15 runs on skis and on the board, High Point at 618.9 and 648.6 s (the Mac's skis
+  619.1); `test_wall_rides.gd`, with 3 and 5 sites set aside on every profile; 183 of 203 grinds; webs, events, the spot
+  book, the biathlon, survival (1.44 and 0.93 ms at the 99th percentile), the secret buildings, rivals, the riders, the
+  walker, the bus, trees on all four maps, settings, sound, the banked slalom and the heli; each ski area at its baseline.
+- **`test_free_ride.gd` fails.** West Seattle's 5 minutes under the random pilot ride 0.2 km against its 0.3 km: from
+  44 s the rider falls again and again at (-4954, 3764), 160 falls ("tilted") with 185 s stopped. It's the same in each
+  full run. Alone, with nothing ridden before it, the same seed rides 0.84 km past that place, so it looks like T4's
+  carry-over and not this machine's. This machine's own `streets.json` gives the same. No player has tried that place.
+- **`test_resort_events.gd` fails twice, both at Crystal.** The Exterminator rides 83.5 s against limits set for about
+  95 s, and the 100 m off-line check reads 17 m. Crystal's ground here is partial (below) and its OSM newer; the two
+  haven't been told apart.
 
 Known limits:
 
-- `tools/validate.sh` fails here, on two checks that pass on the Mac. **The board on High Point to the Fauntleroy ferry
-  sinks at 3,379 m**, the end of Colman Pool, in `test_runs.gd`'s full set, leaving the pool at 5.6 m/s, in all 6 full
-  sets. Alone it leaves at 6.3 m/s and finishes in 653.0 s, the Mac's figure (skis alone: 623.9 s, the Mac's 623.8). The ride differs in its first second, from
-  what the run before leaves behind, and the skim is that marginal (14 m/s crosses the pool; this enters at 13). **Wall
-  spots in `test_wall_rides.gd` set aside 28 sites against a limit of 25**, the Mac's 10, though all 12 are ridden on
-  each profile: it takes sites in the string order of spots' ids, which are places in a list, so a newer OSM reorders them.
 - **Crystal is partial.** rockyweb answered 217 of 220 requests 429, so the fetch stopped at 3 of its 134 parts. The rest
   of the map is USGS's DEM and the canopy map, and it rides 139/139 on each rider, but it isn't the Mac's ground.
   `make fetch-crystal` resumes it; then move its tiles aside (Running the ski areas) and `make resorts AREAS=crystal`.
@@ -3578,16 +3590,23 @@ Known limits:
   footprints against 276k, and 947 rails, 816 stair sets, 578 walls against 942, 807, 559.
 - `SKIATTLE_WINDOW` sets the window for one run. Windowed, 1920 × 1080 is clamped to the screen's usable area, 1920 ×
   1032 on a 1080p monitor, so the frame loses height at the same horizontal field of view and can't be set beside
-  `game/captures-high`. On such a monitor `capture.gd -- --riders` clips the figure in 16 of its 42 views even fullscreen,
-  and exits 1; headless it passes 42 of 42, because it settles 2 frames, not 60.
-- `test_survival.gd`'s budget passes with the machine quiet (p99 1.47 ms of 2) and failed once beside a disk scan (2.19).
+  `game/captures-high`.
+- `test_survival.gd`'s budget passes with the machine quiet (p99 1.44 ms of 2) and failed once beside a disk scan (2.19).
+- `pipeline/returnkit.py`'s fetch of the returns stopped twice on this link before it ran each batch in a process of its
+  own: PDAL's "Could not read" after 15 tiles, and a crash with no message after 100, which no retry inside the process
+  can catch. Task S9 asks for retries in `_fetch`; this is the case it should know about.
 - A slower link than the Mac's sets `R20_COPC_TILE_S`: Baker's biggest tile took 368 s here with nothing else running,
   against a limit of 300, so it failed its six tries until given 900.
 - In a worktree `tools/link_main_data.sh` makes `.tools` and `data/` NTFS junctions, since `ln -s` makes a full copy
   without Developer Mode, and copies the generated game files, about 2 GB. A pipeline step there writes to the main
   checkout's `data/`. Before `git worktree remove --force`, `cmd /c rmdir` the two junctions, which it leaves behind.
 - Python writes CRLF here, so a regenerated `game/features.json` reads as modified until `.gitattributes` normalizes it.
-  `.gitattributes` also keeps tracked text LF, since Git for Windows' default breaks `tools/*.sh`. `gh repo clone` leaves
+  `.gitattributes` also keeps tracked text LF, since Git for Windows' default breaks `tools/*.sh`. `text=auto` guesses by
+  content, so pin a future text-like binary `-text` there. `python3` is the Store's stub on Windows, so `windows_env.sh`
+  puts a shim of that name ahead of it, and `.tools/windows.env` gives you that as well. `make import` rewrites the
+  `uid` lines of `snow_albedo.png.import`, `snow_normal.png.import` and `default_bus_layout.tres`; put them back. A rebuild
+  here gives a `game/stairs.json` and `game/streets.json` of the newer OSM (1,053 more points); the gate above ran on the
+  tracked ones. `uptime` isn't in Git Bash, so `validate.sh`'s lines carry no load average. `gh repo clone` leaves
   a checkout asking Git Credential Manager, whose prompt hangs a headless fetch:
   `git config --local credential.helper ""`, then `git config --local --add credential.helper "!gh auth git-credential"`.
 - The first `--import` of a checkout logs a script error from Terrain3D's editor plugin (`double_slider.gd:25`) and
