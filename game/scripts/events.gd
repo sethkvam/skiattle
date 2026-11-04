@@ -3,10 +3,14 @@ extends RefCounted
 ## res://events.json. ride.gd rides them; this file holds the formats' rules, the cross bracket and
 ## the career file, which need no map, and the ground a heat's riders ride on away from the camera.
 ##
-##   - timed: a run against the clock. Every run in the menu is one.
+##   - timed: a run against the clock. Every run in the menu is one; as an event (the Exterminator) it
+##     has medals by time.
 ##   - cross: one timed qualification run seeds a knockout (FIS ICR 5501.1.1). Heats are HEAT
-##     riders and the first THROUGH of each go on (ICR 5502.1), down to a big and a small final
-##     (ICR 5702.1). Medals go by place in the big final.
+##     riders and the first THROUGH of each go on (ICR 5102.1.2.1, 5502.1), down to a big and a small
+##     final (ICR 5702.1). Medals go by place in the big final. The rider's opponents are rivals
+##     (scripts/rivals.gd).
+##   - race: a run against three rivals, with SSX's finish order: the places as riders cross the line,
+##     and the rest by how far they got. Medals go by place.
 ##   - slopestyle: the better of 2 runs counts (ICR 3502.1).
 ##   - big_air: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1).
 ##   - freeride: one run down a face from a start gate to a finish arch, with no line to follow and
@@ -17,20 +21,22 @@ extends RefCounted
 ##     a gate disqualifies the run (lbs.mtbaker.us race rules). Medals by time, best results per rider.
 ##   - survival: ride while zombies come in growing waves and the guns fire on their own, until they
 ##     kill you (scripts/survival.gd). Medals by time survived.
-## The judged formats take each run's score from a hook until S4 scores runs, and give medals by
-## the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000 points, silver
-## 40,000 and bronze 25,000).
+## The judged formats take each run's score from a hook, the simulated judges of scripts/judging.gd, and
+## give medals by the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000
+## points, silver 40,000 and bronze 25,000): here on the judges' 0-100, or 0-200 for big air's two jumps.
 
+const Bests = preload("res://scripts/bests.gd")
 const FILE := "res://events.json"
 const HEAT := 4
 const THROUGH := 2
-const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2}
+const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2, "timed": 1}
 const SLALOM_HALF_W := 5.0  # m either side of the line a slalom's gate counts through: the banks' half-width (a game value; the rules give none)
 const MEDALS := ["gold", "silver", "bronze"]
 const PLAYER := "you"
 const GROUND_CHUNK := 16  # terrain cells a side per heightmap of ground_strip(), as Terrain3D's own
+const FORM_S := 1.0       # s, one standard deviation of a rival's form in a heat nobody rides on the map (a game value)
 
-## The career file; a test points it at a scratch file before the map loads.
+## The career file; ride.gd's save_dir sets it.
 static var career_path := "user://career.json"
 
 
@@ -40,12 +46,11 @@ static func load_file(path := FILE) -> Dictionary:
 	return d if d is Dictionary else {"venues": {}, "cross_field": {}, "events": []}
 
 
-## The cross's field: the rider, and cross_field's riders, the autopilot at its caps by turns.
-static func field(cfg: Dictionary) -> Array:
-	var out := [{"id": PLAYER, "name": "You", "cap": 0.0}]
-	var caps: Array = cfg.get("caps_ms", [18.0, 15.0, 12.0])
-	for i in int(cfg.get("riders", 16)) - 1:
-		out.append({"id": "r%d" % (i + 1), "name": "Rider %s" % char(65 + i), "cap": float(caps[i % caps.size()])})
+## The cross's field: the rider, then its rivals (events.json's roster, as many as cross_field's riders leave
+## room for).
+static func field(cfg: Dictionary, rivals: Array) -> Array:
+	var out := [{"id": PLAYER, "name": "You"}]
+	out.append_array(rivals.slice(0, int(cfg.get("riders", 16)) - 1))
 	return out
 
 
@@ -216,46 +221,78 @@ static func ordinal(n: int) -> String:
 
 
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
-## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}}.
+## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}, each of them, and each medal,
+## clean or assisted by scripts/bests.gd, "tricks":
+## {name: true} landed in a judged event, which the judges' progression reads, "grudges": {rival id: times the rider has knocked it down}}.
 class Career:
+	var found := {}  # the spot book (scripts/spot_book.gd): Spots.key_of -> {t: when it was found (Unix s), how: "grind", "wall" or "pass"}
 	var path := ""
 	var medals := {}
 	var best := {}
+	var tricks := {}
+	var grudges := {}
 
 	func _init(p: String) -> void:
 		path = p
 		if FileAccess.file_exists(path):
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
+				found = d.get("found", {})
 				medals = d.get("medals", {})
 				best = d.get("best", {})
+				for b in best.values():
+					Bests.migrate_qualification(b)
+				tricks = d.get("tricks", {})
+				grudges = d.get("grudges", {})
 
 	func save() -> bool:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
 			return false
-		f.store_string(JSON.stringify({"medals": medals, "best": best}, " "))
+		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found, "grudges": grudges}, " "))
 		f.close()
 		return true
 
+	## The knocks rival id holds against the rider.
+	func grudge(id: String) -> int:
+		return int(grudges.get(id, 0))
+
 	## Keeps medal for event id if it beats the one kept. Returns whether it did.
-	func award(id: String, medal: String) -> bool:
+	func award(id: String, medal: String, assists := []) -> bool:
+		var at := Bests.key_in(id, Bests.category(assists))
 		var i := MEDALS.find(medal)
-		var kept := MEDALS.find(medals.get(id, ""))
+		var kept := MEDALS.find(medals.get(at, ""))
 		if i < 0 or (kept >= 0 and kept <= i):
 			return false
-		medals[id] = medal
+		medals[at] = medal
+		if not assists.is_empty():
+			medals[Bests.HOW_PREFIX + id] = assists.duplicate()
 		return true
 
-	## Keeps value as event id's best `key` if it beats the one kept: lower, or higher if
-	## higher_better. Returns whether it did.
-	func keep(id: String, key: String, value: float, higher_better := false) -> bool:
-		if is_inf(value) or is_nan(value):
-			return false
+	## The better of event id's two medals, whichever way it was won: what a later goal asks of the career.
+	func best_medal(id: String) -> String:
+		var clean := MEDALS.find(medals.get(id, ""))
+		var assisted := MEDALS.find(medals.get(Bests.key_in(id, Bests.ASSISTED), ""))
+		if clean < 0 and assisted < 0:
+			return ""
+		return MEDALS[mini(clean if clean >= 0 else MEDALS.size(), assisted if assisted >= 0 else MEDALS.size())]
+
+	## Event id's medals as the picker shows them, each labelled: "   Gold clean   Gold assisted (web)".
+	func medal_line(id: String) -> String:
+		var out := ""
+		if medals.has(id):
+			out += "   %s%s" % [String(medals[id]).capitalize(), Bests.tag([])]
+		var assisted: String = Bests.key_in(id, Bests.ASSISTED)
+		if medals.has(assisted):
+			out += "   %s%s" % [String(medals[assisted]).capitalize(), Bests.tag(Bests.how(medals, id))]
+		return out
+
+	## Keeps value as event id's best `key` in the category these assists make it, if it beats the one kept there:
+	## lower, or higher if higher_better. Returns whether it did.
+	func keep(id: String, key: String, value: float, higher_better := false, assists := []) -> bool:
 		var b: Dictionary = best.get(id, {})
-		if b.has(key) and (value <= b[key] if higher_better else value >= b[key]):
+		if not Bests.keep(b, key, assists, value, higher_better):
 			return false
-		b[key] = value
 		best[id] = b
 		return true
 
@@ -265,7 +302,7 @@ class Career:
 class Judged:
 	var format := ""
 	var needed := 1
-	var runs: Array = []  # [{score (or null), trick}]
+	var runs: Array = []  # [{score (or null), trick, assists}]
 	var hook: Callable
 
 	func _init(fmt: String, score_hook: Callable) -> void:
@@ -276,7 +313,7 @@ class Judged:
 	## Scores a run by the hook and keeps it. Returns the score, or null.
 	func add(run: Dictionary) -> Variant:
 		var score = hook.call(run)
-		runs.append({"score": score, "trick": String(run.get("trick", ""))})
+		runs.append({"score": score, "trick": String(run.get("trick", "")), "assists": run.get("assists", [])})
 		return score
 
 	func done() -> bool:
@@ -295,6 +332,43 @@ class Judged:
 			return load("res://scripts/events.gd").best_two_different(scored).score
 		var top := -INF
 		for r in scored:
+			top = maxf(top, r.score)
+		return top
+
+	## The event's two results (scripts/bests.gd), by the runs that count for each: {clean, assisted, how}, null where
+	## it has none. Clean counts only clean runs. Assisted is the best result any assisted run counts in: its own run,
+	## or on a big air a pair with it in. So a clean run's score is never filed as assisted because of a wasted later run.
+	func by_category() -> Dictionary:
+		var clean := []
+		var assisted := []
+		var how := []
+		for r in runs:
+			if r.score == null:
+				continue
+			var jump := {"trick": r.trick, "score": float(r.score)}
+			if r.assists.is_empty():
+				clean.append(jump)
+				continue
+			assisted.append(jump)
+			for a in r.assists:
+				if not a in how:
+					how.append(a)
+		var outer: GDScript = load("res://scripts/events.gd")
+		var counted := {"clean": null, "assisted": null, "how": how}
+		if not clean.is_empty():
+			counted.clean = outer.best_two_different(clean).score if format == "big_air" else _top(clean)
+		if not assisted.is_empty():
+			counted.assisted = _top(assisted)
+			if format == "big_air":
+				for a: Dictionary in assisted:
+					for other: Dictionary in clean + assisted:
+						if other != a and other.trick != a.trick:
+							counted.assisted = maxf(counted.assisted, a.score + other.score)
+		return counted
+
+	func _top(scored: Array) -> float:
+		var top := -INF
+		for r: Dictionary in scored:
 			top = maxf(top, r.score)
 		return top
 
@@ -328,9 +402,9 @@ class TimedRuns:
 ## heat's lanes go by seed. The first THROUGH of each heat go on (ICR 5502.1); the two semifinals
 ## feed a big final, places 1-4, and a small final, places 5-8 (ICR 5702.1). Riders out before the
 ## semifinals are placed after them by their place in their heat, then by seed. A heat the rider
-## isn't in is decided by qualification time; riders at one cap ride alike, so a draw splits them.
+## isn't in goes by qualification time and each rider's form on the day, FORM_S; a draw splits ties.
 class Bracket:
-	var riders := {}         # id -> {id, name, cap (m/s; 0 for the rider)}
+	var riders := {}         # id -> the rider's entry in field(): a rival's, or {id, name}
 	var times := {}          # id -> qualification time (s), INF for none
 	var seeds: Array = []    # ids, the fastest first
 	var rounds: Array = []   # [{name, finals, heats: [{name, riders: [ids by seed], order: [ids]}]}]
@@ -377,10 +451,13 @@ class Bracket:
 	func record(heat: Dictionary, order: Array) -> void:
 		heat.order = order.duplicate()
 
-	## A heat nobody rides on the map: in order of qualification time.
+	## A heat nobody rides on the map: in order of qualification time and each rider's form on the day.
 	func resolve(heat: Dictionary) -> void:
+		var form := {}
+		for id in heat.riders:
+			form[id] = times[id] + _rng.randfn(0.0, FORM_S)
 		var order: Array = heat.riders.duplicate()
-		order.sort_custom(_faster)
+		order.sort_custom(func(a, b): return form[a] < form[b] or form[a] == form[b] and _draw[a] < _draw[b])
 		heat.order = order
 
 	## Once every heat of the current round has its order: draws the next round, or after the

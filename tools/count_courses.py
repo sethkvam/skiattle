@@ -23,7 +23,7 @@ def main(root):
         if have < int(want):
             short += 1
             print(f"warning: {key} has {have} courses here, under validate.sh's baseline of {want}, so the gate "
-                  f"will fail. Rebuild it: make resorts AREAS={key} FROM=r48")
+                  f"will fail. Rebuild it: make resort-runs AREAS={key}")
         else:
             print(f"{key}: {have} courses, baseline {want}")
     return 1 if short else 0

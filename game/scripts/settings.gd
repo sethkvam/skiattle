@@ -1,7 +1,8 @@
 extends Node
-## Graphics settings (autoload "Settings"): window, render scale and upscaler, anti-aliasing, shadows,
-## ambient occlusion and sky, with Low, Medium, High and Ultra presets, saved in user://settings.json
-## beside best_times.json (scripts/ride.gd). The screen is scripts/settings_screen.gd, off the run picker.
+## Settings (autoload "Settings"): window, render scale and upscaler, anti-aliasing, shadows, ambient
+## occlusion and sky, with Low, Medium, High and Ultra presets, and the volumes (scripts/sound.gd), saved
+## in user://settings.json beside best_times.json (scripts/ride.gd). The screen is
+## scripts/settings_screen.gd, off the run picker.
 ##
 ## Everything is applied at run time: the window and the root viewport when a setting changes, and the
 ## sun, its shadows and the environment of every map as it enters the tree (Seattle and the ski areas,
@@ -25,6 +26,8 @@ const VERSION := 1
 const PRESET_NAMES: Array[String] = ["low", "medium", "high", "ultra"]
 const DEFAULT_PRESET := "high"
 
+## A volume's choices: how far up its slider, 0 being muted (volume_db).
+const VOLUMES := [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 ## Every setting's choices, in the order the screen lists them; the values are what the file holds.
 const OPTIONS := {
 	"window_mode": ["windowed", "fullscreen", "exclusive_fullscreen"],
@@ -40,9 +43,17 @@ const OPTIONS := {
 	"ao": ["off", "low", "medium", "high"],
 	"ssil": [false, true],
 	"sky": ["procedural", "physical"],
+	"volume_master": VOLUMES,
+	"volume_effects": VOLUMES,
+	"volume_wind": VOLUMES,
 }
 ## The display settings a preset leaves as they are.
 const DISPLAY_DEFAULTS := {"window_mode": "windowed", "resolution": "1920x1080", "vsync": true}
+## The volumes, which a preset leaves as they are too, and the bus each one sets
+## (default_bus_layout.tres). Wind starts under the rest so it doesn't bury the snow at speed; a choice.
+const SOUND_DEFAULTS := {"volume_master": 1.0, "volume_effects": 1.0, "volume_wind": 0.8}
+const VOLUME_BUS := {"volume_master": &"Master", "volume_effects": &"Effects", "volume_wind": &"Wind"}
+const MUTED_DB := -80.0
 ## What each preset sets. Medium is the game before these settings; High and Ultra are predictions.
 const PRESETS := {
 	"low": {"render_scale": 0.67, "upscaler": "fsr", "msaa": "off", "taa": false, "screen_aa": "fxaa",
@@ -126,6 +137,7 @@ func load_initial() -> void:
 ## The full settings for a preset name, with the display settings at their defaults.
 static func preset_values(preset_name: String) -> Dictionary:
 	var v := DISPLAY_DEFAULTS.duplicate()
+	v.merge(SOUND_DEFAULTS)
 	v.merge(PRESETS.get(preset_name, PRESETS[DEFAULT_PRESET]), true)
 	return v
 
@@ -194,21 +206,24 @@ func set_value(key: String, value) -> void:
 	save_file()
 
 
-## Switch to a preset, keeping the window, resolution and vsync: apply it and save.
+## Switch to a preset, keeping the window, resolution, vsync and volumes: apply it and save.
 func use_preset(preset_name: String) -> void:
 	var keep := {}
 	for key in DISPLAY_DEFAULTS:
 		keep[key] = values.get(key, DISPLAY_DEFAULTS[key])
+	for key in SOUND_DEFAULTS:
+		keep[key] = values.get(key, SOUND_DEFAULTS[key])
 	values = preset_values(preset_name)
 	values.merge(keep, true)
 	apply()
 	save_file()
 
 
-## Apply values to the window, the root viewport, the renderer's global shadow and AO settings, and
-## every map in the tree.
+## Apply values to the window, the audio buses, the root viewport, the renderer's global shadow and AO
+## settings, and every map in the tree.
 func apply() -> void:
 	_apply_window()
+	_apply_volumes()
 	var vp := get_tree().root
 	vp.scaling_3d_mode = UPSCALER[values.upscaler]
 	vp.scaling_3d_scale = values.render_scale
@@ -241,6 +256,20 @@ func _apply_window() -> void:
 		var screen := DisplayServer.screen_get_usable_rect(w.current_screen)
 		w.size = Vector2i(mini(size.x, screen.size.x), mini(size.y, screen.size.y))
 		w.position = screen.position + (screen.size - w.size) / 2
+
+
+## Each bus at its slider's level; a slider at 0 mutes its bus, and Master's mutes them all.
+func _apply_volumes() -> void:
+	for key in VOLUME_BUS:
+		var bus := AudioServer.get_bus_index(VOLUME_BUS[key])
+		AudioServer.set_bus_volume_db(bus, volume_db(values[key]))
+		AudioServer.set_bus_mute(bus, values[key] <= 0.0 or values.volume_master <= 0.0)
+
+
+## A slider's level in dB: its square as the gain, so the middle of the slider sounds about half as loud
+## (12 dB down) rather than barely down (6 dB), and 0 is MUTED_DB.
+static func volume_db(v: float) -> float:
+	return maxf(linear_to_db(v * v), MUTED_DB) if v > 0.0 else MUTED_DB
 
 
 static func resolution_size(res: String) -> Vector2i:

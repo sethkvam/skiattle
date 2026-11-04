@@ -31,6 +31,8 @@ city_steps() {
 		55_snow_textures.py
 		56_street_spots.py
 		features.py
+		free_ride_streets.py
+		walk_stairs.py
 		import
 		scene
 	EOF
