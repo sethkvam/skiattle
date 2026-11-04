@@ -26,6 +26,7 @@ extends RefCounted
 ## points, silver 40,000 and bronze 25,000): here on the judges' 0-100, or 0-200 for big air's two jumps.
 
 const Bests = preload("res://scripts/bests.gd")
+const WholeFile = preload("res://scripts/whole_file.gd")
 const FILE := "res://events.json"
 const HEAT := 4
 const THROUGH := 2
@@ -231,26 +232,59 @@ class Career:
 	var best := {}
 	var tricks := {}
 	var grudges := {}
+	var note := ""        # what the load found wrong with the file, for the menu to say (ride.gd); "" when nothing was
+	var dirty := false    # changed since the file was last written
+	var writes := 0       # times the file has been written, which the tests count
+	var _held := false    # a file that isn't whole and couldn't be moved aside: nothing writes over it
+	var _queued := false  # a write is on its way, once this physics step has returned
 
+	## A file that isn't a whole save isn't a new career: it goes aside as <path>.bad, for a person to rescue, and the career
+	## starts empty and says so. If it won't open it may be whole and only held, and if it can't be moved it is still in the
+	## way, so either way it stays and this session saves nothing rather than write over it.
 	func _init(p: String) -> void:
 		path = p
-		if FileAccess.file_exists(path):
-			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
-			if d is Dictionary:
-				found = d.get("found", {})
-				medals = d.get("medals", {})
-				best = d.get("best", {})
-				for b in best.values():
-					Bests.migrate_qualification(b)
-				tricks = d.get("tricks", {})
-				grudges = d.get("grudges", {})
+		var d = WholeFile.read_json(path)
+		if d is Dictionary:
+			found = d.get("found", {})
+			medals = d.get("medals", {})
+			best = d.get("best", {})
+			for b in best.values():
+				Bests.migrate_qualification(b)
+			tricks = d.get("tricks", {})
+			grudges = d.get("grudges", {})
+		elif FileAccess.file_exists(path):
+			var kept := WholeFile.move_aside(path) if WholeFile.readable(path) else ""
+			_held = kept == ""
+			if _held:
+				note = "Your career file couldn't be read or moved, so nothing will be saved until it can: %s" % ProjectSettings.globalize_path(path)
+			else:
+				note = "Your career file was damaged, so this is a new career. The damaged file is kept as %s" % ProjectSettings.globalize_path(kept)
+			push_warning("career: %s" % note)
 
-	func save() -> bool:
-		var f := FileAccess.open(path, FileAccess.WRITE)
-		if f == null:
+	## Marks the career changed. It is written once, after this physics step: a grind's find comes inside the rider's tick
+	## (spot_book.gd), and two finds in a step write once.
+	func save() -> void:
+		dirty = true
+		if _queued:
+			return
+		_queued = true
+		var write := func() -> void:  # a lambda that uses self keeps its RefCounted: a career dropped with a save due lives to write it
+			_queued = false
+			flush()
+		write.call_deferred()
+
+	## Writes now if anything has changed: for leaving the map or quitting (ride.gd's _exit_tree), and for tests. Returns whether
+	## the file holds the career. If not, the last whole save is still there, and the next save or flush tries again.
+	func flush() -> bool:
+		if not dirty:
+			return true
+		if _held:
 			return false
-		f.store_string(JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found, "grudges": grudges}, " "))
-		f.close()
+		if not WholeFile.write(path, JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found, "grudges": grudges}, " ")):
+			push_warning("career: can't write %s" % path)
+			return false
+		dirty = false
+		writes += 1
 		return true
 
 	## The knocks rival id holds against the rider.

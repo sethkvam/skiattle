@@ -736,6 +736,7 @@ func _career_categories() -> bool:
 	ok = _check("an assisted medal leaves the clean one: %s" % c.medal_line("x"), c.medals.x == "silver" and c.best_medal("x") == "gold"
 			and c.medal_line("x").contains("Silver clean") and c.medal_line("x").contains("Gold assisted (web)")) and ok
 	c.save()
+	c.flush()
 	var again = Events.Career.new(path)
 	return _check("and all of it reads back", again.best.x.score == 60.0 and again.best.x[Bests.key_in("score", Bests.ASSISTED)] == 90.0
 			and again.medals.x == "silver" and again.best_medal("x") == "gold") and ok

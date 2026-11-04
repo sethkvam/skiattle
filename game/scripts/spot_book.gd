@@ -2,7 +2,7 @@ extends Node
 ## The spot book (task Q1, docs/GAME_LOOP.md section 3): the city's street spots as things to find, as
 ## SSX 3's crystals are. A rideable spot (meta "rideable" true, scripts/spots.gd) is found the first time
 ## the rider grinds it, rides its wall, or passes it on the snow within FIND_M of its line, on any run or
-## event. Found spots go in the career file (Events.Career.found) at once, under a key that outlasts a rebuild
+## event. Found spots go in the career file (Events.Career.found) straight after the physics step, under a key that outlasts a rebuild
 ## (Spots.key_of), with the time and how; the first find shows a line on the HUD, and the run picker shows the
 ## count, overall and near each run. Q2 will read it. A find under the autopilot counts, as its best times do.
 ##
