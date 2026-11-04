@@ -1,11 +1,29 @@
 {
- "about": "The events on the map (task L1, docs/GAME_LOOP.md section 2): a course and a format each, read by scripts/events.gd. The city's three ride J1's event courses (game/features.json, kind \"event\" in the scene): the stretches pipeline/game_loop_courses.py measured, with their built features. Lengths are horizontal metres along the line, drops engine metres (3x relief in the city, true scale at the ski areas). An event may ride a stretch of its course, s0_m to s1_m. Every run in the menu is also a timed-run event.",
+ "about": "The events on the map (task L1, docs/GAME_LOOP.md section 2): a course and a format each, read by scripts/events.gd. The city's three ride J1's event courses (game/features.json, kind \"event\" in the scene): the stretches pipeline/game_loop_courses.py measured, with their built features. Lengths are horizontal metres along the line, drops engine metres (3x relief in the city, true scale at the ski areas). An event may ride a stretch of its course, s0_m to s1_m. Every run in the menu is also a timed-run event. ride_in [x, z] is where free-ride's gate stands when it can't stand at the event's start: the big air's in-run is up on J1's built jump, which only stands for the event, so its gate is on the plaza north of the stadium; the survival starts where the biathlon does, so its gate is 40 m west of the mat.",
  "venues": {"seattle": "Seattle", "stevens": "Stevens Pass", "crystal": "Crystal Mountain", "baker": "Mt. Baker"},
  "cross_field": {
   "riders": 16,
-  "caps_ms": [18, 15, 12],
-  "about": "A cross seeds 16 riders (GAME_LOOP.md's session: quarterfinals, semifinals, finals). Until X1 the other 15 are the autopilot at three speed caps, five at each. On the Admiral Way cross course alone the autopilot rides 111.9 s at its own 26 m/s cap, and 117.0, 123.3 and 132.9 s at 18, 15 and 12 m/s."
+  "about": "A cross seeds 16 riders (GAME_LOOP.md's session: quarterfinals, semifinals, finals): the rider and the rivals below, in heats of 4 (ICR 5102.1.2.1, 5502.1)."
  },
+ "about_rivals": "Autopilot riders on racing lines (scripts/rivals.gd, README Ghosts and rivals), faster than the plain autopilot's 6 m/s2 and 26 m/s. a_lat: m/s2 held in a turn; v_cap: m/s; line: the share of the way from the centre line to the line that bends least; side: m it rides to the right of that line where there is room. All game values.",
+ "rivals": [
+  {"id": "kai", "name": "Kai", "a_lat": 10.0, "v_cap": 32, "line": 1.0, "side": 0},
+  {"id": "mina", "name": "Mina", "a_lat": 9.75, "v_cap": 32, "line": 1.0, "side": 1},
+  {"id": "theo", "name": "Theo", "a_lat": 9.5, "v_cap": 31.5, "line": 1.0, "side": -1},
+  {"id": "noor", "name": "Noor", "a_lat": 9.25, "v_cap": 31, "line": 0.8, "side": 0},
+  {"id": "june", "name": "June", "a_lat": 9.0, "v_cap": 31, "line": 0.8, "side": 1},
+  {"id": "bram", "name": "Bram", "a_lat": 8.75, "v_cap": 30.5, "line": 0.8, "side": -1},
+  {"id": "ines", "name": "Ines", "a_lat": 8.5, "v_cap": 30, "line": 1.0, "side": 1},
+  {"id": "otis", "name": "Otis", "a_lat": 8.25, "v_cap": 30, "line": 1.0, "side": -1},
+  {"id": "priya", "name": "Priya", "a_lat": 8.0, "v_cap": 29.5, "line": 0.6, "side": 0},
+  {"id": "dane", "name": "Dane", "a_lat": 7.75, "v_cap": 29, "line": 0.6, "side": 1},
+  {"id": "lupe", "name": "Lupe", "a_lat": 7.5, "v_cap": 29, "line": 0.6, "side": -1},
+  {"id": "sven", "name": "Sven", "a_lat": 7.25, "v_cap": 28.5, "line": 0.8, "side": 1},
+  {"id": "tova", "name": "Tova", "a_lat": 7.0, "v_cap": 28, "line": 0.8, "side": -1},
+  {"id": "remy", "name": "Remy", "a_lat": 6.75, "v_cap": 27.5, "line": 0.6, "side": 1},
+  {"id": "wren", "name": "Wren", "a_lat": 6.5, "v_cap": 27, "line": 0.6, "side": -1}
+ ],
+ "race_rivals": ["kai", "ines", "wren"],
  "events": [
   {
    "id": "admiral_cross",
@@ -13,6 +31,7 @@
    "venue": "seattle",
    "format": "cross",
    "course": "Admiral Way cross",
+   "length_m": 1300,
    "about": "Admiral Way from the Admiral Junction, then Lander Street to the head of Lander Place: the first 1296 m of Admiral to Alki Beach, 203.9 m drop, 8.9 deg mean, steepest 100 m 23.6 deg, no climb. Inside FIS Level A (ICR 5102.1.1: 800-1300 m, 100-250 m, 7-11 deg). J1 built its four berms, rollers and two jumps."
   },
   {
@@ -21,7 +40,8 @@
    "venue": "seattle",
    "format": "slopestyle",
    "course": "Kinnear Park slopestyle",
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "length_m": 700,
+   "medals": {"gold": 75, "silver": 60, "bronze": 45},
    "about": "From West Highland Drive down 7th Avenue West and across Kinnear Park's upper lawn to West Olympic Place: the first 696 m of Kinnear Park to Elliott Avenue, 151.3 m drop, 12.3 deg mean (ICR 3102.3.1: at least 150 m and 10 deg). J1 built its three kickers and its jib; S1 supplies one rail and one stair set near it."
   },
   {
@@ -30,7 +50,8 @@
    "venue": "seattle",
    "format": "big_air",
    "course": "Lumen Field big air",
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
+   "ride_in": [0.0, -100.0],
+   "medals": {"gold": 150, "silver": 120, "bronze": 90},
    "about": "J1's jump on the field, north to south: start 39 m over the field, a 30 deg in-run, a 3 m kicker at 25 deg with its lip 20 m up, a landing shaped for 1.5 m EFH, and a finish on the field. A jump is a run of its course, from the in-run's top to the finish."
   },
   {
@@ -41,8 +62,48 @@
    "course": "Cowboy Cliffs",
    "gate_s_m": 0,
    "arch_s_m": 808,
-   "medals": {"gold": 55000, "silver": 40000, "bronze": 25000},
-   "about": "The face within 100 m of the run's line: 18.6 ha, 388 m vertical, median slope 38.3 deg, 16 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch at its lowest point, the face's foot, 808 m along it and 327 m lower; past it the line climbs 50 m to its end."
+   "medals": {"gold": 80, "silver": 65, "bronze": 50},
+   "about": "The face within 100 m of the run's line: 16.5 ha, 356 m vertical, median slope 40.3 deg, 20 % over 50 deg, all 1 m lidar ground. The start gate stands at the top of the run's line on the ridge, the finish arch 808 m along it and 280 m lower. It was set at the line's lowest point; the reroute (README, Rideable) has since moved the line, which now falls 9.5 m more in the 38 m past the arch to its end."
+  },
+  {
+   "id": "brennans_cross",
+   "name": "Brennan's Trail cross",
+   "venue": "stevens",
+   "format": "cross",
+   "course": "Brennan's Trail",
+   "length_m": 1183,
+   "about": "The whole run: 1183 m, 224.8 m drop, 10.8 deg mean, steepest 100 m 18.7 deg, 1.2 m of climb (pipeline/game_loop_courses.py --events). Inside FIS Level A (ICR 5102.1.1: 800-1300 m, 100-250 m, 7-11 deg). The run's own ground, with no built features."
+  },
+  {
+   "id": "queens_cross",
+   "name": "Queens cross",
+   "venue": "crystal",
+   "format": "cross",
+   "course": "Queens",
+   "s1_m": 1296,
+   "length_m": 1296,
+   "about": "The first 1296 m of Queens' 1851 m: 227.7 m drop, 10.0 deg mean, steepest 100 m 18.5 deg, 4.2 m of climb (pipeline/game_loop_courses.py --events). Inside FIS Level A (ICR 5102.1.1). The run's own ground, with no built features."
+  },
+  {
+   "id": "exterminator_race",
+   "name": "The Exterminator",
+   "venue": "crystal",
+   "format": "timed",
+   "course": "Exterminator",
+   "length_m": 1093,
+   "medals_s": {"gold": 99, "silver": 107, "bronze": 120},
+   "about": "Crystal's long race, the whole run: 1093 m, 552.1 m drop, 26.8 deg mean, steepest 100 m 37.4 deg, 0.4 m of climb (pipeline/game_loop_courses.py --events). One run against the clock. Medal limits are the autopilot's on skis, as the biathlon's are: it rides this in 94.8 s, and gold, silver and bronze are that time at the biathlon's ratios of limit to clean run (395, 430 and 480 s on 380 s), to the second."
+  },
+  {
+   "id": "bear_pits_freeride",
+   "name": "Bear Pits freeride",
+   "venue": "crystal",
+   "format": "freeride",
+   "course": "Bear Pits",
+   "gate_s_m": 0,
+   "arch_s_m": 480,
+   "medals": {"gold": 80, "silver": 65, "bronze": 50},
+   "about": "The face within 100 m of the run's line: 9.7 ha, 351 m vertical, median slope 34.4 deg, 7 % over 50 deg, all lidar ground (pipeline/game_loop_courses.py --events). GAME_LOOP's rule takes it over Crystal Peak's face (448 m, 35.4 deg, 7 %), which is steeper but still 92 % the 1/3 arc-second DEM: K4's flight lines stop short of it. The start gate stands at the top of the run's line, the finish arch at its lowest point, the face's foot, 480 m along it and 312 m lower, 3 m before the line's end, where a run finishes."
   },
   {
    "id": "legendary_banked_slalom",
@@ -74,9 +135,90 @@
    "format": "survival",
    "course": "West Seattle fall line",
    "gate": [-4030.0, 2088.0],
+   "ride_in": [-4070.0, 2088.0],
    "shuttle": ["West Seattle fall line", "Admiral to Alki Beach", "High Point to the Fauntleroy ferry", "Admiral Way cross"],
    "medals_survived_s": {"gold": 720, "silver": 600, "bronze": 360},
    "about": "Survive the zombies with the guns on automatic (scripts/survival.gd, README Zombie survival). The gate is on Hiawatha Playfield, where the biathlon's mat lies, and its line crosses to the West Seattle fall line 63 m away. A shuttle at each course's finish drops the rider at the next start in the shuttle list, and a course not on the list drops at the list's first. Medals by time survived, game values from the Megabonk milestones: bronze 6:00, silver the 10:00 timer, gold 2:00 inside the Final Swarm."
+  },
+  {
+   "id": "race_first_hill",
+   "name": "Race: First Hill to Smith Tower",
+   "venue": "seattle",
+   "format": "race",
+   "course": "First Hill to Smith Tower",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_pike_street",
+   "name": "Race: Pike Street to the piers",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Pike Street to the piers",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_queen_anne",
+   "name": "Race: Queen Anne to the Needle",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Queen Anne to the Needle",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_beacon_hill",
+   "name": "Race: Beacon Hill to the stadiums",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Beacon Hill to the stadiums",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_phinney_ridge",
+   "name": "Race: Phinney Ridge to Gas Works",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Phinney Ridge to Gas Works",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_red_square",
+   "name": "Race: Red Square to Husky Stadium",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Red Square to Husky Stadium",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_volunteer_park",
+   "name": "Race: Volunteer Park to Lake Union",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Volunteer Park to Lake Union",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_admiral",
+   "name": "Race: Admiral to Alki Beach",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Admiral to Alki Beach",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_kinnear_park",
+   "name": "Race: Kinnear Park to Elliott Avenue",
+   "venue": "seattle",
+   "format": "race",
+   "course": "Kinnear Park to Elliott Avenue",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
+  },
+  {
+   "id": "race_high_point",
+   "name": "Race: High Point to the Fauntleroy ferry",
+   "venue": "seattle",
+   "format": "race",
+   "course": "High Point to the Fauntleroy ferry",
+   "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   }
  ]
 }

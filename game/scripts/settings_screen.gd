@@ -5,6 +5,7 @@ extends PanelContainer
 
 signal closed
 
+const VOLUME_LABELS := ["Muted", "10 %", "20 %", "30 %", "40 %", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %"]
 ## Names for the choices in settings.gd OPTIONS, in the same order.
 const LABELS := {
 	"window_mode": ["Windowed", "Fullscreen", "Exclusive fullscreen"],
@@ -20,6 +21,9 @@ const LABELS := {
 	"ao": ["Off", "Low", "Medium", "High"],
 	"ssil": ["Off", "On"],
 	"sky": ["Procedural", "Physical"],
+	"volume_master": VOLUME_LABELS,
+	"volume_effects": VOLUME_LABELS,
+	"volume_wind": VOLUME_LABELS,
 }
 const ROWS := [
 	["window_mode", "Window"], ["resolution", "Resolution (windowed)"], ["vsync", "Vsync"],
@@ -27,6 +31,7 @@ const ROWS := [
 	["msaa", "MSAA"], ["taa", "TAA"], ["screen_aa", "Screen-space AA"],
 	["shadows", "Shadow quality"], ["shadow_distance", "Shadow distance"],
 	["ao", "Ambient occlusion"], ["ssil", "Indirect light (SSIL)"], ["sky", "Sky"],
+	["volume_master", "Master volume"], ["volume_effects", "Effects volume"], ["volume_wind", "Wind volume"],
 ]
 const PRESET_LABELS := ["Low", "Medium (as before)", "High", "Ultra", "Custom"]
 
@@ -48,7 +53,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	add_child(box)
 	var title := Label.new()
-	title.text = "Settings: graphics"
+	title.text = "Settings: graphics and sound"
 	title.add_theme_font_size_override("font_size", 34)
 	box.add_child(title)
 	var grid := GridContainer.new()
@@ -141,6 +146,9 @@ func _on_preset(i: int) -> void:
 
 func _on_pick(i: int, key: String) -> void:
 	settings.set_value(key, settings.OPTIONS[key][i])
+	var sound := get_node_or_null("/root/Sound")
+	if sound and key in settings.SOUND_DEFAULTS:
+		sound.preview(key)
 
 
 ## While open, keys go to the screen, not to the run picker under it (1-9 would start a run).
