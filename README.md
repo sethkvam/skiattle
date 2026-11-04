@@ -351,6 +351,26 @@ hits. The rest move by at most 0.95 s, the Admiral Way cross on the board. No ch
 or 1.4 km of High Point, the others that moved, so as in S7 a change in the spots can shift a sequence's timings
 with no spot in reach.
 
+A failed read of the full-density returns is tried again (S9, `returnkit.py`), since one stopped a rebuild at about 700
+of 1,151 tiles on 2026-11-03 and the host answered seconds later. A tile gets 5 tries, about 2, 4, 8 and 16 s apart, 30 s
+in all, each wait 25% either way so that the four fetching threads don't come back together. Each try builds a new
+pipeline, and tiles are still written whole, so a failed try leaves nothing on disk. Only a failed read is tried again,
+told by PDAL's words, which `pipeline/test_returnkit.py` (the gate's `returnkit` step, about 1 s) asks PDAL for against a
+server on loopback: `Could not read from` for `ept.json`, a hierarchy page or a data tile, and `Error reading tile` for
+a tile cut off part way, which arbiter, PDAL's HTTP layer, passes on as a short file. A proxy that answers `CONNECT` with
+403, as a stand-in for a host the sandbox denies, reads the same way at once. A tile that still fails stops the step,
+naming the tile and `s3-us-west-2.amazonaws.com`, and a re-run resumes from the tiles on disk.
+
+Known limits, read on that loopback server. Nobody has re-run a real outage. A body cut off past the LAZ header, tried at
+30%, 60% and 95% of a tile, hangs `pipe.execute()` with the CPU idle, so no retry sees it and the step waits until it's
+killed; it was still waiting after 300 s at 60%. A 404 reads the same as an outage and takes its 30 s. Arbiter already
+tries a 5xx 9 times over 255 s, so a host answering 503 for good stops the step after about 22 min at `ept.json`, and
+40 min or more at a data tile, which hadn't come back from one read in 500 s. `gaps()`, `wallrides()` and
+`banks_to_walls()` still fetch one tile at a time. They read 67 tiles outside the plazas' prefetch of 1,151, about 40 s
+more on an empty cache at `prefetch`'s 5 tiles a second over four threads. Collecting their boxes first means splitting
+three loops, prefetching their whole area is a box of up to 240,000 tiles, and walking the rules twice adds their
+100 s of tests to every rebuild.
+
 ### The spot book
 
 The street spots are the city's collectibles, as SSX 3's crystals are its peaks' (`docs/GAME_LOOP.md`, section 3).
