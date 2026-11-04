@@ -302,7 +302,7 @@ class Career:
 class Judged:
 	var format := ""
 	var needed := 1
-	var runs: Array = []  # [{score (or null), trick}]
+	var runs: Array = []  # [{score (or null), trick, assists}]
 	var hook: Callable
 
 	func _init(fmt: String, score_hook: Callable) -> void:
@@ -313,7 +313,7 @@ class Judged:
 	## Scores a run by the hook and keeps it. Returns the score, or null.
 	func add(run: Dictionary) -> Variant:
 		var score = hook.call(run)
-		runs.append({"score": score, "trick": String(run.get("trick", ""))})
+		runs.append({"score": score, "trick": String(run.get("trick", "")), "assists": run.get("assists", [])})
 		return score
 
 	func done() -> bool:
@@ -332,6 +332,43 @@ class Judged:
 			return load("res://scripts/events.gd").best_two_different(scored).score
 		var top := -INF
 		for r in scored:
+			top = maxf(top, r.score)
+		return top
+
+	## The event's two results (scripts/bests.gd), by the runs that count for each: {clean, assisted, how}, null where
+	## it has none. Clean counts only clean runs. Assisted is the best result any assisted run counts in: its own run,
+	## or on a big air a pair with it in. So a clean run's score is never filed as assisted because of a wasted later run.
+	func by_category() -> Dictionary:
+		var clean := []
+		var assisted := []
+		var how := []
+		for r in runs:
+			if r.score == null:
+				continue
+			var jump := {"trick": r.trick, "score": float(r.score)}
+			if r.assists.is_empty():
+				clean.append(jump)
+				continue
+			assisted.append(jump)
+			for a in r.assists:
+				if not a in how:
+					how.append(a)
+		var outer: GDScript = load("res://scripts/events.gd")
+		var counted := {"clean": null, "assisted": null, "how": how}
+		if not clean.is_empty():
+			counted.clean = outer.best_two_different(clean).score if format == "big_air" else _top(clean)
+		if not assisted.is_empty():
+			counted.assisted = _top(assisted)
+			if format == "big_air":
+				for a: Dictionary in assisted:
+					for other: Dictionary in clean + assisted:
+						if other != a and other.trick != a.trick:
+							counted.assisted = maxf(counted.assisted, a.score + other.score)
+		return counted
+
+	func _top(scored: Array) -> float:
+		var top := -INF
+		for r: Dictionary in scored:
 			top = maxf(top, r.score)
 		return top
 
