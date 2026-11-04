@@ -8,12 +8,23 @@ are working from (`tasks/`) before anything else.
 
 `tools/validate.sh` is the only definition of passing. Run `tools/validate.sh quick` while
 you work and the full `tools/validate.sh` before you open a PR (`make quick`, `make gate`;
-`make` alone lists the build and check targets). It runs the tracker check, the rider
-physics check, the figure, the ride-mode check, the ten city runs, the bus, the tree collision probe,
-the settings test, the banked slalom and the three ski areas, each under a timeout, and
+`make` alone lists the build and check targets). It runs every headless check
+(`tools/validate.sh --list` names them), each under a timeout, and
 fails on any Godot script error in a log. The ski areas pass against baselines at the top
 of the script: every run since T1 and S3 (45/45 since K2's traced runs and K3's race, 75/75, 139/139). A PR that adds runs
-raises its baseline; nothing lowers one.
+raises its baseline; nothing lowers one. After a failure, `--keep-going`, `--from <step>` and
+`--only <step>` finish or repeat part of it; a partial run ends `validate: partial`, and only a
+whole run that ends `validate: ok` counts.
+
+## Tools to reach for
+
+Check `tools/` before writing a script for one of these; each is one agents kept rewriting (task G3).
+
+- **Which open branches this one conflicts with:** `tools/merge_check.sh`.
+- **What a change moved in the rides:** `tools/ride_trace.sh record <dir>` before and after (`TRACE_RIDERS`
+  picks the profiles), then `compare` for each run's results and `diff` for where two traces parted.
+- **Rebuilding from one step:** `make city FROM=51`, `make resorts AREAS=baker FROM=r48`.
+- **Whether a checkout's data meets the baselines:** `tools/count_courses.py`.
 
 ## Known issues, so nobody rediscovers them
 

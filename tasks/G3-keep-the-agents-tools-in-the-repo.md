@@ -1,0 +1,46 @@
+# G3: Keep the agents' repeated tools in the repo
+
+State: open
+Status: ready-for-agent
+Lane: Tools
+Needs: -
+Branch: preserve-reusable-agent-tools
+
+## Task
+
+The owner asked which scripts agents keep writing and throwing away (2026-11-03). Eight days of
+transcripts held 768 throwaway scripts across 38 threads, counted by pattern matching, so these are
+approximate. Most are one-off edits, but five jobs came back again and again:
+
+| Job | Evidence | Now |
+|---|---|---|
+| Finish the gate after a failure | 10 scripts in 8 threads copied `run_godot` and `run_resort`, because the gate stops at its first failure and survival's tick budget can fail from load alone | `tools/validate.sh --keep-going`, `--from`, `--only`, `--list`, and the load on each step's line |
+| Compare two rides | About 23 scripts in 10 threads, because each ride overwrites `ride_test_out.json` | `tools/ride_trace.sh` keeps each ride's results; `tools/ride_compare.py` and `ride_trace.sh compare` |
+| Find which open branches conflict | 83 `git merge-tree` commands in 21 threads | `tools/merge_check.sh` |
+| Rebuild from a step | 7 scripts in 4 threads copied the end of a recipe | `make city FROM=51`, `make resorts AREAS=baker FROM=r48`, through `tools/pipeline.sh` |
+| Notice that a checkout's data lags a baseline | Up to 19 scripts in 11 threads, a loose match | `tools/count_courses.py`, which `tools/link_main_data.sh` runs |
+
+`tools/validate.sh` also conflicted in 23 threads, at least partly over its header's list of steps.
+The list is gone from the header, since `--list` gives it.
+
+Left out on purpose: a patch helper (108 scripts, but only a 4-line replace repeats), a `gh` wrapper
+(`gh` leaves the sandbox only as a bare call), and task-specific measurements.
+
+## Touches
+
+`tools/validate.sh`, `tools/ride_trace.sh`, `tools/link_main_data.sh`, `Makefile`, `AGENTS.md`, the
+README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools/pipeline.sh`,
+`tools/count_courses.py`, `tools/test_tools.sh`.
+
+## Done when
+
+- [ ] `tools/test_tools.sh` passes, as the gate's `tools` step: a failed or partial run never reads
+      `validate: ok`, an unknown step runs nothing, and each new tool says what it is relied on to say
+- [ ] `tools/validate.sh --keep-going --only` runs on past a real Godot failure and names it
+- [ ] `tools/pipeline.sh --dry-run` prints the same commands as `make -n` did for the old `city` and `resorts` recipes
+- [ ] A real `make resorts AREAS=baker FROM=scene` rebuilds Baker's scene
+- [ ] Two real `tools/ride_trace.sh record` rides compare as alike, and one with a changed result shows the change
+- [ ] `tools/merge_check.sh` runs against the open branches on origin
+- [ ] `tools/validate.sh` passes
+
+## Comments

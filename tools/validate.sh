@@ -3,13 +3,20 @@
 # and a scan of its log for script errors (a tool script that throws keeps the process
 # alive, so a hang is the usual symptom of a bug).
 #
-#   tools/validate.sh            everything: tracker, physics, city runs, features, wall rides and grinds, ride mode,
-#                                events, biathlon, survival, bus, trees, settings, the banked slalom, ski areas
-#   tools/validate.sh quick      tracker, physics, the figure, ride mode (about a minute)
-#   tools/validate.sh city       + the ten city runs and the three event courses on skis and on the
-#                                snowboard, the built features, wall rides, a grind down real rails,
-#                                the events, the biathlon and the survival (about 9 min more)
+#   tools/validate.sh            every step; --list names them, so this comment needn't
+#   tools/validate.sh quick      the steps a worker runs often (about a minute)
+#   tools/validate.sh city       quick, plus the city's (about 9 min more)
 #   GODOT=/path/to/godot tools/validate.sh
+#
+#   --list                       the mode's steps in order, running nothing
+#   --keep-going                 go on past a failure and name every step that failed; exit 1 if any did
+#   --from <step>                start at that step (survival's tick budget can fail from load alone)
+#   --only <step>[,<step>]       only those steps
+#
+# Only a whole mode prints "validate: ok". A run with --from or --only ends "validate: partial",
+# and the gate that counts is the whole one. A step that isn't Godot goes through run_step, so that
+# --list doesn't run it. Each step's line gives the load average, to tell a real failure from a busy
+# machine.
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
 # snowboard (D1). Since T1 and S3 every run rides, so the baselines are the run counts; a
@@ -21,32 +28,94 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-mode=${1:-all}
+mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
+usage() { sed -n 2,25p "$0" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+	case $1 in
+	quick | city | all) mode=$1 ;;
+	--list) listing=1 ;;
+	--keep-going) keep_going=1 ;;
+	--from) [ $# -gt 1 ] || usage; from=$2; shift ;;
+	--only) [ $# -gt 1 ] || usage; only=$2; shift ;;
+	*) echo "validate: unknown argument: $1" >&2; usage ;;
+	esac
+	shift
+done
+[ -z "$from" ] || [ -z "$only" ] || { echo "validate: --from or --only, not both" >&2; exit 2; }
+if [ "$listing" = 0 ]; then
+	steps=$(sh "$0" --list "$mode")
+	for step in $from $(printf '%s' "$only" | tr ',' ' '); do
+		printf '%s\n' "$steps" | grep -qx "$step" || { echo "validate: no step \"$step\" in $mode; --list names them" >&2; exit 2; }
+	done
+fi
 
 godot=${GODOT:-}
 for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/Godot.app/Contents/MacOS/Godot; do
 	[ -n "$godot" ] && break
 	if command -v "$c" >/dev/null 2>&1; then godot=$(command -v "$c"); elif [ -x "$c" ]; then godot=$c; fi
 done
-[ -n "$godot" ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
+[ -n "$godot" ] || [ "$listing" = 1 ] || { echo "validate: no Godot found; set GODOT=" >&2; exit 2; }
 
 # Runs that must pass per ski area: all of them on main at 9815b02 (2026-10-23), Baker's six from K2, and K3's race.
 baseline_baker=45
 baseline_stevens=75
 baseline_crystal=139
 
-logdir=$(mktemp -d "${TMPDIR:-/tmp}/skiattle-validate.XXXXXX")
-started=$(date +%s)
-echo "Godot: $("$godot" --version 2>/dev/null | head -1)  logs: $logdir"
+if [ "$listing" = 0 ]; then
+	logdir=$(mktemp -d "${TMPDIR:-/tmp}/skiattle-validate.XXXXXX")
+	started=$(date +%s)
+	echo "Godot: $("$godot" --version 2>/dev/null | head -1)  logs: $logdir"
+fi
 
-elapsed() { echo "$(($(date +%s) - $1)) s"; }
+load_now() { uptime 2>/dev/null | sed -n 's/.*load averages*: *\([0-9.]*\).*/, load \1/p'; }
+elapsed() { echo "$(($(date +%s) - $1)) s$(load_now)"; }
+
+selected() { # selected <name>: should this run take the step? Once --from reaches its step, every later one too.
+	[ "$listing" = 0 ] || return 1
+	[ "$1" != "$from" ] || reached=1
+	if [ -n "$only" ]; then
+		case ",$only," in *",$1,"*) ;; *) return 1 ;; esac
+	elif [ -n "$from" ] && [ "$reached" = 0 ]; then
+		return 1
+	fi
+}
+
+begin() { # begin <name>: true when the step runs now. Every step starts with it, or --list runs the step.
+	if [ "$listing" = 1 ]; then
+		echo "$1"
+		return 1
+	fi
+	selected "$1" || return 1
+	ran=$((ran + 1))
+	printf '==> %s\n' "$1"
+}
+
+fail() { # fail <name>: stop the gate, or with --keep-going note it and let the next step run
+	failed="$failed $1"
+	echo "validate: $1 failed$(load_now)" >&2
+	[ "$keep_going" = 1 ] || exit 1
+}
+
+run_step() { # run_step <name> <command...>: a step that isn't Godot
+	name=$1
+	shift
+	begin "$name" || return 0
+	t0=$(date +%s)
+	log="$logdir/$name.log"
+	if ! "$@" >"$log" 2>&1; then
+		tail -60 "$log" >&2
+		fail "$name"
+		return 0
+	fi
+	echo "    $name in $(elapsed "$t0")"
+}
 
 run_godot() { # run_godot <name> <timeout-s> <args...>
 	name=$1 limit=$2
 	shift 2
+	begin "$name" || return 0
 	t0=$(date +%s)
 	log="$logdir/$name.log"
-	printf '==> %s\n' "$name"
 	# perl alarm: portable timeout on macOS without coreutils.
 	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$log" 2>&1; then
 		rc=0
@@ -56,53 +125,57 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
 		echo "validate: $name logged a script error" >&2
 		tail -60 "$log" >&2
-		exit 1
+		fail "$name"
+		return 0
 	fi
 	if [ $rc -eq 142 ] || [ $rc -eq 14 ]; then
 		echo "validate: $name hung past ${limit}s (a tool script that throws keeps Godot alive)" >&2
 		tail -60 "$log" >&2
-		exit 1
+		fail "$name"
+		return 0
 	fi
 	if [ $rc -ne 0 ]; then
 		echo "validate: $name failed (exit $rc)" >&2
 		tail -60 "$log" >&2
-		exit 1
+		fail "$name"
+		return 0
 	fi
-	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /'
+	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /' || true
 	echo "    $name in $(elapsed "$t0")"
 }
 
 run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on any failure, so count instead
 	key=$1 want=$2 rider=$3
-	t0=$(date +%s)
 	name="runs_${key}_$rider"
+	begin "$name" || return 0
+	t0=$(date +%s)
 	log="$logdir/$name.log"
-	printf '==> %s\n' "$name"
 	perl -e 'alarm shift; exec @ARGV' 900 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
 		--script res://tools/test_runs.gd -- --scene "res://resorts/$key/$key.tscn" --rider "$rider" >"$log" 2>&1 || true
 	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
 		echo "validate: $name logged a script error" >&2
 		tail -60 "$log" >&2
-		exit 1
+		fail "$name"
+		return 0
 	fi
 	total=$(sed -n 's/^\([0-9]*\) runs,.*/\1/p' "$log" | tail -1)
 	if [ -z "$total" ]; then
 		echo "validate: $name did not finish (hung or crashed)" >&2
 		tail -60 "$log" >&2
-		exit 1
+		fail "$name"
+		return 0
 	fi
 	passed=$(grep -c ' PASS ' "$log" || true)
-	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /'
+	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /' || true
 	echo "    $passed/$total ride (baseline $want) in $(elapsed "$t0")"
 	if [ "$passed" -lt "$want" ]; then
 		echo "validate: $name rode $passed/$total, under the baseline of $want" >&2
-		exit 1
+		fail "$name"
 	fi
 }
 
-echo "==> tracker"
-tools/tracker.sh check
-tools/test_tracker.sh
+run_step tracker sh -c 'tools/tracker.sh check && tools/test_tracker.sh'
+run_step tools tools/test_tools.sh
 
 run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
@@ -122,12 +195,12 @@ fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
 	# The trunk and gap the collision test probes, picked from the trunk tiles each run.
-	if ! python3 tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
+	if selected tree_collision && ! python3 tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
 		echo "validate: tools/tree_probe.py failed" >&2
 		cat "$logdir/tree_probe.log" >&2
-		exit 1
+		fail tree_probe
 	fi
-	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe.json"
+	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "${logdir:-}/tree_probe.json"
 	run_godot settings 300 --script res://tools/test_settings.gd
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
 	for rider in ski snowboard; do
@@ -137,4 +210,13 @@ if [ "$mode" = all ]; then
 	done
 fi
 
-echo "validate: ok ($mode) in $(elapsed "$started")"
+[ "$listing" = 0 ] || exit 0
+if [ -n "$failed" ]; then
+	echo "validate: FAILED:$failed, in $(elapsed "$started")" >&2
+	exit 1
+fi
+if [ -n "$from$only" ]; then
+	echo "validate: partial, not the gate: $ran steps passed in $(elapsed "$started")"
+else
+	echo "validate: ok ($mode) in $(elapsed "$started")"
+fi

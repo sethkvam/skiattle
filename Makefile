@@ -4,6 +4,7 @@
 #   make build                   import, then build every scene from the data on disk
 #   make rebuild                 the city's and the ski areas' pipelines, each with its scenes
 #   make resorts AREAS=crystal   one ski area's pipeline and scene
+#   make city FROM=51            a pipeline from one step on (tools/pipeline.sh names them)
 #   make quick, make gate        tools/validate.sh quick, and the full gate
 #
 # Headless Godot runs through tools/godot.sh, which gives each run a timeout and fails on a
@@ -20,6 +21,7 @@ RESORT_SCENES = $(HEADLESS) -t 300 -n 3 --script res://tools/build_resort_scene.
 
 AREAS ?=
 AREA ?=
+FROM ?=
 RIDER ?= ski
 RUNS ?=
 
@@ -33,6 +35,7 @@ help: ## this list
 	@awk 'BEGIN {FS = ":.*## "} /^##@/ {printf "\n%s\n", substr($$0, 5)} /^[a-z][a-z-]*:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo
 	@echo "AREAS=crystal (or \"baker stevens\") limits the ski-area steps to those areas."
+	@echo "FROM=51 or FROM=r48 starts make city or make resorts at that step, and runs every step after it."
 	@echo "make runs AREA=crystal RIDER=snowboard RUNS='\"pickhandle ridge\"' rides one run alone, with a trace."
 
 ##@ Build from the data on disk
@@ -58,38 +61,13 @@ resort-scenes: ## game/resorts/<key>/<key>.tscn for AREAS (all three by default)
 rebuild: city resorts ## both pipelines, each followed by import and its scenes
 
 city: ## the city's pipeline, then its scene (~35 min from nothing)
-	cd pipeline && $(PY) 10_lidar_tiles.py 8
-	cd pipeline && $(PY) 20_merge_dem.py
-	cd pipeline && $(PY) 30_buildings.py
-	cd pipeline && $(PY) 25_water_levels.py
-	cd pipeline && $(PY) 35_trees.py
-	cd pipeline && $(PY) 36_tree_kinds.py
-	cd pipeline && $(PY) 40_courses.py
-	cd pipeline && $(PY) 45_space_needle.py
-	cd pipeline && $(PY) 47_backdrop.py 3 2
-	cd pipeline && $(PY) 50_export_engine.py 3 2
-	cd pipeline && $(PY) 51_runs.py
-	cd pipeline && $(PY) 50_export_engine.py 3 2
-	cd pipeline && $(PY) 51_runs.py
-	cd pipeline && $(PY) 55_snow_textures.py
-	cd pipeline && $(PY) 56_street_spots.py
-	cd pipeline && $(PY) features.py
-	$(IMPORT)
-	$(CITY_SCENE)
+	tools/pipeline.sh city $(if $(FROM),--from $(FROM))
 
 # r20_lidar.py keeps each 1 km tile already gridded under data/resorts/<key>/work/ and grids only what
 # is missing, so a stopped run resumes. After an area's lidar source changes, move its work/dtm, dsm,
 # first_n and first_multi_n aside first, or its old ground stays (README, Running the ski areas).
 resorts: ## the ski areas' pipeline from their downloads, then their scenes (~53 min)
-	cd pipeline && $(PY) -I r20_lidar.py $(AREAS)
-	cd pipeline && $(PY) r30_trees.py $(AREAS)
-	cd pipeline && $(PY) -I r48_lodges.py $(AREAS)
-	cd pipeline && $(PY) r40_runs.py $(AREAS)
-	cd pipeline && $(PY) r41_banked_slalom.py $(AREAS)
-	cd pipeline && $(PY) r45_backdrop.py $(AREAS)
-	cd pipeline && $(PY) r50_export.py $(AREAS)
-	$(IMPORT)
-	$(RESORT_SCENES)
+	tools/pipeline.sh resorts $(if $(FROM),--from $(FROM)) $(AREAS)
 
 osm: ## the ski areas' OSM again from Overpass (it can move the runs, so resorts skips it)
 	cd pipeline && $(PY) r10_osm.py $(AREAS)
