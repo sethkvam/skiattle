@@ -30,6 +30,12 @@ const STILL_S := 0.5        # s after a landing it's watched for
 var _summary := {}
 
 
+## Holds the spin key, as the keys would.
+class HoldSpin:
+	func drive(r, _delta: float) -> void:
+		r.spin = 1.0
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -42,7 +48,7 @@ func _run() -> void:
 	ride._use_profile("ski")
 	var ok := _check("the cap is the rider's own clean landing, %.1f m, and the door hovers %.1f m up" % [Heli.DROP_CAP_M, Heli.DROP_M],
 			Heli.DROP_CAP_M == Rider.EFH_CLEAN and Heli.DROP_M < Heli.DROP_CAP_M and deg_to_rad(Heli.SAFE_SLOPE_DEG) < deg_to_rad(Rider.LAND_TOL_DEG))
-	for section in [_the_phone, _a_whole_flight, _elevates, _run_starts, _stops_and_gates]:
+	for section in [_the_phone, _a_whole_flight, _off_the_door, _elevates, _run_starts, _stops_and_gates]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -225,6 +231,23 @@ func _farthest(runs: Array, at: Vector3) -> Dictionary:
 		if Vector2(m.pos.x, m.pos.z).distance_to(Vector2(at.x, at.z)) > Vector2(best.pos.x, best.pos.z).distance_to(Vector2(at.x, at.z)):
 			best = m
 	return best
+
+
+## The fall from the door is a real air, before any touchdown: a key pressed in it counts, as rider.gd's _gate_tricks() says.
+func _off_the_door(ride: Node) -> bool:
+	print("A trick off the door")
+	ride.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
+	var d: Dictionary = await _drop(ride, FAR_OFF.x, FAR_OFF.z, {})
+	var r: CharacterBody3D = ride.rider
+	r.driver = HoldSpin.new()
+	for i in 12:
+		await physics_frame
+	var turned: float = rad_to_deg(r._air_yaw)
+	var air: bool = not r.on_snow
+	r.driver = null
+	r.spin = 0.0
+	return _check("a spin pressed as the door opens: %.0f° round in the fall's first 0.2 s, still in the air %s" % [turned, air], not d.is_empty() and air and absf(turned) > 90.0)
 
 
 func _elevates(ride: Node) -> bool:

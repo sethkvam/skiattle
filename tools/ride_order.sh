@@ -14,6 +14,9 @@
 # Each process rides one list, and each after-list rides its run before every target, so a target is always straight after
 # it; ORDER_JOBS rides at once (default 4). Under 2 min at a quiet load. test_rider_physics.gd checks the variables place()
 # clears directly; this checks what no list of variables shows, such as the engine's own floor.
+#
+# What it doesn't cover: the two before-runs leave a floor and a speed behind, and neither holds a grind, a wall ride, a web or a
+# skins change-over, so "12 of 12" says nothing of what those leave. Those rest on test_rider_physics.gd's reset test alone.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
