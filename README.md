@@ -2572,9 +2572,10 @@ within a second. On `main` at `40107ba`:
 `place()` now makes one slide with a collision mask of 0, since only a slide clears what the engine keeps, and it resets the 21
 variables it left. The engine's floor is what moved the rides. With only that slide added, the board's six orders here already matched
 on position, velocity and every other field that steers, with the same times and falls; `ground_normal`, `_touch_v` and `_touch_vn` still
-differed, and the variables' reset settled those. Every order in the table now reads as its Alone column, the same on every tick, and a
-first ride keeps the tick hash it had. So a change to one run no longer moves the runs after it, and a trace diff points at the run that
-changed.
+differed, and the variables' reset settled those. Every order in the table now reads as its Alone column, the same on every tick. A first
+ride rides as it did: the first run of each map on each profile keeps its tick hash, and so do Interlaken and Kinnear Park alone. High
+Point alone keeps its time and falls and parts at the very end (Known limits, below). So a change to one run no longer moves the runs
+after it, and a trace diff points at the run that changed.
 
 - **Every run, in reverse.** Each of the four maps ridden in the reverse of its order: 819 of 822 rides on all three profiles keep their
   tick hash, and every ride on skis and on the board does.
@@ -2603,11 +2604,13 @@ must then ride alike. A variable added later fails it until `place()` clears it 
 
 Known limits:
 
-- **A trunk and the ground touched together.** Three rides on the snowskate, which isn't in the gate, still part: Orion, Parachute 2
-  and Winnie Chute 1 at Stevens, by at most 1.4 m and 0.07 s, with no pass or fail changed. Two of them part by about 0.5 mm on the
-  tick the capsule touches a trunk and the ground at once, and freeing the trees' colliders before each ride matches those two. Why is
-  inferred: the order Jolt meets two contacts in, which would follow the bodies' history. Skis and the board could meet this too, on a
-  line that leans on a trunk, and none does on today's lines. Task T6.
+- **Two contacts in one tick.** Three rides on the snowskate, which isn't in the gate, still part: Orion, Parachute 2 and Winnie Chute 1
+  at Stevens, by at most 1.4 m and 0.07 s, with no pass or fail changed. Two of them part by about 0.5 mm on the tick the capsule touches
+  a trunk and the ground at once, and freeing the trees' colliders before each ride matches those two. Why is inferred: the order Jolt
+  meets two contacts in, which would follow the bodies' history. The slide in `place()` moves such a tie too. High Point alone comes down
+  on the ferry's deck with two contacts at 641 s on the board, and from there parts from its ride before T4 by 1.6 mm at most (from 612 s
+  on skis, by about a micrometre), with the same time and falls. With no slide it keeps its old hash, with or without the mask of 0. Skis
+  and the board could meet a tie that shows in the order check, on a line that leans on a trunk, and none does on today's lines. Task T6.
 - **Twelve orders, not every order.** The gate rides three runs after two others, and the 28 rides and the reversed maps above were
   ridden once. A ride that would part only in an order nobody rode isn't ruled out.
 - **Every start has the drop a first start had.** A rider starts 0.15 m over the snow, so a run begins with 0.18 s of air and a landing
