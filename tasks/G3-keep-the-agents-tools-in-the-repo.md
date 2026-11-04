@@ -1,7 +1,6 @@
 # G3: Keep the agents' repeated tools in the repo
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Tools
 Needs: -
 Branch: preserve-reusable-agent-tools
