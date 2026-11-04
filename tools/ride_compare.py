@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Compare two rides run by run, to see what a change moved and where two rides parted.
+
+  tools/ride_compare.py <dir-a> <dir-b>          every <area>_<rider>.json in both (tools/ride_trace.sh record)
+  tools/ride_compare.py <a.json> <b.json>        two ride_test_out files
+  tools/ride_compare.py --trace <a.trace> <b.trace>   each run's first second that differs, field by field
+
+Exit 0 when nothing moved, 1 when something did, 2 when a file is missing. The wall-clock time is
+left out, the one field that differs between two rides of the same code (test_runs.gd). A trace keeps
+one row each second and a hash of every tick, so two runs can differ in the hash alone: they parted
+and came back within a second, or differ only between the rows.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+IGNORED = {"wall_s"}
+
+
+def load_results(path):
+    with open(path) as f:
+        return {r["name"]: r for r in json.load(f)}
+
+
+def describe(key, old, new):
+    if isinstance(old, list) and isinstance(new, list):
+        return f"{key} {len(old)} -> {len(new)}" if len(old) != len(new) else f"{key} changed"
+    if isinstance(old, (int, float)) and isinstance(new, (int, float)) and (isinstance(old, float) or isinstance(new, float)):
+        return f"{key} {old:.2f} -> {new:.2f}"
+    return f"{key} {old} -> {new}"
+
+
+def compare_results(label, path_a, path_b):
+    """Print one summary line and a line per moved run; return how many moved, went or came."""
+    a, b = load_results(path_a), load_results(path_b)
+    moved, same = [], 0
+    for name, old in a.items():
+        new = b.get(name)
+        if new is None:
+            moved.append(f"{name}: gone")
+            continue
+        keys = [k for k in sorted(set(old) | set(new)) if k not in IGNORED and old.get(k) != new.get(k)]
+        if not keys:
+            same += 1
+            continue
+        flip = ""
+        if old.get("pass") != new.get("pass"):
+            flip = "NOW PASSES, " if new.get("pass") else "NOW FAILS, "
+        moved.append(f"{name}: {flip}" + ", ".join(describe(k, old.get(k), new.get(k)) for k in keys if k != "pass"))
+    moved += [f"{name}: new" for name in b if name not in a]
+    passes = lambda d: sum(bool(r.get("pass")) for r in d.values())
+    falls = lambda d: sum(len(r.get("falls", [])) for r in d.values())
+    print(f"{label}: {passes(a)}/{len(a)} pass -> {passes(b)}/{len(b)}, falls {falls(a)} -> {falls(b)}; "
+          f"{same} same, {len(moved)} moved")
+    for line in moved:
+        print("  " + line)
+    return len(moved)
+
+
+def trace_fields():
+    """The names of a trace row's columns, from test_runs.gd so they can't drift."""
+    src = (ROOT / "game/tools/test_runs.gd").read_text()
+    names = []
+    for const in ("TRACE_FIELDS", "TRACE_LOGS"):
+        names += re.findall(r'"(\w+)"', re.search(const + r" := \[(.*?)\]", src, re.S).group(1))
+    return names
+
+
+def read_trace(path):
+    runs, name = {}, None
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line.startswith("run "):
+                name = line[4:]
+                runs[name] = {"rows": [], "sha": None}
+            elif name is None or line.startswith(("done ", "result ")):
+                continue
+            elif line.startswith("sha256 "):
+                runs[name]["sha"] = line[7:]
+            else:
+                tick, row = line.split(" ", 1)
+                runs[name]["rows"].append((int(tick), row))
+    return runs
+
+
+def first_parting(rows_a, rows_b, fields):
+    for (tick_a, a), (tick_b, b) in zip(rows_a, rows_b):
+        if tick_a == tick_b and a == b:
+            continue
+        if tick_a != tick_b:
+            return f"second rows at ticks {tick_a} and {tick_b}"
+        row_a, row_b = json.loads(a), json.loads(b)
+        if len(row_a) != len(fields) or len(row_b) != len(fields):
+            return f"tick {tick_a}: rows of {len(row_a)} and {len(row_b)} columns, against {len(fields)} named in test_runs.gd"
+        changed = [f"{n} {x} -> {y}" for n, x, y in zip(fields, row_a, row_b) if x != y]
+        return f"tick {tick_a} ({tick_a / 60:.0f} s): " + "; ".join(changed)
+    if len(rows_a) != len(rows_b):
+        return f"one ride goes on: {len(rows_a)} and {len(rows_b)} rows"
+    return "the seconds match, the tick hash doesn't: they differ between the rows"
+
+
+def compare_traces(label, path_a, path_b):
+    """Print the runs that differ and where; return how many."""
+    a, b = read_trace(path_a), read_trace(path_b)
+    fields = trace_fields()
+    moved = 0
+    for name, run in a.items():
+        other = b.get(name)
+        if other is None:
+            print(f"  {name}: gone")
+            moved += 1
+        elif run != other:
+            print(f"  {name}: {first_parting(run['rows'], other['rows'], fields)}")
+            moved += 1
+    for name in b:
+        if name not in a:
+            print(f"  {name}: new")
+            moved += 1
+    print(f"{label}: {sum(run == b.get(name) for name, run in a.items())} of {len(a)} runs alike by trace")
+    return moved
+
+
+def main(args):
+    trace = args[:1] == ["--trace"]
+    args = args[1:] if trace else args
+    if len(args) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    a, b = map(Path, args)
+    for p in (a, b):
+        if not p.exists():
+            print(f"ride_compare: no {p}", file=sys.stderr)
+            return 2
+    compare = compare_traces if trace else compare_results
+    if a.is_file():
+        return 1 if compare(a.stem, a, b) else 0
+    moved, seen = 0, 0
+    for path in sorted(a.glob("*.trace" if trace else "*.json")):
+        other = b / path.name
+        if not other.exists():
+            print(f"{path.stem}: only in {a}")
+            moved += 1
+            continue
+        seen += 1
+        moved += compare(path.stem, path, other)
+    if not seen:
+        print(f"ride_compare: nothing to compare in {a}", file=sys.stderr)
+        return 2
+    return 1 if moved else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

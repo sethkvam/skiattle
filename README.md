@@ -2195,12 +2195,25 @@ ski areas' pipeline from their downloads and builds their scenes (52.5 min for a
 it `r20_lidar.py`: Baker's stream 24.1 min, Crystal from its flight lines on disk 17.6, Stevens'
 stream 6.2; Baker alone took 17.2 min, its stream 15.7). `make city` does the same for the city,
 and `make rebuild` runs both. `AREAS=crystal` (or `AREAS="baker stevens"`) limits the ski-area
-steps to those areas. `make quick` and `make gate` run `tools/validate.sh`, and `make runs
+steps to those areas, and `FROM=51` or `FROM=r48` starts `make city` or `make resorts` at that step
+and runs every step after it (`tools/pipeline.sh` holds both lists; `--dry-run` prints them). `make quick` and
+`make gate` run `tools/validate.sh`, and `make runs
 AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'` rides only those,
-with a trace each second). `tools/ride_trace.sh record <dir>` rides every run on all three profiles and writes a
-full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27), and
-`tools/ride_trace.sh diff <a> <b>` compares two sets, for a change that shouldn't move a ride.
-`make data` in a worktree runs `tools/link_main_data.sh`. Every headless
+with a trace each second). `tools/validate.sh --list` names the gate's steps; `--keep-going` runs on past a
+failure and names each step that failed, `--from <step>` and `--only <step>` run part of it, and each
+step's line gives the load average, since survival's tick budget can fail from load alone. A run with
+`--from` or `--only` ends `validate: partial`: only a whole run counts as the gate.
+`tools/ride_trace.sh record <dir>` rides every run on all three profiles (`TRACE_RIDERS="ski"` picks
+some) and writes a
+full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27)
+and each ride's results. `tools/ride_trace.sh diff <a> <b>` compares two sets of traces, for a change that shouldn't
+move a ride, and shows each differing run's first differing second, field by field. A trace keeps one row a second, so
+two runs can differ in the hash alone. `tools/ride_trace.sh compare <a> <b>` (`tools/ride_compare.py`) lists what
+moved run by run: pass or fail, time, falls, speed. `tools/merge_check.sh` tries this branch against
+origin's unmerged branches with `git merge-tree`, without touching a checkout; it asks git, not GitHub,
+so an abandoned branch still shows.
+`make data` in a worktree runs `tools/link_main_data.sh`, which ends with `tools/count_courses.py`:
+each ski area's courses against its baseline, with a warning and the rebuild command if the data lags. Every headless
 Godot step goes through `tools/godot.sh`, which ends it after a time limit and fails on a script
 error in its output, since a tool script that throws keeps Godot running. The import and the scene
 builds get three tries, because a scene build now and then hangs at startup and passes when run
