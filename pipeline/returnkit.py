@@ -10,6 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
+import subprocess
+import sys
 import time
 
 import numpy as np
@@ -21,6 +23,8 @@ CACHE = RAW / "ept_tiles"
 TILE = 50.0          # m
 NOISE = (7, 18)      # ASPRS low and high noise
 COLS = ("x", "y", "z", "cls", "rn", "nr")
+BATCH = 25           # tiles a process fetches
+TRIES = 6            # processes in a row that fetch none of their tiles before it gives up
 
 
 def _tile_path(i, j):
@@ -54,10 +58,26 @@ def _fetch(i, j):
     tmp.replace(f)
 
 
+def _fetch_batch(todo):
+    """Fetches tiles in a process of its own, and goes round again with those it didn't get, since PDAL aborts its
+    process on a transient HTTP error (10_lidar_tiles.py). On a home link that was every hundred tiles or so, and
+    no exception to catch: a crash on Windows, or "Could not read". What a process wrote stays."""
+    tries = 0
+    while todo:
+        r = subprocess.run([sys.executable, __file__] + [f"{i},{j}" for i, j in todo], capture_output=True, text=True)
+        left = [t for t in todo if not _tile_path(*t).exists()]
+        tries = 0 if len(left) < len(todo) else tries + 1
+        todo = left
+        if todo and tries >= TRIES:
+            raise RuntimeError(f"returns: {len(todo)} tiles not fetched: {r.stderr.strip().splitlines()[-1:]}")
+        if todo:
+            time.sleep(2 ** tries)
+
+
 def _load(i, j):
     f = _tile_path(i, j)
     if not f.exists():
-        _fetch(i, j)
+        _fetch_batch([(i, j)])
     d = np.load(f)
     return {"x": d["x"] / 100.0 + i * TILE, "y": d["y"] / 100.0 + j * TILE, "z": d["z"] / 100.0 + float(d["z0"]),
             "cls": d["cls"], "rn": d["rn"], "nr": d["nr"]}
@@ -74,10 +94,11 @@ def prefetch(boxes, workers=4):
     if not todo:
         return
     t0 = time.time()
+    batches = [todo[k:k + BATCH] for k in range(0, len(todo), BATCH)]
     with ThreadPoolExecutor(workers) as ex:
-        for n, _ in enumerate(ex.map(lambda t: _fetch(*t), todo), 1):
-            if n % 100 == 0 or n == len(todo):
-                print(f"  returns: {n}/{len(todo)} tiles in {time.time() - t0:.1f}s", flush=True)
+        for n, _ in enumerate(ex.map(_fetch_batch, batches), 1):
+            if n % 4 == 0 or n == len(batches):
+                print(f"  returns: {min(n * BATCH, len(todo))}/{len(todo)} tiles in {time.time() - t0:.1f}s", flush=True)
 
 
 def returns_in(x0, y0, x1, y1):
@@ -86,3 +107,8 @@ def returns_in(x0, y0, x1, y1):
     out = {c: np.concatenate([p[c] for p in parts]) for c in COLS}
     m = (out["x"] >= x0) & (out["x"] <= x1) & (out["y"] >= y0) & (out["y"] <= y1)
     return {c: v[m] for c, v in out.items()}
+
+
+if __name__ == "__main__":  # a batch of _fetch_batch's, as i,j
+    for a in sys.argv[1:]:
+        _fetch(*(int(v) for v in a.split(",")))
