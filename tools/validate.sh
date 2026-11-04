@@ -5,7 +5,7 @@
 #
 #   tools/validate.sh            every step; --list names them, so this comment needn't
 #   tools/validate.sh quick      the steps a worker runs often (about a minute)
-#   tools/validate.sh city       quick, plus the city's (about 9 min more)
+#   tools/validate.sh city       quick, plus the city's (about 15 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 #   --list                       the mode's steps in order, running nothing
@@ -23,7 +23,9 @@
 # PR that adds runs raises them, and nothing lowers one.
 #
 # Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
-# tools/link_main_data.sh first. Exit 1 on the first failure; the failing log is printed.
+# tools/link_main_data.sh first. tools/check_scenes.py fails before the first ride if a scene
+# was not built from the files beside it, and prints the command that fixes it.
+# Exit 1 on the first failure; the failing log is printed.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -61,6 +63,7 @@ baseline_baker=45
 baseline_stevens=75
 baseline_crystal=139
 
+logdir=   # empty under --list, where the steps' arguments are expanded but never run
 if [ "$listing" = 0 ]; then
 	logdir=$(mktemp -d "${TMPDIR:-/tmp}/skiattle-validate.XXXXXX")
 	started=$(date +%s)
@@ -107,7 +110,16 @@ run_step() { # run_step <name> <command...>: a step that isn't Godot
 		fail "$name"
 		return 0
 	fi
+	tail -1 "$log" | cut -c1-150 | sed 's/^/    /'
 	echo "    $name in $(elapsed "$t0")"
+}
+
+sound_same() { # the rides with and without the sound layer, frame for frame
+	if ! cmp "$logdir/sound_on.trace" "$logdir/sound_off.trace"; then
+		echo "validate: the sound layer moved the ride: $logdir/sound_on.trace against sound_off.trace"
+		return 1
+	fi
+	echo "ride trace the same with and without sound: $(wc -l <"$logdir/sound_on.trace" | tr -d ' ') frames"
 }
 
 run_godot() { # run_godot <name> <timeout-s> <args...>
@@ -177,6 +189,8 @@ run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on an
 run_step tracker sh -c 'tools/tracker.sh check && tools/test_tracker.sh'
 run_step tools tools/test_tools.sh
 
+run_step scenes sh -c 'python3 -I tools/test_check_scenes.py && python3 -I tools/check_scenes.py'
+
 run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
@@ -187,22 +201,39 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot features 300 --script res://tools/test_features.gd
 	run_godot wall_rides 300 --script res://tools/test_wall_rides.gd
 	run_godot grinds 300 --script res://tools/test_grinds.gd
+	run_godot web 300 --script res://tools/test_web.gd
 	run_godot events 600 --script res://tools/test_events.gd
+	run_godot spot_book 600 --script res://tools/test_spot_book.gd
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	run_godot survival 600 --script res://tools/test_survival.gd
+	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
+	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
+	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
+	run_godot rivals 1500 --script res://tools/test_rivals.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
+	run_godot free_ride 600 --script res://tools/test_free_ride.gd
+	run_godot walker 600 --script res://tools/test_walker.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
-	# The trunk and gap the collision test probes, picked from the trunk tiles each run.
-	if selected tree_collision && ! python3 tools/tree_probe.py "$logdir/tree_probe.json" >"$logdir/tree_probe.log" 2>&1; then
-		echo "validate: tools/tree_probe.py failed" >&2
-		cat "$logdir/tree_probe.log" >&2
-		fail tree_probe
-	fi
-	run_godot tree_collision 300 --script res://tools/test_tree_collision.gd -- "${logdir:-}/tree_probe.json"
+	# The trunk, gap and small conifer the collision test probes, picked from each map's tiles each run.
+	for area in city baker stevens crystal; do
+		if selected "tree_collision_$area" && ! python3 tools/tree_probe.py "$logdir/tree_probe_$area.json" "$area" >"$logdir/tree_probe_$area.log" 2>&1; then
+			echo "validate: tools/tree_probe.py $area failed" >&2
+			cat "$logdir/tree_probe_$area.log" >&2
+			fail "tree_probe_$area"
+		fi
+		run_godot "tree_collision_$area" 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe_$area.json"
+	done
 	run_godot settings 300 --script res://tools/test_settings.gd
+	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
+	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
+	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
+	run_godot sound_off 300 --script res://tools/test_sound.gd -- --no-sound --trace "$logdir/sound_off.trace"
+	run_step sound_same sound_same
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
+	run_godot resort_events 900 --script res://tools/test_resort_events.gd
+	run_godot heli 600 --script res://tools/test_heli.gd
 	for rider in ski snowboard; do
 		run_resort baker "$baseline_baker" "$rider"
 		run_resort stevens "$baseline_stevens" "$rider"

@@ -1,6 +1,8 @@
 extends Node3D
 ## Root of the Seattle map. Applies shared materials and draw distances to the
-## meshes imported from the lidar pipeline.
+## meshes imported from the lidar pipeline, and attaches the secret buildings (scripts/secrets.gd).
+
+const Secrets = preload("res://scripts/secrets.gd")
 
 const LOW_BUILDING_RANGE := 3500.0
 const TREE_RANGE := 2600.0
@@ -66,6 +68,7 @@ func _ready() -> void:
 		mmi.material_override = painted
 		# Bare deciduous crowns (d_* tiles) are sub-pixel twigs beyond ~1.5 km: fade them sooner.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
+	Secrets.attach(self)
 
 
 ## Part of a water glb (the lakes, Colman Pool's water: tools/build_scene.gd puts them in "water").

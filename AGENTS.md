@@ -35,6 +35,14 @@ Check `tools/` before writing a script for one of these; each is one agents kept
   `r65_preview.py` or, for the rider's figure, `tools/figure_preview.py` for a CPU render when one is enough.
 - **Data lives only in the main checkout.** A worktree starts empty; run
   `tools/link_main_data.sh` first. `game/manifest.json` paths point at the main checkout.
+  `make library` builds the Central Library's inside on a built city, and the gate fails without it.
+- **A scene must match the files it was built from.** `tools/check_scenes.py` runs before
+  the gate's first ride, quick mode included, and fails on a `.tscn` with no `built_from` stamp, on an input
+  that moved, or on a manifest behind its baseline. Its last line is the one command to run: for no
+  stamp, `make build` (150 s and 0.71 GB per checkout at a load of 25; check `df -h .`). The
+  main checkout runs `make build` once after G2 merges, and again after any merge that moves an
+  input, so new worktrees clone stamped scenes (README, "Running it"). Never lower a baseline or
+  write a stamp by hand to pass it.
 - **Front faces are clockwise** in the generated meshes. A model that renders inside-out
   has its winding reversed.
 - **Lidar from USGS Entwine needs `s3-us-west-2.amazonaws.com`** allowed in the sandbox.

@@ -23,7 +23,7 @@ high_point_library   The Seattle Public Library's High Point Branch (Miller Haya
                      2004): burnished red brick and glass in the Northwest Modern manner, three masses under
                      single-pitch roofs with deep cedar soffits, the lidar's: the south block's roof rises to a
                      clerestory over the link, the meeting-room wing's falls to the north; the entry canopies
-                     between them. The High Point run starts on the wing's roof by its east eave.
+                     between them. The High Point run starts on Graham Street, off the wing's north side.
 
 Heights. Every model is lidar-shaped where the lidar sees it (lidarkit.mapping's rule: y = E(G) + s (z - G)
 on a ground plane G fitted to the bare earth; all of these are low, s = 1). The station's OSM outlines lie
@@ -1014,14 +1014,12 @@ def library(k, b):
 
     mesh = kit.trimesh()
     export_glb({"high_point_library-col": mesh}, ASSETS / "high_point_library.glb")
-    start = start_report(mesh, planes["wing"], LIBRARY_RUN)
     return [W, roofs_all], {
         "glb": "res://assets/high_point_library.glb", "lidar_check": True, "scale": s,
         "ground_plane": [round(v, 4) for v in G.plane], "osm_way": LIB_WAY, "ground_m": round(g, 2),
         "roofs": {n: {"plane_e0_n0_de_dn_z0": f.params, "slope_deg": round(f.slope_deg, 1),
                       "falls_to_deg": None if f.down_bearing is None else round(f.down_bearing)}
                   for n, f in planes.items()},
-        "run_start": start,
         "estimates": "the glazing's layout (bands, the bay, the entries) from photographs; the walls' thickness",
         "sources": [
             "OSM way 231984722 'The Seattle Public Library - High Point Branch' (walls); node 7712174524 (entrance)",
@@ -1045,39 +1043,6 @@ def library(k, b):
             "terra cotta wall), https://commons.wikimedia.org/wiki/File:Seattle,_August_2026_-_287.jpg (the wing)",
         ],
     }
-
-
-LIBRARY_RUN = "High Point to the Fauntleroy ferry"
-
-
-def start_report(mesh, wing, run):
-    """Where the High Point run starts: the roof's true height and slope under its first point, the nearest
-    roof edge, and the line's points until it leaves the roof (Godot ray casts on the exported mesh)."""
-    lines = json.loads((OUT / "run_lines.json").read_text())
-    en = np.asarray(lines[run]["en"], float)
-    scene = o3d.t.geometry.RaycastingScene()
-    scene.add_triangles(o3d.core.Tensor(np.asarray(mesh.vertices, np.float32)),
-                        o3d.core.Tensor(np.asarray(mesh.faces, np.uint32)))
-    rays = np.column_stack([gx(en[:12, 0]), np.full(12, 2000.0), gz(en[:12, 1]), np.zeros(12), -np.ones(12),
-                            np.zeros(12)])
-    t = scene.cast_rays(o3d.core.Tensor(rays.astype(np.float32)))["t_hit"].numpy()
-    hit = np.isfinite(t)
-    on = []
-    for i in range(12):
-        if not hit[i]:
-            break
-        on.append(i)
-    roof = LIB_ROOFS["wing"][0]
-    leave = en[on[-1] + 1] if on and on[-1] + 1 < len(en) else None
-    return {"start_en": [float(v) for v in en[0]], "start_on_roof": bool(hit[0]),
-            "roof_true_m": round(float(wing(*en[0])), 2), "roof_y": round(2000.0 - float(t[0]), 2) if hit[0] else None,
-            "roof_slope_deg": round(wing.slope_deg, 1), "roof_falls_to_deg": round(wing.down_bearing),
-            "to_east_eave_m": round(roof.bounds[2] - en[0][0], 2), "to_north_eave_m": round(roof.bounds[3] - en[0][1], 2),
-            "to_high_south_edge_m": round(en[0][1] - roof.bounds[1], 2),
-            "points_on_roof": len(on), "leaves_roof_between": [[round(float(v), 2) for v in en[on[-1]]],
-                                                                [round(float(v), 2) for v in leave]] if leave is not None else None,
-            "drop_at_north_eave_m": round(float(wing(en[on[-1]][0], roof.bounds[3])) - dem_median(Point(*en[on[-1] + 1]).buffer(1.5)), 2)
-            if leave is not None else None}
 
 
 # ------------------------------------------------------------- run lines ----

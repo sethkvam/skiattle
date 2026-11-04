@@ -23,7 +23,8 @@ Branch: -                        your branch, set in the PR that takes the task
 Model: claude-fable-5-1, effort high
                                  optional: the worker's model and effort, for a task
                                  that needs more or less than queue.md's worker_model
-                                 (tools/tracker.sh model T1 prints the one to use)
+                                 (tools/tracker.sh model T1 prints the one to use);
+                                 Opus or Fable, unless the owner names another model
 ## Task                          what and why, with the owner's words where there are any
 ## Touches                       the files it changes; the lane rule follows from these
 ## Done when                     - [ ] one checkbox per headless check

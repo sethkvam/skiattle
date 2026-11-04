@@ -47,3 +47,10 @@ README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools
 - 2026-11-03: The owner chose to open the PR without a whole gate, because the change is agent
   tooling and can't move a ride. A run on `562968e` passed 17 steps through `settings` and stopped
   during `banked_slalom` when the session ended, so the banked slalom and the ski areas' rides did not run.
+- 2026-11-03: Merged `main` at `470f743`, which brought 140 commits. Its new steps that aren't Godot
+  (`scenes`, `library_built`, `sound_same`, and the tree probes) now go through `run_step` or `fail`, so
+  `--list` runs none of them and `--keep-going` passes them. `tools/pipeline.sh` gains its
+  `free_ride_streets.py` and `walk_stairs.py`, and `make resort-runs` stays in the `Makefile`. On the
+  merge, with the main checkout's data: `make build`, `tools/validate.sh quick`, `scenes`,
+  `library_built`, the four `tree_collision` steps, and `settings`, `sound`, `sound_off` and
+  `sound_same`. The whole gate has still not run on this branch, as the owner chose.

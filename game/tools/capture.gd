@@ -21,7 +21,7 @@ const Spots = preload("res://scripts/spots.gd")
 const Features = preload("res://scripts/features.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Figure = preload("res://scripts/rider_figure.gd")
-const RIDER_POSES := ["stand", "tuck", "carve", "air", "air_nose", "crash", "mat"]
+const RIDER_POSES := ["stand", "tuck", "carve", "air", "air_nose", "web", "crash", "mat"]
 const SETTLE_FRAMES := 60  # let Terrain3D LODs, shadows and visibility ranges settle
 
 var _scene: Node3D
@@ -163,6 +163,8 @@ func _rider_shots() -> Array:
 					mid = at + Vector3.UP * 0.25
 				elif pose_name.begins_with("air"):
 					mid = at + Vector3.UP * 2.2
+				elif pose_name == "web":  # higher still: the head and the hand on the rope
+					mid = at + Vector3.UP * 2.8
 				var dir: Vector3 = fwd.rotated(Vector3.UP, -float(view[1]))
 				var eye: Vector3 = mid + dir * float(view[2]) + Vector3.UP * (float(view[3]) - 0.85)
 				eye.y = maxf(eye.y, _terrain.data.get_height(eye) + 0.4)
@@ -202,7 +204,7 @@ func _pose_rider(shot: Dictionary) -> void:
 	if _rider.profile != prof:
 		_rider.profile = prof
 	var fig: Figure = _rider.figure
-	var height := 2.0 if String(shot.pose).begins_with("air") else 0.0
+	var height := 2.0 if String(shot.pose).begins_with("air") or shot.pose == "web" else 0.0
 	_rider.place(shot.at + Vector3.UP * height, shot.fwd)
 	fig.lie_down(shot.pose == "mat")
 	var p := Figure.Pose.new()
@@ -226,6 +228,9 @@ func _pose_rider(shot: Dictionary) -> void:
 		"air_nose":
 			p.air_s = 0.6
 			p.grab_name = prof.grab_tuck
+		"web":
+			p.air_s = 0.6
+			p.rope_up = (shot.fwd * 0.6 + Vector3.UP).normalized()
 		"crash":
 			p.fallen = true
 			p.velocity = shot.fwd * 4.0

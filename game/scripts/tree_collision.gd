@@ -1,15 +1,16 @@
 extends Node3D
-## Trunk collision for the lidar trees, streamed around the active camera (or `target`).
+## Trunk and bough collision for the lidar trees, streamed around the active camera (or `target`).
 ##
 ## The map has ~895k trees, far too many colliders to build at load. This node keeps static
 ## PhysicsServer3D bodies only for the 64 m cells within `radius` of the target and frees them
 ## once they fall `cell_m` behind that. Each cell is one static body holding a cylinder shape per
-## trunk; shapes are shared between trunks of the same (rounded) size. Ray and shape queries that
-## hit a trunk report this node as the collider.
+## trunk and per small conifer's boughs; shapes are shared between colliders of the same (rounded)
+## size. Ray and shape queries that hit one report this node as the collider.
 ##
-## Data (pipeline/treekit.py): one file per 1024 m tile, `<data_dir>/col_<i>_<j>.bin`: 257 int32
-## cell offsets (16 x 16 cells of 64 m, row-major from the tile's north-west corner; cell c holds
-## records off[c] .. off[c + 1]), then float32 [x, y_base, z, radius, height] per trunk (Godot m).
+## Data (pipeline/treekit.py, pipeline/boughs.py): one file per 1024 m tile, `<data_dir>/col_<i>_<j>.bin`:
+## 257 int32 cell offsets (16 x 16 cells of 64 m, row-major from the tile's north-west corner; cell c
+## holds records off[c] .. off[c + 1]), then float32 [x, y_base, z, radius, height] per trunk (Godot m);
+## and `bough_<i>_<j>.bin` in the same layout, where a tile has conifers under 6 m.
 ## Exported builds need "trees/*.bin" in the export preset's non-resource include filter.
 
 @export var data_dir := "res://assets/trees"
@@ -26,14 +27,18 @@ extends Node3D
 @export_flags_3d_physics var collision_layer := 1
 ## The node the colliders follow; the viewport's current camera when empty.
 @export var target: Node3D
+## Off, cells get their trunks alone: tools/test_tree_collision.gd times the difference.
+var boughs := true
 
-## Counters for profiling: cells and trunks live now, and the cost of the last and worst update.
-var stats := {"cells": 0, "trunks": 0, "tile_loads": 0, "last_update_usec": 0, "max_update_usec": 0,
+## Counters for profiling: cells, trunks and boughs live now, and the cost of the last and worst update.
+var stats := {"cells": 0, "trunks": 0, "boughs": 0, "tile_loads": 0, "last_update_usec": 0, "max_update_usec": 0,
 		"built_cells": 0, "freed_cells": 0}
 
 var _cpt := 16                  # cells per tile side
 var _tiles := {}                # Vector2i tile -> [PackedInt32Array offsets, PackedFloat32Array records] or null
+var _bough_tiles := {}          # the same, of the boughs
 var _bodies := {}               # Vector2i global cell -> body RID (an invalid RID for an empty cell)
+var _cell_boughs := {}          # Vector2i global cell with a body -> boughs among its shapes
 var _shapes := {}               # Vector2i(radius in 5 cm, height in 0.5 m) -> cylinder shape RID
 var _queue: Array[Vector2i] = []
 var _wanted := {}
@@ -84,6 +89,26 @@ func fill_now() -> void:
 			_build_cell(c)
 
 
+## The trunks within r m of p (Godot x, z), read from the tiles without building a collider, for what plans
+## ahead of the rider: [Vector3(x, z, radius)].
+func trunks_near(p: Vector2, r: float) -> Array:
+	var out := []
+	var lo := Vector2i(floori((p.x - r - origin_xz.x) / cell_m), floori((p.y - r - origin_xz.y) / cell_m))
+	var hi := Vector2i(floori((p.x + r - origin_xz.x) / cell_m), floori((p.y + r - origin_xz.y) / cell_m))
+	for cz in range(lo.y, hi.y + 1):
+		for cx in range(lo.x, hi.x + 1):
+			var t := Vector2i(floori(float(cx) / _cpt), floori(float(cz) / _cpt))
+			var d = _tile(t, _tiles, "col")
+			if d == null:
+				continue
+			var ci := (cz - t.y * _cpt) * _cpt + (cx - t.x * _cpt)
+			for k in range(d[0][ci], d[0][ci + 1]):
+				var q := Vector2(d[1][k * 5], d[1][k * 5 + 2])
+				if q.distance_to(p) <= r:
+					out.append(Vector3(q.x, q.y, d[1][k * 5 + 3]))
+	return out
+
+
 ## Frees every body and shape.
 func clear() -> void:
 	for c in _bodies:
@@ -94,11 +119,14 @@ func clear() -> void:
 		PhysicsServer3D.free_rid(_shapes[k])
 	_shapes.clear()
 	_tiles.clear()
+	_bough_tiles.clear()
+	_cell_boughs.clear()
 	_queue.clear()
 	_wanted.clear()
 	_planned_at = Vector2(INF, INF)
 	stats.cells = 0
 	stats.trunks = 0
+	stats.boughs = 0
 
 
 func _cell_distance(c: Vector2i, p: Vector2) -> float:
@@ -134,29 +162,33 @@ func _plan(p: Vector2) -> void:
 			drop.append(c)
 	for c in drop:
 		if _bodies[c].is_valid():
+			var b: int = _cell_boughs.get(c, 0)
 			stats.cells -= 1
-			stats.trunks -= PhysicsServer3D.body_get_shape_count(_bodies[c])
+			stats.trunks -= PhysicsServer3D.body_get_shape_count(_bodies[c]) - b
+			stats.boughs -= b
 			PhysicsServer3D.free_rid(_bodies[c])
 		_bodies.erase(c)
+		_cell_boughs.erase(c)
 		stats.freed_cells += 1
 	var tile_lo := Vector2i(floori(float(lo.x - 1) / _cpt), floori(float(lo.y - 1) / _cpt))
 	var tile_hi := Vector2i(floori(float(hi.x + 1) / _cpt), floori(float(hi.y + 1) / _cpt))
-	for t in _tiles.keys():
-		if t.x < tile_lo.x or t.x > tile_hi.x or t.y < tile_lo.y or t.y > tile_hi.y:
-			_tiles.erase(t)
+	for tiles: Dictionary in [_tiles, _bough_tiles]:
+		for t in tiles.keys():
+			if t.x < tile_lo.x or t.x > tile_hi.x or t.y < tile_lo.y or t.y > tile_hi.y:
+				tiles.erase(t)
 
 
-func _tile(t: Vector2i):
-	if _tiles.has(t):
-		return _tiles[t]
+func _tile(t: Vector2i, tiles: Dictionary, stem: String):
+	if tiles.has(t):
+		return tiles[t]
 	var d = null
-	var path := "%s/col_%d_%d.bin" % [data_dir, t.x, t.y]
+	var path := "%s/%s_%d_%d.bin" % [data_dir, stem, t.x, t.y]
 	if t.x >= 0 and t.y >= 0 and FileAccess.file_exists(path):
 		var bytes := FileAccess.get_file_as_bytes(path)
 		var head := (_cpt * _cpt + 1) * 4
 		d = [bytes.slice(0, head).to_int32_array(), bytes.slice(head).to_float32_array()]
 		stats.tile_loads += 1
-	_tiles[t] = d
+	tiles[t] = d
 	return d
 
 
@@ -171,29 +203,37 @@ func _shape(r: float, h: float) -> Array:
 
 func _build_cell(c: Vector2i) -> void:
 	var t := Vector2i(floori(float(c.x) / _cpt), floori(float(c.y) / _cpt))
-	var d = _tile(t)
-	_bodies[c] = RID()
-	if d == null:
-		return
-	var off: PackedInt32Array = d[0]
-	var rec: PackedFloat32Array = d[1]
 	var ci := (c.y - t.y * _cpt) * _cpt + (c.x - t.x * _cpt)
-	var a := off[ci]
-	var b := off[ci + 1]
-	if a == b:
+	var d = _tile(t, _tiles, "col")
+	var dg = _tile(t, _bough_tiles, "bough") if boughs else null
+	var n_trunks: int = d[0][ci + 1] - d[0][ci] if d != null else 0
+	var n_boughs: int = dg[0][ci + 1] - dg[0][ci] if dg != null else 0
+	_bodies[c] = RID()
+	if n_trunks + n_boughs == 0:
 		return
 	var body := PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
 	PhysicsServer3D.body_set_collision_layer(body, collision_layer)
 	PhysicsServer3D.body_set_collision_mask(body, 0)
 	PhysicsServer3D.body_attach_object_instance_id(body, get_instance_id())
-	for k in range(a, b):
+	if n_trunks > 0:
+		_add_cylinders(body, d, ci)
+	if n_boughs > 0:
+		_add_cylinders(body, dg, ci)
+	PhysicsServer3D.body_set_space(body, get_world_3d().space)
+	_bodies[c] = body
+	_cell_boughs[c] = n_boughs
+	stats.cells += 1
+	stats.trunks += n_trunks
+	stats.boughs += n_boughs
+	stats.built_cells += 1
+
+
+func _add_cylinders(body: RID, d: Array, ci: int) -> void:
+	var off: PackedInt32Array = d[0]
+	var rec: PackedFloat32Array = d[1]
+	for k in range(off[ci], off[ci + 1]):
 		var o := k * 5
 		var sh := _shape(rec[o + 3], rec[o + 4])
 		PhysicsServer3D.body_add_shape(body, sh[0],
 				Transform3D(Basis.IDENTITY, Vector3(rec[o], rec[o + 1] + sh[1] * 0.5, rec[o + 2])))
-	PhysicsServer3D.body_set_space(body, get_world_3d().space)
-	_bodies[c] = body
-	stats.cells += 1
-	stats.trunks += b - a
-	stats.built_cells += 1
