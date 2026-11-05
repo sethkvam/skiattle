@@ -58,7 +58,7 @@
 #
 # Keys held at GO: through a start's drop each trick key counts for nothing, the rider lands clean with no trick, and it stays
 # dead past the touchdown until it is let go and pressed again. A key pressed and let go in the drop leaves nothing behind. A heli's
-# door and a web taken in the drop are real airs: a key pressed in them counts.
+# door and a web taken in the drop are real airs: a key pressed in them counts, and a key already down at the door stays dead until let go.
 #
 # place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
 # rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
@@ -326,10 +326,22 @@ func _jump_with(rider: CharacterBody3D, keys: HeldKeys) -> void:
 	await _until(func(): return not rider.on_snow, 0.5)
 
 
+## A rider out of a heli's door, 1.2 m over the flat, with these keys down as it opens, once it has taken its first tick.
+func _off_door(world: Node3D, held: Dictionary) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var driver := HeldKeys.new()
+	driver.held = held
+	rider.driver = driver
+	rider.place(Vector3(0.0, 1.2, 0.0), Vector3.FORWARD)
+	rider.drop_for_real()
+	await _until(func(): return rider.clock > 0.0, 1.0)
+	return rider
+
+
 ## A start's drop, 0.15 m over flat snow, with a player's keys (task T7). Each trick key held from before GO: the rider lands clean, no
 ## trick to its name and no turn on its body; in the air of a jump after that the key still does nothing; let go and pressed again, it
 ## counts. Then the rest of what it rules: pressed and let go in the drop, a key counts at once afterwards; a heli's door and a web
-## taken in the drop are real airs, and a key counts in them.
+## taken in the drop are real airs, and a key pressed in them counts.
 func _keys_at_go(world: Node3D) -> bool:
 	var ground := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
 	var at := Vector3(0.0, 0.15, 0.0)
@@ -390,19 +402,47 @@ func _keys_at_go(world: Node3D) -> bool:
 	ok = late and held_late and fresh and ok
 	rider.queue_free()
 	await physics_frame
-	# A heli's door: 1.2 m up, and a spin to a 180 in the fall, as on any air.
-	rider = await _clear_rider(world)
-	driver = HeldKeys.new()
-	rider.driver = driver
-	rider.place(Vector3(0.0, 1.2, 0.0), Vector3.FORWARD)
-	rider.drop_for_real()
-	var land: Dictionary = {}
+	# A heli's door, 1.2 m up: a real air, once what's already down is marked. Held through it, a key does nothing and the fall lands
+	# clean with no trick. Let go and pressed again in the fall, it counts.
+	rider = await _off_door(world, {"flip": 1.0})
+	await _until(func(): return not rider.landings.is_empty(), 2.0)
+	var land: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
+	var door: bool = land.result == "clean" and land.tricks.is_empty() and rider.crashes.is_empty()
+	print("a flip held through a heli's door: lands %s %s, %d crashes  -> %s" % [land.result, land.tricks, rider.crashes.size(), "PASS" if door else "FAIL"])
+	ok = door and ok
+	rider.queue_free()
+	await physics_frame
+	rider = await _off_door(world, {"spin": 1.0})
+	for i in 3:
+		await physics_frame
+	var dead_door: bool = not _did(rider, "spin")
+	rider.driver.held.erase("spin")
+	await physics_frame
+	rider.driver.held["spin"] = 1.0
+	for i in 3:
+		await physics_frame
+	var again_door: bool = not rider.on_snow and _did(rider, "spin")
+	print("a spin down as the door opens: dead %s; let go and pressed again in the fall it counts %s  -> %s" % [dead_door, again_door, "PASS" if dead_door and again_door else "FAIL"])
+	ok = dead_door and again_door and ok
+	rider.queue_free()
+	await physics_frame
+	# Pressed after it opens: a spin to a 180 lands clean, and a flip held on comes down on its head, as on any air.
+	rider = await _off_door(world, {})
 	while rider.landings.is_empty() and rider.clock < 2.0:
-		driver.held["spin"] = 1.0 if absf(rad_to_deg(rider._air_yaw)) < 180.0 else 0.0
+		rider.driver.held["spin"] = 1.0 if absf(rad_to_deg(rider._air_yaw)) < 180.0 else 0.0
 		await physics_frame
 	land = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
-	var door: bool = land.result == "clean" and _profile.spin_name(1, 1.0, _profile.stance) in land.tricks
+	door = land.result == "clean" and _profile.spin_name(1, 1.0, _profile.stance) in land.tricks
 	print("off a heli's door: a spin pressed in the fall lands %s %s  -> %s" % [land.result, land.tricks, "PASS" if door else "FAIL"])
+	ok = door and ok
+	rider.queue_free()
+	await physics_frame
+	rider = await _off_door(world, {})
+	rider.driver.held["flip"] = 1.0
+	await _until(func(): return not rider.landings.is_empty(), 2.0)
+	land = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
+	door = land.result == "crash" and rider.crashes.size() == 1
+	print("off a heli's door: a flip pressed in the fall and held on lands %s  -> %s" % [land.result, "PASS" if door else "FAIL"])
 	ok = door and ok
 	rider.queue_free()
 	await physics_frame
