@@ -4,7 +4,8 @@
 #   2. one whole flight, the camera over the ground and the rider out of sight and still all the way;
 #   3. a drop to each city run start, each bus stop and gate, each ski area's top lift on every plank, and
 #      RANDOM_POINTS random points on each map;
-#   4. each drop lands on a collider, under nothing, in nothing, over the terrain, no further than the cap.
+#   4. each drop lands on a collider, under nothing, in nothing, over the terrain, no further than the cap;
+#   5. a flip key held through the door lands clean with no trick, and a key pressed after the door opens counts (task T7).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_heli.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -13,6 +14,7 @@ const Scratch = preload("res://tools/scratch.gd")
 const Events = preload("res://scripts/events.gd")
 const Heli = preload("res://scripts/heli.gd")
 const Rider = preload("res://scripts/rider.gd")
+const Scoring = preload("res://scripts/scoring.gd")
 
 const RANDOM_POINTS := 50
 const SEED := 3
@@ -28,12 +30,6 @@ const STILL_S := 0.5        # s after a landing it's watched for
 
 
 var _summary := {}
-
-
-## Holds the spin key, as the keys would.
-class HoldSpin:
-	func drive(r, _delta: float) -> void:
-		r.spin = 1.0
 
 
 func _initialize() -> void:
@@ -233,21 +229,33 @@ func _farthest(runs: Array, at: Vector3) -> Dictionary:
 	return best
 
 
-## The fall from the door is a real air, before any touchdown: a key pressed in it counts, as rider.gd's _gate_tricks() says.
+## The fall from the door is a real air, once what's already down is marked (rider.gd's _gate_tricks()). On the real keys: a flip held
+## through the door lands clean with no trick and no points, and a spin pressed after it opens counts.
 func _off_the_door(ride: Node) -> bool:
 	print("A trick off the door")
 	ride.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
-	var d: Dictionary = await _drop(ride, FAR_OFF.x, FAR_OFF.z, {})
 	var r: CharacterBody3D = ride.rider
-	r.driver = HoldSpin.new()
+	Input.action_press("ride_flip_front")
+	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	var d: Dictionary = await _flown(ride)
+	var ok := await _landing(ride, d, "a flip held through the door")
+	Input.action_release("ride_flip_front")
+	ok = _check("  on the keys %s: %s, %d points, %.0f° of flip" % [r.driver == ride._keys, _last.get("tricks", []), Scoring.landing_points(_last), _last.get("flip_deg", 0.0)],
+			r.driver == ride._keys and _last.get("tricks", ["none"]).is_empty() and Scoring.landing_points(_last) == 0 and _last.get("flip_deg", 1.0) == 0.0) and ok
+	ride.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
+	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	d = await _flown(ride)
+	while r.clock == 0.0:  # the door's first tick marks what's already down, and nothing is
+		await physics_frame
+	Input.action_press("ride_spin_right")
 	for i in 12:
 		await physics_frame
 	var turned: float = rad_to_deg(r._air_yaw)
 	var air: bool = not r.on_snow
-	r.driver = null
-	r.spin = 0.0
-	return _check("a spin pressed as the door opens: %.0f° round in the fall's first 0.2 s, still in the air %s" % [turned, air], not d.is_empty() and air and absf(turned) > 90.0)
+	Input.action_release("ride_spin_right")
+	return _check("a spin pressed after the door opens: %.0f° round in 0.2 s, still in the air %s" % [turned, air], not d.is_empty() and air and absf(turned) > 90.0) and ok
 
 
 func _elevates(ride: Node) -> bool:
