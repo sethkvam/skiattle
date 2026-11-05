@@ -47,3 +47,8 @@ ended `validate: ok (all)` in 1811 s at `dbbaab0`, begun at a load of 1.55 with 
 byte as on `main` (`tools/ride_trace.sh diff`, 603 s and 600 s to record), and `ride_order` read 12 of 12 in 108 s. On `main` the new checks fail on all six starts, each a crash at the
 gate. `test_events.gd` reads the same as on `main` but for the log's name, its own line numbers and a frame's milliseconds. The `ride-reviewer` found no defect that fails a run or buys a
 pass, and the PR answers each finding. A heli's door keeps what it did, so a flip held through it still crashes on landing: the PR puts that to the owner.
+
+Later the same day, after #82 merged as `c39fcd5`, the owner decided on the heli's door: the same rule as a start. On `night/T7-heli-door-and-judges-row`, `94ecf8d` holds a key already
+down when the door opens dead until it's let go, and the fall stays a real air, in which a new press counts and can still crash. `9595a2a` reads the Judges row's three jumps off a fresh log: 72.25,
+47.25 and 65.5. All 822 rides read byte for byte as on `main`, and the strict, whole `tools/validate.sh` ended `validate: ok (all)` in 1902 s at `94ecf8d`. An earlier whole run at the same commit failed once
+at `sound`'s "effects muted" and didn't repeat in 23 runs; the PR says what that does and doesn't show. The `ride-reviewer` found no defect.

@@ -309,7 +309,8 @@ var _change_to: Resource = null
 var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
-var _come_down := false     # the snow met since place(), or a real air (_gate_tricks()): trick keys count ...
+var _real_drop := false     # placed to fall for real: its first tick marks what's down, then trick keys count ...
+var _come_down := false     # ... as they do once the snow is met since place(), or a web taken (_gate_tricks()) ...
 var _held_tricks := {}      # ... but for these, down since before that: {key: the way it's held}, dead until let go
 
 
@@ -361,6 +362,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_change_to = null
 	_walk_v = 0.0
 	_tuck_wait = false
+	_real_drop = false
 	_come_down = false
 	_held_tricks = {}
 	global_position = pos
@@ -454,10 +456,10 @@ func _forget_contacts() -> void:
 	velocity = Vector3.ZERO
 
 
-## Placed to fall for real, as out of a heli's door, rather than to come down on the snow it was placed over: trick keys count from
-## here, and it is an air like any other.
+## Placed to fall for real, as out of a heli's door, rather than to come down on the snow it was placed over: an air like any other, in
+## which a key pressed counts and can crash it. A key already down as it starts stays dead until let go, as at any start.
 func drop_for_real() -> void:
-	_come_down = true
+	_real_drop = true
 
 
 ## A start is 0.15 m of air, too short for any trick, and a flip held through it crashes the rider at the gate. So until the rider has
@@ -473,6 +475,7 @@ func _gate_tricks() -> void:
 	grab = _through_gate("grab", 1.0 if grab else 0.0) != 0.0
 	deck_flip = int(_through_gate("deck_flip", deck_flip))
 	deck_shove = int(_through_gate("deck_shove", deck_shove))
+	_come_down = _come_down or _real_drop
 
 
 ## What this reading of a trick key counts for. Held the other way (I for K) is a new press; further the same way is the same one.
