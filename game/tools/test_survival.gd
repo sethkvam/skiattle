@@ -21,6 +21,8 @@ const Course = preload("res://scripts/course.gd")
 const DT := 1.0 / 60.0
 const EVENT_ID := "west_seattle_survival"
 const BUDGET_MS := 2.0  # of 16.7 ms a tick at 60 fps (task Z1)
+const BUDGET_RUNS := 3  # passes of the same run a tick is timed in, keeping its least time (_budget, G5)
+const SLOW_HASHES := 90  # the slowdown _budget must catch: this many more hash builds a tick, 3 ms on the Mac quiet and 4 at the 99th percentile, so a machine or a hash build twice as fast still fails
 
 
 ## A map for the plain logic: level ground, with walls, roofs and water where a test puts them.
@@ -107,6 +109,11 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	Scratch.saves()
+	if "budget" in OS.get_cmdline_user_args():  # -- budget: only the tick budget on the city, in about 20 s
+		var fine := await _budget_only()
+		print("survival: %s in %.1fs" % ["PASS" if fine else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
+		quit(0 if fine else 1)
+		return
 	var ok := _medals()
 	ok = _same_seed() and ok
 	ok = _spawner() and ok
@@ -789,7 +796,19 @@ func _city() -> bool:
 				wet == 0 and roofed == 0 and r.spawns.size() > 0 and r.stats[place[2]] > 0) and ok
 	ok = _at_the_shore(world, alki, _water_y(space, alki.x - 80.0, alki.z)) and ok
 	ok = _real_wall(world, terrain) and ok
-	ok = _budget(world, terrain) and ok
+	ok = _budget(terrain, space, Survival.sound_y(scene)) and ok  # the level as ride.gd gives its world
+	scene.queue_free()
+	await process_frame
+	return ok
+
+
+func _budget_only() -> bool:
+	var scene := _scene()
+	for i in 5:
+		await physics_frame
+	var terrain: Node = scene.get_node("Terrain3D")
+	var space: PhysicsDirectSpaceState3D = scene.get_node("Ride").rider.get_world_3d().direct_space_state
+	var ok := _budget(terrain, space, Survival.sound_y(scene))
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -892,14 +911,53 @@ func _real_wall(world, terrain: Node) -> bool:
 
 
 ## What the simulation costs a tick with the cap alive and every weapon at its last level, against the
-## real map: on the playfield with the crowd round the rider, then with the rider riding at 15 m/s.
-func _budget(world, terrain: Node) -> bool:
-	print("the cost of a tick at the cap (budget %.1f ms of 16.7 ms)" % BUDGET_MS)
+## real map: on the playfield with the crowd round the rider, then with the rider riding at 15 m/s. The
+## budget is that cost on a quiet machine, and a busy one stretches a tick's wall-clock time (G5): some
+## ticks lose the core part way through and run 10 to 50 ms, and for stretches of a few ticks the process
+## runs about 2.3 times slower. So the same run, one seed and one setup, is timed BUDGET_RUNS times over,
+## one after another, and each tick keeps its least time of the passes: a busy stretch would have to fall on
+## that tick in every pass, a third of a second apart. That least time is held to the budget as it reads,
+## on average and at the 99th percentile. Then the same with a slowdown inside the timed tick, which must
+## fail. `-- budget probe=45/1,90/10` also prints the budget's verdict on those slowdowns: 45 more hash
+## builds on every tick, 90 on every 10th.
+func _budget(terrain: Node, space: PhysicsDirectSpaceState3D, level: float) -> bool:
+	print("the cost of a tick at the cap (budget %.1f ms of 16.7 ms): each tick's least time of %d passes of one run" % [BUDGET_MS, BUDGET_RUNS])
 	var ok := true
 	var at := Vector3(-4030.0, 0.0, 2088.0)
 	at.y = terrain.data.get_height(at)
 	for ms in [0.0, 15.0]:
-		var r = Survival.Run.new(world, 51)
+		var d := _time_ticks(terrain, space, level, at, ms, 0, 1)
+		print("    at %2.0f m/s, one pass alone: %.3f ms a tick on average, %.3f at the 99th percentile, %.3f at most" % [ms, d.one.mean, d.one.p99, d.one.max])
+		ok = _check("at %2.0f m/s, %.0f alive on average, %d shots in 20 s: a tick's least of %d passes %.3f ms on average, %.3f at the 99th percentile and %.3f at most" % [ms,
+				d.alive, d.shots, BUDGET_RUNS, d.least.mean, d.least.p99, d.least.max], _within(d) and d.alive >= Survival.CAP * 0.9 and d.same) and ok
+	var slow := _time_ticks(terrain, space, level, at, 0.0, SLOW_HASHES, 1)
+	ok = _check("with %d more hash builds in each timed tick: %.3f ms a tick on average and %.3f at the 99th percentile, over the budget" % [
+			SLOW_HASHES, slow.least.mean, slow.least.p99], slow.same and not _within(slow)) and ok
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("probe="):
+			continue
+		for case in arg.trim_prefix("probe=").split(","):
+			var hashes := int(case.get_slice("/", 0))
+			var every := maxi(int(case.get_slice("/", 1)), 1)
+			var p := _time_ticks(terrain, space, level, at, 0.0, hashes, every)
+			print("    probe, %d more hash builds on every %d tick%s: %.3f ms on average and %.3f at the 99th percentile (one pass alone %.3f): %s%s" % [hashes, every,
+					"" if every == 1 else "s", p.least.mean, p.least.p99, p.one.p99, "within the budget" if _within(p) else "over the budget", "" if p.same else ", the passes differed"])
+	return ok
+
+
+## One run at the cap at ms m/s, timed BUDGET_RUNS times over from the same start, each pass with a map
+## of its own so that nothing one pass leaves behind in it makes the next cheaper. extra: as many more of
+## the run's hash builds inside the timed tick, on every tick whose index divides by every.
+func _time_ticks(terrain: Node, space: PhysicsDirectSpaceState3D, level: float, at: Vector3, ms: float, extra: int, every: int) -> Dictionary:
+	var one := PackedFloat64Array()    # the first pass's ticks: what one run alone times
+	var least := PackedFloat64Array()  # each tick's least time of the passes
+	least.resize(1200)
+	least.fill(INF)
+	var alive := 0
+	var shots := 0
+	var end := []  # each pass's last state: they must match, or the least time means nothing
+	for c in BUDGET_RUNS:
+		var r = Survival.Run.new(Survival.CityWorld.new(terrain, space, level), 51)
 		r.t = 560.0
 		_tough(r)
 		r.instant_pick = true
@@ -919,8 +977,6 @@ func _budget(world, terrain: Node) -> bool:
 			r.tick(DT, pos, vel, true, 0.5, 0.2)
 			for k in r.n:
 				r.hp[k] = 1e9
-		var times := PackedFloat64Array()
-		var alive := 0
 		var shots0: int = r.stats.shots
 		for i in 1200:
 			pos += vel * DT
@@ -929,17 +985,35 @@ func _budget(world, terrain: Node) -> bool:
 				pos.y = h
 			var t0 := Time.get_ticks_usec()
 			r.tick(DT, pos, vel, true, 0.5, 0.2)
-			times.append((Time.get_ticks_usec() - t0) / 1000.0)
-			alive += r.n
-		times.sort()
-		var sum := 0.0
-		for x in times:
-			sum += x
-		var mean := sum / times.size()
-		var p99: float = times[int(times.size() * 0.99)]
-		ok = _check("at %2.0f m/s, %.0f alive on average, %d shots in 20 s: %.3f ms a tick on average, %.3f at the 99th percentile, %.3f at most" % [ms, float(alive) / times.size(),
-				r.stats.shots - shots0, mean, p99, times[-1]], mean <= BUDGET_MS and p99 <= BUDGET_MS and alive / times.size() >= Survival.CAP * 0.9) and ok
-	return ok
+			if i % every == 0:
+				for e in extra:
+					r._build_hash()
+			var took := (Time.get_ticks_usec() - t0) / 1000.0
+			least[i] = minf(least[i], took)
+			if c == 0:
+				one.append(took)
+				alive += r.n
+		if c == 0:
+			shots = r.stats.shots - shots0
+		end.append([r.n, r.kills, r.stats.shots, r.x])
+	var same := true
+	for e in end:
+		same = same and e == end[0]
+	return {"one": _spread(one), "least": _spread(least), "alive": float(alive) / one.size(), "shots": shots, "same": same}
+
+
+func _spread(xs: PackedFloat64Array) -> Dictionary:
+	var s := xs.duplicate()
+	s.sort()
+	var sum := 0.0
+	for x in s:
+		sum += x
+	return {"mean": sum / s.size(), "p99": s[int(s.size() * 0.99)], "max": s[-1]}
+
+
+## Within the budget: a tick's least time of the passes, on average and at the 99th percentile.
+func _within(d: Dictionary) -> bool:
+	return d.least.mean <= BUDGET_MS and d.least.p99 <= BUDGET_MS
 
 
 ## Every script variable of the rider and its profile, as text.
