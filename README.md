@@ -1891,8 +1891,8 @@ the 99th percentile, with no scale. Last, the check puts 90 of the run's own has
 
 | At rest, 1,200 ticks, the least of three passes | Load average | One pass, 99th pct. | Average, 99th pct. | 3 ms on every tick | 1.5 ms on every tick | 3 ms on every 3rd, 10th, 100th tick |
 |---|---|---|---|---|---|---|
-| Quiet, three runs | 4.0 to 5.0 | 1.04 to 1.48 ms | 0.24 to 0.35, 1.04 to 1.48 ms: pass | 4.22 to 5.89 ms: fail | 2.61 to 3.74 ms: fail | 4.11 to 5.78, 3.41 to 4.77, 3.22 to 4.64 ms: fail |
-| Beside 24 busy processes and other work, three runs | 24 to 137 | 11 to 17 ms | 0.27 to 0.29, 1.11 to 1.66 ms: pass | 18 to 21 ms: fail | 6.3 to 12 ms: fail | 15 to 16, 6.8 to 9.9, 3.38 to 3.42 ms: fail |
+| Quiet, six runs, three each side of merging #84 to #87 | 4.0 to 6.0 | 1.03 to 1.48 ms | 0.24 to 0.35, 1.02 to 1.48 ms: pass | 4.00 to 5.89 ms: fail | 2.56 to 3.74 ms: fail | 3.99 to 5.78, 3.31 to 4.77, 3.21 to 4.64 ms: fail |
+| Beside 24 busy processes and other work, three runs, before the merge | 24 to 137 | 11 to 17 ms | 0.27 to 0.29, 1.11 to 1.66 ms: pass | 18 to 21 ms: fail | 6.3 to 12 ms: fail | 15 to 16, 6.8 to 9.9, 3.38 to 3.42 ms: fail |
 
 The figures are 99th percentiles. The loaded runs had the load average climb past what the 24 processes make
 alone (34 to 55 the day before): other work on the machine, not identified, took it to 137. The first quiet run
@@ -1949,7 +1949,7 @@ Known limits:
 - **Trace equality leaves slow time out.** `test_survival.gd` compares a ride among zombies with level-ups
   taken at once, because slow time changes the step by design.
 - **What the budget catches.** On a quiet machine 1 ms more work in every tick (30 hash builds) reads 1.95 to
-  2.05 ms at the 99th percentile, at the budget, and 1.5 ms more fails it, at 2.61 to 3.74 ms. A busy machine
+  2.05 ms at the 99th percentile, at the budget, and 1.5 ms more fails it, at 2.56 to 3.74 ms. A busy machine
   reads a slower tick as slower still: a 1.3 ms tick is caught in all three passes more often than today's
   0.25 ms one, and 1.5 ms more read 6.3 to 12 ms. So near the budget a busy machine can fail a tick that a quiet
   one passes, and no run has passed under load a tick that failed quiet. 3 ms on 12 ticks of the 1,200 (every
