@@ -40,7 +40,7 @@ README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools
 - [x] A real `make resorts AREAS=baker FROM=scene` rebuilds Baker's scene
 - [x] Two real `tools/ride_trace.sh record` rides compare as alike, and one with a changed result shows the change
 - [x] `tools/merge_check.sh` runs against the open branches on origin
-- [ ] `tools/validate.sh` passes
+- [x] `tools/validate.sh` passes
 
 ## Comments
 
@@ -54,3 +54,6 @@ README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools
   merge, with the main checkout's data: `make build`, `tools/validate.sh quick`, `scenes`,
   `library_built`, the four `tree_collision` steps, and `settings`, `sound`, `sound_off` and
   `sound_same`. The whole gate has still not run on this branch, as the owner chose.
+- 2026-11-06: The last box ticked, at the owner's word (repo-kanban-roadmap), from a gate already run: G4's strict, whole
+  `tools/validate.sh` at `ed912bf` read `validate: ok (all) in 2145 s` (`tasks/G4-a-hard-start-check-in-test-runs.md`, Box 4),
+  and `ed912bf` contains G3's merge, `32a0d33` (`git merge-base --is-ancestor`). Its `tools` step is this task's `tools/test_tools.sh`.

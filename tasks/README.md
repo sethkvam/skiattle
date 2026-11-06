@@ -42,7 +42,8 @@ Model: claude-fable-5-1, effort high
    as a new task file with its own `Needs:`.
 3. Tick each **Done when** box as its check passes. The PR title names the task as
    `(T1)` so `tracker.sh open` shows it as `pr`.
-4. A task is done when its boxes are all ticked, `tools/validate.sh` passes, and the
+4. A task is done when its boxes are all ticked, the gate steps `tools/gate_steps.py` names
+   for its diff pass (`AGENTS.md`, "The gate"), and the
    README describes what was added in the same style (sources, numbers, known limits).
    If the diff touches a file in the `description` line of
    `.claude/agents/ride-reviewer.md` (the rider, autopilot, ride test, a profile, the
@@ -126,3 +127,7 @@ K5 then K4), and the parent agent merges their branches.
   have changed.
 - **V1's frame times and before/after views.** `bench.gd` and `capture.gd` need a display
   (task V1, `ready-for-human`).
+- **Grinds, played by hand** (S2, closed 2026-11-06). The lean on rail 266 (52 m, OSM 51480299
+  and 48786854) and whether the balance rates feel right; whether locking only on contact feels
+  fair, above all landing on a steep rail, since from 0.1 m up 12 of the 202 candidates missed;
+  how the figure eases onto the bar; and whether the longer key legend fits on a display.

@@ -1,7 +1,6 @@
 # E1: Secret buildings, the Central Library first
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: City map
 Needs: S1, J1, R4
 Branch: night/E1-secret-buildings-the-central-library
@@ -67,3 +66,10 @@ the gate's secrets steps say `PASS, but nothing checked`.
 ### 2026-11-03: the gate
 
 `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with the secrets steps checking the library, and failing where the inside isn't built (`00b4535`). Every box is ticked. It stays `ready-for-human`, as nobody has been inside: the list above says what to look at. E2 waits on it.
+
+### 2026-11-06: closed
+
+Closed at the owner's word (repo-kanban-roadmap). Every box was ticked and the gate passed on 2026-11-03 (above). The one thing
+left, a look inside, came with #72's first real-display renders (1920 × 1080, Windows, `main` at `15f001e`): the lobby, the
+Spiral, the elevator and the finish (2:37.82) rode and read well, and the snow piled inside the 4th Avenue door became E3.
+E2 no longer waits on this task.

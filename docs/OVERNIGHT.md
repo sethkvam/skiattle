@@ -104,8 +104,8 @@ next tick is 40 minutes away; nothing is lost.
 
 > You are working on task `<id>` in this worktree. Run `tools/link_main_data.sh`, then
 > read `AGENTS.md` and `tasks/<file>`. Set the task's `Branch:` line in your first commit.
-> Do the task. Tick a **Done when** box only when its check has run. Run
-> `tools/validate.sh` before opening the PR. Open the PR against `main` with the task id in
+> Do the task. Tick a **Done when** box only when its check has run. Before opening the PR,
+> run the command `tools/gate_steps.py` prints for your diff, and paste its output in the PR. Open the PR against `main` with the task id in
 > the title and the description in `.github/pull_request_template.md`'s sections, link it
 > to this thread, start its review guide with `write_pull_request_guides`, and stop. Close
 > the task in the same PR once every box is ticked and the gate has passed
@@ -129,7 +129,7 @@ taken, so no tick launches it again.
 The reviewer reads the diff (`git diff main...<branch>`; the branch is on this machine,
 so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers four
 questions: does every ticked box have a check in the diff or the log that ran it, did the
-gate pass in the worker's last `tools/validate.sh` run, does the change touch `rider.gd`,
+worker's last gate run cover every step `tools/gate_steps.py` names for the branch, and pass, does the change touch `rider.gd`,
 `autopilot.gd` or `ride.gd` without a before-and-after trace, and does the task file close
 with the PR (`State: closed` and a dated note when every box is ticked, or
 `Status: ready-for-human` and what a person should look at). A change to the rider is one

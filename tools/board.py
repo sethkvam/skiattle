@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""The task board: every task as a card in its workflow column, a roadmap, and where the task files
+disagree with the branches and PRs. Read-only: it changes no file in the repo.
+
+    tools/board.py build [--prs FILE] [--out DIR]   write DIR/board.json and DIR/board.html
+    tools/board.py verify [--out DIR]               check DIR/board.json against the repo; exit 1 on a mismatch
+
+DIR defaults to $TMPDIR/skiattle-board. The board reads this checkout (the task files, tasks/queue.md and
+tools/tracker.sh as committed at HEAD), so build it on main or on a branch up to date with it. It also reads
+the branches and worktrees on this machine, and GitHub's PRs: with no --prs it runs `gh pr list`; an agent
+whose gh can't write a file saves that list itself, as gh's JSON or as the TSV of
+
+    gh pr list --state all --limit 500 --json number,state,headRefName,mergedAt,title \\
+        --jq '.[] | [.number,.state,.headRefName,(.mergedAt//"")[:10],.title] | @tsv'
+
+and passes it with --prs. board.html is one self-contained page (tools/board.html filled with the data),
+to open in a browser or publish as an artifact.
+
+Columns: Triage (needs-triage, needs-info), Blocked (an open Need, or a lane another task holds), Ready
+(exactly `tracker.sh ready`, in its order), In progress (taken, no PR), In review (an open PR), Needs you
+(ready-for-human) and Done (closed). A task is a bug when it fixes something already on main that fails,
+misbehaves or makes a check unreliable; BUGS below labels each task by reading it, and verify names any
+task with no label.
+"""
+import argparse
+import glob
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEMPLATE = os.path.join(ROOT, "tools", "board.html")
+
+# What was wrong, for each task that is a bug; None for one that adds something new. Read off each
+# task's ## Task section; a keyword rule tagged features (F2, L1, S6, X2) and missed T5.
+BUGS = {
+    "E3": "the library's 4th Avenue door fills with snow to the ceiling",
+    "F1": "two runs crash in their first ten metres",
+    "G2": "the gate rode scenes older than their inputs",
+    "G5": "survival's budget fails gates from machine load alone",
+    "G7": "unstable test sorts and two unexplained drifts",
+    "G9": "the sound check read the mixer before it ran",
+    "H2": "three poses hide the rider's figure",
+    "K5": "Stevens' ground sat 1 m off its DEM",
+    "K6": "lidar trees standing on rock faces",
+    "L3": "a career save truncates the file mid-write",
+    "N1": "two gate checks fail on Windows and pass on the Mac",
+    "O1": "riders fall through the Sound to the seabed",
+    "R5": "the Interlaken ravine run ships with falls",
+    "R6": "the heli flight's first view is mostly a wall",
+    "S7": "the spot finder got 2 of 23 spots' sizes wrong and missed 1",
+    "S9": "one failed lidar read stops the spot finder",
+    "T1": "the ride test failed 12 of 252 ski-area runs",
+    "T2": "a rider can't leave a kicker's lip",
+    "T3": "the board failed runs on Crystal's lidar ground",
+    "T4": "what rode before leaked into the next ride",
+    "T5": "the board skims Colman Pool with tenths of a m/s to spare",
+    "T6": "three snowskate rides part on a trunk-and-ground contact",
+    "T7": "a held trick key crashed the rider at the gate",
+    "U1": "the ride HUD's lines print over each other",
+    "U2": "the run picker's rows run past its panel",
+    "U3": "the controls page's fold and trick keys",
+    "U4": "the free-ride map's labels print over each other",
+    "U5": "race name tags pile up",
+    "W2": "a trunk and a wall block the web's views",
+}
+NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 F2 G1 G3 G4 G6 G8 H1 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 Q1 Q2 "
+               "R2 R3 R4 S1 S2 S3 S4 S5 S6 S8 V1 V2 V3 V4 V5 V6 V7 V8 W1 X1 X2 Z1".split())
+
+COLUMNS = [("triage", "Triage"), ("blocked", "Blocked"), ("ready", "Ready"), ("progress", "In progress"),
+           ("review", "In review"), ("human", "Needs you"), ("done", "Done")]
+FIELD = re.compile(r"^(State|Status|Lane|Needs|Branch|Model): *(.*)$", re.M)
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
+
+
+def sh(*args):
+    return subprocess.run(list(args), cwd=ROOT, capture_output=True, text=True, check=True).stdout
+
+
+def section(text, name):
+    m = re.search(rf"^## {re.escape(name)}\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return m.group(1) if m else ""
+
+
+def plain(md):
+    md = re.sub(r"`([^`]*)`", r"\1", md)
+    md = re.sub(r"\*\*([^*]*)\*\*", r"\1", md)
+    md = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", md)
+    return re.sub(r"\s+", " ", md).strip()
+
+
+def first_para(md):
+    for para in re.split(r"\n\s*\n", md.strip()):
+        p = para.strip()
+        if p and not p.startswith(("|", "```")):
+            return plain(p)
+    return ""
+
+
+def github_url():
+    url = git("remote", "get-url", "origin").strip()
+    m = re.match(r"(?:git@github\.com:|https://github\.com/)(.+?)(?:\.git)?$", url)
+    return "https://github.com/" + m.group(1) if m else url
+
+
+def load_prs(path):
+    if path:
+        text = open(path, encoding="utf-8").read()
+    else:
+        text = sh("gh", "pr", "list", "--state", "all", "--limit", "500", "--json", "number,state,headRefName,mergedAt,title")
+    if text.lstrip().startswith("["):
+        return [{"n": p["number"], "state": p["state"], "head": p["headRefName"],
+                 "merged": (p.get("mergedAt") or "")[:10] or None, "title": p["title"]} for p in json.loads(text)]
+    prs = []
+    for line in text.splitlines():
+        if line.strip():
+            n, state, head, merged, title = line.split("\t", 4)
+            prs.append({"n": int(n), "state": state, "head": head, "merged": merged or None, "title": title})
+    return prs
+
+
+def pr_task(pr):
+    """The task a PR does: '(ID)' at the end of its title, else a head branch that names it."""
+    m = re.search(r"\(([A-Z][0-9])\)$", pr["title"])
+    if m:
+        return m.group(1)
+    m = re.match(r"(?:night/([A-Z][0-9])-|(?:build|work)-([a-z][0-9])$)", pr["head"])
+    return (m.group(1) or m.group(2)).upper() if m else None
+
+
+def build(a):
+    head = git("rev-parse", "HEAD").strip()
+    files = [p for p in git("ls-tree", "--name-only", "HEAD:tasks").split() if re.match(r"[A-Z][0-9]-.*\.md$", p)]
+    tasks = {}
+    for fn in files:
+        text = git("show", f"HEAD:tasks/{fn}")
+        tid = fn.split("-", 1)[0]
+        fields = {k: v.strip() for k, v in FIELD.findall(text.split("\n## ", 1)[0])}
+        boxes = re.findall(r"^- \[([ x])\] ", section(text, "Done when"), re.M)
+        dates = re.findall(r"^### (\d{4}-\d{2}-\d{2})", section(text, "Comments"), re.M)
+        tasks[tid] = {
+            "id": tid, "file": f"tasks/{fn}",
+            "title": re.sub(r"^# [A-Z][0-9]+: *", "", text.splitlines()[0]),
+            "desc": first_para(section(text, "Task")),
+            "state": fields.get("State", "-"), "status": fields.get("Status", "-"), "lane": fields.get("Lane", "-"),
+            "needs": [n.strip() for n in fields.get("Needs", "-").split(",") if n.strip() not in ("", "-")],
+            "branch": fields.get("Branch", "-"), "model": fields.get("Model", "-"),
+            "ticked": sum(b == "x" for b in boxes), "total": len(boxes),
+            "lastComment": dates[-1] if dates else None,
+            "fileChanged": git("log", "-1", "--format=%cs", "HEAD", "--", f"tasks/{fn}").strip(),
+            "bug": BUGS.get(tid), "prs": [],
+        }
+
+    queue_md = git("show", "HEAD:tasks/queue.md")
+    order = re.findall(r"^\d+\. *([A-Z][0-9])\b", queue_md, re.M)
+    # Every task the Order's opening paragraph names from "A task waiting on a person is not listed" on.
+    waits = re.search(r"A task waiting on a person is not listed(.*?)(?:\n\s*\n|\Z)", queue_md, re.S)
+    queue_waits = list(dict.fromkeys(re.findall(r"\b([A-Z][0-9])\b", waits.group(1)))) if waits else []
+
+    ready = sh("tools/tracker.sh", "ready").split()
+    taken = {}
+    for line in sh("tools/tracker.sh", "taken").splitlines():
+        tid, _lane, ref = line.split()
+        taken.setdefault(tid, []).append(ref)
+
+    prs = load_prs(a.prs)
+    for pr in prs:
+        pr["task"] = pr_task(pr)
+        if pr["task"] in tasks:
+            tasks[pr["task"]]["prs"].append({"n": pr["n"], "state": pr["state"], "merged": pr["merged"]})
+    for t in tasks.values():
+        t["prs"].sort(key=lambda p: p["n"])
+
+    worktrees, cur = [], {}
+    for line in git("worktree", "list", "--porcelain").splitlines() + [""]:
+        if not line:
+            if cur:
+                worktrees.append(cur)
+            cur = {}
+            continue
+        k, _, v = line.partition(" ")
+        cur[k] = v or True
+    n_branches = len(git("for-each-ref", "--format=%(refname:short)", "refs/heads").split())
+
+    closed = {i for i, t in tasks.items() if t["state"] == "closed"}
+    open_ids = sorted(i for i, t in tasks.items() if t["state"] == "open")
+    busy = {}
+    for tid in taken:
+        if tid in tasks and tasks[tid]["status"] != "ready-for-human":
+            busy.setdefault(tasks[tid]["lane"], []).append(tid)
+
+    for tid, t in tasks.items():
+        open_prs = [p for p in t["prs"] if p["state"] == "OPEN"]
+        t["openNeeds"] = [n for n in t["needs"] if n not in closed]
+        t["takenBy"] = taken.get(tid, [])
+        reason = None
+        if t["state"] == "closed":
+            col, reason = "done", ("wontfix" if t["status"] == "wontfix" else None)
+        elif open_prs:
+            col, reason = "review", "PR " + ", ".join(f"#{p['n']}" for p in open_prs) + " open"
+        elif t["status"] == "ready-for-human":
+            col = "human"
+        elif t["takenBy"]:
+            col, reason = "progress", "on " + ", ".join(t["takenBy"])
+        elif t["status"] in ("needs-triage", "needs-info"):
+            col, reason = "triage", t["status"]
+        elif tid in ready:
+            col = "ready"
+        elif t["openNeeds"]:
+            col, reason = "blocked", "waits on " + ", ".join(t["openNeeds"])
+        elif busy.get(t["lane"]):
+            col, reason = "blocked", f"{t['lane']} lane held by " + ", ".join(busy[t["lane"]])
+        else:
+            col, reason = "blocked", "not in tracker.sh ready (unexplained)"
+        t["column"], t["reason"] = col, reason
+        t["queuePos"] = order.index(tid) + 1 if tid in order else None
+        merged = [p["merged"] for p in t["prs"] if p["merged"]]
+        t["closedOn"] = (max(merged) if merged else t["fileChanged"]) if col == "done" else None
+
+    depth = {}
+
+    def d(tid, seen=()):
+        if tid not in depth:
+            if tid in seen:
+                sys.exit(f"board: a Needs cycle through {tid}")
+            ns = tasks[tid]["openNeeds"]
+            depth[tid] = 0 if not ns else 1 + max(d(n, seen + (tid,)) for n in ns)
+        return depth[tid]
+
+    unblocks = {}
+    for tid in open_ids:
+        tasks[tid]["depth"] = d(tid)
+        for n in tasks[tid]["openNeeds"]:
+            unblocks.setdefault(n, []).append(tid)
+    for tid, t in tasks.items():
+        t["unblocks"] = sorted(unblocks.get(tid, []))
+
+    findings = []
+
+    def add(kind, ids, text):
+        findings.append({"kind": kind, "ids": ids, "text": text})
+
+    for pr in prs:
+        if pr["state"] == "OPEN" and not pr["task"]:
+            add("pr-no-task", [], f"PR #{pr['n']} “{pr['title']}” is open with no task id in its title or branch.")
+    for tid in open_ids:
+        t = tasks[tid]
+        if t["status"] == "ready-for-agent" and t["openNeeds"]:
+            add("status", [tid], f"{tid} says ready-for-agent, but its Needs {', '.join(t['openNeeds'])} are still open.")
+        if t["branch"] != "-" and not t["prs"] and t["status"] != "ready-for-human":
+            add("branch-no-pr", [tid], f"{tid} has Branch: {t['branch']} and no PR.")
+        if t["status"] == "ready-for-human" and t["total"] and t["ticked"] == t["total"]:
+            add("all-ticked", [tid], f"{tid} has all {t['total']} Done-when boxes ticked but is still open as ready-for-human. "
+                "Close it, or say what the person still has to check.")
+        if t["column"] == "blocked" and "unexplained" in (t["reason"] or ""):
+            add("unexplained", [tid], f"{tid} is open and unblocked but tracker.sh ready leaves it out.")
+    rfh = [i for i in open_ids if tasks[i]["status"] == "ready-for-human"]
+    missing = [i for i in rfh if i not in queue_waits]
+    if missing:
+        add("queue-stale", missing, "queue.md's list of tasks waiting on a person names " + ", ".join(queue_waits)
+            + "; the task files also have " + ", ".join(missing) + " as ready-for-human.")
+    gone = [i for i in order if i in closed]
+    if gone:
+        add("queue-stale", gone, "queue.md's Order still lists " + ", ".join(gone) + ", which have closed.")
+    unordered = [i for i in ready if i not in order]
+    if unordered:
+        one = len(unordered) == 1
+        add("queue-gap", unordered, ", ".join(unordered) + (" is" if one else " are") + " ready but not in queue.md's Order, "
+            "so the dispatcher reaches " + ("it" if one else "them") + " only after every listed task.")
+    for tid in sorted(closed):
+        t = tasks[tid]
+        if t["status"] != "wontfix" and t["total"] and t["ticked"] < t["total"]:
+            add("closed-unticked", [tid], f"{tid} closed with {t['ticked']}/{t['total']} Done-when boxes ticked.")
+        if not t["prs"]:
+            add("closed-no-pr", [tid], f"{tid} is closed, and no PR names it in its title or branch.")
+    unlabelled = sorted(i for i in tasks if i not in BUGS and i not in NOT_BUGS)
+    if unlabelled:
+        add("unlabelled", unlabelled, ", ".join(unlabelled) + " " + ("has" if len(unlabelled) == 1 else "have")
+            + " no bug label in tools/board.py's BUGS or NOT_BUGS.")
+    merged_heads = {p["head"] for p in prs if p["state"] == "MERGED"}
+    open_heads = {p["head"] for p in prs if p["state"] == "OPEN"}
+    stale = []
+    for w in worktrees:
+        br = str(w.get("branch") or "").replace("refs/heads/", "")
+        if w.get("worktree") == ROOT or br == "main":
+            continue
+        if w.get("detached"):
+            stale.append(f"{w['worktree']} (detached HEAD)")
+        elif br in merged_heads and br not in open_heads:
+            stale.append(f"{w['worktree']} [{br}]")
+    if stale:
+        add("stale-worktree", [], f"{len(stale)} worktrees hold a branch whose PR has merged, or a detached HEAD; AGENTS.md "
+            "says to remove them (10–20 GB each once data/ rebuilds): " + "; ".join(stale) + ".")
+
+    agents = git("show", "HEAD:AGENTS.md")
+    known = re.findall(r"^- \*\*(.+?)\*\*", section(agents, "Known issues, so nobody rediscovers them"), re.M)
+    board = {
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "sources": {"main": head[:7], "mainDate": git("log", "-1", "--format=%cs", "HEAD").strip(), "taskFiles": len(tasks),
+                    "prs": len(prs), "branches": n_branches, "worktrees": len(worktrees)},
+        "columns": [{"id": c, "title": t} for c, t in COLUMNS],
+        "lanes": sorted({t["lane"] for t in tasks.values()}),
+        "order": order, "queueWaits": queue_waits, "ready": ready, "taken": taken,
+        "openPrs": [p for p in prs if p["state"] == "OPEN"],
+        "findings": findings, "known": known,
+        "bugRule": "A task is a bug when it fixes something already on main that fails, misbehaves, or makes a check "
+                   "unreliable, rather than adding something new. Each label is a reading of the task's Task section "
+                   "(tools/board.py, BUGS), and its card says what was wrong. The repo keeps no issue tracker, so bugs live as tasks.",
+        "tasks": [tasks[i] for i in sorted(tasks)],
+        "gh": github_url(),
+    }
+    os.makedirs(a.out, exist_ok=True)
+    with open(os.path.join(a.out, "board.json"), "w") as f:
+        json.dump(board, f, indent=1)
+    page = open(TEMPLATE, encoding="utf-8").read().replace(
+        "/*__BOARD__*/null", json.dumps(board, separators=(",", ":")).replace("</", "<\\/"))
+    with open(os.path.join(a.out, "board.html"), "w") as f:
+        f.write(page)
+    cols = {c: sum(t["column"] == c for t in tasks.values()) for c, _ in COLUMNS}
+    print(f"board: {len(tasks)} tasks at {head[:7]}: " + ", ".join(f"{t} {cols[c]}" for c, t in COLUMNS))
+    for x in findings:
+        print(f"  {x['kind']}: {x['text'][:200]}")
+    print(f"board: {os.path.join(a.out, 'board.html')}")
+
+
+def verify(a):
+    """Check board.json against the repo, by reading the files again rather than reusing build's logic."""
+    B = json.load(open(os.path.join(a.out, "board.json")))
+    cards = {t["id"]: t for t in B["tasks"]}
+    ok = True
+
+    def check(name, cond, detail=""):
+        nonlocal ok
+        ok &= bool(cond)
+        print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+
+    paths = sorted(glob.glob(os.path.join(ROOT, "tasks", "[A-Z][0-9]-*.md")))
+    text = {os.path.basename(p).split("-", 1)[0]: open(p, encoding="utf-8").read() for p in paths}
+    state = {i: re.search(r"^State: *(\S+)", t, re.M).group(1) for i, t in text.items()}
+    n_open = sum(v == "open" for v in state.values())
+    cols = {}
+    for t in B["tasks"]:
+        cols[t["column"]] = cols.get(t["column"], 0) + 1
+    check("one card per task file", sorted(cards) == sorted(text) and len(B["tasks"]) == len(text),
+          f"{len(B['tasks'])} cards, {len(text)} files")
+    check("every card in one known column", all(t["column"] in {c["id"] for c in B["columns"]} for t in B["tasks"]), str(cols))
+    check("open and closed match the files' State lines", cols.get("done", 0) == len(text) - n_open,
+          f"files: {n_open} open, {len(text) - n_open} closed; board: {len(B['tasks']) - cols.get('done', 0)} open")
+    ready = sh("tools/tracker.sh", "ready").split()
+    taken = sorted({l.split()[0] for l in sh("tools/tracker.sh", "taken").splitlines()})
+    check("Ready column == tracker.sh ready", sorted(t["id"] for t in B["tasks"] if t["column"] == "ready") == sorted(ready), str(ready))
+    check("taken cards == tracker.sh taken", sorted(t["id"] for t in B["tasks"] if t["takenBy"]) == taken, str(taken))
+    for p in B["openPrs"]:
+        on_card = any(any(q["n"] == p["n"] and q["state"] == "OPEN" for q in t["prs"]) for t in B["tasks"])
+        listed = any(f["kind"] == "pr-no-task" and f"#{p['n']} " in f["text"] for f in B["findings"])
+        check(f"open PR #{p['n']} is on a card or listed as having no task", on_card or listed)
+    rng = random.Random(a.seed)
+    for tid in rng.sample(sorted(text), min(5, len(text))):
+        t, src = cards[tid], text[tid]
+        head = src.split("\n## ", 1)[0]
+        get = lambda k: (re.search(rf"^{k}: *(.*)$", head, re.M) or [None, "-"])[1].strip()
+        done = re.search(r"^## Done when\s*\n(.*?)(?=^## |\Z)", src, re.M | re.S).group(1)
+        want = {"State": get("State"), "Status": get("Status"), "Lane": get("Lane"), "Branch": get("Branch"),
+                "Needs": [n.strip() for n in get("Needs").split(",") if n.strip() not in ("", "-")],
+                "ticked": len(re.findall(r"^- \[x\] ", done, re.M)), "total": len(re.findall(r"^- \[[ x]\] ", done, re.M))}
+        got = {"State": t["state"], "Status": t["status"], "Lane": t["lane"], "Branch": t["branch"], "Needs": t["needs"],
+               "ticked": t["ticked"], "total": t["total"]}
+        diffs = [f"{k}: board {got[k]!r}, file {want[k]!r}" for k in want if got[k] != want[k]]
+        check(f"card {tid} matches its file", not diffs, "; ".join(diffs) or f"{t['column']}")
+    order = re.findall(r"^\d+\. *([A-Z][0-9])\b", open(os.path.join(ROOT, "tasks", "queue.md")).read(), re.M)
+    nxt = next((i for i in order if i in ready), ready[0] if ready else None)
+    check("next launch == the first queue.md entry tracker.sh calls ready", (B["ready"] or [None])[0] == nxt, str(nxt))
+    rfh = sorted(i for i, s in text.items() if re.search(r"^Status: *ready-for-human", s, re.M))
+    check("Needs you == every ready-for-human file", sorted(t["id"] for t in B["tasks"] if t["column"] == "human") == rfh, str(rfh))
+    check("every task has a bug label", not [f for f in B["findings"] if f["kind"] == "unlabelled"])
+    print("board verify: " + ("ok" if ok else "FAILED"))
+    return 0 if ok else 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    out = os.path.join(os.environ.get("TMPDIR", "/tmp"), "skiattle-board")
+    b = sub.add_parser("build")
+    b.add_argument("--prs", help="gh's PR list, as JSON or TSV; with none, runs gh pr list")
+    b.add_argument("--out", default=out)
+    v = sub.add_parser("verify")
+    v.add_argument("--out", default=out)
+    v.add_argument("--seed", type=int, default=20261106, help="which five cards to check field by field")
+    a = ap.parse_args()
+    if a.cmd == "build":
+        build(a)
+    else:
+        sys.exit(verify(a))
+
+
+if __name__ == "__main__":
+    main()
