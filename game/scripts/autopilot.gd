@@ -3,7 +3,8 @@ extends RefCounted
 ## and a demo: it steers at a point ahead on the line (pure pursuit, looking further ahead the
 ## faster it goes), brakes so that it reaches every turn ahead slow enough to hold at most a_lat of
 ## sideways acceleration and every lip ahead (where the snow steepens or drops away) slow enough to
-## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step. Before
+## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step: a second
+## under 0.6 m/s, counted only while the rider is up and since its last put-back. Before
 ## water it lets the speed run instead, as a pond skim needs it, braking only for lips. In the air it
 ## does no tricks (it holds every trick key at nothing) and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
@@ -34,6 +35,7 @@ var v_max := 0.0     # the speed it allows now
 ## terrain's own heights at 0.5 m apart, enough to pass LIP_STEEPENS and brake for lips that aren't there.
 var through: Array[RID] = []
 var _stuck := 0.0
+var _clock := 0.0  # the rider's clock on its last frame: place() starts it again, so a smaller one is a put-back
 var _rejoin := false
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every metre (INF: no lip)
@@ -53,6 +55,11 @@ func drive(r, delta: float) -> void:
 	r.grab = false
 	r.deck_flip = 0
 	r.deck_shove = 0
+	# Down is not stuck, and a put-back starts the count again: neither leaves a hop waiting for the rider once it is up.
+	var counting: bool = not r.fallen and r.clock >= _clock
+	_clock = r.clock
+	if not counting:
+		_stuck = 0.0
 	if _snow.is_empty():
 		_read_snow(r)
 	var at: Dictionary = course.locate(r.global_position, s)
@@ -88,7 +95,8 @@ func drive(r, delta: float) -> void:
 	v_max = allowed(s, not skim)
 	r.brake = spd > v_max + 1.5 and not r.on_water
 	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
-	_stuck = _stuck + delta if spd < 0.6 else 0.0
+	if counting:
+		_stuck = _stuck + delta if spd < 0.6 else 0.0
 	r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
 	r.wall_ride = false  # it stays off walls; this lets go of one if the keys handed over on it
 

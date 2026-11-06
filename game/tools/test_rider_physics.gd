@@ -68,7 +68,8 @@
 # After the rope lets go over its anchor, within MIN_ROPE, down or at a wall ride's start, a web key still held shoots
 # nothing until it is let go and pressed again, and a press after a miss let go shoots on its first frame.
 # A crash into a wall 44 m up falls about 3 s, lands down, and gets up GETUP_S after the touchdown: the cap of
-# SLIDE_MAX_S counts only the time on the snow.
+# SLIDE_MAX_S counts only the time on the snow. The autopilot's stuck timer stays at nothing while the rider is down
+# and after a put-back.
 #
 # place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
 # rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
@@ -191,6 +192,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _modes(world) and ok
 	ok = await _knocks(world) and ok
 	ok = await _autopilot_keys(world) and ok
+	ok = await _autopilot_stuck(world) and ok
 	ok = await _place_resets(world) and ok
 	return ok
 
@@ -2637,5 +2639,37 @@ func _high_fall(world: Node3D) -> bool:
 	await _free(rider)
 	wall.queue_free()
 	floor.queue_free()
+	await physics_frame
+	return good
+
+
+## The autopilot's stuck timer (task I4): it doesn't count while the rider is down, so it has no hop waiting as the rider
+## gets up, and a put-back (place(), which starts the rider's clock again) starts it at nothing.
+func _autopilot_stuck(world: Node3D) -> bool:
+	var ground := _flat(world, Vector3(100.0, 1.0, 400.0), 1)
+	var line = Course.new()
+	line.points = PackedVector3Array([Vector3(0.0, 1.0, 50.0), Vector3(0.0, 1.0, -300.0)])
+	line._measure()
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var bot = Autopilot.new(line)
+	rider.driver = bot
+	rider.place(Vector3(0.0, 4.0, 0.0), Vector3.FORWARD)  # 4 m onto flat snow: a crash
+	var fell := await _until(func(): return rider.fallen, 3.0)
+	var most := 0.0
+	var frames := 0
+	while rider.fallen and frames < 5 * Engine.physics_ticks_per_second:
+		await physics_frame
+		frames += 1
+		most = maxf(most, bot._stuck)
+	var stuck_up: float = bot._stuck
+	bot._stuck = 0.9  # as if it had stood still most of the second before a hop
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	await physics_frame
+	var put_back: float = bot._stuck
+	var good: bool = fell and not rider.fallen and most == 0.0 and put_back == 0.0
+	print("autopilot down %.2f s: stuck at most %.2f s while down, %.2f s on getting up; put back with 0.9 s stuck: %.2f s  -> %s"
+			% [frames / float(Engine.physics_ticks_per_second), most, stuck_up, put_back, "PASS" if good else "FAIL"])
+	await _free(rider)
+	ground.queue_free()
 	await physics_frame
 	return good
