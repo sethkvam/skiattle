@@ -120,9 +120,9 @@ def _load(i, j):
     f = _tile_path(i, j)
     if not f.exists():
         _batch([(i, j)]) if APART else _fetch(i, j)
-    d = np.load(f)
-    return {"x": d["x"] / 100.0 + i * TILE, "y": d["y"] / 100.0 + j * TILE, "z": d["z"] / 100.0 + float(d["z0"]),
-            "cls": d["cls"], "rn": d["rn"], "nr": d["nr"]}
+    with np.load(f) as d:  # closed here, not at a collection: Windows can't remove a file that's open
+        return {"x": d["x"] / 100.0 + i * TILE, "y": d["y"] / 100.0 + j * TILE, "z": d["z"] / 100.0 + float(d["z0"]),
+                "cls": d["cls"], "rn": d["rn"], "nr": d["nr"]}
 
 
 def tiles_of(x0, y0, x1, y1):
