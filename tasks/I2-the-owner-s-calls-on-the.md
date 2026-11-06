@@ -64,6 +64,6 @@ each on 2026-11-06; this task builds the answers. None touches `rider.gd`, `auto
   beside assisted bronze. The wall rule was already there (the rider is off the snow on a wall), so only the manual
   changed. Under the cap a trick still going pays nothing (`Session.closed`), a README known limit.
   `tools/ride_trace.sh` recorded before the first script edit and on `35b125d`: `diff` finds all 12 traces (four areas,
-  three riders, 548 rides) byte for byte the same. The 46 steps `tools/gate_steps.py` names passed on `35b125d` with
+  three riders, 822 rides) byte for byte the same. The 46 steps `tools/gate_steps.py` names passed on `35b125d` with
   this file closed in 2797 s (`validate: partial`): city 15/15 on both riders, Baker 45/45, Stevens 75/75, Crystal
   139/139 on both.
