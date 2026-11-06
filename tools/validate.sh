@@ -211,8 +211,8 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot career_after_quit 60 --script res://tools/test_career.gd -- --after-quit "$logdir/career_quit"
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	# 165 to 245 s alone, 621 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
-	# catches a script that throws and hangs, so it has rivals' room rather than a busy machine's time.
-	run_godot survival 1500 --script res://tools/test_survival.gd
+	# catches a script that throws and hangs, so it has room for that load and reports a hang in 15 minutes.
+	run_godot survival 900 --script res://tools/test_survival.gd
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
 	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
