@@ -11,7 +11,8 @@
 #      building;
 #   5. the plank and the walker: F waits out a change-over, T does nothing on foot, the skins come off with the plank
 #      and the free-ride's push stays; Esc holds the walker, Restart and the way out end it, and a heli takes it aboard;
-#   6. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back.
+#   6. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back;
+#   7. off the end of the Fauntleroy dock it goes down through the Sound, 30 m deep there, and is put back for "sunk".
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd
 extends SceneTree
@@ -30,6 +31,7 @@ const BLAINE := "East Blaine Street"
 const DOWNTOWN := Rect2(-1500.0, -3500.0, 2500.0, 3500.0)  # m: x, z, where the walls are looked for
 const LOW_M := Vector2(8.0, 18.0)   # m, the height of a building to climb in this test's time
 const LEDGE_M := Vector2(0.7, 1.2)  # m, a ledge by its height: 56_street_spots.py's up to its limit
+const DOCK_WAIT_S := 90.0        # s to walk off the Fauntleroy dock's end, 46 m out, and be put back
 const TALL_M := 45.0            # m over which curtain-class buildings stand (50_export_engine.py)
 const TOWER_S := 60.0           # s climbed of a tower: the rate there, not the whole of it
 const WALK_S := 300.0
@@ -120,7 +122,7 @@ func _run() -> void:
 	ride._use_profile("ski")
 	var ok := true
 	var only := OS.get_cmdline_user_args()
-	for section in [_on_the_flat, _blaine, _walls, _the_plank, _random_walks, _at_a_ski_area]:
+	for section in [_on_the_flat, _blaine, _walls, _the_plank, _random_walks, _into_the_sound, _at_a_ski_area]:
 		if not only.is_empty() and not String(section.get_method()).substr(1) in only:  # a name from the command line alone
 			continue
 		var t1 := Time.get_ticks_msec()
@@ -128,6 +130,41 @@ func _run() -> void:
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
 	print("walker: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
+
+
+## Out of the bindings where the High Point run finishes on the Fauntleroy dock's deck, then west off its end: the water
+## carries no one on foot, so the walker goes down through it to the sea bed and must be put back for "sunk", however
+## deep it has gone by then.
+func _into_the_sound(ride: Node) -> bool:
+	print("Off the Fauntleroy dock")
+	var c = ride._course_named("High Point to the Fauntleroy ferry")
+	var west := Vector3.LEFT
+	var r: CharacterBody3D = await _riding_at(ride, STREET_A, west)
+	r.place(c.point_at(c.length) + Vector3.DOWN * 0.85, west)  # its finish: course points sit 1 m over the snow
+	var w: CharacterBody3D = await _step_out(ride)
+	var ok := _check("out of the bindings on the dock's deck, %.2f m up" % w.global_position.y, ride.on_foot)
+	await _seconds(Walker.BINDINGS_S + 0.2)
+	var level: float = ride._free_places().sound_y
+	var resets0: int = ride.free_ride.resets.size()
+	w.heading = west
+	(w.driver as Hold).move = 1.0
+	var lowest := INF
+	var under_t := -1.0  # s when its soles went WADE_M under the water's level
+	var t := 0.0
+	while ride.free_ride.resets.size() == resets0 and t < DOCK_WAIT_S:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		lowest = minf(lowest, w.global_position.y)
+		if under_t < 0.0 and w.global_position.y < level - Walker.WADE_M:
+			under_t = t
+	var back: bool = ride.free_ride.resets.size() > resets0
+	var why: String = ride.free_ride.resets[-1].why if back else ""
+	var after := "put back for \"%s\" %.1f s after going under, %s" % [why, t - under_t, "on foot" if ride.on_foot else "on the plank"] if back \
+			else "not put back in %.0f s" % t
+	ok = _check("walked off its end: %.1f s in it went under, %.1f m under the water at the lowest, and was %s" % [under_t, level - lowest, after],
+			back and why == "sunk" and ride.on_foot and under_t > 0.0 and t - under_t < FreeRide.SUNK_S + 1.0) and ok
+	ride._show_menu()
+	return ok
 
 
 func _on_the_flat(ride: Node) -> bool:

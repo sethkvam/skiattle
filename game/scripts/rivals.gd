@@ -18,6 +18,7 @@ extends RefCounted
 const Autopilot = preload("res://scripts/autopilot.gd")
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
+const Survival = preload("res://scripts/survival.gd")
 
 const LINE_STEP_M := 4.0    # m between a racing line's corridor readings
 const OFF_STEP_M := 0.75    # m between the readings out across the corridor
@@ -120,7 +121,7 @@ class Lines:
 		course = c
 		scene = map_root
 		space = physics
-		_reader = _Reader.new(scene.get_node_or_null("Terrain3D"), space, exclude)
+		_reader = _Reader.new(scene.get_node_or_null("Terrain3D"), space, exclude, Survival.sound_y(scene))
 		var n := maxi(int(c.length / LINE_STEP_M), 2) + 1
 		step = c.length / (n - 1)
 		base.resize(n)
@@ -429,10 +430,12 @@ class _Reader:
 	var ray: PhysicsRayQueryParameters3D
 	var sweep: PhysicsShapeQueryParameters3D
 	var chord: PhysicsShapeQueryParameters3D
+	var sound_y := -INF
 
-	func _init(t: Node, s: PhysicsDirectSpaceState3D, exclude: Array[RID]) -> void:
+	func _init(t: Node, s: PhysicsDirectSpaceState3D, exclude: Array[RID], level := -INF) -> void:
 		terrain = t
 		space = s
+		sound_y = level
 		ray = PhysicsRayQueryParameters3D.new()
 		ray.exclude = exclude
 		var ball := SphereShape3D.new()
@@ -462,7 +465,7 @@ class _Reader:
 		var hit := space.intersect_ray(ray)
 		if not hit.is_empty():
 			if hit.collider is CollisionObject3D and (hit.collider.collision_layer & Rider.WATER_LAYER) != 0:
-				return NAN
+				return h if Survival.CityWorld.sound_under(hit.position.y, h, sound_y) else NAN
 			h = hit.position.y if is_nan(h) else maxf(h, hit.position.y)
 		return h
 

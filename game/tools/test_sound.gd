@@ -28,6 +28,9 @@ const RIDE_S := 20
 const HOLD_V := 20.0        # m/s the rider is held at for the rules
 const SETTLE_FRAMES := 40   # physics frames for a loop to reach its level (RISE_DB_S and FALL_DB_S)
 const TOL_DB := 0.01
+const MIXES := 2              # whole mixes a bus is read over, after whatever was set before (_peak)
+const MIX_APART_US := 40000   # under half the 93 ms between the Dummy driver's mixes: a new one
+const MIX_TIMEOUT_MS := 5000  # a mixer this late has stopped, and the reading fails
 
 var _saves := ""  # the scratch folder
 
@@ -144,8 +147,8 @@ func _ride_and_check() -> PackedStringArray:
 	_check("louder at speed: %.1f to %.1f m/s, hiss %+.1f dB, wind %+.1f dB" % [_mean(slow, "v"), _mean(fast, "v"), d_hiss, d_wind],
 			d_hiss > 1.0 and d_wind > 5.0)
 	# The wall clock's mixer, not the physics: the frames above run as fast as the machine can.
-	var fx_peak := await _peak(&"Effects", 200)
-	var wind_peak := await _peak(&"Wind", 200)
+	var fx_peak := await _peak(&"Effects")
+	var wind_peak := await _peak(&"Wind")
 	_check("out of the mixer: Effects peak %.1f dB, Wind peak %.1f dB" % [fx_peak, wind_peak],
 			fx_peak > -60.0 and wind_peak > -60.0)
 	return lines
@@ -490,28 +493,25 @@ func _volume_checks() -> void:
 		settings.set_value(key, 1.0)
 	ride.state = ride.State.RIDE
 	await _hold({})
-	var effects_on := await _peak(&"Effects", 200)
-	var wind_on := await _peak(&"Wind", 200)
-	var master_on := await _peak(&"Master", 200)
+	var effects_on := await _peak(&"Effects")
+	var wind_on := await _peak(&"Wind")
+	var master_on := await _peak(&"Master")
 	_check("playing: Effects %.1f dB, Wind %.1f dB, Master %.1f dB" % [effects_on, wind_on, master_on],
 			effects_on > -60.0 and wind_on > -60.0 and master_on > -60.0)
 	settings.set_value("volume_wind", 0.0)
-	await _settle_mixer()
-	var wind_off := await _peak(&"Wind", 150)
-	var effects_kept := await _peak(&"Effects", 150)
+	var wind_off := await _peak(&"Wind")
+	var effects_kept := await _peak(&"Effects")
 	_check("wind muted: Wind %.0f dB, Effects still %.1f dB" % [wind_off, effects_kept], wind_off < -150.0 and effects_kept > -60.0)
 	settings.set_value("volume_wind", 1.0)
 	settings.set_value("volume_effects", 0.0)
-	await _settle_mixer()
-	var fx_off := await _peak(&"Effects", 150)
-	var wind_kept := await _peak(&"Wind", 150)
+	var fx_off := await _peak(&"Effects")
+	var wind_kept := await _peak(&"Wind")
 	_check("effects muted: Effects %.0f dB, Wind still %.1f dB" % [fx_off, wind_kept], fx_off < -150.0 and wind_kept > -60.0)
 	settings.set_value("volume_effects", 1.0)
 	settings.set_value("volume_master", 0.0)
-	await _settle_mixer()
 	var peaks := {}
 	for bus in [&"Master", &"Effects", &"Wind"]:
-		peaks[bus] = await _peak(bus, 150)
+		peaks[bus] = await _peak(bus)
 	_check("master muted: silence on every bus %s, each marked muted" % str(peaks), peaks.values().all(func(p: float) -> bool: return p < -150.0)
 			and AudioServer.is_bus_mute(0) and AudioServer.is_bus_mute(1) and AudioServer.is_bus_mute(2))
 	DirAccess.remove_absolute(settings.path)
@@ -534,22 +534,39 @@ func _names() -> Array:
 	return sound.heard.map(func(h: Dictionary) -> String: return h.name)
 
 
-## The highest a bus's left channel reads over this much wall-clock time.
-func _peak(bus: StringName, ms: int) -> float:
+## The highest a bus's left channel reads over MIXES whole mixes that started after this call, so no
+## reading predates a change made before it. Godot 4.7's Dummy driver mixes 4096 frames and then sleeps
+## 4096 / 44100 s, so a mix starts about every 98 ms (93 ms asleep, the rest oversleep and the mix): a fixed
+## wait of 100 ms left 2 ms to spare, and a late mix read a muted bus at its old level (task G9). A mixer
+## that hasn't run in MIX_TIMEOUT_MS fails the check: the reading is NAN, which passes no comparison.
+func _peak(bus: StringName) -> float:
 	var i := AudioServer.get_bus_index(bus)
 	var best := -999.0
+	var after := Time.get_ticks_usec()
 	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < ms:
+	var mixes := 0
+	while mixes < MIXES:
 		await process_frame
+		if Time.get_ticks_msec() - t0 > MIX_TIMEOUT_MS:
+			_check("%s: %d mixes within %d ms (%d came)" % [bus, MIXES, MIX_TIMEOUT_MS, mixes], false)
+			return NAN
+		var start := _mix_started()
+		if start <= after:
+			continue
+		# Over 40 ms after the last mix counted: a new mix, unless this thread stalled 40 ms inside
+		# _mix_started, which would only end the reading a mix early, never take a stale one.
+		after = start + MIX_APART_US
+		mixes += 1
 		best = maxf(best, AudioServer.get_bus_peak_volume_left_db(i, 0))
 	return best
 
 
-## Long enough on the wall clock for the mixer to have run with the change.
-func _settle_mixer() -> void:
-	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 100:
-		await process_frame
+## No later than the start of the last mix to finish, on Time.get_ticks_usec()'s clock. The driver
+## stamps a mix's start and mixes holding its lock, and get_time_since_last_mix takes that lock, so the
+## mix it times has finished. It times from a clock read after ours, so this errs early, never late.
+func _mix_started() -> int:
+	var now := Time.get_ticks_usec()
+	return now - ceili(AudioServer.get_time_since_last_mix() * 1e6) - 1
 
 
 func _check(what: String, cond: bool) -> bool:

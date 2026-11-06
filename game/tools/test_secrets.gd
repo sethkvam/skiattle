@@ -53,8 +53,9 @@ func _run() -> void:
 
 
 ## A row of the run picker's list: a run's own button, ahead of its Trick variant, or a bus's.
+## A run's button, from its row; null for a bus's fold of events (L4).
 func _run_button_of(row: Node) -> Button:
-	return row.get_child(0) if row is HBoxContainer else row
+	return row.get_child(0) if row is HBoxContainer else row as Button
 
 
 func _first_run() -> void:
@@ -137,7 +138,7 @@ func _after_restart() -> void:
 		return
 	var listed := false
 	for child in ride._menu_list.get_children():
-		if _run_button_of(child).text.contains(b.run):
+		if _run_button_of(child) and _run_button_of(child).text.contains(b.run):
 			listed = true
 	_check("after a restart: the menu has its button", listed)
 	var n_picked := 0
@@ -188,7 +189,7 @@ func _find_from_the_menu(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 
 func _menu_has(ride: Node, run: String) -> bool:
 	for child in ride._menu_list.get_children():
-		if _run_button_of(child).text.contains(run):
+		if _run_button_of(child) and _run_button_of(child).text.contains(run):
 			return true
 	return false
 

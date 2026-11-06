@@ -677,7 +677,8 @@ func _show_menu() -> void:
 		(first.get_child(0) if first is HBoxContainer else first).grab_focus.call_deferred()
 
 
-## The run buttons, with the best time on the rider picked, then the buses.
+## The run buttons, with the best time on the rider picked, then the buses, each with the fold of the events it
+## goes to (Fold_bus_<key>) under it.
 func _fill_runs() -> void:
 	for b in _menu_list.get_children():
 		_menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
@@ -700,6 +701,7 @@ func _fill_runs() -> void:
 	if _maps:
 		var where: String = get_parent().get_meta("title", "Seattle")
 		_title.text = "Skiattle: %s: pick a run" % where
+		var behind := _bus_venues()
 		for r in _maps.departures():
 			var b := Button.new()
 			b.name = "Bus_%s" % r.key
@@ -708,6 +710,8 @@ func _fill_runs() -> void:
 			b.add_theme_font_size_override("font_size", 18)
 			b.pressed.connect(_maps.board.bind(r))
 			_menu_list.add_child(b)
+			if behind.has(r.key):
+				_add_bus_fold(r.key, behind[r.key])
 
 
 ## Put the rider on the profile of that kind ("ski", "snowboard", ...), remember it, and show that
@@ -1320,49 +1324,173 @@ func _build_event_hud() -> void:
 	_positions.offset_top = 76
 
 
-## The events by venue, this map's first, over the runs: buttons Event_<id>, those elsewhere or
-## not built yet greyed with the reason.
+## The events over the runs: this map's first, by venue, as buttons Event_<id>, those not built yet greyed with the
+## reason. A venue's races (format "race") fold under one heading, closed at first. The other maps' events are
+## under the runs, each behind the fold beside its bus (_bus_venues); with no buses they stay here, greyed "by bus".
 func _fill_events() -> void:
 	for c in _event_list.get_children():
 		_event_list.remove_child(c)
 		c.queue_free()
-	var list: Array = events_data.get("events", [])
-	if list.is_empty():
+	if events_data.get("events", []).is_empty():
 		return
-	var here := String(get_parent().get_meta("map_key", "seattle"))
-	var venues: Array = [here]
-	for e in list:
-		if not e.venue in venues:
-			venues.append(e.venue)
-	var names: Dictionary = events_data.get("venues", {})
+	var venues := _event_venues()
+	var behind: Array = []
+	for vs in _bus_venues().values():
+		behind += vs
 	_event_list.add_child(_heading("Events"))
 	for v in venues:
-		var at: Array = list.filter(func(e): return e.venue == v)
-		if at.is_empty():
-			continue
-		_event_list.add_child(_heading("  %s" % names.get(v, v), 18))
-		for e in at:
-			var why := ""
-			if v != here:
-				why = "by bus"
-			elif e.get("needs", "") != "":
-				why = "%s builds it" % e.needs
-			elif _course_named(e.get("course", "")) == null:
-				why = "its run isn't on this map"
-			# An event with its own riders ("riders", the default first) has a button each, with its own results.
-			var kinds: Array = e.get("riders", [""])
-			for i in kinds.size():
-				var kind: String = kinds[i]
-				var id := _career_id(e, kind)
-				var b := Button.new()
-				b.name = "Event_%s" % id
-				b.text = "    %s   %s%s%s" % [e.name, _event_line(e, kind), career.medal_line(id), "   (%s)" % why if why != "" else ""]
-				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				b.add_theme_font_size_override("font_size", 20)
-				b.disabled = why != ""
-				b.pressed.connect(start_event.bind(e, kind))
-				_event_list.add_child(b)
+		if not v in behind:
+			_add_venue(_event_list, v)
 	_event_list.add_child(_heading("Runs: timed, or Trick beside each"))
+
+
+## The venues with events: this map's first, then the others as events.json lists them.
+func _event_venues() -> Array:
+	var venues: Array = [_map_key()]
+	for e in events_data.get("events", []):
+		if not e.venue in venues:
+			venues.append(e.venue)
+	return venues
+
+
+func _map_key() -> String:
+	return String(get_parent().get_meta("map_key", "seattle"))
+
+
+## Which other maps' events go behind which bus, {route key: [venues]}: a map's behind the bus to it, and on a map
+## with only one bus out (a ski area's, back to Seattle) every other map's behind that one, each under its venue's
+## name. A map no bus here goes to stays over the runs, and so does every other map's with no Maps autoload.
+func _bus_venues() -> Dictionary:
+	var out := {}
+	if _maps == null:
+		return out
+	var keys: Array = _maps.departures().map(func(r: Dictionary) -> String: return r.key)
+	for v in _event_venues().slice(1):
+		var k = v if v in keys else (keys[0] if keys.size() == 1 else null)
+		if k != null:
+			out[k] = out.get(k, []) + [v]
+	return out
+
+
+## Venue v's events into box, under its name if named: a button each (one per rider for an event with riders of its
+## own), then its races in one fold. Returns every event button it added, the folded ones too.
+func _add_venue(box: VBoxContainer, v: String, named := true) -> Array:
+	var at: Array = events_data.get("events", []).filter(func(e): return e.venue == v)
+	if at.is_empty():
+		return []
+	if named:
+		box.add_child(_heading("  %s" % _venue_name(v), 18))
+	var shown: Array = []
+	var races: Array = []
+	for e in at:
+		for b in _event_buttons(e, v):
+			if e.format == "race":
+				races.append(b)
+			else:
+				box.add_child(b)
+				shown.append(b)
+	if not races.is_empty():
+		var items := VBoxContainer.new()
+		for b in races:
+			items.add_child(b)
+		box.add_child(_fold("races_%s" % v, "Races", items, races))
+	return shown + races
+
+
+func _venue_name(v: String) -> String:
+	return String(events_data.get("venues", {}).get(v, v))
+
+
+## Event e's buttons at venue v: one, or one per rider of its own ("riders", the default first), each with its own
+## results; greyed with the reason it can't be ridden from here.
+func _event_buttons(e: Dictionary, v: String) -> Array:
+	var why := ""
+	if v != _map_key():
+		why = "by bus"
+	elif e.get("needs", "") != "":
+		why = "%s builds it" % e.needs
+	elif _course_named(e.get("course", "")) == null:
+		why = "its run isn't on this map"
+	var out: Array = []
+	for kind: String in e.get("riders", [""]):
+		var id := _career_id(e, kind)
+		var b := Button.new()
+		b.name = "Event_%s" % id
+		b.text = "    %s   %s%s%s" % [e.name, _event_line(e, kind), career.medal_line(id), "   (%s)" % why if why != "" else ""]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 20)
+		b.disabled = why != ""
+		b.pressed.connect(start_event.bind(e, kind))
+		b.set_meta("career_id", id)
+		out.append(b)
+	return out
+
+
+## Under bus `key`'s button: the events of the venues it goes to, in a fold of their own, so pressing the bus still
+## boards it. One venue goes in unnamed (the bus names it); a ski area's one bus holds each under its name.
+func _add_bus_fold(key: String, venues: Array) -> void:
+	var items := VBoxContainer.new()
+	var buttons: Array = []
+	for v in venues:
+		buttons += _add_venue(items, v, venues.size() > 1)
+	if buttons.is_empty():
+		return
+	var names := PackedStringArray(venues.map(_venue_name))
+	var at := names[0] if names.size() == 1 else "%s and %s" % [", ".join(names.slice(0, -1)), names[-1]]
+	var fold := _fold("bus_%s" % key, "Events at %s, by bus" % at, items, buttons)
+	fold.get_node("Toggle").add_theme_font_size_override("font_size", 18)
+	_menu_list.add_child(fold)
+
+
+## Each fold's state by key ("races_seattle", "bus_stevens"): true once the player opens it. Kept through a refill
+## of the list (a rider pick, back from a run); a new map starts with every fold closed.
+var _folds_open := {}
+
+
+## A fold named Fold_<key>: a toggle over items, closed at first and after that as the player left it. The toggle
+## reads "▸ <title>: <buttons>" and the medals held in them, so a closed fold hides no result.
+func _fold(key: String, title: String, items: VBoxContainer, buttons: Array) -> VBoxContainer:
+	var fold := VBoxContainer.new()
+	fold.name = "Fold_%s" % key
+	var open: bool = _folds_open.get(key, false)
+	var t := Button.new()
+	t.name = "Toggle"
+	t.toggle_mode = true
+	t.button_pressed = open
+	t.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	t.add_theme_font_size_override("font_size", 20)
+	var said := "%s: %d%s" % [title, buttons.size(), _medals_held(buttons)]
+	t.text = "    %s %s" % ["▾" if open else "▸", said]
+	fold.add_child(t)
+	items.name = "Items"
+	items.visible = open
+	fold.add_child(items)
+	t.toggled.connect(func(on: bool) -> void:
+		_folds_open[key] = on
+		items.visible = on
+		t.text = "    %s %s" % ["▾" if on else "▸", said])
+	return fold
+
+
+## The medals held in these event buttons, the best of each button's clean and assisted ones: "   Gold 1, Bronze 2",
+## or "" for none.
+func _medals_held(buttons: Array) -> String:
+	var order := ["gold", "silver", "bronze"]
+	var n := [0, 0, 0]
+	for b in buttons:
+		var id: String = b.get_meta("career_id")
+		var best := order.size()
+		for k in [id, Bests.key_in(id, Bests.ASSISTED)]:
+			var i := order.find(career.medals.get(k, ""))
+			if i >= 0:
+				best = mini(best, i)
+		if best < order.size():
+			n[best] += 1
+	var held := PackedStringArray()
+	for i in order.size():
+		if n[i] > 0:
+			held.append("%s %d" % [order[i].capitalize(), n[i]])
+	return "   " + ", ".join(held) if not held.is_empty() else ""
 
 
 func _heading(text: String, size := 22) -> Label:
@@ -1474,8 +1602,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 			stage = "biathlon"
 			_carry_rifle()
 		"survival":
-			_sound_y = Survival.sound_y(get_parent())
-			var world = Survival.CityWorld.new(_terrain, rider.get_world_3d().direct_space_state, _sound_y)
+			var world = Survival.CityWorld.new(_terrain, rider.get_world_3d().direct_space_state, Survival.sound_y(get_parent()))
 			survival = Survival.Run.new(world, hash(e.id) ^ (survival_seed if survival_seed >= 0 else Time.get_ticks_usec()))
 			survival.instant_pick = survival_instant
 			var order: Array = e.get("shuttle", []).map(_course_named).filter(func(x): return x != null)
@@ -2554,7 +2681,6 @@ var _pointer: Label
 var _arrow: Polygon2D
 var _choices: Label
 var _shuttle_pause := 0.0      # s left of waiting at a shuttle's drop
-var _sound_y := -INF           # the Sound's surface on this map
 var _ground_at := Vector3.ZERO # the last place on the ground, and the way the rider was going there
 var _ground_dir := Vector3.FORWARD
 var _ground_s := 0.0           # s since it was kept
@@ -2598,7 +2724,7 @@ func _follow_survival(delta: float) -> void:
 	if survival.shuttle_ready != null:
 		_take_shuttle()
 		return
-	if rider.sunk or rider.global_position.y < _sound_y - 1.0:  # the Sound's collider stops short of West Seattle (Survival.sound_y)
+	if rider.sunk:
 		_sunk_s += delta
 		_middle.text = "Sunk: too slow to skim"
 		if _sunk_s > SUNK_S:
