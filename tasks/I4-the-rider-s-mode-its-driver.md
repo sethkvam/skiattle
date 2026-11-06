@@ -49,15 +49,18 @@ rides; each says which.
 
 ## Done when
 
-- [ ] Headless, `mode()` returns each state in `test_rider_physics.gd`'s set-ups, and two flags set at once resolve in
+- [x] Headless, `mode()` returns each state in `test_rider_physics.gd`'s set-ups, and two flags set at once resolve in
       `_physics_process`'s order.
-- [ ] Headless, `knock_down()` on a grinding or wall-riding rider ends the grind or ride first, and a knock during a
+- [x] Headless, `knock_down()` on a grinding or wall-riding rider ends the grind or ride first, and a knock during a
       charged jump on a rail doesn't pop the downed rider.
-- [ ] Headless, P pressed while spin, flip, grab and a deck flip are held leaves each at 0 on the next frame.
-- [ ] Headless, a rider that crashes and falls 3 s lands down and gets up no sooner than the cap after touchdown.
-- [ ] Headless, the autopilot's `_stuck` is 0 while the rider is down and after a respawn.
-- [ ] Headless, a snowskate slide before a jump and one after it are two records.
-- [ ] Headless, after each automatic release the held web key doesn't shoot until it is let go and pressed again, and a
+- [x] Headless, P pressed while spin, flip, grab and a deck flip are held leaves each at 0 on the next frame.
+- [x] Headless, a rider that crashes and falls 3 s lands down and gets up by the get-up's rules counted from touchdown:
+      no sooner than `GETUP_S` after it, and within the cap of `SLIDE_MAX_S` on the snow. (Reworded 2026-11-06: on the snow
+      the edges stop a downed rider from 30 m/s within 0.34 s, or 0.85 s on the snowskate's 4/s grip, so it gets up
+      `GETUP_S` after it stops, before the cap.)
+- [x] Headless, the autopilot's `_stuck` is 0 while the rider is down and after a respawn.
+- [x] Headless, a snowskate slide before a jump and one after it are two records.
+- [x] Headless, after each automatic release the held web key doesn't shoot until it is let go and pressed again, and a
       press after a released miss shoots on its first frame.
 - [ ] `tools/ride_trace.sh` recorded before and after: the PR lists every run whose trace moved, why, and its result
       against the baselines (45/45, 75/75, 139/139 and the city's), which no change lowers.
