@@ -7,7 +7,9 @@
 # map loaded again reads the time and the rider back. The controls page against the InputMap.
 # Then the scoring (scripts/scoring.gd), with landings scripted on the rider's own signals:
 # a Trick run scores a fixed total through a chain, a chain lost to a crash and a chain banked at the
-# finish, and keeps its best beside the best time across a reload; the boost meter fills from tricks,
+# finish, and keeps its best beside the best time across a reload; the chain's clock stops in a manual and on
+# a wall as in the air, and a run crossed in the air finishes on the landing or the crash after the line
+# (the owner's calls, I2); the boost meter fills from tricks,
 # spends as thrust only tucked on the snow in a race, runs out, and fills again. Each run keeps a clean best
 # and an assisted one (scripts/bests.gd), saved and shown apart, and neither displaces the other, nor do their ghosts.
 # On the splitboard T changes over to skins and back on a plain run, an event refuses it
@@ -23,6 +25,7 @@ const Events = preload("res://scripts/events.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Ghost = preload("res://scripts/ghost.gd")
+const Rider = preload("res://scripts/rider.gd")
 
 var _saves := ""
 
@@ -137,6 +140,8 @@ func _run() -> void:
 			and Ride.CAREER_FILE in files and ride.career.path == _saves.path_join(Ride.CAREER_FILE)) and ok
 	ride.pick_rider("ski")
 	ok = await _trick_run(ride) and ok
+	ok = await _chain_clock(ride) and ok
+	ok = await _finish_waits(ride) and ok
 	ok = await _boost(ride) and ok
 	ok = await _clean_and_assisted(ride) and ok
 	ok = await _skins(ride) and ok
@@ -633,6 +638,107 @@ func _trick_run(ride: Node) -> bool:
 	await physics_frame
 	var shown := ride._menu_list.get_child(0).get_node("Trick") as Button
 	ok = _check("the menu shows it ('%s')" % shown.text, shown.text.contains("best 20,500") and not ride.trick_run) and ok
+	return ok
+
+
+## The chain's clock stops in a manual and on a wall as it does in the air (the owner's call, I2): a 360, a manual held
+## 4 s and a 360 are one chain of three, (1,000 + 2,500 + 1,000) x3, and so are a 360, 4 s on a wall and a 360. The
+## rider is held still and set as rider.gd sets it: a manual on the snow once it has run MANUAL_MIN_S, a wall ride off it.
+func _chain_clock(ride: Node) -> bool:
+	print("The chain's clock")
+	var ok := true
+	var r: CharacterBody3D = ride.rider
+	for what in ["manual", "wall ride"]:
+		ride.start_trick(ride.courses[0])
+		ride.count = 0.0
+		await _riding_still(ride)
+		var score = ride.scoring.score
+		r.landed.emit(_landing(["360"], "clean", 360.0))
+		if what == "manual":
+			r._manual = true
+			r._manual_t = r.clock - Rider.MANUAL_MIN_S
+		else:
+			r.on_snow = false
+			r.wall_riding = true
+		for i in 4 * Engine.physics_ticks_per_second:
+			await physics_frame
+		var paid := 0
+		if what == "manual":
+			r._manual = false
+			r.manualled.emit({"t": 0.0, "pos": Vector3.ZERO, "s": 4.0, "name": "Manual", "lost": false})
+			paid = 2500
+		else:
+			r.wall_riding = false
+			r.on_snow = true
+			r.wall_rode.emit({"t": 0.0, "s": 4.0, "name": "Wallride", "side": 1, "speed": 12.0, "into": 2.0, "distance_m": 8.0,
+					"height_m": 2.0, "collider": "", "why": "floor"})
+			paid = 1500
+		r.landed.emit(_landing(["360"], "clean", 360.0))
+		ok = _check("a 360, a %s of 4 s and a 360: one chain of three, nothing banked yet (%s)" % [what, score.line()],
+				score.total == 0 and score.links == 3 and score.chain == 2000 + paid) and ok
+		for i in int(Scoring.COMBO_S * Engine.physics_ticks_per_second) + 2:
+			await physics_frame
+		ok = _check("  banked after %.0f s on the snow, times three: %s" % [Scoring.COMBO_S, Scoring.comma(score.total)],
+				score.total == (2000 + paid) * 3 and score.links == 0) and ok
+	ride._show_menu()
+	await physics_frame
+	return ok
+
+
+## A Trick run crossed in the air waits for the landing (the owner's call, I2): the landing's trick goes in the total, a
+## crash after the line loses the chain, a run that crosses on the snow is in at the line as before, and one that
+## doesn't come down is in after FINISH_WAIT_S. Each crosses with a 360's chain open, the rider held still at the line.
+func _finish_waits(ride: Node) -> bool:
+	print("A Trick run's finish")
+	var ok := true
+	var r: CharacterBody3D = ride.rider
+	var c = ride.courses[0]
+	var at_line := func(on_snow: bool) -> void:
+		ride.start_trick(c)
+		ride.count = 0.0
+		await _riding_still(ride)
+		r.landed.emit(_landing(["360"], "clean", 360.0))
+		r.global_position = c.point_at(c.length - 1.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the snow
+		ride.s = c.length - 1.0
+		r.on_snow = on_snow
+		for i in 30:
+			await physics_frame
+	await at_line.call(false)
+	var score = ride.scoring.score
+	ok = _check("crossed in the air: still riding, the chain open (%s)" % score.line(), ride.state == ride.State.RIDE
+			and score.links == 1 and score.total == 0) and ok
+	r.landed.emit(_landing(["Backflip"], "clean", 0.0, -360.0))
+	r.on_snow = true
+	await physics_frame
+	await physics_frame
+	ok = _check("  landed past it: in, the Backflip in the total, (1,000 + 2,000) x2 = %s ('%s')" % [Scoring.comma(score.total),
+			ride._middle.text.get_slice("\n", 1)], ride.state == ride.State.DONE and score.total == 6000
+			and ride._middle.text.contains("6,000 points")) and ok
+	await at_line.call(false)
+	score = ride.scoring.score
+	r.landed.emit(_landing(["Backflip"], "crash", 0.0, -180.0))
+	r.crashed.emit({"t": 0.0, "pos": Vector3.ZERO, "why": "tilted", "efh": 1.0})
+	r.fallen = true
+	r.on_snow = true
+	await physics_frame
+	await physics_frame
+	ok = _check("  crashed past it: in, the chain lost, nothing banked (%d, %d lost)" % [score.total, score.lost],
+			ride.state == ride.State.DONE and score.total == 0 and score.lost == 1) and ok
+	await at_line.call(true)
+	score = ride.scoring.score
+	ok = _check("crossed on the snow: in at the line, the chain banked (%d)" % score.total, ride.state == ride.State.DONE
+			and score.total == 1000) and ok
+	await at_line.call(false)
+	score = ride.scoring.score
+	var waited := 0
+	while ride.state == ride.State.RIDE and waited < 10 * Engine.physics_ticks_per_second:
+		await physics_frame
+		waited += 1
+	ok = _check("never down: in %.2f s after the line, the chain banked (%d)" % [(30.0 + waited) / Engine.physics_ticks_per_second, score.total],
+			ride.state == ride.State.DONE and score.total == 1000
+			and absf((30.0 + waited) / Engine.physics_ticks_per_second - ride.FINISH_WAIT_S) < 0.05) and ok
+	ride._show_menu()
+	await physics_frame
 	return ok
 
 

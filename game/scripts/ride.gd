@@ -102,6 +102,7 @@ const SHUTTLE_PAUSE_S := 0.5  # s the rider waits at a shuttle's drop while Terr
 const GROUND_EVERY_S := 1.0 # s between keeping the place to go back to
 const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
 const FREE_COUNT_S := 1.0   # s before a free-ride starts, while Terrain3D builds the ground there
+const FINISH_WAIT_S := 5.0  # s a Trick run crossed mid-trick waits for it to end: 3.5 times the 1.4 s of air off a charged jump (scoring.gd)
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
@@ -156,7 +157,8 @@ var trick_run := false     # the run being ridden is its Trick variant
 var new_best := false      # the run just finished set a best of its category
 var _event_assists: Array = []  # what an event's stages ridden so far have used (scripts/bests.gd)
 var _timed_bests := {}     # a banked slalom's or timed event's runs so far: category -> [time, assists]
-var _timed_top_assists: Array = []  # what the fastest of them used
+var _finish_wait := -1.0   # s a Trick run has waited past the line for its trick to end; below 0, not waiting
+var _bus_hold := false     # the bus is loading the next map (scripts/maps.gd): the ride stands still under its screen
 var panel                  # Judging: the judged event's judges
 var judge_seed := -1       # the judges' seed; below 0 a new one each event
 var _judge_spots: Array = []  # where the judged event's jumps land
@@ -332,6 +334,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _bus_hold:
+		return
 	if rider and rider.driver != _keys:  # only the keys hold a web: the autopilot, or a run's end, lets go
 		rider.web = false
 	match state:
@@ -389,8 +393,9 @@ func _follow(delta: float) -> void:
 			return
 		checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 		_pass_gates(at.offset)
-		if s >= course.length - 3.0:
-			_finish()
+		if s >= course.length - 3.0 or _finish_wait >= 0.0:
+			if not _waits_for_trick(delta):
+				_finish()
 			return
 		if _riding == "heat" and _all_others_in():  # the rest are in: last, wherever the rider is
 			_finish(false)
@@ -442,6 +447,7 @@ func _respawn(at: float) -> void:
 	var p: Vector3 = course.point_at(at)
 	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
 	scoring.score.lose()  # going back doesn't carry a chain over ground it can ride again
+	_finish_wait = -1.0
 	s = at
 	_next_gate = _gate_after(at)
 	respawns += 1
@@ -509,6 +515,17 @@ static func _results_line(t: float, prev: float, missed: int, assists := []) -> 
 	if t < prev:
 		return "%s   best by %.2f, was %s" % [time, prev - t, _time(prev)]
 	return "%s   best %s   +%.2f" % [time, _time(prev), t - prev]
+
+
+## A Trick run that reaches the line mid-trick (in the air, on a rail or a wall, in a manual) waits for the trick to end,
+## the owner's call of 2026-11-06: a landing's trick goes on the chain, which the rider reports the frame before this
+## node sees it down (the rider ticks after it), a crash loses the chain, and _finish() banks what is left and shows it.
+## A trick that hasn't ended FINISH_WAIT_S past the line is in anyway. Returns whether the finish waits this frame.
+func _waits_for_trick(delta: float) -> bool:
+	if not trick_run or rider.sunk or not Scoring.Score.mid_trick(rider):
+		return false
+	_finish_wait = maxf(_finish_wait, 0.0) + delta
+	return _finish_wait < FINISH_WAIT_S
 
 
 ## Rides a run's Trick variant: scored instead of timed.
@@ -1751,7 +1768,7 @@ func _clear_others() -> void:
 func _end_event() -> void:
 	_event_assists = []
 	_timed_bests = {}
-	_timed_top_assists = []
+	_finish_wait = -1.0
 	ghosts.stop()  # a run left, into a free-ride or another event: its recording and its ghost go with it
 	_clear_others()
 	_end_foot()
@@ -2118,11 +2135,11 @@ func _judged_run() -> void:
 
 
 ## A run of a banked slalom or a timed event: its time counts unless it missed a gate, and the event's result
-## is the faster of the runs that count, kept for the rider it was ridden on.
+## is the faster of the runs that count, kept for the rider it was ridden on. Each category has its own time and medal,
+## by its fastest run, as a judged event's do (the owner's call of 2026-11-06): a clean gold-pace run keeps its clean gold
+## beside a faster boosted run's assisted one.
 func _timed_run() -> void:
 	judged.add(_player_finish, _missed)
-	if _missed == 0 and _player_finish == judged.best():
-		_timed_top_assists = scoring.assists()
 	if _missed == 0:
 		var cat: String = Bests.category(scoring.assists())
 		if _player_finish < _timed_bests.get(cat, [INF])[0]:
@@ -2136,11 +2153,14 @@ func _timed_run() -> void:
 		return
 	var top: float = judged.best()
 	var id := _career_id(active_event, _event_rider)
-	for cat: String in _timed_bests:  # each run's time in its own category; the medal by the one that is the result
-		career.keep(id, "time_s", _timed_bests[cat][0], false, _timed_bests[cat][1])
-	var medal := Events.medal_for_time(top, active_event.get("medals_s", {}))
-	if medal != "":
-		career.award(id, medal, _timed_top_assists)
+	var limits: Dictionary = active_event.get("medals_s", {})
+	for cat: String in _timed_bests:
+		var t: float = _timed_bests[cat][0]
+		career.keep(id, "time_s", t, false, _timed_bests[cat][1])
+		var won := Events.medal_for_time(t, limits)
+		if won != "":
+			career.award(id, won, _timed_bests[cat][1])
+	var medal := Events.medal_for_time(top, limits)
 	_over = true
 	_middle.text = "%s\n%s%s" % [line, ("The faster run: %s" if judged.needed > 1 else "Time: %s") % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
@@ -2300,6 +2320,27 @@ func _free_ride_back(why: String) -> void:
 ## Out of an event entered at its gate: free-ride goes on from where the rider is.
 func _back_to_hub() -> void:
 	start_free_ride(rider.global_position, rider.heading)
+
+
+## Whether B may board a bus here (scripts/maps.gd asks), the owner's call of 2026-11-06: from the run menu, or a free-ride,
+## on foot too and in its second's count at the start. Not in a run's count, the run or at its finish, never in an event
+## (one ridden into at a free-ride's gate included), nor with the map, the heli or a page over the menu up. The menu's bus
+## buttons are its own.
+func can_take_bus() -> bool:
+	if _overlay and _overlay.visible:
+		return false
+	if state == State.MENU:
+		return _menu.visible
+	return state in [State.COUNT, State.RIDE] and free_ride != null and active_event.is_empty()
+
+
+## The bus has the ride while it loads the next map (on), or has broken down and been let go (off): the rider, or the
+## walker, and the clock stand still, and then go on as they were.
+func hold_for_bus(on: bool) -> void:
+	_bus_hold = on
+	if on and _overlay:
+		_overlay.show_map(false)
+	_pause_rider(on or state != State.RIDE or _free_pause > 0.0)
 
 
 var heli_open := true          # Q2 sets this from the city's goal (docs/GAME_LOOP.md, "Rewards"); open until it lands

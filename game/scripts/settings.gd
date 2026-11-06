@@ -14,7 +14,8 @@ extends Node
 ## look pass; which of them holds 60 fps is a prediction until tools/bench.gd is run on a display.
 ##
 ## SKIATTLE_PRESET=<low|medium|high|ultra> in the environment applies that preset for the run without
-## saving it (for tools/capture.gd before and after), whatever the file says.
+## saving it (for tools/capture.gd before and after), whatever the file says. A change on the screen in that run
+## saves only what it changed over the file's own values (the owner's call of 2026-11-06).
 ## SKIATTLE_WINDOW=<windowed|fullscreen|exclusive_fullscreen> does the same for the window: a windowed
 ## 1920x1080 on a 1080p screen is clamped to the screen's usable area, 1920x1032 under Windows' title bar and
 ## taskbar (README, Windows), so a capture or a bench that must be 1080p there runs fullscreen.
@@ -174,26 +175,46 @@ static func option_index(key: String, value) -> int:
 ## Read the settings file into values. A missing or unreadable file gives the default preset; a setting
 ## missing from the file, or not one of its choices, gets the default preset's value.
 func load_file() -> void:
-	values = preset_values(DEFAULT_PRESET)
-	var d = WholeFile.read_json(path)
-	if not FileAccess.file_exists(path):
-		load_status = "missing"
-		return
+	var read := read_file(path)
+	values = read.values
+	load_status = read.status
+
+
+## The settings in the file at p, as load_file() takes them: {values, status}, status "ok", "missing" or "unreadable".
+static func read_file(p: String) -> Dictionary:
+	var v := preset_values(DEFAULT_PRESET)
+	var d = WholeFile.read_json(p)
+	if not FileAccess.file_exists(p):
+		return {"values": v, "status": "missing"}
 	if not (d is Dictionary and d.get("values") is Dictionary):
-		load_status = "unreadable"
-		return
+		return {"values": v, "status": "unreadable"}
 	for key in OPTIONS:
 		var i := option_index(key, d.values.get(key))
 		if i >= 0:
-			values[key] = OPTIONS[key][i]
-	load_status = "ok"
+			v[key] = OPTIONS[key][i]
+	return {"values": v, "status": "ok"}
 
 
 func save_file() -> bool:
-	if not WholeFile.write(path, JSON.stringify({"version": VERSION, "preset": matching_preset(values), "values": values}, "  ")):
+	return _write(values)
+
+
+func _write(v: Dictionary) -> bool:
+	if not WholeFile.write(path, JSON.stringify({"version": VERSION, "preset": matching_preset(v), "values": v}, "  ")):
 		push_warning("settings: can't write %s" % path)
 		return false
 	return true
+
+
+## Saves a change of these keys: values whole, or under SKIATTLE_PRESET only these keys over the file's own values,
+## so the run's preset never reaches the file (the owner's call of 2026-11-06).
+func _save_change(keys: Array) -> bool:
+	if load_status != "env":
+		return save_file()
+	var own: Dictionary = read_file(path).values
+	for key in keys:
+		own[key] = values[key]
+	return _write(own)
 
 
 ## Change one setting (from the screen): apply it and save.
@@ -204,7 +225,7 @@ func set_value(key: String, value) -> void:
 		return
 	values[key] = OPTIONS[key][i]
 	apply()
-	save_file()
+	_save_change([key])
 
 
 ## Switch to a preset, keeping the window, resolution, vsync and volumes: apply it and save.
@@ -217,7 +238,7 @@ func use_preset(preset_name: String) -> void:
 	values = preset_values(preset_name)
 	values.merge(keep, true)
 	apply()
-	save_file()
+	_save_change(PRESETS.get(preset_name, PRESETS[DEFAULT_PRESET]).keys())
 
 
 ## Apply values to the window, the audio buses, the root viewport, the renderer's global shadow and AO
