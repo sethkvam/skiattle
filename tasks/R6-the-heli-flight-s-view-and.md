@@ -54,3 +54,25 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 ### 2026-11-06
 
 Filed from #72's renders. `heli.gd` changed after 15f001e (O1's Sound under the ground, #87), but not the camera or the line.
+
+### 2026-11-06: from the implicit-state-machine audit
+
+The three `ride.gd` functions this task opens (`phone_heli`, `fly_heli`, `_heli_back`) hold two faults in the heli's state
+that a ride review will see in the same diff. Fold them in, or say in the PR that they stay.
+
+1. **A failed call on foot leaves the rider on skis wherever the walker stood.** Checked in the code: `fly_heli()`
+   (`ride.gd:2318`) runs `rider.place(walker.global_position, …)` and `_end_foot()` before the flight has a drop. When
+   `Flight.go()` finds none ("No safe place to drop there"; pick the water) it calls `_heli_failed()`, which reaches
+   `_heli_back()` and sets `State.RIDE` with the rider live at the walker's spot: on a facade mid-climb, mid-mantle, or on a
+   stair steeper than 55°. That skips `click_in`'s checks, the rider's floor find and `free_ride.settle()`, so a gate the
+   walker stood in can fire on the next frame. End the walker only once a drop is found (in `_heli_dropped`, or after
+   `sky.find` returns one), or put it back in `_heli_failed`. `test_heli.gd` and `test_walker.gd` have no failed call on foot.
+2. **H during a put-back's wait leaves the rider hanging.** `phone_heli()` (`:2305`) doesn't check `_free_pause`, while F
+   does (`_toggle_foot`, `:2366`). The wait only counts down in `_follow_free_ride`, which doesn't run in `State.HELI`, so it
+   freezes; after the drop `_heli_back()` holds the rider (`_pause_rider(_free_pause > 0.0)`, `:2338`) for up to 0.5 s in the
+   air at the door. Refuse H during the wait, or clear it.
+
+Also seen, smaller: a second `fly_heli()` overwrites `_heli` without stopping the first flight (only tests and
+`capture_ride.gd` can do it), and `Flight.phase` is a string compared in `heli.gd`, `test_heli.gd` and `capture_ride.gd`. This
+task's point 2 has the same shape as both faults: each way into or out of `State.HELI` has to remember its own side effect
+(the `Riding` layer, the walker, the wait). One function that enters the heli and one that leaves it would hold all three.
