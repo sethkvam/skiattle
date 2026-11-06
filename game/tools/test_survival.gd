@@ -796,7 +796,7 @@ func _city() -> bool:
 				wet == 0 and roofed == 0 and r.spawns.size() > 0 and r.stats[place[2]] > 0) and ok
 	ok = _at_the_shore(world, alki, _water_y(space, alki.x - 80.0, alki.z)) and ok
 	ok = _real_wall(world, terrain) and ok
-	ok = _budget(terrain, space, level) and ok
+	ok = _budget(terrain, space, Survival.sound_y(scene)) and ok  # the level as ride.gd gives its world
 	scene.queue_free()
 	await process_frame
 	return ok
