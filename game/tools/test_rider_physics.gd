@@ -60,6 +60,14 @@
 # dead past the touchdown until it is let go and pressed again. A key pressed and let go in the drop leaves nothing behind. A heli's
 # door and a web taken in the drop are real airs: a key pressed in them counts, and a key already down at the door stays dead until let go.
 #
+# The rider's mode and its hand-overs (task I4): mode() reads each state as these checks make it (the air, down, riding,
+# changing over, skins, a wall, a rail, sunk, a web), flags set together by hand resolve in _physics_process()'s order, and
+# where two hold together in a ride (a crash onto water, a change-over off skins, a wall met on a web) the frame goes the
+# way mode() reads it. knock_down() on a rail or a wall ends the grind or the ride first, and a jump charged there pops
+# nothing once down. P with spin, flip, grab and both flicks held leaves each at nothing on the autopilot's first frame.
+# After the rope lets go over its anchor, within MIN_ROPE, down or at a wall ride's start, a web key still held shoots
+# nothing until it is let go and pressed again, and a press after a miss let go shoots on its first frame.
+#
 # place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
 # rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
 extends SceneTree
@@ -67,6 +75,8 @@ extends SceneTree
 const Rider = preload("res://scripts/rider.gd")
 const Web = preload("res://scripts/web.gd")
 const Spots = preload("res://scripts/spots.gd")
+const Autopilot = preload("res://scripts/autopilot.gd")
+const Course = preload("res://scripts/course.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
 ## What place() leaves as it was, each with its reason; anything else in rider.gd must read as on a new rider.
@@ -175,6 +185,9 @@ func _suite(world: Node3D) -> bool:
 		ok = await _deck_tricks(world) and ok
 		ok = await _ollie_flip(world) and ok
 		ok = await _manual(world) and ok
+	ok = await _modes(world) and ok
+	ok = await _knocks(world) and ok
+	ok = await _autopilot_keys(world) and ok
 	ok = await _place_resets(world) and ok
 	return ok
 
@@ -1901,6 +1914,7 @@ func _webs(world: Node3D) -> bool:
 	ok = await _web_release(world, "high") and ok
 	ok = await _web_lift(world) and ok
 	ok = await _web_ends(world) and ok
+	ok = await _web_key(world) and ok
 	return ok
 
 
@@ -2348,4 +2362,248 @@ func _web_ends(world: Node3D) -> bool:
 	await physics_frame
 	var good: bool = off_wall and down and stayed and rode_unkeyed and not rode_plain
 	print("web: gone on a wall ride %s, ridden with no key on a web %s and not off one %s, gone on a crash %s, gone over its anchor with the rider staying put %s  -> %s" % [off_wall, rode_unkeyed, not rode_plain, down, stayed, "PASS" if good else "FAIL"])
+	return good
+
+
+## Rider.mode() (task I4): each state as the checks above make it, read off a ride, and flags set together by hand that
+## resolve in _physics_process()'s order. Where two hold together in a ride, the frame goes the way mode() reads it: a crash
+## onto water is down and sunk, and reads down; a change-over off skins runs its clock, and reads changing over; a wall met
+## on a web is a wall ride, and the web is gone the frame after.
+func _modes(world: Node3D) -> bool:
+	var M: Dictionary = Rider.Mode
+	var got := {}  # state: whether mode() read it there
+	var ground := _flat(world, Vector3(100.0, 1.0, 100.0), 1)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(0.0, 4.0, 0.0), Vector3.FORWARD)  # 4 m onto flat snow: a crash
+	await physics_frame
+	got["air"] = rider.mode() == M.AIR
+	got["down"] = await _until(func(): return rider.fallen, 3.0) and rider.mode() == M.DOWN
+	got["snow"] = await _until(func(): return not rider.fallen, 3.0) and rider.on_snow and rider.mode() == M.SNOW
+	if _profile.skins_path != "":
+		got["changing over"] = rider.change_over() and rider.mode() == M.CHANGING
+		got["skins"] = await _until(func(): return not rider.changing_over(), 5.0) and rider.mode() == M.SKINS
+		var back: bool = rider.change_over()
+		var left: float = rider._change_left
+		await physics_frame
+		got["changing over, on skins"] = back and rider.on_skins() and rider.mode() == M.CHANGING and rider._change_left < left
+	await _free(rider)
+	ground.queue_free()
+	var site := _wall_site(world, 12.0)
+	rider = await _run_at_wall(world, 12.0, 25.0, true)
+	rider.rope = Web.new(rider.global_position + Vector3(10.0, 30.0, 0.0), 40.0)
+	rider.web = true
+	var rode := await _until(func(): return rider.wall_riding, 2.0)
+	got["wall, on a web"] = rode and rider.rope != null and rider.mode() == M.WALL
+	await physics_frame
+	got["wall"] = rider.rope == null and rider.mode() == M.WALL
+	await _free(rider)
+	for b in site:
+		b.queue_free()
+	var floor := _flat(world, Vector3(80.0, 1.0, 400.0), 1)
+	var bar := Vector3.UP * Spots.RAIL_H
+	var rail := _spot(world, "rail", bar + Vector3(0.0, 0.0, 10.0), bar + Vector3(0.0, 0.0, -150.0), Spots.RAIL_H)
+	rider = await _send(world, bar + Vector3(0.0, 0.3, 5.0), Vector3(0.0, 0.0, -8.0))
+	got["grind"] = await _until(func(): return rider.grinding, 2.0) and rider.mode() == M.GRIND
+	await _free(rider)
+	rail.queue_free()
+	floor.queue_free()
+	var water := _flat(world, Vector3(60.0, 1.0, 60.0), Rider.WATER_LAYER)
+	rider = await _clear_rider(world)
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	rider.velocity = Vector3.FORWARD * 2.0  # too slow to plane
+	got["sunk"] = await _until(func(): return rider.sunk, 2.0) and not rider.fallen and rider.mode() == M.SUNK
+	await _free(rider)
+	rider = await _clear_rider(world)
+	rider.place(Vector3(0.0, 4.0, 0.0), Vector3.FORWARD)
+	got["down and sunk"] = await _until(func(): return rider.sunk, 3.0) and rider.fallen and rider.mode() == M.DOWN
+	await _free(rider)
+	water.queue_free()
+	rider = await _on_rope(world, 60.0, 20.0, false)
+	await physics_frame
+	got["rope"] = rider.rope != null and not rider.on_snow and rider.mode() == M.ROPE
+	await _free(rider)
+	# By hand, each pair of flags in mode()'s order, the first winning; a pair neither of whose flags is set reads the next.
+	var skins: Resource = load("res://riders/ski_skins.tres")
+	var web := Web.new(Vector3.UP * 50.0, 30.0)
+	var wrong := []
+	for c in [[{"fallen": true, "sunk": true}, M.DOWN], [{"sunk": true, "_change_left": 1.0}, M.SUNK],
+			[{"profile": skins, "_change_left": 1.0}, M.CHANGING], [{"profile": skins, "wall_riding": true}, M.SKINS],
+			[{"wall_riding": true, "grinding": true}, M.WALL], [{"grinding": true, "rope": web}, M.GRIND],
+			[{"rope": web, "on_snow": true}, M.ROPE], [{"on_snow": true}, M.SNOW], [{}, M.AIR]]:
+		var r: CharacterBody3D = Rider.new()
+		for k: String in c[0]:  # in order: a new profile clears a change-over
+			r.set(k, c[0][k])
+		if r.mode() != c[1]:
+			wrong.append("%s read %s" % [c[0].keys(), M.keys()[r.mode()]])
+		r.free()
+	await physics_frame
+	var missed := got.keys().filter(func(k): return not got[k])
+	var good: bool = missed.is_empty() and wrong.is_empty() and got.size() == (12 if _profile.skins_path != "" else 9)
+	print("mode() in each state: %d read, missed %s; flags set together by hand, read wrong %s  -> %s"
+			% [got.size(), missed, wrong, "PASS" if good else "FAIL"])
+	return good
+
+
+## knock_down() (task I4): on a rail or a wall it ends the grind or the ride first, as "knock", and a jump charged there
+## pops nothing once the rider is down: off the rail it rises no more than the body's safe margin, where a pop at JUMP_MIN
+## would rise 0.46 m, and off the wall it doesn't kick away from it at JUMP_MIN.
+func _knocks(world: Node3D) -> bool:
+	var floor := _flat(world, Vector3(80.0, 1.0, 400.0), 1)
+	var bar := Vector3.UP * Spots.RAIL_H
+	var rail := _spot(world, "rail", bar + Vector3(0.0, 0.0, 10.0), bar + Vector3(0.0, 0.0, -150.0), Spots.RAIL_H)
+	var rider := await _send(world, bar + Vector3(0.0, 0.3, 5.0), Vector3(0.0, 0.0, -8.0))
+	var locked := await _until(func(): return rider.grinding, 2.0)
+	rider.jump = true  # charging: the balancing driver sets only the steer
+	for i in 20:
+		await physics_frame
+	var y0: float = rider.global_position.y
+	rider.knock_down("a test", Vector3.ZERO)
+	var rail_end: String = rider.grinds[-1].end if not rider.grinds.is_empty() else "none"
+	var off_rail: bool = locked and not rider.grinding and rider.fallen and rider.grinds.size() == 1
+	rider.jump = false
+	var rose := -INF
+	for i in 30:
+		await physics_frame
+		rose = maxf(rose, rider.global_position.y - y0)
+	await _free(rider)
+	rail.queue_free()
+	floor.queue_free()
+	var site := _wall_site(world, 8.0)
+	rider = await _run_at_wall(world, 12.0, 25.0, true)
+	var rode := await _until(func(): return rider.wall_riding, 1.0)
+	rider.jump = true
+	for i in 12:
+		await physics_frame
+	var n: Vector3 = rider.wall_normal
+	var out0: float = rider.velocity.dot(n)
+	rider.knock_down("a test", Vector3.ZERO)
+	var wall_why: String = rider.wall_rides[-1].why if not rider.wall_rides.is_empty() else "none"
+	var off_wall: bool = rode and not rider.wall_riding and rider.fallen
+	rider.jump = false
+	var kick := -INF
+	for i in 10:
+		await physics_frame
+		kick = maxf(kick, rider.velocity.dot(n) - out0)
+	await _free(rider)
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	var good: bool = off_rail and rail_end == "knock" and rose < 0.1 and off_wall and wall_why == "knock" and kick < 1.5
+	print("knocked down with a jump charging, on a rail: off it %s (%s), %+.2f m up after; on a wall: off it %s (%s), %+.1f m/s off it after  -> %s"
+			% [off_rail, rail_end, rose, off_wall, wall_why, kick, "PASS" if good else "FAIL"])
+	return good
+
+
+## P (task I4): the keys' rider handed to the autopilot with spin, flip, grab and both flicks held has each at nothing on
+## the autopilot's first frame.
+func _autopilot_keys(world: Node3D) -> bool:
+	var ground := _flat(world, Vector3(100.0, 1.0, 400.0), 1)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var keys := HeldKeys.new()
+	rider.driver = keys
+	rider.place(Vector3(0.0, 0.15, 0.0), Vector3.FORWARD)
+	await _until(func(): return rider.on_snow, 1.0)
+	keys.held = {"spin": 1.0, "flip": 1.0, "grab": true, "deck_flip": 1, "deck_shove": 1}  # pressed on the snow: they count
+	await physics_frame
+	var held: bool = rider.spin == 1.0 and rider.flip == 1.0 and rider.grab and rider.deck_flip == 1 and rider.deck_shove == 1
+	var line = Course.new()
+	line.points = PackedVector3Array([Vector3(0.0, 1.0, 0.0), Vector3(0.0, 1.0, -300.0)])
+	line._measure()
+	rider.driver = Autopilot.new(line)
+	await physics_frame
+	var let_go: bool = rider.spin == 0.0 and rider.flip == 0.0 and not rider.grab and rider.deck_flip == 0 and rider.deck_shove == 0
+	print("P with spin, flip, grab and both flicks held: held %s; on the autopilot's first frame spin %s, flip %s, grab %s, flicks %s and %s  -> %s"
+			% [held, rider.spin, rider.flip, rider.grab, rider.deck_flip, rider.deck_shove, "PASS" if held and let_go else "FAIL"])
+	await _free(rider)
+	ground.queue_free()
+	await physics_frame
+	return held and let_go
+
+
+## The web key through a release it didn't make (task I4): with something to stick to in the cone, a key still held after
+## the rope lets go shoots nothing until it is let go and pressed again, and then it shoots on its first frame. Over its
+## anchor, within MIN_ROPE of it, down after a knock (held until the rider is up), and at a wall ride's start (held off the
+## wall). And a press after a miss let go shoots on its first frame, with no retry wait left.
+func _web_key(world: Node3D) -> bool:
+	var ok := true
+	var floor := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
+	var wall := _web_wall(world, 40.0, 22.0, 4.0)  # what a shot from the origin heading -z sticks to
+	for why in ["over its anchor", "within MIN_ROPE", "down"]:
+		var rider: CharacterBody3D = await _clear_rider(world)
+		var keys := HeldKeys.new()
+		rider.driver = keys
+		rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+		await _until(func(): return rider.on_snow, 1.0)
+		await physics_frame
+		var hand: Vector3 = rider.global_position + Vector3.UP * Web.HAND
+		var first: RefCounted = Web.new(hand + {"over its anchor": Vector3(0.0, -15.0, -25.0), "within MIN_ROPE": Vector3(0.0, 0.5, -1.0),
+				"down": Vector3(0.0, 21.0, -40.0)}[why], 30.0 if why == "over its anchor" else 1.2 if why == "within MIN_ROPE" else 45.0)
+		rider.rope = first
+		keys.held["web"] = true
+		if why == "down":
+			rider.knock_down("a test", Vector3.ZERO)
+		ok = await _web_key_case(rider, keys, first, why, 90 if why == "down" else 30) and ok
+		await _free(rider)
+	# A miss let go, then pressed at the wall: no wait left from the miss.
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var keys := HeldKeys.new()
+	rider.driver = keys
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.BACK)  # away from the wall: nothing in the cone
+	await _until(func(): return rider.on_snow, 1.0)
+	await physics_frame
+	keys.held["web"] = true
+	await physics_frame
+	var missed: bool = rider.rope == null and rider.web_wait > 0.0
+	keys.held.erase("web")
+	await physics_frame
+	rider.heading = Vector3.FORWARD
+	keys.held["web"] = true
+	await physics_frame
+	var at_once: bool = missed and rider.rope != null
+	print("web: a miss let go, then pressed at a wall: missed %s, a rope on the press's first frame %s  -> %s"
+			% [missed, rider.rope != null, "PASS" if at_once else "FAIL"])
+	ok = at_once and ok
+	await _free(rider)
+	wall.queue_free()
+	floor.queue_free()
+	await physics_frame
+	# At a wall ride's start: the rope goes; let go of the wall, the key still held shoots nothing at the block ahead.
+	var site := _wall_site(world, 12.0)
+	var block := _flat(world, Vector3(1.0, 60.0, 80.0), 1)
+	block.position = Vector3(-40.0, 60.0, -3.0)  # across the way, 40-60 m on: in the cone off the wall
+	rider = await _run_at_wall(world, 12.0, 25.0, true)
+	keys = HeldKeys.new()
+	keys.held["web"] = true
+	rider.driver = keys
+	var first: RefCounted = Web.new(rider.global_position + Vector3(10.0, 30.0, 0.0), 40.0)
+	rider.rope = first
+	var rode := await _until(func(): return rider.wall_riding, 2.0)
+	for i in 10:
+		await physics_frame
+	rider.wall_ride = false
+	ok = await _web_key_case(rider, keys, first, "at a wall ride's start", 30, rode) and ok
+	await _free(rider)
+	block.queue_free()
+	for b in site:
+		b.queue_free()
+	await physics_frame
+	return ok
+
+
+## One of _web_key's releases: frames with the key held, in which `first` must have let go and no other rope come, then a
+## frame let go, and the press after it, which must shoot on its first frame.
+func _web_key_case(rider: CharacterBody3D, keys: HeldKeys, first: RefCounted, why: String, frames: int, ready := true) -> bool:
+	var shot := false
+	for i in frames:
+		await physics_frame
+		shot = shot or (rider.rope != null and rider.rope != first)
+	var gone: bool = rider.rope == null and rider.swings.size() == 1 and not rider.fallen
+	keys.held.erase("web")
+	await physics_frame
+	keys.held["web"] = true
+	await physics_frame
+	var again: bool = rider.rope != null and rider.rope != first
+	var good: bool = ready and gone and not shot and again
+	print("web let go %s, the key held %d frames: gone %s, shot again while held %s; let go and pressed, a rope on the first frame %s  -> %s"
+			% [why, frames, gone, shot, again, "PASS" if good else "FAIL"])
 	return good
