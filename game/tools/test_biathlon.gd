@@ -395,6 +395,12 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 	ok = _check("five wide shots on the keys: %s, %d laps owed, and the keys drive the rider off" % [r.results, r.penalty_laps],
 			r.results.size() == 1 and r.results[0].misses == 5 and r.phase == "penalty" and r.penalty_laps == 5
 			and ride.state == ride.State.RIDE and ride.rider.driver == ride._keys) and ok
+	# A bout ended holding the breath, or out of it, starts the next one breathing freely.
+	r.sway.hold_s = 4.0
+	r.sway.gasp_s = 1.0
+	r.start_bout()
+	ok = _check("the next bout starts with the breath let go (held %.1f s, gasp %.1f s)" % [r.sway.hold_s, r.sway.gasp_s],
+			r.sway.hold_s == 0.0 and r.sway.gasp_s == 0.0) and ok
 	# A biathlon is one stage: Restart starts it from the top, here from the mat.
 	ride._restart()
 	while ride.state == ride.State.COUNT:

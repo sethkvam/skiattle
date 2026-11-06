@@ -1734,7 +1734,8 @@ rider, whose physics are untouched: skating, height gained and speed.
 with the heart rate: up 50 % at 90 % of maximum standing, which is what physical load can do to the hold
 (Laaksonen et al. 2018). Prone they report minimal effects; 25 % there is a game value, so that the heart
 counts there too. Holding the breath halves the sway for up to 6 s, then costs 2 s at 1.5 times it: game
-values, since the sources say only that reduced ventilation helps. Fired blind on the target's centre, one
+values, since the sources say only that reduced ventilation helps. Each bout starts breathing freely: a breath held,
+or a gasp, at one mat's last shot is over by the next. Fired blind on the target's centre, one
 shot in the circle by heart rate (`test_biathlon.gd`):
 
 | Heart rate | Prone, held | Prone, free | Standing, held | Standing, free |
@@ -1823,7 +1824,8 @@ reference to it, and no zombie is a body: contact is an overlap test. Upgrades g
 damage, fire rate, projectiles, pickup radius and max health, the last raising both health and its maximum,
 20 a level. Speed, friction and grip are not on the list (`docs/GAME_LOOP.md`), and upgrades last one run.
 What moves the rider is what moves it in any event: the shuttle's drop, the put-back, and the brake once it
-is dead or stopping for the shuttle under the autopilot. A level-up slows time to 30 % until you choose, or
+is dead or stopping for the shuttle under the autopilot. A put-back costs 10 health, and one that takes the last
+of it ends the run there, before a med kit or a chest in the next frame could undo it. A level-up slows time to 30 % until you choose, or
 picks the first after 5 s of real time, because a pause would break a jump in flight. That changes the
 rider's step, as any time scale does, and no value on it.
 
@@ -1989,7 +1991,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Go 30 m under the ground or off the map's edge | Back on the nearest street or piste at once |
 | Sink, or on foot wade in over the knees (0.5 m of water over the soles), for 2 s | The same |
 | Press R | The same, if you're stuck somewhere |
-| Ride within 8 m of an event's gate, and 8 m of its height (a race has none: it starts from the picker, at its run's start) | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away |
+| Ride within 8 m of an event's gate, and 8 m of its height (a race has none: it starts from the picker, at its run's start) | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away. Being put back into one (a run's start is often both), or taking the keys back from the autopilot in one, doesn't start it |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
 | Press H (the pad's D-pad left) | The heli (Phone a heli, below) |
@@ -2142,7 +2144,10 @@ OSM nodes 4361877548, 4361877546 and 4839184529.
 The owner's "phone a heli to elevate and fast travel". In a free-ride, H (the pad's D-pad left) opens the map with the
 ride held still, and a pick on it is a short flight and a drop. The heli is a scripted camera move, not a flight sim:
 nothing flies but the shot, and the rider waits out of sight until the door opens, then falls and lands as any rider
-does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the keys.
+does. `scripts/heli.gd` holds it, and `ride.gd` holds only the state and the keys. Called on foot, the walker waits
+where it stands while the heli looks, boards from there, and lands on its plank; a search that came back with nowhere
+to drop would leave it on foot where it was, though a pick always finds somewhere (the nearest street or piste, else
+the map's first run). H waits out a put-back's half second, as F does, and a second pick ends the first flight.
 
 | You pick | It drops you |
 |---|---|

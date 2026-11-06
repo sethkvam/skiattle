@@ -98,6 +98,12 @@ class Sway:
 		for i in 6:
 			phase.append(rng.randf() * TAU)
 
+	## A new bout: the breath let go and no gasp left, and the size read afresh for its stance at the first advance.
+	func let_breathe() -> void:
+		hold_s = 0.0
+		gasp_s = 0.0
+		size = 0.0
+
 	## The rms at this heart rate in this stance, breath not held.
 	static func amplitude(bpm: float, stance: String) -> float:
 		var work := clampf((bpm - HR_REST) / (HR_LOAD - HR_REST), 0.0, 1.25)
@@ -222,6 +228,7 @@ class Race:
 		phase = "shoot"
 		shots = 0
 		bank.reset()
+		sway.let_breathe()  # a bout's held breath, or its gasp, is over by the next mat
 
 	func muzzle() -> Vector3:
 		return mat + Vector3.UP * EYE_Y_M[stance()]

@@ -98,7 +98,28 @@ func _run() -> void:
 	await physics_frame
 	ok = _check("after a run Esc's way out: menu up, rider hidden and still", ride.state == ride.State.MENU and not ride.rider.visible
 			and not ride.rider.is_physics_processing()) and ok
+	var at_menu := _fields(ride)
 	ok = await _cross(ride) and ok
+	ok = _left_as_it_was(ride, at_menu, "a cross left by the question") and ok
+	ok = await _restart_while_waiting(ride) and ok
+	ok = _left_as_it_was(ride, at_menu, "a cross restarted while waiting") and ok
+	for format in ["biathlon", "survival"]:
+		ride.start_event(ride.events_data.events.filter(func(e): return e.format == format)[0])
+		while ride.state == ride.State.COUNT:
+			await physics_frame
+		for i in 60:
+			await physics_frame
+		ride._show_menu()
+		await physics_frame
+		ok = _left_as_it_was(ride, at_menu, "a %s left from the ride" % format) and ok
+	ride.start_free_ride()
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	for i in 60:
+		await physics_frame
+	ride._show_menu()
+	await physics_frame
+	ok = _left_as_it_was(ride, at_menu, "a free-ride left from the ride") and ok
 	ride.career.save()
 	var course_key: String = ride._best_key(ride.courses[0])
 	var course_name: String = ride.courses[0].name
@@ -193,6 +214,25 @@ func _pause(ride: Node) -> bool:
 	await _tap(KEY_TAB)
 	ok = _check("Tab from the pause: the free camera, the tree running, the ride held", ride.state == ride.State.FREE and not paused
 			and not panel.visible and ride.free_cam.is_current() and ride.clock == clock and not ride.rider.is_physics_processing()) and ok
+	# Its first drag turns the view from where the chase camera looked, not from where the free camera last was.
+	var looked: Vector3 = ride.free_cam.rotation
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	Input.parse_input_event(right)
+	await process_frame
+	await process_frame
+	looked = ride.free_cam.rotation
+	var drag := InputEventMouseMotion.new()
+	drag.relative = Vector2(1.0, 0.0)
+	drag.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	ride.free_cam._unhandled_input(drag)
+	var turned: Vector3 = ride.free_cam.rotation
+	var up := right.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	ok = _check("the free camera's first drag turns %.4f rad from the chase camera's view (pitch %.4f off)" % [looked.y - turned.y, turned.x - looked.x],
+			absf(looked.y - turned.y - 0.003) < 1e-4 and absf(turned.x - looked.x) < 1e-4) and ok
 	await _tap(KEY_TAB)
 	ok = _check("Tab again: back in the pause", ride.state == ride.State.RIDE and paused and panel.visible and ride.chase.is_current() and ride.clock == clock) and ok
 	await _tap(KEY_TAB)
@@ -408,6 +448,96 @@ func _on_screen(what: String, c: Control) -> bool:
 	var r := c.get_global_rect()
 	return _check("%s on the screen and centred: %s of %s" % [what, r, screen], r.size.x <= 1920.0 and r.size.y <= 1080.0
 			and screen.encloses(r) and r.get_center().distance_to(screen.get_center()) < 1.0)
+
+
+## What the menu may hold differently after an event or a free-ride than after a plain run, each with its reason; any
+## other field of ride.gd must read as it did at the menu after a plain run, or _end_event() left it behind.
+const MENU_KEEPS := {
+	"course": "the last course ridden: _start() and start_free_ride() set it",
+	"clock": "the last run's time, which _start() zeroes",
+	"s": "the last run's arc length: _respawn() sets it",
+	"checkpoint": "the last checkpoint: _start() zeroes it",
+	"count": "the count left when the run began: _start() sets it",
+	"respawns": "the last run's resets: _start() zeroes them",
+	"new_best": "the last run's: _start() clears it",
+	"_low_y": "the last course's lowest point: _start() sets it",
+	"_player_finish": "the last stage's finish: _start_stage() sets it",
+	"_free_from": "where the last free-ride began: start_free_ride() sets it",
+	"_free_dir": "which way the last free-ride began: start_free_ride() sets it",
+	"_event_course": "the last event's course: start_event() sets it",
+	"_ground_at": "survival's last ground strip: set when one is laid",
+	"_ground_dir": "survival's last ground strip: set when one is laid",
+	"_pointer_frame": "survival's pointer's last frame",
+	"_lines": "the rivals' racing lines, cached by course (P3, the audit's \"Also noted\")",
+	"_pool": "the rivals' riders, kept to ride again",
+	"_range_node": "biathlon's targets, built once",
+	"_survival_hud": "survival's HUD, built once and hidden",
+	"_health_bar": "survival's HUD, built once",
+	"_pointer": "survival's HUD, built once",
+	"_arrow": "survival's HUD, built once",
+	"_choices": "survival's HUD, built once",
+	"_places": "the free-ride's places, built once per map",
+	"_overlay": "the map, built once",
+}
+
+
+## Every script field of the ride, arrays and dictionaries copied as they stand.
+func _fields(ride: Node) -> Dictionary:
+	var out := {}
+	for p in ride.get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var v: Variant = ride.get(p.name)
+			out[p.name] = v.duplicate(true) if v is Array or v is Dictionary else v
+	return out
+
+
+## Back at the menu after a mode: every field as it was after a plain run, but MENU_KEEPS.
+func _left_as_it_was(ride: Node, was: Dictionary, after: String) -> bool:
+	var now := _fields(ride)
+	var left := []
+	var kept := []
+	for k in was:
+		var a: Variant = was[k]
+		var b: Variant = now[k]
+		if typeof(a) != typeof(b) or (a != b and not (a is float and is_nan(a) and is_nan(b))):
+			if k in MENU_KEEPS:
+				kept.append(k)
+			else:
+				left.append("%s (%s, was %s)" % [k, str(b).left(40), str(a).left(40)])
+	return _check("the menu after %s: every field as after a plain run but %s; left %s" % [after, kept, left], left.is_empty())
+
+
+## A stage finished with boost while the others ride, restarted from the pause and ridden clean: its place
+## and medal go by the clean ride, not the one restarted (the state-machine audit, I1).
+func _restart_while_waiting(ride: Node) -> bool:
+	var cross: Dictionary = ride.events_data.events.filter(func(e): return e.format == "cross" and ride._course_named(e.get("course", "")) != null)[0]
+	var panel: Control = ride._pause
+	ride.start_event(cross)
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	ride.scoring.boost.used = true
+	ride._respawn(ride.course.length - 1.0)
+	for i in 3:
+		await physics_frame
+	var waited: bool = ride.state == ride.State.DONE and ride._waiting
+	await _tap(KEY_ESCAPE)
+	(panel.find_child("Restart", true, false) as Button).pressed.emit()
+	await physics_frame
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	ride._respawn(ride.course.length - 1.0)
+	for i in 3:
+		await physics_frame
+	for o in ride.others:
+		o.done = true
+	for i in 3:
+		await physics_frame
+	var used: Array = ride._event_used()
+	var ok := _check("a stage finished boosted, restarted while the others rode and ridden clean counts clean: %s" % [used],
+			waited and ride._ready_next and not Bests.BOOST in used)
+	ride._show_menu()
+	await physics_frame
+	return ok
 
 
 ## A key pressed and let go, and the frames for it to arrive.

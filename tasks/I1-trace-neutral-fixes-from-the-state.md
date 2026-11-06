@@ -22,7 +22,8 @@ asked for them as the first step of the audit's suggested order.
    run's start, where a put-back lands, so R there starts the event. Turning P off inside a gate fires it the same way.
 3. **A failed heli call on foot.** `fly_heli()` (`:2318`) ends the walker before the flight has a drop; when the search
    finds none, `_heli_failed()` leaves the rider live on skis where the walker stood (on a facade, mid-mantle). End the
-   walker only once a drop is found. Also: H during a put-back's wait freezes the wait and hangs the rider at the door for
+   walker only once a drop is found. (A pick always finds somewhere, falling back to the nearest street and then the
+   map's first run, so the failure is a guard more than a path a player meets.) Also: H during a put-back's wait freezes the wait and hangs the rider at the door for
    up to 0.5 s after the drop (`phone_heli`, `:2305`, doesn't check `_free_pause` as F does), and a second `fly_heli()`
    orphans the first flight. R6 named both from the same audit; this task takes them.
 4. **Ghosts left frozen in a free-ride.** `ghosts.stop()` runs only in `_show_menu()` (`:656`). Forfeiting an event
