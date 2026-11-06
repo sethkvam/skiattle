@@ -3,7 +3,8 @@
 # hold on a ski area's ground:
 #   1. Stevens: a resort's Terrain3D gives a cross its ground strip, on Terrain3D's own collision by ray; the
 #      Brennan's Trail cross from qualification to its final with no wall hit, its result in the career file and
-#      the menu; Crystal's events greyed, with their lengths, because their courses are on another map;
+#      the menu; the picker's rule at a ski area (L4): its own events over the runs, and every other map's behind the
+#      fold beside its one bus, back to Seattle, each under its venue's name, greyed by bus, with its length;
 #   2. Crystal: the Queens cross on its first 1296 m, on skis and on the board;
 #   3. the Exterminator on skis and on the board, one run each, and its medal limits still the autopilot's on skis;
 #   4. the Bear Pits freeride on skis and on the board, from its gate through its arch and never put back on a line.
@@ -55,10 +56,11 @@ func _timed(what: String, step: Callable) -> bool:
 func _brennans(ride: Node) -> bool:
 	var e := _event(ride, "brennans_cross")
 	var here: Button = ride._event_list.get_node_or_null("Event_brennans_cross")
-	var away: Button = ride._event_list.get_node_or_null("Event_queens_cross")
-	var ok := _check("menu at Stevens: the cross open (%s), Queens by bus (%s)" % [_text(here), _text(away)],
-			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km")
-			and here.get_index() < away.get_index())
+	var seattle: Node = ride._menu_list.get_node_or_null("Fold_bus_seattle")
+	var away: Button = seattle.find_child("Event_queens_cross", true, false) if seattle else null
+	var ok := _check("menu at Stevens: the cross open over the runs (%s), Queens by bus behind Seattle's (%s)" % [_text(here), _text(away)],
+			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km"))
+	ok = _other_maps(ride) and ok
 	ride._use_profile("ski")  # not the player's last pick, and rivals ride skis whatever the rider picked (X1)
 	_race_with_rivals(ride)
 	ride.start_event(e)
@@ -79,6 +81,63 @@ func _brennans(ride: Node) -> bool:
 	var after: Button = ride._event_list.get_node_or_null("Event_brennans_cross")
 	ok = _check("and on the menu: %s" % _text(after), after and after.text.contains("best %s" % Events.ordinal(place))) and ok
 	return ok
+
+
+## L4's rule at a ski area, whose one bus goes back to Seattle: its own events over the runs, and every other map's
+## behind the fold beside that bus, each under its venue's name, greyed by bus, with Seattle's races in their own fold.
+func _other_maps(ride: Node) -> bool:
+	var here: String = ride.get_parent().get_meta("map_key")
+	var list: Array = ride.events_data.events
+	var own: Array = _button_names(ride, list.filter(func(e): return e.venue == here))
+	var shown: Array = ride._event_list.find_children("Event_*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return String(b.name))
+	var ok := _check("%s's own events first, over the runs, and no other: %s" % [here, shown], ride._menu.visible and shown == own)
+	var buses: Array = ride._menu_list.find_children("Bus_*", "Button", false, false)
+	var fold: Node = ride._menu_list.get_node_or_null("Fold_bus_seattle")
+	if buses.size() != 1 or fold == null:
+		return _check("one bus, back to Seattle, with a fold beside it (%d buses, fold %s)" % [buses.size(), fold], false)
+	var items: Node = fold.get_node("Items")
+	var closed: bool = not items.visible
+	var said: String = fold.get_node("Toggle").text.strip_edges()
+	fold.get_node("Toggle").button_pressed = true
+	var races: Node = items.get_node_or_null("Fold_races_seattle")
+	var races_closed: bool = races != null and not races.get_node("Items").visible
+	if races:
+		races.get_node("Toggle").button_pressed = true
+	# Which venue's name each button is under, in the order they show.
+	var under := {}
+	var venue := ""
+	for c in items.get_children():
+		if c is Label:
+			venue = c.text.strip_edges()
+		for b in ([c] if c is Button else c.find_children("Event_*", "Button", true, false)):
+			if String(b.name).begins_with("Event_") and b.is_visible_in_tree():
+				under[String(b.name)] = venue
+	var names: Dictionary = ride.events_data.venues
+	var away: Array = list.filter(func(e): return e.venue != here)
+	var wrong := away.filter(func(e):
+		for n in _button_names(ride, [e]):
+			var b: Button = fold.find_child(n, true, false)
+			if under.get(n, "") != names[e.venue] or not (b.disabled and b.text.ends_with("   (by bus)")):
+				return true
+		return false)
+	ok = _check("behind the bus to Seattle, closed ('%s'): the other maps' %d events, each under its venue's name, greyed by bus%s"
+			% [said, under.size(), "" if wrong.is_empty() else "; not: %s" % wrong.map(func(e): return e.id)],
+			closed and races_closed and wrong.is_empty() and under.size() == _button_names(ride, away).size()) and ok
+	var no_length: Array = away.filter(func(e): return (e.format in ["cross", "timed", "race", "slopestyle"]
+			and not fold.find_child("Event_" + e.id, true, false).text.contains("%.2f km" % (float(e.get("length_m", -1.0)) / 1000.0))))
+	ok = _check("each by its length from events.json, the races too (not: %s)" % [no_length.map(func(e): return e.id)], no_length.is_empty()) and ok
+	if races:
+		races.get_node("Toggle").button_pressed = false
+	fold.get_node("Toggle").button_pressed = false
+	return ok
+
+
+func _button_names(ride: Node, events: Array) -> Array:
+	var out := []
+	for e in events:
+		for kind in e.get("riders", [""]):
+			out.append("Event_" + ride._career_id(e, kind))
+	return out
 
 
 ## Heights from a resort's Terrain3D, as Seattle's: near the camera the strip against Terrain3D's own collision, by

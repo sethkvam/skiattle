@@ -52,7 +52,8 @@ func _run() -> void:
 	var scene := await _load()
 	var ride: Node = scene.get_node("Ride")
 	var n_bus: int = ride._menu_list.find_children("Bus_*", "Button", false, false).size()  # then the buses (maps.gd)
-	var n_menu: int = ride._menu_list.get_child_count() - n_bus
+	var n_fold: int = ride._menu_list.find_children("Fold_bus_*", "", false, false).size()  # each with its map's events (L4)
+	var n_menu: int = ride._menu_list.get_child_count() - n_bus - n_fold
 	ok = _check("menu lists every course (%d)" % n_menu, n_menu == ride.courses.size() and n_menu > 0) and ok
 	ok = _check("hand-picked runs come first", ride.courses[0].kind == "hand-picked") and ok
 	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
@@ -451,7 +452,8 @@ func _trick_run(ride: Node) -> bool:
 	var row: Node = ride._menu_list.get_child(0)
 	var button := row.get_node_or_null("Trick") as Button
 	ok = _check("each run has a Trick button beside it ('%s')" % (button.text if button else ""),
-			button != null and button.text == "Trick" and ride._menu_list.get_child_count() - ride._menu_list.find_children("Bus_*", "Button", false, false).size() == ride.courses.size()) and ok
+			button != null and button.text == "Trick" and ride._menu_list.get_child_count() - ride._menu_list.find_children("Bus_*", "Button", false, false).size()
+			- ride._menu_list.find_children("Fold_bus_*", "", false, false).size() == ride.courses.size()) and ok
 	var time_key: String = ride._best_key(c)
 	ride.best.erase(time_key)
 	button.pressed.emit()
