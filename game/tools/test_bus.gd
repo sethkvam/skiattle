@@ -43,9 +43,10 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	var opened: Array = ride._menu_list.find_children("Fold_bus_*", "", false, false).filter(func(f: Node) -> bool: return f.get_node("Items").visible)
-	ok = _check("a closed fold of its map's events beside each bus (%d of %d); opened, %d show them and no bus boards"
-			% [folds_beside.size(), buttons.size(), opened.size()],
-			folds_beside.size() == buttons.size() and opened.size() == buttons.size() and maps.current == "seattle" and maps._loading == "") and ok
+	var with_events: int = ride._bus_venues().size()  # a bus to a map with no events has no fold
+	ok = _check("a closed fold of its map's events beside each bus with events (%d of %d); opened, %d show them and no bus boards"
+			% [folds_beside.size(), with_events, opened.size()],
+			with_events > 0 and folds_beside.size() == with_events and opened.size() == with_events and maps.current == "seattle" and maps._loading == "") and ok
 	var route: Dictionary = {}
 	for r in maps.routes:
 		if r.key == key:

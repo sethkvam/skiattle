@@ -133,7 +133,7 @@ func _cross() -> bool:
 	var air: Button = ride._event_list.get_node_or_null("Event_lumen_big_air")
 	ok = _check("menu lists the events by venue: the cross and the big air open over the runs, Stevens' freeride greyed behind its bus",
 			here and not here.disabled and air and not air.disabled and away and away.disabled) and ok
-	ok = _picker_folds(ride) and ok
+	ok = await _picker_folds(ride) and ok
 	var t_start := Time.get_ticks_msec()
 	ride.start_event(e)
 	print("    %.2f s to lay the ground and read the 15 rivals' lines" % ((Time.get_ticks_msec() - t_start) / 1000.0))
@@ -624,12 +624,13 @@ func _picker_folds(ride: Node) -> bool:
 	ok = _check("open, the %d races shown (%s), each open and reading as before ('%s')" % [races.size(), _shown_events(fold).size(),
 			fold.find_child("Event_" + races[0].id, true, false).text.strip_edges()],
 			_shown_events(fold) == _button_names(ride, races) and as_before.size() == races.size() and toggle.text.contains("▾")) and ok
-	var e: Dictionary = races[-1]
+	var e: Dictionary = races.reduce(func(a, x): return x if ride._event_m(x) < ride._event_m(a) else a)  # the shortest: least ground to lay
 	fold.find_child("Event_" + e.id, true, false).pressed.emit()
 	ok = _check("pressing %s's button starts it: %s, stage %s, %d rivals" % [e.name, ride.active_event.get("id", ""), ride.stage, ride.others.size()],
 			ride.active_event.get("id", "") == e.id and ride.stage == "race" and ride.course == ride._course_named(e.course)
 			and ride.others.size() == ride.events_data.race_rivals.size()) and ok
 	ride._show_menu()
+	await process_frame  # its deferred focus lands before the refills below free the row it picked
 	fold = ride._event_list.get_node("Fold_races_seattle")
 	ok = _check("back at the picker the races' fold is still open", fold.get_node("Items").visible and fold.get_node("Toggle").button_pressed) and ok
 	# Each bus: beside it, its map's events, closed; open, each greyed "by bus" with its length, as before.
