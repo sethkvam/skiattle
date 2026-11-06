@@ -67,6 +67,8 @@
 # nothing once down. P with spin, flip, grab and both flicks held leaves each at nothing on the autopilot's first frame.
 # After the rope lets go over its anchor, within MIN_ROPE, down or at a wall ride's start, a web key still held shoots
 # nothing until it is let go and pressed again, and a press after a miss let go shoots on its first frame.
+# A crash into a wall 44 m up falls about 3 s, lands down, and gets up GETUP_S after the touchdown: the cap of
+# SLIDE_MAX_S counts only the time on the snow.
 #
 # place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
 # rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
@@ -171,6 +173,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _tricks(world) and ok
 	ok = await _keys_at_go(world) and ok
 	ok = await _drops(world) and ok
+	ok = await _high_fall(world) and ok
 	ok = await _walls(world) and ok
 	ok = await _pops(world) and ok
 	ok = await _grinds(world) and ok
@@ -2606,4 +2609,33 @@ func _web_key_case(rider: CharacterBody3D, keys: HeldKeys, first: RefCounted, wh
 	var good: bool = ready and gone and not shot and again
 	print("web let go %s, the key held %d frames: gone %s, shot again while held %s; let go and pressed, a rope on the first frame %s  -> %s"
 			% [why, frames, gone, shot, again, "PASS" if good else "FAIL"])
+	return good
+
+
+## A crash high up (task I4): a wall met too fast 44 m over flat snow puts the rider down, and it falls about 3 s. It lands
+## down, and the get-up counts from the touchdown: no sooner than GETUP_S after it, as on any crash on the snow, and within
+## the cap of SLIDE_MAX_S on the snow, which counted the fall too before and stood the rider up as it landed.
+func _high_fall(world: Node3D) -> bool:
+	var floor := _flat(world, Vector3(100.0, 1.0, 100.0), 1)
+	var wall := _flat(world, Vector3(20.0, 60.0, 1.0), 1)
+	wall.position = Vector3(0.0, 60.0, -10.5)  # its face at z = -10, 60 m high
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(0.0, 44.0, -8.0), Vector3.FORWARD)
+	rider.velocity = Vector3.FORWARD * 20.0
+	var crashed := await _until(func(): return rider.fallen, 1.0)
+	var t_crash: float = rider.clock
+	var landed := await _until(func(): return rider.on_snow, 5.0)
+	var t_land: float = rider.clock
+	var down: bool = rider.fallen
+	var up := await _until(func(): return not rider.fallen, 4.0)
+	var after: float = rider.clock - t_land
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var good: bool = crashed and not rider.crashes.is_empty() and rider.crashes[0].why == "wall" and landed and t_land - t_crash > 2.5 \
+			and down and up and after >= Rider.GETUP_S - 1.5 * dt and after <= Rider.SLIDE_MAX_S + dt  # the touchdown's frame is the first of GETUP_S's
+	print("crashed into a wall 44 m up: fell %.2f s, down as it lands %s, up %.2f s after (GETUP_S %.1f s, the cap %.1f s on the snow)  -> %s"
+			% [t_land - t_crash, down, after, Rider.GETUP_S, Rider.SLIDE_MAX_S, "PASS" if good else "FAIL"])
+	await _free(rider)
+	wall.queue_free()
+	floor.queue_free()
+	await physics_frame
 	return good
