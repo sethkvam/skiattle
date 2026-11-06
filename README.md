@@ -695,6 +695,40 @@ length of Colman Pool. The West Seattle run skims the pool on its way to the Fau
 Fountain's capstone stands 0.69 m over its water, too high to ride out over, so a skier can skim into the
 pond but not out of it.
 
+**The Sound reaches the whole map (task O1).** Its collider is a plane, a `WorldBoundaryShape3D`, which Jolt builds as a
+square `physics/jolt_physics_3d/limits/world_boundary_shape_size` a side round its body. That is 2000 m unless the project
+sets it, so the water stopped about 1 km from the map's origin, short of West Seattle, and a rider off Alki Beach or the
+Fauntleroy dock went through it to the sea bed. `project.godot` sets 40 km, enough for the map's farthest edge, 16.4 km
+south of the origin. In the Jolt that Godot 4.7.2 ships, a plane meets a shape, a cast or a ray by the plane's equation
+alone (`PlaneShape::sCollideConvexVsPlane`, `sCastConvexVsPlane` and `CastRay`); the size sets only its bounds, and the
+face it gives a contact is sized to the other shape. A box would have met the rider through GJK against corners 15 km
+away. So inside the old square nothing moved. The city's ride traces are the same byte for byte on all three planks
+(15 runs each, 10,953 s ridden), and a skim in Elliott Bay 900 m from the origin is 38.24 m long and sinks 239 ticks in,
+under either size. `test_puget_sound.gd` sets a standing skier down at 13 m/s heading out to sea there, 300 m off Alki
+Beach and 300 m off the Fauntleroy dock. At each it planes, slows every tick, sinks after 38.24 m in 3.98 s, and is put
+back 2.02 s later. On the High Point run, set down beside the dock, it is put back at its checkpoint. Dropped 1 km and
+4 km from the origin on one bearing, it meets the water at 3.9270 m both times.
+
+The plane lies under all the land too, at the Sound's level, so ground under that level is water anywhere on the map, as
+it was already drawn. 1.56 km² of the map stands within 1 m over it (on 10 m cells), almost all of it on the shore. Terrain3D
+builds its collider only round the camera, so elsewhere a ray down goes through the ground to the plane. The three
+readings that look down past the ground for water count it only over the ground: the rivals' corridors (`rivals.gd`),
+the survival's spawns (`survival.gd`) and the heli's landings (`heli.gd`). With the raised plane and without that rule,
+the rivals' corridors closed along the low ends of 8 of the 12 hand-picked runs, and the survival turned down 52 more of
+Alki's 1,500 spawn tries as water. With it, both read as before. Inside the old square the old plane had done the same
+to two runs, First Hill to Smith Tower and Beacon Hill to the stadiums. Their rivals now take the corridor there as on the
+other runs, and finish 1.5 to 4.7 s sooner (Ghosts and rivals). The survival and the free-ride counted a rider 1 m under
+the Sound's level as sunk, since the water wasn't there to sink in. They now go by the rider's `sunk` alone.
+
+Known limits:
+
+- **A new reading has to keep the rule.** A ray that looks down past the ground on the water layer meets the plane
+  under the land wherever the terrain has no collider yet. The rider's own reading looks 0.3 m down where the camera is,
+  and the autopilot keeps the higher of the ray and the terrain's height, so neither needs it.
+- **The Uptown fall line ends in the water.** Its last point is 1.26 m under the Sound's level, as `40_courses.py` ends a
+  fall line on its first water cell. Its finish, 3 m from the end, comes 1 m before the ground goes under, so it still
+  finishes, and a rider who rides on sinks. No other line's ground goes under the level.
+
 ### Tricks, landings and crashes
 
 In the air, J/L spin the skier at 540°/s and I/K flip it at 360°/s; A/D still turn the skis at 230°/s
@@ -1545,7 +1579,7 @@ to 11.95 m/s² and 33.95 m/s. These are game values, set by what rides: all 15 o
 and the three who race on all ten at their worst grudge (`test_rivals.gd -- --grudge 3`) with no wall hit.
 
 A racing line bends away from the centre line to take its turns wider. It stays inside a corridor read off the map at
-every 4 m: out to 6 m either side, until a wall, a step of 0.3 m, a 20° slope, water or a trunk, less 2 m of margin.
+every 4 m: out to 6 m either side, until a wall, a step of 0.3 m, a 20° slope, water over the ground or a trunk, less 2 m of margin.
 The line inside that corridor is the one that bends least (the sum of squared second differences, relaxed coarse to
 fine). Then it is checked again, which the corridor's readings can miss: a 0.85 m ball along it finds a post between
 two readings (the North Arcade's, at 1,847 m of Pike Street), and a 0.45 m ball along the 12 m chord finds a building
@@ -1825,12 +1859,11 @@ Known limits:
 - **Nobody has played it.** The figures, the HUD, the keys, whether the first minute reads, whether the waves
   press you and whether speed feels like the escape all need a person (task Z1), and the balance above comes
   from the autopilot alone. The slow time at a level-up is the first thing a playtest may change.
-- **The Sound's collider stops about 1 km from the map's origin.** It is a `WorldBoundaryShape3D`, which Jolt
-  builds as a square 2000 m a side (`physics/jolt_physics_3d/limits/world_boundary_shape_size`). Off Alki or
-  Fauntleroy a rider goes through the water to the sea bed, and a skim there can't work. The survival counts
-  a rider 1 m under the Sound's level as sunk and uses that level for its spawns and walks, since rays can't
-  find the water either. Fixing the collider would change how rides end on the water, so it is left to the
-  lane that owns it.
+- **The Sound's level is still read from the map.** Since task O1 the Sound's collider reaches the whole map
+  (Playing), and a rider sunk off Alki goes back by its own `sunk`, as anywhere. `Survival.sound_y` stays because
+  the map overlay draws water from the ground's heights alone, the heli turns down ground under the level without
+  a ray, a zombie's leg reads the ground along it (a ray over a narrow dip passes over the water), and a spawn
+  under the level is water without a ray.
 - **A checkpoint on a shared line pays twice.** Admiral Way cross is the start of Admiral to Alki Beach, so
   each 100 m there pays both, and each of their finishes a chest. The two are separate courses, so it stands.
 - **Zombies are simple.** They walk at you, along a wall the same way round when one stops them, and stop
@@ -1878,7 +1911,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 |---|---|
 | Ride anywhere | Nothing. No line means no reset for leaving one |
 | Go 30 m under the ground or off the map's edge | Back on the nearest street or piste at once |
-| Sink, or stay under the Sound's level, for 2 s | The same |
+| Sink for 2 s | The same |
 | Press R | The same, if you're stuck somewhere |
 | Ride within 8 m of an event's gate, and 8 m of its height (a race has none: it starts from the picker, at its run's start) | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away |
 | Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |

@@ -462,7 +462,9 @@ class _Reader:
 		var hit := space.intersect_ray(ray)
 		if not hit.is_empty():
 			if hit.collider is CollisionObject3D and (hit.collider.collision_layer & Rider.WATER_LAYER) != 0:
-				return NAN
+				# Water over the ground. The Sound's collider lies under all the land (task O1), and a ray meets it
+				# there wherever Terrain3D has built no collider, which it builds only round the camera.
+				return NAN if is_nan(h) or hit.position.y > h else h
 			h = hit.position.y if is_nan(h) else maxf(h, hit.position.y)
 		return h
 

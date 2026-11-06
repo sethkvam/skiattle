@@ -217,6 +217,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot rivals 1500 --script res://tools/test_rivals.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
 	run_godot free_ride 600 --script res://tools/test_free_ride.gd
+	run_godot puget_sound 300 --script res://tools/test_puget_sound.gd
 	run_godot walker 600 --script res://tools/test_walker.gd
 fi
 if [ "$mode" = all ]; then
