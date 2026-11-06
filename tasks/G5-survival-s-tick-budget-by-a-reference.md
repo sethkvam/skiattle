@@ -42,7 +42,7 @@ or say why not. Name it in the PR so the owner sees it.
 ## Done when
 
 - [x] On a quiet machine the unscaled 99th percentile is printed and checked against 2.0 ms, and reads as today's quiet gates do (about 0.7–1.7 ms).
-- [x] With busy processes running at twice the core count, the budget passes three runs in three, printing a scale well under 1. The PR gives the load and the times.
+- [x] With busy processes running at twice the core count, the budget passes three runs in three. The PR gives the load and the times. (This box first asked for a printed scale well under 1 as well. It was ticked without one, and after #88's review the owner dropped the scale; see the note below.)
 - [x] **A deliberate slowdown still fails.** A test-only flag adds a busy wait inside the timed tick, not the reference, enough to pass 2 ms on a quiet machine. The budget fails on a quiet machine and under the same load as above. Under load is the case that matters: it shows the scale can't hide a real slowdown.
 - [x] Survival finishes inside its limit under that load, or the PR says what the limit became and why.
 - [x] `tools/validate.sh` passes, on a machine with no other work running.
@@ -74,3 +74,23 @@ run with 3 ms more work in each timed tick must fail. Each box, on the final cod
 4. Survival took 621 s beside that load, past the old 600 s limit, and the limit is now 1,500 s, as rivals.
 5. `tools/validate.sh`: `validate: ok (all) in 1786 s`, alone, at 4e64adf (load 4.3 to 10.1). The commits
    after it change only comments and docs.
+
+### 2026-11-06, after #88's review
+
+The owner dropped the reference scale. The review made the reference 1.5 times slower, as a change to Godot,
+Terrain3D or the playfield's colliders could, or a slower machine: 1.5 ms more on every tick then passed at
+1.80 ms (2.76 unscaled), and in no recorded run had the scale decided a result. Removed: the Reference
+workload, REF_QUIET_MS, the 25 % switch and the scaled figures. The budget now holds each tick's least time of
+three passes to 2 ms as it reads, each pass with a CityWorld of its own; the 3 ms slowdown still must fail. The
+limit is 900 s, not 1,500 s. Box 2 was ticked above with no scale well under 1 printed (the scale read about
+0.94); its wording now asks for what is checked. Each box, on 9427443 and 7b0cb01:
+
+1. Quiet (load 4.0 to 5.0, three runs) the least of three read 1.04 to 1.48 ms at the 99th percentile at rest,
+   checked against 2 ms as it reads; 1.48 was a run with every tick about 1.4 times slow. In the gate, 1.024.
+2. Beside 24 busy processes, with other work taking the load from 24 to 137, three runs in three passed: one
+   pass alone 11 to 17 ms, the least of three 1.11 to 1.66 ms. The whole test passed there too (1.098).
+3. The built-in 3 ms slowdown failed quiet at 4.22 to 5.89 ms and under that load at 18 to 21; in the gate,
+   4.007. 1.5 ms on every tick, and 3 ms on every 3rd, 10th and 100th tick, failed in all six runs.
+4. The whole test took 668 s at a load of 130 to 149, inside the new 900 s.
+5. `tools/validate.sh`: `validate: ok (all) in 1920 s` at 7b0cb01, alone (no other Godot beside it), load
+   4.2 to 22.2.
