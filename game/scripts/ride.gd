@@ -520,7 +520,8 @@ static func _results_line(t: float, prev: float, missed: int, assists := []) -> 
 ## A Trick run that reaches the line mid-trick (in the air, on a rail or a wall, in a manual) waits for the trick to end,
 ## the owner's call of 2026-11-06: a landing's trick goes on the chain, which the rider reports the frame before this
 ## node sees it down (the rider ticks after it), a crash loses the chain, and _finish() banks what is left and shows it.
-## A trick that hasn't ended FINISH_WAIT_S past the line is in anyway. Returns whether the finish waits this frame.
+## FINISH_WAIT_S past the line the run is in all the same, and a trick still going then pays nothing (_trick_finish()).
+## Returns whether the finish waits this frame.
 func _waits_for_trick(delta: float) -> bool:
 	if not trick_run or rider.sunk or not Scoring.Score.mid_trick(rider):
 		return false
@@ -546,6 +547,7 @@ func _score_mode() -> String:
 func _trick_finish() -> void:
 	scoring.score.bank()
 	scoring.update_hud()
+	scoring.closed = true  # a trick still going, past FINISH_WAIT_S, would open a chain nothing banks
 	var total: int = scoring.score.total
 	var assists: Array = scoring.assists()
 	var key := Scoring.best_key(_best_key(course))

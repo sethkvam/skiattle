@@ -4,9 +4,9 @@ extends Node
 ## The routes come from res://resorts/buses.json (pipeline/r50_export.py): for each ski area its
 ## Seattle stop (an OSM building's position in Seattle's frame), the operator, departure and arrival
 ## times, the road, and whether a real bus runs at all (none runs to Mt. Baker; the game's is made up
-## and says so). In Seattle each stop stands at its address as a sign; a rider or the free camera
-## within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's can_take_bus(): the
-## menu and a free-ride). The run menu (ride.gd) lists the same buses.
+## and says so). In Seattle each stop stands at its address as a sign; a rider, or the free camera over
+## the run menu, within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's
+## can_take_bus(): the menu and a free-ride). The run menu (ride.gd) lists the same buses.
 ## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
 ## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
 
@@ -137,8 +137,11 @@ func _process(_delta: float) -> void:
 		_bar.value = 100.0 * (progress[0] if progress.size() > 0 else 0.0)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			var packed: PackedScene = ResourceLoader.load_threaded_get(_loading)
+			var scene := _loading
 			_loading = ""
-			get_tree().change_scene_to_packed(packed)
+			if packed == null or get_tree().change_scene_to_packed(packed) != OK:
+				_detail.text = "The bus broke down: %s did not open.\nEnter or Esc: back" % scene
+				return
 			_screen.visible = false
 			var key: String = _boarding.key
 			_boarding = {}

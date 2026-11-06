@@ -7,8 +7,8 @@
 # map loaded again reads the time and the rider back. The controls page against the InputMap.
 # Then the scoring (scripts/scoring.gd), with landings scripted on the rider's own signals:
 # a Trick run scores a fixed total through a chain, a chain lost to a crash and a chain banked at the
-# finish, and keeps its best beside the best time across a reload; the chain's clock stops in a manual and on
-# a wall as in the air, and a run crossed in the air finishes on the landing or the crash after the line
+# finish, and keeps its best beside the best time across a reload; the chain's clock stops in a manual as in
+# the air and on a wall, and a run crossed in the air finishes on the landing or the crash after the line
 # (the owner's calls, I2); the boost meter fills from tricks,
 # spends as thrust only tucked on the snow in a race, runs out, and fills again. Each run keeps a clean best
 # and an assisted one (scripts/bests.gd), saved and shown apart, and neither displaces the other, nor do their ghosts.
@@ -641,9 +641,10 @@ func _trick_run(ride: Node) -> bool:
 	return ok
 
 
-## The chain's clock stops in a manual and on a wall as it does in the air (the owner's call, I2): a 360, a manual held
+## The chain's clock stops in a manual as it does in the air and on a wall (the owner's call, I2): a 360, a manual held
 ## 4 s and a 360 are one chain of three, (1,000 + 2,500 + 1,000) x3, and so are a 360, 4 s on a wall and a 360. The
 ## rider is held still and set as rider.gd sets it: a manual on the snow once it has run MANUAL_MIN_S, a wall ride off it.
+## The wall's half passed before I2 too, since rider.gd keeps on_snow false on a wall; it stays to keep it so.
 func _chain_clock(ride: Node) -> bool:
 	print("The chain's clock")
 	var ok := true
@@ -687,7 +688,8 @@ func _chain_clock(ride: Node) -> bool:
 
 ## A Trick run crossed in the air waits for the landing (the owner's call, I2): the landing's trick goes in the total, a
 ## crash after the line loses the chain, a run that crosses on the snow is in at the line as before, and one that
-## doesn't come down is in after FINISH_WAIT_S. Each crosses with a 360's chain open, the rider held still at the line.
+## doesn't come down is in after FINISH_WAIT_S, a landing after that paying nothing. Each crosses with a 360's chain
+## open, the rider held still at the line.
 func _finish_waits(ride: Node) -> bool:
 	print("A Trick run's finish")
 	var ok := true
@@ -737,6 +739,9 @@ func _finish_waits(ride: Node) -> bool:
 	ok = _check("never down: in %.2f s after the line, the chain banked (%d)" % [(30.0 + waited) / Engine.physics_ticks_per_second, score.total],
 			ride.state == ride.State.DONE and score.total == 1000
 			and absf((30.0 + waited) / Engine.physics_ticks_per_second - ride.FINISH_WAIT_S) < 0.05) and ok
+	r.landed.emit(_landing(["Backflip"], "clean", 0.0, -360.0))
+	ok = _check("  a landing after that pays nothing and opens no chain ('%s')" % ride._trick_text, score.total == 1000
+			and score.links == 0 and not ride._trick_text.contains("+")) and ok
 	ride._show_menu()
 	await physics_frame
 	return ok

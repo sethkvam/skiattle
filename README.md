@@ -1445,13 +1445,14 @@ trick `rider.gd` names is scored by name. All the values are game values, set ag
 
 A landing keeps its tricks' points whole when clean, 75 % when hard and 50 % on a stumble, and nothing in a
 crash. Tricks chain while each comes within 3 s on the snow of the last; the clock stops in the air, on a rail or a
-wall, and in a manual once the HUD names it (held 0.5 s, `rider.gd`'s `MANUAL_MIN_S`), the owner's call of 2026-11-06. So a
-360, a manual held 4 s and a 360 bank as one chain of three, (1,000 + 2,500 + 1,000) ×3 = 13,500, where the clock running
-through the manual banked the first 360 alone after 3 s. A chain pays its points times its links, up to ×5, when it is
+wall, and, since the owner's call of 2026-11-06, in a manual once the HUD names it (held 0.5 s, `rider.gd`'s
+`MANUAL_MIN_S`). So a 360, a manual held 4 s and a 360 bank as one chain of three, (1,000 + 2,500 + 1,000) ×3 = 13,500,
+where the clock running through the manual banked the first 360 alone after 3 s. A wall ride already stopped it, since the
+rider is off the snow on a wall. A chain pays its points times its links, up to ×5, when it is
 banked: 3 s after its last trick, or at the finish. A run that crosses the line mid-trick (in the air, on a rail or a wall,
 or in a manual) waits for the trick to end, the owner's call of the same day: a landing's trick goes on the chain and is
-banked with it, a crash loses the chain, and then the result shows. A rider still up 5 s after the line is in anyway, about
-3.5 times the 1.4 s of air off a charged jump (a game value). A crash, or R back to a checkpoint, loses the open chain, so a
+banked with it, a crash loses the chain, and then the result shows. A rider still up 5 s after the line, about 3.5 times
+the 1.4 s of air off a charged jump (a game value), is in with what was banked, and the trick still going pays nothing. A crash, or R back to a checkpoint, loses the open chain, so a
 rider can't carry one over ground it can ride again. The HUD shows the score and the open chain under the trick line, and each trick line says what its
 trick paid.
 
@@ -1497,6 +1498,8 @@ Known limits:
   values against the rider's rates; a playtest will move them.
 - **A Trick run has no clock.** R, or stepping back up a rise, can ride a stretch again for more points, at the
   cost of the open chain. SSX Tricky's courses only run downhill.
+- **The finish waits 5 s at most.** A trick that ends later than that past the line, a fall of more than about 120 m
+  or a manual held on, comes after the result and pays nothing, whatever it was.
 - **Repeats pay in full.** The same trick pays the same each time, so a run of 360s can score as well as a
   varied one. The judges mind (below); the Trick score doesn't.
 - **A clean best from before the categories can't come back.** S4 kept only the faster of two times, so a save it marked
@@ -3568,13 +3571,13 @@ above the ride test's 0.6 m/s stall limit. Now I-405 climbs 2.4 m at most and Co
 
 The routes are in `resort_spec.json` with their sources; `r50_export.py` writes `game/resorts/buses.json`
 with each Seattle stop placed at its OSM building. The Maps autoload (`scripts/maps.gd`) puts a sign
-at each stop, and the run menu lists the buses. A rider or the free camera within 15 m of a stop
+at each stop, and the run menu lists the buses. A rider, or the free camera over the run menu, within 15 m of a stop
 boards with B, or within 15 m of the sign a free-ride adds on the street outside (Free-ride and cross-country, above). The ski area loads behind a screen that shows the trip, and the map starts at the bus
 stop by the base lodge, with a bus back.
 
 B boards only from the run menu and a free-ride, on foot too, the owner's call of 2026-11-06: not in a count, a timed or Trick
-run, at a run's finish, in an event (one ridden into at a free-ride's gate included), on a biathlon's mat, or with the map or
-the heli up. The prompt shows only where it would board. `ride.gd`'s `can_take_bus()` says where, and the menu's own bus
+run, at a run's finish, in an event (one ridden into at a free-ride's gate included), on a biathlon's mat, from the free camera
+over a ride (Tab), or with the map or the heli up. The prompt shows only where it would board. `ride.gd`'s `can_take_bus()` says where, and the menu's own bus
 buttons stay. Boarding holds the ride (`hold_for_bus()`): the rider or the walker stands still, the clock stops, and the keys
 are the bus's, so Esc can't pause the tree, and the load with it, under the screen. A map that doesn't load says the bus broke
 down, and Enter or Esc sends it away: the ride goes on as it was, where it was. `test_bus.gd` checks each of these with a stop
