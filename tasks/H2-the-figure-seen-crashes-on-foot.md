@@ -69,3 +69,27 @@ figure section. `walker.gd` only if the carry changes with the walk. No change t
 
 Filed from #72's renders. `rider_figure.gd` isn't on the ride-reviewer's list, but this task is in the Rider lane because H1
 put the figure there.
+
+### 2026-11-06: from the implicit-state-machine audit
+
+A read of the figure's pose choice found three more on-foot faults in the functions this task opens. None is in the renders'
+list above, and none changes how a rider rides. Fold them in if the carry work reaches them, or say in the PR that they stay.
+
+1. **A boarder walks and climbs in the board's stance.** Checked in the code: `_frame_for()` (`rider_figure.gd:451`) sets
+   `_torso_yaw` and `_hips_yaw` from `profile.stance` with no on-foot case, `_choose()` calls it every frame (`:517`), and
+   `_on_foot()` (`:581`) never sets them back. `walker.gd`'s `_build_figure()` builds the figure from the riding profile, so
+   on the snowboard and the snowskate (`stance = 1`, `shoulder_open_deg = 25`) the hips stand about 80° and the chest about
+   65° off the walking heading. The audit also traced the feet resting at the board's bindings (`_rest_foot()`, `:215`,
+   z ±0.28 m), about 0.56 m apart front to back. Not yet seen rendered: `ride_walk_standing.png` and `ride_walk_climb.png`
+   are where to look, or `tools/figure_preview.py`. `_frame_prone()` (`:766`) already zeroes the yaws, a model to follow.
+2. **Off the floor, the walker takes a riding pose.** The on-foot branch needs `p.on_foot and p.on_snow` (`:533`), so a
+   walker dropping off a kerb, letting go of a wall or falling into the Sound shows `_on_snow`'s riding stance for 0.1 s,
+   then `_in_air`. The walker never sets `p.sunk`, so it never splashes either.
+3. **A step-out blends in from the last walk's pose.** `pose()` returns before blending while the body is hidden (`:357`),
+   and `walker.step_out()` calls `place()` (`walker.gd:400`) before `visible = true` (`:404`), so the snap `place()` asks
+   for is skipped: each step-out after the first eases for 0.15 s from where the last walk ended, hands on holds if a heli
+   took it mid-climb. A `_snap_next` flag that `pose()` honours whether or not the body is visible would fix it.
+
+The whole fix is an on-foot branch at the top of the chain with its own frame (no stance yaws, the feet at a walking rest)
+and its own air pose. `test_rider_figure.gd` has no on-foot or climbing check today; a headless check that the hips' yaw is 0
+on foot for each profile would fail on `main` for the snowboard and the snowskate.
