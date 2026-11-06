@@ -63,8 +63,9 @@ reading then comes out, or stays with a note saying why.
   water's height off the collider (`_water_y`) and counts a spawn wet only under water over its feet. It still builds the
   game's `CityWorld` with `Survival.sound_y`, as `ride.gd` does. `Survival.sound_y` stays, with a comment saying why: the
   map overlay, the heli, a zombie's leg and `spot()` read the level without a ray. The survival's and the free-ride's
-  "1 m under the level is sunk" fallbacks in `ride.gd` and `free_ride.gd` are gone. A rider set down off Alki sinks
-  0.22 s in, by its own `sunk`.
+  "1 m under the level is sunk" fallbacks in `ride.gd` and `free_ride.gd` are gone, and both go by the body's own `sunk`.
+  A rider set down off Alki sinks 0.22 s in. On foot that took a fix to the walker's look for water, which the PR's
+  review found (below).
 - 2026-11-06: beyond the touches. The plane lies under all the land, and Terrain3D builds its collider only round the
   camera, so elsewhere a ray down meets the plane under the ground. Left alone, that closed the rivals' corridors along
   the low ends of 8 of the 12 hand-picked runs, cost Alki 52 of 1,500 spawns, and refused heli landings on 1.56 km² of
@@ -82,3 +83,12 @@ reading then comes out, or stays with a note saying why.
 - 2026-11-06: closed by `ad4043f`, `f2daf93`, `2ad928e` and this commit. On `2ad928e`, `tools/validate.sh` passed every
   step to `sound`, which failed once at `wind muted`: the stale mixer read G9 fixes (unmerged; its cause is the Dummy
   driver's 98 ms mix). On `350fd95`, the whole `tools/validate.sh`: `validate: ok (all)` in 1,827 s, at a load of 4 to 12.
+- 2026-11-06: the PR's ride review (#87, comment 6682452461) found a regression. With the free-ride's level check gone, a
+  walker who steps off a dock's end reads `sunk` only while the water lies 0.5 to 1.7 m over its soles, since
+  `_look_for_water()` cast from its head and a ray that starts under a surface doesn't meet it. Once deeper it read
+  dry, and nothing put it back. The fix is in `walker.gd`: the look comes down from `SKY_M` (800 m) over the soles. I
+  chose that over keeping a level check in `free_ride.gd` because it fixes the reading where `sunk` is defined, and it
+  holds for a walker deep in a lake too, which `main`'s level check never covered. `test_walker.gd` gains a section
+  that walks off the end of the Fauntleroy dock. On `9006fd6`, before the fix: under 44.0 s in, 21.0 m under the water
+  at the lowest, not put back in 90 s. With it: put back for "sunk" 2.0 s after going under, on foot. The README's
+  free-ride table and its "by the rider's `sunk` alone" are corrected. The whole gate on this commit is in the PR.
