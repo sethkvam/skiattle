@@ -47,8 +47,8 @@ before running anything. A ride that shows the defect is worth more than an argu
   after the change: falls, hits, time and offset, run by run.
 - Run Godot under a timeout (a script that throws doesn't exit), with `TMPDIR` set to a
   folder of your own, and keep probes there; `user://` isn't writable in the sandbox. A
-  worktree needs `tools/link_main_data.sh` first. A full `tools/validate.sh` takes about
-  15 minutes and the PR runs it, so ride the affected runs instead.
+  worktree needs `tools/link_main_data.sh` first. The PR runs the gate steps
+  `tools/gate_steps.py` names for its diff, so ride the affected runs instead.
 
 Report findings ranked by severity. Each one names `file:line`, the run and profile that
 fails and how, and how sure you are (shown by a ride, or inferred). When you find nothing,
