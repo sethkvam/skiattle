@@ -24,7 +24,7 @@ const BUDGET_MS := 2.0  # of 16.7 ms a tick at 60 fps (task Z1)
 const BUDGET_RUNS := 3  # passes of the same run a tick is timed in, keeping its least time (_budget, G5)
 const REF_QUIET_MS := 0.123  # the Reference's median on the Mac with nothing else running: 0.121 to 0.127 in seven readings (G5, 2026-11-05)
 const QUIET_WITHIN := 1.25  # a reference within 25 % of quiet beside 99 % of ticks is a quiet machine: the unscaled figures must pass too
-const SLOW_HASHES := 45  # the slowdown _budget must catch: this many more hash builds a tick, 1.5 ms on the Mac quiet
+const SLOW_HASHES := 90  # the slowdown _budget must catch: this many more hash builds a tick, 3 ms on the Mac quiet and 4 at the 99th percentile, so a machine or a hash build twice as fast still fails
 
 
 ## A map for the plain logic: level ground, with walls, roofs and water where a test puts them.
