@@ -146,6 +146,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "First Hill to Smith Tower",
+   "length_m": 1272,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -154,6 +155,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Pike Street to the piers",
+   "length_m": 2123,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -162,6 +164,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Queen Anne to the Needle",
+   "length_m": 1661,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -170,6 +173,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Beacon Hill to the stadiums",
+   "length_m": 2682,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -178,6 +182,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Phinney Ridge to Gas Works",
+   "length_m": 3352,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -186,6 +191,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Red Square to Husky Stadium",
+   "length_m": 1349,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -194,6 +200,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Volunteer Park to Lake Union",
+   "length_m": 2695,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -202,6 +209,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Admiral to Alki Beach",
+   "length_m": 2064,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -210,6 +218,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "Kinnear Park to Elliott Avenue",
+   "length_m": 1642,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   },
   {
@@ -218,6 +227,7 @@
    "venue": "seattle",
    "format": "race",
    "course": "High Point to the Fauntleroy ferry",
+   "length_m": 4896,
    "about": "The whole run against three rivals, to a finish order (README Ghosts and rivals)."
   }
  ]
