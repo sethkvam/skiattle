@@ -8,8 +8,8 @@
 # from its start (feature_lumen_big_air_start.png).
 # With `-- --riders` it renders the rider's figure instead (res://captures/rider_<profile>_<pose>_<view>.png):
 # standing, a tuck, a carve, the air with each kind of grab, a crash and prone on the mat, on all three
-# profiles, on real snow, from ahead and from the side. Headless it draws nothing and checks each view
-# holds the figure, and exits 1 if one doesn't (tools/validate.sh runs that).
+# profiles, on real snow, from ahead and from the side, with the map's trees hidden. Headless it draws nothing and
+# checks each view holds the figure, at the display's shape, and exits 1 if one doesn't (tools/validate.sh runs that).
 #
 # Cameras are absolute (eye, target, horizontal fov), placed and checked by
 # pipeline/85_capture_points.py. Each shot also records the Terrain3D height
@@ -22,6 +22,8 @@ const Features = preload("res://scripts/features.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Figure = preload("res://scripts/rider_figure.gd")
 const RIDER_POSES := ["stand", "tuck", "carve", "air", "air_nose", "web", "crash", "mat"]
+const RIDER_HFOV := 70.0  # across a 16:9 frame: 43 degrees up and down, 2.8 m of it at 3.6 m away
+const SHAPE := Vector2i(1920, 1080)  # a headless window is 64 x 64, whose frustum is taller than any display's
 const SETTLE_FRAMES := 60  # let Terrain3D LODs, shadows and visibility ranges settle
 
 var _scene: Node3D
@@ -60,7 +62,10 @@ func _initialize() -> void:
 		shots = _feature_shots()
 	elif "--riders" in args:
 		shots = _rider_shots()
+		_scene.get_node("Trees").visible = false  # the spot's conifer darkens half the views
 	var headless := DisplayServer.get_name() == "headless"
+	if headless:
+		get_root().size = SHAPE
 	var report := {}
 	var all_framed := true
 	for shot in shots:
@@ -167,10 +172,19 @@ func _rider_shots() -> Array:
 					mid = at + Vector3.UP * 2.8
 				var dir: Vector3 = fwd.rotated(Vector3.UP, -float(view[1]))
 				var eye: Vector3 = mid + dir * float(view[2]) + Vector3.UP * (float(view[3]) - 0.85)
+				if _blocked(mid, eye):  # the spot is on a street, and a wall may stand on this side of it
+					dir = -dir
+					eye = mid + dir * float(view[2]) + Vector3.UP * (float(view[3]) - 0.85)
 				eye.y = maxf(eye.y, _terrain.data.get_height(eye) + 0.4)
 				out.append({"file": "rider_%s_%s_%s.png" % [prof, pose_name, view[0]], "rider": prof, "pose": pose_name, "at": at, "fwd": fwd,
-						"n": spot.n, "eye": [eye.x, eye.y, eye.z], "target": [mid.x, mid.y, mid.z], "hfov": 42.0})
+						"n": spot.n, "eye": [eye.x, eye.y, eye.z], "target": [mid.x, mid.y, mid.z], "hfov": RIDER_HFOV})
 	return out
+
+
+## Whether something solid stands between the figure and the eye.
+func _blocked(from: Vector3, to: Vector3) -> bool:
+	var space := _scene.get_world_3d().direct_space_state
+	return not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to)).is_empty()
 
 
 ## Along each run looking for where the snow lies flattest over 12 m, and has no building on it.

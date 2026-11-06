@@ -31,7 +31,6 @@ about 1.4 m south-west of the 2021 lidar, so the light's are moved onto it (SHIF
 ridge heights fitted to the 3x3 median DSM; the quarters are fitted to the full-density first returns (DWELLING). The statue was set up in 2007 and the lidar does see it, but only
 in a few sparse returns; it is built to its published dimensions (lidar_check False).
 """
-import json
 import math
 
 import geopandas as gpd
@@ -43,7 +42,7 @@ from shapely.geometry import Point, Polygon, box
 from shapely.geometry.polygon import orient
 from skimage import measure
 
-from config import CRS, OUT, ROOT, WORK, engine_y, structure_scale
+from config import CRS, ROOT, WORK, engine_y, run_lines, structure_scale
 from lidarkit import NODATA, SNOW, SNOW_SLOPE, Patch, ground_plane
 from meshkit import export_glb, gx, gz, merge, polys, prism
 
@@ -1050,7 +1049,7 @@ def library(k, b):
 def run_clearance(shapes):
     """Shortest plan distance from the model's footprints to each run line within 300 m, and the line's points
     within 3 m of them."""
-    lines = json.loads((OUT / "run_lines.json").read_text())
+    lines = run_lines()
     geom = shapely.union_all(shapes)
     out = {}
     for name, v in lines.items():

@@ -15,6 +15,7 @@ cd "$root"
 
 city_steps() {
 	cat <<-'EOF'
+		-I 05_sources.py
 		10_lidar_tiles.py 8
 		20_merge_dem.py
 		30_buildings.py

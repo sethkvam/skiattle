@@ -24,7 +24,7 @@ task D1 Four ready-for-human merged-d1 # frees lane Four for D2, and isn't launc
 task D2 Four
 printf '# Queue\n\n1. A1\n2. B1\n3. C1\n4. A2\n' >"$t/tasks/queue.md"
 
-g() { git -C "$t" -c user.name=t -c user.email=t@t "$@"; }
+g() { git -C "$t" -c user.name=t -c user.email=t@t -c core.autocrlf=false "$@"; }
 g init -q -b main
 g add -A
 g commit -qm init

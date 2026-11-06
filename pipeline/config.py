@@ -6,6 +6,7 @@ applied, so its coordinates are effectively NAD83(2011); OSM is WGS84. In
 Seattle the two differ by roughly 1-1.5 m horizontally, which is below the
 alignment tolerance used in verification.
 """
+import json
 import math
 from pathlib import Path
 
@@ -18,6 +19,18 @@ WORK = DATA / "work"
 OUT = DATA / "out"
 
 CRS = "EPSG:32610"
+
+
+def run_lines():
+    """The hand-picked runs' lines, {name: {"en": [...], ...}}, from 51_runs.py. A first build's first
+    50_export_engine.py comes before it, so {} then: the landmarks read them only for their clearance
+    reports, and the steps' second 50_export_engine.py has them."""
+    f = OUT / "run_lines.json"
+    if not f.exists():
+        print(f"no {f.name} yet: no run clearance in this pass's reports", flush=True)
+        return {}
+    return json.loads(f.read_text())
+
 
 # Seattle city limits (OSM relation extent) snapped outward to 1 km.
 XMIN, XMAX = 540_000, 560_000

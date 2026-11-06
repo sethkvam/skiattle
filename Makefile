@@ -60,7 +60,7 @@ resort-scenes: ## game/resorts/<key>/<key>.tscn for AREAS (all three by default)
 
 rebuild: city resorts ## both pipelines, each followed by import and its scenes
 
-city: ## the city's pipeline, then its scene (~35 min from nothing)
+city: ## the city's pipeline, then its scene (~35 min on a Mac with its sources there; 87 min on Windows from nothing)
 	tools/pipeline.sh city $(if $(FROM),--from $(FROM))
 
 library: ## the Central Library's shell, inside and doors alone, on a built city (2 min; no scene to rebuild)
@@ -145,8 +145,9 @@ bench: ## frame times on the bench's paths, per preset
 
 ##@ Set up
 
+# An absolute prefix: on Windows micromamba writes a relative one into the files it patches (README, Windows).
 env: ## the conda-forge environment in .tools/env (once, in the main checkout)
-	micromamba create -y -p .tools/env -f environment.yml
+	micromamba create -y -p "$(CURDIR)/.tools/env" -f environment.yml
 
 data: ## in a worktree: link .tools and clone the main checkout's data and generated files
 	tools/link_main_data.sh

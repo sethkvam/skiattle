@@ -5,13 +5,16 @@ it. 56_street_spots.py reads them over the plazas and 57_verify_street_spots.py 
 
 A fetch needs s3-us-west-2.amazonaws.com allowed in the sandbox. Tiles already on disk need no network, so a
 rebuild with the cache in place runs offline. A failed read is tried again (TRIES); a tile that still fails stops
-the run, and a re-run resumes from the tiles on disk.
+the run, and a re-run resumes from the tiles on disk. With APART, which both steps set, the fetches run BATCH tiles
+to a Python of their own, which goes round again when PDAL takes its process down (_batch).
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
 import random
+import subprocess
+import sys
 import time
 
 import numpy as np
@@ -31,6 +34,12 @@ WAIT = 2.0           # s, before the second try; doubles each try
 # from '...'". A data tile: "Error reading tile <key>: Could not read from '...'", or, as arbiter passes on a body cut
 # off part way, "Error reading tile <key>: readers.las: Couldn't read LAS header...".
 READ_FAILED = ("Could not read from", "Error reading tile")
+# PDAL also takes its process down now and then, as 10_lidar_tiles.py says, with no exception for _read to see: on a
+# home link on Windows, a crash with no message after about 100 tiles (README, Windows). So with APART a step's fetches
+# run in processes of their own.
+APART = False        # 56_street_spots.py and 57_verify_street_spots.py set it; test_returnkit.py's stand-in needs it off
+BATCH = 25           # tiles a process fetches
+CRASHES = 6          # processes in a row that die writing none of their tiles, before _batch gives up
 
 
 def _tile_path(i, j):
@@ -79,13 +88,41 @@ def _fetch(i, j):
     tmp.replace(f)
 
 
+def _child(todo):
+    """The command that runs _fetch over the tiles into CACHE in a Python of its own, under -I like every step."""
+    run = ("import pathlib, sys; sys.path.insert(0, sys.argv[1]); import returnkit; "
+           "returnkit.CACHE = pathlib.Path(sys.argv[2]); [returnkit._fetch(*map(int, t.split(','))) for t in sys.argv[3:]]")
+    return [sys.executable, "-I", "-X", "utf8", "-c", run, os.path.dirname(os.path.abspath(__file__)), str(CACHE),
+            *(f"{i},{j}" for i, j in todo)]
+
+
+def _batch(todo):
+    """Fetch the tiles in a process of its own, and go round again with those it didn't write if the process died.
+    A Python error there, a read _read has already tried again or any other, stops the run as it does in one process,
+    since Python exits 1 on an error it raises. What a process wrote stays."""
+    crashes = 0
+    while todo:
+        r = subprocess.run(_child(todo), capture_output=True, encoding="utf-8", errors="replace")
+        said = r.stderr.strip().splitlines()[-1:]
+        if r.returncode == 1:
+            raise RuntimeError(f"returns: {said[0] if said else 'a fetch exited 1 and said nothing'}")
+        left = [t for t in todo if not _tile_path(*t).exists()]
+        crashes = 0 if len(left) < len(todo) else crashes + 1
+        todo = left
+        if todo and crashes >= CRASHES:
+            raise RuntimeError(f"returns: {CRASHES} processes in a row died with none of {len(todo)} tiles written, the "
+                               f"last with exit {r.returncode}: {said}. The tiles on disk stay, so a re-run resumes.")
+        if todo:
+            time.sleep(2 ** crashes)
+
+
 def _load(i, j):
     f = _tile_path(i, j)
     if not f.exists():
-        _fetch(i, j)
-    d = np.load(f)
-    return {"x": d["x"] / 100.0 + i * TILE, "y": d["y"] / 100.0 + j * TILE, "z": d["z"] / 100.0 + float(d["z0"]),
-            "cls": d["cls"], "rn": d["rn"], "nr": d["nr"]}
+        _batch([(i, j)]) if APART else _fetch(i, j)
+    with np.load(f) as d:  # closed here, not at a collection: Windows can't remove a file that's open
+        return {"x": d["x"] / 100.0 + i * TILE, "y": d["y"] / 100.0 + j * TILE, "z": d["z"] / 100.0 + float(d["z0"]),
+                "cls": d["cls"], "rn": d["rn"], "nr": d["nr"]}
 
 
 def tiles_of(x0, y0, x1, y1):
@@ -94,15 +131,18 @@ def tiles_of(x0, y0, x1, y1):
 
 
 def prefetch(boxes, workers=4):
-    """Fetch the tiles the boxes touch that aren't on disk yet, four at a time: about 5 tiles a second."""
+    """Fetch the tiles the boxes touch that aren't on disk yet, four at a time: about 5 tiles a second. With APART,
+    four processes at a time, each BATCH tiles in turn."""
     todo = sorted({t for b in boxes for t in tiles_of(*b) if not _tile_path(*t).exists()})
     if not todo:
         return
     t0 = time.time()
+    size = BATCH if APART else 1
+    jobs = [todo[k:k + size] for k in range(0, len(todo), size)]
     with ThreadPoolExecutor(workers) as ex:
-        for n, _ in enumerate(ex.map(lambda t: _fetch(*t), todo), 1):
-            if n % 100 == 0 or n == len(todo):
-                print(f"  returns: {n}/{len(todo)} tiles in {time.time() - t0:.1f}s", flush=True)
+        for n, _ in enumerate(ex.map(_batch if APART else lambda t: _fetch(*t[0]), jobs), 1):
+            if n * size % 100 == 0 or n == len(jobs):
+                print(f"  returns: {min(n * size, len(todo))}/{len(todo)} tiles in {time.time() - t0:.1f}s", flush=True)
 
 
 def returns_in(x0, y0, x1, y1):

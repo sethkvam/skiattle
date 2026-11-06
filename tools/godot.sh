@@ -23,6 +23,7 @@ while [ $# -gt 1 ]; do
 done
 
 cd "$(git rev-parse --show-toplevel)"   # the checkout it is run from
+[ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files and caches on this drive (README)
 godot=${GODOT:-}
 for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/Godot.app/Contents/MacOS/Godot; do
 	[ -n "$godot" ] && break
