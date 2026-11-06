@@ -5,7 +5,7 @@ extends RefCounted
 ## sideways acceleration and every lip ahead (where the snow steepens or drops away) slow enough to
 ## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step. Before
 ## water it lets the speed run instead, as a pond skim needs it, braking only for lips. In the air it
-## does no tricks and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
+## does no tricks (it holds every trick key at nothing) and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
 ## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
 ## (_read_snow()).
@@ -46,6 +46,13 @@ func _init(c) -> void:
 
 func drive(r, delta: float) -> void:
 	_profile = r.profile
+	# No tricks: a spin, flip, grab or flick the keys held as P handed over lets go, or every air after would turn the
+	# body into a crash, a deck would flick and a snowskate hold a manual.
+	r.spin = 0.0
+	r.flip = 0.0
+	r.grab = false
+	r.deck_flip = 0
+	r.deck_shove = 0
 	if _snow.is_empty():
 		_read_snow(r)
 	var at: Dictionary = course.locate(r.global_position, s)
