@@ -11,13 +11,18 @@
 #   4. on the High Point run, set down at 13 m/s on the water beside the Fauntleroy dock: it sinks and is put back
 #      at the checkpoint SUNK_S later. A timed run puts a rider back at 60 m off its line, before a skim 300 m out
 #      could sink, so the spots in 3 are ridden free; beside the dock is the one stretch of either run's last
-#      300 m with open water within 40 m of the line.
+#      300 m with open water within 40 m of the line;
+#   5. the plane lies under all the land, and where Terrain3D has built no collider a ray down meets it under the
+#      ground. On Alki's shore, within 1 m over the level, the survival's spot(), the heli's top() and the rivals'
+#      height() read ground there; at Green Lake, whose mesh lies under the terrain filled over it, water, as before.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_puget_sound.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const FreeRide = preload("res://scripts/free_ride.gd")
+const Heli = preload("res://scripts/heli.gd")
 const Rider = preload("res://scripts/rider.gd")
+const Rivals = preload("res://scripts/rivals.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
 const SPEED := 13.0               # m/s set down on the water (the README skims 43 m from it, tucked; this rider stands)
@@ -34,6 +39,8 @@ const SAME_SKIM_M := 0.1          # m between the skims' lengths ...
 const SAME_TICKS := 1             # ... and ticks between their sinkings
 const BACK_TICKS := 2             # ticks off SUNK_S a put-back may come: the ride reads the rider's sunk a tick on
 const WAIT_S := 10.0
+const GREEN_LAKE := Vector3(-1138.0, 0.0, -8904.0)  # its middle
+const NEAR_LEVEL_M := 1.0         # m over the Sound's level, or of lake under the ground, that a reading ray reaches
 
 var _level := 0.0
 var _space: PhysicsDirectSpaceState3D
@@ -62,6 +69,7 @@ func _run() -> void:
 	ok = await _drops(ride) and ok
 	ok = await _skims(ride) and ok
 	ok = await _checkpoint(ride) and ok
+	ok = _readers(ride) and ok
 	print("puget sound: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
 
@@ -183,6 +191,60 @@ func _checkpoint(ride: Node) -> bool:
 	var ok := _report("on the run", m, what, ride.state == ride.State.RIDE and passed and from_it < 0.5, ride.SUNK_S)
 	ride._show_menu()
 	return ok
+
+
+## The three readings that look down past the ground for water, where Terrain3D has built no collider: on Alki's
+## shore the Sound's plane under the ground is ground; at Green Lake the lake's mesh under the ground is water.
+func _readers(ride: Node) -> bool:
+	print("Water under the ground")
+	var places = ride._free_places()
+	var finder = Heli.Finder.new(ride)
+	var none: Array[RID] = []
+	var reader = Rivals._Reader.new(_terrain, _space, none, _level)
+	var shore := Vector3.INF
+	var p: Vector3 = ride._course_named("Admiral to Alki Beach").points[-1]
+	for i in 500:  # west from the finish to the first ground that close over the level
+		var h: float = _terrain.data.get_height(p)
+		if h >= _level and h < _level + NEAR_LEVEL_M:
+			shore = p
+			break
+		p.x -= 1.0
+	var lake := Vector3.INF
+	for i in 60:  # out from Green Lake's middle to its mesh lying that close under the ground
+		for k in 8:
+			var q: Vector3 = GREEN_LAKE + Vector3(cos(k * TAU / 8.0), 0.0, sin(k * TAU / 8.0)) * i * 10.0
+			var w := _down(q, Rider.WATER_LAYER)
+			var h: float = _terrain.data.get_height(q)
+			if lake.x == INF and not w.is_empty() and h - w.position.y > 0.0 and h - w.position.y < NEAR_LEVEL_M:
+				lake = q
+		if lake.x != INF:
+			break
+	var ok := _check("a place on Alki's shore within %.0f m over the level, and one on Green Lake with its water that close under the ground" % NEAR_LEVEL_M,
+			shore.x != INF and lake.x != INF)
+	if not ok:
+		return false
+	for spot in [["Alki's shore", shore, false], ["Green Lake", lake, true], ["Green Lake's middle", GREEN_LAKE, true]]:
+		var at: Vector3 = spot[1]
+		var h: float = _terrain.data.get_height(at)
+		var w := _down(at, Rider.WATER_LAYER)
+		var no_collider := _down(at, 1).is_empty()
+		var s: int = places.world.spot(at.x, h, at.z)
+		var t: Dictionary = finder.top(at.x, at.z)
+		var r: float = reader.height(Vector3(at.x, 0.0, at.z), h)
+		var wet: bool = spot[2]
+		var read_ok: bool = r != r if wet else is_equal_approx(r, h)  # NAN is water to the rivals
+		if spot[0] != "Green Lake's middle":
+			read_ok = read_ok and s == (1 if wet else 0) and t.kind == ("" if wet else "ground")
+		ok = _check("  %s (%.0f, %.0f): the ground %.2f m, water under it at %.2f m, no ground collider %s: spot %d, the heli's %s, the rivals' %.2f, read as %s" % [
+				spot[0], at.x, at.z, h, w.position.y if not w.is_empty() else NAN, no_collider, s, "\"%s\"" % t.kind, r, "water" if wet else "ground"],
+				no_collider and not w.is_empty() and read_ok) and ok
+	return ok
+
+
+## The first thing a ray down at p's (x, z) meets on mask, from 50 m over the ground to 40 m under it.
+func _down(p: Vector3, mask: int) -> Dictionary:
+	var h: float = _terrain.data.get_height(p)
+	return _space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, h + 50.0, p.z), Vector3(p.x, h - 40.0, p.z), mask))
 
 
 ## Places the rider at p on the water heading dir at SPEED and watches it until back() says it is back.
