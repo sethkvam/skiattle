@@ -782,8 +782,11 @@ the wall takes only the speed into it, as before. Ski helmets are tested at 5.42
 A crashed skier is down and ignores the keys. It slides 0.5 s on its clothes (μ 0.3: Nachbauer et al.
 2016 measured 0.19–0.48 for ski fabrics on snow, and only the roughest enough to stop a sliding skier on
 beginner and intermediate slopes). Then its skis come round below it, across the slide, and the edges
-stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s after the crash, it gets up
-facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The HUD's trick line says how
+stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s on the snow after the crash, it gets up
+facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The 2 s count only the time on the snow (the
+owner's call on 2026-11-06, task I4): a rider that crashes into a wall 44 m over flat snow falls 3.00 s, lands down, and
+gets up 0.78 s later, where before the 3 s in the air counted and it got up the frame it landed. The 0.5 s on the clothes
+still count from the crash, so a rider that falls for longer than that lands with its edges already in. The HUD's trick line says how
 each landing went: "Landed", "Hard landing", "Stumbled" or "Crashed", with the EFH and why.
 
 **Trick keys at GO.** A rider starts 0.15 m over the snow, which is 0.18 s of air, too short for any trick. So trick keys count for
@@ -820,6 +823,21 @@ flip pressed in it and held on still crashes. The gate sits between a driver and
 Known limits: a key first pressed on the tick of touchdown or the tick after, or on the door's first tick, reads as held, so it needs pressing again. A stick pushed from
 half to full the same way is the same press, and only coming back to the middle or going the other way makes a new one: that follows from the
 code, and no test drives a pad's axis.
+
+**The rider's mode.** `rider.gd`'s `mode()` reads what the rider is doing from its flags, in the order its physics frame
+applies them (task I4): down, sunk, changing over, on skins, on a wall, on a rail, on a web, then on the snow or in the air.
+Down comes before sunk because a fallen rider's frame is its slide, which sinking only slows; a crash onto water is both.
+Stepping out of the bindings, the boost, a change-over, the web, a rival's touch and hunt, and the HUD's trick line all read it,
+each with the same result as the flags it replaced in every state a ride reaches. The HUD differs where two held at once: a
+rider sunk on skins used to read "On skins" until it was put back, and one that crashed on a web "Web" for that frame. The
+figure keeps reading its pose's own flags, since the walker, the ghosts and the captures pose it with no rider behind them.
+`test_rider_physics.gd` reads `mode()` in each state and for each pair of flags in its order, set by hand.
+
+Entering a mode from outside: a knock from a rival (`knock_down()`) on a rail or a wall ends the grind or the ride first,
+with "knock", and a crash lets go of a jump being charged, so a rider knocked down mid-charge on a rail no longer pops off
+it at 3 m/s. The lock onto a rail asks the same crash tests as a landing on the snow, from one function (`_crash_why()`).
+When P hands the rider to the autopilot, the autopilot holds the spin, flip, grab and the deck's flicks at nothing, so a key
+held as P is pressed lets go instead of flipping every later air into a crash.
 
 For the scoring and the judges (Trick runs, combos and boost; The judges) the rider emits `landed(landing)` after every landing: the
 EFH and v⊥, the result (clean, hard, stumble or crash) and why, the skis' and body's angles off, whether it was
@@ -1024,7 +1042,9 @@ board: sideways, chest to one edge, frontside and backside spins, and switch at 
 hold is `edge_hold` × the load. It holds a stopped rider across 16.3° and slides out across 22.3°. The plank also turns
 no faster than its edges can bring the speed round, v·rate ≤ what they hold, so from 12 m/s, 6 s of steady steer ends at
 4.81 m/s where skis end at 6.15. An edge that has let go gives only its hold, with no skid friction on top. The rider
-keeps each slide of 0.3 s or more in `rider.slides`, and `test_runs.gd` prints them and writes them to its JSON.
+keeps each slide of 0.3 s or more in `rider.slides`, and `test_runs.gd` prints them and writes them to its JSON. A catch of
+under 0.2 s carries a slide on; a jump or anything else off the snow for longer ends it, so a slide before a hop and one after
+it are two records.
 
 **The deck turns apart from the rider.** In the air U is a kickflip, O a heelflip, M a pop shove-it (a half turn under
 the feet) and N a 360 shove-it; on a pad B, X, the left shoulder and d-pad up. They add up: U and N together are a 360
@@ -1052,10 +1072,13 @@ snow's angle changes by 15° from where it began, or at a crash. It takes a new 
 | Admiral to Alki Beach | 14.7 m off the line | one fall |
 | High Point to the Fauntleroy ferry | sinks at 3343 m | it comes to the pool at 3.9 m/s, too slow to skim |
 
-Across the 13 courses it slides out 147 times. In 83 the slope took the edge: on pitches of 19.8–55.5° (median 36°),
-with 19.7–51.4° of that across the plank, against the 19.3° it holds. One is at 19.8°, ten at 20–25°, seven at 25–35°, 56 at
-35–40° and nine steeper. 50 of the slope's slides are the two Kinnear Park runs pinned on one 36° pitch at the building, so they
-count one place many times. In the other 64 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
+Across the 15 courses it slides out 622 times (the gate's traces on 2026-11-06, after task I4). In 547 the slope took the
+edge: on pitches of 19.8–55.5° (median 36°), with 19.7–54.5° of that across the plank, against the 19.3° it holds. One is at
+19.8°, ten at 20–25°, 13 at 25–35°, 508 at 35–40° and 15 steeper. 512 of the slope's slides are the two Kinnear Park runs pinned
+on one 36° pitch at the building, so they count one place many times. A slide ends at anything off the snow's riding for over the
+0.2 s a catch may last (an air, a grind, a wall, a fall, a change-over), and the hits there throw the rider off the snow every
+few seconds; before I4 a slide went on through those, and the 15 courses slid out 258 times, 152 of them those two runs', with the
+same 209 s of sliding on the slopestyle. In the other 75 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
 some of those are its own line, and a rider choosing a wider line would do better. These seven failures are
 reported rather than passed: the limits weren't loosened, and the snowskate has no
 baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
@@ -1215,6 +1238,13 @@ let go high on the far side, it falls to an EFH of 8.75 m and crashes. A wall me
 7.67 m/s into it the rider crashes, and a wall ride or a grind takes over from the web. `rider.swings` and the `swung` signal
 report each one. The autopilot never shoots, and a ride that never presses the key runs none of this.
 
+A rope that lets go by itself with the key still down, standing higher than its anchor, within 2 m of it, at a wall ride's or
+a grind's start, or in a crash, leaves the key dead until it is let go: a player presses again, as for a trick key held
+across a start (the owner's call on 2026-11-06, task I4). Before, a key held there shot again in the same tick, or, off a
+wall or after getting up, as soon as it could. Letting go of the key also clears a miss's 0.1 s wait, which used to carry
+into the next press, so that press shoots on its first frame. `test_rider_physics.gd` holds the key through each release
+with a wall in the cone, and on `main` before I4 each one shot again.
+
 Downtown, `test_web.gd` starts a rider at 24 m/s on First Hill with the key held, and lets go as a player would judge it: on
 the first frame whose flight comes down clean on a building's roof with a metre of it all round. On skis it lets go after 3.03 s on a 32 m rope
 at 15.2 m/s, lands clean (EFH 0.14 m) on a roof 13.5 m over the ground at 11.9 m/s, rides 81 m and goes off the far edge at 7.1 m/s. The board and the
@@ -1248,7 +1278,8 @@ the highest of what is near in the cone, not the best for a swing. The 160 rays 
 is no pumping, and a chain of swings only lasts while the rider has height or speed to spend. The tow's lift doesn't unload the
 snow's friction, which is under 0.2 m/s² at the most. The physics swings from a point 1 m over the soles; only the figure tilts, about that point, and its hand is about
 1 m higher. On a timed run, more than 60 m off the line still resets the rider, so a long swing can be cut short. Webs work in events too. Standing higher than its anchor, as on a roof it swung onto,
-the rider's web lets go. A person should try: whether a rope of over 100 m to a stadium roof is fun to swing on, the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
+the rider's web lets go. A key let go on the tick a rope lets go by itself, and pressed again on the next, reads as still
+held and needs another press. A person should try: whether a rope of over 100 m to a stadium roof is fun to swing on, the key and the stick's press, whether the dot shows on screen at 15–45° up, the tow's pull, whether a held web ending in a wall
 is now fair, and whether the last two limits need a rule.
 
 Sources: OpenStax, *University Physics Volume 1*, section 8.3, Example 8.7,
@@ -1656,7 +1687,8 @@ after any crash, and each changes by half the closing speed, as two riders of on
 down holds it against you in the career file, as in SSX Tricky (`docs/GAME_LOOP.md`), and the next time it starts it holds a turn
 0.65 m/s² harder and lets the speed run 0.65 m/s further per knock, up to 3, with its name tag in red. Within 12 m,
 and if you are within 3.5 m of its line with nothing between you, it steers at you, and its touch knocks you down.
-A rival with no grudge passes through you. All of these numbers are game values. On Queen Anne to the Needle with
+A rival with no grudge passes through you. A rider down, on a rail or on a wall neither knocks nor is knocked, and one knocked
+down from a rail or a wall comes off it first (Tricks, landings and crashes, above). All of these numbers are game values. On Queen Anne to the Needle with
 every grudge at its most, Kai rides 179.4 s for 181.9 s, Ines 180.7 s for 184.2 s and Wren 184.2 s for 189.6 s, and they
 knock the plain autopilot down once.
 
@@ -2871,6 +2903,12 @@ Volunteer Park's tilted landing (2.7 m at 192 m) and two on the Interlaken ravin
 (5.1 m at 58 m, where the skis fall twice). None at Stevens. At Crystal: Bear Pits (4.3 m), Northway Bowl (tilted, 10.3 m) and
 Snake Pit (4.7 m at 167 m), which the skis ride clean. It misses The Canyon's lip at 280 m and pickhandle ridge's tree: a different
 speed at the same lips, not a better rider.
+
+Two of the rider's hand-overs (task I4, 2026-11-06) moved these rides without adding or taking away a fall. Northway Bowl's
+downed rider slides off its band through the air, and the 2 s most a rider stays down now counts only the time on the snow, so
+it gets up later: 31.32 s on skis (31.40 s before) and 31.20 s on the board (30.72 s). And the autopilot's stuck timer no
+longer counts while the rider is down: on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped
+a second later, and now ride on, in 67.22 s on skis (67.97 s) and 70.05 s on the board (70.70 s).
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
