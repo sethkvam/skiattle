@@ -216,6 +216,23 @@ disabled, for the PRs that add them (#8 and #13). The owner registered it from a
 due at 00:29 on the 24th. `list_scheduled_tasks` shows it; `update_scheduled_task` changes the interval,
 the prompt, or the enabled flag. The two older resume tasks are under "The resume tasks" below.
 
+### Night only
+
+T3 can repeat a task on an interval or run it at a time of day, but it can't hold an interval
+to a window. Until 2026-11-06 the dispatcher ticked all day, and each tick outside `hours`
+added a report-only line to the log. Two fixed-time tasks, bound to the dispatcher's thread,
+now switch it on and off:
+
+| Task | Time | Does |
+|---|---|---|
+| Dispatcher on (21:59) | 21:59 daily | `schedule_task` with the dispatcher's id and `enabled: true` |
+| Dispatcher off (08:01) | 08:01 daily | the same with `enabled: false` |
+
+Each switch adds one line to `tasks/night-log.md` and doesn't run a tick. A paused
+dispatcher by day is the normal state, not a fault. The window check stays in every tick, so a
+dispatcher the owner enables by hand outside `hours` still only reports. When `hours` changes in
+`tasks/queue.md`, move the two switches' times with it.
+
 ### One thread, not a thread per tick
 
 The first night registered the task unbound, and T3 gave each tick a new thread in a new
