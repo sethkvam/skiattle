@@ -90,5 +90,5 @@ reading then comes out, or stays with a note saying why.
   chose that over keeping a level check in `free_ride.gd` because it fixes the reading where `sunk` is defined, and it
   holds for a walker deep in a lake too, which `main`'s level check never covered. `test_walker.gd` gains a section
   that walks off the end of the Fauntleroy dock. On `9006fd6`, before the fix: under 44.0 s in, 21.0 m under the water
-  at the lowest, not put back in 90 s. With it: put back for "sunk" 2.0 s after going under, on foot. The README's
-  free-ride table and its "by the rider's `sunk` alone" are corrected. The whole gate on this commit is in the PR.
+  at the lowest, not put back in 90 s. With it: put back for "sunk" 2.0 s after going under, on foot (2.1 s in the gate, which looks every sixth frame). The README's
+  free-ride table and its "by the rider's `sunk` alone" are corrected. On `ea6de2f`, one strict, whole `tools/validate.sh` with nothing else running: `validate: ok (all)` in 1,866 s, at a load of 4.2 to 14.6. City traces on `ea6de2f`, three planks: the same as `main`'s byte for byte.
