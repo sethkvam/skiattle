@@ -15,16 +15,12 @@ Task:
 1. In a new worktree, run `tools/link_main_data.sh`.
 2.
 
-Headless results on this branch, merged with `main` at `<sha>`:
+The gate on this branch, merged with `main` at `<sha>`: `tools/gate_steps.py`'s output, then each
+step it named and the run's last line (AGENTS.md, "The gate").
 
-| Check | Result | Time |
+| Step | Result | Time |
 |---|---|---|
-| `test_rider_physics.gd` | | |
-| `test_runs.gd`, city | | |
-| `test_runs.gd`, ski areas | | |
-| `test_ride_mode.gd` | | |
-| `test_bus.gd` | | |
-| `test_tree_collision.gd` | | |
+| | | |
 
 <!-- Screenshots need a display. Name the `capture.gd` or `capture_resorts.gd` views for the owner to render. -->
 

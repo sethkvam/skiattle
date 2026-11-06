@@ -3667,7 +3667,33 @@ AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'`
 with a trace each second). `tools/validate.sh --list` names the gate's steps; `--keep-going` runs on past a
 failure and names each step that failed, `--from <step>` and `--only <step>` run part of it, and each
 step's line gives the load average, to tell a real failure from a busy machine. A run with
-`--from` or `--only` ends `validate: partial`: only a whole run counts as the gate.
+`--from` or `--only` ends `validate: partial`.
+
+A change runs only the steps it can reach (AGENTS.md, "The gate"). `tools/gate_steps.py` (0.3 s)
+reads the diff against `origin/main` and prints the command: `tools/validate.sh --only <steps>`, the
+whole gate, or nothing. It reads `tools/validate.sh` for each step's entry file and follows what that
+code loads: `res://` paths in GDScript, scenes and resources (a path built from a prefix, such as
+`res://riders/%s.tres`, takes its directory), `project.godot`, its autoloads and `addons/` for every step
+that runs Godot, and the paths, globbed directories, siblings and imports written in shell and Python
+code, not in comments or docstrings. A step that loads a generated scene also reads the scene builders,
+all they load, and `pipeline/`, and brings the `scenes` check with it. Steps that pass a file through the
+log directory run together. On the files of recent PRs it gives: #84's sound fix, `tracker`, `scenes`,
+`sound`, `sound_off` and `sound_same` (5 of 48); #89's task files, `tracker`; #90's docs, nothing; and the
+whole gate for #86, #80 and #81, which change `tools/validate.sh` or the rider. Known limits: it reads
+what code names, so a file loaded from a name built at run time can be missed; for that it runs every
+Godot step for any changed file under `game/` that no Godot step's code reads, and a `.uid` file reaches
+what its script does. `tools/test_tools.sh` checks the cases a miss would hide: a doc reaches nothing, a
+task file the tracker, a test its own step, the rider the city's and the ski areas' rides, and an unread
+game file every Godot step.
+
+`tools/board.py build` writes the tasks as a board (`$TMPDIR/skiattle-board/board.html`, one page): a
+column for each place in the workflow, taken from the task files at `HEAD`, `tools/tracker.sh ready` and
+`taken`, GitHub's PRs, and this machine's branches and worktrees; a roadmap of `queue.md`'s order and of
+which open task waits on which; and a list of where those sources disagree (a ticked task still open, a
+stale queue line, a worktree whose PR has merged). `tools/board.py verify` checks the board against the
+files again, by its own reading: one card per task, the Ready column equal to `tracker.sh ready`, every
+open PR placed, five cards field by field, and every task labelled bug or not. The labels are a reading
+of each task, kept in `tools/board.py`, so a new task needs one, and `verify` names it until it has.
 `tools/ride_trace.sh record <dir>` rides every run on all three profiles (`TRACE_RIDERS="ski"` picks
 some) and writes a
 full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27)

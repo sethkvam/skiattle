@@ -158,6 +158,25 @@ tools/pipeline.sh city --from nope --dry-run >"$work/p" 2>&1 || rc=$?
 check "an unknown step exits 2 and lists them" test "$rc" -eq 2
 check "the list of steps shows" says "$work/p" '51_runs.py'
 
+# --- tools/gate_steps.py: a step it leaves out never runs, so these are the cases it must not miss
+steps() { python3 -I tools/gate_steps.py --only --files "$@"; }
+has() { printf ',%s,' "$1" | grep -q ",$2,"; }
+check "a doc reaches no step" test "$(steps README.md)" = none
+d=tasks   # a task path built here, since a path this file names is one the tools step reads
+task="$d/$(ls "$d" | grep -m1 -- '^[A-Z][0-9]-')"
+check "a task file reaches the tracker alone" test "$(steps "$task")" = tracker
+check "the gate's script reaches every step" test "$(steps tools/validate.sh)" = all
+s=$(steps game/tools/test_grinds.gd)
+check "a test reaches its step" has "$s" grinds
+check "a test leaves other steps out" sh -c "! printf ',%s,' '$s' | grep -q ',heli,'"
+s=$(steps game/tools/test_career.gd)
+check "steps that share a log file run together" sh -c "printf ',%s,' '$s' | grep -q ',career_quit,career_after_quit,'"
+s=$(steps game/scripts/rider.gd)
+check "the rider reaches the city's and the ski areas' rides" sh -c "printf ',%s,' '$s' | grep -q ',city_runs_ski,' && printf ',%s,' '$s' | grep -q ',runs_crystal_snowboard,'"
+check "a step that rides a built scene brings the scene check" has "$s" scenes
+s=$(steps game/scripts/no_such_script.gd)
+check "a game file no step reads reaches every Godot step, the shell's too" sh -c "printf ',%s,' '$s' | grep -q ',ride_order,' && printf ',%s,' '$s' | grep -q ',runs_baker_ski,'"
+
 # --- tools/count_courses.py
 fake=$work/fake
 mkdir -p "$fake/tools" "$fake/game/resorts/baker"

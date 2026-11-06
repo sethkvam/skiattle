@@ -6,15 +6,25 @@ are working from (`tasks/`) before anything else.
 
 ## The gate
 
-`tools/validate.sh` is the only definition of passing. Run `tools/validate.sh quick` while
-you work and the full `tools/validate.sh` before you open a PR (`make quick`, `make gate`;
-`make` alone lists the build and check targets). It runs every headless check
-(`tools/validate.sh --list` names them), each under a timeout, and
-fails on any Godot script error in a log. The ski areas pass against baselines at the top
+`tools/validate.sh` is the only definition of passing, and a change runs only the steps it can
+reach. `tools/gate_steps.py` reads the branch's diff against `origin/main`, uncommitted files
+included, and prints the one command to run: `tools/validate.sh --only <steps>`, the whole
+`tools/validate.sh` when the diff reaches every step (the gate's own script), or nothing when no
+step reads what changed (a doc, a task's notes). Run exactly what it prints before you open a PR,
+and again after merging `main` into the branch. Don't choose steps by hand, and don't add steps it
+leaves out. Paste its output into the PR's checks. That run passing, ending `validate: partial`, is
+the gate for the PR, and it is what a **Done when** box that says "`tools/validate.sh` passes"
+asks for. Use `tools/validate.sh quick` while you work (`make quick`; `make` alone lists the build
+and check targets).
+
+Every step runs under a timeout and fails on any Godot script error in its log
+(`tools/validate.sh --list` names the steps). The ski areas pass against baselines at the top
 of the script: every run since T1 and S3 (45/45 since K2's traced runs and K3's race, 75/75, 139/139). A PR that adds runs
-raises its baseline; nothing lowers one. After a failure, `--keep-going`, `--from <step>` and
-`--only <step>` finish or repeat part of it; a partial run ends `validate: partial`, and only a
-whole run that ends `validate: ok` counts.
+raises its baseline; nothing lowers one. After a failure, `--keep-going` runs on past it and
+`--from <step>` finishes the rest. When `gate_steps.py` reaches a step you don't expect, its
+per-file lines say why. It follows what each step's code loads and errs toward running more, so
+a change to the rider, a profile, `project.godot` or an autoload runs most of the gate. A gap in
+it is a bug to fix in `gate_steps.py` and `tools/test_tools.sh`, not a step to add by hand.
 
 ## Tools to reach for
 
@@ -27,6 +37,9 @@ Check `tools/` before writing a script for one of these; each is one agents kept
   order and `--trace-every 1` to find the tick two rides part at.
 - **Rebuilding from one step:** `make city FROM=51`, `make resorts AREAS=baker FROM=r48`.
 - **Whether a checkout's data meets the baselines:** `tools/count_courses.py`.
+- **Which gate steps a change needs:** `tools/gate_steps.py` (The gate, above).
+- **The tasks as a board, and where the files disagree with the branches and PRs:** `tools/board.py build`,
+  then `tools/board.py verify`; it writes one page, `board.html`, to open or publish.
 
 ## Known issues, so nobody rediscovers them
 
