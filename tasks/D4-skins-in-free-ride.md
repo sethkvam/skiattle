@@ -62,3 +62,16 @@ How to compress the time is the worker's to propose, and my reading of the owner
 ### 2026-11-03: "compress time", confirmed
 
 The owner confirmed the reading above: the simulated pace, the physics and the in-game clock stay the honest ones, and only the real seconds shrink. A climb of 100 m at 20° still reads 19 minutes on the in-game clock.
+
+### 2026-11-06: from the implicit-state-machine audit
+
+Two things for `tour_from()` and the free-ride's reset, from a read of how the free-ride places the rider.
+
+1. **`tour_from()` must call `free_ride.settle(pos)`.** A gate counts as armed until the rider has been placed in it and
+   left it (`free_ride.gd`'s `settle()` and `gate_entered()`; a gate missing from `_armed` is armed). The start
+   (`ride.gd:2236`), the heli drop (`:2355`) and clicking back in (`:2402`) settle. The put-back after the map's edge, a
+   sinking or R (`_free_ride_back()`, `:2284`) doesn't, which is a bug of its own: 8 of the 11 gated events have their gate
+   at the run's start, where a put-back can land, so R there starts the event. A start on skins at a bus stop near a gate
+   would do the same. Placing through one function that always finds the floor and settles would close both.
+2. **A put-back mid change-over ends it too.** `rider.place()` takes the skins off and clears the change-over
+   (`rider.gd:358-362`), so item 4's HUD line should also cover a rider put back while changing over, not only one on skins.
