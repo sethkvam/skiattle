@@ -2434,6 +2434,18 @@ The gate compares skis on one run for those 20 s, with no crash in them, and rid
 this way. The review rode the same run to its finish both ways, on skis and on the board, with the crashes and landings
 that brought (7,381 frames each, identical). What the layer reads in the other modes it only reads.
 
+**Reading the buses.** Godot 4.7.2's Dummy driver mixes 4,096 frames and then sleeps 4,096 / 44,100 s
+(`servers/audio/audio_driver_dummy.cpp`), so a bus's peak changes once a mix, about every 98 ms here: 93 ms asleep and
+the rest oversleep and the mix (97.9 ms at the median over 156 mixes on a quiet machine). The check used to wait 100 ms
+after a volume change and read for 150 ms more, which left 2 ms to spare. A late mix read a muted bus at its old level,
+and a gate on 2026-11-04 failed with `effects muted: Effects -10 dB` (task G9). What delayed that mix isn't known: with
+16 busy loops on the 12 cores the gaps reached 99.7 ms, and the old check passed 3 runs of 3 at loads of 34 to 53. Each reading now covers two whole mixes
+that started after it was asked for: the driver stamps a mix's start under the lock it mixes in, and
+`AudioServer.get_time_since_last_mix` takes that lock, so a stamp later than the change belongs to a finished mix that
+heard it. With the mixer slowed to 22,050 Hz (a mix every 186 ms) the old check failed 3 runs of 3 and the new one passed
+3 of 3; with the Effects bus left unmuted on purpose it fails at `effects muted: Effects -93 dB`. A mixer that hasn't
+run in 5 s fails the reading.
+
 Known limits:
 
 - **Nobody has listened to it.** The sounds' shapes (bands, decays, notes) are choices made without hearing them.
