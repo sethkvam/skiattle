@@ -81,4 +81,4 @@ reading then comes out, or stays with a note saying why.
   The second pass found no defect, and judged the `test_grinds.gd` change fair.
 - 2026-11-06: closed by `ad4043f`, `f2daf93`, `2ad928e` and this commit. On `2ad928e`, `tools/validate.sh` passed every
   step to `sound`, which failed once at `wind muted`: the stale mixer read G9 fixes (unmerged; its cause is the Dummy
-  driver's 98 ms mix). The whole gate on this commit is in the PR.
+  driver's 98 ms mix). On `350fd95`, the whole `tools/validate.sh`: `validate: ok (all)` in 1,827 s, at a load of 4 to 12.
