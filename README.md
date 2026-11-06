@@ -1619,10 +1619,10 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 91.7 s | 85.3 s | 88.2 s | 93.5 s |
+| First Hill to Smith Tower | 91.7 s | 81.8 s | 85.4 s | 92.0 s |
 | Pike Street to the piers | 229.0 s | 230.2 s | 227.0 s | 227.2 s |
 | Queen Anne to the Needle | 193.6 s | 181.9 s | 184.2 s | 189.6 s |
-| Beacon Hill to the stadiums | 371.0 s | 352.6 s | 357.5 s | 365.5 s |
+| Beacon Hill to the stadiums | 371.0 s | 349.7 s | 352.8 s | 362.1 s |
 | Phinney Ridge to Gas Works | 376.5 s | 346.4 s | 352.8 s | 365.6 s |
 | Red Square to Husky Stadium | 173.0 s | 155.6 s | 158.4 s | 166.2 s |
 | Volunteer Park to Lake Union | 249.0 s | 238.8 s | 242.0 s | 246.8 s |
