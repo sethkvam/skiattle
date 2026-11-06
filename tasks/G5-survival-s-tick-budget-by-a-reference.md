@@ -83,14 +83,17 @@ Terrain3D or the playfield's colliders could, or a slower machine: 1.5 ms more o
 workload, REF_QUIET_MS, the 25 % switch and the scaled figures. The budget now holds each tick's least time of
 three passes to 2 ms as it reads, each pass with a CityWorld of its own; the 3 ms slowdown still must fail. The
 limit is 900 s, not 1,500 s. Box 2 was ticked above with no scale well under 1 printed (the scale read about
-0.94); its wording now asks for what is checked. Each box, on 9427443 and 7b0cb01:
+0.94); its wording now asks for what is checked. Each box, on 9427443 and 7b0cb01, and after merging main
+(#84 to #87) at 4ee8f67:
 
-1. Quiet (load 4.0 to 5.0, three runs) the least of three read 1.04 to 1.48 ms at the 99th percentile at rest,
-   checked against 2 ms as it reads; 1.48 was a run with every tick about 1.4 times slow. In the gate, 1.024.
+1. Quiet (load 4.0 to 6.0, three runs each side of the merge) the least of three read 1.02 to 1.48 ms at the
+   99th percentile at rest, checked against 2 ms as it reads; 1.48 was a run with every tick about 1.4 times
+   slow. In the gates, 1.024 and 1.040.
 2. Beside 24 busy processes, with other work taking the load from 24 to 137, three runs in three passed: one
    pass alone 11 to 17 ms, the least of three 1.11 to 1.66 ms. The whole test passed there too (1.098).
-3. The built-in 3 ms slowdown failed quiet at 4.22 to 5.89 ms and under that load at 18 to 21; in the gate,
-   4.007. 1.5 ms on every tick, and 3 ms on every 3rd, 10th and 100th tick, failed in all six runs.
+3. The built-in 3 ms slowdown failed quiet at 4.00 to 5.89 ms and under that load at 18 to 21; in the gates,
+   4.007 and 4.114. 1.5 ms on every tick, and 3 ms on every 3rd, 10th and 100th tick, failed in all nine runs.
 4. The whole test took 668 s at a load of 130 to 149, inside the new 900 s.
-5. `tools/validate.sh`: `validate: ok (all) in 1920 s` at 7b0cb01, alone (no other Godot beside it), load
-   4.2 to 22.2.
+5. `tools/validate.sh`: `validate: ok (all) in 1920 s` at 7b0cb01, and after merging main `validate: ok
+   (all) in 1879 s` at 4ee8f67 (48 steps, survival 194 s), each alone (no other Godot beside it), loads 4.2 to
+   22.2 and 3.9 to 9.3.
