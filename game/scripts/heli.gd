@@ -10,6 +10,7 @@ extends RefCounted
 ## the shot. ride.gd holds only the state and the keys.
 
 const Rider = preload("res://scripts/rider.gd")
+const Survival = preload("res://scripts/survival.gd")
 
 const DROP_CAP_M := Rider.EFH_CLEAN  # m a rider may fall from the door: McNeil et al.'s 1.5 m EFH, as the rider judges it
 const DROP_M := 1.2         # m the door hovers over the surface; the fall comes out at 1.09 to 1.23 m of EFH (README)
@@ -91,9 +92,8 @@ class Finder:
 		var hit := space.intersect_ray(_ray)
 		var c: Object = hit.get("collider")
 		var water: bool = c is CollisionObject3D and (c.collision_layer & WATER) != 0
-		# Nothing built here yet but the ground: Terrain3D's collider follows the camera. Water under the ground
-		# is the Sound's collider, which lies under all the land (task O1).
-		if hit.is_empty() or (water and hit.position.y <= h):
+		# Nothing built here yet but the ground: Terrain3D's collider follows the camera, and the Sound's lies under it.
+		if hit.is_empty() or (water and Survival.CityWorld.sound_under(hit.position.y, h, places.sound_y)):
 			return {"y": h, "n": Vector3.UP, "kind": "ground"}
 		if water:
 			return {"y": hit.position.y, "n": hit.normal, "kind": ""}

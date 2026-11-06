@@ -69,6 +69,7 @@ const RAY_END_Y := 0.2            # ... and ends, so a water surface ahead cross
 const BODY_R := 0.4               # m the ray runs on past the leg's end
 const SHORE_M := 0.15             # m over the Sound's level the ground along a leg must stand ...
 const SHORE_STEP_M := 1.5         # ... read every this far along it, inside the terrain's 2 m grid
+const SOUND_HIT_M := 0.01         # m off the Sound's level a ray's hit may be and still be its plane
 const SEPARATE_M := 1.0           # zombies closer than this lean apart
 
 const HASH_CELL := 4.0            # m
@@ -182,6 +183,13 @@ class CityWorld:
 		_space = space
 		_sound_y = level
 
+	## Whether a ray's water hit at hit_y is the Sound's plane under ground that stands at h, so not water there.
+	## The plane lies under all the land at the Sound's level (task O1), and a ray down meets it there wherever
+	## Terrain3D has built no collider, which it builds only round the camera. A lake's or a pool's mesh is water
+	## wherever a ray meets it first, as before, even where the terrain was filled over it.
+	static func sound_under(hit_y: float, h: float, level: float) -> bool:
+		return absf(hit_y - level) < SOUND_HIT_M and h >= level
+
 	## The ground's height, NaN off the map or over a hole.
 	func height(x: float, z: float) -> float:
 		return NAN if _terrain == null else _terrain.data.get_height(Vector3(x, 0.0, z))
@@ -197,9 +205,7 @@ class CityWorld:
 		if hit.is_empty():
 			return 0
 		if hit.collider is CollisionObject3D and (hit.collider.collision_layer & WATER) != 0:
-			# Water over the ground. Under it, it is the Sound's collider, which lies under all the land (task O1)
-			# and which a ray meets wherever Terrain3D has built no collider: it builds them round the camera.
-			return 1 if hit.position.y > h else 0
+			return 0 if sound_under(hit.position.y, h, _sound_y) else 1
 		return 2 if hit.position.y > h + ROOF_M else 0
 
 	## The normal of what stops a walk from a to b: a wall or water, not a slope. null if nothing does.
