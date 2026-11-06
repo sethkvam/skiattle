@@ -5,12 +5,14 @@
 # under its id. Terrain3D's collision follows the camera, so the camera goes with the rider. The
 # candidates are the rails with no corner sharper than the lock, whose drop pays their friction. Each
 # must lock, and at least SLID_MIN of them must be slid end to end; the longest RAILS are printed, and
-# how all of them end. Then, on the longest, the same drop 45° off the line must miss the
-# lock, and 25° off it must lock. Exits 1 if a check fails.
+# how all of them end. A rail wholly under the Sound's level is under its water, which takes the rider
+# first (task O1): dropped over it, the rider must sink. Then, on the longest, the same drop 45° off the
+# line must miss the lock, and 25° off it must lock. Exits 1 if a check fails.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
 const Spots = preload("res://scripts/spots.gd")
+const Survival = preload("res://scripts/survival.gd")
 
 const DROP_V := 8.0
 const RAILS := 5
@@ -27,6 +29,7 @@ class Balancer:
 
 var _cam: Camera3D
 var _rider: CharacterBody3D
+var _level := -INF
 
 
 func _initialize() -> void:
@@ -51,6 +54,7 @@ func _run() -> void:
 	for i in 3:
 		await physics_frame
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	_level = Survival.sound_y(scene)
 
 	var data: Dictionary = Spots.load_data()
 	var by_id := {}
@@ -71,14 +75,23 @@ func _run() -> void:
 	var slid := 0
 	var missed := 0
 	var ends := {}
+	var drowned := []
 	for r: Dictionary in rails:
 		var id: int = r.node.get_meta("spot_id")
 		var s: Dictionary = by_id.get(id, {})
 		var in_file: bool = s.get("kind", "") == "rail" and Array(s.get("osm_ids", [])) == Array(r.node.get_meta("osm_ids"))
+		ok = ok and in_file
+		var top := -INF
+		for q in r.line:
+			top = maxf(top, q.y)
+		if top < _level:
+			var sank := await _sinks_over(r.line[0])
+			drowned.append("rail %d, %.2f m at its top: %s" % [id, top, "sinks" if sank else "doesn't sink"])
+			ok = ok and sank
+			continue
 		var g := await _drop(r.line, 0.0, r.m / 3.0 + 30.0)
 		var end: String = g.get("end", "no lock")
 		ends[end] = ends.get(end, 0) + 1
-		ok = ok and in_file
 		if r.candidate:
 			var whole: bool = end == "end" and g.get("length_m", 0.0) >= r.m - WHOLE_M and _rider.crashes.is_empty()
 			candidates += 1
@@ -92,7 +105,8 @@ func _run() -> void:
 	var enough := slid >= SLID_MIN * candidates and slid >= RAILS and missed == 0
 	ok = ok and enough
 	print("%d candidates: %d slid end to end, %d didn't lock  -> %s" % [candidates, slid, missed, "PASS" if enough else "FAIL"])
-	print("all %d rideable rails end: %s" % [rails.size(), ends])
+	print("the %d of the %d rideable rails over the water end: %s" % [rails.size() - drowned.size(), rails.size(), ends])
+	print("%d under the Sound's water (its level %.2f m), dropped over from 1 m above it: %s" % [drowned.size(), _level, "; ".join(drowned)])
 	var first: PackedVector3Array = rails[0].line
 	for deg in [25.0, 45.0]:
 		var g := await _drop(first, deg, 0.6, true)
@@ -132,6 +146,18 @@ func _drop(line: PackedVector3Array, deg: float, s: float, only_lock := false) -
 		if not _rider.grinds.is_empty():
 			return _rider.grinds[0]
 	return {"locked": false}
+
+
+## Dropped at no speed from 1 m over the Sound's level above p: whether the rider sinks within 2 s.
+func _sinks_over(p: Vector3) -> bool:
+	_rider.driver = null
+	_cam.global_position = Vector3(p.x, _level + 6.0, p.z)
+	_rider.place(Vector3(p.x, _level + 1.0, p.z), Vector3.FORWARD)
+	for i in 2 * Engine.physics_ticks_per_second:
+		await physics_frame
+		if _rider.sunk:
+			return true
+	return false
 
 
 func _candidate(l: PackedVector3Array) -> bool:

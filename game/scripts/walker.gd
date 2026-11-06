@@ -887,10 +887,12 @@ func _leave_stairs() -> void:
 
 
 ## Too deep to walk in a lake's or the Sound's collider: on this layer a walker has no footing, so it goes on
-## down, and the session counts it sunk.
+## down, and the session counts it sunk. The look comes down from SKY_M over the soles, not from the head: a ray
+## that starts under a water's surface doesn't meet it, and a walker off a dock's end is soon deeper than it is
+## tall, 21 m under the Sound at the Fauntleroy dock (task O1).
 func _look_for_water() -> void:
 	_ray.collision_mask = WATER_LAYER
-	var hit := _cast(global_position + Vector3.UP * HEIGHT, global_position)
+	var hit := _cast(global_position + Vector3.UP * SKY_M, global_position)
 	_ray.collision_mask = LAND_LAYER
 	sunk = not hit.is_empty() and hit.position.y > global_position.y + WADE_M
 
