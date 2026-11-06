@@ -636,6 +636,7 @@ func _the_plank(ride: Node) -> bool:
 	ride.fly_heli({"x": stood.x + 300.0, "z": stood.z, "mark": {}})
 	await physics_frame
 	var looking: String = ride._heli.phase
+	ride._heli.sky.cancelled = true  # as find() coming back empty: its search over, not left moving the trees' target
 	ride._heli_failed()
 	for i in 10:
 		await physics_frame
