@@ -311,6 +311,7 @@ var _manual_n := Vector3.UP
 var _manual_out := false    # one ended with the grab held: no new one until it is let go
 var _slip_s := 0.0          # how long the edge has been letting go, and since when it last held
 var _slip_gap := 0.0
+var _slip_t := 0.0          # the clock _track_slide() last ran at
 var _slide: Dictionary = {}
 var _change_left := 0.0     # s left changing over, and the profile it ends on
 var _change_to: Resource = null
@@ -467,6 +468,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_deck_rest_yaw = 0.0
 	_slip_s = 0.0
 	_slip_gap = 0.0
+	_slip_t = 0.0
 	_slide = {}
 	_start_air(Vector3.UP)
 	_deck_rest_yaw = 0.0  # after the air above, which settles a deck still turning
@@ -1324,14 +1326,23 @@ func _manual_name() -> String:
 
 
 ## Keeps a record of the edge letting go: a slide once it has for SLIDE_MIN_S, carried over a catch of
-## under SLIDE_GAP_S, with the steepest snow it was on.
+## under SLIDE_GAP_S, with the steepest snow it was on. The time since it last ran, off the riding
+## branch (in the air, on a rail or a wall, down, changing over, on skins), is time the edge wasn't
+## letting go: it counts towards the catch, so a slide before an air longer than SLIDE_GAP_S ends there.
 func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt: float) -> void:
+	var away := clock - _slip_t - dt  # nothing, to the last bit or so, when it ran the frame before
+	_slip_t = clock
+	if away > 0.5 * dt:
+		_slip_gap += away
 	if not (off_slope or off_turn):
 		_slip_gap += dt
 		if _slip_gap > SLIDE_GAP_S:
 			_slip_s = 0.0
 			_slide = {}
 		return
+	if _slip_gap > SLIDE_GAP_S:  # back on the snow after longer away than a catch: a new slide
+		_slip_s = 0.0
+		_slide = {}
 	_slip_gap = 0.0
 	_slip_s += dt
 	if _slip_s < SLIDE_MIN_S:
