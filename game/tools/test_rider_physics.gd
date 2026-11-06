@@ -69,7 +69,7 @@
 # nothing until it is let go and pressed again, and a press after a miss let go shoots on its first frame.
 # A crash into a wall 44 m up falls about 3 s, lands down, and gets up GETUP_S after the touchdown: the cap of
 # SLIDE_MAX_S counts only the time on the snow. The autopilot's stuck timer stays at nothing while the rider is down
-# and after a put-back.
+# and after a put-back. On the snowskate a slide before a hop and one after it are two records.
 #
 # place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
 # rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
@@ -686,6 +686,7 @@ func _side_slope(world: Node3D) -> bool:
 	await physics_frame
 	if not holds:
 		ok = await _edge_limit(world) and ok
+		ok = await _slide_air_slide(world) and ok
 	return ok
 
 
@@ -2671,5 +2672,41 @@ func _autopilot_stuck(world: Node3D) -> bool:
 			% [frames / float(Engine.physics_ticks_per_second), most, stuck_up, put_back, "PASS" if good else "FAIL"])
 	await _free(rider)
 	ground.queue_free()
+	await physics_frame
+	return good
+
+
+## A slide, a jump and a slide (task I4): across a slope 3° past what its edges hold, a plank slides out, hops, and slides
+## out again where it lands, and those are two records. The air is longer than a catch (SLIDE_GAP_S), which before ran only
+## on the snow, so the slide went on through the air as one record.
+func _slide_air_slide(world: Node3D) -> bool:
+	var deg := rad_to_deg(atan(_profile.edge_hold)) + 3.0
+	var body := _flat(world, Vector3(200.0, 1.0, 200.0), 1)
+	body.rotation.z = deg_to_rad(deg)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	var first := await _until(func(): return rider.slides.size() == 1, 3.0)
+	for i in 10:
+		await physics_frame
+	rider.jump = true
+	for i in 6:  # a tap: 3.7 m/s off the snow
+		await physics_frame
+	rider.jump = false
+	var flew := await _until(func(): return not rider.on_snow, 0.5)
+	var air := 0.0
+	for i in 3 * Engine.physics_ticks_per_second:
+		if rider.on_snow:
+			break
+		air = maxf(air, rider.air_s)
+		await physics_frame
+	var second := await _until(func(): return rider.slides.size() == 2, 3.0)
+	for i in 30:
+		await physics_frame
+	var l: Dictionary = rider.landings[-1] if not rider.landings.is_empty() else {"result": "none"}
+	var good: bool = first and flew and air > Rider.SLIDE_GAP_S and l.result != "crash" and second and rider.slides.size() == 2
+	print("across %.1f°: slid out %s, hopped %.2f s and landed %s, slid out again as a record of its own %s (%d records)  -> %s"
+			% [deg, first, air, l.result, second, rider.slides.size(), "PASS" if good else "FAIL"])
+	await _free(rider)
+	body.queue_free()
 	await physics_frame
 	return good
