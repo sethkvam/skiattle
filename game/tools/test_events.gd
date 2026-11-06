@@ -5,7 +5,11 @@
 #      with the high and low dropped and a repeated trick counted once, a slopestyle's criteria (a trick
 #      that crashed isn't landed), and a scripted freeride that stops for 3 s and loses 3 points, with the
 #      FWT's other deductions;
-#   2. the Admiral Way cross ridden end to end under the autopilot on J1's course, against 15 rivals: a
+#   2. the picker on Seattle (L4): over the first run only its events that aren't races and one closed fold of the
+#      races, which opens to all of them as they read before and starts one from its button; each other map's events
+#      in a closed fold beside its bus, greyed by bus as before; a medal shown on a closed fold, folds kept through a
+#      rider pick, and with no Maps autoload the other maps' events over the runs as before;
+#      then the Admiral Way cross ridden end to end under the autopilot on J1's course, against 15 rivals: a
 #      qualification time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big
 #      and a small final, no wall hit by any rider, and the medal kept in the career file and read back
 #      after Seattle is loaded again; then the Lumen Field big air's three jumps on J1's jump, scored
@@ -124,11 +128,12 @@ func _cross() -> bool:
 	ride.bracket_seed = 1
 	ride._use_profile("ski")  # whatever rider.json holds, without changing it
 	var here: Button = ride._event_list.get_node_or_null("Event_admiral_cross")
-	var away: Button = ride._event_list.get_node_or_null("Event_cowboy_freeride")
+	var stevens: Node = ride._menu_list.get_node_or_null("Fold_bus_stevens")
+	var away: Button = stevens.find_child("Event_cowboy_freeride", true, false) if stevens else null
 	var air: Button = ride._event_list.get_node_or_null("Event_lumen_big_air")
-	ok = _check("menu lists the events by venue: the cross and the big air open, Stevens' freeride greyed",
-			here and not here.disabled and air and not air.disabled and away and away.disabled
-			and here.get_index() < away.get_index()) and ok
+	ok = _check("menu lists the events by venue: the cross and the big air open over the runs, Stevens' freeride greyed behind its bus",
+			here and not here.disabled and air and not air.disabled and away and away.disabled) and ok
+	ok = _picker_folds(ride) and ok
 	var t_start := Time.get_ticks_msec()
 	ride.start_event(e)
 	print("    %.2f s to lay the ground and read the 15 rivals' lines" % ((Time.get_ticks_msec() - t_start) / 1000.0))
@@ -589,6 +594,119 @@ func _big_air(ride: Node) -> bool:
 			seen.size() == 3 and j.done() and ride._over and j.result() == 95.0 and medal == "bronze"
 			and seen.all(func(r): return r.time_s < INF and r.has("landings"))) and ok
 	return ok
+
+
+## L4's picker on Seattle. Closed: over the first run, Seattle's events that aren't races and one closed fold of its
+## races; each other map's events in a closed fold beside its bus. Open, a fold shows its buttons with the text they
+## had before it; a medal shows on a closed fold; a fold stays as left through a rider pick and a refill; and a race
+## starts from its button. With no Maps autoload the other maps' events stay over the runs, and the races still fold.
+func _picker_folds(ride: Node) -> bool:
+	var ok := true
+	var list: Array = ride.events_data.events
+	var own: Array = list.filter(func(e): return e.venue == "seattle" and e.format != "race")
+	var races: Array = list.filter(func(e): return e.venue == "seattle" and e.format == "race")
+	var shown := _shown_events(ride._event_list)
+	var folds: Array = ride._event_list.find_children("Fold_*", "", true, false)
+	ok = _check("closed, over the first run: Seattle's %d events that aren't races of events.json's %d (%s), and one closed fold '%s'"
+			% [shown.size(), own.size(), ", ".join(PackedStringArray(shown)), folds.map(func(f): return f.get_node("Toggle").text.strip_edges())],
+			ride._menu.visible and shown == _button_names(ride, own) and folds.size() == 1 and folds[0].name == "Fold_races_seattle"
+			and not folds[0].get_node("Items").visible) and ok
+	ok = _check("and under the runs no event shown while the folds are closed", _shown_events(ride._menu_list).is_empty()) and ok
+	# The races: open, each as it read before the fold, and pressing one starts it.
+	var fold: Node = ride._event_list.get_node("Fold_races_seattle")
+	var toggle: Button = fold.get_node("Toggle")
+	ok = _check("the races' fold counts them: '%s'" % toggle.text.strip_edges(), toggle.text.contains("Races: %d" % races.size())) and ok
+	toggle.button_pressed = true
+	var as_before := races.filter(func(e):
+		var b: Button = fold.find_child("Event_" + e.id, true, false)
+		return (b and not b.disabled and b.text == "    %s   %s%s" % [e.name, ride._event_line(e), ride.career.medal_line(e.id)]
+				and b.text.contains("race, %d rivals, %.2f km" % [ride.events_data.race_rivals.size(), ride._event_m(e) / 1000.0])))
+	ok = _check("open, the %d races shown (%s), each open and reading as before ('%s')" % [races.size(), _shown_events(fold).size(),
+			fold.find_child("Event_" + races[0].id, true, false).text.strip_edges()],
+			_shown_events(fold) == _button_names(ride, races) and as_before.size() == races.size() and toggle.text.contains("▾")) and ok
+	var e: Dictionary = races[-1]
+	fold.find_child("Event_" + e.id, true, false).pressed.emit()
+	ok = _check("pressing %s's button starts it: %s, stage %s, %d rivals" % [e.name, ride.active_event.get("id", ""), ride.stage, ride.others.size()],
+			ride.active_event.get("id", "") == e.id and ride.stage == "race" and ride.course == ride._course_named(e.course)
+			and ride.others.size() == ride.events_data.race_rivals.size()) and ok
+	ride._show_menu()
+	fold = ride._event_list.get_node("Fold_races_seattle")
+	ok = _check("back at the picker the races' fold is still open", fold.get_node("Items").visible and fold.get_node("Toggle").button_pressed) and ok
+	# Each bus: beside it, its map's events, closed; open, each greyed "by bus" with its length, as before.
+	for r in ride._maps.departures():
+		var at: Array = list.filter(func(x): return x.venue == r.key)
+		var bus: Button = ride._menu_list.get_node_or_null("Bus_%s" % r.key)
+		var f: Node = ride._menu_list.get_node_or_null("Fold_bus_%s" % r.key)
+		if bus == null or f == null:
+			ok = _check("%s: a bus (%s) and its events' fold (%s)" % [r.title, bus, f], false) and ok
+			continue
+		var t: Button = f.get_node("Toggle")
+		var closed: bool = not f.get_node("Items").visible and _shown_events(f).is_empty()
+		var said := t.text.strip_edges()
+		t.button_pressed = true
+		var greyed := at.filter(func(x):
+			for kind in x.get("riders", [""]):
+				var b: Button = f.find_child("Event_" + ride._career_id(x, kind), true, false)
+				if not (b and b.disabled and b.text == "    %s   %s%s   (by bus)" % [x.name, ride._event_line(x, kind), ride.career.medal_line(ride._career_id(x, kind))]
+						and (not x.has("length_m") or b.text.contains("%.2f km" % (x.length_m / 1000.0)))):
+					return false
+			return true)
+		ok = _check("%s: the fold beside its bus, closed ('%s'); open, its %d event buttons greyed by bus as before" % [r.title, said, _button_names(ride, at).size()],
+				f.get_index() == bus.get_index() + 1 and closed and _shown_events(f) == _button_names(ride, at)
+				and greyed.size() == at.size() and t.text.contains(": %d" % _button_names(ride, at).size())) and ok
+		t.button_pressed = false
+	# A medal held in a closed fold shows on it, an assisted one too.
+	ride._event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
+	var bus_key: String = ride._maps.departures()[0].key
+	var away_id: String = ride._career_id(list.filter(func(x): return x.venue == bus_key)[0], "")
+	var assisted := Bests.key_in(away_id, Bests.ASSISTED)
+	ride.career.medals[races[0].id] = "gold"
+	ride.career.medals[assisted] = "silver"
+	ride._fill_runs()
+	var races_said: String = ride._event_list.get_node("Fold_races_seattle/Toggle").text
+	var bus_said: String = ride._menu_list.get_node("Fold_bus_%s/Toggle" % bus_key).text
+	ok = _check("a medal held shows on its closed fold: '%s', '%s'" % [races_said.strip_edges(), bus_said.strip_edges()],
+			races_said.ends_with("   Gold 1") and bus_said.ends_with("   Silver 1") and _shown_events(ride._menu).size() == own.size()) and ok
+	ride.career.medals.erase(races[0].id)
+	ride.career.medals.erase(assisted)
+	# Through a rider pick: the races' fold left open stays open, the buses' left closed stay closed.
+	var kind: String = ride._picked_kind
+	var other: String = ride.profiles[1].kind if ride.profiles[0].kind == kind else ride.profiles[0].kind
+	ride._event_list.get_node("Fold_races_seattle/Toggle").button_pressed = true
+	ride.pick_rider(other)
+	var open_after := ride._event_list.get_node("Fold_races_seattle/Items").visible as bool
+	var shut_after: bool = ride._menu_list.find_children("Fold_bus_*", "", false, false).all(func(x): return not x.get_node("Items").visible)
+	ride._event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
+	ride.pick_rider(kind)
+	ok = _check("through a rider pick (%s, then back to %s) a fold stays as it was left: open, closed, then closed again" % [other, kind],
+			open_after and shut_after and not ride._event_list.get_node("Fold_races_seattle/Items").visible) and ok
+	# With no Maps autoload, as some tests run: the other maps' events over the runs, greyed by bus, and the races folded.
+	var maps: Node = ride._maps
+	ride._maps = null
+	ride._fill_runs()
+	var away: Array = list.filter(func(x): return x.venue != "seattle")
+	var listed: Array = _button_names(ride, away).filter(func(n): return ride._event_list.has_node(n) and ride._event_list.get_node(n).disabled)
+	ok = _check("no Maps: the other maps' %d events listed over the runs as before, greyed; the races still folded" % listed.size(),
+			listed.size() == _button_names(ride, away).size() and ride._event_list.has_node("Fold_races_seattle")
+			and not ride._event_list.get_node("Fold_races_seattle/Items").visible) and ok
+	ride._maps = maps
+	ride._fill_runs()
+	ride._use_profile("ski")
+	return ok
+
+
+## The Event_ buttons under box a player can see, in the order they show.
+func _shown_events(box: Node) -> Array:
+	return box.find_children("Event_*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return String(b.name))
+
+
+## The picker's button names for these events: one each, or one per rider of its own.
+func _button_names(ride: Node, events: Array) -> Array:
+	var out := []
+	for e in events:
+		for kind in e.get("riders", [""]):
+			out.append("Event_" + ride._career_id(e, kind))
+	return out
 
 
 func _freeride() -> bool:

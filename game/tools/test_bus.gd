@@ -32,6 +32,20 @@ func _run() -> void:
 	ok = _check("%d bus stops stand in Seattle" % stops.size(), stops.size() >= 2) and ok
 	var buttons: Array = ride._menu_list.find_children("Bus_*", "Button", false, false)
 	ok = _check("the menu lists %d buses" % buttons.size(), buttons.size() == maps.routes.size()) and ok
+	# L4: each bus's map's events in a fold of their own beside it; opening one shows them and boards nothing.
+	var folds_beside := buttons.filter(func(b: Button) -> bool:
+		var f: Node = ride._menu_list.get_node_or_null("Fold_bus_%s" % String(b.name).trim_prefix("Bus_"))
+		return f != null and f.get_index() == b.get_index() + 1 and not f.get_node("Items").visible)
+	for b in buttons:
+		var f: Node = ride._menu_list.get_node_or_null("Fold_bus_%s" % String(b.name).trim_prefix("Bus_"))
+		if f:
+			f.get_node("Toggle").button_pressed = true
+	for i in 3:
+		await process_frame
+	var opened: Array = ride._menu_list.find_children("Fold_bus_*", "", false, false).filter(func(f: Node) -> bool: return f.get_node("Items").visible)
+	ok = _check("a closed fold of its map's events beside each bus (%d of %d); opened, %d show them and no bus boards"
+			% [folds_beside.size(), buttons.size(), opened.size()],
+			folds_beside.size() == buttons.size() and opened.size() == buttons.size() and maps.current == "seattle" and maps._loading == "") and ok
 	var route: Dictionary = {}
 	for r in maps.routes:
 		if r.key == key:
@@ -81,6 +95,8 @@ func _run() -> void:
 		await process_frame
 		t_bus = Time.get_ticks_msec()
 		back = ride._menu_list.find_children("Bus_seattle", "Button", false, false)  # the menu was rebuilt
+		var beside: Node = ride._menu_list.get_node_or_null("Fold_bus_seattle")
+		ok = _check("%s: the other maps' events in a fold beside it" % route.title, beside != null and beside.get_index() == back[0].get_index() + 1) and ok
 		back[0].pressed.emit()
 		var home := await _wait_for(maps, "seattle")
 		ok = _check("the bus back reached Seattle (%.1fs)" % ((Time.get_ticks_msec() - t_bus) / 1000.0), home) and ok
