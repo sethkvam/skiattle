@@ -28,9 +28,9 @@ with 0 falls (Lumen Field's big air, and High Point at 1.13–1.14 m).
 
 ## Done when
 
-- [ ] `test_runs.gd` fails a city course with a fall in its first 50 m or a landing there over 1.5 m EFH, on skis and on the board, and prints which.
-- [ ] A course started 20 m over the snow on the real map, as Red Square was before F1, makes the check fail; the same for a start on a terrain bank, which `51_runs.py`'s assert passes.
-- [ ] `tools/ride_trace.sh diff` shows every trace byte for byte the same, as the check only reads.
+- [x] `test_runs.gd` fails a city course with a fall in its first 50 m or a landing there over 1.5 m EFH, on skis and on the board, and prints which.
+- [x] A course started 20 m over the snow on the real map, as Red Square was before F1, makes the check fail; the same for a start on a terrain bank, which `51_runs.py`'s assert passes.
+- [x] `tools/ride_trace.sh diff` shows every trace byte for byte the same, as the check only reads.
 - [ ] `tools/validate.sh` passes.
 - [ ] The `ride-reviewer` read it and the PR answers each finding.
 
