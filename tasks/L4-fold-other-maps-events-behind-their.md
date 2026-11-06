@@ -1,7 +1,7 @@
 # L4: Fold the races, and other maps' events behind their bus entries
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/L4-fold-other-maps-events-behind-their
@@ -27,13 +27,13 @@ The count has grown since that review's 13. On `main` at `470f743`, by `game/eve
 
 ## Done when
 
-- [ ] Headless, on Seattle, a closed picker shows Seattle's events that aren't races, counted from `events.json` and five today, plus the one closed races fold, and no other event button above the first run.
-- [ ] Headless, opening the races fold shows all ten with the same text as before, and pressing one starts that race.
-- [ ] Headless, opening each bus's fold shows that map's events, greyed, with the same text as before.
-- [ ] Headless, at a ski area, its own events come first and every other map's events can be reached by the rule the PR states.
-- [ ] A medal held in a folded event or race shows while its fold is closed, a fold stays open or closed through a rider pick, and pressing `Bus_<key>` still boards the bus.
-- [ ] `test_events.gd`, `test_resort_events.gd`, `test_bus.gd` and `test_banked_slalom.gd` pass with no check dropped, and `tools/validate.sh` passes.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] Headless, on Seattle, a closed picker shows Seattle's events that aren't races, counted from `events.json` and five today, plus the one closed races fold, and no other event button above the first run.
+- [x] Headless, opening the races fold shows all ten with the same text as before, and pressing one starts that race.
+- [x] Headless, opening each bus's fold shows that map's events, greyed, with the same text as before.
+- [x] Headless, at a ski area, its own events come first and every other map's events can be reached by the rule the PR states.
+- [x] A medal held in a folded event or race shows while its fold is closed, a fold stays open or closed through a rider pick, and pressing `Bus_<key>` still boards the bus.
+- [x] `test_events.gd`, `test_resort_events.gd`, `test_bus.gd` and `test_banked_slalom.gd` pass with no check dropped, and `tools/validate.sh` passes.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 - [ ] A person looks at the picker on a display: the panel is fixed at 760 × 640 px (#63's review), and whether Seattle's first screen shows its 5 events and the first runs, and whether a fold reads as a fold, can't be seen headless.
 
 ## Comments
@@ -45,3 +45,15 @@ Filed from #63's review, with the owner's approval.
 ### 2026-11-03: the races too
 
 The owner decided the races fold as well, under one heading or tab, so that Seattle's first screen shows about 5 events before its runs. By `events.json` that is exactly 5 once the ten races and the 7 by bus have folded.
+
+### 2026-11-05: folded, waiting on a display
+
+`bd90136` folds the picker and `dabcbb1` answers the ride review. Seattle shows its 5 events that aren't races over the first run, then `▸ Races: 10` (closed), where it showed 22 event buttons. Each other map's events are in `Fold_bus_<key>`, a closed fold right under its `Bus_<key>` button. The rule at a ski area: its one bus goes back to Seattle, so that bus's fold holds every other map's events, each under its venue's name, with Seattle's races in their own `Races` fold. Closed, a fold gives its count and the medals held in it, the better of each button's clean and assisted medals. With no Maps autoload the other maps' events stay over the runs, and the races still fold. The ten races also got `length_m` (their runs on Seattle, within a metre), because from a ski area they read `0.00 km`.
+
+Checks: `test_events.gd`'s `_picker_folds`, `test_resort_events.gd`'s `_other_maps` and `test_bus.gd`'s fold checks. `test_ride_mode.gd` and `test_secrets.gd` now step past the bus folds in `_menu_list`. A before/after dump of all 88 `Event_*` buttons on the four maps matched in text and greying, except the 30 races at the ski areas, whose `0.00 km` became their length. The ride review found nothing that moves a ride and four low findings, all fixed in `dabcbb1`. `tools/validate.sh` passed whole on `dabcbb1` (`validate: ok (all) in 2192 s`).
+
+For a person, on a display (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path game`), in the picker's 760 × 640 px panel:
+- whether Seattle's first screen shows its 5 events, the closed Races fold and the first runs;
+- whether ▸ and ▾ render (the default Open Sans lacks them, as it lacks the runs' ● ■ ◆, so both rely on Godot's system-font fallback);
+- whether a fold under a bus reads as a fold;
+- how the open Seattle fold at Stevens looks with 20 buttons in it.
