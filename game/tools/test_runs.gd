@@ -14,7 +14,8 @@
 # ride_test_out_<name>.json beside it); exits 1 if any run fails.
 # With `-- --trace <file>` it also writes a full-precision trace to <file> (tools/ride_trace.sh rides them
 # all): each run's name, every second's state to 17 digits, a SHA-256 of TRACE_FIELDS on every tick, and
-# the run's result without its wall-clock time. Two riders that ride alike write the same bytes.
+# the run's result without its wall-clock time and before the start check, so its pass is the ride's alone and a
+# city run that fails only its start reads true there. Two riders that ride alike write the same bytes.
 # `--trace-every <ticks>` writes a row that often instead of every second, to find the tick two rides part at.
 # `--order` rides the named runs in the order named, a run named twice twice, instead of the map's order
 # (tools/ride_order.sh). `--out <file>` writes the results there instead of the fixed path above.
@@ -42,6 +43,7 @@ const TRACE_LOGS := ["impacts", "landings", "crashes", "wall_rides", "grinds", "
 var _trace: FileAccess = null
 var _trace_sha: HashingContext = null
 var _trace_every := 0  # ticks between a trace's rows; 0 is one row a second
+var _left_start := INF  # the rider's clock when its ride first passed START_M along the line (_ride)
 
 
 func _initialize() -> void:
@@ -87,7 +89,7 @@ func _run() -> void:
 	var cam: Camera3D = map.cam
 	var rider: CharacterBody3D = map.rider
 	var trees: Node = map.trees
-	var city := not scene_path.begins_with("res://resorts/")  # its starts are checked, not only reported
+	var city := _checks_start(scene_path)
 	print("scene loaded in %.1fs; rider: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, rider.profile.name])
 	var only := args
 	var results := []
@@ -135,6 +137,12 @@ func _run() -> void:
 	print("%d runs, %s; total %.1fs" % [results.size(), "all pass" if all_pass else "FAILURES",
 			(Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if all_pass else 1)
+
+
+## Whether the map's courses fail on their first START_M m (_report_start): the city's, whose starts a person picks,
+## and not a ski area's, whose come from OSM.
+static func _checks_start(scene_path: String) -> bool:
+	return not scene_path.begins_with("res://resorts/")
 
 
 ## The map with its Ride node taken out, a camera Terrain3D builds its collision round, and the rider on the
@@ -199,6 +207,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	for p in course.points:
 		low_y = minf(low_y, p.y)
 	var tick := 0
+	_left_start = INF
 	while t < limit:
 		await physics_frame
 		t += dt
@@ -207,6 +216,8 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		cam.global_position = rider.global_position + Vector3.UP * 2.0
 		var at: Dictionary = course.locate(rider.global_position, s)
 		s = at.s
+		if s > START_M and _left_start == INF:
+			_left_start = rider.clock
 		var spd := rider.velocity.length()
 		top = maxf(top, spd)
 		var moved := rider.global_position.distance_to(last)
@@ -301,11 +312,12 @@ func _trace_end(res: Dictionary) -> void:
 	_trace.store_line("result " + JSON.stringify(res, "", true, true))
 
 
-## The hardest landing and the falls in the first START_M m, with where each landing came down. With check (a city
-## course: its start is picked by hand, and 51_runs.py's start_m can move it), a fall there or a landing there over
-## Rider.EFH_CLEAN, the most absorbed with control (McNeil et al. 2012; US TPC), fails the run, and start_fault says
-## which (task G4); a run that passes has no start_fault. A ski area's starts come from OSM, so there they're only
-## reported. Added after the trace's result line, so a trace stays as it was.
+## The hardest landing and the falls in the first START_M m, with where each landing came down: those that come down
+## within START_M m of the start before the ride first passes START_M, so a line that comes back past its start later
+## doesn't count. With check (_checks_start: the city's starts are picked by hand, and 51_runs.py's start_m can move
+## them), a fall there or a landing there over Rider.EFH_CLEAN, the most absorbed with control (McNeil et al. 2012;
+## US TPC), fails the run, and start_fault says which (task G4); a run that passes has no start_fault. A ski area's
+## are only reported. Added after the trace's result line, so a trace stays as it was.
 func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool) -> void:
 	var start_efh := 0.0
 	var start_efh_s := 0.0
@@ -313,12 +325,12 @@ func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool)
 	for l in rider.landings:
 		var at_s: float = course.locate(l.pos).s
 		touchdowns.append({"t": l.t, "s": at_s, "efh": l.efh, "result": l.result})
-		if at_s <= START_M and l.efh > start_efh:
+		if at_s <= START_M and l.t <= _left_start and l.efh > start_efh:
 			start_efh = l.efh
 			start_efh_s = at_s
 	res["touchdowns"] = touchdowns
 	res["start_efh_m"] = start_efh
-	var falls: Array = res.falls.filter(func(c): return c.s <= START_M)
+	var falls: Array = res.falls.filter(func(c): return c.s <= START_M and c.t <= _left_start)
 	res["start_falls"] = falls.size()
 	if not check:
 		return
