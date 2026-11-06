@@ -758,8 +758,7 @@ func _city() -> bool:
 	var ride: Node = scene.get_node("Ride")
 	var terrain: Node = scene.get_node("Terrain3D")
 	var space: PhysicsDirectSpaceState3D = ride.rider.get_world_3d().direct_space_state
-	var level: float = Survival.sound_y(scene)
-	var world = Survival.CityWorld.new(terrain, space, level)
+	var world = Survival.CityWorld.new(terrain, space, Survival.sound_y(scene))  # as ride.gd builds it
 	# On the shore at Alki and at the piers, each found by walking west from its run's finish to the water
 	# and stepping back; and among the towers at Smith Tower.
 	var alki: Vector3 = _shore(world, terrain, ride._course_named("Admiral to Alki Beach").points[-1])
@@ -779,15 +778,16 @@ func _city() -> bool:
 		for s in r.spawns:
 			q.from = s.pos + Vector3.UP * 300.0
 			q.to = s.pos + Vector3.DOWN
-			q.collision_mask = 4
-			wet += 1 if (not space.intersect_ray(q).is_empty() or s.pos.y < level) else 0
+			q.collision_mask = 4  # the Sound's collider lies under all the land too, so water counts over the feet
+			var w := space.intersect_ray(q)
+			wet += 1 if (not w.is_empty() and w.position.y > s.pos.y) else 0
 			q.collision_mask = 1
 			var hit := space.intersect_ray(q)
 			roofed += 1 if (not hit.is_empty() and hit.position.y > s.pos.y + Survival.ROOF_M) else 0
 		ok = _check("%s: of 1500 tries %d land, %d rejected on water, %d on roofs, %d off the map; by rays of the test's own, %d on water and %d on a roof" % [place[0],
 				r.spawns.size(), r.stats.water, r.stats.roof, r.stats.hole, wet, roofed],
 				wet == 0 and roofed == 0 and r.spawns.size() > 0 and r.stats[place[2]] > 0) and ok
-	ok = _at_the_shore(world, alki, level) and ok
+	ok = _at_the_shore(world, alki, _water_y(space, alki.x - 80.0, alki.z)) and ok
 	ok = _real_wall(world, terrain) and ok
 	ok = _budget(world, terrain) and ok
 	scene.queue_free()
@@ -816,7 +816,13 @@ func _at_the_shore(world, shore: Vector3, level: float) -> bool:
 			lowest = minf(lowest, r.y[k])
 			got_wet += 1 if r.y[k] < level else 0
 	return _check("%d walk at a rider 80 m out on the Sound for 30 s: their feet at %.2f m at the lowest, the water at %.2f m, %d zombie-ticks under it" % [r.n, lowest, level, got_wet],
-			r.n > 5 and got_wet == 0)
+			r.n > 5 and got_wet == 0 and not is_nan(level))
+
+
+## The water's surface a ray down meets at (x, z), or NAN.
+func _water_y(space: PhysicsDirectSpaceState3D, x: float, z: float) -> float:
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 500.0, z), Vector3(x, -500.0, z), 4))
+	return NAN if hit.is_empty() else hit.position.y
 
 
 ## A place 30 m back from the water, west of from; the test fails on a place with no water in reach.
@@ -1154,18 +1160,25 @@ func _course_in_event() -> bool:
 	var near_ground: float = ride.rider.global_position.distance_to(ground)
 	ok = _check("off the map: back on the ground at the last place, %.1f m off it, for %.0f health" % [near_ground, health0 - r.health],
 			r.backs == backs0 + 1 and health0 - r.health >= Survival.BACK_COST and near_ground < 2.0) and ok
-	# Off Alki the Sound's collider has stopped: the rider falls through it to the sea bed, and counts as sunk.
+	# Set down at no speed on the Sound off Alki, where its collider stopped until task O1: the water holds the
+	# rider, who sinks (rider.sunk), and goes back.
 	health0 = r.health
 	backs0 = r.backs
 	ground = ride._ground_at
-	var sea: Vector3 = _shore(Survival.CityWorld.new(terrain, ride.rider.get_world_3d().direct_space_state, Survival.sound_y(scene)), terrain, ride._course_named("Admiral to Alki Beach").points[-1])
-	ride.rider.place(Vector3(sea.x - 120.0, Survival.sound_y(scene) + 0.2, sea.z), Vector3.LEFT)
+	var space: PhysicsDirectSpaceState3D = ride.rider.get_world_3d().direct_space_state
+	var sea: Vector3 = _shore(Survival.CityWorld.new(terrain, space, Survival.sound_y(scene)), terrain, ride._course_named("Admiral to Alki Beach").points[-1])
+	var water: float = _water_y(space, sea.x - 120.0, sea.z)
+	ride.rider.place(Vector3(sea.x - 120.0, water + 0.2, sea.z), Vector3.LEFT)
 	var sunk_t := 0.0
+	var sank_at := NAN
 	while r.backs == backs0 and sunk_t < 10.0:
 		await physics_frame
 		sunk_t += 1.0 / 60.0
-	ok = _check("set down on the Sound off Alki, %.1f s to go back to the last place on the ground, for %.0f health" % [sunk_t, health0 - r.health],
-			r.backs == backs0 + 1 and health0 - r.health >= Survival.BACK_COST and ride.rider.global_position.distance_to(ground) < 3.0) and ok
+		if ride.rider.sunk and is_nan(sank_at):
+			sank_at = sunk_t
+	ok = _check("set down on the Sound off Alki: the water at %.2f m, sunk %.2f s in, %.1f s to go back to the last place on the ground, for %.0f health" % [water, sank_at, sunk_t, health0 - r.health],
+			not is_nan(sank_at) and sank_at < 0.5 and r.backs == backs0 + 1 and health0 - r.health >= Survival.BACK_COST
+			and ride.rider.global_position.distance_to(ground) < 3.0) and ok
 	# A level-up on the keys, on the map: time slows and the rider rides on.
 	ride._toggle_autopilot()
 	ride._toggle_autopilot()

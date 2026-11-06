@@ -158,10 +158,11 @@ const LINE_STEP_M := 4.0
 enum { MARK_START, MARK_CHECK, MARK_FINISH, MARK_SHUTTLE }
 
 
-## The Sound's surface on map root, or -INF on a map with no Sound. Rays can't find it: its collider is
-## a WorldBoundaryShape3D, which Jolt builds as a square 2000 m a side (the project's
-## physics/jolt_physics_3d/limits/world_boundary_shape_size) round the map's origin, so off Alki or
-## Fauntleroy nothing is there to hit. Ground under this height is under the water drawn over it.
+## The Sound's surface on map root, or -INF on a map with no Sound. Ground under this height is under the
+## water drawn over it. Its collider reaches the whole map (project.godot's world_boundary_shape_size, task O1),
+## so a ray finds the water, but the level is still read here: the map overlay draws water from the ground's
+## heights alone, the heli turns down ground under it without a ray, a zombie's leg checks the ground along
+## it, where a ray over a narrow dip passes over the water, and spot() skips its ray where the ground is under.
 static func sound_y(root: Node) -> float:
 	var sound: Node3D = root.get_node_or_null("PugetSoundWater")
 	return sound.global_position.y if sound else -INF
@@ -196,7 +197,9 @@ class CityWorld:
 		if hit.is_empty():
 			return 0
 		if hit.collider is CollisionObject3D and (hit.collider.collision_layer & WATER) != 0:
-			return 1
+			# Water over the ground. Under it, it is the Sound's collider, which lies under all the land (task O1)
+			# and which a ray meets wherever Terrain3D has built no collider: it builds them round the camera.
+			return 1 if hit.position.y > h else 0
 		return 2 if hit.position.y > h + ROOF_M else 0
 
 	## The normal of what stops a walk from a to b: a wall or water, not a slope. null if nothing does.

@@ -89,10 +89,13 @@ class Finder:
 		_ray.from = Vector3(x, h + SKY_M, z)
 		_ray.to = Vector3(x, h - 1.0, z)
 		var hit := space.intersect_ray(_ray)
-		if hit.is_empty():  # nothing built here yet but the ground: Terrain3D's collider follows the camera
+		var c: Object = hit.get("collider")
+		var water: bool = c is CollisionObject3D and (c.collision_layer & WATER) != 0
+		# Nothing built here yet but the ground: Terrain3D's collider follows the camera. Water under the ground
+		# is the Sound's collider, which lies under all the land (task O1).
+		if hit.is_empty() or (water and hit.position.y <= h):
 			return {"y": h, "n": Vector3.UP, "kind": "ground"}
-		var c: Object = hit.collider
-		if c is CollisionObject3D and (c.collision_layer & WATER) != 0:
+		if water:
 			return {"y": hit.position.y, "n": hit.normal, "kind": ""}
 		var what := Rider.collider_name(c)
 		if what == "TreeCollision" or what.begins_with("lifts"):

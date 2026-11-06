@@ -1474,8 +1474,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 			stage = "biathlon"
 			_carry_rifle()
 		"survival":
-			_sound_y = Survival.sound_y(get_parent())
-			var world = Survival.CityWorld.new(_terrain, rider.get_world_3d().direct_space_state, _sound_y)
+			var world = Survival.CityWorld.new(_terrain, rider.get_world_3d().direct_space_state, Survival.sound_y(get_parent()))
 			survival = Survival.Run.new(world, hash(e.id) ^ (survival_seed if survival_seed >= 0 else Time.get_ticks_usec()))
 			survival.instant_pick = survival_instant
 			var order: Array = e.get("shuttle", []).map(_course_named).filter(func(x): return x != null)
@@ -2554,7 +2553,6 @@ var _pointer: Label
 var _arrow: Polygon2D
 var _choices: Label
 var _shuttle_pause := 0.0      # s left of waiting at a shuttle's drop
-var _sound_y := -INF           # the Sound's surface on this map
 var _ground_at := Vector3.ZERO # the last place on the ground, and the way the rider was going there
 var _ground_dir := Vector3.FORWARD
 var _ground_s := 0.0           # s since it was kept
@@ -2598,7 +2596,7 @@ func _follow_survival(delta: float) -> void:
 	if survival.shuttle_ready != null:
 		_take_shuttle()
 		return
-	if rider.sunk or rider.global_position.y < _sound_y - 1.0:  # the Sound's collider stops short of West Seattle (Survival.sound_y)
+	if rider.sunk:
 		_sunk_s += delta
 		_middle.text = "Sunk: too slow to skim"
 		if _sunk_s > SUNK_S:
