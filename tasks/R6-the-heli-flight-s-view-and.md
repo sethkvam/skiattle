@@ -76,3 +76,12 @@ Also seen, smaller: a second `fly_heli()` overwrites `_heli` without stopping th
 `capture_ride.gd` can do it), and `Flight.phase` is a string compared in `heli.gd`, `test_heli.gd` and `capture_ride.gd`. This
 task's point 2 has the same shape as both faults: each way into or out of `State.HELI` has to remember its own side effect
 (the `Riding` layer, the walker, the wait). One function that enters the heli and one that leaves it would hold all three.
+
+### 2026-11-06: I1 takes the two faults above
+
+I1 (`tasks/I1-trace-neutral-fixes-from-the-state.md`) fixes both, with a second `fly_heli()` stopping the first: the walker
+now waits on foot while the heli looks and boards from where it stands, and `heli.gd` reads `ride._free_body()` for the
+pickup. R6 builds on that; its camera, `Riding` layer and status line are untouched by I1.
+One correction to item 1 above: a pick on the water doesn't fail. `Finder.find()` falls back to the nearest street or
+piste and then to the map's first run, so a search comes back empty only if both have no safe surface; the failure path
+is a guard rather than something a player meets.

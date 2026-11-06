@@ -629,11 +629,24 @@ func _the_plank(ride: Node) -> bool:
 	o.cancel_pick()
 	await physics_frame
 	ok = _check("H on foot, then Esc on the map: still on foot, its trees' colliders round it", ride.on_foot and ride.state == ride.State.RIDE and ride._trees.target == w) and ok
+	# A search that finds nowhere to drop: the walker stays on foot where it stood, not the rider on skis there. A pick
+	# always finds somewhere (the nearest street, else the map's first run), so the test fails the search as
+	# Flight.go() does when it comes back empty.
+	var stood: Vector3 = w.global_position
+	ride.fly_heli({"x": stood.x + 300.0, "z": stood.z, "mark": {}})
+	await physics_frame
+	var looking: String = ride._heli.phase
+	ride._heli_failed()
+	for i in 10:
+		await physics_frame
+	ok = _check("a heli %s for a drop finds none: on foot where it stood (%.2f m off), walking again" % [looking, w.global_position.distance_to(stood)],
+			looking == "search" and ride.on_foot and ride.state == ride.State.RIDE and w.visible and w.is_physics_processing()
+			and not ride.rider.visible and w.global_position.distance_to(stood) < 0.5) and ok
 	var from: Vector3 = w.global_position
 	ride.fly_heli({"x": from.x + 300.0, "z": from.z, "mark": {}})
 	while ride._heli == null or not ride._heli.has_method("skip"):
 		await physics_frame
-	ok = _check("a heli takes the walker aboard: on the plank from here on", not ride.on_foot and ride.state == ride.State.HELI) and ok
+	ok = _check("a heli takes the walker aboard: on foot while it looks, on the plank from the drop", ride.on_foot and ride.state == ride.State.HELI) and ok
 	var t := 0
 	while ride.state == ride.State.HELI and t < 60 * Engine.physics_ticks_per_second:
 		if ride._heli:
