@@ -22,8 +22,6 @@ const DT := 1.0 / 60.0
 const EVENT_ID := "west_seattle_survival"
 const BUDGET_MS := 2.0  # of 16.7 ms a tick at 60 fps (task Z1)
 const BUDGET_RUNS := 3  # passes of the same run a tick is timed in, keeping its least time (_budget, G5)
-const REF_QUIET_MS := 0.123  # the Reference's median on the Mac with nothing else running: 0.121 to 0.127 in seven readings (G5, 2026-11-05)
-const QUIET_WITHIN := 1.25  # a reference within 25 % of quiet beside 99 % of ticks is a quiet machine: the unscaled figures must pass too
 const SLOW_HASHES := 90  # the slowdown _budget must catch: this many more hash builds a tick, 3 ms on the Mac quiet and 4 at the 99th percentile, so a machine or a hash build twice as fast still fails
 
 
@@ -798,7 +796,7 @@ func _city() -> bool:
 				wet == 0 and roofed == 0 and r.spawns.size() > 0 and r.stats[place[2]] > 0) and ok
 	ok = _at_the_shore(world, alki, level) and ok
 	ok = _real_wall(world, terrain) and ok
-	ok = _budget(world, terrain, space) and ok
+	ok = _budget(terrain, space, level) and ok
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -810,7 +808,7 @@ func _budget_only() -> bool:
 		await physics_frame
 	var terrain: Node = scene.get_node("Terrain3D")
 	var space: PhysicsDirectSpaceState3D = scene.get_node("Ride").rider.get_world_3d().direct_space_state
-	var ok := _budget(Survival.CityWorld.new(terrain, space, Survival.sound_y(scene)), terrain, space)
+	var ok := _budget(terrain, space, Survival.sound_y(scene))
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -912,49 +910,48 @@ func _real_wall(world, terrain: Node) -> bool:
 ## ticks lose the core part way through and run 10 to 50 ms, and for stretches of a few ticks the process
 ## runs about 2.3 times slower. So the same run, one seed and one setup, is timed BUDGET_RUNS times over,
 ## one after another, and each tick keeps its least time of the passes: a busy stretch would have to fall on
-## that tick in every pass, a third of a second apart. A fixed Reference timed after each tick says how much
-## slower than quiet the machine ran there, and its least time scales the tick back, never up. Then the
-## same with a slowdown inside the timed tick, which must still fail.
-func _budget(world, terrain: Node, space: PhysicsDirectSpaceState3D) -> bool:
-	print("the cost of a tick at the cap (budget %.1f ms of 16.7 ms): %d passes of one run, each tick's least time scaled by a reference" % [BUDGET_MS, BUDGET_RUNS])
+## that tick in every pass, a third of a second apart. That least time is held to the budget as it reads,
+## on average and at the 99th percentile. Then the same with a slowdown inside the timed tick, which must
+## fail. `-- budget probe=45/1,90/10` also prints the budget's verdict on those slowdowns: 45 more hash
+## builds on every tick, 90 on every 10th.
+func _budget(terrain: Node, space: PhysicsDirectSpaceState3D, level: float) -> bool:
+	print("the cost of a tick at the cap (budget %.1f ms of 16.7 ms): each tick's least time of %d passes of one run" % [BUDGET_MS, BUDGET_RUNS])
 	var ok := true
 	var at := Vector3(-4030.0, 0.0, 2088.0)
 	at.y = terrain.data.get_height(at)
-	var ref := Reference.new(terrain, space, at)
-	var base := {}
 	for ms in [0.0, 15.0]:
-		var d := _time_ticks(world, terrain, ref, at, ms, 0)
-		var f := _figures(d)
-		if ms == 0.0:
-			base = f
-		print("    at %2.0f m/s, one pass: %.3f ms a tick on average, %.3f at the 99th percentile, %.3f at most; a tick's least of %d: %.3f and %.3f; the reference: %.3f ms at the median and %.3f at the 99th percentile, of %.3f quiet" % [
-				ms, f.one.mean, f.one.p99, f.one.max, BUDGET_RUNS, f.least.mean, f.least.p99, f.ref.median, f.ref.p99, REF_QUIET_MS])
-		ok = _check("at %2.0f m/s, %.0f alive on average, %d shots in 20 s: %.3f ms a tick on average and %.3f at the 99th percentile scaled; %s" % [ms, d.alive,
-				d.shots, f.scaled.mean, f.scaled.p99, "the reference within 25 % of quiet, so unscaled too" if f.quiet else "the reference over 25 % of quiet, so scaled alone"],
-				_within(f) and d.alive >= Survival.CAP * 0.9 and d.same) and ok
-	var slow := _figures(_time_ticks(world, terrain, ref, at, 0.0, SLOW_HASHES))
-	ok = _check("with %d more hash builds in each timed tick, not the reference: %.3f ms a tick on average and %.3f at the 99th percentile scaled, %.3f ms more on average than without, over the budget" % [
-			SLOW_HASHES, slow.scaled.mean, slow.scaled.p99, slow.scaled.mean - base.scaled.mean],
-			slow.scaled.mean > BUDGET_MS or slow.scaled.p99 > BUDGET_MS) and ok
+		var d := _time_ticks(terrain, space, level, at, ms, 0, 1)
+		print("    at %2.0f m/s, one pass alone: %.3f ms a tick on average, %.3f at the 99th percentile, %.3f at most" % [ms, d.one.mean, d.one.p99, d.one.max])
+		ok = _check("at %2.0f m/s, %.0f alive on average, %d shots in 20 s: a tick's least of %d passes %.3f ms on average, %.3f at the 99th percentile and %.3f at most" % [ms,
+				d.alive, d.shots, BUDGET_RUNS, d.least.mean, d.least.p99, d.least.max], _within(d) and d.alive >= Survival.CAP * 0.9 and d.same) and ok
+	var slow := _time_ticks(terrain, space, level, at, 0.0, SLOW_HASHES, 1)
+	ok = _check("with %d more hash builds in each timed tick: %.3f ms a tick on average and %.3f at the 99th percentile, over the budget" % [
+			SLOW_HASHES, slow.least.mean, slow.least.p99], slow.same and not _within(slow)) and ok
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("probe="):
+			continue
+		for case in arg.trim_prefix("probe=").split(","):
+			var hashes := int(case.get_slice("/", 0))
+			var every := maxi(int(case.get_slice("/", 1)), 1)
+			var p := _time_ticks(terrain, space, level, at, 0.0, hashes, every)
+			print("    probe, %d more hash builds on every %d tick%s: %.3f ms on average and %.3f at the 99th percentile (one pass alone %.3f): %s%s" % [hashes, every,
+					"" if every == 1 else "s", p.least.mean, p.least.p99, p.one.p99, "within the budget" if _within(p) else "over the budget", "" if p.same else ", the passes differed"])
 	return ok
 
 
-## One run at the cap at ms m/s, timed BUDGET_RUNS times over from the same start, the reference timed
-## after each tick. extra: as many more of the run's hash builds inside each timed tick, the slowdown the
-## scale mustn't hide.
-func _time_ticks(world, terrain: Node, ref: Reference, at: Vector3, ms: float, extra: int) -> Dictionary:
+## One run at the cap at ms m/s, timed BUDGET_RUNS times over from the same start, each pass with a map
+## of its own so that nothing one pass leaves behind in it makes the next cheaper. extra: as many more of
+## the run's hash builds inside the timed tick, on every tick whose index divides by every.
+func _time_ticks(terrain: Node, space: PhysicsDirectSpaceState3D, level: float, at: Vector3, ms: float, extra: int, every: int) -> Dictionary:
 	var one := PackedFloat64Array()    # the first pass's ticks: what one run alone times
 	var least := PackedFloat64Array()  # each tick's least time of the passes
-	var refs := PackedFloat64Array()   # the reference's least time after each tick
 	least.resize(1200)
 	least.fill(INF)
-	refs.resize(1200)
-	refs.fill(INF)
 	var alive := 0
 	var shots := 0
 	var end := []  # each pass's last state: they must match, or the least time means nothing
 	for c in BUDGET_RUNS:
-		var r = Survival.Run.new(world, 51)
+		var r = Survival.Run.new(Survival.CityWorld.new(terrain, space, level), 51)
 		r.t = 560.0
 		_tough(r)
 		r.instant_pick = true
@@ -982,12 +979,10 @@ func _time_ticks(world, terrain: Node, ref: Reference, at: Vector3, ms: float, e
 				pos.y = h
 			var t0 := Time.get_ticks_usec()
 			r.tick(DT, pos, vel, true, 0.5, 0.2)
-			for e in extra:
-				r._build_hash()
+			if i % every == 0:
+				for e in extra:
+					r._build_hash()
 			var took := (Time.get_ticks_usec() - t0) / 1000.0
-			t0 = Time.get_ticks_usec()
-			ref.run()
-			refs[i] = minf(refs[i], (Time.get_ticks_usec() - t0) / 1000.0)
 			least[i] = minf(least[i], took)
 			if c == 0:
 				one.append(took)
@@ -998,19 +993,7 @@ func _time_ticks(world, terrain: Node, ref: Reference, at: Vector3, ms: float, e
 	var same := true
 	for e in end:
 		same = same and e == end[0]
-	return {"one": one, "least": least, "refs": refs, "alive": float(alive) / one.size(), "shots": shots, "same": same}
-
-
-## _time_ticks's figures: one pass's, the least of the passes' unscaled, and each tick scaled by the
-## reference after it, never up; and whether the reference reads as a quiet machine. That takes its 99th
-## percentile, since its median reads near quiet on a busy machine too: 1.05 of it beside twice as many busy
-## processes as cores, against 1.1 to 2.4 at the 99th percentile (G5).
-func _figures(d: Dictionary) -> Dictionary:
-	var scaled := PackedFloat64Array()
-	for i in d.least.size():
-		scaled.append(d.least[i] * minf(1.0, REF_QUIET_MS / d.refs[i]))
-	var ref := _spread(d.refs)
-	return {"one": _spread(d.one), "least": _spread(d.least), "scaled": _spread(scaled), "ref": ref, "quiet": ref.p99 <= REF_QUIET_MS * QUIET_WITHIN}
+	return {"one": _spread(one), "least": _spread(least), "alive": float(alive) / one.size(), "shots": shots, "same": same}
 
 
 func _spread(xs: PackedFloat64Array) -> Dictionary:
@@ -1019,73 +1002,12 @@ func _spread(xs: PackedFloat64Array) -> Dictionary:
 	var sum := 0.0
 	for x in s:
 		sum += x
-	return {"mean": sum / s.size(), "median": s[s.size() / 2], "p99": s[int(s.size() * 0.99)], "max": s[-1]}
+	return {"mean": sum / s.size(), "p99": s[int(s.size() * 0.99)], "max": s[-1]}
 
 
-## Within the budget: scaled, and on a quiet machine unscaled too, so the scale never stands in for 2 ms.
-func _within(f: Dictionary) -> bool:
-	var ok: bool = f.scaled.mean <= BUDGET_MS and f.scaled.p99 <= BUDGET_MS
-	if f.quiet:
-		ok = ok and f.least.mean <= BUDGET_MS and f.least.p99 <= BUDGET_MS
-	return ok
-
-
-## A fixed load of about a tick's length, and of a tick's kinds of work, none of it survival's code, so
-## that a change to survival never moves it: 300 points moved and binned into a 64 by 64 grid, as a tick
-## walks and hashes its zombies, then ground heights and rays among them on the playfield. It does the
-## same work every time, so its time says how fast the machine runs at that moment.
-class Reference:
-	const N := 300
-	const HEIGHTS := 100
-	const RAYS := 20
-	const STEP := 1.0 / 60.0
-	var px := PackedFloat32Array()
-	var pz := PackedFloat32Array()
-	var vx := PackedFloat32Array()
-	var vz := PackedFloat32Array()
-	var mx := PackedFloat32Array()
-	var mz := PackedFloat32Array()
-	var grid := PackedInt32Array()
-	var terrain: Node
-	var space: PhysicsDirectSpaceState3D
-	var q := PhysicsRayQueryParameters3D.new()
-
-	func _init(t: Node, s: PhysicsDirectSpaceState3D, at: Vector3) -> void:
-		terrain = t
-		space = s
-		q.collision_mask = 1 | 4
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 7
-		for arr in [px, pz, vx, vz, mx, mz]:
-			arr.resize(N)
-		grid.resize(64 * 64)
-		for i in N:  # a ring 5 to 65 m round the rider, walking in at 3 m/s
-			var a := rng.randf() * TAU
-			var d := 5.0 + rng.randf() * 60.0
-			px[i] = at.x + cos(a) * d
-			pz[i] = at.z + sin(a) * d
-			vx[i] = -cos(a) * 3.0
-			vz[i] = -sin(a) * 3.0
-
-	func run() -> int:
-		for i in N:
-			mx[i] = px[i] + vx[i] * STEP
-			mz[i] = pz[i] + vz[i] * STEP
-		grid.fill(-1)
-		for i in N:
-			grid[((int((mx[i] + 100000.0) / 4.0) & 63) * 64) | (int((mz[i] + 100000.0) / 4.0) & 63)] = i
-		var hits := 0
-		for j in HEIGHTS:
-			var k := (j * 7) % N
-			if terrain.data.get_height(Vector3(mx[k], 0.0, mz[k])) > 0.0:
-				hits += 1
-		for j in RAYS:
-			var k := (j * 29) % N
-			var h: float = terrain.data.get_height(Vector3(mx[k], 0.0, mz[k]))
-			q.from = Vector3(mx[k], h + 1.0, mz[k])
-			q.to = Vector3(mx[k] + vx[k] * 0.6, h + 0.2, mz[k] + vz[k] * 0.6)
-			hits += 0 if space.intersect_ray(q).is_empty() else 1
-		return hits
+## Within the budget: a tick's least time of the passes, on average and at the 99th percentile.
+func _within(d: Dictionary) -> bool:
+	return d.least.mean <= BUDGET_MS and d.least.p99 <= BUDGET_MS
 
 
 ## Every script variable of the rider and its profile, as text.
