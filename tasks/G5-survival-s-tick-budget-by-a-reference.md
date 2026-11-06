@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Tools
 Needs: -
-Branch: -
+Branch: night/G5-survival-s-tick-budget-by-a-reference
 
 ## Task
 
