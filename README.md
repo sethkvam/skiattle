@@ -732,8 +732,9 @@ Known limits:
   stands on the terrain there while the readings above, where their rays reach the water, read it as a lake. That was
   so before; the rule leaves lakes alone so as not to change it, and `test_puget_sound.gd` checks they still do.
 - **The Uptown fall line ends in the water.** Its last point is 1.26 m under the Sound's level, as `40_courses.py` ends a
-  fall line on its first water cell. Its finish, 3 m from the end, comes 1 m before the ground goes under, so it still
-  finishes, and a rider who rides on sinks. No other line's ground goes under the level.
+  fall line on its first water cell. Its finish, 3 m from the end, comes first: set down 40 m from the end at 4 m/s or
+  20 m from it at 3 m/s, the rider finishes 0.26 m over the water at its lowest and never touches it. A rider who rides on
+  past the finish sinks. No other line's ground comes within 0.3 m of the level.
 
 ### Tricks, landings and crashes
 
