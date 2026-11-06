@@ -1,7 +1,6 @@
 # G5: Survival's tick budget by a reference workload
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Tools
 Needs: -
 Branch: night/G5-survival-s-tick-budget-by-a-reference
@@ -42,14 +41,36 @@ or say why not. Name it in the PR so the owner sees it.
 
 ## Done when
 
-- [ ] On a quiet machine the unscaled 99th percentile is printed and checked against 2.0 ms, and reads as today's quiet gates do (about 0.7–1.7 ms).
-- [ ] With busy processes running at twice the core count, the budget passes three runs in three, printing a scale well under 1. The PR gives the load and the times.
-- [ ] **A deliberate slowdown still fails.** A test-only flag adds a busy wait inside the timed tick, not the reference, enough to pass 2 ms on a quiet machine. The budget fails on a quiet machine and under the same load as above. Under load is the case that matters: it shows the scale can't hide a real slowdown.
-- [ ] Survival finishes inside its limit under that load, or the PR says what the limit became and why.
-- [ ] `tools/validate.sh` passes, on a machine with no other work running.
+- [x] On a quiet machine the unscaled 99th percentile is printed and checked against 2.0 ms, and reads as today's quiet gates do (about 0.7–1.7 ms).
+- [x] With busy processes running at twice the core count, the budget passes three runs in three, printing a scale well under 1. The PR gives the load and the times.
+- [x] **A deliberate slowdown still fails.** A test-only flag adds a busy wait inside the timed tick, not the reference, enough to pass 2 ms on a quiet machine. The budget fails on a quiet machine and under the same load as above. Under load is the case that matters: it shows the scale can't hide a real slowdown.
+- [x] Survival finishes inside its limit under that load, or the PR says what the limit became and why.
+- [x] `tools/validate.sh` passes, on a machine with no other work running.
 
 ## Comments
 
 ### 2026-11-03
 
 Filed from today's gates (#73's Risk section; #55's, #62's, #63's and #68's reviews). This task's checks need the machine to itself for their quiet half: don't run them beside a strict gate.
+
+### 2026-11-06
+
+Closed by the PR from `night/G5-survival-s-tick-budget-by-a-reference` (66fe08c, 7d5a4f9, 4e64adf, 2de0cfc).
+The sketch above was tested on per-tick CSVs quiet and beside 24 busy processes, and refined. Scaling by the
+reference's 99th percentile hid a 1.5 ms slowdown (scale 0.01), and medians let it through at 1.70 ms. What
+shipped: three passes of the same run, one after another, each tick keeping its least time, scaled tick by
+tick by the reference timed after it, never up. On a quiet machine the unscaled figures must pass too, and a
+run with 3 ms more work in each timed tick must fail. Each box, on the final code:
+
+1. Quiet, in the gate and alone (load 3.7 to 6.8): one pass reads 1.02 to 1.07 ms at the 99th percentile at
+   rest, and the least of three 1.01 to 1.06, checked against 2 ms because the reference read quiet.
+2. Beside 24 busy processes on 12 cores (load 34 to 55), three runs in three passed: one pass 15 to 26 ms,
+   the least of three 1.09 to 1.13, scaled 1.02 to 1.03. The scale prints as the reference against quiet,
+   its 99th percentile at 2.4 of quiet in three of the six readings and 1.1 in the others. Most of the load
+   comes out in the least of three passes, not in a scale well under 1.
+3. The slowdown is built in and runs every time: 90 more hash builds in each timed tick (the ride review's
+   first finding took it from 45). It fails quiet, at 4.03 to 4.12 ms, and beside the load, at 15 to 21 ms.
+   Quiet, about 1 ms more on every tick reaches the budget.
+4. Survival took 621 s beside that load, past the old 600 s limit, and the limit is now 1,500 s, as rivals.
+5. `tools/validate.sh`: `validate: ok (all) in 1786 s`, alone, at 4e64adf (load 4.3 to 10.1). The commits
+   after it change only comments and docs.
