@@ -2709,8 +2709,8 @@ Known limits:
   margin's recovery read back through `get_real_velocity()` (inferred). It was already there, and T4 leaves it. It's why
   `test_secrets.gd` now reads the furthest a rider got at a wall, with its 0.2 m limit as it was, and not where it ended up.
 - **The walker isn't covered.** `walker.gd` is its own body, with its own way of meeting what's under it, and this doesn't test it.
-- **One machine.** All of this is one Mac. #72's Windows rides, where the board sinks in every full set, predate T4 and haven't been
-  ridden since.
+- **One machine.** All of this is one Mac. On #72's Windows machine, on `main` at 15f001e, `tools/ride_order.sh` reads every order
+  the same too, and the board sinks on High Point in every one of them, alone included, at 3,368 m in Colman Pool (Windows).
 
 ### Falls the autopilot still takes
 
@@ -3684,8 +3684,10 @@ counts if it names the vantage point or the landmark the key lists (e.g.
 The game builds and runs on Windows 11 with the same commands, from Git Bash, and renders at a real display. These
 figures are from 2026-11-03, on a Ryzen 7 5800X3D, an RTX 4070 SUPER (driver 621.01), 24 GB and a 1920 × 1080 monitor,
 under Vulkan. Godot is the official `4.7-stable` standard build from `godotengine/godot-builds`, checked against its
-`SHA512-SUMS.txt`. The project has no C#, so it doesn't need the Mac's mono build, Terrain3D ships a Windows DLL, and
-`4.7-stable` is the only patch level the repo names (`tools/sky_radiance.py`).
+`SHA512-SUMS.txt`. The project has no C#, so it doesn't need the Mac's mono build, and Terrain3D ships a Windows DLL.
+`tools/sky_radiance.py` names `4.7-stable`, and L3 names 4.7.2 (`ed1daf0bf`) as the engine the game runs (Tricks, landings
+and crashes); every figure here is from `4.7-stable` (`5b4e0cb0f`). 4.7.2's build, checked the same way, rides the one run
+tried on it, the board's High Point, to the same tick (below).
 
 **Keep everything on the checkout's drive.** Set `TMP`, `TEMP` and the caches to the checkout's drive, for your own
 processes, and change no machine-wide or user-wide setting. `tools/windows_env.sh` writes `.tools/windows.env`, which
@@ -3740,19 +3742,29 @@ tracked file; `make verify` gives the Verification table's figures: 63 NGS marks
 off at 226.24 m, towers at a median of 0.54 m and 15 of 15, OSM's buildings at 0.68 and 1.04 m, lidar against NAIP at
 2.15 and 4.57 m, 38 of 38 cameras; and 29 of 32 capture eyes read the same terrain height as `game/captures-high`, the
 others being `blind_02` (395.22 m against 392.73), `landmark_pioneer_square_pergola` (11.87 against 11.59) and
-`landmark_smith_tower` (12.85 against 12.95). `tools/validate.sh --keep-going`, on `main` at 32a0d33 and this data:
+`landmark_smith_tower` (12.85 against 12.95). `tools/validate.sh --keep-going` on 2026-11-05, on `main` at 15f001e and
+this data, 41.4 min with nothing else running:
 
-- Passes as on the Mac: the city's 15 runs on skis and on the board, High Point at 618.9 and 648.6 s (the Mac's skis
-  619.1); `test_wall_rides.gd`, with 3 and 5 sites set aside on every profile; 183 of 203 grinds; webs, events, the spot
-  book, the biathlon, survival (1.44 and 0.93 ms at the 99th percentile), the secret buildings, rivals, the riders, the
-  walker, the bus, trees on all four maps, settings, sound, the banked slalom and the heli; each ski area at its baseline.
-- **`test_free_ride.gd` fails.** West Seattle's 5 minutes under the random pilot ride 0.2 km against its 0.3 km: from
-  44 s the rider falls again and again at (-4954, 3764), 160 falls ("tilted") with 185 s stopped. It's the same in each
-  full run. Alone, with nothing ridden before it, the same seed rides 0.84 km past that place, so it looks like T4's
-  carry-over and not this machine's. This machine's own `streets.json` gives the same. No player has tried that place.
+- Passes as on the Mac: the city's 15 runs on skis, High Point at 619.0 s (the Mac's 619.1); `test_wall_rides.gd`, with 3
+  and 5 sites set aside on every profile; 183 of 203 grinds; webs, with all five landmarks reached from the ground at 130 m;
+  events, the spot book, the career and its quit, the biathlon, survival (1.32 and 0.87 ms at the 99th percentile), the
+  secret buildings, rivals, the riders, the free-ride, the walker, the bus, trees on all four maps, settings, sound, the
+  banked slalom and the heli; each ski area at its baseline. West Seattle's 5 minutes under the random pilot, which rode
+  0.2 km here before T4 against its 0.3 km, ride 0.9 km on skis with 12 falls.
+- **The board sinks on High Point,** at 3,368 m and 396.6 s, where the Mac's sank in sequence before T4 (What rode before a
+  ride). It is the same alone in a new scene, after Lumen Field's big air, after Red Square and 13th in the gate's set, and
+  on 4.7.2. Before T4 this machine's board finished it in the set, at 648.6 s. It is on Colman Pool's water from 394 s at
+  9.55 m/s by the trace's seconds, 6.53 at 396 s, and sinks at 396.6 s under its 5.3 m/s stall, short of the far side,
+  where the Mac's board meets the water at 10.84 m/s and leaves at 5.94, 0.64 m/s to spare (What rode before a ride). This
+  machine's data is the one thing left that differs from the Mac's (newer OSM, a rebuild), and the two haven't been told
+  apart.
+- **`tools/ride_order.sh` runs out of memory here,** at its default of 4 at once: each Godot commits about 3.2 GB loading
+  the map, and the page file can't grow on a full system drive. `ORDER_JOBS=2` passes, every order the same, in 204 s.
 - **`test_resort_events.gd` fails twice, both at Crystal.** The Exterminator rides 83.5 s against limits set for about
-  95 s, and the 100 m off-line check reads 17 m. Crystal's ground here is partial (below) and its OSM newer; the two
+  95 s, and the 100 m off-line check reads 18 m. Crystal's ground here is partial (below) and its OSM newer; the two
   haven't been told apart.
+- `test_check_scenes.py` and `test_returnkit.py`, as `main` has them, fail here: Windows can't start `tick.sh` as a
+  program, and can't remove a tile `np.load` still holds. This branch runs the one through `sh` and closes the other.
 
 Known limits:
 
@@ -3765,10 +3777,15 @@ Known limits:
 - `SKIATTLE_WINDOW` sets the window for one run. Windowed, 1920 × 1080 is clamped to the screen's usable area, 1920 ×
   1032 on a 1080p monitor, so the frame loses height at the same horizontal field of view and can't be set beside
   `game/captures-high`.
-- `test_survival.gd`'s budget passes with the machine quiet (p99 1.44 ms of 2) and failed once beside a disk scan (2.19).
-- `pipeline/returnkit.py`'s fetch of the returns stopped twice on this link before it ran each batch in a process of its
-  own: PDAL's "Could not read" after 15 tiles, and a crash with no message after 100, which no retry inside the process
-  can catch. Task S9 asks for retries in `_fetch`; this is the case it should know about.
+- `test_survival.gd`'s budget passes with the machine quiet (p99 1.32 ms of 2) and failed once beside a disk scan (2.19).
+- `pipeline/returnkit.py`'s fetch of the returns stopped twice on this link: PDAL's "Could not read" after 15 tiles, which
+  S9's retries now cover, and a crash with no message after 100, which no retry inside the process can see. So
+  `56_street_spots.py` and `57_verify_street_spots.py` set `returnkit.APART`: 25 tiles to a Python of their own, four at a
+  time, and a process that dies goes round again with what it didn't write, 6 times in a row at most. A Python error stops
+  the run, as in one process. `test_returnkit.py` checks it with a stand-in that dies and one that raises. Two real tiles
+  fetched that way, into a scratch cache, hold the same points as this checkout's, in another order.
+- A machine like this one, 24 GB and a page file of 5.4 GB on a full system drive, holds about two maps loading at once:
+  `ORDER_JOBS=2 tools/validate.sh` for the gate's `ride_order` step.
 - A slower link than the Mac's sets `R20_COPC_TILE_S`: Baker's biggest tile took 368 s here with nothing else running,
   against a limit of 300, so it failed its six tries until given 900.
 - In a worktree `tools/link_main_data.sh` makes `.tools` and `data/` NTFS junctions, since `ln -s` makes a full copy
