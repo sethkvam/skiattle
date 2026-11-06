@@ -1,0 +1,431 @@
+<title>Skiattle Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a header with the board's provenance, a summary row, then one view at a time
+   (board / roadmap / findings). Columns follow ReUI c-kanban-5: a framed column with a dot,
+   a title and a count badge, holding framed cards with a progress bar. */
+:root {
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --frame: #eef2f6;
+  --line: #dde3ea;
+  --fg: #141a22;
+  --muted: #5c6875;
+  --faint: #8a95a1;
+  --accent: #1f6fd6;
+  --accent-soft: #e3eefc;
+  --track: #e2e8ef;
+
+  --c-triage: #7c8794;
+  --c-blocked: #d1435b;
+  --c-ready: #1f8ad6;
+  --c-progress: #d39a12;
+  --c-review: #7a5ad8;
+  --c-human: #e0701f;
+  --c-done: #1f9a63;
+  --bug: #b4233c;
+  --bug-soft: #fbe6ea;
+
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1217; --panel: #161b22; --frame: #11161c; --line: #262e38;
+    --fg: #e6ebf0; --muted: #9aa6b2; --faint: #6c7884; --accent: #6aa8f5; --accent-soft: #1a2a40;
+    --track: #262e38; --c-triage: #8d98a5; --c-blocked: #f06a80; --c-ready: #4fb0f0;
+    --c-progress: #e8b53a; --c-review: #a28bf0; --c-human: #f39147; --c-done: #3cc58a;
+    --bug: #f37c90; --bug-soft: #3a1820; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1217; --panel: #161b22; --frame: #11161c; --line: #262e38;
+  --fg: #e6ebf0; --muted: #9aa6b2; --faint: #6c7884; --accent: #6aa8f5; --accent-soft: #1a2a40;
+  --track: #262e38; --c-triage: #8d98a5; --c-blocked: #f06a80; --c-ready: #4fb0f0;
+  --c-progress: #e8b53a; --c-review: #a28bf0; --c-human: #f39147; --c-done: #3cc58a;
+  --bug: #f37c90; --bug-soft: #3a1820; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1680px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.prov { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+nav.tabs { display: flex; gap: 4px; background: var(--frame); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+nav.tabs a { color: var(--muted); padding: 5px 12px; border-radius: 6px; font-weight: 500; font-size: 13px; }
+nav.tabs a:hover { text-decoration: none; color: var(--fg); }
+nav.tabs a[aria-current="page"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+nav.tabs .n { color: var(--faint); margin-left: 4px; font-family: var(--mono); font-size: 11.5px; }
+
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.stat .v { font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filters .label { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.chip { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip.bugchip[aria-pressed="true"] { background: var(--bug); border-color: var(--bug); color: #fff; }
+.sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+
+.dot { width: 8px; height: 8px; border-radius: 999px; flex: none; display: inline-block; }
+.badge { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; color: var(--muted); line-height: 18px; }
+.idtag { font-family: var(--mono); font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.tid { font-family: var(--mono); font-size: 11.5px; border-radius: 5px; padding: 0 5px; background: var(--frame); border: 1px solid var(--line); color: var(--fg); cursor: pointer; line-height: 18px; }
+button.tid { font-family: var(--mono); }
+.bug { color: var(--bug); background: var(--bug-soft); border-radius: 5px; padding: 0 5px; font-size: 11px; font-weight: 600; line-height: 18px; }
+.pr { font-family: var(--mono); font-size: 11.5px; }
+
+/* board: c-kanban-5 columns */
+.board-scroll { overflow-x: auto; padding-bottom: 6px; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(264px, 1fr); gap: 12px; align-items: start; min-width: 0; }
+.col { background: var(--frame); border: 1px solid var(--line); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.col-h { display: flex; align-items: center; gap: 8px; padding: 6px 6px 4px; }
+.col-h h2 { font-size: 13.5px; font-weight: 600; margin: 0; }
+.col-h .badge { margin-left: auto; }
+.col-note { font-size: 11.5px; color: var(--muted); padding: 0 6px 4px; }
+.cards { display: flex; flex-direction: column; gap: 6px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; }
+.card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.card .top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.card .lane { font-size: 11px; color: var(--faint); margin-left: auto; }
+.card .t { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.card .d { color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .why { font-size: 11.5px; color: var(--fg); display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.card .why .k { color: var(--muted); }
+.progress { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.progress > i { display: block; height: 100%; border-radius: 999px; }
+.card .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.more { font: inherit; font-size: 12px; color: var(--muted); background: none; border: 1px dashed var(--line); border-radius: 8px; padding: 6px; cursor: pointer; }
+.empty { font-size: 12px; color: var(--faint); padding: 10px 8px; text-align: center; }
+
+/* roadmap */
+.section-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.section-h h2 { font-size: 15px; margin: 0; }
+.section-h p { margin: 0; color: var(--muted); font-size: 12.5px; max-width: 75ch; }
+.layers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; align-items: start; }
+.layer h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.mini { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; cursor: pointer; width: 100%; font: inherit; color: inherit; text-align: left; }
+.mini .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.mini .t { font-size: 13px; font-weight: 600; color: var(--fg); }
+ol.queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+ol.queue li { display: grid; grid-template-columns: 30px 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+ol.queue li:first-child { border-top: 0; }
+ol.queue li.next { background: var(--accent-soft); }
+ol.queue .pos { font-family: var(--mono); color: var(--faint); font-size: 12px; }
+ol.queue .tt { min-width: 0; }
+ol.queue .tt b { font-weight: 600; }
+ol.queue .tt small { display: block; color: var(--muted); font-size: 11.5px; }
+.state { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; white-space: nowrap; }
+.struck b { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+
+/* findings */
+.findings { display: flex; flex-direction: column; gap: 8px; }
+.finding { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
+.finding .kind { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; padding-top: 2px; }
+.finding p { margin: 0; overflow-wrap: anywhere; }
+.finding .ids { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.note { color: var(--muted); font-size: 12.5px; max-width: 80ch; }
+ul.known { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+
+/* detail dialog */
+dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--fg); width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+dialog::backdrop { background: rgb(10 14 20 / 0.45); }
+.dlg { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+.dlg h2 { margin: 0; font-size: 17px; line-height: 1.3; text-wrap: balance; }
+.dlg .d { color: var(--muted); font-size: 13px; margin: 0; }
+.kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; overflow-wrap: anywhere; }
+.close { position: absolute; top: 10px; right: 12px; font: inherit; font-size: 18px; line-height: 1; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px; }
+
+@media (max-width: 640px) {
+  .finding { grid-template-columns: 1fr; gap: 4px; }
+  ol.queue li { grid-template-columns: 26px 48px minmax(0, 1fr); }
+  ol.queue li .state { grid-column: 3; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card, .mini { transition: border-color 120ms ease; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Skiattle Board</h1>
+      <div class="prov" id="prov"></div>
+    </div>
+    <nav class="tabs" aria-label="Views">
+      <a href="#board" id="tab-board">Board</a>
+      <a href="#roadmap" id="tab-roadmap">Roadmap</a>
+      <a href="#findings" id="tab-findings">Findings<span class="n" id="nfind"></span></a>
+    </nav>
+  </header>
+
+  <section class="summary" id="summary" aria-label="Summary"></section>
+
+  <section id="view-board">
+    <div class="filters" id="filters" style="margin-bottom:12px"></div>
+    <div class="board-scroll"><div class="board" id="board"></div></div>
+  </section>
+
+  <section id="view-roadmap" hidden>
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="section-h"><h2>Launch order</h2><p>tasks/queue.md's Order, as the owner set it on 2026-11-03. The dispatcher launches the first task whose Needs have closed, that nobody has taken, and whose lane is free. Order only sets launches; Needs is what holds a task back.</p></div>
+        <ol class="queue" id="queue"></ol>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="section-h"><h2>What unblocks what</h2><p>Every open task, placed by how many open tasks stand ahead of it in its Needs chain.</p></div>
+        <div class="board-scroll"><div class="layers" id="layers"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-findings" hidden>
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="section-h"><h2>Where the files and reality disagree</h2><p>Each line is computed by comparing the task files on main with tracker.sh, GitHub's PRs, the branches and the worktrees. Nothing here has been changed.</p></div>
+        <div class="findings" id="findings"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="section-h"><h2>How bugs are marked</h2></div>
+        <p class="note" id="bugrule"></p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="section-h"><h2>Known issues with no task</h2><p>AGENTS.md's standing list. Most are constraints to work around, not defects to fix, so none is on the board.</p></div>
+        <ul class="known" id="known"></ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title"><div class="dlg" id="dlg-body"></div></dialog>
+
+<script>
+const B = /*__BOARD__*/null;
+const T = Object.fromEntries(B.tasks.map(t => [t.id, t]));
+const COLOR = { triage: "--c-triage", blocked: "--c-blocked", ready: "--c-ready", progress: "--c-progress", review: "--c-review", human: "--c-human", done: "--c-done" };
+const COLNAME = Object.fromEntries(B.columns.map(c => [c.id, c.title]));
+const NOTE = {
+  triage: "Needs triage or the owner's answer before anyone starts.",
+  blocked: "Waits on an open task, or on a lane another task holds.",
+  ready: "tools/tracker.sh ready, in launch order.",
+  progress: "Taken on a branch, no PR yet.",
+  review: "A PR is open.",
+  human: "Merged or owner-only work that waits on a person: a playtest, a display, a decision.",
+  done: "Closed on main, newest first."
+};
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "style") n.style.cssText = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(c));
+  return n;
+};
+const dot = col => el("span", { class: "dot", style: `background:var(${COLOR[col]})` });
+const prLink = p => el("a", { class: "pr", href: `${B.gh}/pull/${p.n}`, target: "_blank", rel: "noopener" }, `#${p.n}`);
+const tidBtn = id => el("button", { class: "tid", type: "button", onclick: e => { e.stopPropagation(); openTask(id); } }, id);
+const pct = t => t.total ? Math.round(100 * t.ticked / t.total) : 0;
+
+let store = null;
+try { store = window.localStorage; } catch (e) { store = null; }
+const load = (k, d) => { try { const v = store && store.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const save = (k, v) => { try { store && store.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const state = { lane: load("sb.lane", "All"), bugs: load("sb.bugs", false), allDone: false };
+
+/* provenance + summary */
+const S = B.sources;
+document.getElementById("prov").append(
+  "Built from ", el("span", { class: "mono" }, `main @ ${S.main}`), ` (${S.mainDate}): ${S.taskFiles} task files, ${S.prs} PRs, ${S.branches} branches, ${S.worktrees} worktrees. Generated ${B.generatedAt}. Read-only.`
+);
+document.getElementById("nfind").textContent = B.findings.length;
+
+function summary() {
+  const s = document.getElementById("summary"); s.replaceChildren();
+  const next = B.ready[0];
+  const human = B.tasks.filter(t => t.column === "human");
+  const review = B.tasks.filter(t => t.column === "review");
+  const openBugs = B.tasks.filter(t => t.bug && t.state === "open");
+  const stat = (k, color, ...v) => el("div", { class: "stat" }, el("div", { class: "k" }, color ? dot(color) : null, k), el("div", { class: "v" }, ...v));
+  s.append(
+    stat("Next launch", "ready", next ? [tidBtn(next), T[next].title] : "Nothing is ready"),
+    stat("Waiting on you", "human", el("b", { class: "mono" }, String(human.length)), " tasks: ", ...human.map(t => tidBtn(t.id))),
+    stat("In review", "review", ...(review.length ? review.flatMap(t => [tidBtn(t.id), ...t.prs.filter(p => p.state === "OPEN").map(prLink)]) : ["None"]),
+      ...B.openPrs.filter(p => !p.task).map(p => el("span", { class: "note" }, " and ", prLink(p), " with no task"))),
+    stat("Open bugs", null, el("b", { class: "mono" }, String(openBugs.length)), " ", ...openBugs.map(t => tidBtn(t.id)))
+  );
+}
+
+/* filters */
+function filters() {
+  const f = document.getElementById("filters"); f.replaceChildren();
+  f.append(el("span", { class: "label" }, "Lane"));
+  for (const lane of ["All", ...B.lanes]) {
+    const n = lane === "All" ? B.tasks.length : B.tasks.filter(t => t.lane === lane).length;
+    f.append(el("button", { class: "chip", type: "button", "aria-pressed": String(state.lane === lane),
+      onclick: () => { state.lane = lane; save("sb.lane", lane); render(); } }, lane, el("span", { class: "mono", style: "opacity:.6;margin-left:5px" }, String(n))));
+  }
+  f.append(el("span", { class: "sep" }), el("button", { class: "chip bugchip", type: "button", "aria-pressed": String(state.bugs),
+    onclick: () => { state.bugs = !state.bugs; save("sb.bugs", state.bugs); render(); } }, "Bugs only"));
+}
+
+/* board */
+function card(t) {
+  const open = t.prs.filter(p => p.state === "OPEN");
+  const lastPr = t.prs[t.prs.length - 1];
+  const why = [];
+  if (t.column === "blocked" && t.openNeeds.length) why.push(el("div", { class: "why" }, el("span", { class: "k" }, "Waits on"), ...t.openNeeds.map(tidBtn)));
+  else if (t.reason && t.column !== "done") why.push(el("div", { class: "why" }, el("span", { class: "k" }, t.reason)));
+  if (t.column === "ready" && t.queuePos) why.push(el("div", { class: "why" }, el("span", { class: "k" }, `Queue #${t.queuePos}`)));
+  if (t.column === "ready" && !t.queuePos) why.push(el("div", { class: "why" }, el("span", { class: "k" }, "Not in queue.md's Order")));
+  if (t.unblocks.length && t.state === "open") why.push(el("div", { class: "why" }, el("span", { class: "k" }, "Unblocks"), ...t.unblocks.map(tidBtn)));
+  const color = `var(${COLOR[t.column]})`;
+  return el("button", { class: "card", type: "button", onclick: () => openTask(t.id), "aria-label": `${t.id} ${t.title}` },
+    el("div", { class: "top" }, el("span", { class: "idtag" }, t.id), t.bug ? el("span", { class: "bug" }, "Bug") : null,
+      t.status === "wontfix" ? el("span", { class: "badge" }, "wontfix") : null, el("span", { class: "lane" }, t.lane)),
+    el("div", { class: "t" }, t.title),
+    el("div", { class: "d" }, t.bug ? `${t.bug[0].toUpperCase()}${t.bug.slice(1)}. ${t.desc}` : t.desc),
+    ...why,
+    el("div", { class: "progress", role: "progressbar", "aria-valuenow": pct(t), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": "Done-when checks" },
+      el("i", { style: `width:${pct(t)}%;background:${color}` })),
+    el("div", { class: "foot" },
+      el("span", { class: "mono" }, `${t.ticked}/${t.total} checks`),
+      el("span", { style: "display:flex;gap:6px;align-items:center" },
+        t.closedOn ? el("span", { class: "mono" }, t.closedOn) : null,
+        ...(open.length ? open : lastPr ? [lastPr] : []).map(p => el("span", { class: "pr" }, `#${p.n}`))))
+  );
+}
+function visible(t) { return (state.lane === "All" || t.lane === state.lane) && (!state.bugs || t.bug); }
+function board() {
+  const b = document.getElementById("board"); b.replaceChildren();
+  for (const c of B.columns) {
+    let items = B.tasks.filter(t => t.column === c.id && visible(t));
+    if (c.id === "ready") items.sort((a, z) => B.ready.indexOf(a.id) - B.ready.indexOf(z.id));
+    else if (c.id === "done") items.sort((a, z) => (z.closedOn || "").localeCompare(a.closedOn || "") || a.id.localeCompare(z.id));
+    else items.sort((a, z) => (a.queuePos || 99) - (z.queuePos || 99) || a.id.localeCompare(z.id));
+    const total = items.length;
+    const cap = c.id === "done" && !state.allDone ? 6 : Infinity;
+    const shown = items.slice(0, cap);
+    b.append(el("section", { class: "col", "aria-label": c.title },
+      el("div", { class: "col-h" }, dot(c.id), el("h2", {}, c.title), el("span", { class: "badge" }, String(total))),
+      el("div", { class: "col-note" }, NOTE[c.id]),
+      el("div", { class: "cards" }, shown.length ? shown.map(card) : el("div", { class: "empty" }, "Nothing here")),
+      total > shown.length ? el("button", { class: "more", type: "button", onclick: () => { state.allDone = true; board(); } }, `Show all ${total}`) : null
+    ));
+  }
+}
+
+/* roadmap */
+function stateChip(t) { return el("span", { class: "state" }, dot(t.column), COLNAME[t.column]); }
+function roadmap() {
+  const q = document.getElementById("queue"); q.replaceChildren();
+  const next = B.ready[0];
+  B.order.forEach((id, i) => {
+    const t = T[id];
+    const sub = t.column === "done" ? "Closed; the Order still lists it" :
+      t.column === "blocked" ? (t.openNeeds.length ? `Waits on ${t.openNeeds.join(", ")}` : t.reason) :
+      t.column === "ready" ? (id === next ? "Next launch" : `Ready, ${B.ready.indexOf(id) + 1} of ${B.ready.length}`) :
+      t.reason || NOTE[t.column];
+    q.append(el("li", { class: (id === next ? "next " : "") + (t.column === "done" ? "struck" : "") },
+      el("span", { class: "pos" }, String(i + 1)), tidBtn(id),
+      el("span", { class: "tt" }, el("b", {}, t.title), el("small", {}, sub)), stateChip(t)));
+  });
+  const extra = B.ready.filter(id => !B.order.includes(id));
+  extra.forEach(id => {
+    const t = T[id];
+    q.append(el("li", {}, el("span", { class: "pos" }, "–"), tidBtn(id),
+      el("span", { class: "tt" }, el("b", {}, t.title), el("small", {}, "Ready, not in the Order: launched after every listed task")), stateChip(t)));
+  });
+
+  const L = document.getElementById("layers"); L.replaceChildren();
+  const open = B.tasks.filter(t => t.state === "open");
+  const max = Math.max(...open.map(t => t.depth));
+  const names = ["Nothing open ahead", "After 1 task", "After 2 tasks", "After 3 tasks", "After 4 tasks"];
+  for (let d = 0; d <= max; d++) {
+    const items = open.filter(t => t.depth === d).sort((a, z) => B.columns.findIndex(c => c.id === a.column) - B.columns.findIndex(c => c.id === z.column) || a.id.localeCompare(z.id));
+    L.append(el("div", { class: "layer" }, el("h3", {}, `${names[d] || `After ${d} tasks`} · ${items.length}`),
+      ...items.map(t => el("button", { class: "mini", type: "button", onclick: () => openTask(t.id) },
+        el("div", { class: "row" }, el("span", { class: "idtag" }, t.id), t.bug ? el("span", { class: "bug" }, "Bug") : null, stateChip(t), el("span", { style: "margin-left:auto" }, t.lane)),
+        el("div", { class: "t" }, t.title),
+        t.openNeeds.length ? el("div", { class: "row" }, "Waits on", ...t.openNeeds.map(tidBtn)) : null,
+        t.unblocks.length ? el("div", { class: "row" }, "Unblocks", ...t.unblocks.map(tidBtn)) : null))));
+  }
+}
+
+/* findings */
+const KIND = { "pr-no-task": "PR with no task", "all-ticked": "Ticked, still open", "queue-stale": "queue.md is stale", "queue-gap": "Not in the queue",
+  "closed-unticked": "Closed, box unticked", "stale-worktree": "Stale worktrees", status: "Status disagrees", "branch-no-pr": "Branch, no PR",
+  unexplained: "Unexplained", "closed-no-pr": "Closed, no PR" };
+function findings() {
+  const f = document.getElementById("findings"); f.replaceChildren();
+  for (const x of B.findings) {
+    const body = el("div", {}, el("p", {}, x.text), x.ids.length ? el("div", { class: "ids" }, ...x.ids.map(tidBtn)) : null);
+    f.append(el("div", { class: "finding" }, el("div", { class: "kind" }, KIND[x.kind] || x.kind), body));
+  }
+  document.getElementById("bugrule").textContent = B.bugRule;
+  const k = document.getElementById("known"); k.replaceChildren(...B.known.map(s => el("li", {}, s)));
+}
+
+/* detail */
+function openTask(id) {
+  const t = T[id]; if (!t) return;
+  const d = document.getElementById("dlg"), body = document.getElementById("dlg-body");
+  const row = (k, ...v) => [el("dt", {}, k), el("dd", {}, ...(v.length ? v : ["–"]))];
+  body.replaceChildren(
+    el("button", { class: "close", type: "button", "aria-label": "Close", onclick: () => d.close() }, "×"),
+    el("div", { class: "top", style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, el("span", { class: "idtag" }, t.id), stateChip(t), t.bug ? el("span", { class: "bug" }, "Bug") : null),
+    el("h2", { id: "dlg-title" }, t.title),
+    t.bug ? el("p", { class: "d", style: "color:var(--bug)" }, `What was wrong: ${t.bug}.`) : null,
+    el("p", { class: "d" }, t.desc),
+    el("dl", { class: "kv" },
+      ...row("Column", t.reason ? `${COLNAME[t.column]}: ${t.reason}` : COLNAME[t.column]),
+      ...row("State", `${t.state}${t.status !== "-" ? ` · ${t.status}` : ""}`),
+      ...row("Lane", t.lane),
+      ...row("Checks", el("span", { class: "mono" }, `${t.ticked}/${t.total}`), " Done-when boxes ticked"),
+      ...row("Needs", ...t.needs.map(n => el("span", {}, tidBtn(n), closedMark(n)))),
+      ...row("Unblocks", ...t.unblocks.map(tidBtn)),
+      ...row("PRs", ...t.prs.map(p => el("span", {}, prLink(p), ` ${p.state.toLowerCase()}${p.merged ? " " + p.merged : ""}`))),
+      ...row("Branch", ...(t.takenBy.length ? t.takenBy.map(b => el("span", { class: "mono" }, b)) : t.branch !== "-" ? [el("span", { class: "mono" }, t.branch)] : [])),
+      ...row("Queue", t.queuePos ? `#${t.queuePos} in queue.md's Order` : "Not in the Order"),
+      ...row("Model", t.model !== "-" ? t.model : "queue.md's worker_model"),
+      ...row("Last note", t.lastComment || "No dated comment"),
+      ...row("File", el("a", { href: `${B.gh}/blob/main/${t.file}`, target: "_blank", rel: "noopener" }, t.file))
+    )
+  );
+  if (!d.open) d.showModal();
+}
+function closedMark(n) { return T[n] && T[n].state === "closed" ? el("span", { class: "note" }, " closed") : el("span", { class: "note" }, ` ${COLNAME[T[n].column].toLowerCase()}`); }
+document.getElementById("dlg").addEventListener("click", e => { if (e.target.id === "dlg") e.target.close(); });
+
+/* routing */
+function route() {
+  const v = ["board", "roadmap", "findings"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "board";
+  for (const n of ["board", "roadmap", "findings"]) {
+    document.getElementById(`view-${n}`).hidden = n !== v;
+    const a = document.getElementById(`tab-${n}`);
+    if (n === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+}
+function render() { summary(); filters(); board(); }
+window.addEventListener("hashchange", route);
+render(); roadmap(); findings(); route();
+</script>
