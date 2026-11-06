@@ -1444,10 +1444,15 @@ trick `rider.gd` names is scored by name. All the values are game values, set ag
 | Manual | 500, and 500 a second held |
 
 A landing keeps its tricks' points whole when clean, 75 % when hard and 50 % on a stumble, and nothing in a
-crash. Tricks chain while each comes within 3 s on the snow of the last; the clock stops in the air and on a
-rail. A chain pays its points times its links, up to ×5, when it is banked: 3 s after its last trick, or at the
-finish. A crash, or R back to a checkpoint, loses the open chain, so a rider can't carry one over ground it can
-ride again. The HUD shows the score and the open chain under the trick line, and each trick line says what its
+crash. Tricks chain while each comes within 3 s on the snow of the last; the clock stops in the air, on a rail or a
+wall, and in a manual once the HUD names it (held 0.5 s, `rider.gd`'s `MANUAL_MIN_S`), the owner's call of 2026-11-06. So a
+360, a manual held 4 s and a 360 bank as one chain of three, (1,000 + 2,500 + 1,000) ×3 = 13,500, where the clock running
+through the manual banked the first 360 alone after 3 s. A chain pays its points times its links, up to ×5, when it is
+banked: 3 s after its last trick, or at the finish. A run that crosses the line mid-trick (in the air, on a rail or a wall,
+or in a manual) waits for the trick to end, the owner's call of the same day: a landing's trick goes on the chain and is
+banked with it, a crash loses the chain, and then the result shows. A rider still up 5 s after the line is in anyway, about
+3.5 times the 1.4 s of air off a charged jump (a game value). A crash, or R back to a checkpoint, loses the open chain, so a
+rider can't carry one over ground it can ride again. The HUD shows the score and the open chain under the trick line, and each trick line says what its
 trick paid.
 
 A run's best score is kept beside its best time, in `best_times.json` under `trick: <run>`, per rider as the
@@ -1478,7 +1483,9 @@ time, a judged event's score, a freeride's or a timed event's time, a biathlon's
 cross's place and medal, and a biathlon's or survival's result, are assisted if any stage of it used an assist, and a stage restarted from the
 pause leaves nothing behind. A judged event's score and medal go by the runs that count: its clean score counts only clean runs, and
 its assisted score is the best result an assisted run counts in, so a clean 80 stays clean beside a web's 60. A banked slalom
-keeps each run's time in that run's category, and its medal goes by the faster run.
+or a timed event goes the same way, the owner's call of 2026-11-06: the clean time and medal by the fastest clean run, the
+assisted ones by the fastest assisted run. A clean run at gold pace and a faster boosted one earn the clean gold and the
+assisted gold, where until then the one medal went to the faster run's category.
 **A medal reads the result that won it, in that result's category.** The career keeps a clean medal and an assisted medal of each
 event, and the picker shows both, `Silver clean   Gold assisted (web)`. `Career.best_medal(id)` is the better of the two, for a goal
 that asks only for a medal (task Q2). A ghost goes the same way: a run starts against the clean ghost, and from its first assist
@@ -1992,7 +1999,7 @@ pick on water or a roof lands on the nearest street or piste. `scripts/free_ride
 | Sink, or on foot wade in over the knees (0.5 m of water over the soles), for 2 s | The same |
 | Press R | The same, if you're stuck somewhere |
 | Ride within 8 m of an event's gate, and 8 m of its height (a race has none: it starts from the picker, at its run's start) | The event starts. Esc pauses it; leaving it goes on riding from where you are; a gate counts again once you're 30 m away. Being put back into one (a run's start is often both), or taking the keys back from the autopilot in one, doesn't start it |
-| Press B within 15 m of a bus stop | The bus, and the ride goes on from the stop at the other end |
+| Press B within 15 m of a bus stop, on the plank or on foot | The bus, and the ride goes on from the stop at the other end. The ride stands still while the map loads; one that doesn't load lets Enter or Esc send the bus away, and the ride goes on where it was. Not in an event, one ridden into at its gate included (Buses, below) |
 | Press G (the pad's Back) | The map, over the ride, which doesn't stop |
 | Press H (the pad's D-pad left) | The heli (Phone a heli, below) |
 | Press P | The autopilot wanders: a random way for 3 to 12 s, then another within a quarter turn, and back the way it came when stuck. It doesn't start events |
@@ -2432,7 +2439,9 @@ towers; the Kerry Park view, panning 12° either way; and Crystal Mountain's bas
 the summit. At each stop it runs Medium, Low, High, Ultra and Medium again, for 10 s each after 120
 frames to settle. The two Medium passes show any slowdown from heat. It writes frame and GPU p50 and p95
 per preset and stop, and over all stops, to `game/bench/`. Headless it only checks that the path runs.
-`SKIATTLE_PRESET` sets a preset for one run of any tool without saving it.
+`SKIATTLE_PRESET` sets a preset for one run of any tool without saving it. A change on the settings screen in that run saves
+only what it changed over the file's own values, the owner's call of 2026-11-06: a setting saves itself alone, a preset its
+own ten settings, and the window, resolution and volumes stay as the file has them. The run's preset never reaches the file.
 
 Known limits:
 
@@ -3562,6 +3571,14 @@ with each Seattle stop placed at its OSM building. The Maps autoload (`scripts/m
 at each stop, and the run menu lists the buses. A rider or the free camera within 15 m of a stop
 boards with B, or within 15 m of the sign a free-ride adds on the street outside (Free-ride and cross-country, above). The ski area loads behind a screen that shows the trip, and the map starts at the bus
 stop by the base lodge, with a bus back.
+
+B boards only from the run menu and a free-ride, on foot too, the owner's call of 2026-11-06: not in a count, a timed or Trick
+run, at a run's finish, in an event (one ridden into at a free-ride's gate included), on a biathlon's mat, or with the map or
+the heli up. The prompt shows only where it would board. `ride.gd`'s `can_take_bus()` says where, and the menu's own bus
+buttons stay. Boarding holds the ride (`hold_for_bus()`): the rider or the walker stands still, the clock stops, and the keys
+are the bus's, so Esc can't pause the tree, and the load with it, under the screen. A map that doesn't load says the bus broke
+down, and Enter or Esc sends it away: the ride goes on as it was, where it was. `test_bus.gd` checks each of these with a stop
+put under the rider and a map that doesn't exist.
 
 | To | Leaves from | Times | Operator |
 |---|---|---|---|
