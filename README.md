@@ -1298,8 +1298,8 @@ and Snowboard Addiction's guide, https://snowboardaddiction.com/blogs/tramp-boar
 An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists this map's over
 the runs (`game/events.json`, `scripts/events.gd`), its races in one fold, **Races**, by their `format`, so a race
 added later joins them. Each other map's events are in a fold of their own under its bus, greyed "by bus" until you
-take it, each with its length from `events.json` (the races' are their runs' lengths on Seattle to the metre, added in
-L4: from a ski area they read 0.00 km before). A ski area has one bus, back to Seattle, so behind it are every
+take it, each with its length from `events.json` (the races' are their runs' lengths on Seattle, within a metre, added
+in L4: from a ski area they read 0.00 km before). A ski area has one bus, back to Seattle, so behind it are every
 other map's events, each under its venue's name, and Seattle's races in their own fold again. A fold starts closed on
 each map and stays as you leave it through a rider pick or a ride; closed, it gives how many it holds and the medals
 you hold in them (`Races: 10   Gold 1`), the better of each event's clean and assisted ones. With no Maps autoload, as
