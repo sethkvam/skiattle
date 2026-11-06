@@ -20,6 +20,7 @@ extends Node
 ## taskbar (README, Windows), so a capture or a bench that must be 1080p there runs fullscreen.
 
 const Sun = preload("res://scripts/sun.gd")
+const WholeFile = preload("res://scripts/whole_file.gd")
 const SettingsScreen = preload("res://scripts/settings_screen.gd")
 
 signal changed
@@ -174,10 +175,10 @@ static func option_index(key: String, value) -> int:
 ## missing from the file, or not one of its choices, gets the default preset's value.
 func load_file() -> void:
 	values = preset_values(DEFAULT_PRESET)
+	var d = WholeFile.read_json(path)
 	if not FileAccess.file_exists(path):
 		load_status = "missing"
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (d is Dictionary and d.get("values") is Dictionary):
 		load_status = "unreadable"
 		return
@@ -189,12 +190,9 @@ func load_file() -> void:
 
 
 func save_file() -> bool:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		push_warning("settings: can't write %s (%s)" % [path, error_string(FileAccess.get_open_error())])
+	if not WholeFile.write(path, JSON.stringify({"version": VERSION, "preset": matching_preset(values), "values": values}, "  ")):
+		push_warning("settings: can't write %s" % path)
 		return false
-	f.store_string(JSON.stringify({"version": VERSION, "preset": matching_preset(values), "values": values}, "  "))
-	f.close()
 	return true
 
 

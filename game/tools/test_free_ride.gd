@@ -8,7 +8,9 @@
 #      Esc pauses a free-ride and such an event, Restart and the way out do what the panel says;
 #   5. 5 minutes with the autopilot steering at random, on the flat in Georgetown and on West Seattle's hills
 #      on skis, and at Stevens Pass on the board after taking the bus there: no reset except off the map or
-#      sunk. Then the bus back.
+#      sunk. Then the bus back;
+#   6. a flip key held from before GO lands clean with no trick on a run's first start, Restart, R, a free-ride's start and
+#      put-back and a bus trip, is still dead in the jump after, and flips once let go and pressed again (task T7).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -16,6 +18,7 @@ extends SceneTree
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
+const Scoring = preload("res://scripts/scoring.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
 ## Staunton et al. (2022), Table 4: men in a FIS freestyle distance race, flat section S9, lap 2, 6.8 +- 0.5 m/s.
@@ -37,6 +40,7 @@ const FAR_OFF := Vector3(1800.0, 0.0, 1800.0)  # Beacon Hill, with no run near
 const SESSIONS := [["Georgetown's flat streets", STREET_B, 11], ["West Seattle's hills", Vector3(-5000.0, 0.0, 3700.0), 5]]
 const STEVENS_SEED := 7
 const SESSION_MOVED_M := 300.0  # m ridden in a session that shows it went somewhere: hills hold it to walking pace
+const FLIP_KEY := "ride_flip_front"
 
 
 ## Pushes, or stops, along a straight line to aim.
@@ -71,7 +75,7 @@ func _run() -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	ride._use_profile("ski")
 	var ok := true
-	for section in [_flat_push, _the_map, _put_back, _gates, _the_pause, _city_sessions]:
+	for section in [_keys_at_go, _flat_push, _the_map, _put_back, _gates, _the_pause, _city_sessions]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -80,6 +84,73 @@ func _run() -> void:
 	print("  in %.1fs" % ((Time.get_ticks_msec() - t2) / 1000.0))
 	print("free ride: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
+
+
+## A flip key held from before GO (task T7), first of all so the first start is the first this rider rides: on a run's first start,
+## Restart under the pause and R, then a free-ride's start and its put-back. The bus trip is in _by_bus().
+func _keys_at_go(ride: Node) -> bool:
+	print("A flip key held at GO")
+	Input.action_press(FLIP_KEY)
+	ride._start(ride.courses[0])
+	await _until_riding(ride)
+	var ok := await _came_down(ride, "the first start")
+	Input.action_press(FLIP_KEY)
+	await _tap(KEY_ESCAPE)
+	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+	await physics_frame
+	await physics_frame
+	await _until_riding(ride)
+	ok = await _came_down(ride, "Restart, under the pause") and ok
+	Input.action_press(FLIP_KEY)
+	await _tap(KEY_R)
+	ok = await _came_down(ride, "R") and ok
+	ride._show_menu()
+	await physics_frame
+	Input.action_press(FLIP_KEY)
+	ride.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
+	ok = await _came_down(ride, "a free-ride's start") and ok
+	Input.action_press(FLIP_KEY)
+	await _tap(KEY_R)
+	while not ride.rider.is_physics_processing():  # the wait while the ground builds there
+		await physics_frame
+	ok = await _came_down(ride, "a free-ride's put-back") and ok
+	return ok
+
+
+## With the flip key down since before the rider was placed: it comes down clean, with no trick and no points, stays up on the snow, and
+## in the air of a jump the key still does nothing. Let go and pressed again in that air, it flips. Leaves the key up.
+func _came_down(ride: Node, what: String) -> bool:
+	var r: CharacterBody3D = ride.rider
+	for i in 2 * Engine.physics_ticks_per_second:
+		if r.on_snow:
+			break
+		await physics_frame
+	for i in 3:
+		await physics_frame
+	var l: Dictionary = r.landings[0] if not r.landings.is_empty() else {"result": "clean", "tricks": []}  # under 0.15 s in the air isn't a landing
+	var ok := _check("%s: the key held through the drop, it lands %s %s for %d points, %d crashes, down %s" % [what, l.result, l.tricks, Scoring.landing_points(l), r.crashes.size(), r.fallen],
+			r.driver == ride._keys and r.on_snow and l.result == "clean" and l.tricks.is_empty() and Scoring.landing_points(l) == 0 and r.crashes.is_empty() and not r.fallen)
+	Input.action_press("ride_jump")
+	for i in 30:
+		await physics_frame
+	Input.action_release("ride_jump")
+	for i in Engine.physics_ticks_per_second:
+		await physics_frame
+		if not r.on_snow:
+			break
+	for i in 5:
+		await physics_frame
+	var dead: float = rad_to_deg(r._air_pitch)
+	var air: bool = not r.on_snow
+	Input.action_release(FLIP_KEY)
+	await physics_frame
+	Input.action_press(FLIP_KEY)
+	for i in 5:
+		await physics_frame
+	var turned: float = rad_to_deg(r._air_pitch)
+	Input.action_release(FLIP_KEY)
+	return _check("  in the jump after it: %.0f° still held, %.0f° let go and pressed again" % [dead, turned], air and not r.on_snow and dead == 0.0 and turned > 20.0) and ok
 
 
 func _flat_push(ride: Node) -> bool:
@@ -421,6 +492,7 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	await process_frame
 	await process_frame
 	var t0 := Time.get_ticks_msec()
+	Input.action_press(FLIP_KEY)  # held all the way there (_came_down(), below)
 	maps.board(route)
 	await maps.travelled
 	for i in 10:
@@ -438,6 +510,8 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	var o = there._map_overlay()
 	o.bake()
 	ok = _check("its picture %s" % o.image.get_size(), o.image.get_width() > 100) and ok
+	await _until_riding(there)
+	ok = await _came_down(there, "off the bus") and ok
 	there._use_profile("snowboard")
 	ok = _check("the board has no cross-country pace: %.1f m/s" % FreeRide.cross_country(there.profile).skate_max,
 			FreeRide.cross_country(there.profile) == there.profile) and ok

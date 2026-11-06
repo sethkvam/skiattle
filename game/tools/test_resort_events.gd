@@ -68,6 +68,7 @@ func _brennans(ride: Node) -> bool:
 	ok = await _bracket(ride, e, true) and ok
 	var b = ride.bracket
 	ok = _check("the rider rode the big final", b.rounds[-1].heats[0].name == "Big final" and Events.PLAYER in b.rounds[-1].heats[0].riders) and ok
+	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
 	var best: Dictionary = kept.best.get(e.id, {})
 	var medal: String = kept.medals.get(e.id, "")
@@ -207,6 +208,7 @@ func _exterminator(ride: Node) -> bool:
 			t * BRONZE_OVER, roundi(LIMIT_SLACK * 100.0)], absf(limits.gold / (t * GOLD_OVER) - 1.0) <= LIMIT_SLACK
 			and absf(limits.silver / (t * SILVER_OVER) - 1.0) <= LIMIT_SLACK and absf(limits.bronze / (t * BRONZE_OVER) - 1.0) <= LIMIT_SLACK) and ok
 	ok = _check("on skis it takes gold", Events.medal_for_time(t, limits) == "gold") and ok
+	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
 	ok = _check("in the career file: %s, %s" % [kept.best.get(e.id, {}), kept.medals.get(e.id, "")], is_equal_approx(kept.best.get(e.id, {}).get("time_s", INF), minf(times.ski, times.snowboard))
 			and kept.medals.get(e.id, "") == "gold") and ok

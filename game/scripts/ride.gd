@@ -57,6 +57,7 @@ const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Features = preload("res://scripts/features.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
+const WholeFile = preload("res://scripts/whole_file.gd")
 const ControlsPage = preload("res://scripts/controls_page.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Bests = preload("res://scripts/bests.gd")
@@ -764,18 +765,14 @@ func _best_key(c) -> String:
 
 
 func _load_rider_pick() -> String:
-	var path := save_dir.path_join(RIDER_FILE)
-	if FileAccess.file_exists(path):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if d is Dictionary and d.get("kind") is String:
-			return d.kind
+	var d = WholeFile.read_json(save_dir.path_join(RIDER_FILE))
+	if d is Dictionary and d.get("kind") is String:
+		return d.kind
 	return profiles[0].kind
 
 
 func _save_rider_pick() -> void:
-	var f := FileAccess.open(save_dir.path_join(RIDER_FILE), FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"kind": profile.kind}))
+	WholeFile.write(save_dir.path_join(RIDER_FILE), JSON.stringify({"kind": profile.kind}))
 
 
 func _pause_rider(paused: bool) -> void:
@@ -832,18 +829,14 @@ static func _time(t: float) -> String:
 
 
 func _load_best() -> void:
-	var path := save_dir.path_join(BEST_FILE)
-	if FileAccess.file_exists(path):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if d is Dictionary:
-			best = d
-			Bests.migrate_boost_marks(best)
+	var d = WholeFile.read_json(save_dir.path_join(BEST_FILE))
+	if d is Dictionary:
+		best = d
+		Bests.migrate_boost_marks(best)
 
 
 func _save_best() -> void:
-	var f := FileAccess.open(save_dir.path_join(BEST_FILE), FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(best))
+	WholeFile.write(save_dir.path_join(BEST_FILE), JSON.stringify(best))
 
 
 ## Gate poles in pairs every GATE_M either side of the line, red and blue by turns, and banners
@@ -1059,6 +1052,14 @@ func _build_hud() -> void:
 	_title.text = "Skiattle: pick a run"
 	_title.add_theme_font_size_override("font_size", 34)
 	box.add_child(_title)
+	if career.note != "":
+		var note := Label.new()
+		note.name = "CareerNote"
+		note.text = career.note
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.custom_minimum_size.x = 760.0  # the runs' width: a wrapping label has no width of its own
+		note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
+		box.add_child(note)
 	_add_free_ride_entry(box)
 	_build_picker(box)
 	var scroll := ScrollContainer.new()
@@ -2223,6 +2224,7 @@ func _heli_dropped(f) -> void:
 	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
 	rider.visible = true
 	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
+	rider.drop_for_real()
 	free_ride.settle(f.drop.pos)
 	_heli_back()
 
@@ -2783,6 +2785,9 @@ static func _clock_text(t: float) -> String:
 	return "%d:%02d" % [whole / 60, whole % 60]
 
 
-## A level-up may be slowing time when the map is left, by the bus or at the end.
+## A level-up may be slowing time when the map is left, by the bus or at the end, and a save may still be due. A quit from
+## any state comes through here: it frees the tree, paused or not.
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	if career:
+		career.flush()
