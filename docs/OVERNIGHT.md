@@ -44,25 +44,41 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    night of 2026-11-02 with `fatal: Cannot fast-forward to multiple branches.`; the likely
    cause, unconfirmed, is another process fetching in this checkout and leaving two merge
    candidates in `FETCH_HEAD`, which the merge never reads.
+   Then run `tools/tick.sh built` in the same checkout (0.07 s). It fails when a scene
+   doesn't match the files it was built from or the Central Library's inside is missing,
+   which is what a merge that moves a hashed input leaves until someone rebuilds (see "The
+   merge step"). Every gate on `main` fails in that state, and a worker launched from it
+   clones the stale files and fails its first gate. On a failure, log the one line it
+   prints, launch nothing this tick, and go on with the steps below. That line says what
+   is stale and the command that fixes it, and it goes in the tick's reply with the rest,
+   which is how the owner hears. A tick never runs that command: `make build` takes 150 s
+   and 0.71 GB, #73's rebuild took 1,404 s and about 2 GB, and a tick stops at ten minutes.
+   The owner, or an agent by day, runs it.
    Before every resume, review and launch below, run `tools/tick.sh fresh`; when it
    fails, the tick has waited on something for more than ten minutes and its inventory is
    stale, so log one line and stop.
 1. **Window.** Read `hours` in `queue.md`. Outside it, the tick is a rehearsal: do the
    inventory and work out step 5's launches, log them as "would launch", and stop
-   without resuming, reviewing or launching.
+   without resuming, reviewing or launching. When `tools/tick.sh built` failed there are
+   no launches to work out, so the rehearsal logs its line and no "would launch" line.
 2. **Inventory.** List this project's threads whose titles start with `Night:`. For each
    running one, note its task id. For each that stopped with a rate-limit error, parse the
    reset time from the error text. For each, note the PR number and state from the
    thread's `pullRequests`. Run `tools/tracker.sh taken` for the tasks agents hold.
 3. **Resume.** If the current time is past a paused worker's reset time, send it
    "continue from where you stopped" with `t3_thread_send`. Count it as running. Never
-   launch a replacement for a paused worker.
+   launch a replacement for a paused worker. A failed `tools/tick.sh built` doesn't hold a
+   resume: a worker's gate reads the scenes cloned into its own worktree, which the main
+   checkout's state doesn't touch. It fails only once the worker merges the moved `main`,
+   and then its check names the command to run in that worktree, as for any worker since G2.
 4. **Review.** For each worker whose PR is open and whose thread has finished: start the
    review (below) with `delegate_task` and `clientRequestId` `review-pr<N>`, so a later
-   tick that sees the same PR doesn't start a second review. Never merge: the owner's
+   tick that sees the same PR doesn't start a second review. A failed `tools/tick.sh built`
+   doesn't hold a review either. Never merge: the owner's
    settings deny `gh pr merge`, so `auto_merge: on` has nothing to run yet. Close the
    worker's task file only through the PR, never from the dispatcher.
-5. **Launch.** While running workers are fewer than `max_parallel` and tonight's launches
+5. **Launch.** Skip this step when `tools/tick.sh built` failed in step 0.
+   While running workers are fewer than `max_parallel` and tonight's launches
    are fewer than `max_launches_per_night`, launch the first task in
    `tools/tracker.sh ready`. That list already leaves out tasks an agent has taken (a
    `night/<id>-*` branch, or a `Branch:` line set on `main` or on the agent's own branch)
@@ -164,6 +180,32 @@ thread.
 owner merges by hand in the morning after reading the verdicts. Turn it on in `queue.md`
 once a week of verdicts has matched the owner's own.
 
+## The merge step
+
+A tick never rebuilds, so the main checkout stays stale from a merge until someone rebuilds
+it, and every tick in between launches nothing. After a merge, in the main checkout:
+
+1. Run `tools/tick.sh pull`, then `tools/tick.sh built`. Its line names what is out of date
+   and one command that fixes it. A merge that moves no input passes here, and the rest of
+   this list applies only if the PR named a rebuild (step 4).
+2. After a merge that moves a hashed input (`features.gd`, `course.gd`, `spots.gd`,
+   `built_from.gd`, `build_scene.gd`, `build_resort_scene.gd`, `game/features.json`, a ski
+   area's `features.json`, `street_spots.json`, a manifest), run `make build` (150 s and
+   0.71 GB at a load of 25), so that new worktrees clone stamped scenes.
+   `tools/tick.sh built` can name a narrower target, such as `make city-scene`, and either
+   one passes.
+3. Where `make city` runs, run `make library` as well (45 s to 2 min): it builds the library's
+   shell and inside on their own and runs `secret_library.py --verify`, while `make city`
+   writes them only when it runs `50_export_engine.py`, so not with `FROM=55`. It rewrites
+   `game/manifest.json`, which Seattle's scene hashes, so it goes ahead of the last
+   `make build`, as in #73's list.
+4. A PR that moves a pipeline input names its rebuild in its description, as #73 does under
+   "The rebuild, for the main checkout after merging": the steps in order, with their time
+   and disk. Run that list. Nothing else asks for it. The check sees only what the builders read
+   (README, "Running it", Known limits), so a merge that changes `51_runs.py` with no
+   pipeline run passes it, and the scene goes on matching the manifest the old step made.
+5. Run `tools/tick.sh built` again. Exit 0 means the next tick can launch.
+
 ## Scheduling
 
 A T3 scheduled task, interval 40 minutes, bound to one dispatcher thread in the project
@@ -214,6 +256,18 @@ replies with a "would launch" line that matches `tools/tracker.sh ready`. A tick
 stops at an approval prompt by day stops at the same prompt at 01:00. The first night
 skipped this, and found the `gh` prompt nine hours late.
 
+To rehearse a tick that finds the main checkout stale, stale it on purpose, in that
+checkout, with a file git ignores, so the pull goes on:
+
+```sh
+cp data/out/street_spots.json data/out/street_spots.json.aside
+printf ' ' >>data/out/street_spots.json        # an input of Seattle's scene
+# run_scheduled_task_now: the log and the reply hold the one line, naming game/seattle.tscn
+# and make city-scene, with no "would launch" line and no new Night: thread
+mv data/out/street_spots.json.aside data/out/street_spots.json
+tools/tick.sh built                            # exit 0 again
+```
+
 A scheduled task takes its model, effort and runtime mode from the thread that registers
 it, and `update_scheduled_task` changes none of them. A first registration, from a Fable
 5.1 thread, would have run every tick on the most expensive model and was replaced. To
@@ -230,7 +284,9 @@ of truth; change it here first, then update the scheduled task.
 You are the overnight dispatcher for Skiattle. Follow docs/OVERNIGHT.md in the project
 root exactly; it is the procedure, this message is only the trigger. Run
 tools/tick.sh start first, then tools/tick.sh pull in the main checkout; if the pull
-fails, log the error to tasks/night-log.md and end the tick without launching. Run
+fails, log the error to tasks/night-log.md and end the tick without launching. Then run
+tools/tick.sh built; if it fails, log the line it prints, launch nothing this tick, and go
+on with the other steps. Never rebuild. Run
 tools/tick.sh fresh before every resume, review and launch; stop when it fails. Never run
 gh. Read tasks/queue.md for settings and order. Do
 one tick: window, inventory, resume, review, launch, log. Launch the first task in

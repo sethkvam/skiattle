@@ -194,7 +194,8 @@ var tuck := false
 var brake := false
 var jump := false
 ## In the air: spin -1 (left) .. 1 (right); flip -1 (back) .. 1 (forward); grab held (with tuck
-## the tips, with brake the tails, else a safety grab).
+## the tips, with brake the tails, else a safety grab). What a driver sets for these and the deck's two
+## goes through _gate_tricks() first.
 var spin := 0.0
 var flip := 0.0
 var grab := false
@@ -308,6 +309,9 @@ var _change_to: Resource = null
 var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
+var _real_drop := false     # placed to fall for real: its first tick marks what's down, then trick keys count ...
+var _come_down := false     # ... as they do once the snow is met since place(), or a web taken (_gate_tricks()) ...
+var _held_tricks := {}      # ... but for these, down since before that: {key: the way it's held}, dead until let go
 
 
 func _ready() -> void:
@@ -341,7 +345,7 @@ func can_step_out() -> bool:
 ## Clicked in by the walker: where it stood, on what it stood on, at a standstill, with no air before the snow.
 func click_in(pos: Vector3, facing: Vector3) -> void:
 	place(pos, facing)
-	velocity = Vector3.DOWN  # to meet what's here: is_on_floor() and its normal are still where the rider last was
+	velocity = Vector3.DOWN  # to meet what's here: place() leaves no floor, and only a slide finds one
 	move_and_slide()
 	velocity = Vector3.ZERO
 	on_snow = is_on_floor()
@@ -353,12 +357,21 @@ func click_in(pos: Vector3, facing: Vector3) -> void:
 func place(pos: Vector3, facing: Vector3) -> void:
 	if profile.on_skins():  # put back anywhere, it rides: it can change over again
 		profile = riding_profile()
+	_ride_profile = null
 	_change_left = 0.0
+	_change_to = null
 	_walk_v = 0.0
 	_tuck_wait = false
+	_real_drop = false
+	_come_down = false
+	_held_tricks = {}
 	global_position = pos
 	heading = Vector3(facing.x, 0.0, facing.z).normalized()
+	ground_normal = Vector3.UP
 	velocity = Vector3.ZERO
+	_touch_v = Vector3.ZERO
+	_touch_vn = 0.0
+	_launched = false
 	steer = 0.0
 	tuck = false
 	boost = 0.0
@@ -375,7 +388,10 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	wall_riding = false
 	wall_normal = Vector3.ZERO
 	wall_rides.clear()
+	_ride = {}
 	_topped = false
+	_top_y = 0.0
+	_ride_y = 0.0
 	charge = 0.0
 	_was_jump = false
 	air_s = 0.0
@@ -390,6 +406,14 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_unlock_grind()
 	_left_grind = false
 	_skip_body = null
+	_skip_until = 0.0
+	grind_m = 0.0
+	grind_v = 0.0
+	_grind_line = PackedVector3Array()
+	_grind_i = 0
+	_grind_v_in = 0.0
+	_grind_s = 0.0
+	_grind_phase = 0.0
 	grinds.clear()
 	clock = 0.0
 	impacts.clear()
@@ -403,20 +427,76 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_was_shove = 0
 	_popped = false
 	_manual = false
+	_manual_t = 0.0
+	_manual_nose = false
+	_manual_n = Vector3.UP
+	_manual_out = false
 	_deck_rest_yaw = 0.0
 	_slip_s = 0.0
 	_slip_gap = 0.0
 	_slide = {}
 	_start_air(Vector3.UP)
 	_deck_rest_yaw = 0.0  # after the air above, which settles a deck still turning
+	_forget_contacts()
 	figure.reset()
 	_pose(1.0)
+
+
+## Clears what the engine keeps from the last move_and_slide(): is_on_floor() and its normal, which the next
+## frame would read for snow it isn't on, the snap that goes with having been on a floor, and the slide's
+## collisions. Only another slide clears those, so this is a slide that can touch nothing. Something moving
+## under the last floor still carries the body in it, so the position and velocity go back afterwards.
+func _forget_contacts() -> void:
+	var at := global_position
+	var mask := collision_mask
+	collision_mask = 0
+	move_and_slide()
+	collision_mask = mask
+	global_position = at
+	velocity = Vector3.ZERO
+
+
+## Placed to fall for real, as out of a heli's door, rather than to come down on the snow it was placed over: an air like any other, in
+## which a key pressed counts and can crash it. A key already down as it starts stays dead until let go, as at any start.
+func drop_for_real() -> void:
+	_real_drop = true
+
+
+## A start is 0.15 m of air, too short for any trick, and a flip held through it crashes the rider at the gate. So until the rider has
+## come down, what a driver reads for a trick counts for nothing, and a key held across that moment stays dead until it is let go: a
+## player presses again. A web taken in the drop is the one real air a start can lead to (README, Tricks, landings and crashes). This
+## sits between a driver and the rider: a test that sets these fields by hand, with no driver, flies as it asks.
+func _gate_tricks() -> void:
+	_come_down = _come_down or on_snow or rope != null
+	if _come_down and _held_tricks.is_empty():
+		return
+	spin = _through_gate("spin", spin)
+	flip = _through_gate("flip", flip)
+	grab = _through_gate("grab", 1.0 if grab else 0.0) != 0.0
+	deck_flip = int(_through_gate("deck_flip", deck_flip))
+	deck_shove = int(_through_gate("deck_shove", deck_shove))
+	_come_down = _come_down or _real_drop
+
+
+## What this reading of a trick key counts for. Held the other way (I for K) is a new press; further the same way is the same one.
+func _through_gate(key: String, read: float) -> float:
+	if read == 0.0:
+		_held_tricks.erase(key)
+		return 0.0
+	if not _come_down:
+		_held_tricks[key] = signf(read)
+		return 0.0
+	if _held_tricks.get(key, 0.0) == signf(read):
+		return 0.0
+	_held_tricks.erase(key)
+	return read
 
 
 func _physics_process(delta: float) -> void:
 	clock += delta
 	if driver:
 		driver.drive(self, delta)
+		_gate_tricks()
 	if _tuck_wait:
 		_tuck_wait = tuck
 		tuck = false

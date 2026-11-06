@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Checks tools/check_scenes.py on a small made-up checkout. Every worker's gate runs that check, so
-a wrong pass hides a stale scene and a wrong failure or command strands all of them. The stamp's
-format itself is checked by the real scenes: Godot writes them and the check reads them in the gate."""
+"""Checks tools/check_scenes.py, and tools/tick.sh built that runs it, on a small made-up checkout. Every
+worker's gate runs that check, so a wrong pass hides a stale scene and a wrong failure or command strands
+all of them; the dispatcher's tick launches nothing when tick.sh built fails. The stamp's format itself is
+checked by the real scenes: Godot writes them and the check reads them in the gate."""
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 CITY_FILES = ["game/features.json", "data/out/street_spots.json", "game/tools/build_scene.gd", "game/scripts/spots.gd"]
 RESORT_FILES = ["game/resorts/baker/features.json", "game/tools/build_resort_scene.gd"]
 SHARED = ["game/tools/built_from.gd", "game/scripts/features.gd", "game/scripts/course.gd"]
+LIBRARY = "game/assets/central_library_interior.glb"
 failures = []
 
 
@@ -42,6 +44,7 @@ def scene(root, rel, name, inputs, children, stamped=True):
 def checkout(root, stamped=True, baker_runs=2, baker_scene_runs=2, baseline=2):
     write(root, "tools/validate.sh", f"baseline_baker={baseline}\n")
     shutil.copy(os.path.join(SRC, "check_scenes.py"), os.path.join(root, "tools/check_scenes.py"))
+    shutil.copy(os.path.join(SRC, "tick.sh"), os.path.join(root, "tools/tick.sh"))
     for p in CITY_FILES + RESORT_FILES + SHARED:
         write(root, p, "x\n")
     write(root, "game/features.json", json.dumps({"courses": [{}]}))  # the event course: 1 + 1 under Courses
@@ -66,6 +69,24 @@ def expect(name, change, ok, *words, **kwargs):
         failures.append(f"{name}: exit {r.returncode}, wanted {'pass' if ok else 'fail'}, without {missing}:\n{out}")
 
 
+def expect_built(name, ok, *words, change=None, library=True, broken=False, **kwargs):
+    """tools/tick.sh built: the dispatcher logs what it prints, so it has to be exactly one line."""
+    with tempfile.TemporaryDirectory() as root:
+        checkout(root, **kwargs)
+        if library:
+            write(root, LIBRARY, "x\n")
+        if change:
+            with open(os.path.join(root, change), "a") as f:
+                f.write(" ")
+        if broken:
+            write(root, "game/manifest.json", "{")
+        r = subprocess.run([os.path.join(root, "tools/tick.sh"), "built"], capture_output=True, text=True)
+    out = r.stdout + r.stderr
+    missing = [w for w in words if w not in out]
+    if (r.returncode == 0) != ok or missing or out.count("\n") != 1:
+        failures.append(f"built, {name}: exit {r.returncode}, wanted {'pass' if ok else 'fail'}, without {missing}:\n{out}")
+
+
 expect("fresh", None, True, "scenes: ok", "Seattle 2", "baker 2/2")
 expect("city input", "game/features.json", False, "game/features.json", "this one command, from this checkout: make city-scene\n")
 expect("resort input", "game/resorts/baker/manifest.json", False, "game/resorts/baker/manifest.json",
@@ -79,6 +100,16 @@ expect("baseline outruns the data", None, False, "has 2 runs, under the gate's b
        "from this checkout: make resort-runs AREAS=baker\n", baseline=45)
 expect("baseline outruns the data, no stamp", None, False, "from this checkout: make resort-runs AREAS=baker && make build\n",
        baseline=45, stamped=False)
+
+expect_built("a good checkout", True, "scenes: ok")
+expect_built("a stale stamp on two scenes", False, "launch nothing", "game/seattle.tscn", "game/resorts/baker/baker.tscn",
+             "doesn't match game/scripts/features.gd", "with: make city-scene resort-scenes AREAS=baker\n",
+             change="game/scripts/features.gd")
+expect_built("no stamp", False, "launch nothing", "has no built_from stamp", "with: make build\n", stamped=False)
+expect_built("no library", False, "launch nothing", LIBRARY + " is missing", "with: make library\n", library=False)
+expect_built("a stale stamp and no library", False, "doesn't match game/features.json", LIBRARY + " is missing",
+             "with: make library && make city-scene\n", change="game/features.json", library=False)
+expect_built("a check that crashes", False, "stopped with no command to run", broken=True)
 
 if failures:
     print("check_scenes: FAIL\n" + "\n".join(failures), file=sys.stderr)

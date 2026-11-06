@@ -252,6 +252,7 @@ def save(fig, kind, n):
 
 
 def main():
+    returnkit.APART = True  # fetches in processes of their own, which outlast PDAL's crash
     t0 = time.time()
     spots = json.loads((OUT / "street_spots.json").read_text())["spots"]
     labels = json.loads(LABELS.read_text()) if LABELS.exists() else {}

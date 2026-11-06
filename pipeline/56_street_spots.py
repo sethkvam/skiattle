@@ -1483,6 +1483,7 @@ def draw(spots, path):
 
 
 def main():
+    returnkit.APART = True  # fetches in processes of their own, which outlast PDAL's crash
     t0 = time.time()
     man = OUT / "engine" / "manifest.json"
     k = json.loads(man.read_text())["exaggeration"] if man.exists() else 3.0

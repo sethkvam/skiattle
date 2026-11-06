@@ -14,6 +14,9 @@
 # With `-- --trace <file>` it also writes a full-precision trace to <file> (tools/ride_trace.sh rides them
 # all): each run's name, every second's state to 17 digits, a SHA-256 of TRACE_FIELDS on every tick, and
 # the run's result without its wall-clock time. Two riders that ride alike write the same bytes.
+# `--trace-every <ticks>` writes a row that often instead of every second, to find the tick two rides part at.
+# `--order` rides the named runs in the order named, a run named twice twice, instead of the map's order
+# (tools/ride_order.sh). `--out <file>` writes the results there instead of the fixed path above.
 extends SceneTree
 
 const Course = preload("res://scripts/course.gd")
@@ -37,6 +40,7 @@ const TRACE_LOGS := ["impacts", "landings", "crashes", "wall_rides", "grinds", "
 
 var _trace: FileAccess = null
 var _trace_sha: HashingContext = null
+var _trace_every := 0  # ticks between a trace's rows; 0 is one row a second
 
 
 func _initialize() -> void:
@@ -64,6 +68,19 @@ func _run() -> void:
 		_trace = FileAccess.open(args[at + 1], FileAccess.WRITE)
 		args.remove_at(at + 1)
 		args.remove_at(at)
+	at = args.find("--trace-every")
+	if at >= 0:
+		_trace_every = int(args[at + 1])
+		args.remove_at(at + 1)
+		args.remove_at(at)
+	var out_arg := ""
+	at = args.find("--out")
+	if at >= 0:
+		out_arg = args[at + 1]
+		args.remove_at(at + 1)
+		args.remove_at(at)
+	var in_order := args.has("--order")
+	args.erase("--order")
 	var scene: Node3D = load(scene_path).instantiate()
 	var ride := scene.get_node_or_null("Ride")
 	if ride:
@@ -85,8 +102,16 @@ func _run() -> void:
 	var only := args
 	var results := []
 	var all_pass := true
-	for p: Path3D in scene.get_node("Courses").get_children():
-		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (only.size() > 0 and not String(p.name) in only):
+	var paths: Array = scene.get_node("Courses").get_children()
+	if in_order:
+		var all := paths
+		paths = only.map(func(n): return _course_named(all, n))
+		if paths.has(null):  # a tool script that throws never exits
+			printerr("test_runs: --order names a run this map doesn't have: %s" % only[paths.find(null)])
+			quit(2)
+			return
+	for p: Path3D in paths:
+		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (not in_order and only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
 		var course = Course.from_path(p)
@@ -108,7 +133,7 @@ func _run() -> void:
 			print("    slid out at %.0f m (%.1f s) for %.1f s: pitch %.0f°, %.0f° of it across the plank%s"
 					% [d.s_m, d.t, d.s, d.pitch_deg, d.side_deg, ", in a turn" if d.turn else ""])
 	var out_name := "ride_test_out.json" if rider_name == "ski" else "ride_test_out_%s.json" % rider_name
-	var out_path := scene_path.get_base_dir().path_join(out_name)
+	var out_path := out_arg if out_arg != "" else scene_path.get_base_dir().path_join(out_name)
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(results, " "))
 	f.close()
@@ -118,6 +143,14 @@ func _run() -> void:
 	print("%d runs, %s; total %.1fs" % [results.size(), "all pass" if all_pass else "FAILURES",
 			(Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if all_pass else 1)
+
+
+## The course with that node name or title (a title can hold what a node's name can't, as Tye Cliffs/Chutes does), or null.
+func _course_named(paths: Array, n: String) -> Path3D:
+	for p: Path3D in paths:
+		if String(p.name) == n or String(p.get_meta("title", p.name)) == n:
+			return p
+	return null
 
 
 ## trace: print the rider and autopilot state every simulated second.
@@ -239,7 +272,7 @@ func _trace_tick(rider: CharacterBody3D, tick: int) -> void:
 	for log_name: String in TRACE_LOGS:
 		state.append(rider.get(log_name).size())
 	_trace_sha.update(var_to_bytes(state))
-	if tick % Engine.physics_ticks_per_second == 0:
+	if tick % (_trace_every if _trace_every > 0 else Engine.physics_ticks_per_second) == 0:
 		var row := []
 		for v in state:
 			row.append([v.x, v.y, v.z] if v is Vector3 else v)

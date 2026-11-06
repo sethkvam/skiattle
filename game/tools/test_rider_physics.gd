@@ -55,6 +55,13 @@
 # changes nothing. A release at the bottom lands fast and soft, one high up crashes on its EFH; a rope comes
 # taut past its anchor with no jerk and lifts the rider off the snow; a wall ride, a wall met too fast, or
 # standing higher than its anchor ends it.
+#
+# Keys held at GO: through a start's drop each trick key counts for nothing, the rider lands clean with no trick, and it stays
+# dead past the touchdown until it is let go and pressed again. A key pressed and let go in the drop leaves nothing behind. A heli's
+# door and a web taken in the drop are real airs: a key pressed in them counts, and a key already down at the door stays dead until let go.
+#
+# place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
+# rider but for PLACE_KEEPS, the engine holds no contact, the first tick reads no floor, and the two ride alike.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -62,12 +69,33 @@ const Web = preload("res://scripts/web.gd")
 const Spots = preload("res://scripts/spots.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
+## What place() leaves as it was, each with its reason; anything else in rider.gd must read as on a new rider.
+const PLACE_KEEPS := {
+	"driver": "whoever steers set it, and steers on after a restart",
+	"profile": "what it rides: the player's pick outlasts a run",
+	"figure": "the node the player sees",
+	"_figure_pose": "the figure's scratch, written whole by place()",
+}
 
 
 ## Holds W every frame, as the keys do.
 class HoldTuck:
 	func drive(r, _delta: float) -> void:
 		r.tuck = true
+
+
+## The keys in held, read every frame as ride.gd's Keys reads them; a driver, since the gate is on what a driver reads.
+class HeldKeys:
+	var held := {}
+
+	func drive(r, _delta: float) -> void:
+		r.jump = held.get("jump", false)
+		r.web = held.get("web", false)
+		r.spin = held.get("spin", 0.0)
+		r.flip = held.get("flip", 0.0)
+		r.grab = held.get("grab", false)
+		r.deck_flip = held.get("deck_flip", 0)
+		r.deck_shove = held.get("deck_shove", 0)
 
 
 var _profile: Resource
@@ -131,6 +159,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _skim(world) and ok
 	ok = await _side_slope(world) and ok
 	ok = await _tricks(world) and ok
+	ok = await _keys_at_go(world) and ok
 	ok = await _drops(world) and ok
 	ok = await _walls(world) and ok
 	ok = await _pops(world) and ok
@@ -146,6 +175,313 @@ func _suite(world: Node3D) -> bool:
 		ok = await _deck_tricks(world) and ok
 		ok = await _ollie_flip(world) and ok
 		ok = await _manual(world) and ok
+	ok = await _place_resets(world) and ok
+	return ok
+
+
+## The script variables on which a differs from b, but for those place() keeps (PLACE_KEEPS), and the engine's
+## own settings the rider changes.
+func _differing(a: CharacterBody3D, b: CharacterBody3D) -> Array:
+	var names := []
+	for p in a.get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE != 0 and not PLACE_KEEPS.has(p.name):
+			names.append(p.name)
+	names.append_array(["global_position", "velocity", "safe_margin", "floor_snap_length", "collision_mask", "collision_layer"])
+	var out := []
+	for name: String in names:
+		var x = a.get(name)
+		var y = b.get(name)
+		if typeof(x) != typeof(y) or x != y:
+			out.append("%s %s against %s" % [name, x, y])
+	return out
+
+
+## Every script variable place() must clear set to something else, so a variable no ride happens to touch, and
+## one added later, is tested too. Returns the variables it has no way to set, which fail the test: teach it their type.
+func _dirty(r: CharacterBody3D, body: Node) -> Array:
+	var unknown := []
+	for p in r.get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE == 0 or PLACE_KEEPS.has(p.name):
+			continue
+		var v = r.get(p.name)
+		match typeof(v):
+			TYPE_BOOL:
+				r.set(p.name, not v)
+			TYPE_INT:
+				r.set(p.name, v + 7)
+			TYPE_FLOAT:
+				r.set(p.name, v + 0.5)
+			TYPE_VECTOR3:
+				r.set(p.name, v + Vector3(0.1, 0.2, 0.3))
+			TYPE_ARRAY:
+				r.set(p.name, [null])
+			TYPE_DICTIONARY:
+				r.set(p.name, {"left": true})
+			TYPE_PACKED_VECTOR3_ARRAY:
+				r.set(p.name, PackedVector3Array([Vector3.ONE, Vector3.ZERO]))
+			TYPE_OBJECT, TYPE_NIL:
+				match String(p.class_name):
+					"Node":
+						r.set(p.name, body)
+					"Resource":
+						r.set(p.name, _profile)
+					"RefCounted":
+						r.set(p.name, Web.new(Vector3.UP * 50.0, 30.0))
+					_:
+						unknown.append("%s (%s)" % [p.name, p.class_name])
+			_:
+				unknown.append("%s (%s)" % [p.name, type_string(typeof(v))])
+	return unknown
+
+
+## place() leaves nothing of the ride before (task T4). A rider that has landed and ground, and on a deck ridden a
+## manual and flicked it, is left standing on a slope, so the floor it last read tilts, then placed over flat ground
+## beside a new rider: every script variable matches the new one's but for PLACE_KEEPS, the engine holds no contact,
+## and the first tick reads no floor. Then the two ride on together, the same on each tick.
+func _place_resets(world: Node3D) -> bool:
+	var ground := _flat(world, Vector3(80.0, 1.0, 400.0), 1)
+	var bar := Vector3.UP * Spots.RAIL_H
+	var rail := _spot(world, "rail", bar + Vector3(0.0, 0.0, 10.0), bar + Vector3(0.0, 0.0, -30.0), Spots.RAIL_H)
+	var slope := _plane(world, "box", 20.0)
+	slope.position.x = 200.0
+	var used := await _send(world, bar + Vector3(0.0, 0.3, 5.0), Vector3(0.0, 0.0, -8.0))
+	var rode := await _until(func(): return used.grinds.size() > 0, 8.0)
+	used.place(Vector3(0.0, 2.0, 150.0), Vector3.FORWARD)
+	rode = await _until(func(): return used.landings.size() > 0, 2.0) and rode
+	if _profile.deck_free:
+		used.velocity = Vector3.FORWARD * 10.0
+		used.grab = true
+		await _until(func(): return used._manual, 1.0)
+		for i in Engine.physics_ticks_per_second:
+			await physics_frame
+		used.grab = false
+		await physics_frame
+		rode = used.manuals.size() == 1 and rode
+		used.place(Vector3(0.0, 3.0, 100.0), Vector3.FORWARD)
+		used.deck_flip = 1
+		await _until(func(): return used.on_snow, 2.0)
+		rode = used.landings.size() > 0 and rode
+	used.driver = null
+	used.place(Vector3(200.0, 0.05, 0.0), Vector3.RIGHT)
+	await _until(func(): return used.on_snow, 1.0)
+	await physics_frame
+	var stood: bool = used.is_on_floor() and used.get_floor_normal().y < 0.95
+	var undirtied := _dirty(used, ground)
+
+	var at := Vector3(0.0, 0.15, 150.0)
+	var fresh: CharacterBody3D = _rider()
+	world.add_child(fresh)
+	fresh.place(at, Vector3.FORWARD)
+	used.place(at, Vector3.FORWARD)
+	var left := _differing(used, fresh)
+	var contacts: bool = used.is_on_floor() or used.is_on_wall() or used.is_on_ceiling() or used.get_floor_normal() != Vector3.ZERO \
+			or used.get_slide_collision_count() != 0 or used.get_platform_velocity() != Vector3.ZERO \
+			or used.get_last_motion() != Vector3.ZERO or used.get_collision_exceptions().size() != 0
+	await _until(func(): return used.clock > 0.0, 1.0)
+	var no_floor: bool = not used.on_snow and used.ground_normal == Vector3.UP and used.air_s > 0.0
+	var parted := []
+	for i in Engine.physics_ticks_per_second:
+		parted = _differing(used, fresh)
+		if not parted.is_empty():
+			parted.push_front("tick %d" % (i + 1))
+			break
+		await physics_frame
+	var landed: bool = used.on_snow and fresh.on_snow
+	var good: bool = rode and stood and undirtied.is_empty() and left.is_empty() and not contacts and no_floor and parted.is_empty() and landed
+	print("place() after a ride, keeping only %s: no way to set %s, left %s, engine contacts %s, first tick reads a floor %s, parted from a new rider %s  -> %s"
+			% [PLACE_KEEPS.keys(), undirtied, left, contacts, not no_floor, parted, "PASS" if good else "FAIL"])
+	if not (rode and stood and landed):
+		print("  the ride it's meant to follow: rode all of it %s, stood on the slope %s, landed after %s  -> FAIL" % [rode, stood, landed])
+	used.queue_free()
+	fresh.queue_free()
+	rail.queue_free()
+	slope.queue_free()
+	ground.queue_free()
+	await physics_frame
+	return good
+
+
+## Whether the rider has done what this trick key asks, in the air it is in.
+func _did(rider: CharacterBody3D, key: String) -> bool:
+	match key:
+		"flip":
+			return rider._air_pitch != 0.0
+		"spin":
+			return rider._air_yaw != 0.0
+		"grab":
+			return not rider._grabs.is_empty()
+		"deck_flip":
+			return rider._deck_roll_to != 0.0
+		"deck_shove":
+			return rider._deck_yaw_to != 0.0
+	return false
+
+
+## A jump held half a second and let go, into its air.
+func _jump_with(rider: CharacterBody3D, keys: HeldKeys) -> void:
+	keys.held["jump"] = true
+	for i in 30:
+		await physics_frame
+	keys.held.erase("jump")
+	await _until(func(): return not rider.on_snow, 0.5)
+
+
+## A rider out of a heli's door, 1.2 m over the flat, with these keys down as it opens, once it has taken its first tick.
+func _off_door(world: Node3D, held: Dictionary) -> CharacterBody3D:
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var driver := HeldKeys.new()
+	driver.held = held
+	rider.driver = driver
+	rider.place(Vector3(0.0, 1.2, 0.0), Vector3.FORWARD)
+	rider.drop_for_real()
+	await _until(func(): return rider.clock > 0.0, 1.0)
+	return rider
+
+
+## A start's drop, 0.15 m over flat snow, with a player's keys (task T7). Each trick key held from before GO: the rider lands clean, no
+## trick to its name and no turn on its body; in the air of a jump after that the key still does nothing; let go and pressed again, it
+## counts. Then the rest of what it rules: pressed and let go in the drop, a key counts at once afterwards; a heli's door and a web
+## taken in the drop are real airs, and a key pressed in them counts.
+func _keys_at_go(world: Node3D) -> bool:
+	var ground := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
+	var at := Vector3(0.0, 0.15, 0.0)
+	var ok := true
+	var keys := [["flip", 1.0], ["flip", -1.0], ["spin", 1.0], ["spin", -1.0], ["grab", true]]
+	if _profile.deck_free:
+		keys.append_array([["deck_flip", 1], ["deck_flip", -1], ["deck_shove", 1], ["deck_shove", 2]])
+	for c in keys:
+		var rider: CharacterBody3D = await _clear_rider(world)
+		var driver := HeldKeys.new()
+		driver.held[c[0]] = c[1]
+		rider.driver = driver
+		rider.place(at, Vector3.FORWARD)
+		await _until(func(): return rider.on_snow, 1.0)
+		for i in 3:
+			await physics_frame
+		var l: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
+		var good: bool = l.result == "clean" and l.tricks.is_empty() and rider.crashes.is_empty() and not rider.fallen \
+				and rider.heading.is_equal_approx(Vector3.FORWARD)
+		await _jump_with(rider, driver)
+		for i in 10:
+			await physics_frame
+		var dead: bool = not rider.on_snow and not _did(rider, c[0])
+		driver.held.erase(c[0])
+		await physics_frame
+		driver.held[c[0]] = c[1]
+		for i in 5:
+			await physics_frame
+		var again: bool = not rider.on_snow and _did(rider, c[0])
+		print("%s %s held at GO: the drop lands %s %s, %d crashes; still dead in the jump after %s; pressed again it counts %s  -> %s"
+				% [c[0], c[1], l.result, l.tricks, rider.crashes.size(), dead, again, "PASS" if good and dead and again else "FAIL"])
+		ok = good and dead and again and ok
+		rider.queue_free()
+		await physics_frame
+	# Pressed in the drop and held: as dead as a key held at GO. Pressed and let go in it: nothing left, so it counts straight after.
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var driver := HeldKeys.new()
+	rider.driver = driver
+	rider.place(at, Vector3.FORWARD)
+	for i in 3:
+		await physics_frame
+	driver.held["flip"] = 1.0
+	driver.held["spin"] = 1.0
+	for i in 3:
+		await physics_frame
+	driver.held.erase("spin")
+	var late: bool = await _until(func(): return rider.on_snow, 1.0) and rider.crashes.is_empty() and not _did(rider, "flip") and not _did(rider, "spin")
+	await _jump_with(rider, driver)
+	for i in 5:
+		await physics_frame
+	var held_late: bool = not rider.on_snow and not _did(rider, "flip")
+	driver.held["spin"] = 1.0
+	for i in 5:
+		await physics_frame
+	var fresh: bool = not rider.on_snow and _did(rider, "spin")
+	print("pressed in the drop: lands up %s; held on, dead in the jump after %s; let go in the drop, counts at once %s  -> %s"
+			% [late, held_late, fresh, "PASS" if late and held_late and fresh else "FAIL"])
+	ok = late and held_late and fresh and ok
+	rider.queue_free()
+	await physics_frame
+	# A heli's door, 1.2 m up: a real air, once what's already down is marked. Held through it, a key does nothing and the fall lands
+	# clean with no trick. Let go and pressed again in the fall, it counts.
+	rider = await _off_door(world, {"flip": 1.0})
+	await _until(func(): return not rider.landings.is_empty(), 2.0)
+	var land: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
+	var door: bool = land.result == "clean" and land.tricks.is_empty() and rider.crashes.is_empty()
+	print("a flip held through a heli's door: lands %s %s, %d crashes  -> %s" % [land.result, land.tricks, rider.crashes.size(), "PASS" if door else "FAIL"])
+	ok = door and ok
+	rider.queue_free()
+	await physics_frame
+	rider = await _off_door(world, {"spin": 1.0})
+	for i in 3:
+		await physics_frame
+	var dead_door: bool = not _did(rider, "spin")
+	rider.driver.held.erase("spin")
+	await physics_frame
+	rider.driver.held["spin"] = 1.0
+	for i in 3:
+		await physics_frame
+	var again_door: bool = not rider.on_snow and _did(rider, "spin")
+	print("a spin down as the door opens: dead %s; let go and pressed again in the fall it counts %s  -> %s" % [dead_door, again_door, "PASS" if dead_door and again_door else "FAIL"])
+	ok = dead_door and again_door and ok
+	rider.queue_free()
+	await physics_frame
+	# Pressed after it opens: a spin to a 180 lands clean, and a flip held on comes down on its head, as on any air.
+	rider = await _off_door(world, {})
+	while rider.landings.is_empty() and rider.clock < 2.0:
+		rider.driver.held["spin"] = 1.0 if absf(rad_to_deg(rider._air_yaw)) < 180.0 else 0.0
+		await physics_frame
+	land = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
+	door = land.result == "clean" and _profile.spin_name(1, 1.0, _profile.stance) in land.tricks
+	print("off a heli's door: a spin pressed in the fall lands %s %s  -> %s" % [land.result, land.tricks, "PASS" if door else "FAIL"])
+	ok = door and ok
+	rider.queue_free()
+	await physics_frame
+	rider = await _off_door(world, {})
+	rider.driver.held["flip"] = 1.0
+	await _until(func(): return not rider.landings.is_empty(), 2.0)
+	land = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "tricks": []}
+	door = land.result == "crash" and rider.crashes.size() == 1
+	print("off a heli's door: a flip pressed in the fall and held on lands %s  -> %s" % [land.result, "PASS" if door else "FAIL"])
+	ok = door and ok
+	rider.queue_free()
+	await physics_frame
+	# A web taken in the drop: from there it is off the snow for as long as it swings.
+	rider = await _clear_rider(world)
+	driver = HeldKeys.new()
+	driver.held["web"] = true
+	rider.driver = driver
+	rider.place(Vector3(0.0, 3.0, 0.0), Vector3.FORWARD)
+	rider.rope = Web.new(Vector3(0.0, 40.0, -20.0), 42.0)
+	for i in 2:
+		await physics_frame
+	driver.held["flip"] = 1.0
+	for i in 5:
+		await physics_frame
+	var swung: bool = not rider.on_snow and rider.rope != null and _did(rider, "flip")
+	print("a web taken in the drop: a flip pressed on it counts %s  -> %s" % [swung, "PASS" if swung else "FAIL"])
+	ok = swung and ok
+	rider.queue_free()
+	if _profile.deck_free:  # the grab held at GO doesn't make a manual either, until it is pressed again
+		rider = await _clear_rider(world)
+		driver = HeldKeys.new()
+		driver.held["grab"] = true
+		rider.driver = driver
+		rider.place(at, Vector3.FORWARD)
+		await _until(func(): return rider.on_snow, 1.0)
+		rider.velocity = Vector3.FORWARD * 10.0
+		for i in 5:
+			await physics_frame
+		var no_manual: bool = rider.on_snow and not rider._manual
+		driver.held.erase("grab")
+		await physics_frame
+		driver.held["grab"] = true
+		var manual: bool = await _until(func(): return rider._manual, 0.5)
+		print("grab held at GO on a deck: no manual on it %s; pressed again, a manual %s  -> %s" % [no_manual, manual, "PASS" if no_manual and manual else "FAIL"])
+		ok = no_manual and manual and ok
+		rider.queue_free()
+	ground.queue_free()
+	await physics_frame
 	return ok
 
 
@@ -1690,7 +2026,7 @@ func _web_shots(world: Node3D) -> bool:
 	var floor := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
 	var trunk := {}
 	for c in [["40 m out, 20 m up", [[40.0, 22.0, 4.0, 60.0, 0.0]], 0],
-			["105 m out: past its reach", [[105.0, 90.0, 90.0, 60.0, 0.0]], -1],
+			["140 m out: past its reach", [[140.0, 90.0, 90.0, 60.0, 0.0]], -1],
 			["only 8 m up, 30 m out", [[30.0, 8.0, 8.0, 60.0, 0.0]], -1],
 			["25 m to the side, 30 m out", [[30.0, 40.0, 40.0, 20.0, 35.0]], -1],
 			["behind it", [[-40.0, 40.0, 40.0, 60.0, 0.0]], -1],

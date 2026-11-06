@@ -1,10 +1,9 @@
 # T4: Reset the rider fully in place()
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: -
-Branch: -
+Branch: night/T4-reset-the-rider-fully-in-place
 
 ## Task
 
@@ -59,12 +58,12 @@ say a result depends on what rode before. The rider means a ride review (`AGENTS
 
 ## Done when
 
-- [ ] `tools/ride_trace.sh record` ran on `main` before the first change and `diff` after, and the PR lists every ride that parts by more than 1 mm, with why.
-- [ ] A headless test rides the rider through a landing, a grind, a manual and a deck flick, then calls `place()`: every script variable equals a new rider's but for a short named list, each with its reason, and the first tick after it reads no floor from the ride before.
-- [ ] **Order independence of a run's result.** A gate step, on skis and on the board, rides High Point, Interlaken and Kinnear Park each alone in a new scene and after each of Lumen Field's big air and Red Square, the two orders that sank the board. The result, `time_s` to the tick, the falls and the end position match in every order. Keep it under about 3 minutes at a quiet load.
-- [ ] Kai's Kinnear Park reads the same time and falls alone and in `test_rivals.gd`'s sequence, or the README states what still differs and why.
-- [ ] `tools/validate.sh` passes with no baseline lowered and no limit loosened, and the PR names any baseline that rose.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] `tools/ride_trace.sh record` ran on `main` before the first change and `diff` after, and the PR lists every ride that parts by more than 1 mm, with why.
+- [x] A headless test rides the rider through a landing, a grind, a manual and a deck flick, then calls `place()`: every script variable equals a new rider's but for a short named list, each with its reason, and the first tick after it reads no floor from the ride before.
+- [x] **Order independence of a run's result.** A gate step, on skis and on the board, rides High Point, Interlaken and Kinnear Park each alone in a new scene and after each of Lumen Field's big air and Red Square, the two orders that sank the board. The result, `time_s` to the tick, the falls and the end position match in every order. Keep it under about 3 minutes at a quiet load.
+- [x] Kai's Kinnear Park reads the same time and falls alone and in `test_rivals.gd`'s sequence, or the README states what still differs and why.
+- [x] `tools/validate.sh` passes with no baseline lowered and no limit loosened, and the PR names any baseline that rose.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
 
@@ -72,3 +71,11 @@ say a result depends on what rode before. The rider means a ride review (`AGENTS
 
 Filed from #65's review and today's symptoms (`integration-2026-11-03`, #73). T5 and G7 wait on this. R5's falls may read differently after it,
 so measure them after it where the order allows.
+
+### 2026-11-04
+
+Closed by `ca338f4` (the reset, the reset test, the order step), `ec97418` (the two tests that leaned on the stale floor, the README's figures, T6) and
+`4dd253a`, with `main` merged at `308ada2` in `5d2b524`. The strict, whole `tools/validate.sh` ended `validate: ok (all)` in 1775 s at `7448031`, on a machine that
+was quiet for three checks before it began; no baseline moved and no limit changed. `ride_order` read 12 of 12 orders in 108 s, against 0 of 12 on `main`. Traced to the
+first tick: `place()` left the engine's floor, and that was what moved the rides. On reversed maps 819 of 822 rides keep their tick hash, every one on skis and on the
+board. The other three are on the snowskate at Stevens, filed as T6. The `ride-reviewer` found no defect that fails a run or buys a pass, and the PR answers each finding.

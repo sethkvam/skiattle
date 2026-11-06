@@ -1,0 +1,57 @@
+# T6: A trunk and the ground touched together
+
+State: open
+Status: ready-for-agent
+Lane: Rider
+Needs: T4
+Branch: -
+
+## Task
+
+T4 made a ride independent of what rode before it, on every run on skis and on the board. Three rides on the snowskate, which isn't in
+the gate, still part: all of them at Stevens, by at most 1.4 m and 0.07 s, with no pass or fail changed. Ridden in the reverse of the
+map's order, 819 of 822 rides on all three profiles keep their tick hash, and these are the other three:
+
+| Run | Parts at | Most apart | Time | Alone against what |
+|---|---|---|---|---|
+| Orion | tick 131 | 1.36 m | 47.95 and 48.02 s | the same after Nancy's Backside; parts after Orion Chules |
+| Parachute 2 | tick 676 | 0.05 m | 12.50 s | the same after Pegasus; parts after Parachute 1 |
+| Winnie Chute 1 | tick 330 | 0.63 m | 18.25 and 18.27 s | parts after both Wild Katz and Winnie Chute 3 |
+
+**What is shown.** Orion and Parachute 2 have the same position and velocity to the last bit on the tick before, and part by about
+0.5 mm on the tick the capsule touches a tree trunk and the ground at once (`TreeCollision` and `Terrain3D` in one slide). The contact
+normals differ by about 3e-5, and on the next tick the list of contacts can differ. Winnie Chute 1 parts on a tick of the same shape,
+read from its velocity jump; its contacts were not printed. With the trees' colliders freed (`trees.clear()`) before each ride, Orion
+and Parachute 2 read the same in all three orders. Winnie Chute 1 then matches alone after Winnie Chute 3, and still parts after Wild Katz.
+
+**What is inferred.** The rider has nothing left to carry (T4's reset test), so the difference comes from the order Jolt meets two contacts
+in. That order would follow the bodies' history: which tree cells `fill_now()` left standing and which it built. Nobody has read Jolt's
+code for this, and Winnie Chute 1 after Wild Katz says the trees' cells are not all of it.
+
+T4's one slide in `place()` moves a tie of the same shape. High Point alone comes down on the ferry's deck with two contacts on one mesh at
+tick 38469 on the board. From there it parts from its ride on `main` by 1.6 mm at most, and on skis from tick 36720 by about a micrometre, with the
+same time and falls. With `_forget_contacts()` empty, it keeps `main`'s hash on both; with the slide alone, with or without the mask of 0, it
+doesn't. Nothing else differs in a first ride, so this is a clean case to read Jolt's order from.
+
+Skis and the board have ridden no such contact in a way that shows, which is luck rather than a rule: a rider leaning on a trunk beside a
+slope could part the same way on any run. So find the cause and decide. Rebuilding the cells at each `place()` costs a frame at each R,
+so measure that first (`test_tree_collision.gd` times `fill_now()`). If nothing small makes the tie repeatable, say so in the README's
+"What rode before a ride" and close this.
+
+## Touches
+
+`game/scripts/tree_collision.gd`, perhaps `game/scripts/ride.gd` (its `fill_now()` calls), `game/tools/test_tree_collision.gd`, the README's
+"What rode before a ride". A change that can move a ride needs a ride review (`AGENTS.md`).
+
+## Done when
+
+- [ ] Orion, Parachute 2 and Winnie Chute 1 on the snowskate keep their tick hash alone, in the map's order and in its reverse, or the README says why they can't and what it would cost.
+- [ ] `tools/ride_order.sh` still passes, and `tools/ride_trace.sh diff` shows every other ride unchanged or explained.
+- [ ] `tools/validate.sh` passes.
+- [ ] The `ride-reviewer` read it, if a ride moved, and the PR answers each finding.
+
+## Comments
+
+### 2026-11-03
+
+Filed from T4. Its traces and the rides above are on T4's PR.
