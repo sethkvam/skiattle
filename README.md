@@ -571,9 +571,10 @@ runs until you cross the finish banner. Every run starts on the snow, so the cou
 it, and none falls or lands over 1.5 m EFH in its first 50 m. Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
 you back at the last one, and so does sinking, after two seconds in the water. Best times are kept per
-run in `best_times.json` in Godot's user data folder. Above the runs the picker lists the events
-(Events, heats and medals, below), the biathlon (Biathlon, below), the zombie survival (Zombie survival,
-below) and a race down each of the first ten hand-picked runs. Each run is recorded, and your fastest rides alongside the next as a
+run in `best_times.json` in Godot's user data folder. Above the runs the picker lists this map's events
+(Events, heats and medals, below), the biathlon (Biathlon, below) and the zombie survival (Zombie survival,
+below), then **Races**, a fold of the race down each of the first ten hand-picked runs, closed until you click it; each
+other map's events are in a fold under its bus. Each run is recorded, and your fastest rides alongside the next as a
 ghost, with the gap to it on the HUD (Ghosts and rivals, below). Beside each run a **Trick** button rides it for points instead of time (Trick runs, combos and boost,
 below). At the top of the menu, **Free-ride** leaves out the course altogether (Free-ride and cross-country, below), and there
 F takes you out of the bindings to walk and climb (Off the skis, below). A secret building you have found adds its run after the
@@ -1343,9 +1344,18 @@ and Snowboard Addiction's guide, https://snowboardaddiction.com/blogs/tramp-boar
 
 ### Events, heats and medals
 
-An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists them by venue,
-this map's first, over the runs (`game/events.json`, `scripts/events.gd`). An event at another venue is
-greyed until you take the bus there. The city's three ride J1's event courses (Built features): the
+An event is a course on the map plus a format (`docs/GAME_LOOP.md`). The picker lists this map's over
+the runs (`game/events.json`, `scripts/events.gd`), its races in one fold, **Races**, by their `format`, so a race
+added later joins them. Each other map's events are in a fold of their own under its bus, greyed "by bus" until you
+take it, each with its length from `events.json` (the races' are their runs' lengths on Seattle, within a metre, added
+in L4: from a ski area they read 0.00 km before). A ski area has one bus, back to Seattle, so behind it are every
+other map's events, each under its venue's name, and Seattle's races in their own fold again. A fold starts closed on
+each map and stays as you leave it through a rider pick or a ride; closed, it gives how many it holds and the medals
+you hold in them (`Races: 10   Gold 1`), the better of each event's clean and assisted ones. With no Maps autoload, as
+in some tests, the other maps' events stay over the runs. On Seattle that leaves 5 events over the first run where there
+were 22, and 10 races and 7 events by bus folded (task L4). Known limits: nobody has looked at the folds on a display
+yet, so whether the 760 × 640 px panel shows Seattle's 5 events and its first runs on one screen, and whether ▸ and ▾
+render and read as a fold, are unchecked. The city's three ride J1's event courses (Built features): the
 stretches `pipeline/game_loop_courses.py` measured, with their kickers, berms, rollers and jumps. Every
 run below them, those three courses included, is still a timed run, as before.
 
