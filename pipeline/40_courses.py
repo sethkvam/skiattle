@@ -12,6 +12,8 @@ drop, gradients and the slope a rider would feel at each vertical exaggeration.
 """
 import json
 import math
+import os
+import shutil
 import subprocess
 import time
 
@@ -26,7 +28,9 @@ from shapely.geometry import LineString, Point
 from config import CRS, OUT, ROOT, WORK, engine_y
 
 R = 4.0  # analysis grid, metres
-WBT = str(ROOT / ".tools/env/bin/whitebox_tools")
+# The environment puts it in bin/ on a Mac and in Library\bin on Windows.
+WBT = shutil.which("whitebox_tools", path=os.pathsep.join(str(ROOT / ".tools/env" / d) for d in ("bin", "Library/bin")))
+assert WBT, "no whitebox_tools in .tools/env: make env"
 EXAGGERATIONS = (1, 2, 3, 4)
 
 

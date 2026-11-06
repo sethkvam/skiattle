@@ -15,6 +15,9 @@ extends Node
 ##
 ## SKIATTLE_PRESET=<low|medium|high|ultra> in the environment applies that preset for the run without
 ## saving it (for tools/capture.gd before and after), whatever the file says.
+## SKIATTLE_WINDOW=<windowed|fullscreen|exclusive_fullscreen> does the same for the window: a windowed
+## 1920x1080 on a 1080p screen is clamped to the screen's usable area, 1920x1032 under Windows' title bar and
+## taskbar (README, Windows), so a capture or a bench that must be 1080p there runs fullscreen.
 
 const Sun = preload("res://scripts/sun.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
@@ -241,15 +244,19 @@ func apply() -> void:
 
 
 func _apply_window() -> void:
-	var want := {"mode": values.window_mode, "resolution": values.resolution, "vsync": values.vsync}
+	var mode: String = values.window_mode
+	var forced := OS.get_environment("SKIATTLE_WINDOW").to_lower()
+	if forced in WINDOW_MODE:
+		mode = forced
+	var want := {"mode": mode, "resolution": values.resolution, "vsync": values.vsync}
 	if want == _window_applied or DisplayServer.get_name() == "headless":
 		_window_applied = want
 		return
 	_window_applied = want
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)
 	var w := get_tree().root
-	w.mode = WINDOW_MODE[values.window_mode]
-	if values.window_mode == "windowed":
+	w.mode = WINDOW_MODE[mode]
+	if mode == "windowed":
 		var size := resolution_size(values.resolution)
 		var screen := DisplayServer.screen_get_usable_rect(w.current_screen)
 		w.size = Vector2i(mini(size.x, screen.size.x), mini(size.y, screen.size.y))

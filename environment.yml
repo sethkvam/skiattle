@@ -1,6 +1,8 @@
 # The pipeline's conda-forge environment, built into .tools/env in the main checkout:
-#   micromamba create -y -p .tools/env -f environment.yml
-# (micromamba: `brew install micromamba`). Worktrees link to it with
+#   micromamba create -y -p "$PWD/.tools/env" -f environment.yml
+# (micromamba: `brew install micromamba`; an absolute prefix for Windows' sake, README, Windows).
+# It reads the sel(win) selector below; plain `conda env create` doesn't take that syntax.
+# Worktrees link to it with
 # tools/link_main_data.sh. Versions are left to the solver; the environment this
 # replaces ran Python 3.12.
 name: skiattle
@@ -32,3 +34,4 @@ dependencies:
   - whitebox_tools
   - open3d  # conda-forge's; PyPI's macOS wheel (0.20) links Homebrew's libusb
   - pyflakes
+  - sel(win): make  # Git for Windows has none; a Mac has its command-line tools

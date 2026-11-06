@@ -8,6 +8,7 @@ import math
 import os
 import pathlib
 import socketserver
+import subprocess
 import sys
 import tempfile
 import threading
@@ -198,6 +199,75 @@ def test_outage_stops_the_queue():
     check(f"the queue stops: {len(stub.attempts)} of {len(ROW)} tiles tried", len(stub.attempts) <= 3)
 
 
+# ------------------------------------------------- APART: processes of their own, which outlast PDAL's crash ----
+
+# A stand-in for _child's process. "one": writes its first tile and dies as abort() does on Windows, exit 3. "none":
+# dies writing nothing. "raise": raises as _read does after its last try, so Python exits 1.
+CHILD = """import os, pathlib, sys
+mode, cache, tiles = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3:]
+if mode == "raise":
+    raise RuntimeError(f"tile {tiles[0].replace(',', '_')}: reading the lidar failed after 5 tries")
+if mode == "one":
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / (tiles[0].replace(",", "_") + ".npz")).write_bytes(b"one")
+os._exit(3)
+"""
+
+
+def apart(mode, call):
+    """call() with APART on and _child's process the stand-in's: what it raised, and the batches it was given."""
+    given = []
+
+    def child(todo):
+        given.append(list(todo))
+        return [sys.executable, "-I", "-c", CHILD, mode, str(returnkit.CACHE), *(f"{i},{j}" for i, j in todo)]
+
+    with mock.patch.object(returnkit, "APART", True), mock.patch.object(returnkit, "_child", child):
+        return raised(call), given
+
+
+def test_apart():
+    tiles, kept = ROW[:6], cached(ROW[:2])
+    new = tiles[2:]
+    e, given = apart("one", lambda: returnkit.prefetch([box(tiles)]))
+    check(f"apart: a process that dies goes round again with what it didn't write, got {e!r}", e is None)
+    check("apart: one batch, then what was left of it", given == [new[k:] for k in range(len(new))])
+    check("apart: every tile written, the cached ones untouched", on_disk() == names(tiles) and same(kept))
+    check("apart: a second written tile resets the wait", waits == [1, 1, 1])
+
+    waits.clear()
+    e, given = apart("none", lambda: returnkit.prefetch([box(ROW[:9])]))
+    check("apart: a process that dies writing nothing gives up after the stated tries",
+          len(given) == returnkit.CRASHES == 6 and all(g == ROW[6:9] for g in given))
+    check("apart: the waits double from 2 s", waits == [2, 4, 8, 16, 32])
+    for says in ("6 processes", "none of 3 tiles", "exit 3", "re-run"):
+        check(f"apart: the last error says {says}", isinstance(e, RuntimeError) and says in str(e))
+
+    waits.clear()
+    e, given = apart("raise", lambda: returnkit._load(*ROW[9]))
+    check("apart: _load fetches a missing tile in a process too", given == [[ROW[9]]])
+    check("apart: a Python error stops at once, as in one process", len(given) == 1 and not waits)
+    check(f"apart: the error says what the process said, got {e!r}",
+          isinstance(e, RuntimeError) and f"tile {ROW[9][0]}_{ROW[9][1]}: reading the lidar failed after 5 tries" in str(e))
+
+    e, given = apart("none", lambda: returnkit._load(*ROW[0]))
+    check(f"apart: a cached tile starts no process, got {e!r}", e is None and not given)
+
+    # _child's own process, under -I, finds returnkit and reads the CACHE it was given. FAR, a tile far from the flight,
+    # is only in this one, and every proxy points at a port nothing listens on: one that looked in data/raw would try
+    # to fetch FAR, fail its five reads and exit 1, so this is quick only when it passes.
+    far = (1, 1)
+    returnkit._tile_path(*far).write_bytes(b"far")
+    kept[far] = b"far"
+    dead = {k: "http://127.0.0.1:9" for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY")}
+    env = {k: v for k, v in os.environ.items() if k.lower() != "no_proxy"} | dead
+    r = subprocess.run(returnkit._child([far, *ROW[:2]]), capture_output=True, encoding="utf-8", errors="replace",
+                       env=env, timeout=300)
+    check(f"apart: _child's process finds its tiles in the CACHE it was given, got exit {r.returncode}: "
+          f"{r.stderr.strip()[-300:]}", r.returncode == 0)
+    check("apart: _child's process leaves the cached tiles' bytes", same(kept) and on_disk() == names(tiles + [far]))
+
+
 # ---------------------------------------------------------------------- PDAL's own words ----
 
 EPT = {"bounds": [0, 0, 0, 100, 100, 100], "boundsConforming": [0, 0, 0, 100, 100, 100], "dataType": "laszip",
@@ -271,7 +341,8 @@ def test_pdal_says_so():
 def main():
     t0 = time.time()
     with mock.patch.object(returnkit.time, "sleep", waits.append):
-        for test in (test_prefetch_recovers, test_load_recovers, test_always_fails, test_other_errors, test_outage_stops_the_queue):
+        for test in (test_prefetch_recovers, test_load_recovers, test_always_fails, test_other_errors, test_outage_stops_the_queue,
+                     test_apart):
             waits.clear()
             with tempfile.TemporaryDirectory() as d:
                 returnkit.CACHE = pathlib.Path(d) / "ept_tiles"

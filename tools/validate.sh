@@ -30,6 +30,7 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+[ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
 usage() { sed -n 2,25p "$0" >&2; exit 2; }
 while [ $# -gt 0 ]; do

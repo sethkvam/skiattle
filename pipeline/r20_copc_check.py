@@ -167,7 +167,7 @@ def grid_one(key, x, y, d, only):
     import r20_lidar
     for attempt in range(4):
         try:
-            res = subprocess.run([sys.executable, "-I", __file__, key, "--grid-tile", str(x), str(y), str(d),
+            res = subprocess.run([sys.executable, "-I", "-X", "utf8", __file__, key, "--grid-tile", str(x), str(y), str(d),
                                   ",".join(only)], capture_output=True, text=True, timeout=r20_lidar.COPC_TILE_S)
             if res.returncode == 0:
                 return

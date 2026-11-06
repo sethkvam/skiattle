@@ -2832,8 +2832,8 @@ Known limits:
   margin's recovery read back through `get_real_velocity()` (inferred). It was already there, and T4 leaves it. It's why
   `test_secrets.gd` now reads the furthest a rider got at a wall, with its 0.2 m limit as it was, and not where it ended up.
 - **The walker isn't covered.** `walker.gd` is its own body, with its own way of meeting what's under it, and this doesn't test it.
-- **One machine.** All of this is one Mac. #72's Windows rides, where the board sinks in every full set, predate T4 and haven't been
-  ridden since.
+- **One machine.** All of this is one Mac. On #72's Windows machine, on `main` at 15f001e, `tools/ride_order.sh` reads every order
+  the same too, and the board sinks on High Point in every one of them, alone included, at 3,368 m in Colman Pool (Windows).
 
 ### Falls the autopilot still takes
 
@@ -3745,8 +3745,9 @@ one. Any edit to a builder or a hashed script fails the check, a comment include
 
 ```sh
 # one-time, in the main checkout: the conda-forge environment (PDAL, GDAL, WhiteboxTools, Open3D …)
-micromamba create -y -p .tools/env -f environment.yml
+micromamba create -y -p "$PWD/.tools/env" -f environment.yml
 cd pipeline
+../.tools/env/bin/python -I 05_sources.py        # OSM, the city limits, CUDEM, NGS marks (~8 min; keeps what it has)
 ../.tools/env/bin/python 10_lidar_tiles.py 8     # stream lidar -> 1 km DTM/DSM tiles (~25 min, resumable)
 ../.tools/env/bin/python 20_merge_dem.py         # + CUDEM -> data/out/dem_1m.tif, dsm_1m.tif
 ../.tools/env/bin/python 30_buildings.py         # OSM footprints + lidar heights + tiers
@@ -3809,6 +3810,134 @@ matches the pipeline's to 0.5 m. The answers are in `data/out/blind_test_key.jso
 and the CPU previews in `data/out/preview/`; keep both from testers. An answer
 counts if it names the vantage point or the landmark the key lists (e.g.
 "Kerry Park" or "the Needle and downtown from Queen Anne"). To play or fly around, see Playing.
+
+### Windows
+
+The game builds and runs on Windows 11 with the same commands, from Git Bash, and renders at a real display. These
+figures are from 2026-11-03, on a Ryzen 7 5800X3D, an RTX 4070 SUPER (driver 621.01), 24 GB and a 1920 × 1080 monitor,
+under Vulkan. Godot is the official `4.7-stable` standard build from `godotengine/godot-builds`, checked against its
+`SHA512-SUMS.txt`. The project has no C#, so it doesn't need the Mac's mono build, and Terrain3D ships a Windows DLL.
+`tools/sky_radiance.py` names `4.7-stable`, and L3 names 4.7.2 (`ed1daf0bf`) as the engine the game runs (Tricks, landings
+and crashes); every figure here is from `4.7-stable` (`5b4e0cb0f`). 4.7.2's build, checked the same way, rides the one run
+tried on it, the board's High Point, to the same tick (below).
+
+**Keep everything on the checkout's drive.** Set `TMP`, `TEMP` and the caches to the checkout's drive, for your own
+processes, and change no machine-wide or user-wide setting. `tools/windows_env.sh` writes `.tools/windows.env`, which
+does that for Python, GDAL, PROJ, Matplotlib, pip, micromamba, Godot's `user://` and NVIDIA's shader cache
+(`__GL_SHADER_DISK_CACHE_PATH`; the driver ignores `LOCALAPPDATA`). The Python shim, `godot.sh` and `validate.sh`
+source it themselves; source it yourself before anything else that runs Godot. Micromamba, before this, wrote to
+`%LOCALAPPDATA%\conda`, `~\.mamba` and `~\.conda\environments.txt` even with `-p` and `CONDA_PKGS_DIRS` set.
+
+```sh
+# once, from Git Bash. Godot and micromamba are single files; neither is installed.
+tools/windows_env.sh /d/tools/Godot_v4.7-stable_win64.exe /d/tools/cache   # cache_dir defaults to .tools/cache
+. .tools/windows.env                                                       # in each new shell
+micromamba create -y -p "$PWD/.tools/env" -f environment.yml               # also installs make, on Windows only
+make city library osm fetch-crystal resorts verify gate                    # as on a Mac; make verify writes captures.json
+"$GODOT" --path game                                                       # play
+SKIATTLE_WINDOW=fullscreen make captures bench                             # true 1080p (below)
+tools/validate.sh --keep-going                                             # names every step that fails, not only the first
+```
+
+| Step, from nothing | Time | The Mac's |
+|---|---|---|
+| Godot, micromamba, the environment (386 packages, 6.5 GB) | 0.4 min, 7.0 min | |
+| `05_sources.py` (OSM extract, CUDEM, NGS marks, photo) | 8 min | not scripted |
+| `10_lidar_tiles.py 8` (600 tiles, 1,517 M points, 0 failed) | 40.8 min | ~25 min |
+| The rest of `make city` (NAIP 6.9 min, tree inventories 4.8) | 37.7 min | ~10 min |
+| `make verify`'s city steps | 6.0 min | |
+| `r10_osm.py` (Overpass answered 502 and 504 for most of it) | 35.0 min | |
+| Baker's stream, Stevens' stream | 46.6 min, 16.5 min | 24.1 min, 6.2 min |
+| Crystal's flight lines | 3 of 134 parts in 85.7 min, stopped | ~2.5 h |
+| The rest of `make resorts` | 19.7 min | |
+| `make build` | 88 s | 57 s |
+| The rebuild #73 lists, on these grids and an empty returns cache (`56_street_spots.py` 26.4 min, 1,243 tiles) | 51.7 min | 23.4 min |
+
+Frame p50 / p95 in ms, 1920 × 1080 borderless, vsync off, `bench.gd`'s 10 s a stop. GPU times are real here, unlike
+under Metal, and set the frame: Medium downtown is 2.18 of its 2.57 ms. The two Medium passes drift at most 0.02 ms.
+
+| Preset | Downtown | Kerry Park | Crystal's base | 300 zombies |
+|---|---|---|---|---|
+| Low | 1.76 / 2.22 | 1.85 / 2.24 | 1.89 / 2.26 | 1.99 / 2.39 |
+| Medium | 2.57 / 3.09 | 2.71 / 3.10 | 2.39 / 2.78 | 2.75 / 3.10 |
+| High | 2.97 / 3.44 | 3.12 / 3.54 | 2.75 / 3.15 | 3.22 / 3.55 |
+| Ultra | 4.28 / 4.74 | 4.27 / 4.59 | 4.32 / 4.89 | 9.72 / 10.41 |
+
+`game/tools/capture_ride.gd` renders what the other capture tools can't, each view with the ride set up and its files in
+a scratch folder: a grind on S2's rail, the Legendary Banked Slalom, West Seattle's survival, the pause and controls
+page, a clean and an assisted run with the picker after them, a ghost, a race, the map, a heli's flight, web swings, the
+library's inside, skins and walking. West Seattle's survival, on the High preset, with up to 111 alive in 200 s: 3.53 ms,
+p95 4.92, p99 5.14. A race against three rivals with a ghost: 3.20 ms, p99 5.31.
+
+The rebuild agrees with the Mac's. `features.py` writes `game/features.json` with 4 of its values 0.001 m off the
+tracked file; `make verify` gives the Verification table's figures: 63 NGS marks at RMSE 0.32 m, the Needle's apex 0.72 m
+off at 226.24 m, towers at a median of 0.54 m and 15 of 15, OSM's buildings at 0.68 and 1.04 m, lidar against NAIP at
+2.15 and 4.57 m, 38 of 38 cameras; and 29 of 32 capture eyes read the same terrain height as `game/captures-high`, the
+others being `blind_02` (395.22 m against 392.73), `landmark_pioneer_square_pergola` (11.87 against 11.59) and
+`landmark_smith_tower` (12.85 against 12.95). `tools/validate.sh --keep-going` on 2026-11-05, on `main` at 15f001e and
+this data, 41.4 min with nothing else running:
+
+- Passes as on the Mac: the city's 15 runs on skis, High Point at 619.0 s (the Mac's 619.1); `test_wall_rides.gd`, with 3
+  and 5 sites set aside on every profile; 183 of 203 grinds; webs, with all five landmarks reached from the ground at 130 m;
+  events, the spot book, the career and its quit, the biathlon, survival (1.32 and 0.87 ms at the 99th percentile), the
+  secret buildings, rivals, the riders, the free-ride, the walker, the bus, trees on all four maps, settings, sound, the
+  banked slalom and the heli; each ski area at its baseline. West Seattle's 5 minutes under the random pilot, which rode
+  0.2 km here before T4 against its 0.3 km, ride 0.9 km on skis with 12 falls.
+- **The board sinks on High Point,** at 3,368 m and 396.6 s, where the Mac's sank in sequence before T4 (What rode before a
+  ride). It is the same alone in a new scene, after Lumen Field's big air, after Red Square and 13th in the gate's set, and
+  on 4.7.2. Before T4 this machine's board finished it in the set, at 648.6 s. It is on Colman Pool's water from 394 s at
+  9.55 m/s by the trace's seconds, 6.53 at 396 s, and sinks at 396.6 s under its 5.3 m/s stall, short of the far side,
+  where the Mac's board meets the water at 10.84 m/s and leaves at 5.94, 0.64 m/s to spare (What rode before a ride). This
+  machine's data is the one thing left that differs from the Mac's (newer OSM, a rebuild), and the two haven't been told
+  apart.
+- **`tools/ride_order.sh` runs out of memory here,** at its default of 4 at once: each Godot commits about 3.2 GB loading
+  the map, and the page file can't grow on a full system drive. `ORDER_JOBS=2` passes, every order the same, in 204 s.
+- **`test_resort_events.gd` fails twice, both at Crystal.** The Exterminator rides 83.5 s against limits set for about
+  95 s, and the 100 m off-line check reads 18 m. Crystal's ground here is partial (below) and its OSM newer; the two
+  haven't been told apart.
+- `test_check_scenes.py` and `test_returnkit.py`, as `main` has them, fail here: Windows can't start `tick.sh` as a
+  program, and can't remove a tile `np.load` still holds. This branch runs the one through `sh` and closes the other.
+
+Known limits:
+
+- **Crystal is partial.** rockyweb answered 217 of 220 requests 429, so the fetch stopped at 3 of its 134 parts. The rest
+  of the map is USGS's DEM and the canopy map, and it rides 139/139 on each rider, but it isn't the Mac's ground.
+  `make fetch-crystal` resumes it; then move its tiles aside (Running the ski areas) and `make resorts AREAS=crystal`.
+- `05_sources.py` was written back from what the steps read, because the first build's way of making those files wasn't
+  kept. Its OSM is Geofabrik's 2026-11-01 extract, the oldest daily one left and 11 days past the first build: 282,119
+  footprints against 276k, and 947 rails, 816 stair sets, 578 walls against 942, 807, 559.
+- `SKIATTLE_WINDOW` sets the window for one run. Windowed, 1920 × 1080 is clamped to the screen's usable area, 1920 ×
+  1032 on a 1080p monitor, so the frame loses height at the same horizontal field of view and can't be set beside
+  `game/captures-high`.
+- `test_survival.gd`'s budget passes with the machine quiet (p99 1.32 ms of 2) and failed once beside a disk scan (2.19).
+- `pipeline/returnkit.py`'s fetch of the returns stopped twice on this link: PDAL's "Could not read" after 15 tiles, which
+  S9's retries now cover, and a crash with no message after 100, which no retry inside the process can see. So
+  `56_street_spots.py` and `57_verify_street_spots.py` set `returnkit.APART`: 25 tiles to a Python of their own, four at a
+  time, and a process that dies goes round again with what it didn't write, 6 times in a row at most. A Python error stops
+  the run, as in one process. `test_returnkit.py` checks it with a stand-in that dies and one that raises. Two real tiles
+  fetched that way, into a scratch cache, hold the same points as this checkout's, in another order.
+- A machine like this one, 24 GB and a page file of 5.4 GB on a full system drive, holds about two maps loading at once:
+  `ORDER_JOBS=2 tools/validate.sh` for the gate's `ride_order` step.
+- A slower link than the Mac's sets `R20_COPC_TILE_S`: Baker's biggest tile took 368 s here with nothing else running,
+  against a limit of 300, so it failed its six tries until given 900.
+- In a worktree `tools/link_main_data.sh` makes `.tools` and `data/` NTFS junctions, since `ln -s` makes a full copy
+  without Developer Mode, and copies the generated game files, about 2 GB. A pipeline step there writes to the main
+  checkout's `data/`. Before `git worktree remove --force`, `cmd /c rmdir` the two junctions, which it leaves behind.
+- Python writes CRLF here, so a regenerated `game/features.json` reads as modified until `.gitattributes` normalizes it.
+  `.gitattributes` also keeps tracked text LF, since Git for Windows' default breaks `tools/*.sh`. `text=auto` guesses by
+  content, so pin a future text-like binary `-text` there. `python3` is the Store's stub on Windows, so `windows_env.sh`
+  puts a shim of that name ahead of it, and `.tools/windows.env` gives you that as well. `make import` rewrites the
+  `uid` lines of `snow_albedo.png.import`, `snow_normal.png.import` and `default_bus_layout.tres`; put them back. A rebuild
+  here gives a `game/stairs.json` and `game/streets.json` of the newer OSM (1,053 more points); the gate above ran on the
+  tracked ones. `uptime` isn't in Git Bash, so `validate.sh`'s lines carry no load average. `gh repo clone` leaves
+  a checkout asking Git Credential Manager, whose prompt hangs a headless fetch:
+  `git config --local credential.helper ""`, then `git config --local --add credential.helper "!gh auth git-credential"`.
+- The first `--import` of a checkout logs a script error from Terrain3D's editor plugin (`double_slider.gd:25`) and
+  passes on its second try.
+- With `.tools/windows.env` sourced, a 25-minute run of every capture and bench left nothing of its own on the system
+  drive that a search of the profile could find, but two driver caches can't be moved for one process, since both
+  ignore `LOCALAPPDATA`: Direct3D's `%LOCALAPPDATA%\D3DSCache\<hash>` and NVIDIA's `DXCache\*.nvph`, under 0.3 MB
+  together, touched as Godot starts. Git's identity and `gh`'s login are still read from it, not written.
 
 ## Sources and licences
 

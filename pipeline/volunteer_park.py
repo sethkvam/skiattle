@@ -25,7 +25,6 @@ black_sun   Noguchi's ring of black Brazilian granite (gabbro), 110 x 37 x 108 i
             Sculpted as an implicit solid (a superelliptic torus cut by facet planes) and polygonised
             with marching cubes, like fremont.py's troll. Position and platform from the 2021 lidar.
 """
-import json
 import math
 
 import geopandas as gpd
@@ -40,7 +39,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from skimage import measure
 
-from config import CRS, NEEDLE_LON_LAT, OUT, ROOT, WORK, engine_y, structure_scale
+from config import CRS, NEEDLE_LON_LAT, OUT, ROOT, WORK, engine_y, run_lines, structure_scale
 from lidarkit import NODATA, SNOW, Patch
 from meshkit import beam, export_glb, godot_xyz, lathe, merge, polys, prism
 
@@ -863,7 +862,7 @@ SOURCES = {
 # ------------------------------------------------------------------- entry ----
 
 def run_line():
-    runs = json.loads((OUT / "run_lines.json").read_text())
+    runs = run_lines()
     return LineString(runs[RUN]["en"]) if RUN in runs else None
 
 

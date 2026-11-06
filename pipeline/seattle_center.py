@@ -54,7 +54,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import ORIGIN_E, ORIGIN_N, ROOT, engine_y, structure_scale
+from config import ORIGIN_E, ORIGIN_N, ROOT, engine_y, run_lines, structure_scale
 from lidarkit import SNOW, SNOW_SLOPE, Patch, cells_over, fill_nearest, mapping
 from meshkit import beam, export_glb, gx, gz, lathe, merge, polys, triangulate
 
@@ -1164,7 +1164,6 @@ def fountain_rim(k):
     """The rim wall round the bowl: a granite cap RIM["cap_w"] wide, RIM["cap_h"] over the plaza outside,
     on a dark band reaching under the ground, swept round the bowl but for the gap at the north. On the
     plaza's tilted plane, true size: Godot y = E(G) + (z - G)."""
-    import json
 
     import mapbox_earcut as earcut
 
@@ -1209,10 +1208,10 @@ def fountain_rim(k):
     F = oriented(V, np.array(F), np.array(want))
     rgb = np.array([SNOW, GRANITE, RIM_BASE], float)[np.array(kind)]
     mesh = merge([unshared(V, F, rgb)])
-    line = LineString(np.asarray(json.loads((ROOT / "data" / "out" / "run_lines.json").read_text())
-                                 ["Queen Anne to the Needle"]["en"], float))
+    lines = run_lines()
+    line = LineString(np.asarray(lines["Queen Anne to the Needle"]["en"], float)) if lines else None
     ring = Point(ce, cn).buffer(R["r"] + a, 128).difference(Point(ce, cn).buffer(R["r"] - a, 128))
-    ln = line.distance(ring)
+    ln = line.distance(ring) if line is not None else None
     zn, zs = float(G(ce, cn + R["r"])), float(G(ce, cn - R["r"]))
     info = {
         "glb": "res://assets/international_fountain_rim.glb", "lidar_check": True, "scale": 1.0,
@@ -1230,7 +1229,7 @@ def fountain_rim(k):
                                 "or through the gap at the north, where the bowl meets the plaza at grade",
                      "ground_paint": "none: the bowl is in the terrain from the lidar and lies under snow like the plazas round it"},
         },
-        "run_clearance_m": {"run": "Queen Anne to the Needle", "line_to_rim_wall": round(ln, 2)},
+        "run_clearance_m": {"run": "Queen Anne to the Needle", "line_to_rim_wall": round(ln, 2) if ln is not None else None},
         "sources": SOURCES["international_fountain"],
     }
     export_glb({"international_fountain_rim-col": mesh}, ASSETS / "international_fountain_rim.glb")
