@@ -6,7 +6,8 @@
 # line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
 # against anything steeper than 60°). Also reported: time, top and mean speed, smaller wall hits,
 # the longest time in the air, the hardest landing (EFH) and the falls (rider.gd's crashes), which
-# the rider gets up from and rides on, for the whole run and for its first START_M m.
+# the rider gets up from and rides on, for the whole run and for its first START_M m. A city course
+# also fails on a fall in its first START_M m or a landing there over Rider.EFH_CLEAN (_report_start).
 # With `-- --scene res://resorts/<key>/<key>.tscn` it rides every run of that ski area instead, and
 # with `-- --rider snowboard` on the snowboard profile (res://riders/<name>.tres) instead of skis.
 # Writes res://ride_test_out.json (a ski area: res://resorts/<key>/ride_test_out.json; another rider:
@@ -81,23 +82,12 @@ func _run() -> void:
 		args.remove_at(at)
 	var in_order := args.has("--order")
 	args.erase("--order")
-	var scene: Node3D = load(scene_path).instantiate()
-	var ride := scene.get_node_or_null("Ride")
-	if ride:
-		scene.remove_child(ride)
-		ride.free()
-	get_root().add_child(scene)
-	var terrain: Terrain3D = scene.get_node("Terrain3D")
-	var cam := Camera3D.new()
-	scene.add_child(cam)
-	cam.current = true
-	terrain.set_camera(cam)
-	var rider: CharacterBody3D = Rider.new()
-	rider.profile = load("res://riders/%s.tres" % rider_name)
-	scene.add_child(rider)
-	var trees := scene.get_node_or_null("TreeCollision")
-	if trees:
-		trees.target = rider
+	var map := _load(scene_path, rider_name)
+	var scene: Node3D = map.scene
+	var cam: Camera3D = map.cam
+	var rider: CharacterBody3D = map.rider
+	var trees: Node = map.trees
+	var city := not scene_path.begins_with("res://resorts/")  # its starts are checked, not only reported
 	print("scene loaded in %.1fs; rider: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, rider.profile.name])
 	var only := args
 	var results := []
@@ -118,13 +108,15 @@ func _run() -> void:
 		var res: Dictionary = await _ride(course, rider, cam, trees, only.size() > 0)
 		_trace_end(res)  # before the wall-clock time, the one field that differs between two rides
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
-		_report_start(res, course, rider)
+		_report_start(res, course, rider, city)
 		results.append(res)
 		all_pass = all_pass and res.pass
 		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  [%.1fs]"
 				% [res.name, "PASS" if res.pass else "FAIL", res.result, res.time_s, res.top_ms, res.mean_ms,
 				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s,
 				res.worst_efh_m, res.falls.size(), rider.grinds.size(), START_M, res.start_efh_m, res.start_falls, res.wall_s])
+		if res.has("start_fault"):
+			print("    start fails: %s" % res.start_fault)
 		for h in res.hits:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
 		for c in res.falls:
@@ -143,6 +135,29 @@ func _run() -> void:
 	print("%d runs, %s; total %.1fs" % [results.size(), "all pass" if all_pass else "FAILURES",
 			(Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if all_pass else 1)
+
+
+## The map with its Ride node taken out, a camera Terrain3D builds its collision round, and the rider on the
+## profile res://riders/<rider_name>.tres, which the streamed trunks follow: {scene, terrain, cam, rider, trees}.
+func _load(scene_path: String, rider_name: String) -> Dictionary:
+	var scene: Node3D = load(scene_path).instantiate()
+	var ride := scene.get_node_or_null("Ride")
+	if ride:
+		scene.remove_child(ride)
+		ride.free()
+	get_root().add_child(scene)
+	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	var cam := Camera3D.new()
+	scene.add_child(cam)
+	cam.current = true
+	terrain.set_camera(cam)
+	var rider: CharacterBody3D = Rider.new()
+	rider.profile = load("res://riders/%s.tres" % rider_name)
+	scene.add_child(rider)
+	var trees := scene.get_node_or_null("TreeCollision")
+	if trees:
+		trees.target = rider
+	return {"scene": scene, "terrain": terrain, "cam": cam, "rider": rider, "trees": trees}
 
 
 ## The course with that node name or title (a title can hold what a node's name can't, as Tye Cliffs/Chutes does), or null.
@@ -286,16 +301,32 @@ func _trace_end(res: Dictionary) -> void:
 	_trace.store_line("result " + JSON.stringify(res, "", true, true))
 
 
-## The hardest landing and the falls in the first START_M m, with where each landing came down. Added
-## after the trace's result line, so a trace stays as it was.
-func _report_start(res: Dictionary, course, rider: CharacterBody3D) -> void:
+## The hardest landing and the falls in the first START_M m, with where each landing came down. With check (a city
+## course: its start is picked by hand, and 51_runs.py's start_m can move it), a fall there or a landing there over
+## Rider.EFH_CLEAN, the most absorbed with control (McNeil et al. 2012; US TPC), fails the run, and start_fault says
+## which (task G4); a run that passes has no start_fault. A ski area's starts come from OSM, so there they're only
+## reported. Added after the trace's result line, so a trace stays as it was.
+func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool) -> void:
 	var start_efh := 0.0
+	var start_efh_s := 0.0
 	var touchdowns := []
 	for l in rider.landings:
 		var at_s: float = course.locate(l.pos).s
 		touchdowns.append({"t": l.t, "s": at_s, "efh": l.efh, "result": l.result})
-		if at_s <= START_M:
-			start_efh = maxf(start_efh, l.efh)
+		if at_s <= START_M and l.efh > start_efh:
+			start_efh = l.efh
+			start_efh_s = at_s
 	res["touchdowns"] = touchdowns
 	res["start_efh_m"] = start_efh
-	res["start_falls"] = res.falls.filter(func(c): return c.s <= START_M).size()
+	var falls: Array = res.falls.filter(func(c): return c.s <= START_M)
+	res["start_falls"] = falls.size()
+	if not check:
+		return
+	var why := PackedStringArray()
+	for c in falls:
+		why.append("a fall at %.1f m (%s)" % [c.s, c.what])
+	if start_efh > Rider.EFH_CLEAN:
+		why.append("a landing at %.2f m EFH at %.1f m, over %.1f m" % [start_efh, start_efh_s, Rider.EFH_CLEAN])
+	if not why.is_empty():
+		res["start_fault"] = "; ".join(why) + " in the first %.0f m" % START_M
+		res["pass"] = false
