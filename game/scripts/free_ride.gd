@@ -236,7 +236,7 @@ class Session:
 		var h: float = places.world.height(p.x, p.z)
 		if p.y < (places.low_y if is_nan(h) else h) - OFF_MAP_M:
 			return "off the map"
-		if r.sunk or p.y < places.sound_y - 1.0:  # the Sound's collider stops short of West Seattle (Survival.sound_y)
+		if r.sunk:
 			_sunk_s += delta
 			return "sunk" if _sunk_s > SUNK_S else ""
 		_sunk_s = 0.0
