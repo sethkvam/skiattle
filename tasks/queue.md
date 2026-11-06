@@ -25,9 +25,10 @@ model only when the owner asks for it. Subagents they start can use what suits t
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane holds no
 taken task is next; a taken task that has merged and waits on a person with
 `Status: ready-for-human` holds no lane (`tools/tracker.sh`). Each "after" names the tasks still
-open. A task waiting on a person is not listed, because it is never launched again: A1, E1, G6, H1,
-K3, L4, S2, S8, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`),
-or N1, which runs on the Windows desktop when the owner asks (`Status: ready-for-human`).
+open. A task waiting on a person is not listed, because it is never launched again: A1, G6, H1, K3,
+L4, S8, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), N1,
+which runs on the Windows desktop when the owner asks, or V2 and V4, which are the owner's to do
+(both `Status: ready-for-human`).
 
 The owner set this order on 2026-11-03 (#74), and tasks closed by then are gone from it. T4 comes
 first because a run's result depends on what rode before it, and whatever measures a ride after it
@@ -42,23 +43,28 @@ On 2026-11-06 the owner placed the tasks filed from #72's first real-display ren
 U3 ahead of Q2, since every ride shows the HUD and Q2 builds on the picker; U4, U5, R6 and W2 ahead of
 P3, so that P3 moves code their layout checks already cover; H2 after T5 and G7 in the Rider lane; and
 E3 ahead of E2, which reuses the library's door. T4, S9, G5, G4, L3 and O1 have closed and left the
-list; G6 and L4 have merged and wait on a person.
+list; G6 and L4 have merged and wait on a person. The same day the owner closed E1 and S2, whose boxes were all
+ticked (E1's look inside came with #72's renders; S2's playtest is under "Needs a person" in
+`tasks/README.md`), and placed T6 after H2 in the Rider lane: it is T4's leftover, three snowskate rides
+that part on a trunk-and-ground contact with no pass or fail changed, so it waits behind T5, which keeps
+the gate's skim from flipping, and H2, which a player sees.
 
 1. T5 The board's Colman Pool margin
 2. G7 Stable test sorts and two unexplained drifts
 3. H2 The figure seen: crashes on a board, on foot, and on skins
-4. D4 Skins in free-ride
-5. U1 The ride HUD's lines print over each other
-6. U2 The run picker's rows fit its panel
-7. U3 The controls page's fold and its trick keys
-8. Q2 Progression: goals that open the next map
-9. R5 Ease the Interlaken ravine's falls
-10. F2 Ride the fall lines in the gate
-11. U4 The free-ride map's labels print over each other
-12. U5 Race name tags that don't pile up
-13. R6 The heli flight's view and its line
-14. W2 The web's views: a trunk in the capture, a wall in the chase camera
-15. P3 Split ride.gd: the modes out of the ride
-16. M1 Multiplayer: race a cross heat together
-17. E3 The library's 4th Avenue door: snow to the ceiling
-18. E2 More secret buildings (after E1)
+4. T6 A trunk and the ground touched together
+5. D4 Skins in free-ride
+6. U1 The ride HUD's lines print over each other
+7. U2 The run picker's rows fit its panel
+8. U3 The controls page's fold and its trick keys
+9. Q2 Progression: goals that open the next map
+10. R5 Ease the Interlaken ravine's falls
+11. F2 Ride the fall lines in the gate
+12. U4 The free-ride map's labels print over each other
+13. U5 Race name tags that don't pile up
+14. R6 The heli flight's view and its line
+15. W2 The web's views: a trunk in the capture, a wall in the chase camera
+16. P3 Split ride.gd: the modes out of the ride
+17. M1 Multiplayer: race a cross heat together
+18. E3 The library's 4th Avenue door: snow to the ceiling
+19. E2 More secret buildings
