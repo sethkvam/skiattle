@@ -210,7 +210,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot career_quit 300 --script res://tools/test_career.gd -- --quit "$logdir/career_quit"
 	run_godot career_after_quit 60 --script res://tools/test_career.gd -- --after-quit "$logdir/career_quit"
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
-	# 165 to 245 s alone, 581 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
+	# 165 to 245 s alone, 621 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
 	# catches a script that throws and hangs, so it has rivals' room rather than a busy machine's time.
 	run_godot survival 1500 --script res://tools/test_survival.gd
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'

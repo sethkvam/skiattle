@@ -1003,8 +1003,8 @@ func _time_ticks(world, terrain: Node, ref: Reference, at: Vector3, ms: float, e
 
 ## _time_ticks's figures: one pass's, the least of the passes' unscaled, and each tick scaled by the
 ## reference after it, never up; and whether the reference reads as a quiet machine. That takes its 99th
-## percentile: beside twice as many busy processes as cores its median read 1.05 of quiet and its 99th
-## percentile 2.4, the slow stretches being short and few (G5).
+## percentile, since its median reads near quiet on a busy machine too: 1.05 of it beside twice as many busy
+## processes as cores, against 1.1 to 2.4 at the 99th percentile (G5).
 func _figures(d: Dictionary) -> Dictionary:
 	var scaled := PackedFloat64Array()
 	for i in d.least.size():

@@ -1810,13 +1810,45 @@ the nearest start and points at it.
 | Medal | Silver | Silver |
 
 **The cost.** With 300 alive, every weapon and passive at its last level and on the real map, the simulation
-takes 0.244 ms a tick on average at rest and 1.016 ms at the 99th percentile, and 0.170 and 0.715 ms riding at 15
+takes 0.24 ms a tick on average at rest and 1.0 ms at the 99th percentile, and 0.17 and 0.71 ms riding at 15
 m/s, against a budget of 2 ms of the 16.7 ms at 60 fps, headless. The check holds the average and the 99th
-percentile to the budget. The worst single tick in 1,200 at rest was 1.718 ms in that run, and reached 2.189 ms
-in an earlier gate, on a machine doing other work. The zombies are packed arrays, a 4 m spatial hash
+percentile to the budget, on a busy machine too (below). The worst single tick in 1,200 at rest was 1.7 to
+1.9 ms in quiet runs. The zombies are packed arrays, a 4 m spatial hash
 and one `MultiMeshInstance3D`, with no node per zombie, and each one casts a ray ahead every 0.5 s, about 10 a
 tick at the cap. The average leaves room for more than 300; drawing them hasn't been timed, so the cap stays
 until it has.
+
+**Timing it on a busy machine (G5).** The check times a tick by the wall clock, and a busy machine stretches
+it. Beside 24 busy processes on this Mac's 12 cores, a tenth of one run's ticks took 2 to 200 times as long, and
+its 99th percentile read 11 to 24 ms against 1.0 ms. Gates failed on that alone, from 2.4 ms at a load of 21 to
+58.5 ms. So the check times the same run three times over, one pass after another from the same seed and setup,
+and keeps each tick's least time of the three. To push a tick up, a busy stretch would have to land on it in all
+three passes, a third of a second apart. After each tick it times a fixed reference, with none of survival's code
+in it: 300 points binned into a 64 by 64 grid, 100 ground heights and 20 rays on the playfield (`Reference` in
+`test_survival.gd`). The reference's least time beside a tick, against its quiet 0.123 ms, scales that tick
+back, and never up. Where the reference reads within 25 % of quiet beside 99 % of the ticks, as it does on a
+quiet machine, the unscaled figures must pass as well, so the scale never stands in for the 2 ms. Last, the
+check puts 90 of the run's own hash builds inside each timed tick, 3 ms of work on this Mac quiet and none of it
+in the reference, and that run must fail: at 4 ms at the 99th percentile it still fails on a machine, or after
+a change to the hash, twice as fast. `-- budget` runs the budget alone, in about 25 s.
+
+| At rest, 1,200 ticks, three runs each | Load average | One pass, 99th pct. | Least of three | Scaled, average and 99th pct. | 3 ms slower, scaled 99th pct. |
+|---|---|---|---|---|---|
+| Quiet (two alone, one in the gate) | 3.7 to 6.8 | 1.02 to 1.07 ms | 1.01 to 1.06 ms | 0.24 and 1.01 to 1.03 ms, pass | 4.03 to 4.12 ms, fails |
+| Beside 24 busy processes | 34 to 55 | 15 to 26 ms | 1.09 to 1.13 ms | 0.24 and 1.02 to 1.03 ms, pass | 15 to 21 ms, fails |
+
+Beside 24 busy processes the reference still read within 25 % of quiet in three of the six readings, at rest and
+at 15 m/s, and then the unscaled least of three had to pass as well: it did, at 1.09 to 1.10 ms. The slowed
+run's 3.3 ms ticks are long enough to be hit in all three passes, so on a busy machine it fails by more.
+
+Three things it tried first, and why they went. Scaling by the reference's 99th percentile, as the task
+sketched: the tail is the busy stretches, which land on a tick and on the reference unevenly, so the scale fell
+to 0.01, and a tick 1.5 ms slower read 0.24 ms. Medians: they drop the slow ticks the 99th percentile is there
+for, and a tick 1.5 ms slower read 1.70 ms at the median, inside the budget. Three runs in lockstep, a tick's
+three copies a millisecond apart: one busy stretch covered all three in a fifth of the ticks, and left the 99th
+percentile at 1.8 to 2.0 ms where passes a third of a second apart leave it at 1.1. The gate gives survival
+1,500 s, as rivals: it took 178 s alone in this change's gate (165 to 245 s before it), 621 s beside 24 busy
+processes, and ran past the old 600 s at loads of 77 and 83 (#63, #68).
 
 To time it on a display, `$G --path game --script res://tools/bench.gd -- --zombies 300 --presets high`.
 
@@ -1854,6 +1886,24 @@ Known limits:
   every 25 s, all 8 passed the 12:00 gold.
 - **Trace equality leaves slow time out.** `test_survival.gd` compares a ride among zombies with level-ups
   taken at once, because slow time changes the step by design.
+- **What the budget catches.** On a quiet machine, 1 ms more work in every tick (30 hash builds) reads 1.95 to
+  2.05 ms at the 99th percentile, at the budget, and 1.5 ms more fails it by a quarter. A busy machine reads a
+  slower tick as slower still: with 1 ms more, the scaled 99th percentile read 2.6 to 2.9 ms beside 24 busy
+  processes, because a 1.3 ms tick is caught in all three passes more often than today's 0.25 ms one. So near
+  the budget a busy machine can fail a tick that a quiet one passes; it doesn't pass one that a quiet one fails.
+- **The reference's quiet time is this Mac's**, 0.123 ms. On a slower machine the reference reads slow, the
+  machine never counts as quiet, and each tick is scaled back by it, so the budget there is this Mac's 2 ms; on
+  a faster one it never scales. The Windows desktop's tick read 1.47 ms at the 99th percentile quiet, against
+  1.0 here, and its reference hasn't been timed. A change
+  to Godot, Terrain3D or the colliders round the playfield can move the reference's time too. Each run prints it
+  against 0.123 ms; time it again on a quiet machine when a quiet run reads it far off. The slowdown check
+  fails once the scale hides half a tick, and only then.
+- **Far past twice the cores, load can still fail it.** Beside 24 busy processes a tenth of one pass's ticks
+  were hit, so about one tick in a thousand is hit in all three; the 99th percentile is the 12th slowest of
+  1,200. At the loads of 77 to 83 that stopped earlier gates, more ticks are hit in each pass, and that margin
+  is untested.
+- **It costs about 15 s quiet** (three passes at two speeds and the slowed one), and about a minute beside 24
+  busy processes.
 
 Sources: game.guide, Vampire Survivors weapon guide, https://www.game.guide/vampire-survivors-weapon-guide;
 RogueRanker, Megabonk Bob, https://rogueranker.com/megabonk-bob/, and Soul Harvester,
@@ -2437,7 +2487,7 @@ numbers are in `data/out/verify_report.json`.
 | Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis against 15 rivals: 70.5 s, seeded 2nd, 2nd in the big final, silver kept in the career file and shown in the picker, no wall hit. Queens: 65.1 s on skis, knocked down in its semifinal and 5th, and 72.6 s on the board, 9th. The Exterminator: 94.9 s and 95.7 s, under gold's 99 s. Bear Pits: through the arch in 47.9 s and 48.0 s, put back 0 times, scoring 45.50 and 45.25 of 100 in this gate (the test doesn't seed the panel's noise, so a few points move from gate to gate) | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 25.0 s each, the loop in 109.4 s with no falls, stopping within 4 m of the mat, 167 bpm on arrival and 132 at the bout's end, finishing in 7:40.8, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 4 of 5 twice, 7:09.75. On the snowboard, 5 of 5 and 4 of 5, 6:49.48 with no falls | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above) | ✅ all but a look at it, which needs a display |
-| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. 0.244 ms a tick on average at the cap, 1.016 ms at the 99th percentile, and 1.718 ms at worst | ✅ all but the playtest, which needs a person |
+| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes scaled by a reference (Zombie survival, "Timing it on a busy machine"): 0.24 ms on average and 1.0 ms at the 99th percentile quiet, unscaled too, and 1.02 to 1.03 ms beside 24 busy processes, where one pass alone reads 15 to 26 ms; with 3 ms more work in each tick it reads 4.0 ms or more and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames. 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
@@ -3534,7 +3584,7 @@ and runs every step after it (`tools/pipeline.sh` holds both lists; `--dry-run` 
 AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'` rides only those,
 with a trace each second). `tools/validate.sh --list` names the gate's steps; `--keep-going` runs on past a
 failure and names each step that failed, `--from <step>` and `--only <step>` run part of it, and each
-step's line gives the load average, since survival's tick budget can fail from load alone. A run with
+step's line gives the load average, to tell a real failure from a busy machine. A run with
 `--from` or `--only` ends `validate: partial`: only a whole run counts as the gate.
 `tools/ride_trace.sh record <dir>` rides every run on all three profiles (`TRACE_RIDERS="ski"` picks
 some) and writes a
