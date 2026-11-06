@@ -80,7 +80,8 @@ def expect_built(name, ok, *words, change=None, library=True, broken=False, **kw
                 f.write(" ")
         if broken:
             write(root, "game/manifest.json", "{")
-        r = subprocess.run([os.path.join(root, "tools/tick.sh"), "built"], capture_output=True, text=True)
+        # Through sh, as its #! asks: Windows runs no script by itself (WinError 193).
+        r = subprocess.run(["sh", os.path.join(root, "tools/tick.sh"), "built"], capture_output=True, text=True)
     out = r.stdout + r.stderr
     missing = [w for w in words if w not in out]
     if (r.returncode == 0) != ok or missing or out.count("\n") != 1:
