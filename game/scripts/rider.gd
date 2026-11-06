@@ -113,7 +113,7 @@ const MU_FALL := 0.3        # a body sliding on its ski clothes (0.19-0.48, Nach
 const TUMBLE_S := 0.5       # s on the clothes before the skis come round and the edges dig in
 const GETUP_V := 1.0        # m/s, slow enough to get up ...
 const GETUP_S := 0.8        # ... after this long
-const SLIDE_MAX_S := 2.0    # s down at most, stopped or not (off a drop it may still be falling)
+const SLIDE_MAX_S := 2.0    # s down on the snow at most, stopped or not; falling to it doesn't count (the owner, 2026-11-06)
 const WALL_NORMAL_Y := 0.5  # a contact with a normal flatter than this is a wall
 const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const FLOOR_SNAP := 0.6     # m, how far under it the rider keeps to the snow
@@ -242,6 +242,8 @@ var impacts: Array = []
 ## Down after a crash, until it gets up; seconds since the crash.
 var fallen := false
 var fall_s := 0.0
+## Of fall_s, the seconds in the air: the get-up's cap (SLIDE_MAX_S) counts the rest, the time on the snow.
+var _fall_air_s := 0.0
 ## Landings and crashes since place() (see the signals).
 var landings: Array = []
 var crashes: Array = []
@@ -430,6 +432,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	sunk = false
 	fallen = false
 	fall_s = 0.0
+	_fall_air_s = 0.0
 	_down_s = 0.0
 	riding_switch = false
 	collision_mask = 1 | WATER_LAYER
@@ -1217,6 +1220,8 @@ func _in_air(v: Vector3, dt: float) -> Vector3:
 		_start_air(ground_normal)
 	on_snow = false
 	air_s += dt
+	if fallen:
+		_fall_air_s += dt
 	var yaw := clampf(steer * AIR_TURN + spin * SPIN_RATE, -SPIN_RATE, SPIN_RATE) * dt
 	heading = heading.rotated(Vector3.UP, -yaw)
 	_air_yaw += yaw
@@ -1600,6 +1605,7 @@ func _crash(why: String, info: Dictionary) -> void:
 	_walk_v = 0.0
 	fallen = true
 	fall_s = 0.0
+	_fall_air_s = 0.0
 	_down_s = 0.0
 	charge = 0.0
 	_was_jump = false
@@ -1623,8 +1629,8 @@ func knock_down(by: String, push: Vector3) -> void:
 
 ## Down on the snow after a crash: the body slides on its clothes for TUMBLE_S, then the skis come
 ## round below it, across the slide, and the edges stop it as they stop a skid (GRIP), holding the
-## slope's pull across them, until it is slow enough to get up. It gets up facing the way it slid,
-## and rides on from there.
+## slope's pull across them, until it is slow enough to get up, or SLIDE_MAX_S on the snow at most:
+## a crash high up falls first, and lands down. It gets up facing the way it slid, and rides on from there.
 func _slide_down(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	var g := Vector3(0.0, -G, 0.0)
 	v -= n * v.dot(n)
@@ -1642,9 +1648,10 @@ func _slide_down(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if on_water:
 		_sink()
 	_down_s = _down_s + dt if v.length() < GETUP_V else 0.0
-	if _down_s >= GETUP_S or fall_s >= SLIDE_MAX_S:
+	if _down_s >= GETUP_S or fall_s - _fall_air_s >= SLIDE_MAX_S:
 		fallen = false
 		fall_s = 0.0
+		_fall_air_s = 0.0
 		_down_s = 0.0
 	return v
 
