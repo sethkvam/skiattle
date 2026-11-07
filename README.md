@@ -783,10 +783,11 @@ A crashed skier is down and ignores the keys. It slides 0.5 s on its clothes (μ
 2016 measured 0.19–0.48 for ski fabrics on snow, and only the roughest enough to stop a sliding skier on
 beginner and intermediate slopes). Then its skis come round below it, across the slide, and the edges
 stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s on the snow after the crash, it gets up
-facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The 2 s count only the time on the snow (the
-owner's call on 2026-11-06, task I4): a rider that crashes into a wall 44 m over flat snow falls 3.00 s, lands down, and
-gets up 0.78 s later, where before the 3 s in the air counted and it got up the frame it landed. The 0.5 s on the clothes
-still count from the crash, so a rider that falls for longer than that lands with its edges already in. The HUD's trick line says how
+facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The 0.5 s and the 2 s count only the time on the
+snow (the owner's calls on 2026-11-06, tasks I4 and I5): a rider that crashes into a wall 44 m over flat snow falls 3.00 s, lands down,
+and gets up 0.78 s later, where before the 3 s in the air counted and it got up the frame it landed. Over a 30° slope the same
+crash lands at 13.5 m/s and slides 0.50 s on its clothes before the edges dig in, where before they were in 0.02 s after it
+landed. The HUD's trick line says how
 each landing went: "Landed", "Hard landing", "Stumbled" or "Crashed", with the EFH and why.
 
 **Trick keys at GO.** A rider starts 0.15 m over the snow, which is 0.18 s of air, too short for any trick. So trick keys count for
@@ -1676,7 +1677,7 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
 | First Hill to Smith Tower | 91.7 s | 81.8 s | 85.4 s | 92.0 s |
-| Pike Street to the piers | 229.0 s | 228.0 s | 227.0 s | 230.3 s |
+| Pike Street to the piers | 229.0 s | 222.6 s | 225.5 s | 230.3 s |
 | Queen Anne to the Needle | 193.6 s | 181.9 s | 184.2 s | 189.6 s |
 | Beacon Hill to the stadiums | 371.0 s | 349.7 s | 352.8 s | 362.1 s |
 | Phinney Ridge to Gas Works | 376.5 s | 346.4 s | 352.8 s | 365.6 s |
@@ -1687,11 +1688,12 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | High Point to the Fauntleroy ferry | 619.4 s | 596.9 s | 600.2 s | 609.4 s |
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
-They fall 0–3 times a run, where the plain autopilot falls on none of the ten, and get up and ride on. On Pike Street Ines falls
-three times and Kai twice and both still beat the plain autopilot; Wren falls once and finishes behind it. Wren falls twice on
+They fall 0–2 times a run, where the plain autopilot falls on none of the ten, and get up and ride on. On Pike Street Kai and
+Ines fall twice each and both still beat the plain autopilot; Wren falls once and finishes behind it. Wren falls twice on
 Kinnear Park and finishes behind it there, and on First Hill, where nobody falls since F1 graded James Street, it finishes behind
-at its lower limits. Those two races moved with task I4, since a rival gets up from a fall by the rider's own rules: before it
-Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park in 159.3 s.
+at its lower limits. Those two races moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
+before I4 Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park
+in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times.
 
 **Knocks and grudges.** Two riders touch within 0.8 m of each other (the 0.3 m bodies and their arms) and 1.5 m of height.
 At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
@@ -2599,7 +2601,7 @@ numbers are in `data/out/verify_report.json`.
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | Trick keys at GO (`test_rider_physics.gd` on all three profiles with a driver that holds keys; `test_free_ride.gd` with the real keys through `Input`; `test_heli.gd`): each trick key held from before GO; a flip key held on a first start, Restart, R, a free-ride's start and put-back and a bus trip; a key pressed in the drop; a key held through a heli's door and one pressed after it opens; a flip on a web taken in the drop | Every held key lands clean with no trick, no points and no crash, is still dead in the jump after, and counts once let go and pressed again. Before T7 the flip crashes on all six starts, and through the door until this was added. A spin pressed off the door reaches a 180 and lands clean, a flip pressed there and held on crashes, and a flip counts on the web | ✅ clean on every start, on every profile |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
-| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features); and each course's first 50 m, until the ride first passes 50 m, where a fall or a landing over 1.5 m EFH fails it (task G4) | 15/15: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 68–619 s, mean 7.2–14.5 m/s, top 17.4–27.5 m/s, at most 6.3 m off the line (Interlaken; the others 2.2 m), one hit of 5.0 m/s on Interlaken's ground; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from 12.0 to 7.7 m/s. One run falls twice and gets up (Falls the autopilot still takes, below). On the snowboard 15/15 as well, 2 runs with 3 falls. In the first 50 m no course falls on either profile, and the one landing on each is the test's own drop at the start, 1.10–1.22 m EFH (First Hill to Smith Tower 1.22 m). That drop takes most of the check's 1.5 m: the test sets the rider 1.15 m over the snow, 1 m higher than `ride.gd` does, so a start that lands 0.28 m harder than First Hill's fails, such as one on a kerb's edge, though the game drops the rider there 1 m less. If it fails a start like that, move the start with `start_m` in `51_runs.py`; the 1.5 m stays | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s, no fall in the first 50 m and no landing there over 1.5 m EFH |
+| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features); and each course's first 50 m, until the ride first passes 50 m, where a fall or a landing over 1.5 m EFH fails it (task G4) | 15/15: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 67–619 s, mean 7.2–14.5 m/s, top 17.4–27.5 m/s, at most 6.3 m off the line (Interlaken; the others 2.2 m), one hit of 5.0 m/s on Interlaken's ground; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from 12.0 to 7.7 m/s. One run falls twice and gets up (Falls the autopilot still takes, below). On the snowboard 15/15 as well, 2 runs with 3 falls. In the first 50 m no course falls on either profile, and the one landing on each is the test's own drop at the start, 1.10–1.22 m EFH (First Hill to Smith Tower 1.22 m). That drop takes most of the check's 1.5 m: the test sets the rider 1.15 m over the snow, 1 m higher than `ride.gd` does, so a start that lands 0.28 m harder than First Hill's fails, such as one on a kerb's edge, though the game drops the rider there 1 m less. If it fails a start like that, move the start with `start_m` in `51_runs.py`; the 1.5 m stays | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s, no fall in the first 50 m and no landing there over 1.5 m EFH |
 | The start check against starts it must fail (`test_start_check.gd`), on skis and the snowboard: Red Square's line from 13 m behind its first point, on Raitt Hall's eave 19.4 m over the line, as it started before F1; and Kinnear Park's started on the bank above its line at 147 m, open terrain 12.3 m over the line, which `51_runs.py`'s start assert passes. Each rides the next 100 m of its line. Also that `test_runs.gd` checks the city's starts and only reports a ski area's | Red Square falls at 4.6 m at 8.45 m EFH (the board 8.44 m), Kinnear Park at 5.6 m at 3.56 m on both. Each finishes, at most 3.5 m off the line with no hit, so it passes every other rule and fails on a landing over 1.5 m in its first 50 m alone, which the log names | ✅ both fail the start check, on both profiles, in 11–18 s |
 | What rode before a ride (`tools/ride_order.sh`, `test_rider_physics.gd`): High Point, the Interlaken ravine and Kinnear Park, on skis and on the board, each alone in a new scene and straight after Lumen Field's big air and after Red Square; and `place()` after a landing, a grind and, on the snowskate, a manual and a flick, against a new rider | 12 of 12 orders the same as the run alone, by the hash of every tick and the whole result (0 of 12 before T4, one of them sinking at 3,367 m). The 89 variables `place()` must clear read as on a new rider, with 4 kept for a named reason; no engine contact is left, and the first tick reads no floor (What rode before a ride, below) | ✅ every order the same on every tick; every variable but the 4 like a new rider's, on all three profiles |
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls | ✅ |
@@ -2916,18 +2918,22 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Northway Bowl (Crystal) | 65 m | tilted, 10.3 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
 | pickhandle ridge (Crystal) | 1409 m | 9.8 m/s into a tree | a trunk or bough met faster than the 7.7 m/s wall threshold | Autopilot: it steers round trunks, and missed this one |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 12 falls in 8 runs. In the city:
+On the snowboard (`--rider snowboard`) the same ride tests take 11 falls in 8 runs. In the city:
 Volunteer Park's tilted landing (2.7 m at 192 m) and two on the Interlaken ravine (5.0 m at 475 m, 3.9 m at 531 m). At Baker: Pan Face
-(4.8 m), The Canyon (3.8 m at 57 m, 3.1 m at 206 m, tilted at 272 m, then 8.0 m/s into the ground at 335 m) and Gunners Bowl
+(4.8 m), The Canyon (3.8 m at 57 m, tilted at 272 m, then 8.3 m/s into the ground at 342 m) and Gunners Bowl
 (5.1 m at 58 m, where the skis fall twice). None at Stevens. At Crystal: Bear Pits (4.3 m), Northway Bowl (tilted, 10.3 m) and
 Snake Pit (4.7 m at 167 m), which the skis ride clean. It misses The Canyon's lip at 280 m and pickhandle ridge's tree: a different
 speed at the same lips, not a better rider.
 
-Two of the rider's hand-overs (task I4, 2026-11-06) moved these rides without adding or taking away a fall. Northway Bowl's
-downed rider slides off its band through the air, and the 2 s most a rider stays down now counts only the time on the snow, so
-it gets up later: 31.32 s on skis (31.40 s before) and 31.20 s on the board (30.72 s). And the autopilot's stuck timer no
-longer counts while the rider is down: on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped
-a second later, and now ride on, in 67.22 s on skis (67.97 s) and 70.05 s on the board (70.70 s).
+The rider's hand-overs (tasks I4 and I5, 2026-11-06) moved these rides. A downed rider's 2 s most down (I4) and 0.5 s on its
+clothes before the edges dig in (I5) count only the time on the snow. Northway Bowl's downed rider slides off its band through
+the air, so it tumbles where it lands and gets up later: 33.12 s on skis (31.40 s before I4, 31.32 s after it) and 31.82 s on
+the board (30.72 s, 31.20 s), each with its one fall. The board no longer falls on The Canyon at 206 m (3.1 m EFH): from the fall
+at 57 m, whose first half second was partly in the air, it now tumbles longer, goes on down another way, and rides the run in
+76.35 s (79.28 s) with a 5.8 m/s hit, under the 8 m/s the ride test counts as a crash. And the autopilot's stuck timer no longer
+counts while the rider is down (I4): on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped a
+second later, and now ride on, in 67.23 s on skis and 70.72 s on the board (67.97 s and 70.70 s before I4; I5's longer tumble
+after the same fall gives back the 0.67 s the board saved).
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
