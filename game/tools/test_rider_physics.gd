@@ -68,7 +68,8 @@
 # After the rope lets go over its anchor, within MIN_ROPE, down or at a wall ride's start, a web key still held shoots
 # nothing until it is let go and pressed again, and a press after a miss let go shoots on its first frame.
 # A crash into a wall 44 m up falls about 3 s, lands down, and gets up GETUP_S after the touchdown: the cap of
-# SLIDE_MAX_S counts only the time on the snow. The autopilot's stuck timer stays at nothing while the rider is down
+# SLIDE_MAX_S counts only the time on the snow; the same crash over a 30° slope tumbles TUMBLE_S on its clothes from the
+# touchdown before its edges dig in. The autopilot's stuck timer stays at nothing while the rider is down
 # and after a put-back. On the snowskate a slide before a hop and one after it are two records.
 #
 # place() after a landing, a grind and, on a deck, a manual and a flick: every script variable reads as on a new
@@ -175,6 +176,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _keys_at_go(world) and ok
 	ok = await _drops(world) and ok
 	ok = await _high_fall(world) and ok
+	ok = await _tumble_after_fall(world) and ok
 	ok = await _walls(world) and ok
 	ok = await _pops(world) and ok
 	ok = await _grinds(world) and ok
@@ -2707,6 +2709,50 @@ func _slide_air_slide(world: Node3D) -> bool:
 	print("across %.1f°: slid out %s, hopped %.2f s and landed %s, slid out again as a record of its own %s (%d records)  -> %s"
 			% [deg, first, air, l.result, second, rider.slides.size(), "PASS" if good else "FAIL"])
 	await _free(rider)
+	body.queue_free()
+	await physics_frame
+	return good
+
+
+## The tumble after a crash high up (the owner, 2026-11-06): a wall met too fast 44 m over a 30° slope puts the rider down, it
+## falls about 3 s, and from the touchdown it slides TUMBLE_S on its clothes, which on 30° keeps its speed (g sin 30° is more
+## than μ g cos 30°), before the edges dig in and take a share of it every frame. Before, the fall counted towards the 0.5 s
+## and the edges were in as it landed.
+func _tumble_after_fall(world: Node3D) -> bool:
+	var slope := deg_to_rad(30.0)
+	var body := _flat(world, Vector3(40.0, 1.0, 400.0), 1)
+	body.rotation.x = slope  # falls away towards +z, through the origin
+	var wall := _flat(world, Vector3(20.0, 100.0, 1.0), 1)
+	wall.position = Vector3(0.0, 90.0, -10.5)  # its face at z = -10, from under the slope to 90 m up
+	var rider: CharacterBody3D = await _clear_rider(world)
+	rider.place(Vector3(0.0, 10.0 * tan(slope) + 44.0, -8.0), Vector3.FORWARD)
+	rider.velocity = Vector3.FORWARD * 20.0
+	var crashed := await _until(func(): return rider.fallen, 1.0)
+	var t_crash: float = rider.clock
+	var landed := await _until(func(): return rider.on_snow, 5.0)
+	var t_land: float = rider.clock
+	var down: bool = rider.fallen
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	# The first frame the speed falls by half what the edges take in a frame (10/s on skis and the board, 4/s on the deck):
+	# the edges are in. On the clothes it rises.
+	var edge_loss: float = 1.0 - exp(-minf(_profile.grip, _profile.grip_heel) * dt)
+	var t_edges := -1.0
+	var was: float = rider.velocity.length()
+	var at_land := was
+	for i in 2 * Engine.physics_ticks_per_second:
+		await physics_frame
+		var v: float = rider.velocity.length()
+		if v < (1.0 - 0.5 * edge_loss) * was:
+			t_edges = rider.clock
+			break
+		was = v
+	var tumbled := t_edges - t_land
+	var good: bool = crashed and rider.crashes[0].why == "wall" and landed and down and t_land - t_crash > 2.5 and at_land > 5.0 \
+			and absf(tumbled - Rider.TUMBLE_S) <= 2.0 * dt
+	print("crashed into a wall 44 m over a 30° slope: fell %.2f s, down as it lands %s at %.1f m/s, tumbled %.2f s on the snow before the edges dug in (TUMBLE_S %.1f s)  -> %s"
+			% [t_land - t_crash, down, at_land, tumbled, Rider.TUMBLE_S, "PASS" if good else "FAIL"])
+	await _free(rider)
+	wall.queue_free()
 	body.queue_free()
 	await physics_frame
 	return good
