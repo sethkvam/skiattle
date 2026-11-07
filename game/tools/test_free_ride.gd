@@ -49,7 +49,9 @@ const STEVENS_SEED := 7
 const SESSION_MOVED_M := 300.0  # m ridden in a session that shows it went somewhere: hills hold it to walking pace
 const FLIP_KEY := "ride_flip_front"
 const SLOPE_DEG := 20.0        # the plane the step-up and skins climb, as in test_rider_physics.gd
-const PLANE_UP_M := 400.0      # m over the ground at FAR_OFF the plane's middle stands: clear of the ground, roofs and trees
+## The middle of the plane: over the map's origin, where a box's face is as true as in test_rider_physics.gd (2.5 km out, over
+## Beacon Hill, the same walk read 316.7 m/h, by the driver and by the keys in the lapse alike), and high over every roof.
+const PLANE_AT := Vector3(0.0, 2000.0, 0.0)
 const PLANE_FOOT_M := 380.0    # m along it, down from the middle, a climb starts
 const CLIMB_M := 100.0         # m of height the time lapse is timed over: 19 minutes at Munter's pace
 const PACE_WITHIN := 0.05      # test_rider_physics.gd's tolerance on the pace
@@ -744,8 +746,8 @@ func _skins_event(ride: Node, plane: Node3D) -> bool:
 	return ok
 
 
-## A 20° plane, a box falling towards -z, its middle PLANE_UP_M over the ground at FAR_OFF.
-func _sky_plane(ride: Node) -> StaticBody3D:
+## A 20° plane, a box falling towards -z, its middle at PLANE_AT.
+func _sky_plane(_ride: Node) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -755,7 +757,7 @@ func _sky_plane(ride: Node) -> StaticBody3D:
 	body.add_child(cs)
 	body.rotation.x = -deg_to_rad(SLOPE_DEG)
 	current_scene.add_child(body)
-	body.global_position = Vector3(FAR_OFF.x, ride._free_places().world.height(FAR_OFF.x, FAR_OFF.z) + PLANE_UP_M, FAR_OFF.z)
+	body.global_position = PLANE_AT
 	return body
 
 
