@@ -1230,22 +1230,26 @@ func _trick_keys_text() -> String:
 
 func _update_trick_hud() -> void:
 	var names: Array = rider.air_tricks()
-	if rider.changing_over():
-		_trick.text = "Changing over"
-	elif rider.on_skins():
-		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until \
-				else "On skins   %d m/h up" % roundi(maxf(rider.velocity.y, 0.0) * 3600.0)
-	elif rider.wall_riding:
-		_trick.text = "Wallride"
-	elif rider.grinding:
-		var mark := clampi(roundi(rider.grind_lean / Rider.GRIND_FALL * 5.0) + 5, 0, 10)
-		_trick.text = "Grind %d m   %s|%s" % [roundi(rider.grind_m), "-".repeat(mark), "-".repeat(10 - mark)]
-	elif rider.rope:
-		_trick.text = " + ".join(PackedStringArray(["Web %d m" % roundi(rider.rope.length)] + names))
-	elif not names.is_empty():
-		_trick.text = " + ".join(PackedStringArray(names))
-	else:
-		_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
+	# By Rider.mode(). Down and sunk have no line of their own: they show the crash's, or the air's tricks. Before mode() a
+	# rider sunk on skins read "On skins" until it was put back, and one that crashed on a web "Web" for that frame.
+	match rider.mode():
+		Rider.Mode.CHANGING:
+			_trick.text = "Changing over"
+		Rider.Mode.SKINS:
+			_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until \
+					else "On skins   %d m/h up" % roundi(maxf(rider.velocity.y, 0.0) * 3600.0)
+		Rider.Mode.WALL:
+			_trick.text = "Wallride"
+		Rider.Mode.GRIND:
+			var mark := clampi(roundi(rider.grind_lean / Rider.GRIND_FALL * 5.0) + 5, 0, 10)
+			_trick.text = "Grind %d m   %s|%s" % [roundi(rider.grind_m), "-".repeat(mark), "-".repeat(10 - mark)]
+		Rider.Mode.ROPE:
+			_trick.text = " + ".join(PackedStringArray(["Web %d m" % roundi(rider.rope.length)] + names))
+		_:
+			if not names.is_empty():
+				_trick.text = " + ".join(PackedStringArray(names))
+			else:
+				_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
 
 
 func _on_landed(l: Dictionary) -> void:
@@ -2388,6 +2392,7 @@ func _heli_back() -> void:
 	if _trees:
 		_trees.target = _free_body()
 		_trees.fill_now()
+	_free_body().visible = true  # a flight stopped after its pickup had it aboard
 	_pause_rider(_free_pause > 0.0)
 
 
@@ -2401,7 +2406,9 @@ func _heli_failed() -> void:
 ## The door opens: the rider falls from the hover and lands as any rider lands.
 func _heli_dropped(f) -> void:
 	_heli = null
-	_end_foot()  # aboard on foot: it lands on the plank
+	if on_foot:  # aboard on foot: it lands on the plank, whose colliders fill at the drop, not where it stepped out
+		rider.global_position = f.drop.pos
+		_end_foot()
 	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
 	rider.visible = true
 	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
