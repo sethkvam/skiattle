@@ -374,6 +374,7 @@ func _gates(ride: Node) -> bool:
 			free_push == CITED_MS and ride.rider.profile == ride.profiles[0] and ride.profiles[0].skate_max < CITED_MS) and ok
 	await _leave_event(ride)
 	ok = _check("Leaving it: riding free again at its gate, no event and no menu", ride.free_ride != null and ride.active_event.is_empty() and not ride._menu.visible) and ok
+	ok = _check("  and the event's ghost gone with it: nothing recording, no figure", ride.ghosts.recording == null and ride.ghosts.figure == null) and ok
 	await _until_riding(ride)
 	for i in Engine.physics_ticks_per_second:
 		await physics_frame
@@ -403,6 +404,22 @@ func _gates(ride: Node) -> bool:
 	await physics_frame
 	await physics_frame
 	ok = _check("the autopilot wandering through a gate starts nothing", ride.free_ride != null) and ok
+	ride._toggle_autopilot()
+	await physics_frame
+	await physics_frame
+	ok = _check("  nor taking the keys back inside it", ride.free_ride != null and ride.rider.driver == ride._keys) and ok
+	# A put-back that lands in a gate: the run's start a gate stands on is where the nearest street or piste is.
+	var on_start: Array = gates.filter(func(g): return places.nearest(g.pos, g.dir).pos.distance_to(g.pos) <= FreeRide.GATE_R_M)
+	ok = _check("a gate at a put-back's place (%d of %d)" % [on_start.size(), gates.size()], not on_start.is_empty()) and ok
+	if not on_start.is_empty():
+		var g1: Dictionary = on_start[0]
+		ride.start_free_ride(g1.pos + g1.dir * (FreeRide.REARM_M + 10.0), g1.dir)
+		await _until_riding(ride)
+		ride.rider.global_position = g1.pos + Vector3.UP * 0.2  # put back from here, before a frame sees it in the gate
+		ride._free_ride_back("asked")
+		for i in 2 * Engine.physics_ticks_per_second:
+			await physics_frame
+		ok = _check("  put back into %s's gate: it starts nothing" % g1.name, ride.free_ride != null and ride.active_event.is_empty()) and ok
 	ride._show_menu()
 	ok = _check("Esc from a free-ride: the menu", ride.state == ride.State.MENU and ride._menu.visible and not get_root().get_node("Maps").free_riding) and ok
 	return ok
