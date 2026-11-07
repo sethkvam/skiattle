@@ -511,7 +511,10 @@ func _stand(w: PackedFloat64Array) -> void:
 		_hands(w, 0.34, 0.98, 0.14)
 
 
-## What this frame's state wants. The first of these that holds sets the pose.
+## What this frame's state wants. The first of these that holds sets the pose. It reads the Pose's flags, not rider.gd's
+## mode(): the walker, the ghosts and capture.gd fill a Pose with no rider behind it. Down, a grind and a wall ride come in
+## mode()'s order (a grind and a wall ride never hold together); the air comes before changing over and skins, which mode()
+## puts first, so a rider on skins that drops off a curb takes the air's pose as any rider does.
 func _choose(p: Pose, delta: float, right: Vector3) -> void:
 	var w := _want
 	_frame_for(p)
