@@ -179,7 +179,7 @@ func _cross() -> bool:
 			and first.slice(2, 4).any(func(h): return b.seeds[1] in h.riders)) and ok
 	# Heats until the finals are run.
 	var heats := 0
-	while not ride._over and heats < 4:
+	while ride._result != ride.Result.OVER and heats < 4:
 		ride._next()
 		heats += 1
 		var h: Dictionary = ride.heat
@@ -473,7 +473,7 @@ func _big_air_judged(ride: Node) -> bool:
 			await physics_frame
 		ride.rider.driver = TrickDriver.new(ride.course, tricks[k][0], tricks[k][1], tricks[k][2])
 		var t := 0.0
-		while not (ride._ready_next or ride._over) and t < 120.0:
+		while ride._result not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < 120.0:
 			await physics_frame
 			t += 1.0 / Engine.physics_ticks_per_second
 		var a: Array = ride.scoring.watch.airs.filter(func(x): return not x.tricks.is_empty())
@@ -485,7 +485,7 @@ func _big_air_judged(ride: Node) -> bool:
 	var j = ride.judged
 	var scores: Array = j.runs.map(func(r): return r.score)
 	var names: Array = j.runs.map(func(r): return r.trick)
-	ok = _check("3 jumps judged, landed with their tricks: %s" % [names], j.done() and ride._over and names[0] == names[1] and names[0] != names[2] and names[2] == "Backflip"
+	ok = _check("3 jumps judged, landed with their tricks: %s" % [names], j.done() and ride._result == ride.Result.OVER and names[0] == names[1] and names[0] != names[2] and names[2] == "Backflip"
 			and names[0].contains("360")) and ok
 	ok = _check("off J1's lip they go up, against its top (%.2f m): %.2f, %.2f, %.2f m" % [airs[0][0].top_m, airs[0][0].height_m, airs[1][0].height_m, airs[2][0].height_m],
 			airs.all(func(a): return a.size() == 1 and a[0].height_m > 1.0 and a[0].height_m < 2.0 * a[0].top_m)) and ok
@@ -562,7 +562,7 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	print("    ridden in %.1f s: %s" % [t, hits.map(func(x): return "%s, %.2f m up (of %.2f), EFH %.2f, %s%s" % [Judging.trick_of(x), x.height_m, x.top_m, x.efh, x.result, ", sweet" if x.sweet else ""])])
 	print("    %s -> %s, %.2f" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score])
 	ok = _check("ridden forward: at most %.2f m back on the line, %d frames off new ground, %d hits void, %d counted" % [back, stale, w.replayed, hits.size()],
-			ride._over and stale == 0 and w.replayed == 0 and hits.size() >= 1 and back <= Judging.BACK_M) and ok
+			ride._result == ride.Result.OVER and stale == 0 and w.replayed == 0 and hits.size() >= 1 and back <= Judging.BACK_M) and ok
 	return ok
 
 
@@ -591,7 +591,7 @@ func _big_air(ride: Node) -> bool:
 	var tricks: Array = j.runs.map(func(r): return "'%s'" % r.trick)
 	var falls: Array = seen.map(func(r): return r.crashes.map(func(c): return "%s %.1f m EFH" % [c.why, c.get("efh", 0.0)]))
 	ok = _check("3 jumps through the hook (tricks %s, falls %s): %.0f counts, %s" % [tricks, falls, j.result(), medal],
-			seen.size() == 3 and j.done() and ride._over and j.result() == 95.0 and medal == "bronze"
+			seen.size() == 3 and j.done() and ride._result == ride.Result.OVER and j.result() == 95.0 and medal == "bronze"
 			and seen.all(func(r): return r.time_s < INF and r.has("landings"))) and ok
 	return ok
 
@@ -790,7 +790,7 @@ func _ride_stage(ride: Node, heat := false) -> bool:
 	var hud := not heat
 	var looked := false
 	var limit: float = ride.course.length / 2.0 + 300.0
-	while not (ride._ready_next or ride._over) and t < limit:
+	while ride._result not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if heat and t >= 20.0 and not looked:
@@ -801,7 +801,7 @@ func _ride_stage(ride: Node, heat := false) -> bool:
 			hud = _check("the heat's places on the HUD at 20 s: %s (%s)" % [ride._positions.text.replace("\n", " | "),
 					", ".join(PackedStringArray(along))], ride._positions.text.split("\n").size() == 4)
 	print("    %.1f s ridden: %s" % [t, ride._middle.text.replace("\n", " | ")])
-	return (ride._ready_next or ride._over) and hud
+	return ride._result in [ride.Result.READY_NEXT, ride.Result.OVER] and hud
 
 
 ## Each wall hit by the riders on the course before it finished, the rider among them: past the line it brakes

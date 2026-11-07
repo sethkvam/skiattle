@@ -206,7 +206,7 @@ func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 	ok = _check("seeded %d of %d" % [b.seeds.find(Events.PLAYER) + 1, b.seeds.size()], b.seeds.size() == 16
 			and b.seeds.all(func(id): return b.times[id] < INF)) and ok
 	var heats := 0
-	while not ride._over and heats < 4:
+	while ride._result != ride.Result.OVER and heats < 4:
 		ride._next()
 		heats += 1
 		var name: String = ride.heat.name
@@ -215,7 +215,7 @@ func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 		ok = _clean(run, clean) and ok
 	var names: Array = b.rounds.map(func(r): return r.name)
 	ok = _check("rounds: %s; the rider %s of %d" % [", ".join(PackedStringArray(names)), Events.ordinal(b.place_of(Events.PLAYER)), b.places.size()],
-			ride._over and names == ["Quarterfinal", "Semifinal", "Finals"] and b.places.size() == 16) and ok
+			ride._result == ride.Result.OVER and names == ["Quarterfinal", "Semifinal", "Finals"] and b.places.size() == 16) and ok
 	return ok
 
 
@@ -257,7 +257,7 @@ func _exterminator(ride: Node) -> bool:
 		var run := await _ride_stage(ride)
 		times[kind] = ride._player_finish
 		ok = _check("%s %s: %s, %s by its limits" % [ride.profile.kind, _stage_line(run), ride._middle.text.replace("\n", " | "),
-				Events.medal_for_time(ride._player_finish, limits)], run.done and ride._over and ride.judged.best() == ride._player_finish
+				Events.medal_for_time(ride._player_finish, limits)], run.done and ride._result == ride.Result.OVER and ride.judged.best() == ride._player_finish
 				and ride.judged.runs.size() == 1) and ok
 		ride._show_menu()
 	var t: float = times.ski
@@ -348,7 +348,7 @@ func _ride_stage(ride: Node) -> Dictionary:
 	var limit: float = ride.course.length / 2.0 + 300.0
 	var hits := []
 	var falls := []
-	while not (ride._ready_next or ride._over) and t < limit:
+	while ride._result not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if ride.state == ride.State.RIDE:
@@ -358,7 +358,7 @@ func _ride_stage(ride: Node) -> Dictionary:
 		print("    hit: %.1f m/s lost into %s at %.0f m" % [h.loss, h.collider, ride.course.locate(h.pos).s])
 	for c in falls:
 		print("    fall: %s" % c.why)
-	return {"done": ride._ready_next or ride._over, "time": ride._player_finish, "hits": hits, "falls": falls.size(),
+	return {"done": ride._result in [ride.Result.READY_NEXT, ride.Result.OVER], "time": ride._player_finish, "hits": hits, "falls": falls.size(),
 			"walls": falls.filter(func(c): return c.why == "wall").size()}
 
 
