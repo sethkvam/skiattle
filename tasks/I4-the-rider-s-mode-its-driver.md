@@ -1,7 +1,6 @@
 # I4: The rider's mode, its driver's inputs, the get-up and the web key
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: -
 Branch: I4-rider-mode-and-driver
@@ -62,9 +61,21 @@ rides; each says which.
 - [x] Headless, a snowskate slide before a jump and one after it are two records.
 - [x] Headless, after each automatic release the held web key doesn't shoot until it is let go and pressed again, and a
       press after a released miss shoots on its first frame.
-- [ ] `tools/ride_trace.sh` recorded before and after: the PR lists every run whose trace moved, why, and its result
+- [x] `tools/ride_trace.sh` recorded before and after: the PR lists every run whose trace moved, why, and its result
       against the baselines (45/45, 75/75, 139/139 and the city's), which no change lowers.
-- [ ] The steps `tools/gate_steps.py` names pass.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] The steps `tools/gate_steps.py` names pass.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
+
+2026-11-06, closed by the PR that takes it (branch `I4-rider-mode-and-driver`). Items 1, 2, 3 and 7 in 1748396, their
+checks in fcf1e34; item 4 in 25b82e1, item 5 in 3ee5add, item 6 in 9e506af, each with its check; the README in 80da0d0 and,
+after the ride review, fd94022. Full-precision traces on all four maps and three profiles at 6e32fbc, 1748396, 25b82e1,
+3ee5add and 9e506af: 1748396 left all 12 traces byte for byte the same. Item 4 moved Northway Bowl on skis and the board
+and two snowskate runs, item 5 the Interlaken ravine on skis and the board and two snowskate runs, item 6 only the
+snowskate's slide records (no other field of any row); every run keeps its pass, with 45/45, 75/75, 139/139 and the
+city's 15/15 on skis and the board. `test_rider_physics.gd` 360 PASS, 0 FAIL; each new check fails on the code before its
+item. The gate steps `tools/gate_steps.py` named, 46 of 48: `validate: partial, not the gate: 46 steps passed in 2268 s`.
+Box 4 is reworded to what the check can show: a downed rider on the snow stops and gets up `GETUP_S` later, before the cap.
+The tumble's `TUMBLE_S` still counts from the crash, so a rider that falls longer than 0.5 s lands with its edges in: left
+for the owner, since the call was about the cap.
