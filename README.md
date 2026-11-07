@@ -347,9 +347,35 @@ there. The markers add no collider.
 S8's colliders differ from S7's in plaza ledges only, 43 added and 66 gone, the nearest 16.1 m from a run's line and
 16.3 m, so the cuts above are unchanged and `features.json` is byte-identical. Ridden in sequence on the same code, S7's
 spots against S8's, 10 of the 13 courses on skis and 11 on the board match in every field, with the same falls and no
-hits. The rest move by at most 0.95 s, the Admiral Way cross on the board. No changed collider is within 2.3 km of it
-or 1.4 km of High Point, the others that moved, so as in S7 a change in the spots can shift a sequence's timings
-with no spot in reach.
+hits. The rest moved by at most 0.95 s, the Admiral Way cross on the board, which gained a 4th landing. No changed collider
+is within 2.3 km of it or 1.4 km of High Point, the others that moved, so then, as in S7, a change in the spots could shift a
+sequence's timings with no spot in reach.
+
+That was before T4 (What rode before a ride), and neither moves now. Ridden on `main` at `3dad807` (task G7: `tools/ride_trace.sh`
+and `test_runs.gd --order`, compared tick by tick with `tools/ride_compare.py`):
+
+| Ride | Skis | Board |
+|---|---|---|
+| The Admiral Way cross alone, on S8's spots | 112.43 s, 3 landings, no fall | 117.95 s, 3 landings, no fall |
+| The cross second in the city's sequence, after Lumen Field | the same on every tick | the same on every tick |
+| All 15 city courses in sequence, with `main`'s spots from before S7 put back | 15 of 15 the same on every tick | 15 of 15 the same on every tick |
+
+The spots put back are the `street_spots.json` that `main`'s data held until #73's rebuild: 2,715 spots then against 3,409 now, of
+which, by kind, OSM ids and first point, 711 are new, 17 gone and 976 changed, and 2,623 placed against S8's 3,317. Only
+`seattle.tscn` was rebuilt for it, and its terrain came out byte for byte the same. So on this code the cross rides alike alone,
+after Lumen Field and among either set of spots, and its 4th landing and 0.95 s can't be read again. Why they came stays inferred.
+Before T4 a ride began on the floor and contacts the last ride left in the engine, and the order Jolt meets contacts in follows the
+bodies' history, which a different set of spots changes (#68's review guessed the physics server meeting a different set of
+bodies). With that state cleared, the other set of spots moves none of the 30 rides.
+
+Admiral to Alki Beach's part on skis is unattributed. On #73's rebuilt data it rode 1.45 m apart from `main`'s old data from 76 s
+in, while that branch's code on the old data rode as `main`'s did, so #73 put it to R4's or S8's data without finding which. It
+isn't the spots now: with the old ones put back it rides 216.63 s with no fall, the same on every tick, and on S8's it rides the
+same alone as after Volunteer Park. Nothing else in that rebuild comes near it. Its line is the same; none of the 1,544 height
+cells that changed is within 1 km of it, the nearest being 5.1 km off; the nearest tree tile that gained or lost a tree is centred
+3.9 km off; and the nearest changed spot is a ledge 28.7 m from its finish. The old ground back in place, R4's and F1's grading
+together, would take a second rebuild, of the terrain, and G7 stopped at one; #73's own code, from before T4, wasn't ridden either.
+What rode before it, carried as above, fits, and is inferred.
 
 A failed read of the full-density returns is tried again (S9, `returnkit.py`), since one stopped a rebuild at about 700
 of 1,151 tiles on 2026-11-03 and the host answered seconds later. A tile gets 5 tries, about 2, 4, 8 and 16 s apart, 30 s
@@ -1020,7 +1046,9 @@ friction, all lock and 183 are slid end to end. The 310th, rail 128 on the water
 11.2 m under the Sound's level in `street_spots.json` (its placed top at −1.63 m). Since task O1 the water takes a rider
 dropped over it, who sinks, which the test checks; until then the rider went through the drawn water onto it and was
 blocked 1.8 m on. The longest whole one is rail 266 (OSM ways 51480299 and
-48786854): 52 m, 8.1 to 14.1 m/s.
+48786854): 52 m, 8.1 to 14.1 m/s. The test takes the rails longest first, and two of one length by `Spots.key_of`, which a
+rebuild keeps, as `test_spot_book.gd` does (task G7): Godot's sort isn't stable, and the group's order follows `spot_id`. The 310
+have 310 lengths today, so no tie arises and no order moved.
 
 ### The snowskate
 
