@@ -89,6 +89,8 @@ const PLACE_KEEPS := {
 	"profile": "what it rides: the player's pick outlasts a run",
 	"figure": "the node the player sees",
 	"_figure_pose": "the figure's scratch, written whole by place()",
+	"climb_budget": "the mode's: a free-ride sets it as it starts (ride.gd's tour_allowed), and a put-back is part of the ride",
+	"climb_left": "the free-ride's step-up spent so far: a put-back or clicking back in doesn't rest the legs",
 }
 
 

@@ -589,7 +589,8 @@ func _the_plank(ride: Node) -> bool:
 		await physics_frame
 	ride._free_ride_back("asked")
 	await physics_frame
-	ok = _check("  %.1f m/s" % r.profile.skate_max, not r.on_skins() and r.profile.skate_max == push) and ok
+	ok = _check("  still on skins (task D4), over a riding plank of %.1f m/s" % r.riding_profile().skate_max, r.on_skins()
+			and r.riding_profile().skate_max == push) and ok
 	r = await _riding_at(ride, STREET_A, dir)
 	r.driver = Skis.new()
 	await _standing(r)
