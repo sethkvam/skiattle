@@ -79,3 +79,7 @@ item. The gate steps `tools/gate_steps.py` named, 46 of 48: `validate: partial, 
 Box 4 is reworded to what the check can show: a downed rider on the snow stops and gets up `GETUP_S` later, before the cap.
 The tumble's `TUMBLE_S` still counts from the crash, so a rider that falls longer than 0.5 s lands with its edges in: left
 for the owner, since the call was about the cap.
+
+2026-11-06, after #96 merged: the owner's call on it, "Tumble from touchdown". `TUMBLE_S` now counts the time on the snow, as
+`SLIDE_MAX_S` does: task I5, branch `I4-tumble-from-touchdown`. The note above that it still counts from the crash is out of
+date once that merges.
