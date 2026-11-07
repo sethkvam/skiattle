@@ -382,7 +382,7 @@ func _modes_checks() -> void:
 	sound.heard.clear()
 	if _check("the events have a biathlon", not event.is_empty()):
 		var race = Biathlon.Race.new(event, ride._terrain, 1)
-		ride.race = race
+		ride.biathlon = race
 		await physics_frame
 		await physics_frame
 		race.start_bout()
@@ -393,7 +393,7 @@ func _modes_checks() -> void:
 		await physics_frame
 		await physics_frame
 		_check("a shot and a target down: %s" % str(_names()), _names() == ["shot", "target"])
-		ride.race = null
+		ride.biathlon = null
 		await physics_frame
 	sound.heard.clear()
 	var run = Survival.Run.new(FlatWorld.new(), 1)

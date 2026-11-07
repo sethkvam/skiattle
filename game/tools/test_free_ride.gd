@@ -610,8 +610,7 @@ func _the_pause(ride: Node) -> bool:
 	await physics_frame
 	await physics_frame
 	ride.state = ride.State.DONE
-	ride._waiting = false
-	ride._over = true
+	ride._result = ride.Result.OVER
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc over an event that's over: back in the free-ride, the panel down", ride.free_ride != null and ride.active_event.is_empty() and not paused and not panel.visible) and ok
 	await _until_riding(ride)

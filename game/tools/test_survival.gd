@@ -1332,7 +1332,7 @@ func _whole_event(kind: String) -> bool:
 	var level_at := {}
 	var off_max := 0.0
 	var wall_t := Time.get_ticks_msec()
-	while not ride._over and ticks < limit:
+	while ride._result != ride.Result.OVER and ticks < limit:
 		await physics_frame
 		ticks += 1
 		if ride.course != was:
@@ -1347,7 +1347,7 @@ func _whole_event(kind: String) -> bool:
 	print("    %s" % ride._middle.text.replace("\n", " | "))
 	print("    weapons %s, passives %s, %d hits from %d shots, %d spawned, %d recycled, %d rejected on water, %d on roofs" % [r.weapons, r.passives, r.stats.hits, r.stats.shots, r.stats.spawned, r.stats.recycled, r.stats.water, r.stats.roof])
 	ok = _check("survived %s, %d kills (%d bowled over), level %d, %d courses finished, %d shuttle drops, %d chests" % [_clock(r.t), r.kills, r.bowled, r.level, r.courses_done, drops, r.chests],
-			ride._over and r.dead) and ok
+			ride._result == ride.Result.OVER and r.dead) and ok
 	ok = _check("it ended inside the swarm or past the 2:00 gold", r.t > Survival.TIMER_S) and ok
 	print("    the pace: level %d at 5:00, level %d at 10:00 (a Megabonk guide: 10 and 20)" % [level_at.get(5, 0), level_at.get(10, 0)])
 	ok = _check("the shuttle was taken, and the kills paid", drops >= 1 and r.kills > 100 and r.level > 5) and ok
