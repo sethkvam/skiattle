@@ -18,7 +18,10 @@ extends RefCounted
 ##     the snow moves a skier, cos(the rope's angle to the snow). Past the anchor the rope comes taut
 ##     as in the air and lifts the rider off the snow into the swing. Standing higher than its anchor,
 ##     as on a roof it has swung onto, the rider has no use for the web and it lets go.
-##   - The release: the key let go, the rider flies with its velocity and lands like any other air.
+##   - The release: the key let go, the rider flies with its velocity and lands like any other air. A rope that lets go
+##     with the key still down (standing over its anchor, within MIN_ROPE of it, on a wall or a rail, down or sunk)
+##     leaves the key dead until it is let go: a player presses again, as for a trick key held across a start
+##     (rider.gd's _gate_web()). Letting go also clears a miss's retry wait, so the next press shoots at once.
 ##
 ## The ranges, the tow's pull and the aim are game values (README, Web slinging).
 
@@ -58,16 +61,20 @@ func _init(at: Vector3, rope_m: float, name_of := "") -> void:
 ## Each frame the key is down or the rider is on a web, before anything moves: shoots, or lets go.
 ## In the air on a rope the skis take no steering, and follow the swing (_trail_skis()).
 static func frame(r, dt: float) -> void:
-	var stopped: bool = r.wall_riding or r.grinding or r.sunk or r.fallen
-	if r.rope and (not r.web or stopped or _hand(r).distance_to(r.rope.anchor) < MIN_ROPE
-			or (r.is_on_floor() and r.rope.anchor.y < _hand(r).y)):
-		r.rope.let_go(r)
-		r.rope = null
+	var stopped := _stopped(r)
+	if r.rope:
+		var by_itself: bool = stopped or _hand(r).distance_to(r.rope.anchor) < MIN_ROPE \
+				or (r.is_on_floor() and r.rope.anchor.y < _hand(r).y)
+		if by_itself or not r.web:
+			r.rope.let_go(r)
+			r.rope = null
+			# Let go by anything but the key: a key still down shoots no more until it is let go (rider.gd's _gate_web()).
+			r._web_dead = by_itself
 	if r.rope:
 		r.rope.s += dt
 		if not r.is_on_floor():
 			r.steer = 0.0
-	elif r.web and not stopped:
+	elif r.web and not stopped and not r._web_dead:
 		r.web_wait -= dt
 		if r.web_wait <= 0.0:
 			r.web_wait = RETRY_S
@@ -75,6 +82,12 @@ static func frame(r, dt: float) -> void:
 			if not hit.is_empty():
 				r.rope = Self.new(hit.position, hit.position.distance_to(_hand(r)), r.collider_name(hit.collider))
 				r.web_wait = 0.0
+
+
+## Whether the rider can't be on a web: down, sunk, on a wall or on a rail (rider.gd's mode()). Changing over and skins
+## clear the key before this is asked, so they let a rope go as the key does.
+static func _stopped(r) -> bool:
+	return r.mode() in [r.Mode.DOWN, r.Mode.SUNK, r.Mode.WALL, r.Mode.GRIND]
 
 
 ## The place a web would stick right now, or {}. Reads the world and changes nothing.
@@ -271,7 +284,7 @@ class View extends Node3D:
 		var rope: RefCounted = rider.rope if live else null
 		_show_rope(rope, delta)
 		_show_aim(live and rope == null and rider.driver != null and rider.driver.get("shoots") == true
-				and not (rider.sunk or rider.fallen or rider.wall_riding or rider.grinding))
+				and not Self._stopped(rider))
 
 	func _show_rope(rope: RefCounted, delta: float) -> void:
 		if rope != _rope:
