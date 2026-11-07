@@ -60,7 +60,8 @@ ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "
 # building, so the run starts on the snow. A whole number of metres: the autopilot reads the snow every 0.5 m of
 # the line from its start, so the readings past the new start fall where they fell, and its plan stays (start_at).
 # "grade" names stretches ((e, n), (e, n)) of the line whose ground 50_export_engine.groom() grades straight between
-# the two ends, where the lidar shows a steady street that the DEM's gap fill has stepped.
+# the two ends, where the lidar shows a steady street or path that the engine's ground has stepped: James Street, where
+# the DEM's gap fill stepped it, and the Interlaken ravine, where groom's levelling across the line ended in a shelf.
 WALK = [(549379.0, 5273087.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
         (549398.0, 5272998.0), (549379.0, 5273001.0), (549356.0, 5273000.0), (549338.0, 5272993.0),
         (549318.0, 5272986.0)]
@@ -172,7 +173,11 @@ RUNS = {
     "Interlaken ravine": {
         "about": "Capitol Hill: down Interlaken Drive East into the Interlaken Park ravine, then its forest footway "
                  "to East Interlaken Boulevard",
-        "via": [("pt", 551972.5, 5275674.4), ("pt", 552134.7, 5276130.7)]},
+        "via": [("pt", 551972.5, 5275674.4), ("pt", 552134.7, 5276130.7)],
+        "grade": [((552075.7, 5275955.2), (552087.2, 5275968.9)),                  # the spur's footway at 395-414,
+                  ((552108.2, 5276015.2), (552111.5, 5276030.8)),                  # 466-482 and 496-509 m, over
+                  ((552113.8, 5276044.7), (552118.2, 5276058.0)),                  # groom's shelves; and the
+                  ((552130.1, 5276062.7), (552135.7, 5276073.2))]},                # steps to the boulevard
 }
 
 
