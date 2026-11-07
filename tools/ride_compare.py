@@ -18,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IGNORED = {"wall_s"}
+# Fields test_runs.gd added later, compared only when both files have them, so a run that rode the same reads the same
+# against a file written before them: each skim's speeds (task T5).
+ADDED = {"skims"}
 
 
 def load_results(path):
@@ -42,7 +45,8 @@ def compare_results(label, path_a, path_b):
         if new is None:
             moved.append(f"{name}: gone")
             continue
-        keys = [k for k in sorted(set(old) | set(new)) if k not in IGNORED and old.get(k) != new.get(k)]
+        keys = [k for k in sorted(set(old) | set(new)) if k not in IGNORED and old.get(k) != new.get(k)
+                and not (k in ADDED and (k not in old or k not in new))]
         if not keys:
             same += 1
             continue

@@ -16,6 +16,8 @@
 # all): each run's name, every second's state to 17 digits, a SHA-256 of TRACE_FIELDS on every tick, and
 # the run's result without its wall-clock time and before the start check, so its pass is the ride's alone and a
 # city run that fails only its start reads true there. Two riders that ride alike write the same bytes.
+# A run over water (High Point's Colman Pool) also prints each skim: the speed it meets the water at, the speed it
+# leaves at or sinks at, and that against the profile's v_plane (task T5); its results carry them as "skims".
 # `--trace-every <ticks>` writes a row that often instead of every second, to find the tick two rides part at.
 # `--order` rides the named runs in the order named, a run named twice twice, instead of the map's order
 # (tools/ride_order.sh). `--out <file>` writes the results there instead of the fixed path above.
@@ -44,6 +46,7 @@ var _trace: FileAccess = null
 var _trace_sha: HashingContext = null
 var _trace_every := 0  # ticks between a trace's rows; 0 is one row a second
 var _left_start := INF  # the rider's clock when its ride first passed START_M along the line (_ride)
+var _skims := []  # each stretch the ride planed on water (_ride), reported after the trace's result (_report_skims)
 
 
 func _initialize() -> void:
@@ -111,6 +114,7 @@ func _run() -> void:
 		_trace_end(res)  # before the wall-clock time, the one field that differs between two rides
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
 		_report_start(res, course, rider, city)
+		res["skims"] = _skims
 		results.append(res)
 		all_pass = all_pass and res.pass
 		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  [%.1fs]"
@@ -119,6 +123,10 @@ func _run() -> void:
 				res.worst_efh_m, res.falls.size(), rider.grinds.size(), START_M, res.start_efh_m, res.start_falls, res.wall_s])
 		if res.has("start_fault"):
 			print("    start fails: %s" % res.start_fault)
+		for k in res.skims:
+			print("    skimmed %.0f-%.0f m: met the water at %.2f m/s, %s %.2f m/s, %.2f m/s %s its v_plane of %.2f"
+					% [k.s_in, k.s_out, k.v_in, "sank at" if k.sank else "left it at", k.v_out, absf(k.margin),
+					"under" if k.margin < 0.0 else "over", k.v_plane])
 		for h in res.hits:
 			print("    hit at %.0f m (%.1f s): -%.1f m/s on %s, normal %s" % [h.s, h.t, h.loss, h.collider, h.normal])
 		for c in res.falls:
@@ -208,6 +216,8 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		low_y = minf(low_y, p.y)
 	var tick := 0
 	_left_start = INF
+	_skims = []
+	var was_water := false
 	while t < limit:
 		await physics_frame
 		t += dt
@@ -219,6 +229,13 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		if s > START_M and _left_start == INF:
 			_left_start = rider.clock
 		var spd := rider.velocity.length()
+		# A skim: the speed on its first tick on the water, and on the first tick off it, on the deck or sunk. That one is the
+		# speed it leaves at: planing drag and the sink check (rider.gd, _slide()) have taken their last tick off it.
+		if rider.on_water and not was_water:
+			_skims.append({"s_in": s, "v_in": spd, "v_plane": rider.profile.v_plane})
+		elif was_water and not rider.on_water:
+			_skims.back().merge({"s_out": s, "v_out": spd, "sank": rider.sunk, "margin": spd - rider.profile.v_plane})
+		was_water = rider.on_water
 		top = maxf(top, spd)
 		var moved := rider.global_position.distance_to(last)
 		dist_sum += moved
@@ -254,6 +271,9 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 			break
 	rider.set_physics_process(false)
 	rider.driver = null
+	if was_water:  # the ride ended on the water
+		_skims.back().merge({"s_out": s, "v_out": rider.velocity.length(), "sank": false,
+				"margin": rider.velocity.length() - rider.profile.v_plane})
 	var hits := []
 	var worst := 0.0
 	for h in rider.impacts:
