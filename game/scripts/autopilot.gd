@@ -5,7 +5,8 @@ extends RefCounted
 ## sideways acceleration and every lip ahead (where the snow steepens or drops away) slow enough to
 ## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step: a second
 ## under 0.6 m/s, counted only while the rider is up and since its last put-back. Before
-## water it lets the speed run instead, as a pond skim needs it, braking only for lips. In the air it
+## water it lets the speed run instead, as a pond skim needs it, braking only for lips it would fly
+## off: there a drop the floor snap holds the rider down (_held()) is not one. In the air it
 ## does no tricks (it holds every trick key at nothing) and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
 ## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
@@ -15,7 +16,7 @@ const Rider = preload("res://scripts/rider.gd")
 
 const PLAN_M := 160.0  # m of the course ahead it plans its speed over ...
 const PLAN_STEP := 5.0  # ... in steps of
-const RUN_IN_M := 100.0  # m before water it brakes only for lips
+const RUN_IN_M := 100.0  # m before water it brakes only for lips, and only those it would fly off (_held())
 const RES := 0.5  # m between readings of the snow under the line
 const LIP_STEEPENS := 0.14  # rad (8°) the snow steepens by within RES at a lip: less lands clean at 27 m/s
 const LIP_V_MIN := 3  # m/s, the speeds it flies off a lip at ...
@@ -192,6 +193,8 @@ func _read_snow(r) -> void:
 	var skip: Array[RID] = [r.get_rid()]
 	skip.append_array(through)
 	_snow.resize(n)
+	var takeoff := PackedByteArray()  # 1 where the snow read is a built kicker's, jump's or big air's
+	takeoff.resize(n)
 	for i in n:
 		var p: Vector3 = course.point_at(i * RES)
 		var y := -INF
@@ -204,15 +207,23 @@ func _read_snow(r) -> void:
 				r.collision_mask, skip)
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
+			if hit.position.y >= y:
+				var c: Object = hit.collider
+				takeoff[i] = 1 if c is CollisionObject3D and (c.collision_layer & Rider.FEATURE_LAYER) != 0 \
+						and c.get_meta("type", "") in Rider.TAKEOFFS else 0
 			y = maxf(y, hit.position.y)
 		_snow[i] = y if y > -INF else p.y - 1.0  # course points sit 1 m over the snow
 	_lip.resize(int(course.length) + 2)
 	_lip.fill(INF)
 	var face := tan(r.floor_max_angle) * RES  # a drop this steep is no floor to land on
+	# The most the snow can drop in a RES and still be under the rider a frame later at LIP_V_MAX, within its snap.
+	var snapped := minf(face, Rider.FLOOR_SNAP * RES * Engine.physics_ticks_per_second / LIP_V_MAX)
 	for i in range(4, n - 1):
 		var before := atan((_snow[i - 4] - _snow[i]) / (4.0 * RES))  # pitch over the 2 m before, + down
 		if atan((_snow[i] - _snow[i + 1]) / RES) - before > LIP_STEEPENS:
 			var m := int(i * RES)
+			if course.water_ahead(m, RUN_IN_M) < INF and _held(i, before, snapped, takeoff):
+				continue
 			var efh := []
 			for v in range(LIP_V_MIN, LIP_V_MAX + 1):
 				efh.append(_flight_efh(i, before, float(v), face))
@@ -245,6 +256,24 @@ func _lip_speed(efh: Array, target: float) -> float:
 		return INF
 	var through: float = efh.slice(top + 1).max()
 	return INF if through - efh[top] < 0.5 else float(LIP_V_MIN + top)
+
+
+## Whether the rider rides down the lip at reading i on the snow, so that it never flies to a landing there: the
+## floor snap holds it on the terrain and on models, though not on a built takeoff (rider.gd, _snap_holds()), while
+## each RES of the drop is no more than `snapped` (a floor it reaches within the snap at LIP_V_MAX), until the snow
+## eases back to within LIP_STEEPENS of the pitch before it. A drop that hasn't eased within FLIGHT_M is a lip.
+## Asked only on the run-in to water, where braking for a drop it rides down costs the skim (task T5): elsewhere such
+## a drop still caps the speed, which costs only time, and asking there would re-roll every run on every map.
+func _held(i: int, before: float, snapped: float, takeoff: PackedByteArray) -> bool:
+	for j in range(i, mini(i + int(FLIGHT_M / RES), _snow.size() - 1)):
+		if takeoff[j] or takeoff[j + 1]:
+			return false
+		var drop := _snow[j] - _snow[j + 1]
+		if drop > snapped:
+			return false
+		if j > i and atan(drop / RES) - before <= LIP_STEEPENS:
+			return true
+	return false
 
 
 ## The EFH of the landing flown off reading i at speed v along the pitch before it (+ down); 0 for an
