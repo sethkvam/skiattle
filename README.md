@@ -1183,19 +1183,29 @@ safe margin of 0.002 m. So the lapse raises `physics_ticks_per_second` by the sa
 1/60 s bit for bit, and only runs more of them in a real second (and lets up to twice as many run in a frame,
 `max_physics_steps_per_frame`). The pace stays Munter's in simulated time, and the free-ride's clock counts simulated
 time: 100 m of height up a 20° plane reads ⟨CLOCK⟩ on the clock and takes ⟨REAL⟩ s of real time, at ⟨GAIN⟩ m/h. Steering,
-S, letting go of W, a change-over, the pause, the heli, the bus and anything off skins come back to real time at once,
-so a kick turn turns at the speed it is steered. The cost: ⟨MS⟩ ms of physics a tick headless at a load of ⟨LOAD⟩, so
+S, letting go of W, leaving the snow, a change-over, the pause, a put-back, the heli, the bus and anything off skins come
+back to real time at once, so a kick turn turns at the speed it is steered and a walk off a ledge falls at its own. The cost: ⟨MS⟩ ms of physics a tick headless at a load of ⟨LOAD⟩, so
 ⟨FRAME⟩ ms of a frame at 16 times.
 
 Known limits:
 
 - **The lapse runs everything at its pace.** The heart and whatever else is timed in simulated seconds runs up to 16
-  times as fast in real time. A HUD line is timed in physics frames at the rate it was shown at, so one shown just
-  before the lapse starts, such as "Back on the street, on skins" with W held, goes in about a second.
+  times as fast in real time. A HUD line is timed in physics frames at the rate it was shown at. A put-back drops the
+  lapse first, so its line has its 2.5 s, but with W still held as the walk goes on the lapse comes back up under it,
+  and the line goes in about a second.
 - **A slow machine lapses less.** Past twice the ticks a frame needs at 60 frames a second, Godot stops catching up and
   the simulated time slows; nobody has measured the cost on a display, where drawing the frame comes on top.
-- **The budget is the legs alone.** Nothing else tires: the push, the walker and skins don't spend it, and resting on
-  the spot doesn't bring it back.
+- **The budget is the legs alone.** Nothing else tires, and resting on the spot doesn't bring it back.
+- **The walker isn't budgeted, and climbs faster than skins in simulated time.** Out of the bindings (F) the walker goes
+  at Tobler's pace for the true grade (Off the skis, below), and skins at Munter's for the engine's, so on Seattle's 3×
+  relief a 20° slope is walked at 900 m/h up (the ride review's ride) and at a ski area it would be 383 m/h, against
+  skins' 314. In real time skins are the quicker, in the lapse: 100 m in 72 s, against the walker's 6.7 minutes in
+  Seattle. On the solid board the walker is the only way up, which is why the HUD offers F there. Whether the walker
+  should spend the budget, or skins go by the true grade, is the owner's call.
+- **The push isn't budgeted either.** Up to 9.8° the free-ride's push of 2 m/s² outruns gravity and gliding friction
+  (g (sin θ + 0.035 cos θ) = 2 m/s² there), so W skates up faster than `WALK_V` and spends nothing. By those numbers an
+  8° climb is skated at the free-ride's 6.8 m/s, 3,400 m/h up, against skins' 234 (worked, not ridden). It is R2's
+  skating, as it was, and whether skating up a climb should tire is a question of its own.
 - **Snow doesn't change the pace.** Breaking trail, ice and a skin that has lost its glue all walk at the same speed,
   and nothing tires: B1's heart rate doesn't rise on skins.
 - **The autopilot doesn't walk.** P does nothing on skins, and T does nothing under the autopilot.

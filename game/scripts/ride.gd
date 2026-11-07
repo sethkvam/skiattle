@@ -793,11 +793,12 @@ var _lapse_s := 0.0            # real s since it last doubled
 
 
 ## The time lapse (task D4): walking straight on skins with W in a free-ride, the climb passes faster, doubling every
-## LAPSE_RAMP_S of real time up to LAPSE_MAX. Steering, S, W let go, anything off skins or out of the ride brings real
-## time back at once, so a kick turn turns at the speed it is steered. A survival's slow time is never in a free-ride.
+## LAPSE_RAMP_S of real time up to LAPSE_MAX. Steering, S, W let go, leaving the snow (a walk off a ledge keeps its stride
+## in the air), anything off skins or out of the ride brings real time back at once, so a kick turn turns at the speed it
+## is steered and a fall falls at its own. A survival's slow time is never in a free-ride.
 func _follow_lapse(delta: float) -> void:
 	var on: bool = free_ride != null and state == State.RIDE and not on_foot and _free_pause <= 0.0 and rider.driver == _keys \
-			and rider.walking() and rider.tuck and rider.steer == 0.0 and not rider.brake
+			and rider.on_snow and rider.walking() and rider.tuck and rider.steer == 0.0 and not rider.brake
 	if not on:
 		if lapse != 1:
 			_set_lapse(1)
@@ -2435,6 +2436,8 @@ func _follow_free_ride(delta: float) -> void:
 
 ## Off the map, sunk, or R: back on the nearest street or piste, waiting while Terrain3D builds the ground there.
 func _free_ride_back(why: String) -> void:
+	if lapse != 1:  # first, so the HUD's line below is timed at the project's ticks a second
+		_set_lapse(1)
 	var skins: bool = not on_foot and rider.on_skins() and not rider.changing_over()
 	var stopped: bool = not on_foot and rider.changing_over() and not rider.on_skins()  # on its way onto skins
 	var d: Dictionary = free_ride.back(why, _free_body().global_position, _free_body().heading)

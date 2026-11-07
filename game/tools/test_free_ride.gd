@@ -497,6 +497,7 @@ func _skins_stop(ride: Node) -> bool:
 	var maps: Node = get_root().get_node("Maps")
 	var stop: Dictionary = places.marks.filter(func(m): return m.kind == "stop")[0]
 	ride._show_menu()
+	await process_frame  # its first button takes the focus then, before the picks below rebuild the list
 	var button: Button = ride._menu.find_child("FreeRideSkins", true, false)
 	ride.pick_rider("snowboard")
 	var none: bool = button != null and button.disabled
@@ -663,7 +664,7 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 			and lapsed_hud.ends_with("x%d" % ride.LAPSE_MAX) and ride._top.text.contains(ride._time(ride.clock))) and ok
 	print("    %d ticks in %.1f s here: %.3f ms a tick, %.1f ms of physics a frame at x%d" % [ticks, wall_s, 1000.0 * wall_s / ticks,
 			1000.0 * wall_s / ticks * ride.LAPSE_MAX, ride.LAPSE_MAX])
-	# Steering, the pause and W let go each bring time back.
+	# Steering, the pause, the air and W let go each bring time back, and walking on takes the lapse up again.
 	Input.action_press("ride_left")
 	for k in 3:
 		await physics_frame
@@ -675,16 +676,32 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 	ride._open_pause()
 	var paused_back: bool = _real_time(tps)
 	ride._pause.close()
+	for k in 2 * tps:
+		await physics_frame
+	var again_paused: int = ride.lapse
+	r.global_position += Vector3.UP  # off the snow, its stride still built
 	for k in 3:
+		await physics_frame
+	var air_back: bool = _real_time(tps) and not r.on_snow
+	for k in 2 * tps:  # down, and walking on
 		await physics_frame
 	Input.action_release("ride_tuck")
 	for k in 3:
 		await physics_frame
-	ok = _check("  real time again steering (%s), x%d walking on, then paused (%s), and with W let go (%s)" % [steer_back, again, paused_back,
-			_real_time(tps)], steer_back and again > 1 and paused_back and _real_time(tps)) and ok
-	# R on skins keeps them on; R mid change-over stops it.
+	ok = _check("  real time again steering (%s), x%d walking on, paused (%s), x%d walking on, in the air (%s), and with W let go (%s)" % [
+			steer_back, again, paused_back, again_paused, air_back, _real_time(tps)], steer_back and again > 1 and paused_back
+			and again_paused > 1 and air_back and _real_time(tps)) and ok
+	# R on skins keeps them on, R in the lapse times its line in real time, and R mid change-over stops a change-over.
+	Input.action_press("ride_tuck")
+	for k in 4 * tps:
+		await physics_frame
+	var lapsed: int = ride.lapse
 	await _tap(KEY_R)
-	ok = _check("  R on skins: \"%s\"" % ride._trick.text, r.on_skins() and ride._trick.text == "Back on the street, on skins") and ok
+	var line_s: float = float(ride._trick_until - Engine.get_physics_frames()) / tps
+	Input.action_release("ride_tuck")
+	ok = _check("  R on skins at x%d: \"%s\" for %.2f s more, at time x%.0f" % [lapsed, ride._trick.text, line_s, Engine.time_scale],
+			lapsed == ride.LAPSE_MAX and r.on_skins() and ride._trick.text == "Back on the street, on skins" and line_s <= 2.5
+			and _real_time(tps)) and ok
 	for k in 2 * tps:
 		await physics_frame
 	ok = _check("  on skins on the street, standing", r.on_skins() and r.on_snow and r.velocity.length() < 0.05) and ok
