@@ -145,7 +145,7 @@ skier can skate. The run passes Morgan Junction instead, 750 m south of it. It e
 north-east corner, where the lawn meets Fauntleroy Way without the bank that edges the rest of the park
 (17° in the engine). It follows the trail along the bluff top and the path down the bluff, and leaves the
 path for its last 20 m drop to come round under the trees to Colman Pool's south end. A pond skim needs
-speed (see Playing). After 70 m of flat the skier meets the water at 14.0 m/s, skims 29 m up the pool
+speed (see Playing). After 73 m of flat the skier meets the water at 14.0 m/s, skims 29 m up the pool
 to 10.0 m/s and steps up over the west edge onto the deck. Then it rounds the north shed, goes south along
 the shore path and the beach below the Fauntleroy Cove houses to Cove Park, up the park's path to
 Fauntleroy Way, along the ferry dock and over the transfer span onto the ferry's car deck, where the run
@@ -2737,12 +2737,16 @@ Known limits:
   the autopilot keeps its skis on the way it flies and does no tricks. A sphere cast 0.7 s ahead steers it
   round a tree trunk, a small conifer's boughs or a lift tower. After a fall it aims at the line ahead where the line runs no higher
   than it is, rather than climbing back to it. It lets its speed run in the last 100 m before water, braking
-  there only for lips it would fly off (task T5). The floor snap keeps the rider on the terrain and on models down any drop
-  that stays a floor, 55° or less, and that it reaches within the snap's 0.6 m in a frame, so the autopilot takes a lip there
-  only where half a metre of the drop falls more than 0.67 m (53°, the snap's reach at 27 m/s in a 60 Hz frame) or the snow
-  is a built kicker's, which the snap lets go of. Elsewhere it still brakes for every lip its flights find, ridden down or
-  not, which costs time and no pass; asking everywhere would re-roll every run on four maps. Its times are not targets: it
-  shows a run can be ridden, not how fast.
+  there only for lips, and for those only to land short of a crash (3 m EFH), not half a metre short (task T5): there a
+  brake can cost the skim, and a rider who sinks fails the ride test and is put back at a checkpoint, where one who lands
+  hard rides on. The brake's 1.5 m/s of slack can take it past a lip's speed there as anywhere, and the speeds either side
+  of a cap count towards it for that. Its flights know nothing of the floor snap, which holds the rider down some drops they
+  fly off and not others that look the same under the line: on High Point the 2 m step at 3,266 m is ridden down on the
+  snow at 18 m/s, while the bluff path's knee at 3,237 m, from 9° to 50° in about 3 m under the rider 1.1 m beside the line,
+  throws it at 9 m/s. The snow under the line doesn't tell them apart: half a metre at a time it reads 33–40° at the step and
+  35–51° at the knee, all of it a floor to the snap (55°). So a step like the first still caps the speed away from water,
+  which costs time and no pass. Its times are not targets: it shows a run can be ridden, not how
+  fast.
 
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
@@ -2760,8 +2764,9 @@ Known limits:
   water at 12.46 m/s, skims 28.2 m and leaves at 8.43 m/s over its 5.3 m/s stall, the same to the last digit in all 15; the skis meet it
   at 14.01 m/s and leave at 9.96 over their 6 m/s, in all 15 too (`test_runs.gd` prints each skim). Until T5 it left at 5.91 m/s, 0.61
   to spare: 80 m before the water the autopilot braked from 17.8 to 16.6 m/s for the bluff's foot at 3,266 m, a 2 m step its flights
-  land off at 2.84 m EFH from 17 m/s, over its 2.5 m, though the snap holds the rider down every half metre of it (33–40°), and the rider
-  never left the snow there. The margin is over three times the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
+  land off at 2.84 m EFH from 17 m/s, over its 2.5 m, which capped it at 15 m/s; the rider never left the snow there. Landing short of a
+  crash on the run-in caps it at 18 m/s and brakes from 19.5, faster than either plank comes to it (18.3 m/s on the board, 18.8 on skis).
+  The margin is over three times the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
   seen to cost in a tick before T4. That contact isn't gone: this ride misses the rim, and a change to the line could meet it again. On
   the 73 m of flat from the step to the water the board loses 6.4 m/s and the skis 5.4, the difference being mostly its tucked drag (CdA
   0.35 m² against 0.22), and a trunk 1.07 m beside the line at 3,305 m, its edge 0.70 m off, turns both wide by up to 3.0 m.

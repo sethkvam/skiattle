@@ -30,9 +30,9 @@ the README's known limit. Either means a ride review (`AGENTS.md`).
 
 ## Done when
 
-- [ ] High Point on the board finishes alone and after each of the other 14 city courses, 15 rides, each printing its speed leaving the pool and `v_plane`.
-- [ ] In all 15 it leaves the pool at least 1 m/s over `v_plane`. 1 m/s is this task's figure, the most the rim contact was seen to cost; a different one needs its reason in the PR.
-- [ ] `v_plane` is unchanged, skis still skim the pool, and `tools/ride_trace.sh diff` shows every other ride unchanged or explained.
+- [x] High Point on the board finishes alone and after each of the other 14 city courses, 15 rides, each printing its speed leaving the pool and `v_plane`.
+- [x] In all 15 it leaves the pool at least 1 m/s over `v_plane`. 1 m/s is this task's figure, the most the rim contact was seen to cost; a different one needs its reason in the PR.
+- [x] `v_plane` is unchanged, skis still skim the pool, and `tools/ride_trace.sh diff` shows every other ride unchanged or explained.
 - [ ] The README's known limit is replaced with the measured margin, and `tools/validate.sh` passes.
 - [ ] The `ride-reviewer` read it and the PR answers each finding.
 
