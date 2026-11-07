@@ -66,8 +66,10 @@ func _run() -> void:
 			var line := _longest(n)
 			if line[0].y < line[line.size() - 1].y:
 				line.reverse()
-			rails.append({"node": n, "line": line, "m": _length(line), "candidate": _candidate(line)})
-	rails.sort_custom(func(a, b): return a.m > b.m)
+			rails.append({"node": n, "line": line, "m": _length(line), "key": Spots.key_of(n), "candidate": _candidate(line)})
+	# Longest first, and two of one length by Spots.key_of, which a rebuild keeps: Godot's sort isn't stable, and the
+	# group's order follows spot_id, a place in a list sorted by height that a rebuild can move.
+	rails.sort_custom(func(a, b): return a.m > b.m or (a.m == b.m and a.key < b.key))
 	print("%d rideable rails in the scene" % rails.size())
 	var ok := true
 	var checked := 0
