@@ -366,7 +366,7 @@ class Flight:
 		_spot = Node3D.new()
 		_spot.name = "HeliSpot"
 		root.add_child(_spot)
-		_facing = ride.rider.heading
+		_facing = ride._free_body().heading  # the walker's, waiting on foot
 		_pick = Vector2(p.x, p.z)
 		_mark_dir = p.mark.get("dir", Vector3.ZERO)
 		var t0 := Time.get_ticks_usec()
@@ -382,7 +382,7 @@ class Flight:
 		d.search_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		d.tried = sky.tried
 		drop = d
-		var r: CharacterBody3D = ride.rider
+		var r: CharacterBody3D = ride._free_body()
 		_from = r.global_position + Vector3.UP * PICKUP_UP_M
 		_set_drop()
 		var way := Vector2(_to.x - _from.x, _to.z - _from.z)
@@ -436,7 +436,7 @@ class Flight:
 	## Skips what's left of the flight, for the player who's seen it, and for a test.
 	func skip() -> void:
 		if phase == "pickup" or phase == "cruise":
-			ride.rider.visible = false
+			ride._free_body().visible = false
 			_enter_hover()
 
 	func tick(delta: float) -> void:
@@ -458,7 +458,7 @@ class Flight:
 		_pose(away.lerp(_from, f))
 		_shoot(_cam0.lerp(_from + _cruise_cam(), f), _look0.lerp(machine.global_position, f))
 		if _t >= PICKUP_S:
-			ride.rider.visible = false  # on board
+			ride._free_body().visible = false  # on board, from the skis or on foot
 			phase = "cruise"
 			_t = 0.0
 

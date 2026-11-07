@@ -1,7 +1,6 @@
 # I1: Trace-neutral fixes from the state-machine audit
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: -
 Branch: I1-state-machine-fixes
@@ -22,7 +21,8 @@ asked for them as the first step of the audit's suggested order.
    run's start, where a put-back lands, so R there starts the event. Turning P off inside a gate fires it the same way.
 3. **A failed heli call on foot.** `fly_heli()` (`:2318`) ends the walker before the flight has a drop; when the search
    finds none, `_heli_failed()` leaves the rider live on skis where the walker stood (on a facade, mid-mantle). End the
-   walker only once a drop is found. Also: H during a put-back's wait freezes the wait and hangs the rider at the door for
+   walker only once a drop is found. (A pick always finds somewhere, falling back to the nearest street and then the
+   map's first run, so the failure is a guard more than a path a player meets.) Also: H during a put-back's wait freezes the wait and hangs the rider at the door for
    up to 0.5 s after the drop (`phone_heli`, `:2305`, doesn't check `_free_pause` as F does), and a second `fly_heli()`
    orphans the first flight. R6 named both from the same audit; this task takes them.
 4. **Ghosts left frozen in a free-ride.** `ghosts.stop()` runs only in `_show_menu()` (`:656`). Forfeiting an event
@@ -47,19 +47,31 @@ asked for them as the first step of the audit's suggested order.
 
 ## Done when
 
-- [ ] Headless, in a heat with the others still riding, a stage finished with boost, restarted from the pause and ridden
+- [x] Headless, in a heat with the others still riding, a stage finished with boost, restarted from the pause and ridden
       clean files its place and medal under the clean category; the check fails on `main`.
-- [ ] Headless, a free-ride put-back onto a gated event's gate doesn't start the event, and P switched off inside a gate
+- [x] Headless, a free-ride put-back onto a gated event's gate doesn't start the event, and P switched off inside a gate
       doesn't either; both fail on `main`.
-- [ ] Headless, a heli called on foot whose search finds no drop leaves the walker on foot where it stood; H during a
+- [x] Headless, a heli called on foot whose search finds no drop leaves the walker on foot where it stood; H during a
       put-back's wait is refused; a second `fly_heli()` stops the first flight.
-- [ ] Headless, after forfeiting an event entered from a free-ride gate, no ghost figure is in the tree.
-- [ ] Headless, a second bout starts with the sway's held breath and gasp at zero.
-- [ ] Headless, a put-back that takes a survival run's health to 0 or below ends the run even with a heal in the next tick.
-- [ ] Headless, the free camera's first drag after `_toggle_free()` turns from the chase camera's angles.
-- [ ] Headless, `_end_event()` leaves every listed field at its fresh value after a biathlon, a survival, a cross and a
+- [x] Headless, after forfeiting an event entered from a free-ride gate, no ghost figure is in the tree.
+- [x] Headless, a second bout starts with the sway's held breath and gasp at zero.
+- [x] Headless, a put-back that takes a survival run's health to 0 or below ends the run even with a heal in the next tick.
+- [x] Headless, the free camera's first drag after `_toggle_free()` turns from the chase camera's angles.
+- [x] Headless, `_end_event()` leaves every listed field at its fresh value after a biathlon, a survival, a cross and a
       free-ride, with a list of fields it is allowed to keep, as `_place_resets` does.
-- [ ] `tools/ride_trace.sh diff` shows the traced rides unchanged, and the steps `tools/gate_steps.py` names pass.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] `tools/ride_trace.sh diff` shows the traced rides unchanged, and the steps `tools/gate_steps.py` names pass.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
+
+### 2026-11-06: closed
+
+Closed by the PR from `I1-state-machine-fixes` (commits 062a47e and the review's follow-up). Each new check fails with
+`main`'s five scripts in place (`ride_mode`, `free_ride`, `heli`, `walker`, `biathlon` and `survival` all fail on them) and
+passes with this branch's. The cross's qualification stands in for "a heat" in the first box: it is the stage that waits
+for the others. `tools/ride_trace.sh diff` reads all 12 traces the same (1,056 runs), and the 46 steps `gate_steps.py` names
+passed in 2,907 s. Two test rides moved, neither a traced one: the unscripted biathlon (4/5 and 5/5 in 6:44.15, by design,
+in the README) and `test_walker.gd`'s seeded stairway wander, whose lowest point is 1 cm lower because the heli now flies
+from foot just before it. The ride review's six findings are answered in the PR. A pick never fails a heli search (the
+search falls back to the nearest street and then the map's first run), so the on-foot failure is a guard, and its check
+fails the search directly.

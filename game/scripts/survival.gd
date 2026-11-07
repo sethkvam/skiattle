@@ -370,11 +370,15 @@ class Run:
 		_drop_tick(delta)
 		_track_tick(delta)
 		if health <= 0.0:
-			health = 0.0
-			dead = true
-			speed = 1.0
-			offer = []
-			pending = 0
+			_die()
+
+	## Out of health: the run ends where it stands, nothing on offer and time at full speed.
+	func _die() -> void:
+		health = 0.0
+		dead = true
+		speed = 1.0
+		offer = []
+		pending = 0
 
 	# --- The spawner ---
 
@@ -1051,6 +1055,8 @@ class Run:
 		backs += 1
 		health -= BACK_COST
 		damage_taken += BACK_COST
+		if health <= 0.0 and not dead:  # paid between ticks: dead now, before the next tick's heals
+			_die()
 
 	# --- Level-ups ---
 

@@ -146,6 +146,25 @@ func _the_phone(ride: Node) -> bool:
 	ride._show_menu()
 	await process_frame
 	ok = _check("the ride ended in the air: the menu, no heli left, no bus held", ride.state == ride.State.MENU and ride._heli == null and not is_instance_valid(machine) and not is_instance_valid(cam) and not maps.held) and ok
+	# H while a put-back waits for its ground: refused, as F is, or the wait froze and the drop hung the rider at the door.
+	ride.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
+	ride._free_ride_back("asked")
+	ride.phone_heli()
+	await process_frame
+	ok = _check("H during a put-back's wait: refused, the wait still running", ride.state == ride.State.RIDE and not o.picking and ride._free_pause > 0.0) and ok
+	for i in Engine.physics_ticks_per_second:
+		await physics_frame
+	# A second pick stops the first flight rather than leaving its machine, camera and spot behind.
+	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	await physics_frame
+	var first: Variant = ride._heli
+	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	await physics_frame
+	ok = _check("a second fly_heli() stops the first flight", first != null and ride._heli != first and first.sky.cancelled) and ok
+	ride._show_menu()
+	for i in 10:
+		await physics_frame
 	return ok
 
 

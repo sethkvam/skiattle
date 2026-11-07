@@ -649,6 +649,15 @@ func _levels() -> bool:
 	var xp_at_death: int = dying.xp
 	dying.landed("clean", 20)
 	ok = _check("a landing after death pays nothing: the level stays the one in the result", dying.level == level_at_death and dying.xp == xp_at_death) and ok
+	# A put-back is paid outside a tick: one that takes the last of the health ends the run then, before a heal can.
+	var backed = _range()
+	backed.health = Survival.BACK_COST * 0.5
+	backed.add_xp(backed.xp_needed() * 5)  # owed choices: a first aid would heal in the next tick
+	backed.put_back()
+	var dead_at_once: bool = backed.dead
+	backed.tick(DT, Vector3.ZERO, Vector3.ZERO, true, 0.0, 0.0)
+	ok = _check("a put-back to %.0f health ends the run at once (%s), and a heal after can't undo it (%.0f)" % [Survival.BACK_COST * -0.5, dead_at_once, backed.health],
+			dead_at_once and backed.dead and backed.health == 0.0) and ok
 	# Tricks pay XP.
 	var paid := {}
 	for result in ["clean", "hard", "stumble", "crash"]:

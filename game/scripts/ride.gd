@@ -467,7 +467,6 @@ func _finish(crossed := true) -> void:
 	rider.brake = true
 	ghosts.finish(clock, crossed and _missed == 0)
 	if not active_event.is_empty():
-		_note_assists()
 		_player_finish = clock if crossed else INF
 		_waiting = true
 		_stage_result()
@@ -485,7 +484,8 @@ func _finish(crossed := true) -> void:
 	_middle.text = "%s\n%s\nEnter: again   Esc: runs" % [course.name, _results_line(clock, prev, _missed, assists)]
 
 
-## A stage just ridden: what it used now counts for the event, so a stage restarted from the pause leaves nothing.
+## A stage's result is taken: what it used now counts for the event. Not at the line: a stage restarted from the
+## pause while the others still ride leaves nothing, as one restarted before the line does.
 func _note_assists() -> void:
 	_event_assists = _event_used()
 
@@ -1756,6 +1756,7 @@ func _end_event() -> void:
 	_event_assists = []
 	_timed_bests = {}
 	_timed_top_assists = []
+	ghosts.stop()  # a run left, into a free-ride or another event: its recording and its ghost go with it
 	_clear_others()
 	_end_foot()
 	if free_ride:
@@ -1832,6 +1833,8 @@ func _toggle_autopilot() -> void:
 		_autopilot.s = s
 	_autopilot_on = _autopilot != null
 	rider.driver = _autopilot if _autopilot else _keys
+	if free_ride and not _autopilot:  # a gate the autopilot stood in waits till the keys ride out of it
+		free_ride.settle(rider.global_position)
 
 
 ## Enter after a run: the same run again, the event's next stage, or the event again once it is over.
@@ -1991,6 +1994,7 @@ func _stage_result() -> void:
 		_middle.text = "%s\n%s" % [_time(_player_finish) if _player_finish < INF else "Out", "the others are still riding"]
 		return
 	_waiting = false
+	_note_assists()
 	match stage:
 		"qualification":
 			_qualified()
@@ -2210,6 +2214,7 @@ func _free_ride_not_picked() -> void:
 ## dir, or downhill. With no place given it starts at the map's first run.
 func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	_end_event()
+	scoring.begin("")  # nothing scored and no meter, not the last run's: the boost is a race's (README, Playing)
 	_hub_return = false
 	if _maps:
 		_maps.free_riding = true
@@ -2288,6 +2293,7 @@ func _follow_free_ride(delta: float) -> void:
 func _free_ride_back(why: String) -> void:
 	var d: Dictionary = free_ride.back(why, _free_body().global_position, _free_body().heading)
 	_place_free_ride(d)
+	free_ride.settle(d.pos)  # a gate it lands in, as a run's start often is, waits till it has been ridden out of
 	respawns += 1
 	_pause_rider(true)
 	_free_pause = SHUTTLE_PAUSE_S
@@ -2311,6 +2317,8 @@ func phone_heli() -> void:
 		_trick_text = Heli.LOCKED
 		_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 		return
+	if _free_pause > 0.0:  # put back, waiting for the ground: as F waits, or the wait would freeze in the flight
+		return
 	state = State.HELI
 	_pause_rider(true)
 	if _maps:
@@ -2318,11 +2326,13 @@ func phone_heli() -> void:
 	_map_overlay().pick(fly_heli, _heli_back, Heli.PROMPT)
 
 
-## Flies to a pick {x, z, mark}, as the map hands it over.
+## Flies to a pick {x, z, mark}, as the map hands it over. On foot, the walker waits where it stands while the
+## heli looks, boards from there, and rides from the drop (_heli_dropped()); a search that finds nowhere leaves it
+## on foot as it was.
 func fly_heli(p: Dictionary) -> void:
-	if on_foot:  # aboard from where the walker stands, and it rides from the drop
-		rider.place(walker.global_position, walker.heading)
-		_end_foot()
+	if _heli:  # a pick while one flies: that one goes, machine, camera and all
+		_heli.stop()
+		_heli = null
 	state = State.HELI
 	_pause_rider(true)
 	if _maps:
@@ -2339,6 +2349,7 @@ func _heli_back() -> void:
 	if _trees:
 		_trees.target = _free_body()
 		_trees.fill_now()
+	_free_body().visible = true  # a flight stopped after its pickup had it aboard
 	_pause_rider(_free_pause > 0.0)
 
 
@@ -2352,6 +2363,9 @@ func _heli_failed() -> void:
 ## The door opens: the rider falls from the hover and lands as any rider lands.
 func _heli_dropped(f) -> void:
 	_heli = null
+	if on_foot:  # aboard on foot: it lands on the plank, whose colliders fill at the drop, not where it stepped out
+		rider.global_position = f.drop.pos
+		_end_foot()
 	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
 	rider.visible = true
 	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
