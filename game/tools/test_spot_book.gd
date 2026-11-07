@@ -148,8 +148,9 @@ func _grinds() -> bool:
 			if l[0].y < l[l.size() - 1].y:
 				l.reverse()
 			if _candidate(l):
-				rails.append({"node": n, "line": l, "m": _length(l)})
-	rails.sort_custom(func(a, b): return a.m > b.m)
+				rails.append({"node": n, "line": l, "m": _length(l), "key": Spots.key_of(n)})
+	# Longest first, and two of one length by Spots.key_of, which a rebuild keeps (test_grinds.gd's sort).
+	rails.sort_custom(func(a, b): return a.m > b.m or (a.m == b.m and a.key < b.key))
 	var ok := _check("%d rideable rails to grind" % rails.size(), rails.size() >= RAILS_TRIED)
 	var rail: Dictionary = {}
 	for r: Dictionary in rails.slice(0, RAILS_TRIED):

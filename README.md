@@ -186,8 +186,8 @@ skier can skate. The run passes Morgan Junction instead, 750 m south of it. It e
 north-east corner, where the lawn meets Fauntleroy Way without the bank that edges the rest of the park
 (17° in the engine). It follows the trail along the bluff top and the path down the bluff, and leaves the
 path for its last 20 m drop to come round under the trees to Colman Pool's south end. A pond skim needs
-speed (see Playing). After 70 m of flat the skier meets the water at 12.0 m/s, skims 28 m up the pool
-to 7.7 m/s and steps up over the west edge onto the deck. Then it rounds the north shed, goes south along
+speed (see Playing). After 73 m of flat the skier meets the water at 14.0 m/s, skims 29 m up the pool
+to 10.0 m/s and steps up over the west edge onto the deck. Then it rounds the north shed, goes south along
 the shore path and the beach below the Fauntleroy Cove houses to Cove Park, up the park's path to
 Fauntleroy Way, along the ferry dock and over the transfer span onto the ferry's car deck, where the run
 ends at midships.
@@ -388,9 +388,35 @@ there. The markers add no collider.
 S8's colliders differ from S7's in plaza ledges only, 43 added and 66 gone, the nearest 16.1 m from a run's line and
 16.3 m, so the cuts above are unchanged and `features.json` is byte-identical. Ridden in sequence on the same code, S7's
 spots against S8's, 10 of the 13 courses on skis and 11 on the board match in every field, with the same falls and no
-hits. The rest move by at most 0.95 s, the Admiral Way cross on the board. No changed collider is within 2.3 km of it
-or 1.4 km of High Point, the others that moved, so as in S7 a change in the spots can shift a sequence's timings
-with no spot in reach.
+hits. The rest moved by at most 0.95 s, the Admiral Way cross on the board, which gained a 4th landing. No changed collider
+is within 2.3 km of it or 1.4 km of High Point, the others that moved, so then, as in S7, a change in the spots could shift a
+sequence's timings with no spot in reach.
+
+That was before T4 (What rode before a ride), and neither moves now. Ridden on `main` at `3dad807` (task G7: `tools/ride_trace.sh`
+and `test_runs.gd --order`, compared tick by tick with `tools/ride_compare.py`):
+
+| Ride | Skis | Board |
+|---|---|---|
+| The Admiral Way cross alone, on S8's spots | 112.43 s, 3 landings, no fall | 117.95 s, 3 landings, no fall |
+| The cross second in the city's sequence, after Lumen Field | the same on every tick | the same on every tick |
+| All 15 city courses in sequence, with `main`'s spots from before S7 put back | 15 of 15 the same on every tick | 15 of 15 the same on every tick |
+
+The spots put back are the `street_spots.json` that `main`'s data held until #73's rebuild: 2,715 spots then against 3,409 now, of
+which, by kind, OSM ids and first point, 711 are new, 17 gone and 976 changed, and 2,623 placed against S8's 3,317. Only
+`seattle.tscn` was rebuilt for it, and its terrain came out byte for byte the same. So on this code the cross rides alike alone,
+after Lumen Field and among either set of spots, and its 4th landing and 0.95 s can't be read again. Why they came stays inferred.
+Before T4 a ride began on the floor and contacts the last ride left in the engine, and the order Jolt meets contacts in follows the
+bodies' history, which a different set of spots changes (#68's review guessed the physics server meeting a different set of
+bodies). With that state cleared, the other set of spots moves none of the 30 rides.
+
+Admiral to Alki Beach's part on skis is unattributed. On #73's rebuilt data it rode 1.45 m apart from `main`'s old data from 76 s
+in, while that branch's code on the old data rode as `main`'s did, so #73 put it to R4's or S8's data without finding which. It
+isn't the spots now: with the old ones put back it rides 216.63 s with no fall, the same on every tick, and on S8's it rides the
+same alone as after Volunteer Park. Nothing else in that rebuild comes near it. Its line is the same; none of the 1,544 height
+cells that changed is within 1 km of it, the nearest being 5.1 km off; the nearest tree tile that gained or lost a tree is centred
+3.9 km off; and the nearest changed spot is a ledge 28.7 m from its finish. The old ground back in place, R4's and F1's grading
+together, would take a second rebuild, of the terrain, and G7 stopped at one; #73's own code, from before T4, wasn't ridden either.
+What rode before it, carried as above, fits, and is inferred.
 
 A failed read of the full-density returns is tried again (S9, `returnkit.py`), since one stopped a rebuild at about 700
 of 1,151 tiles on 2026-11-03 and the host answered seconds later. A tile gets 5 tries, about 2, 4, 8 and 16 s apart, 30 s
@@ -624,7 +650,7 @@ hand-picked ones (Secret buildings, below).
 | Keys | Pad | |
 |---|---|---|
 | A / D or ← / → | left stick | steer |
-| W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise |
+| W or ↑ | right trigger | tuck; push (skate) when slow, step up a rise (in a free-ride, 10 m of height before skins are the way on) |
 | S or ↓ | left trigger | brake (a skidded stop) |
 | Space | A | jump; hold to charge it |
 | Q | D-pad right | on a timed run or a cross: hold to spend the boost meter as thrust (it tucks too) |
@@ -637,7 +663,7 @@ hand-picked ones (Secret buildings, below).
 | Space | A | on a biathlon's mat: fire |
 | 1 / 2 / 3 | D-pad ← / ↓ / → | in a survival: take a level-up's choice |
 | C | right stick, pressed | hold to shoot a web and stay on it; let go to fly off it (Web slinging, below) |
-| T | D-pad down | on skis or a splitboard, stopped or nearly: change over to skins, then W walks uphill; again to ride. On a plain run, not in an event (Skins and the splitboard, below) |
+| T | D-pad down | on skis or a splitboard, stopped or nearly: change over to skins, then W walks uphill; again to ride. On a plain run or a free-ride, not in an event (Skins and the splitboard, below) |
 | G | Back | in a free-ride: the map |
 | H | D-pad left | in a free-ride: phone a heli (Phone a heli, below); Space skips its flight |
 
@@ -996,7 +1022,7 @@ lands regular again.
 
 What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against 19.1
 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more air drag
-tucked, so it comes off Colman Pool at 5.9 m/s where the skis come off at 7.7, and a 180 that rides away
+tucked, so it comes off Colman Pool at 8.4 m/s where the skis come off at 10.0, and a 180 that rides away
 rather than costing 30 % of the speed. The autopilot rides every run on it: the city 15/15, Baker 45/45, Stevens
 75/75 and Crystal 139/139, with 3, 6, 0 and 3 falls (skis: 2, 5, 0 and 3), all listed in Falls the autopilot
 still takes. Known limits: the heelside figure is a
@@ -1061,7 +1087,9 @@ friction, all lock and 183 are slid end to end. The 310th, rail 128 on the water
 11.2 m under the Sound's level in `street_spots.json` (its placed top at −1.63 m). Since task O1 the water takes a rider
 dropped over it, who sinks, which the test checks; until then the rider went through the drawn water onto it and was
 blocked 1.8 m on. The longest whole one is rail 266 (OSM ways 51480299 and
-48786854): 52 m, 8.1 to 14.1 m/s.
+48786854): 52 m, 8.1 to 14.1 m/s. The test takes the rails longest first, and two of one length by `Spots.key_of`, which a
+rebuild keeps, as `test_spot_book.gd` does (task G7): Godot's sort isn't stable, and the group's order follows `spot_id`. The 310
+have 310 lengths today, so no tie arises and no order moved.
 
 ### The snowskate
 
@@ -1191,20 +1219,63 @@ it held on its edges: it slides 0.000 m in the next 2 s, and steered down the fa
 more than 0.05 m/s a frame. W held all through a change-over back to riding counts only once it is let go, since across
 the slope the riding plank's W would step up at 1 m/s at once, on a pitch of nothing. A fresh press of W there does that,
 as it does on any rise, from any stop. Changing to skins, W held starts the walk, its stride building at 2 m/s².
-`place()`, and so R or a fall off the course, puts the rider back on its riding plank.
+`place()`, and so R or a fall off a timed run's course, puts the rider back on its riding plank.
+
+**In a free-ride (task D4)** T works as on a plain run, and the ride can start on skins, "from the bus stop up to runs no
+lift reaches". **On skins**, beside **Free-ride: pick a start on the map** on the menu, picks a start the same way and
+sets the rider down there on them; it is offered on the skis and the splitboard. A bus boarded on skins sets the rider
+down on them at the stop it comes in to. Both go through `ride.tour_from()`, which places the rider, settles the event
+gates round it, so a start on skins in a gate doesn't start its event, and puts the skins on. The map's edge, a sinking
+or R puts a rider on skins back on the nearest street or piste still on them, and the HUD says "Back on the street, on
+skins"; one put back while changing over to skins stands on its riding plank, and the HUD says the change-over stopped.
+An event ridden into from the ride is ridden as any event, with no skins and none of what follows.
+
+**The step-up's budget.** In a free-ride W steps up a rise at T1's pace, 1,231 m/h on 20°, for 10 m of height, and past
+that it only holds the rider where it stands: the HUD says "No step-up left: T for skins" (on the solid board, "F to
+walk"), and the free-ride's line counts down the metres left. So a short rise is still crossed on W and a long climb
+is the skins'. What the rider gains at walking pace or slower (1 m/s along the plank, `WALK_V`) pointing up a rise
+spends the budget, whether the step-up, the push or a coast lifts it, so tapping W can't buy a free coast; speed
+carried up a rise faster than that costs nothing, since it was paid for coming down. Riding down gives the budget back
+metre for metre, up to its 10 m. A put-back, clicking back in, a change-over and the heli leave it as it is, and a new
+free-ride, the bus to another map and the ride on after an event start it full. 10 m is a choice: the guides found
+describe the herringbone and the side-step for short pitches and skins for a sustained climb, and none gives a height
+between them. The free-ride sets `ride.tour_allowed` as it starts and clears it as it ends, and the budget goes with it
+(`climb_budget` in `rider.gd`, `STEP_UP_M` in `ride.gd`). Every other mode, and `test_runs.gd`'s rides, which ride the
+rider alone, have none (`INF`, the rider's default), so nothing a gate ride does moves: `tools/ride_trace.sh diff` showed
+all 822 runs on the three planks the same byte for byte.
+
+**The time lapse.** Walking straight on skins with W held in a free-ride, time runs faster: twice as fast after a
+quarter of a real second, and doubling every quarter after that up to 16 times (`LAPSE_MAX`), and the HUD shows it
+("On skins   314 m/h up   x16"). The physics doesn't change. In Godot 4.7, `Engine.time_scale` alone lengthens each
+physics step (at 8 it made each tick 0.1333 s, measured headless), which would walk the plank 0.07 m a frame across a
+safe margin of 0.002 m. So the lapse raises `physics_ticks_per_second` by the same power of two, which keeps each step
+1/60 s bit for bit, and only runs more of them in a real second (and lets up to twice as many run in a frame,
+`max_physics_steps_per_frame`). The pace stays Munter's in simulated time, and the free-ride's clock counts simulated
+time: 100 m of height up a 20° plane reads 19:06.0 on the clock and takes 72.2 s of real time, at 314 m/h. Steering,
+S, letting go of W, leaving the snow, a change-over, the pause, a put-back, the heli, the bus and anything off skins come
+back to real time at once, so a kick turn turns at the speed it is steered and a walk off a ledge falls at its own. The cost, headless on the shared machine: 0.375 ms of physics a tick in the lapse at a load of
+12 and 0.722 at 26, so 6.0 to 11.5 ms of a 16.7 ms frame at 16 times, where stepping up at real time took 0.338 and
+0.449 ms a tick.
 
 Known limits:
 
-- **A rider stepping up climbs four times as fast.** On any plank W steps up a rise at up to 1 m/s and 0.4 m/s of
-  height (`CLIMB_V`): 1,231 m/h on a 20° slope against 314 on skins. That number was set so that a run's rises can be
-  crossed, and the rides lean on it, so D2 leaves it. Until something changes it, skins are the cited way up and
-  not the quick one. Task D4 asks the owner what to do about it.
-- **The cited pace is slow to play.** 100 m of height at 20° takes 19 minutes of holding W. The change-over is compressed
-  to seconds and the walk is not, because the task's check is the pace itself. `skin_rate` in the skins profiles is the
-  one number to change.
-- **Free-ride isn't here yet.** R2 is the mode this is for. A plain run allows T today, so it can be tried, with the
-  line's 60 m reset still on; an event refuses it. `ride.tour_allowed` and `ride.tour_from()` are what R2 calls, and task
-  D4 wires them.
+- **The lapse runs everything at its pace.** The heart and whatever else is timed in simulated seconds runs up to 16
+  times as fast in real time. A HUD line is timed in physics frames at the rate it was shown at. A put-back drops the
+  lapse first, so its line has its 2.5 s, but with W still held as the walk goes on the lapse comes back up under it,
+  and the line goes in about a second.
+- **A slow machine lapses less.** Past twice the ticks a frame needs at 60 frames a second, Godot stops catching up and
+  the simulated time slows; nobody has measured the cost on a display, where drawing the frame comes on top.
+- **The budget is the legs alone.** Nothing else tires, and resting on the spot doesn't bring it back.
+- **The walker isn't budgeted, and climbs faster than skins in simulated time.** Out of the bindings (F) the walker goes
+  at Tobler's pace for the true grade (Off the skis, below), and skins at Munter's for the engine's, so on Seattle's 3×
+  relief a 20° slope is walked at 900 m/h up (the ride review's ride) and at a ski area it would be 383 m/h, against
+  skins' 314. In real time skins are the quicker, in the lapse: 100 m in 72 s, against the walker's 6.7 minutes in
+  Seattle. On the solid board the walker is the only way up, which is why the HUD offers F there. Whether the walker
+  should spend the budget, or skins go by the true grade, is the owner's call.
+- **The push isn't budgeted either.** Up to 9.8° the free-ride's push of 2 m/s² outruns gravity and gliding friction
+  (g (sin θ + 0.035 cos θ) = 2 m/s² there), so W skates up faster than `WALK_V` and spends nothing. By those numbers an
+  8° climb is skated at the free-ride's 6.8 m/s, 3,400 m/h up, against skins' 234 (worked, not ridden). It is R2's
+  skating, as it was, and whether skating up a climb should tire is a question of its own.
 - **Snow doesn't change the pace.** Breaking trail, ice and a skin that has lost its glue all walk at the same speed,
   and nothing tires: B1's heart rate doesn't rise on skins.
 - **The autopilot doesn't walk.** P does nothing on skins, and T does nothing under the autopilot.
@@ -1726,7 +1797,7 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | Volunteer Park to Lake Union | 249.0 s | 238.8 s | 242.0 s | 246.8 s |
 | Admiral to Alki Beach | 217.3 s | 205.3 s | 211.8 s | 212.3 s |
 | Kinnear Park to Elliott Avenue | 158.4 s | 142.0 s | 145.7 s | 158.6 s |
-| High Point to the Fauntleroy ferry | 619.4 s | 596.9 s | 600.2 s | 609.4 s |
+| High Point to the Fauntleroy ferry | 618.4 s | 593.4 s | 599.3 s | 606.0 s |
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
 They fall 0–2 times a run, where the plain autopilot falls on none of the ten, and get up and ride on. On Pike Street Kai and
@@ -1734,7 +1805,9 @@ Ines fall twice each and both still beat the plain autopilot; Wren falls once an
 Kinnear Park and finishes behind it there, and on First Hill, where nobody falls since F1 graded James Street, it finishes behind
 at its lower limits. Those two races moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
 before I4 Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park
-in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times.
+in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times. High
+Point moved with T5, which took the brake off the run-in to Colman Pool (the autopilot's known limit): before it the plain autopilot
+rode it in 619.4 s, Kai in 596.9 s, Ines in 600.2 s and Wren in 609.4 s.
 
 **Knocks and grudges.** Two riders touch within 0.8 m of each other (the 0.3 m bodies and their arms) and 1.5 m of height.
 At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
@@ -2133,8 +2206,8 @@ Known limits:
   click land where it looks like it should? The test checks positions and the picture's pixels, not how it looks.
 - **The whole map at once.** There's no zoom, so a pixel is 30 m in Seattle, too coarse to choose a street by eye.
 - **Nearest is straight-line.** From the Sound that can be a long way: 1.6 km from the middle of Elliott Bay.
-- **A ski area's gate is up its mountain.** Only a pick on the map or the heli (Phone a heli, below) gets you there
-  until a lift or D2's skins do.
+- **A ski area's gate is up its mountain.** A pick on the map, the heli (Phone a heli, below) or skins from the bus
+  stop get you there (Skins and the splitboard, above); there is no lift.
 - **The figure is for cross-country skis.** The rider's kit is still alpine: μ 0.035, and 2 m/s² of push, an estimate,
   so it reaches 6.12 m/s, the bottom of the check's ±10 %, in 3.5 s, where a real skier takes longer. It is race pace
   for strong club-level skiers, not a world-class one's or a beginner's.
@@ -2642,7 +2715,7 @@ numbers are in `data/out/verify_report.json`.
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
 | Trick keys at GO (`test_rider_physics.gd` on all three profiles with a driver that holds keys; `test_free_ride.gd` with the real keys through `Input`; `test_heli.gd`): each trick key held from before GO; a flip key held on a first start, Restart, R, a free-ride's start and put-back and a bus trip; a key pressed in the drop; a key held through a heli's door and one pressed after it opens; a flip on a web taken in the drop | Every held key lands clean with no trick, no points and no crash, is still dead in the jump after, and counts once let go and pressed again. Before T7 the flip crashes on all six starts, and through the door until this was added. A spin pressed off the door reaches a 180 and lands clean, a flip pressed there and held on crashes, and a flip counts on the web | ✅ clean on every start, on every profile |
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
-| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features); and each course's first 50 m, until the ride first passes 50 m, where a fall or a landing over 1.5 m EFH fails it (task G4) | 15/15: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 59–619 s, mean 7.2–14.5 m/s, top 17.4–27.5 m/s, at most 2.5 m off the line (Interlaken; the others 2.2 m), with no hit and no fall; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from 12.0 to 7.7 m/s. On the snowboard 15/15 as well, 1 run with 1 fall (Falls the autopilot still takes, below). In the first 50 m no course falls on either profile, and the one landing on each is the test's own drop at the start, 1.10–1.22 m EFH (First Hill to Smith Tower 1.22 m). That drop takes most of the check's 1.5 m: the test sets the rider 1.15 m over the snow, 1 m higher than `ride.gd` does, so a start that lands 0.28 m harder than First Hill's fails, such as one on a kerb's edge, though the game drops the rider there 1 m less. If it fails a start like that, move the start with `start_m` in `51_runs.py`; the 1.5 m stays | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s, no fall in the first 50 m and no landing there over 1.5 m EFH |
+| The twelve hand-picked runs and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features); and each course's first 50 m, until the ride first passes 50 m, where a fall or a landing over 1.5 m EFH fails it (task G4) | 15/15: the event courses in 10–112 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 59–616 s, mean 7.2–14.5 m/s, top 17.4–27.5 m/s, at most 2.9 m off the line (Interlaken 2.5 m; the others 2.9 m), with no hit and no fall; the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from 14.0 to 10.0 m/s (the board from 12.5 to 8.4, over its 5.3). On the snowboard 15/15 as well, 1 run with 1 fall (Falls the autopilot still takes, below). In the first 50 m no course falls on either profile, and the one landing on each is the test's own drop at the start, 1.10–1.22 m EFH (First Hill to Smith Tower 1.22 m). That drop takes most of the check's 1.5 m: the test sets the rider 1.15 m over the snow, 1 m higher than `ride.gd` does, so a start that lands 0.28 m harder than First Hill's fails, such as one on a kerb's edge, though the game drops the rider there 1 m less. If it fails a start like that, move the start with `start_m` in `51_runs.py`; the 1.5 m stays | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s, no fall in the first 50 m and no landing there over 1.5 m EFH |
 | The start check against starts it must fail (`test_start_check.gd`), on skis and the snowboard: Red Square's line from 13 m behind its first point, on Raitt Hall's eave 19.4 m over the line, as it started before F1; and Kinnear Park's started on the bank above its line at 147 m, open terrain 12.3 m over the line, which `51_runs.py`'s start assert passes. Each rides the next 100 m of its line. Also that `test_runs.gd` checks the city's starts and only reports a ski area's | Red Square falls at 4.6 m at 8.45 m EFH (the board 8.44 m), Kinnear Park at 5.6 m at 3.56 m on both. Each finishes, at most 3.5 m off the line with no hit, so it passes every other rule and fails on a landing over 1.5 m in its first 50 m alone, which the log names | ✅ both fail the start check, on both profiles, in 11–18 s |
 | What rode before a ride (`tools/ride_order.sh`, `test_rider_physics.gd`): High Point, the Interlaken ravine and Kinnear Park, on skis and on the board, each alone in a new scene and straight after Lumen Field's big air and after Red Square; and `place()` after a landing, a grind and, on the snowskate, a manual and a flick, against a new rider | 12 of 12 orders the same as the run alone, by the hash of every tick and the whole result (0 of 12 before T4, one of them sinking at 3,367 m). The 89 variables `place()` must clear read as on a new rider, with 4 kept for a named reason; no engine contact is left, and the first tick reads no floor (What rode before a ride, below) | ✅ every order the same on every tick; every variable but the 4 like a new rider's, on all three profiles |
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls | ✅ |
@@ -2658,7 +2731,8 @@ numbers are in `data/out/verify_report.json`.
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames. 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
-| Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.0, 0.9 and 1.9 km, up to 1,757, 1,305 and 4,464 m from any run's line, with no reset but one off the map at Stevens | ✅ within 10 %; resets only off the map or sunk |
+| Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 19 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.0, 0.9 and 2.0 km, up to 1,757, 1,305 and 4,464 m from any run's line, with no reset but one off the map at Stevens, the same with the step-up's budget as with none | ✅ within 10 %; resets only off the map or sunk |
+| Skins in a free-ride (`test_free_ride.gd`, task D4): T on South Michigan Street; the menu's On skins picked at the Spring Street bus stop's mark, and a rider off the bus from Stevens Pass boarded on skins, each walking 20 s up the steepest clear way from there; W up a 20° plane put 2,000 m up over the map's origin until the step-up's budget is spent and 10 s after, then T, a kick turn on the keys and 100 m of height on skins; steering, the pause and W let go after it; R on skins and changing over; `tour_from()` in a gate; W up the plane in an event ridden into from the ride | T on skins in 2 s and back, on the free-ride's 6.8 m/s push. From the bus stop's mark, 20 s up ground pitched 3.0 to 8.0° along the plank: 11.59 m walked against Munter's 11.58, 193 m/h up; off the bus, 11.60 m against 11.59. Stepping up at 1,229 m/h against T1's 1,231 for 9.99 m, then 0.099 m more in 10 s, the HUD "No step-up left: T for skins". The kick turn at real time; 100 m up in 19:06.0 on the clock and of simulated time (Munter's 19:07.3), in 72.2 s of real time at up to 16 times, 314 m/h; real time again steering, paused and with W let go; R "Back on the street, on skins", and changing over "the change-over stopped"; the gate starts nothing; the event steps up 15.4 m in 45 s, with no budget, and the ride after it has its 10 m back | ✅ the walks and the climb within 5 % of Munter's, the step-up within 5 % of T1's; the clock within 10⁻⁶ s of the ticks; the real time under an eighth of the simulated |
 | The Sound (`test_puget_sound.gd`, task O1): the plane's square against the AOI and a ray at each corner; a skier dropped from 2 m 1 km and 4 km from the origin on one bearing; set down standing at 13 m/s heading out to sea in Elliott Bay 900 m from the origin, 300 m off Alki Beach and 300 m off the Fauntleroy dock, free-riding; then on the High Point run beside the dock; then the survival's, the heli's and the rivals' readings over Alki's shore and Green Lake | A 40 km square against an edge 16.4 km out; the water at 3.927 m at all four corners. Both drops meet it at 3.9270 m, 0.000000 m apart (under the old limit the 4 km one met the sea bed at −27.38 m). All three skims plane, slow every tick and sink after 38.24 m in 3.98 s, 239 ticks, and are put back 2.02 s later; beside the dock, back at the checkpoint at 4,700 m, 0.00 m from its place. On Alki's shore at 4.86 m, with the plane 0.93 m under it and no ground collider built, the survival, the heli and the rivals read ground; on Green Lake, its water 0.65 m under the ground, water | ✅ the same skim to the tick inside and outside the old square; the same height to 1 mm; lakes read as before |
 | Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 21 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.29 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
 | On foot (`test_walker.gd`): out of the bindings on South Michigan Street; up the Blaine Street Stairs; a curtain wall, a blank wall and a ledge; a punched-window facade to its roof and riding off it on all three planks; 60 s up Smith Tower; three 5-minute random walks (a stairway, a steep hillside, a building and its roof) with a look every 0.1 s for a mesh around the walker, which is shown to see one from inside a building; off the end of the Fauntleroy dock into the Sound; the bus to Stevens Pass and walking there | 1.093 m/s against the cited 1.111 ± 5 %. Blaine in 163.1 s against the cited 163.6 ± 10 %. The curtain and blank walls refuse it, and a 1.2 m ledge is mantled. 13.5 m climbed at 5.52 m/min with 8 holds in 4.0 floors. The click-in goes from 0.00 m/s to 0.00, then at most 0.119 m/s in any frame to the roof's edge. In a mesh on none of the looks, and under the collider's ground on no frame. Off the dock 44.0 s in, 19.0 m under the water at the lowest, put back for "sunk" 2.1 s after going under (2.0 s run alone), on foot | ✅ within the cited rates, no mesh, no ground; put back from the Sound |
@@ -2776,7 +2850,16 @@ Known limits:
   the autopilot keeps its skis on the way it flies and does no tricks. A sphere cast 0.7 s ahead steers it
   round a tree trunk, a small conifer's boughs or a lift tower. After a fall it aims at the line ahead where the line runs no higher
   than it is, rather than climbing back to it. It lets its speed run in the last 100 m before water, braking
-  there only for lips. Its times are not targets: it shows a run can be ridden, not how fast.
+  there only for lips, and for those only to land short of a crash (3 m EFH), not half a metre short (task T5): there a
+  brake can cost the skim, and a rider who sinks fails the ride test and is put back at a checkpoint, where one who lands
+  hard rides on. There it brakes from 1 m/s over a lip's speed, not 1.5, since a cap counts the landing 1 m/s over it, and
+  it keeps a cap wherever riding through would crash. Its flights know nothing of the floor snap, which holds the rider down some drops they
+  fly off and not others that look the same under the line: on High Point the 2 m step at 3,266 m is ridden down on the
+  snow at 18 m/s, while the bluff path's knee at 3,237 m, from 9° to 50° in about 3 m under the rider 1.1 m beside the line,
+  throws it at 9 m/s. The snow under the line doesn't tell them apart: half a metre at a time it reads 33–40° at the step and
+  35–51° at the knee, all of it a floor to the snap (55°). So a step like the first still caps the speed away from water,
+  which costs time and no pass. Its times are not targets: it shows a run can be ridden, not how
+  fast.
 
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
@@ -2796,11 +2879,17 @@ Known limits:
   between the deck and the ground with each pass of `51_runs.py` then `50_export_engine.py`, which moves 15 vertices
   under the walk by up to 26 m and that point of the line by 2.2 m. Two passes bring them back to where they were, and
   `make city`'s order, `50, 51, 50, 51`, is two passes. One pass of `51, 50, 51` leaves them on the other side.
-- The board's skim of Colman Pool holds in every order with 0.64 m/s to spare, under the 1 m/s task T5 asks for. It meets the water at
-  10.84 m/s, skims 27.9 m and leaves at 5.94 m/s, over its 5.3 m/s stall, alone and after each of the other 14 city courses, the same on
-  every tick (the skis, 11.98 to 7.69 m/s over their 6 m/s). Before T4 a contact at the pool's rim, at 3,343 m, cost up to 0.95 m/s in a
-  tick in some orders, and after Red Square the board sank at 3,367 m. That contact isn't gone: this ride misses the rim, and a change to
-  the line could meet it again.
+- The board's skim of Colman Pool holds with 3.13 m/s to spare (task T5). Alone and after each of the other 14 city courses it meets the
+  water at 12.46 m/s, skims 28.2 m and leaves at 8.43 m/s over its 5.3 m/s stall, the same to the last digit in all 15; the skis meet it
+  at 14.01 m/s and leave at 9.96 over their 6 m/s, in all 15 too (`test_runs.gd` prints each skim). Until T5 it left at 5.91 m/s, 0.61
+  to spare: 80 m before the water the autopilot braked from 17.8 to 16.6 m/s for the bluff's foot at 3,266 m, a 2 m step its flights
+  land off at 2.84 m EFH from 17 m/s, over its 2.5 m, which capped it at 15 m/s; the rider never left the snow there. Landing short of a
+  crash on the run-in caps it at 18 m/s (2.95 m EFH at 19) and brakes from 19, faster than either plank comes to it (18.3 m/s on the
+  board, 18.6 on skis); 0.7 m/s more into the step on the board, or 0.4 on skis, would brake there again, to 19 m/s.
+  The margin is over three times the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
+  seen to cost in a tick before T4. That contact isn't gone: this ride misses the rim, and a change to the line could meet it again. On
+  the 73 m of flat from the step to the water the board loses 6.4 m/s and the skis 5.4, the difference being mostly its tucked drag (CdA
+  0.35 m² against 0.22), and a trunk 1.07 m beside the line at 3,305 m, its edge 0.70 m off, turns both wide by up to 3.0 m.
 - Colman Pool opens only in summer. The map keeps it full, as the lidar found it, with its corkscrew slide
   but no lane ropes or diving board, and the floor is in steps of 5 m from its shallow end to its deep end.
   The pool's OSM outline, which the water follows, lies 1.3 m west of the lidar's water edge; the slide's
@@ -2891,7 +2980,7 @@ after it, and a trace diff points at the run that changed.
 - **Every run, in reverse.** Each of the four maps ridden in the reverse of its order: 819 of 822 rides on all three profiles keep their
   tick hash, and every ride on skis and on the board does.
 - **High Point after every other course.** Alone and after each of the other 14 city courses, on skis and on the board: 28 rides, each the
-  same as alone on every tick. The board leaves Colman Pool at 5.94 m/s over its 5.3 m/s stall in all 15 (Known limits, above).
+  same as alone on every tick. The board left Colman Pool at 5.94 m/s over its 5.3 m/s stall in all 15, and since T5 at 8.43 (Known limits, above).
 - **The rivals.** Each of the ten races reads the same alone and in `test_rivals.gd`'s sequence, every rider's time and falls. Kai on
   Kinnear Park is 142.0 s with no fall both ways, where before T4 it read 142.0 s alone and 151.4 s with 2 falls in sequence. The rivals
   come from a pool of riders that goes through `place()` too.
@@ -3926,7 +4015,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd 
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd    # a ghost replayed, ten races against rivals, a knock and its grudge, ~4 min
 godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd  # the crosses, the Exterminator and the Bear Pits freeride, 4-7 min under load
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
-godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, 5-minute wanders, the bus, ~1 min
+godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, skins, 5-minute wanders, the bus, ~2 min
 python3 tools/tree_probe.py probe.json crystal   # or city, baker, stevens: the trunk, gap and small conifer to probe
 godot --headless --fixed-fps 60 --path game --script res://tools/test_tree_collision.gd -- probe.json   # trunks and boughs, and the frame time with and without them, ~2 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd  # on foot: the pace, Blaine, walls, the switch, 5-minute walks, a ski area, ~3 min (names sections after --)
@@ -4031,9 +4120,9 @@ this data, 41.4 min with nothing else running:
   ride). It is the same alone in a new scene, after Lumen Field's big air, after Red Square and 13th in the gate's set, and
   on 4.7.2. Before T4 this machine's board finished it in the set, at 648.6 s. It is on Colman Pool's water from 394 s at
   9.55 m/s by the trace's seconds, 6.53 at 396 s, and sinks at 396.6 s under its 5.3 m/s stall, short of the far side,
-  where the Mac's board meets the water at 10.84 m/s and leaves at 5.94, 0.64 m/s to spare (What rode before a ride). This
+  where the Mac's board then met the water at 10.84 m/s and left at 5.94, 0.64 m/s to spare (What rode before a ride). This
   machine's data is the one thing left that differs from the Mac's (newer OSM, a rebuild), and the two haven't been told
-  apart.
+  apart (task N1). Since T5 the Mac's board meets the water at 12.46 m/s and leaves at 8.43; this machine hasn't ridden it.
 - **`tools/ride_order.sh` runs out of memory here,** at its default of 4 at once: each Godot commits about 3.2 GB loading
   the map, and the page file can't grow on a full system drive. `ORDER_JOBS=2` passes, every order the same, in 204 s.
 - **`test_resort_events.gd` fails twice, both at Crystal.** The Exterminator rides 83.5 s against limits set for about
