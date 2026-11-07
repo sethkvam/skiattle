@@ -70,7 +70,7 @@ static func limits(rival: Dictionary, grudge: int) -> Dictionary:
 ## knocks me down, "" if neither. Two riders touch within TOUCH_M; of the two the one going into the other
 ## faster does the knocking, and it takes KNOCK_MS closing. A rival with no grudge passes through.
 static func touch(me, other, grudge: int) -> String:
-	if me.fallen or other.fallen or me.grinding or other.grinding or me.wall_riding or other.wall_riding:
+	if _out_of_touch(me) or _out_of_touch(other):
 		return ""
 	var d: Vector3 = other.global_position - me.global_position
 	if absf(d.y) > TOUCH_Y_M:
@@ -86,6 +86,12 @@ static func touch(me, other, grudge: int) -> String:
 	if mine >= its:
 		return "other"
 	return "me" if grudge > 0 else ""
+
+
+## Down, on a rail or on a wall, a rider neither knocks nor is knocked (Rider.mode()). One that has sunk without
+## falling still can, as it always could: it is in the water for a moment before the ride puts it back.
+static func _out_of_touch(r) -> bool:
+	return r.mode() in [Rider.Mode.DOWN, Rider.Mode.GRIND, Rider.Mode.WALL]
 
 
 ## The push of a knock between two riders of one mass, with no bounce: each changes by half the closing
@@ -405,7 +411,9 @@ class Bot extends "res://scripts/autopilot.gd":
 	func drive(r, delta: float) -> void:
 		super.drive(r, delta)
 		hunting = false
-		if grudge <= 0 or target == null or target.fallen or r.fallen or not r.on_snow or r.grinding:
+		# It hunts riding the snow, at a target that isn't down (Rider.mode()). Not on the frame it sinks either, when the
+		# physics clears its steer anyway; a bot is never on skins or a web.
+		if grudge <= 0 or target == null or target.mode() == Rider.Mode.DOWN or r.mode() != Rider.Mode.SNOW:
 			return
 		var to: Vector3 = target.global_position - r.global_position
 		if absf(to.y) > TOUCH_Y_M:
