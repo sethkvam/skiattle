@@ -4,9 +4,11 @@ extends Node
 ## The routes come from res://resorts/buses.json (pipeline/r50_export.py): for each ski area its
 ## Seattle stop (an OSM building's position in Seattle's frame), the operator, departure and arrival
 ## times, the road, and whether a real bus runs at all (none runs to Mt. Baker; the game's is made up
-## and says so). In Seattle each stop stands at its address as a sign; a rider or the free camera
-## within STOP_RADIUS m of one can board with B. The run menu (ride.gd) lists the same buses.
-## Boarding shows the trip while the other map loads on a thread, then swaps the scene.
+## and says so). In Seattle each stop stands at its address as a sign; a rider, or the free camera over
+## the run menu, within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's
+## can_take_bus(): the menu and a free-ride). The run menu (ride.gd) lists the same buses.
+## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
+## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
 
 signal travelled(key: String)
 
@@ -135,19 +137,22 @@ func _process(_delta: float) -> void:
 		_bar.value = 100.0 * (progress[0] if progress.size() > 0 else 0.0)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			var packed: PackedScene = ResourceLoader.load_threaded_get(_loading)
+			var scene := _loading
 			_loading = ""
-			get_tree().change_scene_to_packed(packed)
+			if packed == null or get_tree().change_scene_to_packed(packed) != OK:
+				_detail.text = "The bus broke down: %s did not open.\nEnter or Esc: back" % scene
+				return
 			_screen.visible = false
 			var key: String = _boarding.key
 			_boarding = {}
 			travelled.emit(key)
 		elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			_detail.text = "The bus broke down: %s did not load." % _loading
+			_detail.text = "The bus broke down: %s did not load.\nEnter or Esc: back" % _loading
 			_loading = ""
 		return
 	nearby = {}
 	var who := _who()
-	if who and not held:
+	if who and _can_board():
 		for s in _stops:
 			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS:
 				nearby = s[1]
@@ -157,14 +162,44 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ride_bus") and not nearby.is_empty() and _loading == "":
+	if event.is_action_pressed("ride_bus") and not nearby.is_empty() and _loading == "" and _can_board():
 		board(nearby)
 
 
-## Take the bus: show the trip, load the other map on a thread, then swap to it.
+## On the bus the keys are the bus's: none reaches the ride under the screen, where Esc would pause the tree and the
+## load with it. _input comes before any node's _unhandled_input. A bus that broke down is let go with Enter or Esc.
+func _input(event: InputEvent) -> void:
+	if not _screen.visible:
+		return
+	get_viewport().set_input_as_handled()
+	if _loading == "" and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("ride_menu")):
+		_screen.visible = false
+		_boarding = {}
+		var ride := _ride()
+		if ride:
+			ride.hold_for_bus(false)
+
+
+## The map's Ride node (scripts/ride.gd), or null.
+func _ride() -> Node:
+	var scene := get_tree().current_scene
+	return scene.get_node_or_null("Ride") if scene else null
+
+
+## Whether B boards here and now: not on the heli (held), and where the ride allows it (ride.gd's can_take_bus()).
+func _can_board() -> bool:
+	var ride := _ride()
+	return not held and (ride == null or ride.can_take_bus())
+
+
+## Take the bus: hold the ride, show the trip, load the other map on a thread, then swap to it. B checks
+## _can_board() first; the menu's buttons and the tests call this as they are.
 func board(route: Dictionary) -> void:
 	if _loading != "":
 		return
+	var ride := _ride()
+	if ride:
+		ride.hold_for_bus(true)
 	_boarding = route
 	came_from = current
 	_title.text = "Bus to %s" % route.title

@@ -1,7 +1,6 @@
 # I2: The owner's calls on the trick clock, timed medals, the bus and the env preset
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
 Needs: I1
 Branch: I2-state-machine-calls
@@ -39,17 +38,32 @@ each on 2026-11-06; this task builds the answers. None touches `rider.gd`, `auto
 
 ## Done when
 
-- [ ] Headless, a trick, then a manual held 4 s, then a trick bank as one chain of three; the same with a wall ride; both
-      fail on `main`.
-- [ ] Headless, a Trick run crossed in the air banks the landing's trick in the run's total; a crash after the line loses
+- [x] Headless, a trick, then a manual held 4 s, then a trick bank as one chain of three; the same with a wall ride; both
+      fail on `main`. (The manual's fails there; the wall's passes there too, since `rider.gd:629` already keeps
+      `on_snow` false on a wall. It stays as a guard.)
+- [x] Headless, a Trick run crossed in the air banks the landing's trick in the run's total; a crash after the line loses
       the chain; a run that crosses on the snow finishes at the line as before.
-- [ ] Headless, a timed event with a clean gold-pace run and a faster boosted run awards both the clean and the assisted
+- [x] Headless, a timed event with a clean gold-pace run and a faster boosted run awards both the clean and the assisted
       gold; fails on `main`.
-- [ ] Headless, B at a stop does nothing in a timed run, an event (including one entered from a free-ride gate), the
+- [x] Headless, B at a stop does nothing in a timed run, an event (including one entered from a free-ride gate), the
       count, the mat or DONE; boards from the menu and a free-ride; the rider is held while loading; a failed load can be
       dismissed and leaves the ride as it was.
-- [ ] Headless, under `SKIATTLE_PRESET`, one change on the screen leaves every other key in `settings.json` as it was.
-- [ ] `tools/ride_trace.sh diff` shows the traced rides unchanged, and the steps `tools/gate_steps.py` names pass.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] Headless, under `SKIATTLE_PRESET`, one change on the screen leaves every other key in `settings.json` as it was.
+- [x] `tools/ride_trace.sh diff` shows the traced rides unchanged, and the steps `tools/gate_steps.py` names pass.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
+
+- 2026-11-06: closed by this PR. `a5be6cb` builds the five calls and `35b125d` answers the ride review. Each check ran
+  first on I1's code, before any script change, and failed there except where noted: `test_ride_mode.gd`'s chain clock
+  (manual 1,000 banked alone, then +3,500 x2; the wall's half passed) and Trick finish (in the air and crashed past the
+  line both finished at the line with 1,000); `test_banked_slalom.gd`'s medals (`["", "gold"]` and `["gold", ""]`);
+  `test_bus.gd`'s six "B boards nothing" states, the hold, Esc and on foot; `test_settings.gd`'s two saves under
+  `SKIATTLE_PRESET` (12 and 3 keys off). On `35b125d` all pass: 13,500 and 10,500 for the two chains, 6,000 banked on
+  the landing past the line, 0 after the crash, in at 5.02 s when never down, clean and assisted gold, then clean gold
+  beside assisted bronze. The wall rule was already there (the rider is off the snow on a wall), so only the manual
+  changed. Under the cap a trick still going pays nothing (`Session.closed`), a README known limit.
+  `tools/ride_trace.sh` recorded before the first script edit and on `35b125d`: `diff` finds all 12 traces (four areas,
+  three riders, 822 rides) byte for byte the same. The 46 steps `tools/gate_steps.py` names passed on `35b125d` with
+  this file closed in 2797 s (`validate: partial`): city 15/15 on both riders, Baker 45/45, Stevens 75/75, Crystal
+  139/139 on both.

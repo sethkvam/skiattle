@@ -5,7 +5,9 @@
 #   3. the banks stand only while their course is ridden, so every other run keeps its ground;
 #   4. the event ridden under the autopilot, two runs on the board and two on skis: the faster counts, each rider keeps
 #      its own best in the career file, read back after Baker is loaded again, and the picker's rider comes back;
-#   5. a rider who goes by a gate off the line is disqualified from that run.
+#   5. a rider who goes by a gate off the line is disqualified from that run;
+#   6. a medal per category (the owner's call, I2): runs at given times, clean or boosted, earn the clean medal by the
+#      fastest clean run and the assisted one by the fastest assisted run.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_banked_slalom.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -13,6 +15,7 @@ extends SceneTree
 const Events = preload("res://scripts/events.gd")
 const Scratch = preload("res://tools/scratch.gd")
 const Features = preload("res://scripts/features.gd")
+const Bests = preload("res://scripts/bests.gd")
 
 const SCENE := "res://resorts/baker/baker.tscn"
 const ID := "legendary_banked_slalom"
@@ -55,6 +58,7 @@ func _run() -> void:
 	t1 = Time.get_ticks_msec()
 	ok = await _missed_gate(ride) and ok
 	print("  missed gate in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
+	ok = await _medals_by_category(ride) and ok
 	if FileAccess.file_exists(Events.career_path):
 		DirAccess.remove_absolute(Events.career_path)
 	print("banked slalom: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
@@ -181,6 +185,39 @@ func _missed_gate(ride: Node) -> bool:
 	ok = _check("only the clean run counts: %s, not %s" % [ride._time(t2), ride._time(t1)], is_equal_approx(counted, t2)) and ok
 	ok = _check("the career keeps the better of it and its old best",
 			is_equal_approx(ride.career.best[ID].time_s, minf(before, t2))) and ok
+	return ok
+
+
+## The event's two runs at the times given, each clean or boosted, put in at the line by the script with no gate missed;
+## then the career's medals in each category.
+func _medals_by_category(ride: Node) -> bool:
+	print("a medal per category")
+	var e := _entry(ride)
+	var limits: Dictionary = e.medals_s
+	var assisted := Bests.key_in(ID, Bests.ASSISTED)
+	var ridden := func(runs: Array) -> Array:
+		ride.career.medals.erase(ID)
+		ride.career.medals.erase(assisted)
+		ride.start_event(e, "")
+		for run: Array in runs:
+			while ride.state != ride.State.RIDE:
+				await physics_frame
+			ride._pause_rider(true)
+			ride.scoring.boost.used = run[1]
+			ride.clock = run[0]
+			ride._finish()
+			if not ride._over:
+				ride._next()
+		return [ride.career.medals.get(ID, ""), ride.career.medals.get(assisted, "")]
+	var gold: float = limits.gold - 0.5
+	var got: Array = await ridden.call([[gold, false], [gold - 1.0, true]])
+	var ok := _check("clean %s at gold pace, then boosted %s: the clean gold and the assisted gold (%s)" % [ride._time(gold),
+			ride._time(gold - 1.0), got], got == ["gold", "gold"])
+	var bronze: float = limits.bronze - 0.5
+	got = await ridden.call([[bronze, true], [gold, false]])
+	ok = _check("boosted %s, then clean %s: the assisted medal by its own run, bronze, beside the clean gold (%s)" % [
+			ride._time(bronze), ride._time(gold), got], got == ["gold", "bronze"]) and ok
+	ride._show_menu()
 	return ok
 
 

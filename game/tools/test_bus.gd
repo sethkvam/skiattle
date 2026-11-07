@@ -1,11 +1,14 @@
 # Headless check of the buses between Seattle and the ski areas (scripts/maps.gd, the Maps autoload):
-# the stops stand in Seattle at their addresses and the run menu lists every bus; at a stop, B boards;
+# the stops stand in Seattle at their addresses and the run menu lists every bus; B boards only from the menu and
+# a free-ride, holds the ride while the bus loads, and a bus that breaks down can be let go (the owner's call, I2);
+# at a stop, B boards, and Esc on the bus screen neither pauses nor stops the load;
 # the ski area loads with its runs and a bus back; a run there can be ridden; the bus back returns to
 # Seattle. Needs res://seattle.tscn and the resort scenes (tools/build_resort_scene.gd).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd [-- crystal]
 extends SceneTree
 
 const Scratch = preload("res://tools/scratch.gd")
+const FreeRide = preload("res://scripts/free_ride.gd")
 const LOAD_S := 180.0
 
 
@@ -47,6 +50,7 @@ func _run() -> void:
 	ok = _check("a closed fold of its map's events beside each bus with events (%d of %d); opened, %d show them and no bus boards"
 			% [folds_beside.size(), with_events, opened.size()],
 			with_events > 0 and folds_beside.size() == with_events and opened.size() == with_events and maps.current == "seattle" and maps._loading == "") and ok
+	ok = await _where_it_boards(ride, maps) and ok
 	var route: Dictionary = {}
 	for r in maps.routes:
 		if r.key == key:
@@ -61,23 +65,28 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	ok = _check("at the stop the bus to %s can be boarded" % route.title, maps.nearby.get("key", "") == key) and ok
+	var sound: Node = get_root().get_node("Sound")
+	var doors := func() -> int:  # this trip's: the buses that broke down above opened theirs too
+		return sound.heard.filter(func(h: Dictionary) -> bool: return h.name == "door").size()
+	var doors_before: int = doors.call()
 	var b := InputEventKey.new()
 	b.physical_keycode = KEY_B
 	b.pressed = true
 	Input.parse_input_event(b)
 	var t_bus := Time.get_ticks_msec()
-	var sound: Node = get_root().get_node("Sound")
 	for i in 10:
 		await physics_frame
 	ok = _check("the door and the engine on the loading screen", sound.loops.engine.player.playing
-			and sound.heard.filter(func(h: Dictionary) -> bool: return h.name == "door").size() == 1) and ok
+			and doors.call() - doors_before == 1) and ok
+	await _tap(KEY_ESCAPE)
+	ok = _check("Esc while it loads: no pause, the bus still loading", not paused and maps._screen.visible and maps._loading != "") and ok
 	var arrived := await _wait_for(maps, key)
 	ok = _check("B took the bus to %s (%.1fs)" % [route.title, (Time.get_ticks_msec() - t_bus) / 1000.0], arrived) and ok
 	if arrived:
 		for i in 30:
 			await physics_frame
 		ok = _check("the door again on arrival, and the engine off", not sound.loops.engine.player.playing
-				and sound.heard.filter(func(h: Dictionary) -> bool: return h.name == "door").size() == 2) and ok
+				and doors.call() - doors_before == 2) and ok
 		ride = current_scene.get_node("Ride")
 		ok = _check("%s: %d runs in the menu" % [route.title, ride.courses.size()], ride.courses.size() > 10) and ok
 		var back: Array = ride._menu_list.find_children("Bus_seattle", "Button", false, false)
@@ -103,6 +112,108 @@ func _run() -> void:
 		ok = _check("the bus back reached Seattle (%.1fs)" % ((Time.get_ticks_msec() - t_bus) / 1000.0), home) and ok
 	print("buses: %s, %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
+
+
+## Where B boards (the owner's call, I2). A stop is put under the rider for each try, to a map that won't load. B does
+## nothing in the count, a timed run, at its finish, in an event, in one ridden into from a free-ride's gate, or on a
+## biathlon's mat. In a free-ride it boards and holds the ride, and the bus that breaks down is let go with Esc: no pause,
+## and the ride where it was, running on. On foot it boards too, and Enter lets it go.
+func _where_it_boards(ride: Node, maps: Node) -> bool:
+	print("where the bus boards")
+	var broken: Dictionary = maps.routes[0].duplicate()
+	broken.key = "nowhere"
+	broken.title = "Nowhere"
+	broken.scene = "res://no_such_map.tscn"
+	var r: CharacterBody3D = ride.rider
+	var boards := func() -> bool:  # B at a stop where the rider (or the walker) is: whether it was offered or boarded
+		var stop := [ride._free_body().global_position, broken]
+		maps.stops().append(stop)
+		await process_frame
+		await process_frame
+		var offered: bool = maps.nearby.get("key", "") == "nowhere"
+		_key(KEY_B)
+		await process_frame
+		await process_frame
+		maps.stops().erase(stop)
+		return offered or maps._screen.visible
+	var ok := true
+	ride._start(ride.courses[0])
+	await physics_frame
+	ok = _check("in the count B boards nothing", not await boards.call()) and ok
+	ride.count = 0.0
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	ok = _check("in a timed run B boards nothing", not await boards.call()) and ok
+	ride._finish()
+	ok = _check("at its finish B boards nothing", ride.state == ride.State.DONE and not await boards.call()) and ok
+	var events: Array = ride.events_data.events.filter(func(e): return ride._course_named(e.get("course", "")) != null)
+	ride.start_event(events.filter(func(e): return e.format == "cross")[0])
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	ok = _check("in an event B boards nothing", not await boards.call()) and ok
+	ride.start_event(events.filter(func(e): return e.format == "biathlon")[0])
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	ride._start_bout()
+	ok = _check("on a biathlon's mat B boards nothing", ride.state == ride.State.SHOOT and not await boards.call()) and ok
+	var g: Dictionary = ride._free_places().gates[0]
+	ride.start_free_ride(g.pos + g.dir * (FreeRide.REARM_M + 10.0), g.dir)
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	r.place(g.pos + Vector3.UP * 0.2, g.dir)
+	await physics_frame
+	await physics_frame
+	var gated: bool = ride.free_ride == null and ride._hub_return
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	ok = _check("in an event ridden into at its gate (%s) B boards nothing" % g.name, gated and not await boards.call()) and ok
+	ride.start_free_ride()
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	for i in 30:
+		await physics_frame
+	var moving: bool = r.is_physics_processing()
+	ok = _check("in a free-ride B boards", moving and await boards.call()) and ok
+	var at: Vector3 = r.global_position
+	var clock: float = ride.clock
+	for i in 10:
+		await physics_frame
+	ok = _check("  the ride held while the bus loads: the rider still, the clock stopped", not r.is_physics_processing()
+			and r.global_position == at and ride.clock == clock) and ok
+	ok = _check("  the bus broke down: it says so ('%s')" % maps._detail.text.get_slice("\n", 0), maps._screen.visible
+			and maps._loading == "" and maps._detail.text.contains("broke down")) and ok
+	await _tap(KEY_ESCAPE)
+	ok = _check("  Esc lets it go: no pause, the screen down, the free-ride going on from where it was (%.2f m, %.2f s on)" % [
+			r.global_position.distance_to(at), ride.clock - clock], not paused and not maps._screen.visible
+			and ride.state == ride.State.RIDE and ride.free_ride != null and r.is_physics_processing()
+			and r.global_position.distance_to(at) < 0.5 and ride.clock - clock < 0.1) and ok
+	ride._step_out()
+	for i in 10:
+		await physics_frame
+	ok = _check("on foot B boards, and holds the walker", ride.on_foot and await boards.call() and not ride.walker.is_physics_processing()) and ok
+	await _tap(KEY_ENTER)
+	ok = _check("  Enter lets it go: on foot again", not maps._screen.visible and ride.on_foot and ride.walker.is_physics_processing()) and ok
+	ride._show_menu()
+	await process_frame
+	return ok
+
+
+## A key pressed and let go, and the frames for it to arrive.
+func _tap(k: Key) -> void:
+	_key(k)
+	await process_frame
+	await process_frame
+
+
+func _key(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
+	var up := e.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
 
 
 func _wait_for(maps: Node, key: String) -> bool:

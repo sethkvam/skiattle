@@ -5,7 +5,7 @@
 #   - each preset applied, saved, read back from disk and applied again, then the root viewport's,
 #     the environment's and the sun's values read back off Seattle's scene and a ski area's;
 #   - Medium against the scene as built (the look before the settings), a missing, unreadable or
-#     partly wrong file, SKIATTLE_PRESET, and the screen off the run picker.
+#     partly wrong file, SKIATTLE_PRESET and what a change under it saves, and the screen off the run picker.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --path game --script res://tools/test_settings.gd
 extends SceneTree
@@ -123,6 +123,41 @@ func _file_checks() -> void:
 	OS.unset_environment("SKIATTLE_PRESET")
 	_check("SKIATTLE_PRESET=Medium overrides the file (%s)" % settings.load_status,
 			settings.load_status == "env" and settings.matching_preset(settings.values) == "medium")
+	# Under SKIATTLE_PRESET a change on the screen saves only what it changed over the file's own values (the owner's
+	# call, I2): the file is the player's, and the preset only this run's.
+	var own := SettingsScript.preset_values("low")
+	own.merge({"resolution": "1600x900", "vsync": false, "volume_wind": 0.3, "shadow_distance": 2000.0}, true)
+	_write(JSON.stringify({"version": 1, "preset": "custom", "values": own}))
+	OS.set_environment("SKIATTLE_PRESET", "ultra")
+	settings.load_initial()
+	OS.unset_environment("SKIATTLE_PRESET")
+	settings.set_value("ao", "high")
+	var want := own.duplicate()
+	want.ao = "high"
+	var off := _differ(_saved_values(), want)
+	_check("under SKIATTLE_PRESET=ultra, AO set on the screen saves AO alone over the file's own (differ: %s)" % [off],
+			off.is_empty() and settings.values.taa and settings.matching_preset(settings.values) == "ultra")
+	settings.use_preset("medium")
+	want.merge(settings.PRESETS.medium, true)
+	off = _differ(_saved_values(), want)
+	_check("  and Medium picked there saves Medium's settings alone, the file's window, resolution and volumes kept (differ: %s)" % [off],
+			off.is_empty())
+	settings.load_file()
+
+
+## The values in the settings file, or {} if there are none.
+func _saved_values() -> Dictionary:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(settings.path))
+	return d.values if d is Dictionary and d.get("values") is Dictionary else {}
+
+
+## The settings two sets of values hold differently, numbers compared as the file reads them back.
+func _differ(a: Dictionary, b: Dictionary) -> Array:
+	var off := []
+	for key in settings.OPTIONS:
+		if settings.option_index(key, a.get(key)) != settings.option_index(key, b.get(key)) or settings.option_index(key, a.get(key)) < 0:
+			off.append(key)
+	return off
 
 
 func _write(text: String) -> void:

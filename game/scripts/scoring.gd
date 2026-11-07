@@ -133,9 +133,9 @@ class Score:
 	func multiplier() -> int:
 		return mini(links, COMBO_MAX)
 
-	## The chain's time runs on the snow, and stops in the air or on a rail.
-	func tick(dt: float, on_snow: bool) -> void:
-		if links == 0 or not on_snow:
+	## The chain's time runs between tricks on the snow, and stops for one (mid_trick()) and while down.
+	func tick(dt: float, running: bool) -> void:
+		if links == 0 or not running:
 			return
 		idle_s += dt
 		if idle_s >= COMBO_S:
@@ -156,6 +156,15 @@ class Score:
 		chain = 0
 		links = 0
 		idle_s = 0.0
+
+	## Whether rider r is in a trick: off the snow (in the air, on a rail or a wall: rider.gd keeps on_snow false on one,
+	## and wall_riding is named so the rule doesn't rest on that) or in a manual the HUD names, from rider.gd's
+	## MANUAL_MIN_S (its air_tricks()). Down, it is in none. The chain's clock stops for one, the manual new by the owner's
+	## call of 2026-11-06, and a Trick run's finish waits for one to end (ride.gd).
+	static func mid_trick(r) -> bool:
+		if r.fallen:
+			return false
+		return not r.on_snow or r.wall_riding or not r.air_tricks().is_empty()
 
 	## What the HUD shows: banked and, when a chain is open, what it holds.
 	func line() -> String:
@@ -190,6 +199,7 @@ class Session:
 	var boost := Boost.new()
 	var web_used := false
 	var watch = null
+	var closed := false   # the run is in: a trick that ends after it pays nothing and opens no chain
 	var hud: Control
 	var _score_label: Label
 	var _bar: ProgressBar
@@ -199,6 +209,7 @@ class Session:
 		score = Score.new()
 		boost = Boost.new()
 		web_used = false
+		closed = false
 		watch = run_watch
 		if hud:
 			hud.visible = mode != ""
@@ -222,7 +233,7 @@ class Session:
 			watch.see(r, dt)
 		if mode == "":
 			return
-		score.tick(dt, r.on_snow and not r.fallen)
+		score.tick(dt, not r.fallen and not Score.mid_trick(r))
 		r.boost = boost.spend(dt, mode == "race" and wanted and r.can_boost())
 		update_hud()
 
@@ -270,11 +281,15 @@ class Session:
 		return points
 
 	func _trick(points: int) -> void:
+		if closed:
+			return
 		score.add(points)
 		boost.fill(points)
 
 	## What the HUD's trick line adds for a trick that paid on a Trick run, or that a judge won't count.
 	func paid_line(points: int) -> String:
+		if closed:
+			return ""
 		if points > 0 and watch and not watch.fresh:
 			return "   ground ridden already: no score"
 		if mode != "trick" or points <= 0:
