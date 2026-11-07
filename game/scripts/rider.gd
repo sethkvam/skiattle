@@ -318,6 +318,12 @@ var _change_to: Resource = null
 var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
+## m of height the step-up may gain before only skins climb on (task D4): INF, the default, is no budget, which every run,
+## event and test_runs.gd's ride has. A free-ride sets ride.gd's STEP_UP_M through ride.tour_allowed. place() keeps it.
+var climb_budget := INF
+## What is left of it: what the rider gains climbing at walking pace or slower spends it, and riding down gives it back,
+## metre for metre, up to climb_budget (_count_climb()). place() keeps it too, so a put-back doesn't rest the legs.
+var climb_left := INF
 var _real_drop := false     # placed to fall for real: its first tick marks what's down, then trick keys count ...
 var _come_down := false     # ... as they do once the snow is met since place(), or a web taken (_gate_tricks()) ...
 var _held_tricks := {}      # ... but for these, down since before that: {key: the way it's held}, dead until let go
@@ -1191,10 +1197,12 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		_sink()
 	elif tuck and not brake and not on_water and not _manual and v.dot(fwd) < profile.skate_max:
 		v += fwd * profile.skate * dt
-		# Up a rise the push can't hold, the rider steps up it instead of sliding back.
-		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3))
+		# Up a rise the push can't hold, the rider steps up it instead of sliding back, while climb_left lasts; past it W
+		# only holds it where it stands.
+		var walk := minf(WALK_V, CLIMB_V / maxf(fwd.y, 1e-3)) if climb_left > 0.0 else 0.0
 		if fwd.y > 0.0 and v.dot(fwd) < walk:
 			v += fwd * (walk - v.dot(fwd))
+	_count_climb(v, fwd, dt)
 	if boost > 0.0 and can_boost():
 		v += fwd * boost * dt
 	if jump:
@@ -1364,6 +1372,16 @@ func can_boost() -> bool:
 	return on_snow and mode() in [Mode.SNOW, Mode.ROPE] and tuck and not brake and not on_water and not _manual
 
 
+## The step-up's budget, a frame of riding on the snow at v: pointing up a rise at walking pace or slower, what the rider
+## gains is spent, whether the step-up, the push or a coast lifts it, so a tap of W can't buy a free coast. Faster, it is
+## speed carried up from coming down, and costs nothing. Going down gives it back. With no budget (INF) nothing changes.
+func _count_climb(v: Vector3, fwd: Vector3, dt: float) -> void:
+	if v.y < 0.0:
+		climb_left = minf(climb_budget, climb_left - v.y * dt)
+	elif fwd.y > 0.0 and v.dot(fwd) <= WALK_V:
+		climb_left -= v.y * dt
+
+
 ## Whether this plank takes skins, or has them on.
 func can_tour() -> bool:
 	return profile.on_skins() or profile.skins_path != ""
@@ -1386,6 +1404,11 @@ func riding_profile() -> Resource:
 
 func changing_over() -> bool:
 	return _change_left > 0.0
+
+
+## On skins and striding: W is walking it (ride.gd's time lapse).
+func walking() -> bool:
+	return profile.on_skins() and _walk_v > 0.0
 
 
 ## Starts changing over, from riding to skins or back; only standing on the snow, or slow enough to
