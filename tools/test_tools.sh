@@ -76,12 +76,12 @@ mkdir "$work/a" "$work/b"
 base='{"name":"Same","pass":true,"time_s":1.0,"falls":[],"wall_s":5.0}'
 printf '[%s,{"name":"Moves","pass":true,"time_s":10.0,"falls":[]},{"name":"Gone","pass":true}]\n' "$base" >"$work/a/city_ski.json"
 printf '[%s,{"name":"Moves","pass":false,"time_s":12.5,"falls":[{"s":3}]},{"name":"New","pass":true}]\n' \
-	"$(printf '%s' "$base" | sed 's/5.0/9.0/')" >"$work/b/city_ski.json"
+	"$(printf '%s' "$base" | sed 's/5.0/9.0/; s/}$/,"skims":[{"v_out":7.0}]}/')" >"$work/b/city_ski.json"
 rc=0
 python3 -I tools/ride_compare.py "$work/a" "$work/b" >"$work/cmp" || rc=$?
 check "moved rides exit 1" test "$rc" -eq 1
 check "a flipped run is called out" says "$work/cmp" 'Moves: NOW FAILS, falls 0 -> 1, time_s 10.00 -> 12.50'
-check "the wall clock isn't a move" silent "$work/cmp" 'Same:'
+check "the wall clock, and a field the older file predates, aren't moves" silent "$work/cmp" 'Same:'
 check "a run gone and a run new show" says "$work/cmp" 'Gone: gone'
 python3 -I tools/ride_compare.py "$work/a" "$work/a" >"$work/cmp" || check "the same rides exit 0" false
 
