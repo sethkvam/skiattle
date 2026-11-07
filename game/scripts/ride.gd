@@ -2388,6 +2388,7 @@ func _heli_back() -> void:
 	if _trees:
 		_trees.target = _free_body()
 		_trees.fill_now()
+	_free_body().visible = true  # a flight stopped after its pickup had it aboard
 	_pause_rider(_free_pause > 0.0)
 
 
@@ -2401,7 +2402,9 @@ func _heli_failed() -> void:
 ## The door opens: the rider falls from the hover and lands as any rider lands.
 func _heli_dropped(f) -> void:
 	_heli = null
-	_end_foot()  # aboard on foot: it lands on the plank
+	if on_foot:  # aboard on foot: it lands on the plank, whose colliders fill at the drop, not where it stepped out
+		rider.global_position = f.drop.pos
+		_end_foot()
 	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
 	rider.visible = true
 	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
