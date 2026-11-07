@@ -43,7 +43,8 @@ extends Node
 ## and Space fires. In a survival 1, 2 and 3 (the pad's D-pad left, down and right) take a level-up's
 ## choices. In a free-ride G opens the map, P lets the autopilot steer at random and H phones a heli
 ## (scripts/heli.gd), and Space skips its flight. On skis or a splitboard T changes over to skins and back;
-## on skins W walks.
+## on skins W walks. A free-ride can start on skins (tour_from()), gives the step-up a budget of height (STEP_UP_M), and
+## runs time faster walking straight on skins (the time lapse, _follow_lapse()).
 ## F steps out of the bindings when about stopped, and clicks back in. On foot W/S walk, A/D turn, and Space
 ## mantles a ledge, takes hold of a wall, or lets go of it. On a wall W/S go up and down, and A/D along it.
 
@@ -104,6 +105,9 @@ const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
 const FREE_COUNT_S := 1.0   # s before a free-ride starts, while Terrain3D builds the ground there
 const FINISH_WAIT_S := 5.0  # s a Trick run crossed mid-trick waits for it to end: 3.5 times the 1.4 s of air off a charged jump (scoring.gd)
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
+const STEP_UP_M := 10.0     # m of height W steps up in a free-ride before skins are the way on (rider.gd's climb_budget); a choice
+const LAPSE_MAX := 16       # the most the time lapse on skins runs simulated time to the real: a power of two, so each tick stays 1/60 s
+const LAPSE_RAMP_S := 0.25  # real s between its doublings: from 1 to LAPSE_MAX in a second
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
 ## What entering each State does, as _enter() applies it, in this order: hold, the rider (or the walker) and the others
@@ -271,8 +275,8 @@ func _setup() -> void:
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
-	if _maps and _maps.free_riding:  # the bus was taken from a free-ride: it goes on from the stop
-		start_free_ride(_maps.arrival_stop())
+	if _maps and _maps.free_riding:  # the bus was taken from a free-ride: it goes on from the stop, on skins if it got on so
+		start_free_ride(_maps.arrival_stop(), Vector3.ZERO, _maps.on_skins)
 	else:
 		_show_menu()
 
@@ -365,6 +369,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if _bus_hold:
 		return
+	_follow_lapse(delta)
 	if rider and rider.driver != _keys:  # only the keys hold a web: the autopilot, or a run's end, lets go
 		rider.web = false
 	match state:
@@ -598,7 +603,7 @@ func _toggle_free() -> void:
 				"free_cam": false, "camera": "scope" if _before_free == State.SHOOT else "chase", "riding": true})
 		return
 	_before_free = state
-	Engine.time_scale = 1.0  # a survival's level-up asks for it again when the ride goes on
+	_set_lapse(1)  # the time scale too: a survival's level-up asks for it again when the ride goes on
 	free_cam.global_transform = chase.global_transform
 	_enter(State.FREE)
 
@@ -621,6 +626,8 @@ func _menu_key() -> void:
 
 ## The panel, whose way out names where it goes: an event ridden into at its gate goes back to the free-ride.
 func _open_pause(only_ask := false) -> void:
+	if lapse != 1:
+		_set_lapse(1)
 	_pause.back_label = "Back to the free-ride" if _hub_return else "Back to the runs"
 	_pause.open(active_event.get("name", ""), only_ask)
 
@@ -638,7 +645,7 @@ func _leave() -> void:
 ## again from where it started, with the clock and the distance back at nothing.
 func _restart() -> void:
 	if free_ride:
-		start_free_ride(_free_from, _free_dir)
+		start_free_ride(_free_from, _free_dir, _free_skins)
 	elif active_event.is_empty():
 		_start(course)
 	elif biathlon or survival:
@@ -743,13 +750,20 @@ func pick_rider(kind: String) -> void:
 		for b in _picker.get_children():
 			if b is Button:
 				b.set_pressed_no_signal(b.name == "Rider_%s" % profile.kind)
+	if _skins_entry:
+		_skins_entry.disabled = profile.skins_path == ""
 	if state == State.MENU and _menu_list:
 		_fill_runs()
 
 
-## Set by a mode where T changes over (rider.gd); a plain run always allows it, an event only with this.
-## With tour_from() below, this is what R2's free-ride calls (tasks/D4).
-var tour_allowed := false
+## Set by a mode where T changes over (rider.gd); a plain run always allows it, an event only with this. A free-ride sets
+## it as it starts and _end_event() clears it, and the step-up's budget goes with it: STEP_UP_M, or none (INF).
+var tour_allowed := false:
+	set(on):
+		tour_allowed = on
+		if rider:
+			rider.climb_budget = STEP_UP_M if on else INF
+			rider.climb_left = rider.climb_budget
 
 
 ## T: on skins or off them, on a plank that has them. Returns whether the change-over started; the HUD
@@ -765,10 +779,43 @@ func change_over() -> bool:
 
 
 ## Starts the rider at pos already on skins, for a free-ride begun below the snow it came for: a bus
-## stop, or a run's foot. Returns false, riding, on a plank with no skins.
+## stop, or a run's foot. In a free-ride the gates round pos wait till it has left them, as at any start. Returns false,
+## riding, on a plank with no skins.
 func tour_from(pos: Vector3, facing: Vector3) -> bool:
 	rider.place(pos, facing)
+	if free_ride:
+		free_ride.settle(pos)
 	return rider.put_on_skins()
+
+
+var lapse := 1                 # simulated s a real second just now: over 1 only walking straight on skins in a free-ride
+var _lapse_s := 0.0            # real s since it last doubled
+
+
+## The time lapse (task D4): walking straight on skins with W in a free-ride, the climb passes faster, doubling every
+## LAPSE_RAMP_S of real time up to LAPSE_MAX. Steering, S, W let go, anything off skins or out of the ride brings real
+## time back at once, so a kick turn turns at the speed it is steered. A survival's slow time is never in a free-ride.
+func _follow_lapse(delta: float) -> void:
+	var on: bool = free_ride != null and state == State.RIDE and not on_foot and _free_pause <= 0.0 and rider.driver == _keys \
+			and rider.walking() and rider.tuck and rider.steer == 0.0 and not rider.brake
+	if not on:
+		if lapse != 1:
+			_set_lapse(1)
+		return
+	_lapse_s += delta / lapse
+	if _lapse_s >= LAPSE_RAMP_S and lapse < LAPSE_MAX:
+		_set_lapse(lapse * 2)
+
+
+## Runs k simulated seconds to a real one. Engine.time_scale alone would make each physics step k times as long, so the
+## ticks a second go up with it and each step stays the project's (exactly, k being a power of two); up to twice the
+## ticks a frame needs at 60 frames a second may run in one before Godot stops catching up. k = 1 is the project's time.
+func _set_lapse(k: int) -> void:
+	lapse = k
+	_lapse_s = 0.0
+	Engine.time_scale = k
+	Engine.physics_ticks_per_second = int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second")) * k
+	Engine.max_physics_steps_per_frame = maxi(int(ProjectSettings.get_setting("physics/common/max_physics_steps_per_frame")), 2 * k)
 
 
 ## Puts the rider on the profile of that kind (the first if it's unknown), without keeping it as the pick.
@@ -1296,7 +1343,7 @@ func _update_trick_hud() -> void:
 			_trick.text = "Changing over"
 		Rider.Mode.SKINS:
 			_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until \
-					else "On skins   %d m/h up" % roundi(maxf(rider.velocity.y, 0.0) * 3600.0)
+					else "On skins   %d m/h up%s" % [roundi(maxf(rider.velocity.y, 0.0) * 3600.0), "   x%d" % lapse if lapse > 1 else ""]
 		Rider.Mode.WALL:
 			_trick.text = "Wallride"
 		Rider.Mode.GRIND:
@@ -1307,8 +1354,18 @@ func _update_trick_hud() -> void:
 		_:
 			if not names.is_empty():
 				_trick.text = " + ".join(PackedStringArray(names))
+			elif Engine.get_physics_frames() < _trick_until:
+				_trick.text = _trick_text
+			elif _climbed_out():
+				_trick.text = "No step-up left: %s" % ("T for skins" if rider.can_tour() else "F to walk")
 			else:
-				_trick.text = _trick_text if Engine.get_physics_frames() < _trick_until else ""
+				_trick.text = ""
+
+
+## W held up a rise in a free-ride with the step-up's budget spent: it only holds the rider there.
+func _climbed_out() -> bool:
+	return free_ride != null and not on_foot and rider.on_snow and rider.tuck and rider.climb_left <= 0.0 \
+			and rider.heading.dot(rider.ground_normal) < -0.05 and rider.velocity.length() < Rider.WALK_V
 
 
 func _on_landed(l: Dictionary) -> void:
@@ -1865,7 +1922,8 @@ func _end_event() -> void:
 		_survival_view.queue_free()
 		_survival_view = null
 	_shuttle_pause = 0.0
-	Engine.time_scale = 1.0
+	_set_lapse(1)  # a survival's slow time, and a free-ride's lapse
+	tour_allowed = false  # and with it the step-up's budget
 	if _survival_hud:
 		_survival_hud.visible = false
 	_stopping = false
@@ -2233,6 +2291,8 @@ var _free_pause := 0.0         # s left of waiting where the rider was put back
 var _hub_return := false       # the event being ridden was entered from a free-ride: leaving it goes back to it
 var _free_from := Vector3.INF  # where the free-ride started, for the pause's Restart
 var _free_dir := Vector3.ZERO
+var _free_skins := false       # ... and whether it started on skins
+var _skins_entry: Button       # the menu's start on skins
 var walker                     # scripts/walker.gd, made the first time the rider steps out
 var on_foot := false           # the walker is out and the rider paused and hidden
 
@@ -2257,26 +2317,38 @@ func _map_overlay():
 	return _overlay
 
 
-## A button over the rider picker: pick a start on the map, then ride.
+## A button over the rider picker: pick a start on the map, then ride; and beside it the same, on skins, for a plank
+## with them (pick_rider() keeps it so).
 func _add_free_ride_entry(box: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.name = "FreeRideRow"
 	var b := Button.new()
 	b.name = "FreeRideButton"
 	b.text = "Free-ride: pick a start on the map"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size", 22)
 	b.pressed.connect(_pick_free_ride_start)
-	box.add_child(b)
+	row.add_child(b)
+	_skins_entry = Button.new()
+	_skins_entry.name = "FreeRideSkins"
+	_skins_entry.text = "On skins"
+	_skins_entry.tooltip_text = "Start walking uphill on skins; T changes back to ride"
+	_skins_entry.add_theme_font_size_override("font_size", 22)
+	_skins_entry.pressed.connect(_pick_free_ride_start.bind(true))
+	_skins_entry.disabled = profile == null or profile.skins_path == ""
+	row.add_child(_skins_entry)
+	box.add_child(row)
 
 
-func _pick_free_ride_start() -> void:
+func _pick_free_ride_start(skins := false) -> void:
 	_menu.visible = false
 	if free_cam:
 		free_cam.set_process(false)  # its WASD would fly it about under the map's cursor
-	_map_overlay().pick(_free_ride_picked, _free_ride_not_picked)
+	_map_overlay().pick(_free_ride_picked.bind(skins), _free_ride_not_picked)
 
 
-func _free_ride_picked(p: Dictionary) -> void:
-	start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO))
+func _free_ride_picked(p: Dictionary, skins := false) -> void:
+	start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO), skins)
 
 
 func _free_ride_not_picked() -> void:
@@ -2286,8 +2358,9 @@ func _free_ride_not_picked() -> void:
 
 
 ## Starts a free-ride at (at.x, at.z), or by the nearest street or piste if that's water or a roof, facing
-## dir, or downhill. With no place given it starts at the map's first run.
-func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
+## dir, or downhill, on skins if skins says so and the plank has them (tour_from()). With no place given it starts at the
+## map's first run.
+func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO, skins := false) -> void:
 	_end_event()
 	scoring.begin("")  # nothing scored and no meter, not the last run's: the boost is a race's (README, Playing)
 	_hub_return = false
@@ -2297,11 +2370,13 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	var places = _free_places()
 	free_ride = FreeRide.Session.new(places)
 	rider.profile = FreeRide.cross_country(profile)
+	tour_allowed = true
 	if at.x == INF:
 		at = places.marks[0].pos
 		dir = places.marks[0].dir
 	_free_from = at
 	_free_dir = dir
+	_free_skins = skins
 	course = null
 	_menu.visible = false
 	for c in _markers.get_children():
@@ -2313,6 +2388,8 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	clock = 0.0
 	_place_free_ride(places.drop_at(at.x, at.z, dir))
 	respawns = 0
+	if skins:
+		tour_from(rider.global_position, rider.heading)
 	free_ride.settle(rider.global_position)
 	_map_overlay().bake()  # now, while the rider waits, rather than when G is pressed at speed
 	_enter(State.COUNT)
@@ -2358,13 +2435,17 @@ func _follow_free_ride(delta: float) -> void:
 
 ## Off the map, sunk, or R: back on the nearest street or piste, waiting while Terrain3D builds the ground there.
 func _free_ride_back(why: String) -> void:
+	var skins: bool = not on_foot and rider.on_skins() and not rider.changing_over()
+	var stopped: bool = not on_foot and rider.changing_over() and not rider.on_skins()  # on its way onto skins
 	var d: Dictionary = free_ride.back(why, _free_body().global_position, _free_body().heading)
-	_place_free_ride(d)
+	_place_free_ride(d)  # place() puts the rider back on its riding plank, and ends a change-over
+	if skins:
+		rider.put_on_skins()
 	free_ride.settle(d.pos)  # a gate it lands in, as a run's start often is, waits till it has been ridden out of
 	respawns += 1
 	_pause_rider(true)
 	_free_pause = SHUTTLE_PAUSE_S
-	_trick_text = "Back on the %s" % d.kind
+	_trick_text = "Back on the %s%s" % [d.kind, ", on skins" if skins else ": the change-over stopped, T for skins" if stopped else ""]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
 
@@ -2391,6 +2472,10 @@ func hold_for_bus(on: bool) -> void:
 	_bus_hold = on
 	if on and _overlay:
 		_overlay.show_map(false)
+	if on and _maps:
+		_maps.on_skins = free_ride != null and not on_foot and rider.on_skins() and not rider.changing_over()
+	if on and lapse != 1:
+		_set_lapse(1)
 	_pause_rider(on or state != State.RIDE or _free_pause > 0.0)
 
 
@@ -2534,7 +2619,8 @@ func _update_free_ride_hud() -> void:
 	_top.text = "Free-ride   %s" % _time(clock)
 	_speed.text = "%d km/h" % roundi(_free_body().velocity.length() * 3.6)
 	_progress.value = 100.0 * inverse_lerp(Biathlon.HR_REST, Biathlon.HR_MAX, free_ride.heart.bpm)  # the bar is the effort
-	_distance.text = "%s   G: map" % walker.status() if on_foot else "%.1f km ridden%s   F: step out   G: map%s" % [free_ride.ridden_m / 1000.0,
+	_distance.text = "%s   G: map" % walker.status() if on_foot else "%.1f km ridden%s%s   F: step out   G: map%s" % [free_ride.ridden_m / 1000.0,
+			"   step-up %.0f m" % maxf(rider.climb_left, 0.0) if rider.climb_left < rider.climb_budget else "",
 			"   autopilot" if _autopilot else "", "   H: heli" if heli_open else ""]
 	_positions.text = "%d bpm" % roundi(free_ride.heart.bpm)
 
@@ -3006,6 +3092,6 @@ static func _clock_text(t: float) -> String:
 ## A level-up may be slowing time when the map is left, by the bus or at the end, and a save may still be due. A quit from
 ## any state comes through here: it frees the tree, paused or not.
 func _exit_tree() -> void:
-	Engine.time_scale = 1.0
+	_set_lapse(1)
 	if career:
 		career.flush()

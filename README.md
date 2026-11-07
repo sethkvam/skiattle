@@ -1150,20 +1150,52 @@ it held on its edges: it slides 0.000 m in the next 2 s, and steered down the fa
 more than 0.05 m/s a frame. W held all through a change-over back to riding counts only once it is let go, since across
 the slope the riding plank's W would step up at 1 m/s at once, on a pitch of nothing. A fresh press of W there does that,
 as it does on any rise, from any stop. Changing to skins, W held starts the walk, its stride building at 2 m/s².
-`place()`, and so R or a fall off the course, puts the rider back on its riding plank.
+`place()`, and so R or a fall off a timed run's course, puts the rider back on its riding plank.
+
+**In a free-ride (task D4)** T works as on a plain run, and the ride can start on skins, "from the bus stop up to runs no
+lift reaches". **On skins**, beside **Free-ride: pick a start on the map** on the menu, picks a start the same way and
+sets the rider down there on them; it is offered on the skis and the splitboard. A bus boarded on skins sets the rider
+down on them at the stop it comes in to. Both go through `ride.tour_from()`, which places the rider, settles the event
+gates round it, so a start on skins in a gate doesn't start its event, and puts the skins on. The map's edge, a sinking
+or R puts a rider on skins back on the nearest street or piste still on them, and the HUD says "Back on the street, on
+skins"; one put back while changing over to skins stands on its riding plank, and the HUD says the change-over stopped.
+An event ridden into from the ride is ridden as any event, with no skins and none of what follows.
+
+**The step-up's budget.** In a free-ride W steps up a rise at T1's pace, 1,231 m/h on 20°, for 10 m of height, and past
+that it only holds the rider where it stands: the HUD says "No step-up left: T for skins" (on the solid board, "F to
+walk"), and the free-ride's line counts down the metres left. So a short rise is still crossed on W and a long climb
+is the skins'. What the rider gains at walking pace or slower (1 m/s along the plank, `WALK_V`) pointing up a rise
+spends the budget, whether the step-up, the push or a coast lifts it, so tapping W can't buy a free coast; speed
+carried up a rise faster than that costs nothing, since it was paid for coming down. Riding down gives the budget back
+metre for metre, up to its 10 m. A put-back, clicking back in, a change-over and the heli leave it as it is, and a new
+free-ride, the bus to another map and the ride on after an event start it full. 10 m is a choice: the guides found
+describe the herringbone and the side-step for short pitches and skins for a sustained climb, and none gives a height
+between them. The free-ride sets `ride.tour_allowed` as it starts and clears it as it ends, and the budget goes with it
+(`climb_budget` in `rider.gd`, `STEP_UP_M` in `ride.gd`). Every other mode, and `test_runs.gd`'s rides, which ride the
+rider alone, have none (`INF`, the rider's default), so nothing a gate ride does moves: `tools/ride_trace.sh diff` showed
+all 822 runs on the three planks the same byte for byte.
+
+**The time lapse.** Walking straight on skins with W held in a free-ride, time runs faster: twice as fast after a
+quarter of a real second, and doubling every quarter after that up to 16 times (`LAPSE_MAX`), and the HUD shows it
+("On skins   314 m/h up   x16"). The physics doesn't change. In Godot 4.7, `Engine.time_scale` alone lengthens each
+physics step (at 8 it made each tick 0.1333 s, measured headless), which would walk the plank 0.07 m a frame across a
+safe margin of 0.002 m. So the lapse raises `physics_ticks_per_second` by the same power of two, which keeps each step
+1/60 s bit for bit, and only runs more of them in a real second (and lets up to twice as many run in a frame,
+`max_physics_steps_per_frame`). The pace stays Munter's in simulated time, and the free-ride's clock counts simulated
+time: 100 m of height up a 20° plane reads ⟨CLOCK⟩ on the clock and takes ⟨REAL⟩ s of real time, at ⟨GAIN⟩ m/h. Steering,
+S, letting go of W, a change-over, the pause, the heli, the bus and anything off skins come back to real time at once,
+so a kick turn turns at the speed it is steered. The cost: ⟨MS⟩ ms of physics a tick headless at a load of ⟨LOAD⟩, so
+⟨FRAME⟩ ms of a frame at 16 times.
 
 Known limits:
 
-- **A rider stepping up climbs four times as fast.** On any plank W steps up a rise at up to 1 m/s and 0.4 m/s of
-  height (`CLIMB_V`): 1,231 m/h on a 20° slope against 314 on skins. That number was set so that a run's rises can be
-  crossed, and the rides lean on it, so D2 leaves it. Until something changes it, skins are the cited way up and
-  not the quick one. Task D4 asks the owner what to do about it.
-- **The cited pace is slow to play.** 100 m of height at 20° takes 19 minutes of holding W. The change-over is compressed
-  to seconds and the walk is not, because the task's check is the pace itself. `skin_rate` in the skins profiles is the
-  one number to change.
-- **Free-ride isn't here yet.** R2 is the mode this is for. A plain run allows T today, so it can be tried, with the
-  line's 60 m reset still on; an event refuses it. `ride.tour_allowed` and `ride.tour_from()` are what R2 calls, and task
-  D4 wires them.
+- **The lapse runs everything at its pace.** The heart and whatever else is timed in simulated seconds runs up to 16
+  times as fast in real time. A HUD line is timed in physics frames at the rate it was shown at, so one shown just
+  before the lapse starts, such as "Back on the street, on skins" with W held, goes in about a second.
+- **A slow machine lapses less.** Past twice the ticks a frame needs at 60 frames a second, Godot stops catching up and
+  the simulated time slows; nobody has measured the cost on a display, where drawing the frame comes on top.
+- **The budget is the legs alone.** Nothing else tires: the push, the walker and skins don't spend it, and resting on
+  the spot doesn't bring it back.
 - **Snow doesn't change the pace.** Breaking trail, ice and a skin that has lost its glue all walk at the same speed,
   and nothing tires: B1's heart rate doesn't rise on skins.
 - **The autopilot doesn't walk.** P does nothing on skins, and T does nothing under the autopilot.
