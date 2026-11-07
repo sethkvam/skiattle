@@ -138,7 +138,8 @@ across a line only between the points it keeps, but a vertex past the last of th
 ground stood 0.51 m over the ungroomed grid at 407 m, 0.53 m under it at 473 m, 0.27 m over it at 506 m and 1.55 m
 over it at 529 m (true); at 3× those are benches of 2–10° ending in drops of 43–65°. The skier fell at 409 m (tilted,
 2.8 m EFH) and at 529 m (3.4 m, with a 5.0 m/s hit), the board at 475 m (5.0 m) and 531 m (3.9 m). So the run names
-four stretches (`"grade"` in `51_runs.py`), whose chords lie on the returns:
+four stretches (`"grade"` in `51_runs.py`). The three on the footway lie on the returns; the steps' chord stands up
+to 0.9 m over them at the foot, for the reason below:
 
 | Stretch | Grade | At 3× | Returns within 2 m | Off the chord: median, largest | Vertices moved, largest move |
 |---|---|---|---|---|---|
@@ -226,7 +227,7 @@ The task named four forests, and the ride test and the engine's ground chose bet
 
 | Line tried | What it met | Kept? |
 |---|---|---|
-| Interlaken Park's ravine, to East Interlaken Boulevard | No walls, 0.1 m of climb; two falls where the footway drops 40–50° onto the boulevard's bench, which R5 found were `groom`'s shelves and graded away (Vertical exaggeration) | Yes |
+| Interlaken Park's ravine, to East Interlaken Boulevard | No walls, 0.1 m of climb; two falls where the footway drops 40–50° onto the boulevard's bench, which R5 found were `groom`'s shelves and graded away, leaving 0.3 m of climb (Vertical exaggeration) | Yes |
 | Discovery Park, Illinois Avenue and Lawtonwood Road | No walls, 7.2 m of climb, no falls | Yes |
 | Discovery Park, on to North Beach down the North Beach Trail | Its flights are 40–55° at 3× relief: on skis three falls and stuck at 1361 m, on the board three falls and off course at 1305 m | No |
 | Discovery Park, a straight line down that bluff | 56–66° at its steepest, on all 54 lines tried | No |
