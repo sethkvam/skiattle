@@ -17,6 +17,8 @@ const Rider = preload("res://scripts/rider.gd")
 const PLAN_M := 160.0  # m of the course ahead it plans its speed over ...
 const PLAN_STEP := 5.0  # ... in steps of
 const RUN_IN_M := 100.0  # m before water it brakes only for lips, to land short of a crash (Rider.EFH_CRASH)
+const BRAKE_SLACK := 1.5  # m/s over the speed it allows before it brakes ...
+const RUN_IN_SLACK := 1.0  # ... and on the run-in, where a lip's speed lands up to the crash: the 1 m/s over it _lip_speed() counts
 const RES := 0.5  # m between readings of the snow under the line
 const LIP_STEEPENS := 0.14  # rad (8°) the snow steepens by within RES at a lip: less lands clean at 27 m/s
 const LIP_V_MIN := 3  # m/s, the speeds it flies off a lip at ...
@@ -94,7 +96,7 @@ func drive(r, delta: float) -> void:
 	# rider) and on the run-in only for a lip, tucked.
 	var skim: bool = r.on_water or course.water_ahead(s, RUN_IN_M) < INF
 	v_max = allowed(s, not skim)
-	r.brake = spd > v_max + 1.5 and not r.on_water
+	r.brake = spd > v_max + (RUN_IN_SLACK if skim else BRAKE_SLACK) and not r.on_water
 	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
 	if counting:
 		_stuck = _stuck + delta if spd < 0.6 else 0.0
@@ -229,7 +231,8 @@ func _read_snow(r) -> void:
 ## if the speeds either side of it land within that too. It can only brake, so if slow is good the
 ## cap is the top of the good speeds from slow up; if even slow lands hard (a cliff onto a slope,
 ## which more speed carries onto steeper snow), the top of the fastest good range. A cap that lands
-## less than 0.5 m softer than riding on through (a drop onto flat, as hard at any speed) is none.
+## less than 0.5 m softer than riding on through (a drop onto flat, as hard at any speed) is none, but
+## at a target of the crash itself (the run-in to water's), not where riding through would crash.
 func _lip_speed(efh: Array, target: float) -> float:
 	var n := efh.size()
 	var worst := []
@@ -248,7 +251,9 @@ func _lip_speed(efh: Array, target: float) -> float:
 	if top < 0 or top == n - 1:
 		return INF
 	var through: float = efh.slice(top + 1).max()
-	return INF if through - efh[top] < 0.5 else float(LIP_V_MIN + top)
+	if through - efh[top] < 0.5 and (target < Rider.EFH_CRASH or through <= Rider.EFH_CRASH):
+		return INF
+	return float(LIP_V_MIN + top)
 
 
 ## The EFH of the landing flown off reading i at speed v along the pitch before it (+ down); 0 for an

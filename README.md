@@ -2739,8 +2739,8 @@ Known limits:
   than it is, rather than climbing back to it. It lets its speed run in the last 100 m before water, braking
   there only for lips, and for those only to land short of a crash (3 m EFH), not half a metre short (task T5): there a
   brake can cost the skim, and a rider who sinks fails the ride test and is put back at a checkpoint, where one who lands
-  hard rides on. The brake's 1.5 m/s of slack can take it past a lip's speed there as anywhere, and the speeds either side
-  of a cap count towards it for that. Its flights know nothing of the floor snap, which holds the rider down some drops they
+  hard rides on. There it brakes from 1 m/s over a lip's speed, not 1.5, since a cap counts the landing 1 m/s over it, and
+  it keeps a cap wherever riding through would crash. Its flights know nothing of the floor snap, which holds the rider down some drops they
   fly off and not others that look the same under the line: on High Point the 2 m step at 3,266 m is ridden down on the
   snow at 18 m/s, while the bluff path's knee at 3,237 m, from 9° to 50° in about 3 m under the rider 1.1 m beside the line,
   throws it at 9 m/s. The snow under the line doesn't tell them apart: half a metre at a time it reads 33–40° at the step and
@@ -2765,7 +2765,8 @@ Known limits:
   at 14.01 m/s and leave at 9.96 over their 6 m/s, in all 15 too (`test_runs.gd` prints each skim). Until T5 it left at 5.91 m/s, 0.61
   to spare: 80 m before the water the autopilot braked from 17.8 to 16.6 m/s for the bluff's foot at 3,266 m, a 2 m step its flights
   land off at 2.84 m EFH from 17 m/s, over its 2.5 m, which capped it at 15 m/s; the rider never left the snow there. Landing short of a
-  crash on the run-in caps it at 18 m/s and brakes from 19.5, faster than either plank comes to it (18.3 m/s on the board, 18.8 on skis).
+  crash on the run-in caps it at 18 m/s (2.95 m EFH at 19) and brakes from 19, faster than either plank comes to it (18.3 m/s on the
+  board, 18.6 on skis): 0.7 m/s more speed into the step on the board, 0.4 on skis, would brake there again.
   The margin is over three times the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
   seen to cost in a tick before T4. That contact isn't gone: this ride misses the rim, and a change to the line could meet it again. On
   the 73 m of flat from the step to the water the board loses 6.4 m/s and the skis 5.4, the difference being mostly its tucked drag (CdA
