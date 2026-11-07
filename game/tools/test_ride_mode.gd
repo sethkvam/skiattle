@@ -333,7 +333,7 @@ func _cross(ride: Node) -> bool:
 	ride._respawn(ride.course.length - 1.0)
 	for i in 3:
 		await physics_frame
-	ok = _check("in, the others riding: DONE, waiting", ride.state == ride.State.DONE and ride._waiting) and ok
+	ok = _check("in, the others riding: DONE, waiting", ride.state == ride.State.DONE and ride._result == ride.Result.WAITING) and ok
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc with the others still riding pauses", paused and panel.find_child("Resume", true, false).is_visible_in_tree()) and ok
 	await _tap(KEY_ESCAPE)
@@ -341,7 +341,7 @@ func _cross(ride: Node) -> bool:
 		o.done = true
 	for i in 3:
 		await physics_frame
-	ok = _check("all in: the stage's result, Enter for the next", ride.state == ride.State.DONE and ride._ready_next and not ride._waiting) and ok
+	ok = _check("all in: the stage's result, Enter for the next", ride.state == ride.State.DONE and ride._result == ride.Result.READY_NEXT) and ok
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc over the result asks first", paused and question.is_visible_in_tree() and ride.state == ride.State.DONE and ride.active_event == cross) and ok
 	await _tap(KEY_ESCAPE)
@@ -529,7 +529,7 @@ func _restart_while_waiting(ride: Node) -> bool:
 	ride._respawn(ride.course.length - 1.0)
 	for i in 3:
 		await physics_frame
-	var waited: bool = ride.state == ride.State.DONE and ride._waiting
+	var waited: bool = ride.state == ride.State.DONE and ride._result == ride.Result.WAITING
 	await _tap(KEY_ESCAPE)
 	(panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
@@ -544,7 +544,7 @@ func _restart_while_waiting(ride: Node) -> bool:
 		await physics_frame
 	var used: Array = ride._event_used()
 	var ok := _check("a stage finished boosted, restarted while the others rode and ridden clean counts clean: %s" % [used],
-			waited and ride._ready_next and not Bests.BOOST in used)
+			waited and ride._result == ride.Result.READY_NEXT and not Bests.BOOST in used)
 	ride._show_menu()
 	await physics_frame
 	return ok

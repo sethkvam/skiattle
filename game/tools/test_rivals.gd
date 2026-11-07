@@ -244,7 +244,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 		rows.append({"id": Events.PLAYER, "t": ride._player_finish})
 		rows.sort_custom(func(a, b): return a.t < b.t)
 		ok = _check("  finish order by the line: %s (%.1f ms a frame over %.0f s)" % [", ".join(PackedStringArray(order)), d.ms, t_wall],
-				order == rows.map(func(r): return r.id) and ride._over and ride._middle.text.contains("1st")) and ok
+				order == rows.map(func(r): return r.id) and ride._result == ride.Result.OVER and ride._middle.text.contains("1st")) and ok
 		var b: Dictionary = ride.career.best.get(e.id, {})
 		var place: int = order.find(Events.PLAYER) + 1
 		ok = _check("  place %d and time kept in the career file, medal '%s'" % [place, ride.career.medals.get(e.id, "")],
@@ -272,7 +272,7 @@ func _race(ride: Node) -> Dictionary:
 	var f_start := Engine.get_physics_frames()
 	var t := 0.0
 	var limit: float = ride.course.length / 2.0 + 300.0
-	while not ride._over and t < limit:
+	while ride._result != ride.Result.OVER and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		for o in ride.others:

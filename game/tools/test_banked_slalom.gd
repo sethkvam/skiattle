@@ -141,9 +141,9 @@ func _event(ride: Node, kind: String, arg: String, id: String) -> bool:
 				done and ride._missed == 0 and ride._next_gate == TURNS) and ok
 		times.append(ride._player_finish)
 		if run == 0:
-			ok = _check("after run 1, the next is ready", ride._ready_next and not ride._over) and ok
+			ok = _check("after run 1, the next is ready", ride._result == ride.Result.READY_NEXT) and ok
 			ride._next()
-	ok = _check("the event is over", ride._over) and ok
+	ok = _check("the event is over", ride._result == ride.Result.OVER) and ok
 	var best: float = ride.career.best.get(id, {}).get("time_s", INF)
 	_kept[id] = best
 	ok = _check("the faster of %s counts: %s kept" % [times, ride._time(best)], is_equal_approx(best, minf(times[0], times[1]))) and ok
@@ -206,7 +206,7 @@ func _medals_by_category(ride: Node) -> bool:
 			ride.scoring.boost.used = run[1]
 			ride.clock = run[0]
 			ride._finish()
-			if not ride._over:
+			if ride._result != ride.Result.OVER:
 				ride._next()
 		return [ride.career.medals.get(ID, ""), ride.career.medals.get(assisted, "")]
 	var gold: float = limits.gold - 0.5

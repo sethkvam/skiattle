@@ -417,7 +417,7 @@ func _race() -> void:
 	var shot := 0
 	var frames := PackedFloat64Array()
 	var last := Time.get_ticks_usec()
-	while not ride._over and t < RIDE_LIMIT_S:
+	while ride._result != ride.Result.OVER and t < RIDE_LIMIT_S:
 		await process_frame
 		var now := Time.get_ticks_usec()
 		var ms := (now - last) / 1000.0
@@ -439,7 +439,7 @@ func _race() -> void:
 			"frame_ms_p50": frames[int(0.5 * (frames.size() - 1))] if not frames.is_empty() else 0.0,
 			"frame_ms_p99": frames[int(0.99 * (frames.size() - 1))] if not frames.is_empty() else 0.0}
 	print("race: %s" % _report["race"])
-	_check("the race is ridden with its views", shot == RACE_SHOTS_S.size() and ride._over)
+	_check("the race is ridden with its views", shot == RACE_SHOTS_S.size() and ride._result == ride.Result.OVER)
 	ride._show_menu()
 	await _frames(10)
 	await _shoot("ride_picker_events.png")

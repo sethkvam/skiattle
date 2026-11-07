@@ -342,15 +342,15 @@ func _read_grind() -> void:
 
 
 func _read_biathlon() -> void:
-	var race: Variant = _ride.race
-	if race == null:
+	var biathlon: Variant = _ride.biathlon
+	if biathlon == null:
 		_race_shots = 0
 		_race_standing = -1
 		return
-	if race.shots > _race_shots:
+	if biathlon.shots > _race_shots:
 		play("shot")
-	_race_shots = race.shots
-	var standing: int = race.bank.standing()
+	_race_shots = biathlon.shots
+	var standing: int = biathlon.bank.standing()
 	if _race_standing >= 0 and standing < _race_standing:
 		play("target")
 	_race_standing = standing

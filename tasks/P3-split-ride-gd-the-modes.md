@@ -25,9 +25,29 @@ Split it along the seams the code already has, with no change in behaviour:
   settings entry.
 - `scripts/markers.gd`: `_build_markers`, `_gates`, `_slalom_gates`, `_banner`.
 - `scripts/biathlon_ride.gd` and `scripts/survival_ride.gd`: each format's `_follow_*`, its start and
-  its result, behind one interface the ride calls (`start`, `follow(delta, at)`, `result`), so the next
-  format (M1's heat, R2's free ride) is a file of its own and the review reads only the ride.
-- `ride.gd` keeps the state machine, the course, the rider, the checkpoints and the drivers.
+  its result, behind one interface the ride calls, so the next format (M1's heat, R2's free ride) is a
+  file of its own and the review reads only the ride. What the ride asks a format, and where `ride.gd`
+  works it out per format today:
+  - `start(e)`: `start_event()`'s `match e.format` and `_start_stage()`'s `match stage`.
+  - `follow(delta, at)`: `_follow()`'s freeride, survival and biathlon branches, and `_follow_free_ride()`;
+    it returns whether `_follow()` is done with the frame, as `_follow_biathlon()` does.
+  - `result()`: `_stage_result()`'s `match stage`. It returns whether the event is over, which
+    `_stage_result()` turns into `Result.OVER` or `Result.READY_NEXT`.
+  - `restart()`: `_restart()`. A biathlon and a survival start again from the top, another event rides
+    its stage again, and a free-ride starts where it began.
+  - `reset()`, the R key: `_unhandled_input()`. A free-ride's put-back, a freeride's gate, a survival's
+    last place on the ground, and otherwise the checkpoint (`_respawn()`).
+  - `hud()`: `_update_hud()`'s branches (the free-ride, the survival, a freeride's way down, the mat's
+    shots, a slalom's gates), `_update_positions()` and the ghost's gap (neither in a biathlon), and
+    `_stage_name()`.
+  - `markers()`: `_build_markers()`'s branches (every survival course, the biathlon's range and both
+    lines, a freeride's gate and arch, a slalom's gates).
+  - `ghost_key()`: `_ghost_key()`. None in a survival; the event's own for a freeride, a biathlon and a
+    stretch of a course.
+  - `score_mode()`: `_score_mode()` (a cross races), and `_physics_process()`'s `scoring.watch.at_s`,
+    which a freeride skips.
+- `ride.gd` keeps the state machine (each `State` entered through `_enter()` and its `ENTER` table), the
+  course, the rider, the checkpoints and the drivers (`_set_driver()`).
 
 Do it after S4, X1 and R2 have merged, on a quiet night, with `main` merged in first: a refactor under
 three open branches is a conflict for all of them.
@@ -48,3 +68,7 @@ three open branches is a conflict for all of them.
 ## Comments
 
 - 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`).
+- 2026-11-06: I3 (branch `I3-ride-states-before-p3`) named the states this split moves: `_enter()` with its
+  `ENTER` table, `_use_camera()`, `Result` for a stage's result and `_set_driver()` for who drives, and the
+  Biathlon.Race is `biathlon`, no longer `race`. It widened the per-format interface above from `start`,
+  `follow` and `result` to the six more things `ride.gd` still works out per format.

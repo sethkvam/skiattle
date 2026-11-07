@@ -106,6 +106,35 @@ const FINISH_WAIT_S := 5.0  # s a Trick run crossed mid-trick waits for it to en
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
+## What entering each State does, as _enter() applies it, in this order: hold, the rider (or the walker) and the others
+## held still (true) or let go (false) (_pause_rider()); free_cam, the free camera flying on its keys (true) or parked;
+## camera, the one that looks, with the terrain built round it (_use_camera()): "free", "chase" or "scope"; riding, the
+## riding HUD shown or hidden. null leaves it as it stands. A transition that does one differently passes it to _enter():
+## the way back from the free camera, the heli's landing and the end of a bout. A run's start puts the chase camera on the
+## rider as it places it (_respawn(), _place_free_ride()), the mat puts its scope on once it has made it (_start_bout()),
+## and heli.gd flies a camera of its own.
+const ENTER := {
+	State.MENU: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
+	State.COUNT: {"hold": true, "free_cam": false, "camera": null, "riding": true},
+	State.RIDE: {"hold": false, "free_cam": null, "camera": null, "riding": null},
+	State.DONE: {"hold": null, "free_cam": null, "camera": null, "riding": null},  # in: the rider brakes, the others ride on
+	State.FREE: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
+	State.SHOOT: {"hold": true, "free_cam": null, "camera": null, "riding": null},
+	State.HELI: {"hold": true, "free_cam": null, "camera": null, "riding": null},
+}
+## An event stage's result (_finish(), _stage_result()): being ridden; the rider in and the others still riding; in, and
+## Enter rides the next stage; or the event over, and Enter rides it again.
+enum Result { RIDING, WAITING, READY_NEXT, OVER }
+## Who drives the rider, as _set_driver() writes it with what goes beside it: rider.driver, _autopilot (the pilot made for
+## this line), _autopilot_on (P's choice, which an event keeps from stage to stage), _stopping and _shooter.
+##   NONE: nobody, and no pilot: a run before its start.
+##   KEYS: the keys, P off.
+##   AUTO: a new pilot (_new_pilot()), P on.
+##   IN: nobody, in at the line; the pilot and P's choice are kept.
+##   STOP: nobody while the autopilot brakes for the mat or a shuttle (_stopping).
+##   GO: on again after that stop, the pilot if there is one, else the keys.
+##   MAT: nobody, on the mat: the autopilot's shooter aims if P is on, else the keys.
+enum Driver { NONE, KEYS, AUTO, IN, STOP, GO, MAT }
 
 ## The folder of the player's files: the best times, the rider picked, the career (Events.career_path follows
 ## it) and the secret buildings found (Secrets.save_path, the same). A test points it at a scratch folder before
@@ -343,15 +372,11 @@ func _physics_process(delta: float) -> void:
 			count -= delta
 			_middle.text = str(ceili(count)) if count > 0.0 else "GO"
 			if count <= 0.0:
-				state = State.RIDE
 				clock = 0.0
-				rider.driver = _keys
-				if _autopilot_on:  # an event keeps P's choice from stage to stage
-					_autopilot = _new_pilot()
-					rider.driver = _autopilot
+				_set_driver(Driver.AUTO if _autopilot_on else Driver.KEYS)  # an event keeps P's choice from stage to stage
 				for o in others:
 					o.rider.driver = o.bot
-				_pause_rider(false)
+				_enter(State.RIDE)
 		State.RIDE, State.DONE:
 			if state == State.RIDE:
 				if scoring.watch and active_event.get("format", "") != "freeride":
@@ -375,10 +400,10 @@ func _follow(delta: float) -> void:
 		return
 	var at: Dictionary = course.locate(rider.global_position, s, _locate_m)
 	# Off a penalty lap s stays put: the window alone would creep along the line after the rider.
-	if not (race and race.phase == "penalty" and at.dist > LAP_OFF_M):
+	if not (biathlon and biathlon.phase == "penalty" and at.dist > LAP_OFF_M):
 		s = at.s
 	_follow_others(delta)
-	if _waiting:
+	if _result == Result.WAITING:
 		_stage_result()
 	if state == State.RIDE:
 		clock += delta
@@ -418,17 +443,13 @@ func _start(c) -> void:
 	if active_event.is_empty():
 		_autopilot_on = false  # a timed run starts on the keys
 	_menu.visible = false
-	if free_cam:
-		free_cam.set_process(false)  # its WASD would fly it about under the steering keys
-	_hud.get_node("Riding").visible = true
 	_low_y = INF
 	for p in course.points:
 		_low_y = minf(_low_y, p.y)
 	_locate_m = 60.0
 	_build_markers()
 	rider.visible = true
-	_autopilot = null
-	rider.driver = null
+	_set_driver(Driver.NONE)
 	checkpoint = 0.0
 	clock = 0.0
 	_missed = 0
@@ -436,9 +457,8 @@ func _start(c) -> void:
 	scoring.begin(_score_mode(), Judging.Watch.new(_judge_spots) if judged is Events.Judged else null)
 	_respawn(0.0)
 	respawns = 0
-	_pause_rider(true)
+	_enter(State.COUNT)  # the free camera parked: its WASD would fly it about under the steering keys
 	ghosts.begin(_ghost_key(), profile.kind, course)
-	state = State.COUNT
 	count = COUNT_S
 
 
@@ -455,10 +475,7 @@ func _respawn(at: float) -> void:
 	_middle.text = ""
 	if _autopilot:
 		_autopilot.s = at
-	chase.make_current()
-	chase.snap()
-	if _terrain:
-		_terrain.set_camera(chase)
+	_use_camera(chase, true)
 	if _trees:
 		_trees.target = rider
 		_trees.fill_now()
@@ -466,15 +483,15 @@ func _respawn(at: float) -> void:
 
 ## The rider is in (crossed: over the finish; else out of a heat the others have all finished).
 func _finish(crossed := true) -> void:
-	state = State.DONE
-	rider.driver = null
+	_enter(State.DONE)
+	_set_driver(Driver.IN)
 	rider.steer = 0.0
 	rider.tuck = false
 	rider.brake = true
 	ghosts.finish(clock, crossed and _missed == 0)
 	if not active_event.is_empty():
 		_player_finish = clock if crossed else INF
-		_waiting = true
+		_result = Result.WAITING
 		_stage_result()
 		return
 	if trick_run:
@@ -573,27 +590,17 @@ func _trick_button(c) -> Button:
 	return b
 
 
+## Tab: the free camera, or back from it to the state it left, held as that state holds the rider (a count, the mat, a
+## put-back's or a shuttle's wait) and seen as it was, through the scope on the mat and the chase camera elsewhere.
 func _toggle_free() -> void:
 	if state == State.FREE:
-		state = _before_free
-		_pause_rider(state in [State.COUNT, State.SHOOT] or _free_pause > 0.0 or _shuttle_pause > 0.0)
-		var back: Camera3D = _scope if state == State.SHOOT else chase
-		back.make_current()
-		if _terrain:
-			_terrain.set_camera(back)
-		free_cam.set_process(false)
-		_hud.get_node("Riding").visible = true
+		_enter(_before_free, {"hold": _before_free in [State.COUNT, State.SHOOT] or _free_pause > 0.0 or _shuttle_pause > 0.0,
+				"free_cam": false, "camera": "scope" if _before_free == State.SHOOT else "chase", "riding": true})
 		return
 	_before_free = state
-	state = State.FREE
 	Engine.time_scale = 1.0  # a survival's level-up asks for it again when the ride goes on
-	_pause_rider(true)
 	free_cam.global_transform = chase.global_transform
-	free_cam.set_process(true)
-	free_cam.make_current()
-	if _terrain:
-		_terrain.set_camera(free_cam)
-	_hud.get_node("Riding").visible = false
+	_enter(State.FREE)
 
 
 ## Esc or Start: a run under way pauses, and so does a free-ride, with the map closed. After a run it is
@@ -604,9 +611,9 @@ func _menu_key() -> void:
 		_toggle_free()
 	if _overlay:
 		_overlay.show_map(false)
-	if state != State.DONE or _waiting:
+	if state != State.DONE or _result == Result.WAITING:
 		_open_pause()
-	elif active_event.is_empty() or _over:
+	elif active_event.is_empty() or _result == Result.OVER:
 		_leave()
 	else:
 		_open_pause(true)
@@ -627,14 +634,14 @@ func _leave() -> void:
 
 
 ## The pause's Restart: the run again, or the event's stage. A biathlon or a survival is one stage, whose
-## state is in its race or its run, so it starts again from the top. A free-ride has no course: it starts
+## state is in its Biathlon.Race or its Survival.Run, so it starts again from the top. A free-ride has no course: it starts
 ## again from where it started, with the clock and the distance back at nothing.
 func _restart() -> void:
 	if free_ride:
 		start_free_ride(_free_from, _free_dir)
 	elif active_event.is_empty():
 		_start(course)
-	elif race or survival:
+	elif biathlon or survival:
 		start_event(active_event, _event_rider)
 	else:
 		_start_stage()
@@ -674,20 +681,13 @@ func _show_menu() -> void:
 		_maps.free_riding = false
 	ghosts.stop()
 	Features.set_course(get_parent(), "")
-	state = State.MENU
-	_pause_rider(true)
+	_enter(State.MENU)
 	if rider:
 		rider.visible = false
 	for c in _markers.get_children():
 		c.queue_free()
-	if free_cam:
-		free_cam.set_process(true)
-		free_cam.make_current()
-		if _terrain:
-			_terrain.set_camera(free_cam)
 	if _trees:
 		_trees.target = null
-	_hud.get_node("Riding").visible = false
 	_menu.visible = true
 	trick_run = false
 	_fill_runs()
@@ -809,6 +809,65 @@ func _pause_rider(paused: bool) -> void:
 		o.rider.set_physics_process(not paused and not o.done)
 
 
+## The one way into a State: writes it and applies its ENTER row, with how's keys over the row's where this transition
+## does one differently. What else a transition does stays in its own function, in the order it had around the write.
+func _enter(new_state: State, how := {}) -> void:
+	state = new_state
+	var row: Dictionary = ENTER[new_state].merged(how, true)
+	if row.hold != null:
+		_pause_rider(row.hold)
+	if row.free_cam != null and free_cam:
+		free_cam.set_process(row.free_cam)
+	if row.camera != null:
+		var cam: Camera3D = free_cam if row.camera == "free" else (_scope if row.camera == "scope" else chase)
+		if cam:
+			_use_camera(cam)
+	if row.riding != null:
+		_hud.get_node("Riding").visible = row.riding
+
+
+## Makes cam the camera that looks, and has the terrain build round it: the one place the two go together. snap puts the
+## chase camera behind the rider in between, as placing the rider does (_respawn(), _place_free_ride()).
+func _use_camera(cam: Camera3D, snap := false) -> void:
+	cam.make_current()
+	if snap:
+		cam.snap()
+	if _terrain:
+		_terrain.set_camera(cam)
+
+
+## Who drives the rider (Driver), and what goes beside it: the one place rider.driver is written. Each kind writes what its
+## callers wrote beside rider.driver, in the order they wrote it.
+func _set_driver(kind: Driver) -> void:
+	match kind:
+		Driver.NONE:
+			_autopilot = null
+			rider.driver = null
+		Driver.KEYS:
+			_autopilot = null
+			_autopilot_on = false
+			rider.driver = _keys
+		Driver.AUTO:
+			_autopilot = _new_pilot()
+			_autopilot_on = true
+			rider.driver = _autopilot
+		Driver.IN:
+			rider.driver = null
+		Driver.STOP:
+			_stopping = true
+			rider.driver = null
+		Driver.GO:
+			_stopping = false
+			rider.driver = _autopilot if _autopilot else _keys
+		Driver.MAT:
+			_stopping = false
+			rider.driver = null
+			_shooter = null
+			if _autopilot_on:
+				var plan: Array = shot_script[biathlon.bout] if biathlon.bout < shot_script.size() else []
+				_shooter = Biathlon.AutoShooter.new(plan)
+
+
 func _update_hud() -> void:
 	if free_ride:
 		_update_free_ride_hud()
@@ -827,8 +886,8 @@ func _update_hud() -> void:
 		_progress.value = 100.0 * down / maxf(_gate_y - _arch.y, 1.0)
 		_distance.text = "%.0f / %.0f m down%s" % [down, _gate_y - _arch.y, auto]
 	elif state == State.SHOOT:
-		_progress.value = 100.0 * race.shots / Biathlon.SHOTS
-		_distance.text = "%d of %d shots%s" % [race.shots, Biathlon.SHOTS, auto]
+		_progress.value = 100.0 * biathlon.shots / Biathlon.SHOTS
+		_distance.text = "%d of %d shots%s" % [biathlon.shots, Biathlon.SHOTS, auto]
 	elif not course.gates.is_empty():
 		_progress.value = 100.0 * s / course.length
 		_distance.text = "gate %d of %d%s%s" % [mini(_next_gate + 1, course.gates.size()), course.gates.size(),
@@ -837,11 +896,11 @@ func _update_hud() -> void:
 		_progress.value = 100.0 * s / course.length
 		_distance.text = "%.2f / %.2f km%s" % [s / 1000.0, course.length / 1000.0, auto]
 	var behind: float = ghosts.gap(s, clock)
-	if behind < INF and not race:  # a biathlon goes round its lines: where it is says nothing of when
+	if behind < INF and not biathlon:  # a biathlon goes round its lines: where it is says nothing of when
 		_distance.text += "   %+.1f s on your best" % behind
 	_update_positions()
 	_update_trick_hud()
-	if race:
+	if biathlon:
 		_update_biathlon_hud()
 
 
@@ -880,10 +939,10 @@ func _build_markers() -> void:
 		_markers.add_child(_survival_view)
 		return
 	if active_event.get("format", "") == "biathlon":  # the range, and both lines marked
-		_range_node = Biathlon.build_range(race)
+		_range_node = Biathlon.build_range(biathlon)
 		_markers.add_child(_range_node)
-		_gates(race.loop)
-		_gates(race.lap, 12.5, 3.0)
+		_gates(biathlon.loop)
+		_gates(biathlon.lap, 12.5, 3.0)
 		_banner(course.length, "FINISH", Color(0.85, 0.1, 0.1))
 		return
 	if active_event.get("format", "") == "freeride":  # a face has no line to mark: the gate and the arch
@@ -1313,12 +1372,10 @@ var _event_course = null
 var _ground: StaticBody3D
 var _pool: Array = []          # Rider nodes for the others, made once
 var _lines := {}               # course -> its Rivals.Lines
-var _autopilot_on := false
+var _autopilot_on := false     # P's choice: an event keeps it from stage to stage (_set_driver())
 var _player_finish := INF
-var _waiting := false          # the rider is in; the stage's result waits for the others
+var _result := Result.RIDING   # the stage's result (Result): set by _start_stage(), _finish() and _stage_result()
 var _riding := ""              # the stage the riders on the course are riding (stage moves on first)
-var _ready_next := false       # the stage's result is in: Enter rides the next
-var _over := false             # the event's result is in: Enter rides it again
 var _arch := Vector3.ZERO      # a freeride's finish arch, on the snow, and the way through it
 var _arch_dir := Vector3.FORWARD
 var _gate_y := 0.0
@@ -1616,8 +1673,8 @@ func start_event(e: Dictionary, kind := "") -> void:
 			stage = "race"
 			_lay_ground()
 		"biathlon":
-			race = Biathlon.Race.new(e, _terrain, hash(e.id) ^ biathlon_seed)
-			_event_course = race.loop
+			biathlon = Biathlon.Race.new(e, _terrain, hash(e.id) ^ biathlon_seed)
+			_event_course = biathlon.loop
 			stage = "biathlon"
 			_carry_rifle()
 		"survival":
@@ -1642,8 +1699,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 
 ## Rides the event's next stage: the count at the start, the rider and the others in place.
 func _start_stage() -> void:
-	_waiting = false
-	_ready_next = false
+	_result = Result.RIDING
 	_player_finish = INF
 	_riding = stage
 	_clear_others()
@@ -1799,7 +1855,7 @@ func _end_event() -> void:
 	judged = null
 	panel = null
 	trick_run = false
-	race = null
+	biathlon = null
 	survival = null
 	if _survival_view:  # the markers stay till the next build, but the picker shouldn't stand among 300 frozen zombies
 		_survival_view.queue_free()
@@ -1817,9 +1873,7 @@ func _end_event() -> void:
 		_lie_down(false)
 	if _reticle:
 		_reticle.visible = false
-	_waiting = false
-	_ready_next = false
-	_over = false
+	_result = Result.RIDING
 	_autopilot_on = false
 
 
@@ -1843,11 +1897,9 @@ func _toggle_autopilot() -> void:
 		return
 	if rider.on_skins() or rider.changing_over():  # it plans with a riding plank's numbers
 		return
-	_autopilot = null if _autopilot else _new_pilot()
+	_set_driver(Driver.KEYS if _autopilot else Driver.AUTO)
 	if _autopilot:
-		_autopilot.s = s
-	_autopilot_on = _autopilot != null
-	rider.driver = _autopilot if _autopilot else _keys
+		_autopilot.s = s  # P mid-run: the pilot takes up where the rider is
 	if free_ride and not _autopilot:  # a gate the autopilot stood in waits till the keys ride out of it
 		free_ride.settle(rider.global_position)
 
@@ -1856,9 +1908,9 @@ func _toggle_autopilot() -> void:
 func _next() -> void:
 	if active_event.is_empty():
 		_start(course)
-	elif _over:
+	elif _result == Result.OVER:
 		start_event(active_event, _event_rider)
-	elif _ready_next:
+	elif _result == Result.READY_NEXT:
 		_start_stage()
 
 
@@ -1964,7 +2016,7 @@ func _heat_order() -> Array:
 
 
 func _update_positions() -> void:
-	if race:
+	if biathlon:
 		return  # the heart rate and the bout's targets, _update_biathlon_hud()
 	if not _riding in ["heat", "race"] or active_event.is_empty():
 		_positions.text = ""
@@ -2003,36 +2055,37 @@ func _stage_name() -> String:
 	return ""
 
 
-## Once the rider and the others are in: the stage's result, and the event's when it is the last.
+## Once the rider and the others are in: the stage's result, and the event's when it is the last. Each format's result
+## returns whether the event is over.
 func _stage_result() -> void:
 	if stage in ["qualification", "heat", "race"] and not _all_others_in():
 		_middle.text = "%s\n%s" % [_time(_player_finish) if _player_finish < INF else "Out", "the others are still riding"]
 		return
-	_waiting = false
 	_note_assists()
+	var over := false
 	match stage:
 		"qualification":
-			_qualified()
+			over = _qualified()
 		"heat":
-			_heat_ridden()
+			over = _heat_ridden()
 		"race":
-			_race_ridden()
+			over = _race_ridden()
 		"biathlon":
-			_biathlon_result()
+			over = _biathlon_result()
 		"survival":
-			_survival_result()
+			over = _survival_result()
 		"run":
-			_judged_run()
-	if _over:
+			over = _judged_run()
+	_result = Result.OVER if over else Result.READY_NEXT
+	if over:
 		career.save()
 		_middle.text += "\nEnter: again   Esc: events"
 	else:
-		_ready_next = true
 		_middle.text += "\nEnter: next   Esc: events"
 
 
-## The field seeded by the qualification: each rider's own time.
-func _qualified() -> void:
+## The field seeded by the qualification: each rider's own time. The heats come next: the event goes on.
+func _qualified() -> bool:
 	var times := {Events.PLAYER: _player_finish}
 	for o in others:
 		times[o.id] = o.finish
@@ -2047,6 +2100,7 @@ func _qualified() -> void:
 	_middle.text = "Qualified %s of %d in %s%s\n%s: %s" % [Events.ordinal(bracket.seeds.find(Events.PLAYER) + 1),
 			bracket.seeds.size(), _time(_player_finish), Bests.mark(scoring.assists()),
 			heat.name, ", ".join(PackedStringArray(who))]
+	return false
 
 
 ## Keeps a qualification time if it is the best of its category, by what this stage used.
@@ -2055,8 +2109,8 @@ func _keep_qualification(t: float) -> void:
 
 
 ## The heat into the bracket, the other heats of the round decided, and the next round drawn. A
-## rider who is out sees the rest of the bracket decided without them.
-func _heat_ridden() -> void:
+## rider who is out sees the rest of the bracket decided without them. Returns whether the bracket is over.
+func _heat_ridden() -> bool:
 	var order := _heat_order()
 	bracket.record(heat, order)
 	for h in bracket.current().heats:
@@ -2072,20 +2126,20 @@ func _heat_ridden() -> void:
 	if not bracket.over():
 		heat = bracket.heat_of(Events.PLAYER)
 		_middle.text = "%s, through to the %s" % [line, heat.name.to_lower()]
-		return
+		return false
 	var final_place: int = bracket.place_of(Events.PLAYER)
 	var medal := Events.medal_for_place(final_place)
 	career.keep(active_event.id, "place", final_place, false, _event_used())
 	if medal != "":
 		career.award(active_event.id, medal, _event_used())
-	_over = true
 	_middle.text = "%s\n%s place%s" % [line, Events.ordinal(final_place),
 			": %s medal" % medal if medal != "" else ""]
+	return true
 
 
 ## A race's finish order, SSX's way: the places as they crossed the line, the rest by how far they got. Medals
-## go by place, and the best place and time are kept.
-func _race_ridden() -> void:
+## go by place, and the best place and time are kept. A race is one stage: it is over.
+func _race_ridden() -> bool:
 	var order := _heat_order()
 	var place := order.find(Events.PLAYER) + 1
 	var medal := Events.medal_for_place(place)
@@ -2093,7 +2147,6 @@ func _race_ridden() -> void:
 	career.keep(active_event.id, "time_s", _player_finish, false, _event_used())
 	if medal != "":
 		career.award(active_event.id, medal, _event_used())
-	_over = true
 	var lines := []
 	for i in order.size():
 		var id: String = order[i]
@@ -2101,13 +2154,13 @@ func _race_ridden() -> void:
 		lines.append("%s  %s  %s" % [Events.ordinal(i + 1), "You" if id == Events.PLAYER else _other(id).name, _time(t)])
 	_middle.text = "%s\n%s place%s" % ["\n".join(PackedStringArray(lines)), Events.ordinal(place),
 			": %s medal" % medal if medal != "" else ""]
+	return true
 
 
-## A judged run scored by the hook; after the last run the event's score and medal.
-func _judged_run() -> void:
+## A judged run scored by the hook; after the last run the event's score and medal. Returns whether that was the last.
+func _judged_run() -> bool:
 	if active_event.format in ["banked_slalom", "timed"]:
-		_timed_run()
-		return
+		return _timed_run()
 	var run: Dictionary = scoring.watch.run(active_event.format, judged.runs.size() + 1)
 	run.merge({"event": active_event.id, "time_s": _player_finish, "landings": rider.landings.duplicate(true),
 			"trick": Judging.main_trick(run.airs), "assists": scoring.assists()})
@@ -2120,7 +2173,7 @@ func _judged_run() -> void:
 	if not judged.done():
 		career.save()
 		_middle.text = line
-		return
+		return false
 	var result = judged.result()
 	var medal := Events.medal_for_score(result, active_event.get("medals", {}))
 	var counted: Dictionary = judged.by_category()
@@ -2131,16 +2184,16 @@ func _judged_run() -> void:
 			var won := Events.medal_for_score(score_of, active_event.get("medals", {}))
 			if won != "":
 				career.award(active_event.id, won, assists)
-	_over = true
 	_middle.text = "%s\n%s%s" % [line, "%.2f points" % result if result != null else "No score",
 			": %s medal" % medal if medal != "" else ""]
+	return true
 
 
 ## A run of a banked slalom or a timed event: its time counts unless it missed a gate, and the event's result
 ## is the faster of the runs that count, kept for the rider it was ridden on. Each category has its own time and medal,
 ## by its fastest run, as a judged event's do (the owner's call of 2026-11-06): a clean gold-pace run keeps its clean gold
-## beside a faster boosted run's assisted one.
-func _timed_run() -> void:
+## beside a faster boosted run's assisted one. Returns whether that was the last run.
+func _timed_run() -> bool:
 	judged.add(_player_finish, _missed)
 	if _missed == 0:
 		var cat: String = Bests.category(scoring.assists())
@@ -2152,7 +2205,7 @@ func _timed_run() -> void:
 	if not judged.done():
 		career.save()
 		_middle.text = line
-		return
+		return false
 	var top: float = judged.best()
 	var id := _career_id(active_event, _event_rider)
 	var limits: Dictionary = active_event.get("medals_s", {})
@@ -2163,9 +2216,9 @@ func _timed_run() -> void:
 		if won != "":
 			career.award(id, won, _timed_bests[cat][1])
 	var medal := Events.medal_for_time(top, limits)
-	_over = true
 	_middle.text = "%s\n%s%s" % [line, ("The faster run: %s" if judged.needed > 1 else "Time: %s") % _time(top) if top < INF else "No run counts",
 			": %s medal" % medal if medal != "" else ""]
+	return true
 
 
 var free_ride                  # FreeRide.Session of the free-ride being ridden
@@ -2247,23 +2300,18 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	_free_dir = dir
 	course = null
 	_menu.visible = false
-	if free_cam:
-		free_cam.set_process(false)
-	_hud.get_node("Riding").visible = true
 	for c in _markers.get_children():
 		c.queue_free()
 	for g in places.gates:
 		_banner_at(g.pos, g.dir, g.name, MapOverlay.COLOR_GATE)
 	rider.visible = true
-	_autopilot = null
-	rider.driver = null
+	_set_driver(Driver.NONE)
 	clock = 0.0
 	_place_free_ride(places.drop_at(at.x, at.z, dir))
 	respawns = 0
 	free_ride.settle(rider.global_position)
 	_map_overlay().bake()  # now, while the rider waits, rather than when G is pressed at speed
-	_pause_rider(true)
-	state = State.COUNT
+	_enter(State.COUNT)
 	count = FREE_COUNT_S
 
 
@@ -2272,10 +2320,7 @@ func _place_free_ride(d: Dictionary) -> void:
 	_free_body().place(d.pos + Vector3.UP * 0.15, d.dir)
 	_sunk_s = 0.0
 	_middle.text = ""
-	chase.make_current()
-	chase.snap()
-	if _terrain:
-		_terrain.set_camera(chase)
+	_use_camera(chase, true)
 	if _trees:
 		_trees.target = _free_body()
 		_trees.fill_now()
@@ -2358,8 +2403,7 @@ func phone_heli() -> void:
 		return
 	if _free_pause > 0.0:  # put back, waiting for the ground: as F waits, or the wait would freeze in the flight
 		return
-	state = State.HELI
-	_pause_rider(true)
+	_enter(State.HELI)
 	if _maps:
 		_maps.held = true
 	_map_overlay().pick(fly_heli, _heli_back, Heli.PROMPT)
@@ -2372,16 +2416,15 @@ func fly_heli(p: Dictionary) -> void:
 	if _heli:  # a pick while one flies: that one goes, machine, camera and all
 		_heli.stop()
 		_heli = null
-	state = State.HELI
-	_pause_rider(true)
+	_enter(State.HELI)
 	if _maps:
 		_maps.held = true
 	_heli = Heli.Flight.new(self)
 	_heli.go(p)
 
 
+## Off the heli, dropped or not: riding again, held while a put-back's wait has time left, as it was when H was pressed.
 func _heli_back() -> void:
-	state = State.RIDE
 	_middle.text = ""
 	if _maps:
 		_maps.held = false
@@ -2389,7 +2432,7 @@ func _heli_back() -> void:
 		_trees.target = _free_body()
 		_trees.fill_now()
 	_free_body().visible = true  # a flight stopped after its pickup had it aboard
-	_pause_rider(_free_pause > 0.0)
+	_enter(State.RIDE, {"hold": _free_pause > 0.0})
 
 
 func _heli_failed() -> void:
@@ -2439,9 +2482,7 @@ func _step_out() -> void:
 		get_parent().add_child(walker)
 		walker.setup(String(get_parent().get_meta("map_key", "seattle")))
 		walker.refused.connect(_say)
-	_autopilot = null
-	_autopilot_on = false
-	rider.driver = _keys  # it's the keys when it clicks back in, whatever was steering it
+	_set_driver(Driver.KEYS)  # it's the keys when it clicks back in, whatever was steering it
 	on_foot = true
 	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.riding_profile())  # the skins come off with the plank
 	_pause_rider(false)
@@ -2494,7 +2535,7 @@ func _update_free_ride_hud() -> void:
 	_positions.text = "%d bpm" % roundi(free_ride.heart.bpm)
 
 
-var race                       # Biathlon.Race of the biathlon being ridden
+var biathlon                   # Biathlon.Race of the biathlon being ridden
 ## Scripts the autopilot's shots, one bool per shot and an array per bout ([] shoots on its own);
 ## a test sets it, and the seed of the sway.
 var shot_script: Array = []
@@ -2512,27 +2553,27 @@ var _lap_off_s := 0.0          # s off the penalty lap
 
 ## The heart rate and the bout, under the speed, and the shooting keys and the sight on the mat.
 func _update_biathlon_hud() -> void:
-	var lines := ["%d bpm" % roundi(race.heart.bpm)]
-	if race.phase == "shoot":
+	var lines := ["%d bpm" % roundi(biathlon.heart.bpm)]
+	if biathlon.phase == "shoot":
 		var marks := ""
-		for d in race.bank.down:
+		for d in biathlon.bank.down:
 			marks += "o" if d else "X"
-		lines.append("%s  %s" % [race.stance().capitalize(), marks])
+		lines.append("%s  %s" % [biathlon.stance().capitalize(), marks])
 		_trick.text = "A/D W/S aim   Shift hold breath   Space fire"
-	elif race.penalty_total > 0:
-		lines.append("%d penalty lap%s" % [race.penalty_total, "" if race.penalty_total == 1 else "s"])
+	elif biathlon.penalty_total > 0:
+		lines.append("%d penalty lap%s" % [biathlon.penalty_total, "" if biathlon.penalty_total == 1 else "s"])
 	_positions.text = "\n".join(PackedStringArray(lines))
 	if _reticle:
 		_reticle.visible = state == State.SHOOT
 
 
 func _biathlon_stage() -> String:
-	match race.phase:
+	match biathlon.phase:
 		"shoot":
-			return "%s, shot %d of %d" % [race.stance(), mini(race.shots + 1, Biathlon.SHOTS), Biathlon.SHOTS]
+			return "%s, shot %d of %d" % [biathlon.stance(), mini(biathlon.shots + 1, Biathlon.SHOTS), Biathlon.SHOTS]
 		"penalty":
-			return "penalty lap %d of %d" % [mini(race.penalty_done + 1, race.penalty_laps), race.penalty_laps]
-	return "loop %d of %d" % [race.loop_i + 1, Biathlon.LOOPS]
+			return "penalty lap %d of %d" % [mini(biathlon.penalty_done + 1, biathlon.penalty_laps), biathlon.penalty_laps]
+	return "loop %d of %d" % [biathlon.loop_i + 1, Biathlon.LOOPS]
 
 
 func _line_m(xz: Array) -> float:
@@ -2545,16 +2586,16 @@ func _line_m(xz: Array) -> float:
 ## A frame of skiing a biathlon's line. Returns whether _follow() is done with this frame; on the last
 ## loop it isn't, and finishes the run at the end of the line as on any other course.
 func _follow_biathlon(delta: float, at: Dictionary) -> bool:
-	race.heart.update(delta, Biathlon.effort(rider))
-	if race.last_loop() and race.phase == "loop":
+	biathlon.heart.update(delta, Biathlon.effort(rider))
+	if biathlon.last_loop() and biathlon.phase == "loop":
 		return false
 	checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 	if at.dist > OFF_RESET_M or rider.global_position.y < _low_y - 30.0:
 		_stop_stopping()
-		race.falls += rider.crashes.size()
+		biathlon.falls += rider.crashes.size()
 		_respawn(checkpoint)
 		return true
-	if race.phase == "penalty":
+	if biathlon.phase == "penalty":
 		if at.dist > LAP_OFF_M:  # off the oval nothing counts, and its window holds s where it was
 			_lap_off_s += delta
 			_middle.text = "Back on the penalty loop"
@@ -2564,7 +2605,7 @@ func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 			return true
 		_lap_off_s = 0.0
 		_middle.text = ""
-		race.penalty_done = mini(floori((s + 3.0) / race.lap.length), race.penalty_laps)
+		biathlon.penalty_done = mini(floori((s + 3.0) / biathlon.lap.length), biathlon.penalty_laps)
 		if s >= course.length - 3.0:
 			_next_loop()
 		return true
@@ -2572,14 +2613,13 @@ func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 		rider.steer = 0.0
 		rider.tuck = false
 		rider.brake = true
-	var to_mat := Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()
+	var to_mat := Vector2(rider.global_position.x - biathlon.mat.x, rider.global_position.z - biathlon.mat.z).length()
 	var near: bool = s > course.length / 2.0 and to_mat <= MAT_HINT_M
 	_middle.text = "Stop on the mat" if near else ""
 	var slow: bool = rider.velocity.length() <= MAT_STOP_MS
 	if near and to_mat <= MAT_M:
 		if _autopilot and not _stopping:
-			_stopping = true
-			rider.driver = null
+			_set_driver(Driver.STOP)
 		if slow:
 			_start_bout()
 	elif _stopping and slow:  # stopped short of the mat, or sent back by R: on to it again
@@ -2590,30 +2630,23 @@ func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 ## The autopilot takes the rider on again after braking for the mat.
 func _stop_stopping() -> void:
 	if _stopping:
-		_stopping = false
 		rider.brake = false
-		rider.driver = _autopilot if _autopilot else _keys
+		_set_driver(Driver.GO)
 
 
 ## On the mat: the rider still, the rifle off its back, the view down the sights.
 func _start_bout() -> void:
-	_stopping = false
-	race.falls += rider.crashes.size()
-	race.stopped_m = Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()
-	race.start_bout()
-	Biathlon.show_targets(_range_node, race.bank)
-	state = State.SHOOT
-	_pause_rider(true)
-	rider.driver = null
-	rider.place(race.mat + Vector3.UP * 0.15, race.lane)
-	if race.stance() == "prone":
+	biathlon.falls += rider.crashes.size()
+	biathlon.stopped_m = Vector2(rider.global_position.x - biathlon.mat.x, rider.global_position.z - biathlon.mat.z).length()
+	biathlon.start_bout()
+	Biathlon.show_targets(_range_node, biathlon.bank)
+	_enter(State.SHOOT)
+	_set_driver(Driver.MAT)
+	rider.place(biathlon.mat + Vector3.UP * 0.15, biathlon.lane)
+	if biathlon.stance() == "prone":
 		_lie_down(true)
-	Biathlon.shoulder(_rifle, race)
-	_aim = race.bank.target_center(0)
-	_shooter = null
-	if _autopilot_on:
-		var plan: Array = shot_script[race.bout] if race.bout < shot_script.size() else []
-		_shooter = Biathlon.AutoShooter.new(plan)
+	Biathlon.shoulder(_rifle, biathlon)
+	_aim = biathlon.bank.target_center(0)
 	_middle.text = ""
 	if _scope == null:
 		_scope = Camera3D.new()
@@ -2631,20 +2664,18 @@ func _start_bout() -> void:
 		_reticle.offset_right = 40
 		_reticle.offset_top = -40
 		_reticle.offset_bottom = 40
-	_scope.global_position = race.muzzle()
-	_scope.make_current()
-	if _terrain:
-		_terrain.set_camera(_scope)
+	_scope.global_position = biathlon.muzzle()
+	_use_camera(_scope)
 
 
 ## A frame on the mat: the heart settles, the sight sways, the shooter aims and fires.
 func _shoot(delta: float) -> void:
 	clock += delta
-	race.heart.update(delta, 0.0)
+	biathlon.heart.update(delta, 0.0)
 	var hold := false
 	var fire := false
 	if _shooter:
-		var d: Dictionary = _shooter.drive(race, delta)
+		var d: Dictionary = _shooter.drive(biathlon, delta)
 		_aim = d.aim
 		hold = d.hold
 		fire = d.fire
@@ -2653,26 +2684,26 @@ func _shoot(delta: float) -> void:
 				Input.get_axis("ride_brake", "ride_tuck"))
 		hold = Input.is_action_pressed("ride_grab")
 		fire = Input.is_action_just_pressed("ride_jump")
-	race.sway.advance(delta, race.heart.bpm, race.stance(), hold)
-	_scope.look_at(race.bank.world(_aim + race.sway.offset), Vector3.UP)
+	biathlon.sway.advance(delta, biathlon.heart.bpm, biathlon.stance(), hold)
+	_scope.look_at(biathlon.bank.world(_aim + biathlon.sway.offset), Vector3.UP)
 	if fire:
-		race.fire(_aim)
-		Biathlon.show_targets(_range_node, race.bank)
-		if race.bout_over():
+		biathlon.fire(_aim)
+		Biathlon.show_targets(_range_node, biathlon.bank)
+		if biathlon.bout_over():
 			_end_bout()
 
 
 ## The bout's targets left standing become penalty laps, skied from the mat before the next loop.
 func _end_bout() -> void:
-	var misses: int = race.end_bout()
-	state = State.RIDE
+	var misses: int = biathlon.end_bout()
+	_enter(State.RIDE, {"hold": null})  # held till _set_line() has it on its line and lets it go
 	_carry_rifle()
 	_lie_down(false)
 	if misses > 0:
-		_set_line(race.penalty_course(), LAP_WINDOW_M)
+		_set_line(biathlon.penalty_course(), LAP_WINDOW_M)
 		_trick_text = "%d of %d: %d penalty lap%s" % [Biathlon.SHOTS - misses, Biathlon.SHOTS, misses, "" if misses == 1 else "s"]
 	else:
-		_set_line(race.loop, 60.0)
+		_set_line(biathlon.loop, 60.0)
 		_trick_text = "%d of %d, clean" % [Biathlon.SHOTS, Biathlon.SHOTS]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
 
@@ -2684,12 +2715,13 @@ func _lie_down(down: bool) -> void:
 
 
 func _next_loop() -> void:
-	race.phase = "loop"
-	race.falls += rider.crashes.size()
-	_set_line(race.loop, 60.0)
+	biathlon.phase = "loop"
+	biathlon.falls += rider.crashes.size()
+	_set_line(biathlon.loop, 60.0)
 
 
-## Puts the rider at the start of line c, going: the clock runs on.
+## Puts the rider at the start of line c, going: the clock runs on. P's choice gets a pilot made for the line, as at a
+## stage's start (_new_pilot(), with the event's autopilot_limits).
 func _set_line(c, window: float) -> void:
 	course = c
 	_locate_m = window
@@ -2698,10 +2730,9 @@ func _set_line(c, window: float) -> void:
 		_low_y = minf(_low_y, p.y)
 	checkpoint = 0.0
 	var kept := respawns
-	_autopilot = Autopilot.new(c) if _autopilot_on else null
+	_set_driver(Driver.AUTO if _autopilot_on else Driver.KEYS)
 	_respawn(0.0)
 	respawns = kept
-	rider.driver = _autopilot if _autopilot else _keys
 	_pause_rider(false)
 
 
@@ -2713,19 +2744,19 @@ func _carry_rifle() -> void:
 	Biathlon.sling(_rifle)
 
 
-## Over the line after the last loop: the time, and the medal by the event's limits.
-func _biathlon_result() -> void:
-	race.falls += rider.crashes.size()
+## Over the line after the last loop: the time, and the medal by the event's limits. A biathlon is one stage: it is over.
+func _biathlon_result() -> bool:
+	biathlon.falls += rider.crashes.size()
 	career.keep(active_event.id, "time_s", _player_finish, false, _event_used())
 	var medal := Events.medal_for_time(_player_finish, active_event.get("medals_s", {}))
 	if medal != "":
 		career.award(active_event.id, medal, _event_used())
 	var bouts := []
-	for r in race.results:
+	for r in biathlon.results:
 		bouts.append("%s %d/%d" % [r.stance, r.hits, Biathlon.SHOTS])
-	_over = true
 	_middle.text = "%s\n%s, %d penalty lap%s%s" % [_time(_player_finish), ", ".join(PackedStringArray(bouts)),
-			race.penalty_total, "" if race.penalty_total == 1 else "s", ": %s medal" % medal if medal != "" else ""]
+			biathlon.penalty_total, "" if biathlon.penalty_total == 1 else "s", ": %s medal" % medal if medal != "" else ""]
+	return true
 
 
 var survival                   # Survival.Run of the survival being ridden
@@ -2817,8 +2848,7 @@ func _stop_at_shuttle() -> void:
 		return
 	var mu: float = rider.profile.mu_brake + rider.profile.mu_glide
 	if left <= spd * spd / (2.0 * Rider.G * mu) + 4.0:
-		_stopping = true
-		rider.driver = null
+		_set_driver(Driver.STOP)
 
 
 ## The shuttle takes the rider to the next course's start, the clock still running. The zombies round
@@ -2826,7 +2856,7 @@ func _stop_at_shuttle() -> void:
 func _take_shuttle() -> void:
 	var next = survival.shuttle_ready
 	survival.moved()
-	_stopping = false
+	_stopping = false  # the stop is over; _set_line() gives the driving back
 	_set_line(next, 60.0)
 	_pause_rider(true)
 	_shuttle_pause = SHUTTLE_PAUSE_S
@@ -2853,8 +2883,9 @@ func _survival_back() -> void:
 		_trees.fill_now()
 
 
-## The run is over: the time survived, the kills and the level, and the medal by the event's limits.
-func _survival_result() -> void:
+## The run is over: the time survived, the kills and the level, and the medal by the event's limits. A survival is one
+## stage: it is over.
+func _survival_result() -> bool:
 	var r = survival
 	var id: String = active_event.id
 	var used := _event_used()
@@ -2864,9 +2895,9 @@ func _survival_result() -> void:
 	var medal := Events.medal_for_survival(r.t, active_event.get("medals_survived_s", {}))
 	if medal != "":
 		career.award(id, medal, used)
-	_over = true
 	_choices.text = ""
 	_middle.text = "Survived %s\n%d kills, level %d%s" % [_time(r.t), r.kills, r.level, ": %s medal" % medal if medal != "" else ""]
+	return true
 
 
 ## The health bar over the XP bar, the pointer to the nearest start and the level-up's choices.
@@ -2918,7 +2949,7 @@ func _update_survival_hud() -> void:
 	_top.text = "%s   %s" % [active_event.name, when]
 	_speed.text = "%d km/h" % roundi(rider.velocity.length() * 3.6)
 	_progress.value = 100.0 * r.xp / r.xp_needed()
-	_distance.text = "Level %d   %d kills%s" % [r.level, r.kills, "   autopilot" if _autopilot_on else ""]
+	_distance.text = "Level %d   %d kills%s" % [r.level, r.kills, "   autopilot" if _autopilot else ""]
 	_health_bar.max_value = r.max_health
 	_health_bar.value = r.health
 	var held := []
