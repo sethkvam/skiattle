@@ -25,6 +25,8 @@ var nearby: Dictionary = {}
 ## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
 var free_riding := false
 var came_from := ""
+## Whether the rider got on on skins: it gets off on them (ride.gd's hold_for_bus() sets it, and its start at the stop reads it).
+var on_skins := false
 ## No bus just now: the rider is on the heli (scripts/heli.gd), or asked to be.
 var held := false
 var _loading := ""

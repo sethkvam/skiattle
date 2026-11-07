@@ -10,7 +10,13 @@
 #      on skis, and at Stevens Pass on the board after taking the bus there: no reset except off the map or
 #      sunk. Then the bus back;
 #   6. a flip key held from before GO lands clean with no trick on a run's first start, Restart, R, a free-ride's start and
-#      put-back and a bus trip, is still dead in the jump after, and flips once let go and pressed again (task T7).
+#      put-back and a bus trip, is still dead in the jump after, and flips once let go and pressed again (task T7);
+#   7. skins (task D4): T changes over and back; the menu's start on skins at a bus stop walks uphill at Munter's pace for
+#      the ground's pitch, and so does a rider off the bus it boarded on skins; on a 20° plane W steps up at T1's pace
+#      until the free-ride's budget is spent and no higher after it, while skins climb on at Munter's; 100 m up on skins
+#      passes in the time lapse in a fraction of its simulated time, which the clock counts, and time runs as it did
+#      stepping up, steering, paused and off skins; R keeps the skins on, and stops a change-over; a start on skins in a
+#      gate starts nothing; and an event ridden into from the ride has no budget.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -18,6 +24,7 @@ extends SceneTree
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
+const Rider = preload("res://scripts/rider.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
@@ -41,7 +48,14 @@ const SESSIONS := [["Georgetown's flat streets", STREET_B, 11], ["West Seattle's
 const STEVENS_SEED := 7
 const SESSION_MOVED_M := 300.0  # m ridden in a session that shows it went somewhere: hills hold it to walking pace
 const FLIP_KEY := "ride_flip_front"
-
+const SLOPE_DEG := 20.0        # the plane the step-up and skins climb, as in test_rider_physics.gd
+## The middle of the plane: over the map's origin, where a box's face is as true as in test_rider_physics.gd (2.5 km out, over
+## Beacon Hill, the same walk read 316.7 m/h, by the driver and by the keys in the lapse alike), and high over every roof.
+const PLANE_AT := Vector3(0.0, 2000.0, 0.0)
+const PLANE_FOOT_M := 380.0    # m along it, down from the middle, a climb starts
+const CLIMB_M := 100.0         # m of height the time lapse is timed over: 19 minutes at Munter's pace
+const PACE_WITHIN := 0.05      # test_rider_physics.gd's tolerance on the pace
+const WALK_S := 20.0           # s walked uphill from a bus stop
 
 ## Pushes, or stops, along a straight line to aim.
 class Pusher:
@@ -60,6 +74,20 @@ class Pusher:
 		r.jump = false
 
 
+## Holds W and keeps the plank on a heading, steering as the keys would.
+class Heading:
+	var way := Vector3.ZERO
+
+	func _init(to: Vector3) -> void:
+		way = to
+
+	func drive(r, _delta: float) -> void:
+		r.steer = clampf(-r.heading.signed_angle_to(way, Vector3.UP) * 3.0, -1.0, 1.0)
+		r.tuck = true
+		r.brake = false
+		r.jump = false
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -75,7 +103,7 @@ func _run() -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	ride._use_profile("ski")
 	var ok := true
-	for section in [_keys_at_go, _flat_push, _the_map, _put_back, _gates, _the_pause, _city_sessions]:
+	for section in [_keys_at_go, _flat_push, _the_map, _put_back, _gates, _the_pause, _skins, _city_sessions]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -425,6 +453,346 @@ func _gates(ride: Node) -> bool:
 	return ok
 
 
+## Skins in a free-ride (task D4): see the head of this file, 7.
+func _skins(ride: Node) -> bool:
+	print("Skins")
+	var ok := await _skins_t(ride)
+	ok = await _skins_stop(ride) and ok
+	var plane := _sky_plane(ride)
+	ok = await _skins_climb(ride, plane) and ok
+	ok = await _skins_event(ride, plane) and ok
+	plane.queue_free()
+	ride._show_menu()
+	return ok
+
+
+## T on a flat street: on skins and back, and back on the free-ride's own push.
+func _skins_t(ride: Node) -> bool:
+	var tps: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
+	ride.start_free_ride(STREET_A, (STREET_B - STREET_A).normalized())
+	await _until_riding(ride)
+	var r: CharacterBody3D = ride.rider
+	for i in 30:
+		await physics_frame
+	var push: float = r.profile.skate_max
+	var change_s: float = load(r.profile.skins_path).change_s
+	await _tap(KEY_T)
+	var ok := _check("T in a free-ride (tour_allowed %s): changing over" % ride.tour_allowed, ride.tour_allowed and r.changing_over())
+	for i in int((change_s + 0.2) * tps):
+		await physics_frame
+	ok = _check("  on skins %.0f s later: \"%s\"" % [change_s, ride._trick.text], r.on_skins() and not r.changing_over()
+			and ride._trick.text.begins_with("On skins")) and ok
+	await _tap(KEY_T)
+	for i in int((change_s + 0.2) * tps):
+		await physics_frame
+	ok = _check("  T again: riding, on the free-ride's push of %.1f m/s" % r.profile.skate_max, not r.on_skins() and not r.changing_over()
+			and r.profile.skate_max == push and push == CITED_MS) and ok
+	return ok
+
+
+## The menu's start on skins, picked at a bus stop's mark: there, on skins, offered the bus, and up the street at Munter's pace.
+func _skins_stop(ride: Node) -> bool:
+	var places = ride._free_places()
+	var o = ride._map_overlay()
+	var maps: Node = get_root().get_node("Maps")
+	var stop: Dictionary = places.marks.filter(func(m): return m.kind == "stop")[0]
+	ride._show_menu()
+	await process_frame  # its first button takes the focus then, before the picks below rebuild the list
+	var button: Button = ride._menu.find_child("FreeRideSkins", true, false)
+	ride.pick_rider("snowboard")
+	var none: bool = button != null and button.disabled
+	ride.pick_rider("ski")
+	var ok := _check("the menu's start on skins: offered on skis, not on the solid board", none and not button.disabled)
+	button.pressed.emit()
+	await process_frame
+	ok = _check("  it opens the map to pick on", o.picking and o.visible) and ok
+	o.pick_at(o.to_px(stop.pos))
+	await _until_riding(ride)
+	await process_frame
+	await process_frame
+	var r: CharacterBody3D = ride.rider
+	ok = _check("  a pick at the mark of the %s starts there on skins, %.1f m from it, offered the bus (%s)" % [stop.name,
+			_flat_m(r.global_position, stop.pos), maps.nearby.get("title", "none")],
+			r.on_skins() and _flat_m(r.global_position, stop.pos) < 1.0 and not maps.nearby.is_empty()) and ok
+	ok = await _walk_up(ride, "  from that stop") and ok
+	return ok
+
+
+## Up the steepest clear way from where the rider stands on skins, held WALK_S: the distance walked against Munter's pace for
+## each frame's pitch along the plank (RiderProfile.skin_pace()), within test_rider_physics.gd's 5 %.
+func _walk_up(ride: Node, what: String) -> bool:
+	var tps: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
+	var r: CharacterBody3D = ride.rider
+	var world = ride._free_places().world
+	var p: Vector3 = r.global_position
+	var way := Vector3.ZERO
+	var rise := 0.0
+	for i in 16:
+		var d := Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 16.0)
+		var clear := true
+		for k in range(1, 13):  # 18 m: a walk of WALK_S at the 0.6 m/s of a 5° street goes 13
+			var q := p + d * 1.5 * k
+			var hq: float = world.height(q.x, q.z)
+			clear = clear and not is_nan(hq) and world.spot(q.x, hq, q.z) == 0
+		var h: float = world.height(p.x + d.x * 15.0, p.z + d.z * 15.0)
+		if clear and not is_nan(h) and h - p.y > rise:
+			rise = h - p.y
+			way = d
+	if way == Vector3.ZERO:
+		return _check("%s: a clear way uphill" % what, false)
+	r.driver = Heading.new(way)
+	for i in 2 * tps:  # round onto it, and into the stride
+		await physics_frame
+	var skins: Resource = r.profile
+	var due := 0.0
+	var walked := 0.0
+	var low := INF
+	var high := -INF
+	var y0 := r.global_position.y
+	var at := r.global_position
+	for i in int(WALK_S * tps):
+		await physics_frame
+		var n: Vector3 = r.ground_normal
+		var fwd: Vector3 = (r.heading - n * r.heading.dot(n)).normalized()
+		due += skins.skin_pace(fwd.y) / tps
+		walked += r.global_position.distance_to(at)
+		at = r.global_position
+		low = minf(low, rad_to_deg(asin(fwd.y)))
+		high = maxf(high, rad_to_deg(asin(fwd.y)))
+	r.driver = ride._keys
+	var gain := (r.global_position.y - y0) / WALK_S * 3600.0
+	return _check("%s, %.0f s up ground pitched %.1f to %.1f° along the plank: %.2f m walked against Munter's %.2f, %.0f m/h up" % [what,
+			WALK_S, low, high, walked, due, gain], r.on_skins() and absf(walked - due) / due < PACE_WITHIN and gain > 0.0)
+
+
+## On the plane: W steps up at T1's pace until the budget is spent and no higher after; skins from there climb 100 m at
+## Munter's pace in the time lapse, which the clock counts; time runs as it did stepping up, steering, paused and off skins;
+## R keeps the skins on, and stops a change-over.
+func _skins_climb(ride: Node, plane: Node3D) -> bool:
+	var tps: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
+	var slope := deg_to_rad(SLOPE_DEG)
+	ride.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
+	var r: CharacterBody3D = ride.rider
+	r.place(_foot(plane), Vector3.BACK)
+	for i in 30:
+		await physics_frame
+	var ok := _check("in a free-ride the step-up's budget is %.0f m, all left" % ride.STEP_UP_M,
+			r.on_snow and r.climb_budget == ride.STEP_UP_M and r.climb_left == ride.STEP_UP_M)
+	# W, up the fall line: the step-up until the budget is spent, then nothing.
+	var ys := r.global_position.y
+	Input.action_press("ride_tuck")
+	for i in tps:
+		await physics_frame
+	var y0 := r.global_position.y
+	var spent_i := -1
+	var spent_y := 0.0
+	var later_y := 0.0
+	var scale := 1.0
+	var i := 0
+	var step_ms0 := Time.get_ticks_msec()
+	while i < 90 * tps and (spent_i < 0 or i < spent_i + 10 * tps):
+		await physics_frame
+		i += 1
+		scale = maxf(scale, Engine.time_scale)
+		if spent_i < 0 and r.climb_left <= 0.0:
+			spent_i = i
+			spent_y = r.global_position.y
+		if spent_i >= 0 and i == spent_i + 2 * tps:
+			later_y = r.global_position.y
+	if spent_i < 0:
+		Input.action_release("ride_tuck")
+		return _check("W spends the step-up's budget within 90 s", false)
+	print("    %d ticks of the step-up at x1 in %.1f s here: %.3f ms a tick" % [i, (Time.get_ticks_msec() - step_ms0) / 1000.0,
+			float(Time.get_ticks_msec() - step_ms0) / i])
+	var step_ref := minf(Rider.WALK_V, Rider.CLIMB_V / sin(slope)) * sin(slope) * 3600.0
+	var step_rate := (spent_y - y0) / (float(spent_i) / tps) * 3600.0
+	var past := r.global_position.y - spent_y
+	ok = _check("W up the %.0f° plane steps up at %.0f m/h against T1's %.0f, %.2f m before the budget is spent, at time x%.0f" % [SLOPE_DEG,
+			step_rate, step_ref, spent_y - ys, scale], absf(step_rate - step_ref) / step_ref < PACE_WITHIN
+			and absf(spent_y - ys - ride.STEP_UP_M) < 0.05 and scale == 1.0) and ok
+	ok = _check("  past it W gains no more height: %.3f m in the next 10 s, %.4f m in its last 8; \"%s\"" % [past,
+			r.global_position.y - later_y, ride._trick.text], past < 0.2 and absf(r.global_position.y - later_y) < 0.01 and r.on_snow
+			and ride._trick.text.begins_with("No step-up left")) and ok
+	# T there with W held, and a kick turn back up the fall line on the keys.
+	var change_s: float = load(r.profile.skins_path).change_s
+	await _tap(KEY_T)
+	for k in int((change_s + 0.2) * tps):
+		await physics_frame
+	ok = _check("  T there, W still held: on skins %.0f s later" % change_s, r.on_skins() and not r.changing_over()) and ok
+	var steered_scale := 1.0
+	var steered := 0
+	while absf(r.heading.signed_angle_to(Vector3.BACK, Vector3.UP)) > 0.02 and steered < 5 * tps:
+		var a: float = r.heading.signed_angle_to(Vector3.BACK, Vector3.UP)
+		Input.action_release("ride_right" if a > 0.0 else "ride_left")
+		Input.action_press("ride_left" if a > 0.0 else "ride_right")
+		await physics_frame
+		steered += 1
+		if steered > 2:
+			steered_scale = maxf(steered_scale, Engine.time_scale)
+	Input.action_release("ride_left")
+	Input.action_release("ride_right")
+	ok = _check("  a kick turn up the fall line on the keys, %.1f s of it at time x%.0f" % [float(steered) / tps, steered_scale],
+			steered < 5 * tps and steered_scale == 1.0) and ok
+	# W walking straight on: 100 m up in the time lapse.
+	var clock0: float = ride.clock
+	var frames0 := Engine.get_process_frames()
+	var ms0 := Time.get_ticks_msec()
+	var ya := r.global_position.y
+	var ticks := 0
+	var real_s := 0.0
+	var most := 1
+	var lapsed_hud := ""
+	while r.global_position.y - ya < CLIMB_M and ticks < 40 * 60 * tps:
+		await physics_frame
+		ticks += 1
+		real_s += 1.0 / Engine.physics_ticks_per_second  # a tick's share of a real second at the rate it ran
+		if ride.lapse > most:
+			most = ride.lapse
+			lapsed_hud = ride._trick.text
+	var sim_s := float(ticks) / tps
+	var wall_s := (Time.get_ticks_msec() - ms0) / 1000.0
+	var frames := Engine.get_process_frames() - frames0
+	var hours: float = (CLIMB_M / tan(slope) / 1000.0 + CLIMB_M / 100.0) / 4.0  # Munter's, as test_rider_physics.gd works it
+	var gain := (r.global_position.y - ya) / sim_s * 3600.0
+	ok = _check("  %.0f m up on skins: %s on the clock (%s simulated, Munter's %s) in %.1f s of real time, %d frames at 60 a second, at up to x%d" % [
+			CLIMB_M, _clock(ride.clock - clock0), _clock(sim_s), _clock(hours * 3600.0), real_s, frames, most],
+			absf(ride.clock - clock0 - sim_s) < 1e-6 and real_s < sim_s / 8.0 and absf(frames / 60.0 - real_s) < 1.0
+			and most == ride.LAPSE_MAX) and ok
+	ok = _check("  the pace in simulated time %.0f m/h against Munter's %.0f; the HUD \"%s\" and \"%s\"" % [gain, CLIMB_M / hours,
+			lapsed_hud, ride._top.text], absf(gain - CLIMB_M / hours) / (CLIMB_M / hours) < PACE_WITHIN
+			and lapsed_hud.ends_with("x%d" % ride.LAPSE_MAX) and ride._top.text.contains(ride._time(ride.clock))) and ok
+	print("    %d ticks in %.1f s here: %.3f ms a tick, %.1f ms of physics a frame at x%d" % [ticks, wall_s, 1000.0 * wall_s / ticks,
+			1000.0 * wall_s / ticks * ride.LAPSE_MAX, ride.LAPSE_MAX])
+	# Steering, the pause, the air and W let go each bring time back, and walking on takes the lapse up again.
+	Input.action_press("ride_left")
+	for k in 3:
+		await physics_frame
+	var steer_back: bool = _real_time(tps)
+	Input.action_release("ride_left")
+	for k in 2 * tps:
+		await physics_frame
+	var again: int = ride.lapse
+	ride._open_pause()
+	var paused_back: bool = _real_time(tps)
+	ride._pause.close()
+	for k in 2 * tps:
+		await physics_frame
+	var again_paused: int = ride.lapse
+	r.global_position += Vector3.UP  # off the snow, its stride still built
+	for k in 3:
+		await physics_frame
+	var air_back: bool = _real_time(tps) and not r.on_snow
+	for k in 2 * tps:  # down, and walking on
+		await physics_frame
+	Input.action_release("ride_tuck")
+	for k in 3:
+		await physics_frame
+	ok = _check("  real time again steering (%s), x%d walking on, paused (%s), x%d walking on, in the air (%s), and with W let go (%s)" % [
+			steer_back, again, paused_back, again_paused, air_back, _real_time(tps)], steer_back and again > 1 and paused_back
+			and again_paused > 1 and air_back and _real_time(tps)) and ok
+	# R on skins keeps them on, R in the lapse times its line in real time, and R mid change-over stops a change-over.
+	Input.action_press("ride_tuck")
+	for k in 4 * tps:
+		await physics_frame
+	var lapsed: int = ride.lapse
+	await _tap(KEY_R)
+	var line_s: float = float(ride._trick_until - Engine.get_physics_frames()) / tps
+	Input.action_release("ride_tuck")
+	ok = _check("  R on skins at x%d: \"%s\" for %.2f s more, at time x%.0f" % [lapsed, ride._trick.text, line_s, Engine.time_scale],
+			lapsed == ride.LAPSE_MAX and r.on_skins() and ride._trick.text == "Back on the street, on skins" and line_s <= 2.5
+			and _real_time(tps)) and ok
+	for k in 2 * tps:
+		await physics_frame
+	ok = _check("  on skins on the street, standing", r.on_skins() and r.on_snow and r.velocity.length() < 0.05) and ok
+	await _tap(KEY_T)
+	for k in int((change_s + 0.2) * tps):
+		await physics_frame
+	await _tap(KEY_T)
+	for k in int(0.5 * tps):
+		await physics_frame
+	var was: bool = r.changing_over()
+	await _tap(KEY_R)
+	ok = _check("  R changing over to skins: \"%s\"" % ride._trick.text, was and not r.on_skins() and not r.changing_over()
+			and ride._trick.text.begins_with("Back on the street: the change-over stopped")) and ok
+	for k in 2 * tps:
+		await physics_frame
+	ok = _check("  riding, at time x%.0f" % Engine.time_scale, not r.on_skins() and _real_time(tps)) and ok
+	return ok
+
+
+## From the ride into an event's gate: tour_from() there starts nothing, the event has no budget, and the ride after it
+## has its budget back.
+func _skins_event(ride: Node, plane: Node3D) -> bool:
+	var tps: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
+	var g: Dictionary = ride._free_places().gates[0]
+	var away: Vector3 = g.pos + g.dir * (FreeRide.REARM_M + 10.0)
+	ride.start_free_ride(away, g.dir)
+	await _until_riding(ride)
+	var r: CharacterBody3D = ride.rider
+	var on: bool = ride.tour_from(g.pos + Vector3.UP * 0.2, g.dir)
+	await physics_frame
+	await physics_frame
+	var ok := _check("tour_from() in the %s's gate: on skins, and it starts nothing" % g.name, on and r.on_skins() and ride.free_ride != null)
+	r.place(away + Vector3.UP * 0.2, g.dir)
+	await physics_frame
+	await physics_frame
+	r.place(g.pos + Vector3.UP * 0.2, g.dir)
+	await physics_frame
+	await physics_frame
+	ok = _check("  ridden into after: the event, with no budget (tour_allowed %s, %s m)" % [ride.tour_allowed, r.climb_budget],
+			ride.free_ride == null and ride.active_event.get("id", "") == g.event.id and not ride.tour_allowed
+			and r.climb_budget == INF and r.climb_left == INF) and ok
+	await _until_riding(ride)
+	ride.set_physics_process(false)  # the plane is off its line, which would put it back
+	r.place(_foot(plane), Vector3.BACK)
+	for i in 30:
+		await physics_frame
+	var y0 := r.global_position.y
+	Input.action_press("ride_tuck")
+	for i in 45 * tps:
+		await physics_frame
+	Input.action_release("ride_tuck")
+	ok = _check("  W in the event steps up %.1f m in 45 s, past the free-ride's %.0f" % [r.global_position.y - y0, ride.STEP_UP_M],
+			r.global_position.y - y0 > ride.STEP_UP_M + 2.0) and ok
+	ride.set_physics_process(true)
+	await physics_frame
+	await _leave_event(ride)
+	ok = _check("  back in the free-ride after it: the budget full again", ride.free_ride != null and ride.tour_allowed
+			and r.climb_left == ride.STEP_UP_M) and ok
+	return ok
+
+
+## A 20° plane, a box falling towards -z, its middle at PLANE_AT.
+func _sky_plane(_ride: Node) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40.0, 1.0, 2.0 * PLANE_FOOT_M + 40.0)
+	cs.shape = box
+	cs.position.y = -0.5  # its top through the body's origin
+	body.add_child(cs)
+	body.rotation.x = -deg_to_rad(SLOPE_DEG)
+	current_scene.add_child(body)
+	body.global_position = PLANE_AT
+	return body
+
+
+## Where a climb starts on the plane: PLANE_FOOT_M down it from the middle, just over it.
+func _foot(plane: Node3D) -> Vector3:
+	var slope := deg_to_rad(SLOPE_DEG)
+	return plane.global_position - Vector3(0.0, sin(slope), cos(slope)) * PLANE_FOOT_M + Vector3.UP * 0.05
+
+
+## Time as the project sets it: no lapse.
+func _real_time(tps: int) -> bool:
+	return Engine.time_scale == 1.0 and Engine.physics_ticks_per_second == tps
+
+
+static func _clock(s: float) -> String:
+	return "%d:%04.1f" % [int(s / 60.0), fmod(s, 60.0)]
+
+
 func _city_sessions(ride: Node) -> bool:
 	var ok := true
 	for s in SESSIONS:
@@ -544,9 +912,11 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	ok = _check("off the map at %s: back on the %s" % [route.title, e.get("kind", "?")], e.get("kind", "") == "piste" and e.get("why", "") == "off the map" and r.on_snow) and ok
 	print("5 minutes at %s" % route.title)
 	ok = await _session(there, _far_from_runs(places, o.bounds), STEVENS_SEED) and ok
-	# And back: to the stop for this map.
+	# And back: to the stop for this map, on skins, off at the other end on them (task D4).
+	there._use_profile("ski")
 	there.start_free_ride(arrive)
 	await _until_riding(there)
+	ok = _check("tour_from() at the %s stop: on skins" % route.title, there.tour_from(there.rider.global_position, there.rider.heading)) and ok
 	t0 = Time.get_ticks_msec()
 	maps.board(maps.departures()[0])
 	await maps.travelled
@@ -556,6 +926,9 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	var seattle_stop := Vector3(route.seattle_xz[0], 0.0, route.seattle_xz[1])
 	ok = _check("the bus back in %.1f s: free-riding in Seattle, %.1f m from the %s stop's sign, offered the bus again (%s)" % [(Time.get_ticks_msec() - t0) / 1000.0, _flat_m(home.rider.global_position, seattle_stop), route.title, maps.nearby.get("title", "none")],
 			maps.current == "seattle" and home.free_ride != null and not maps.nearby.is_empty()) and ok
+	await _until_riding(home)
+	ok = _check("  boarded on skins, off the bus on them", home.rider.on_skins() and home.tour_allowed) and ok
+	ok = await _walk_up(home, "  from the stop") and ok
 	return ok
 
 
