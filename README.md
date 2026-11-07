@@ -783,10 +783,11 @@ A crashed skier is down and ignores the keys. It slides 0.5 s on its clothes (μ
 2016 measured 0.19–0.48 for ski fabrics on snow, and only the roughest enough to stop a sliding skier on
 beginner and intermediate slopes). Then its skis come round below it, across the slide, and the edges
 stop it as they stop a skid. 0.8 s after it is under 1 m/s, and at most 2 s on the snow after the crash, it gets up
-facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The 2 s count only the time on the snow (the
-owner's call on 2026-11-06, task I4): a rider that crashes into a wall 44 m over flat snow falls 3.00 s, lands down, and
-gets up 0.78 s later, where before the 3 s in the air counted and it got up the frame it landed. The 0.5 s on the clothes
-still count from the crash, so a rider that falls for longer than that lands with its edges already in. The HUD's trick line says how
+facing the way it slid and rides on. The 0.5, 0.8 and 2 s are estimates. The 0.5 s and the 2 s count only the time on the
+snow (the owner's calls on 2026-11-06, task I4): a rider that crashes into a wall 44 m over flat snow falls 3.00 s, lands down,
+and gets up 0.78 s later, where before the 3 s in the air counted and it got up the frame it landed. Over a 30° slope the same
+crash lands at 13.5 m/s and slides 0.50 s on its clothes before the edges dig in, where before they were in 0.02 s after it
+landed. The HUD's trick line says how
 each landing went: "Landed", "Hard landing", "Stumbled" or "Crashed", with the EFH and why.
 
 **Trick keys at GO.** A rider starts 0.15 m over the snow, which is 0.18 s of air, too short for any trick. So trick keys count for
@@ -2904,18 +2905,22 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Northway Bowl (Crystal) | 65 m | tilted, 10.3 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
 | pickhandle ridge (Crystal) | 1409 m | 9.8 m/s into a tree | a trunk or bough met faster than the 7.7 m/s wall threshold | Autopilot: it steers round trunks, and missed this one |
 
-On the snowboard (`--rider snowboard`) the same ride tests take 12 falls in 8 runs. In the city:
+On the snowboard (`--rider snowboard`) the same ride tests take 11 falls in 8 runs. In the city:
 Volunteer Park's tilted landing (2.7 m at 192 m) and two on the Interlaken ravine (5.0 m at 475 m, 3.9 m at 531 m). At Baker: Pan Face
-(4.8 m), The Canyon (3.8 m at 57 m, 3.1 m at 206 m, tilted at 272 m, then 8.0 m/s into the ground at 335 m) and Gunners Bowl
+(4.8 m), The Canyon (3.8 m at 57 m, tilted at 272 m, then 8.3 m/s into the ground at 342 m) and Gunners Bowl
 (5.1 m at 58 m, where the skis fall twice). None at Stevens. At Crystal: Bear Pits (4.3 m), Northway Bowl (tilted, 10.3 m) and
 Snake Pit (4.7 m at 167 m), which the skis ride clean. It misses The Canyon's lip at 280 m and pickhandle ridge's tree: a different
 speed at the same lips, not a better rider.
 
-Two of the rider's hand-overs (task I4, 2026-11-06) moved these rides without adding or taking away a fall. Northway Bowl's
-downed rider slides off its band through the air, and the 2 s most a rider stays down now counts only the time on the snow, so
-it gets up later: 31.32 s on skis (31.40 s before) and 31.20 s on the board (30.72 s). And the autopilot's stuck timer no
-longer counts while the rider is down: on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped
-a second later, and now ride on, in 67.22 s on skis (67.97 s) and 70.05 s on the board (70.70 s).
+The rider's hand-overs (tasks I4 and I5, 2026-11-06) moved these rides. A downed rider's 2 s most down (I4) and 0.5 s on its
+clothes before the edges dig in (I5) count only the time on the snow. Northway Bowl's downed rider slides off its band through
+the air, so it tumbles where it lands and gets up later: 33.12 s on skis (31.40 s before I4, 31.32 s after it) and 31.82 s on
+the board (30.72 s, 31.20 s), each with its one fall. The board no longer falls on The Canyon at 206 m (3.1 m EFH): from the fall
+at 57 m, whose first half second was partly in the air, it now tumbles longer, goes on down another way, and rides the run in
+76.35 s (79.28 s) with a 5.8 m/s hit, under the 8 m/s the ride test counts as a crash. And the autopilot's stuck timer no longer
+counts while the rider is down (I4): on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped a
+second later, and now ride on, in 67.23 s on skis and 70.72 s on the board (67.97 s and 70.70 s before I4; I5's longer tumble
+after the same fall gives back the 0.67 s the board saved).
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
