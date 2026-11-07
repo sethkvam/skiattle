@@ -1685,7 +1685,7 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | Volunteer Park to Lake Union | 249.0 s | 238.8 s | 242.0 s | 246.8 s |
 | Admiral to Alki Beach | 217.3 s | 205.3 s | 211.8 s | 212.3 s |
 | Kinnear Park to Elliott Avenue | 158.4 s | 142.0 s | 145.7 s | 158.6 s |
-| High Point to the Fauntleroy ferry | 618.4 s | 593.0 s | 599.3 s | 606.0 s |
+| High Point to the Fauntleroy ferry | 618.4 s | 593.4 s | 599.3 s | 606.0 s |
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
 They fall 0–2 times a run, where the plain autopilot falls on none of the ten, and get up and ride on. On Pike Street Kai and
@@ -2766,7 +2766,7 @@ Known limits:
   to spare: 80 m before the water the autopilot braked from 17.8 to 16.6 m/s for the bluff's foot at 3,266 m, a 2 m step its flights
   land off at 2.84 m EFH from 17 m/s, over its 2.5 m, which capped it at 15 m/s; the rider never left the snow there. Landing short of a
   crash on the run-in caps it at 18 m/s (2.95 m EFH at 19) and brakes from 19, faster than either plank comes to it (18.3 m/s on the
-  board, 18.6 on skis): 0.7 m/s more speed into the step on the board, 0.4 on skis, would brake there again.
+  board, 18.6 on skis); 0.7 m/s more into the step on the board, or 0.4 on skis, would brake there again, to 19 m/s.
   The margin is over three times the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
   seen to cost in a tick before T4. That contact isn't gone: this ride misses the rim, and a change to the line could meet it again. On
   the 73 m of flat from the step to the water the board loses 6.4 m/s and the skis 5.4, the difference being mostly its tucked drag (CdA
