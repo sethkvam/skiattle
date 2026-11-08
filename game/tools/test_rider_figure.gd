@@ -4,8 +4,11 @@
 # against standing in the joint the pose names; the segment lengths against Drillis and Contini; that the
 # feet stay on the plank and a grab's hand reaches the part it names; that a pose blends over about 0.15 s;
 # that the figure has no collision and writes nothing to the rider; and on skins that a stride slides the
-# skis apart with the feet on them, and that a change-over bends to the plank and hands on to the next
-# profile's figure with no jump. Exits 1 on any failure.
+# skis apart with the feet on them, that the skins show over the ski, and that a change-over bends to the
+# plank and hands on to the next profile's figure with no jump. Down, the head and shoulders are out of the
+# snow, and from the side the plank covers little of the body. On foot (walker.gd's figure) the hips are
+# square to the way it walks, and the chase camera sees the head and the chest past the plank on the back.
+# Exits 1 on any failure.
 # With `-- --dump <file>` it writes every part of every pose as JSON for tools/figure_preview.py, which
 # draws them on the CPU: a headless run has no pictures.
 extends SceneTree
@@ -14,6 +17,10 @@ const Rider = preload("res://scripts/rider.gd")
 const Figure = preload("res://scripts/rider_figure.gd")
 const PROFILES := ["ski", "snowboard", "splitboard", "snowskate"]
 const CHASE_HEAD_Y := 1.6  # chase_camera.gd looks from here
+const CHASE_BACK := 6.0    # m behind, chase_camera.gd's distance ...
+const CHASE_HEIGHT := 2.3  # ... and its height, a second eye to the task's CHASE_HEAD_Y
+const SIDE_OFF := 3.6      # m, capture.gd's side view of a crash, from 0.30 m up at the point 0.25 m up over the rider
+const PLANK_SHARE := 0.25  # the most of the body's rect, seen from the side down, that the plank's rect may cover
 const SLOPE_DEG := 30.0
 const SLOPE_AT := Vector3(0.0, 0.0, -1500.0)  # a point on the slope, which falls towards -z through it
 
@@ -42,6 +49,7 @@ func _run() -> void:
 		await _lengths()
 		await _riding()
 		await _blend_and_writes()
+		await _on_foot()
 		if _profile_name in ["ski", "splitboard"]:
 			await _on_skins()
 	var args := Array(OS.get_cmdline_user_args())
@@ -326,6 +334,9 @@ func _crash(rider: CharacterBody3D, stand: Dictionary) -> void:
 			rider.fallen and absf(a.lean) > 1.1 and a.knee_l > stand.knee_l)
 	var mid: Vector3 = fig.joint("Spine").global_position - rider.global_position
 	_check("crash: the body lies over the capsule, its middle %.2f m off and %.2f m up" % [Vector2(mid.x, mid.z).length(), mid.y], Vector2(mid.x, mid.z).length() < 0.5 and mid.y > -0.1 and mid.y < 0.5)
+	_head_out(rider)
+	if rider.profile.stance != 0:
+		_plank_beside(rider)
 	_snapshot("crash", rider)
 	waited = 0
 	while rider.fallen and waited < 240:
@@ -420,6 +431,7 @@ func _on_skins() -> void:
 		for side in [-1.0, 1.0]:
 			worst = maxf(worst, fig.ankle_position(side).distance_to(fig.foot_rest_position(side)))
 	_check("on skins: the feet up to %.2f m apart along the plank, on it within %.3f m" % [apart, worst], apart > 0.25 and worst < 0.03)
+	_skins_seen(rider)
 	_snapshot("skinning", rider)
 	var moved: bool = rider.change_over()
 	await _frames(45)
@@ -443,6 +455,190 @@ func _on_skins() -> void:
 	_check("the next profile's figure takes over: the head %.3f m in a frame at most, of the %.2f m it rises" % [most, whole],
 			rider.profile == ride_profile and whole > 0.3 and most < whole * 0.5)
 	await _free(rider)
+
+
+## Down, the middle of the head is out of the snow under it by the head's radius at least, and both shoulders are over it.
+func _head_out(rider: CharacterBody3D) -> void:
+	var fig: Figure = rider.figure
+	var head: Vector3 = fig.head_position()
+	var over: float = head.y - _snow_under(head, rider)
+	var shoulders: Array[float] = []
+	for j in ["ShoulderL", "ShoulderR"]:
+		var at: Vector3 = fig.joint(j).global_position
+		shoulders.append(at.y - _snow_under(at, rider))
+	_check("crash: the head %.2f m over the snow (its radius %.3f m), the shoulders %.2f and %.2f m" % [over, Figure.HEAD_LENGTH / 2.0, shoulders[0], shoulders[1]],
+			over >= Figure.HEAD_LENGTH / 2.0 and shoulders[0] > 0.0 and shoulders[1] > 0.0)
+
+
+## The snow's height under `at`, by a ray that passes through the rider's own capsule.
+func _snow_under(at: Vector3, rider: Node) -> float:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0)
+	q.exclude = [rider.get_rid()]
+	var hit := _world.get_world_3d().direct_space_state.intersect_ray(q)
+	return INF if hit.is_empty() else float(hit.position.y)
+
+
+## Seen from either side as capture.gd's side view sees a crash, the plank's rect covers at most PLANK_SHARE of the body's
+## (the pelvis, the trunk and the head with the neck), each the rect round its parts' boxes on the picture.
+func _plank_beside(rider: CharacterBody3D) -> void:
+	var fig: Figure = rider.figure
+	var right: Vector3 = rider.heading.cross(Vector3.UP).normalized()
+	var mid: Vector3 = rider.global_position + Vector3.UP * 0.25
+	var body := []
+	for j in ["Pelvis", "Spine", "Neck"]:
+		body.append_array(fig.joint(j).get_children().filter(func(c: Node) -> bool: return c is MeshInstance3D))
+	var plank := _shown(fig.joint("Plank").find_children("*", "MeshInstance3D", true, false))
+	var shares: Array[float] = []
+	for side in [1.0, -1.0]:
+		var eye: Vector3 = mid + right * side * SIDE_OFF + Vector3.UP * 0.05
+		var b := _rect(eye, mid, body)
+		shares.append(_rect(eye, mid, plank).intersection(b).get_area() / b.get_area())
+	_check("crash, from the side 3.6 m off: the plank covers %.0f %% of the body from the right, %.0f %% from the left (at most %.0f %%)" % [shares[0] * 100.0, shares[1] * 100.0, PLANK_SHARE * 100.0],
+			shares[0] <= PLANK_SHARE and shares[1] <= PLANK_SHARE)
+
+
+## The rect round these parts' boxes, seen from eye looking at target, in the picture's tangents of the angle off its middle.
+func _rect(eye: Vector3, target: Vector3, parts: Array) -> Rect2:
+	var view := Basis.looking_at(target - eye, Vector3.UP).inverse()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for m: MeshInstance3D in parts:
+		var box := m.get_aabb()
+		for k in 8:
+			var p: Vector3 = view * (m.global_transform * box.get_endpoint(k) - eye)
+			var s := Vector2(p.x, p.y) / -p.z
+			lo = Vector2(minf(lo.x, s.x), minf(lo.y, s.y))
+			hi = Vector2(maxf(hi.x, s.x), maxf(hi.y, s.y))
+	return Rect2(lo, hi - lo)
+
+
+func _shown(parts: Array) -> Array:
+	return parts.filter(func(m: Node3D) -> bool: return m.is_visible_in_tree())
+
+
+## Whether the line from a to b passes through any of these parts' boxes.
+func _through(a: Vector3, b: Vector3, parts: Array) -> bool:
+	for m: MeshInstance3D in parts:
+		var inv := m.global_transform.affine_inverse()
+		if m.get_aabb().intersects_segment(inv * a, inv * b):
+			return true
+	return false
+
+
+## Some part of the skins stands over the ski's top face or past its tip or tail, and the chase camera's line to it misses
+## both skis. A ski's own parts are its first two, the plank and its tip; what follows them is the skin.
+func _skins_seen(rider: CharacterBody3D) -> void:
+	var fig: Figure = rider.figure
+	var eye: Vector3 = rider.global_position - rider.heading * CHASE_BACK + Vector3.UP * CHASE_HEAD_Y
+	var length: float = fig.profile.plank_size.y
+	var skis := []
+	var skins := []
+	for ski: Node3D in fig._skis:
+		var parts := ski.get_children().filter(func(c: Node) -> bool: return c is MeshInstance3D)
+		skis.append_array(parts.slice(0, 2))
+		skins.append_array(parts.slice(2))
+	var seen := 0
+	for m: MeshInstance3D in skins:
+		var box := m.get_aabb()
+		var points: Array[Vector3] = [box.get_center()]
+		for k in 8:
+			points.append(box.get_endpoint(k).lerp(box.get_center(), 0.1))
+		for at: Vector3 in points:
+			var on_ski: Vector3 = m.transform * at  # in the ski's frame: top face at 0.03, the plank from -0.1 - L/2 to -0.1 + L/2
+			var out := on_ski.y > 0.03 or on_ski.z > -0.1 + length / 2.0 or on_ski.z < -0.1 - length / 2.0 - 0.12
+			if out and not _through(eye, m.global_transform * at, skis):
+				seen += 1
+				break
+	_check("on skins: %d of the skins' %d parts show over the skis from the chase camera" % [seen, skins.size()], seen > 0)
+
+
+## On foot, as walker.gd poses its figure, the plank on the back: the hips and chest square to the way it walks and the
+## feet side by side, on the floor, off it and on a wall; the chase camera's lines to the head and the chest past the plank
+## through a whole stride and on a wall; and shown again after a place() made while hidden, it stands at once.
+func _on_foot() -> void:
+	var holder := Node3D.new()
+	_world.add_child(holder)
+	var fig: Figure = Figure.new()
+	holder.add_child(fig)
+	fig.build(load("res://riders/%s.tres" % _profile_name), Rider.RADIUS)
+	fig.carry_plank(true)
+	var carried := fig.joint("Carried").find_children("*", "MeshInstance3D", true, false)
+	var p := Figure.Pose.new()
+	p.on_foot = true
+	p.on_snow = true
+	fig.reset()
+	fig.pose(p, 1.0)
+	var stand := fig.angles()
+	var hand: Vector3 = fig.hand_position(1.0)
+	var apart: float = absf((fig.ankle_position(-1.0) - fig.ankle_position(1.0)).dot(p.heading))
+	_snap("on_foot", fig, holder.global_position, p.heading)
+	var eyes: Array[Vector3] = []
+	for y in [CHASE_HEAD_Y, CHASE_HEIGHT]:
+		eyes.append(holder.global_position - p.heading * CHASE_BACK + Vector3.UP * y)
+	var blocked := 0
+	var looks := 0
+	p.velocity = p.heading * 1.4
+	p.stride = 0.35  # walker.gd's STRIDE_M / 2 at its walking pace
+	p.step_lift = 0.12
+	for i in 16:
+		p.step_phase = TAU * i / 16.0
+		fig.pose(p, 1.0)
+		for eye in eyes:
+			blocked += _sight_lines(fig, eye, carried)
+			looks += 6
+		if i == 4:
+			_snap("walking", fig, holder.global_position, p.heading)
+	p.velocity = Vector3.ZERO
+	p.climbing = true
+	p.hold_l = 1.9
+	p.hold_r = 1.45
+	fig.pose(p, 1.0)
+	var climb := fig.angles()
+	for eye in eyes:
+		blocked += _sight_lines(fig, eye, carried)
+		looks += 6
+	_snap("climbing", fig, holder.global_position, p.heading)
+	_check("on foot: from 6 m back, 1.6 and 2.3 m up, the lines to the head and the chest pass the plank on the back, %d of %d" % [looks - blocked, looks], blocked == 0)
+	p.climbing = false
+	p.on_snow = false
+	p.air_s = 0.05
+	fig.pose(p, 1.0)
+	var air := fig.angles()
+	var square := 0.0
+	for a: Dictionary in [stand, climb, air]:
+		square = maxf(square, maxf(absf(a.pelvis_yaw), absf(a.pelvis_yaw + a.spine_yaw)))
+	_check("on foot: hips and chest square to the way it walks within %.1f°, the feet %.2f m apart along it standing" % [_deg(square), apart],
+			square < 0.02 and apart < 0.05)
+	# Up a wall, hidden, placed back on the floor (walker.gd's place() poses while the body is hidden), then shown.
+	p.on_snow = true
+	p.air_s = 0.0
+	p.stride = 0.0
+	p.step_lift = 0.0
+	p.climbing = true
+	fig.pose(p, 1.0)
+	holder.visible = false
+	p.climbing = false
+	fig.reset()
+	fig.pose(p, 1.0)
+	holder.visible = true
+	fig.pose(p, 1.0 / 60.0)
+	var off: float = fig.hand_position(1.0).distance_to(hand)
+	_check("stepping out again after a climb: the hand %.3f m from where standing puts it, at once" % off, off < 0.01)
+	holder.queue_free()
+	await physics_frame
+
+
+## How many of the lines from the eye to the head joint and to the chest, and to points halfway out to each one's sides,
+## pass through the carried plank.
+func _sight_lines(fig: Figure, eye: Vector3, carried: Array) -> int:
+	var spine: Transform3D = fig.joint("Spine").global_transform
+	var head: Vector3 = fig.head_position()
+	var across: Vector3 = (head - eye).cross(Vector3.UP).normalized()
+	var out := 0
+	for k in [-1.0, 0.0, 1.0]:
+		out += int(_through(eye, head + across * k * Figure.HEAD_LENGTH / 4.0, carried))
+		out += int(_through(eye, spine * Vector3(k * Figure.CHEST_WIDTH / 4.0, Figure.TRUNK_LENGTH * 0.7, 0.0), carried))
+	return out
 
 
 ## A step to a crash takes about 0.15 s and never jumps; and the figure writes nothing back.
@@ -506,9 +702,11 @@ func _fields(rider: Node) -> Dictionary:
 
 ## Every part of the figure as it stands, for tools/figure_preview.py.
 func _snapshot(pose_name: String, rider: CharacterBody3D) -> void:
+	_snap(pose_name, rider.figure, rider.global_position, rider.heading)
+
+
+func _snap(pose_name: String, fig: Figure, origin: Vector3, heading: Vector3) -> void:
 	var parts := []
-	var fig: Figure = rider.figure
-	var origin: Vector3 = rider.global_position
 	for m: MeshInstance3D in fig.find_children("*", "MeshInstance3D", true, false):
 		if not m.is_visible_in_tree():
 			continue
@@ -526,5 +724,5 @@ func _snapshot(pose_name: String, rider: CharacterBody3D) -> void:
 			part["sphere"] = [m.mesh.radius]
 		parts.append(part)
 	var b := fig.global_basis
-	_dump[_profile_name][pose_name] = {"parts": parts, "heading": [rider.heading.x, rider.heading.y, rider.heading.z],
+	_dump[_profile_name][pose_name] = {"parts": parts, "heading": [heading.x, heading.y, heading.z],
 			"basis": [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z]}
