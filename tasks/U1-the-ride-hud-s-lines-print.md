@@ -1,7 +1,7 @@
 # U1: The ride HUD's lines print over each other
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/U1-the-ride-hud-s-lines-print
@@ -56,8 +56,8 @@ or taller window adds room on one axis and the layout has to hold in both.
       that output.
 - [x] Every key the legend and the trick keys list today still shows, with the same text; `test_ride_mode.gd`'s reads of
       `_trick_keys_text()` pass unchanged.
-- [ ] `tools/validate.sh` passes.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] `tools/validate.sh` passes.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 - [ ] A person looks at `capture_ride.gd`'s survival frames and one ride frame on skis at 1920 × 1080 on a display: the
       legend reads to "Esc pause", the trick keys' lines and the XP bar sit apart, and the pointer reads clear of the tricks.
 
@@ -67,3 +67,25 @@ or taller window adds room on one axis and the layout has to hold in both.
 
 Filed from #72's renders. Headless Godot lays Controls out (`test_ride_mode.gd`'s `_on_screen`), so label rects can be
 measured without a display; if a font's metrics there differ from a display's, the PR says by how much.
+
+### 2026-11-07
+
+Done in 463c76d and 7ed2e00, by containers rather than measured heights: the HUD's lines and bars stand in two
+`VBoxContainer`s (`ride.gd`'s `_build_hud_stacks()`), a top column 1,000 px wide under the clock and a bottom stack that
+grows up from the bottom edge, the bars' column centred over the trick keys and the legend. A container re-sorts on any
+child's change of size, so a line that gains a row pushes the rest without code that has to remember to; the bars go over
+the key lines, not beside them, because the 1,095 px legend leaves under 780 px beside it at the 1920 canvas. The score,
+the boost bar and the spot line, which sat at the same fixed rows, joined the stacks; a free-ride's trick keys now show its
+own line from the start. Checks: `test_ride_mode.gd`'s `_hud_layout()` passes all 16 cases (four riders by a timed run, a
+Trick run, a free-ride and a survival) at 1920 x 1080, 1280 x 720 and 2560 x 1080, and fails all 16 against `main`'s
+scripts at b6bc28b, naming each pair (the PR shows it). The legend's text and `_trick_keys_text()` are byte for byte
+`main`'s. `tools/validate.sh --only` (46 steps, from `tools/gate_steps.py`) passed on 7ed2e00 in 2853 s. The
+ride review found nothing that moves a ride: `trace_game_mode.gd` rides byte for byte `main`'s on 463c76d and 7ed2e00
+(87,358 ticks), and its three low findings are fixed in 7ed2e00. The bus prompt, on `maps.gd`'s own layer, is task U6.
+
+For a person, on a display at 1920 x 1080: `capture_ride.gd -- survival race`, then `ride_survival_015s.png`,
+`ride_survival_045s.png`, `ride_survival_090s.png`, `ride_survival_150s.png`, `ride_survival_end.png` and `ride_hud_timed.png`
+(skis). The legend should read to "Esc pause", the trick keys' lines and the XP bar should sit apart (the XP bar is now at
+y 941-981, by mode, over the keys), and the pointer should read clear of the tricks (y 149-183 under the trick line's
+64-145). Headless measured with the built-in default font and the ICU / HarfBuzz text server a display uses too; a
+display's render hasn't been compared, so whether its metrics differ is the box's to say.
