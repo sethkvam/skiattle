@@ -242,6 +242,8 @@ func _riding() -> void:
 
 	# The grind's lean and the wall ride, by the pose alone.
 	await _handed(rider, stand)
+	if rider.profile.stance != 0:
+		_down_both_ways(rider)
 
 	# Prone on the mat, with the rider paused, as ride.gd has it.
 	rider.set_physics_process(false)
@@ -397,6 +399,34 @@ func _handed(rider: CharacterBody3D, stand: Dictionary) -> void:
 			off < 15.0 and tilt > 20.0 and hand.distance_to(shoulder) > 0.5)
 	_feet_on_plank(rider, "on a web")
 	_snapshot("web", rider)
+	fig.reset()
+	rider.set_physics_process(true)
+
+
+## Down on a board or a deck, handed straight to the figure, riding regular and switch: ridden switch the heel side is
+## the other side of the heading, and the head is out of the snow and the plank flat on it all the same, with a deck on
+## ahead along the slide.
+func _down_both_ways(rider: CharacterBody3D) -> void:
+	var fig: Figure = rider.figure
+	rider.set_physics_process(false)
+	for switch in [false, true]:
+		rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+		var p := Figure.Pose.new()
+		p.on_snow = true
+		p.fallen = true
+		p.riding_switch = switch
+		p.heading = Vector3.FORWARD
+		p.velocity = Vector3.FORWARD * 4.0
+		for i in 60:
+			fig.pose(p, 1.0 / 60.0)
+		var head: Vector3 = fig.head_position()
+		var over: float = head.y - _snow_under(head, rider)
+		var tilt: float = rad_to_deg(fig.joint("Plank").global_basis.y.angle_to(Vector3.UP))
+		var deck: Node3D = fig.joint("Deck")
+		var on := 0.0 if deck == null else (deck.global_position - rider.global_position).dot(p.heading)
+		_check("down %s: the head %.2f m over the snow, the plank %.0f° off flat%s" % ["switch" if switch else "regular", over, tilt,
+				"" if deck == null else ", the deck %.2f m on along the slide" % on],
+				over >= Figure.HEAD_LENGTH / 2.0 and tilt < 10.0 and (deck == null or on > 0.8))
 	fig.reset()
 	rider.set_physics_process(true)
 
