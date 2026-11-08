@@ -1264,6 +1264,7 @@ func _build_hud_stacks(riding: Control) -> void:
 	_top_lines.name = "TopLines"
 	_top_lines.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_top_lines.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_top_lines.custom_minimum_size.x = TRICK_W  # its lines fill it and wrap, so a long name can't widen it into the corners
 	_top_lines.offset_top = 64
 	_top_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	riding.add_child(_top_lines)
@@ -1349,9 +1350,8 @@ func _build_trick_hud() -> void:
 	_trick.name = "TrickLine"
 	_top_lines.move_child(_trick, 0)
 	_trick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_trick.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_trick.text = "Ag\nAg"
-	_trick.custom_minimum_size = Vector2(TRICK_W, _trick.get_minimum_size().y)
+	_trick.custom_minimum_size.y = _trick.get_minimum_size().y
 	_trick.text = ""
 	_trick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_trick_keys = _label(_legend.get_parent(), 16, Vector2.ZERO)
@@ -3058,13 +3058,12 @@ func _build_survival_hud() -> void:
 	_bars.add_child(_health_bar)
 	_pointer_box = VBoxContainer.new()
 	_pointer_box.name = "Pointer"
-	_pointer_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pointer_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_lines.add_child(_pointer_box)
 	_top_lines.move_child(_pointer_box, _trick.get_index() + 1)  # under the trick line, over the toasts
 	_pointer = _label(_pointer_box, 24, Vector2.ZERO)
 	_pointer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pointer.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_pointer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_arrow = Polygon2D.new()
 	_arrow.polygon = PackedVector2Array([Vector2(0.0, -18.0), Vector2(12.0, 12.0), Vector2(0.0, 5.0), Vector2(-12.0, 12.0)])
 	_arrow.color = Color(1.0, 0.9, 0.3)
