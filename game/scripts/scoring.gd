@@ -200,7 +200,6 @@ class Session:
 	var web_used := false
 	var watch = null
 	var closed := false   # the run is in: a trick that ends after it pays nothing and opens no chain
-	var hud: Control
 	var _score_label: Label
 	var _bar: ProgressBar
 
@@ -211,8 +210,7 @@ class Session:
 		web_used = false
 		closed = false
 		watch = run_watch
-		if hud:
-			hud.visible = mode != ""
+		if _score_label:
 			_score_label.visible = mode == "trick"
 			_bar.visible = mode == "race"
 
@@ -238,7 +236,7 @@ class Session:
 		update_hud()
 
 	func update_hud() -> void:
-		if not hud:
+		if not _score_label:
 			return
 		if mode == "trick":
 			_score_label.text = score.line()
@@ -296,31 +294,24 @@ class Session:
 			return ""
 		return "   +%s x%d" % [load("res://scripts/scoring.gd").comma(points), score.multiplier()]
 
-	## The score and the meter, under the trick line and over the progress bar.
-	func build_hud(riding: Control) -> void:
-		hud = Control.new()
-		hud.name = "Scoring"
-		hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-		hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hud.visible = false
-		riding.add_child(hud)
+	## The score at the end of the HUD's top column, under the trick line, and the meter at the top of its bars' column,
+	## over the distance line (ride.gd's _build_hud_stacks()). Both hidden until a run's mode shows one.
+	func build_hud(top: Container, bars: Container) -> void:
 		_score_label = Label.new()
+		_score_label.name = "Score"
 		_score_label.add_theme_font_size_override("font_size", 34)
 		_score_label.add_theme_color_override("font_outline_color", Color.BLACK)
 		_score_label.add_theme_constant_override("outline_size", 6)
-		_score_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_score_label.offset_left = -500
-		_score_label.offset_right = 500
-		_score_label.offset_top = 104
-		hud.add_child(_score_label)
+		_score_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_score_label.visible = false
+		top.add_child(_score_label)
 		_bar = ProgressBar.new()
 		_bar.name = "BoostBar"
 		_bar.show_percentage = false
-		_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		_bar.offset_left = -400
-		_bar.offset_right = 400
-		_bar.offset_top = -126
-		_bar.offset_bottom = -102
+		_bar.custom_minimum_size.y = 24
 		_bar.modulate = Color(1.0, 0.65, 0.1)
-		hud.add_child(_bar)
+		_bar.visible = false
+		bars.add_child(_bar)
+		bars.move_child(_bar, 0)

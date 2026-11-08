@@ -659,6 +659,27 @@ key lines on the HUD and `_trick_keys_text()` are written by hand and don't foll
 control, so a pad alone can't reach the free camera. Nobody has seen the panel or the page rendered yet: headless has no pictures,
 so `test_ride_mode.gd` checks only that each is laid out on a 1920 x 1080 screen, centred.
 
+**The HUD.** The ride's lines and bars stand in two stacks (`ride.gd`'s `_build_hud_stacks()`, task U1), so a line that gains a
+row pushes the rest along rather than printing over them. Under the clock, a column 1,000 px wide and centred, growing down from
+y 64: the trick line, which wraps a long landing and keeps two lines' room (81 px) so what is under it stays put, then a survival's
+pointer over its arrow, a Trick run's score, and the spot line. On the bottom edge, growing up from 16 px above it: the legend, the
+trick keys over it (one to three lines, by rider and mode), and over those, 8 px up, the bars' column, 800 px wide and centred: a
+timed run's boost meter, the distance line, the XP bar and a survival's health bar. The corners keep their anchors: the clock top
+left, the speed and the places top right, the count and a level-up's choices in the middle. At 1920 x 1080 on skis, a timed
+run's XP bar is at y 965–981 (it was 1024–1040, in the trick keys' first row) and a survival's pointer at 149–183, its arrow at
+187–227, under the trick line's 64–145. The stretch (`canvas_items`, aspect `expand`) keeps the canvas at least 1920 x 1080, so a
+wider window only spreads the stacks apart. `test_ride_mode.gd`'s `_hud_layout()` (`-- --layout` runs it alone, in 15 s) builds the
+HUD on each of the four riders in a timed run, a Trick run, a free-ride and a survival, at 1920 x 1080, 1280 x 720 and 2560 x 1080,
+with the trick line at its longest (the namer's longest chain, as two lines and as one string), the longest place name on the map
+in the pointer, the three longest level-up choices and the longest spot found, and fails when any of its 16 parts leaves the screen
+or covers another. On `main` at b6bc28b it failed all 16 cases: the health bar over the legend, the trick keys' second line over
+the legend, the XP bar and the distance line in the trick keys, two lines of tricks over the pointer, its arrow and the spot line,
+the spot line over the pointer, and a long landing running off the screen over the speed and the places. A free-ride's trick keys now carry its own line from the start: before, they
+showed it only after the rider was picked again during the ride. Known limits: headless lays the HUD out with the same built-in
+default font and text server (ICU / HarfBuzz) as a display, but nobody has compared it with a display's render yet; the bus prompt
+(`maps.gd`, on a layer of its own at y 70) isn't in the stacks and can print over the trick line at a stop in a free-ride (task U6);
+the heats' places and the biathlon's lines aren't in the check.
+
 **Results.** A timed run ends with its time and category, the best it stands against and the difference: `1:02.34 clean   best 1:00.02   +2.33`, or
 `0:58.99 clean   best by 1.02, was 1:00.02`, or `best!` the first time. A run that missed a slalom gate says so and doesn't count. Each is measured against its own category's best (Clean and assisted bests, below).
 
