@@ -303,7 +303,7 @@ class Session:
 		_score_label.add_theme_color_override("font_outline_color", Color.BLACK)
 		_score_label.add_theme_constant_override("outline_size", 6)
 		_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_score_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_score_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_score_label.visible = false
 		top.add_child(_score_label)

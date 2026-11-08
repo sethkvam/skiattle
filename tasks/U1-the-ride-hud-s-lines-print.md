@@ -47,14 +47,14 @@ or taller window adds room on one axis and the layout has to hold in both.
 
 ## Done when
 
-- [ ] A headless layout check sets the root to 1920 × 1080, then 1280 × 720 and 2560 × 1080 (`get_root().size`, as
+- [x] A headless layout check sets the root to 1920 × 1080, then 1280 × 720 and 2560 × 1080 (`get_root().size`, as
       `capture.gd` does), builds the HUD on skis, a splitboard, a snowboard and a snowskate, in a timed run, a free-ride and
       a survival, and reads `get_global_rect()` of the legend, `_trick_keys`, `_progress`, `_distance`, `_trick`, `_pointer`,
       `_arrow`'s anchor, `_health_bar`, `_choices` and the clock: no two intersect, and each lies inside the visible rect.
       `_trick` is filled with its longest message (two lines of tricks) and `_pointer` with the longest place name on the map.
-- [ ] The check fails on `main` as it stands, for each of the three overlaps above, and names the two nodes; the PR shows
+- [x] The check fails on `main` as it stands, for each of the three overlaps above, and names the two nodes; the PR shows
       that output.
-- [ ] Every key the legend and the trick keys list today still shows, with the same text; `test_ride_mode.gd`'s reads of
+- [x] Every key the legend and the trick keys list today still shows, with the same text; `test_ride_mode.gd`'s reads of
       `_trick_keys_text()` pass unchanged.
 - [ ] `tools/validate.sh` passes.
 - [ ] The `ride-reviewer` read it and the PR answers each finding.

@@ -56,7 +56,7 @@ func setup(spots_node: Node, the_career, rider: CharacterBody3D, courses: Array,
 	_line.add_theme_color_override("font_outline_color", Color.BLACK)
 	_line.add_theme_constant_override("outline_size", 4)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # at the column's width
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(_line)
 	_menu_line = Label.new()

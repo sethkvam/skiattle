@@ -486,6 +486,10 @@ func _hud_layout(ride: Node) -> bool:
 				await physics_frame
 			ride.set_physics_process(false)  # nothing writes the HUD while it is filled and read
 			var landing := _fill_hud(ride)
+			if mode == "survival":  # what the longest lines read, for a person to judge
+				print("    the trick line on the %s: \"%s\"" % [ride.rider.profile.name, landing])
+				if kind == "ski":
+					print("    the pointer: \"%s\"; the spot line: \"%s\"" % [ride._pointer.text, ride.spot_book._line.text if ride.spot_book._line else ""])
 			var bad := []
 			var n := 0
 			for size in LAYOUT_SIZES:
@@ -534,7 +538,8 @@ func _fill_hud(ride: Node) -> String:
 		for s: Dictionary in ride.spot_book.spots:
 			if (s.kind + s.name).length() > (spot.kind + spot.name).length():
 				spot = s
-		ride.spot_book._line.text = "Spot found: %s, %s   1,279 of 1,279" % [spot.kind, spot.name]
+		var all: String = ride.spot_book._thousands(ride.spot_book.total())
+		ride.spot_book._line.text = "Spot found: %s, %s   %s of %s" % [spot.kind, spot.name, all, all]
 		ride.spot_book._line_until = 1 << 40
 	if ride.survival:
 		var choices := []
