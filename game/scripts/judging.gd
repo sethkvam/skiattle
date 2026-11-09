@@ -353,7 +353,7 @@ class Watch:
 	var at_s := 0.0       # where the rider is along the line, set by the game; a freeride has no line and leaves it
 	var furthest_s := 0.0 # the furthest along it the rider has been on the snow
 	var fresh := true     # the last it was on the snow, it was on new ground, so a hit from there counts
-	var replayed := 0     # landings with a trick that didn't count, being on ground already ridden
+	var replayed := 0     # hits that didn't count, being on ground already ridden: landings with a trick, grinds, wall rides, manuals
 	var _slope_sum := 0.0
 	var _steep_s := 0.0
 	var _carve_s := 0.0
@@ -426,6 +426,22 @@ class Watch:
 				a.sweet = u >= s.knuckle + SWEET_FROM * (s.foot - s.knuckle) and u <= s.foot
 				break
 		airs.append(a)
+
+	## A grind, a wall ride and a manual count as a landing does: only on new ground (fresh).
+	func grinded(g: Dictionary) -> void:
+		_hit(grinds, g)
+
+	func wall_rode(w: Dictionary) -> void:
+		_hit(wall_rides, w)
+
+	func manualled(m: Dictionary) -> void:
+		_hit(manuals, m)
+
+	func _hit(kept: Array, hit: Dictionary) -> void:
+		if fresh:
+			kept.append(hit)
+		else:
+			replayed += 1
 
 	func crashed(c: Dictionary) -> void:
 		crashes.append(c)
