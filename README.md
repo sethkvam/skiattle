@@ -2226,8 +2226,9 @@ Known limits:
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
   it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best (that sweep came before F1
-  moved High Point's start and S8's spots, which left seed 13 at 11:38.2 on skis and 11:08.8 on the board; since F2 laid the
-  fall lines anew, and the survival keeps every course live, it reaches 12:05.1 on skis, gold, and 11:25.8 on the board). Its health before 10:00
+  moved High Point's start and S8's spots; on `main` at fcb7ad8 seed 13 reached 11:31.1 on skis and 11:41.1 on the board,
+  where this table had 11:38.2 and 11:08.8, and since F2 laid the fall lines anew, with the survival keeping every course
+  live, it reaches 12:05.1 on skis, gold, and 11:25.8 on the board; each the same twice). Its health before 10:00
   never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
   level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
   these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
