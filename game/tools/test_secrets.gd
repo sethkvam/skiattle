@@ -7,8 +7,9 @@
 # the find in the save file. The second run is a new process: the find is still there, the door still open, and
 # the menu offers the run, which goes on up the elevator under the game's own ride (scripts/ride.gd). On a free-ride
 # the empty car goes back down to the lobby once the rider is off at the top, in no longer than its ride up, the next
-# ride starts from it standing there, and F is refused all the way up (task I6). The elevator holds the rider by
-# ride.gd's lift hold; the first run's bare rider has a stand-in for it (LiftHolds).
+# ride starts from it standing there, F is refused all the way up, and a rider in before the car is down waits for it at
+# the door (task I6). The elevator holds the rider by ride.gd's lift hold; the first run's bare rider has a stand-in
+# for it (LiftHolds).
 # The save file stands in for the player's, which neither run touches, and the rest go to a scratch folder
 # (tools/scratch.gd). A map with no library inside fails: `make library` builds it.
 extends SceneTree
@@ -243,10 +244,11 @@ func _pause_in_the_elevator(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 			and absf(ride.rider.global_position.y - float(b.levels.head_y)) < 0.5 and ride._held.is_empty() and ride.rider.is_physics_processing())
 
 
-## Up the elevator on a free-ride, twice (task I6, the owner's calls of 2026-11-08). The car stands at the lobby when the
-## rider rides in; once the rider is off at the top it goes back down, in no longer than the ride up took; and the second
-## ride starts from it standing there. F on the way up is refused, and the ride goes on to the top. The lift's hold is
-## the only one while it carries the rider.
+## Up the elevator on a free-ride, three times (task I6, the owner's calls of 2026-11-08). The car stands at the lobby when
+## the rider rides in; once the rider is off at the top it goes back down, in no longer than the ride up took; and the
+## second ride starts from it standing there. F on the way up is refused, and the ride goes on to the top. The third ride
+## comes in 3 s after the second is off, with the car part way down: the rider waits at the door, held, till the car
+## stands at the lobby, and only then goes up, rather than riding on into the open shaft.
 func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	var l: Dictionary = secrets._lifts[0]
 	var course = secrets.course_of(b)
@@ -257,10 +259,11 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	var waited := 0
-	while l.car.position.y > 0.001 and waited < 60 * 30:  # the game ride's car, on its way down
+	while l.car.position.y > 0.001 and waited < 60 * 30:  # a car left up by an earlier ride, on its way down
 		await physics_frame
 		waited += 1
-	for ride_i in 2:
+	var up_was := 0
+	for ride_i in 3:
 		var at_lobby: float = l.car.position.y
 		ride.rider.place(from, into.normalized())
 		ride.rider.velocity = into.normalized() * 3.0
@@ -269,10 +272,21 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 			await physics_frame
 			n += 1
 		var step_in_y: float = l.car.position.y
-		_check("free-ride %d: into the car in %.1f s, the car standing at the lobby (%.2f m up before, %.2f m as it stepped in)" % [
-				ride_i + 1, n / 60.0, at_lobby, step_in_y], secrets.lifting() and absf(step_in_y) < 0.01 and absf(at_lobby) < 0.01)
+		if ride_i < 2:
+			_check("free-ride %d: into the car in %.1f s, the car standing at the lobby (%.2f m up before, %.2f m as it stepped in)" % [
+					ride_i + 1, n / 60.0, at_lobby, step_in_y], secrets.lifting() and absf(step_in_y) < 0.01 and absf(at_lobby) < 0.01)
+		else:
+			var door: Vector3 = ride.rider.global_position
+			var strayed := 0.0
+			var wait := 0
+			while l.car.position.y > 0.001 and wait < 60 * 30:
+				await physics_frame
+				wait += 1
+				strayed = maxf(strayed, ride.rider.global_position.distance_to(door))
+			_check("free-ride 3: in 3 s after ride 2 is off, the car %.1f m up and coming down: held at the door (moved %.3f m) for %.1f s till it stood at the lobby, %.1f s after the top, in no longer than ride 2's %.1f s up" % [
+					step_in_y, strayed, wait / 60.0, (180 + n + wait) / 60.0, up_was / 60.0], secrets.lifting() and step_in_y > 1.0
+					and step_in_y < float(l.top.y - l.at.y) - 1.0 and strayed < 0.01 and l.car.position.y <= 0.001 and 180 + n + wait <= up_was)
 		var up := 0
-		var refused := true
 		while secrets.lifting() and up < 60 * 30:
 			await physics_frame
 			up += 1
@@ -280,12 +294,17 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 				_key(KEY_F)
 				await process_frame
 				await process_frame
-				refused = not ride.on_foot and secrets.lifting() and ride.rider.visible
+				var refused: bool = not ride.on_foot and secrets.lifting() and ride.rider.visible
 				_check("free-ride 2: F 1 s up is refused (%s), the rider still in the car" % ride._trick_text, refused
 						and ride._trick_text.contains("elevator"))
 		var top_y: float = ride.rider.global_position.y
 		_check("free-ride %d: up and out at the top in %.1f s, y %.1f" % [ride_i + 1, up / 60.0, top_y], not secrets.lifting()
 				and absf(top_y - float(b.levels.head_y)) < 0.5 and not ride.on_foot)
+		up_was = up
+		if ride_i == 1:  # the third comes in before the car is down
+			for i in 180:
+				await physics_frame
+			continue
 		var down := 0
 		while l.car.position.y > 0.001 and down < 60 * 60:
 			await physics_frame

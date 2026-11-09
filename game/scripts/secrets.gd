@@ -150,7 +150,7 @@ func _physics_process(delta: float) -> void:
 	if _carry.is_empty() and _riding():
 		for l in _lifts:
 			var p: Vector3 = rider.global_position - l.at
-			if l.y == l.at.y and Vector2(p.x, p.z).length() < LIFT_R and absf(p.y) < LIFT_Y:  # the car at the lobby
+			if Vector2(p.x, p.z).length() < LIFT_R and absf(p.y) < LIFT_Y:
 				_step_in(l)
 
 
@@ -199,13 +199,17 @@ func _step_in(l: Dictionary) -> void:
 
 
 ## Stand the rider in the car, take it up, let it out. A rider that R or the menu has moved has gone from the car. The
-## lift's hold keeps the rider still the whole way, whatever else the ride holds and lets go meanwhile.
+## lift's hold keeps the rider still the whole way, whatever else the ride holds and lets go meanwhile. A rider in
+## before the empty car is back down waits where it stepped in, at the door, till the car stands at the lobby, rather
+## than riding on into the open shaft.
 func _ride_up(delta: float) -> void:
 	var l: Dictionary = _carry.lift
 	if not rider.visible or rider.global_position.distance_to(_carry.at) > 0.5:
 		_let_go()
 		return
 	if holds.held_besides(holds.Hold.LIFT):
+		return
+	if _carry.t == 0.0 and l.y > l.at.y:  # _send_down() brings the car first
 		return
 	_carry.t += delta
 	var settle: float = clampf(_carry.t / LIFT_SETTLE_S, 0.0, 1.0)
@@ -229,12 +233,13 @@ func _let_go() -> void:
 	holds.hold_rider(holds.Hold.LIFT, false)
 
 
-## An empty car goes back down to the lobby at its riding speed, so the next rider steps into it there rather than into
-## an empty shaft (the owner's call of 2026-11-08). Nothing in it is held with the ride, so it goes down whatever holds
-## the ride; only the tree's pause stops it.
+## A car not taking anyone up goes back down to the lobby at its riding speed, so the next rider steps into it there
+## rather than into an empty shaft (the owner's call of 2026-11-08); one who comes sooner waits for it at the door
+## (_ride_up()). Nothing in it is held with the ride, so it goes down whatever holds the ride; only the tree's pause
+## stops it.
 func _send_down(delta: float) -> void:
 	for l in _lifts:
-		if l.y > l.at.y and not (lifting() and is_same(_carry.lift, l)):
+		if l.y > l.at.y and not (lifting() and is_same(_carry.lift, l) and _carry.t > 0.0):
 			_set_car(l, maxf(l.y - l.speed * delta, l.at.y))
 
 
