@@ -45,8 +45,8 @@ so measure that first (`test_tree_collision.gd` times `fill_now()`). If nothing 
 
 ## Done when
 
-- [ ] Orion, Parachute 2 and Winnie Chute 1 on the snowskate keep their tick hash alone, in the map's order and in its reverse, or the README says why they can't and what it would cost.
-- [ ] `tools/ride_order.sh` still passes, and `tools/ride_trace.sh diff` shows every other ride unchanged or explained.
+- [x] Orion, Parachute 2 and Winnie Chute 1 on the snowskate keep their tick hash alone, in the map's order and in its reverse, or the README says why they can't and what it would cost.
+- [x] `tools/ride_order.sh` still passes, and `tools/ride_trace.sh diff` shows every other ride unchanged or explained.
 - [ ] `tools/validate.sh` passes.
 - [ ] The `ride-reviewer` read it, if a ride moved, and the PR answers each finding.
 
