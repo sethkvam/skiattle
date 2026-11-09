@@ -116,7 +116,7 @@ enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
 ## riding HUD shown or hidden. null leaves it as it stands. A transition that does one differently passes it to _enter():
 ## the way back from the free camera, the heli's landing and the end of a bout. A run's start puts the chase camera on the
 ## rider as it places it (_respawn(), _place_free_ride()), the mat puts its scope on once it has made it (_start_bout()),
-## and heli.gd flies a camera of its own.
+## and heli.gd flies a camera of its own, with its own line and key in place of the riding HUD's.
 const ENTER := {
 	State.MENU: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
 	State.COUNT: {"hold": true, "free_cam": false, "camera": null, "riding": true},
@@ -124,7 +124,7 @@ const ENTER := {
 	State.DONE: {"hold": null, "free_cam": null, "camera": null, "riding": null},  # in: the rider brakes, the others ride on
 	State.FREE: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
 	State.SHOOT: {"hold": true, "free_cam": null, "camera": null, "riding": null},
-	State.HELI: {"hold": true, "free_cam": null, "camera": null, "riding": null},
+	State.HELI: {"hold": true, "free_cam": null, "camera": null, "riding": false},  # the map, then the flight (heli.gd's Phase)
 }
 ## An event stage's result (_finish(), _stage_result()): being ridden; the rider in and the others still riding; in, and
 ## Enter rides the next stage; or the event over, and Enter rides it again.
@@ -409,7 +409,7 @@ func _follow(delta: float) -> void:
 		return
 	var at: Dictionary = course.locate(rider.global_position, s, _locate_m)
 	# Off a penalty lap s stays put: the window alone would creep along the line after the rider.
-	if not (biathlon and biathlon.phase == "penalty" and at.dist > LAP_OFF_M):
+	if not (biathlon and biathlon.phase == Biathlon.Race.Phase.PENALTY and at.dist > LAP_OFF_M):
 		s = at.s
 	_follow_others(delta)
 	if _result == Result.WAITING:
@@ -1452,6 +1452,8 @@ func _on_swung(w: Dictionary) -> void:
 
 func _on_crashed(c: Dictionary) -> void:
 	scoring.crashed(c)
+	if biathlon:
+		biathlon.fell()
 	if c.why == "wall":
 		_trick_text = "Crashed into a wall at %d km/h" % roundi(c.into * 3.6)
 		_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
@@ -1478,7 +1480,7 @@ var score_hook: Callable
 var _event_course = null
 var _ground: StaticBody3D
 var _pool: Array = []          # Rider nodes for the others, made once
-var _lines := {}               # course -> its Rivals.Lines
+var _lines := {}               # a line's name and range (_lines_key()) -> its Rivals.Lines, one set a line for the session
 var _autopilot_on := false     # P's choice: an event keeps it from stage to stage (_set_driver())
 var _player_finish := INF
 var _result := Result.RIDING   # the stage's result (Result): set by _start_stage(), _finish() and _stage_result()
@@ -1862,11 +1864,23 @@ func _add_lanes(field: Array) -> void:
 			_add_other(field[i], lanes[i], true)
 
 
-## The racing lines of the course being ridden, read once a course.
+## The racing lines of the course being ridden, read once a line: by its name and range, not the course, as a sliced line
+## (Events.slice()) is a new course on every start. Their readings look through the ground strip laid for this start,
+## not the one laid when they were first read, which _end_event() has freed since.
 func _rival_lines():
-	if not _lines.has(course):
-		_lines[course] = Rivals.Lines.new(course, get_parent(), rider.get_world_3d().direct_space_state, _through_ground())
-	return _lines[course]
+	var key := _lines_key(course)
+	if not _lines.has(key):
+		_lines[key] = Rivals.Lines.new(course, get_parent(), rider.get_world_3d().direct_space_state, _through_ground())
+	var lines = _lines[key]
+	lines.look_through(_through_ground())
+	return lines
+
+
+## A line's name and where it runs: its ends, and its length. A slice of a run is the same line every time it is cut.
+static func _lines_key(c) -> String:
+	var a: Vector3 = c.points[0]
+	var b: Vector3 = c.points[-1]
+	return "%s %.1f %.1f %.1f %.1f %.1f" % [c.name, a.x, a.z, b.x, b.z, c.length]
 
 
 ## The event's ground strip, for what reads the snow: the terrain gives its heights, and truer.
@@ -2469,8 +2483,6 @@ func _follow_free_ride(delta: float) -> void:
 		return
 	if on_foot:
 		_middle.text = "Too deep to walk" if free_ride.sinking() else ""
-		if walker.ready_to_ride:
-			_click_in()
 		return
 	_middle.text = "Sunk: too slow to skim" if free_ride.sinking() else ""
 	if _autopilot == null:  # a gate starts its event for the player, not for the autopilot wandering by
@@ -2530,7 +2542,7 @@ func hold_for_bus(on: bool) -> void:
 
 var heli_open := true          # Q2 sets this from the city's goal (docs/GAME_LOOP.md, "Rewards"); open until it lands
 var heli_drops: Array = []     # what each drop was: {pos, kind, what, m, slope_deg, tried, search_ms, flight_m, moved_m}
-var _heli                      # Heli.Flight being flown
+var _heli                      # Heli.Flight, from the phone (its first Phase, the map up to pick on) to the drop
 
 
 ## H in a free-ride: the map, with the ride held still, and a pick on it is the flight.
@@ -2541,36 +2553,42 @@ func phone_heli() -> void:
 		return
 	if _free_pause > 0.0:  # put back, waiting for the ground: as F waits, or the wait would freeze in the flight
 		return
-	_enter(State.HELI)
-	if _maps:
-		_maps.held = true
+	_board_heli()
 	_map_overlay().pick(fly_heli, _heli_back, Heli.PROMPT)
 
 
-## Flies to a pick {x, z, mark}, as the map hands it over. On foot, the walker waits where it stands while the
-## heli looks, boards from there, and rides from the drop (_heli_dropped()); a search that finds nowhere leaves it
-## on foot as it was.
+## Flies to a pick {x, z, mark}, as the map hands it to the flight phone_heli() made, or as a test hands one over with
+## no phone. On foot, the walker waits where it stands while the heli looks, boards from there, and rides from the
+## drop (_heli_dropped()); a search that finds nowhere leaves it on foot as it was.
 func fly_heli(p: Dictionary) -> void:
+	if _heli == null or _heli.phase != Heli.Phase.PICK:
+		_board_heli()
+	_heli.go(p)
+
+
+## The one way onto the heli: the ride held and the riding HUD down (ENTER), no bus, and a flight at its first phase.
+func _board_heli() -> void:
 	if _heli:  # a pick while one flies: that one goes, machine, camera and all
 		_heli.stop()
-		_heli = null
 	_enter(State.HELI)
 	if _maps:
 		_maps.held = true
 	_heli = Heli.Flight.new(self)
-	_heli.go(p)
 
 
-## Off the heli, dropped or not: riding again, held while a put-back's wait has time left, as it was when H was pressed.
+## The one way off the heli, dropped or not: riding again with the riding HUD up, held while a put-back's wait has time
+## left, as it was when H was pressed. A flight that never took off (Esc on the map) goes with it.
 func _heli_back() -> void:
-	_middle.text = ""
+	if _heli:
+		_heli.stop()
+		_heli = null
 	if _maps:
 		_maps.held = false
 	if _trees:
 		_trees.target = _free_body()
 		_trees.fill_now()
 	_free_body().visible = true  # a flight stopped after its pickup had it aboard
-	_enter(State.RIDE, {"hold": _free_pause > 0.0})
+	_enter(State.RIDE, {"hold": _free_pause > 0.0, "riding": true})
 
 
 func _heli_failed() -> void:
@@ -2620,6 +2638,7 @@ func _step_out() -> void:
 		get_parent().add_child(walker)
 		walker.setup(String(get_parent().get_meta("map_key", "seattle")))
 		walker.refused.connect(_say)
+		walker.clicked_in.connect(_click_in)  # in the walker's own step, as its bindings shut
 	_set_driver(Driver.KEYS)  # it's the keys when it clicks back in, whatever was steering it
 	on_foot = true
 	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.riding_profile())  # the skins come off with the plank
@@ -2693,7 +2712,7 @@ var _lap_off_s := 0.0          # s off the penalty lap
 ## The heart rate and the bout, under the speed, and the shooting keys and the sight on the mat.
 func _update_biathlon_hud() -> void:
 	var lines := ["%d bpm" % roundi(biathlon.heart.bpm)]
-	if biathlon.phase == "shoot":
+	if biathlon.phase == Biathlon.Race.Phase.SHOOT:
 		var marks := ""
 		for d in biathlon.bank.down:
 			marks += "o" if d else "X"
@@ -2707,12 +2726,11 @@ func _update_biathlon_hud() -> void:
 
 
 func _biathlon_stage() -> String:
-	match biathlon.phase:
-		"shoot":
-			return "%s, shot %d of %d" % [biathlon.stance(), mini(biathlon.shots + 1, Biathlon.SHOTS), Biathlon.SHOTS]
-		"penalty":
-			return "penalty lap %d of %d" % [mini(biathlon.penalty_done + 1, biathlon.penalty_laps), biathlon.penalty_laps]
-	return "loop %d of %d" % [biathlon.loop_i + 1, Biathlon.LOOPS]
+	if biathlon.phase == Biathlon.Race.Phase.SHOOT:
+		return "%s, shot %d of %d" % [biathlon.stance(), mini(biathlon.shots + 1, Biathlon.SHOTS), Biathlon.SHOTS]
+	if biathlon.phase == Biathlon.Race.Phase.PENALTY:
+		return "penalty lap %d of %d" % [mini(biathlon.penalty_done + 1, biathlon.penalty_laps), biathlon.penalty_laps]
+	return "loop %d of %d" % [biathlon.loop_i + 1, Biathlon.LOOPS]  # and, finished, the last of them
 
 
 func _line_m(xz: Array) -> float:
@@ -2726,15 +2744,14 @@ func _line_m(xz: Array) -> float:
 ## loop it isn't, and finishes the run at the end of the line as on any other course.
 func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 	biathlon.heart.update(delta, Biathlon.effort(rider))
-	if biathlon.last_loop() and biathlon.phase == "loop":
+	if biathlon.last_loop() and biathlon.phase == Biathlon.Race.Phase.LOOP:
 		return false
 	checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 	if at.dist > OFF_RESET_M or rider.global_position.y < _low_y - 30.0:
 		_stop_stopping()
-		biathlon.falls += rider.crashes.size()
 		_respawn(checkpoint)
 		return true
-	if biathlon.phase == "penalty":
+	if biathlon.phase == Biathlon.Race.Phase.PENALTY:
 		if at.dist > LAP_OFF_M:  # off the oval nothing counts, and its window holds s where it was
 			_lap_off_s += delta
 			_middle.text = "Back on the penalty loop"
@@ -2744,7 +2761,7 @@ func _follow_biathlon(delta: float, at: Dictionary) -> bool:
 			return true
 		_lap_off_s = 0.0
 		_middle.text = ""
-		biathlon.penalty_done = mini(floori((s + 3.0) / biathlon.lap.length), biathlon.penalty_laps)
+		biathlon.lap_at(s)
 		if s >= course.length - 3.0:
 			_next_loop()
 		return true
@@ -2773,11 +2790,11 @@ func _stop_stopping() -> void:
 		_set_driver(Driver.GO)
 
 
-## On the mat: the rider still, the rifle off its back, the view down the sights.
+## On the mat: the rider still, the rifle off its back, the view down the sights. SHOOT follows the race: only a bout
+## the race has begun puts the ride on the mat, and only its end (_end_bout()) takes it off.
 func _start_bout() -> void:
-	biathlon.falls += rider.crashes.size()
-	biathlon.stopped_m = Vector2(rider.global_position.x - biathlon.mat.x, rider.global_position.z - biathlon.mat.z).length()
-	biathlon.start_bout()
+	if not biathlon.start_bout(Vector2(rider.global_position.x - biathlon.mat.x, rider.global_position.z - biathlon.mat.z).length()):
+		return
 	Biathlon.show_targets(_range_node, biathlon.bank)
 	_enter(State.SHOOT)
 	_set_driver(Driver.MAT)
@@ -2835,6 +2852,8 @@ func _shoot(delta: float) -> void:
 ## The bout's targets left standing become penalty laps, skied from the mat before the next loop.
 func _end_bout() -> void:
 	var misses: int = biathlon.end_bout()
+	if misses < 0:  # the race's bout isn't over: the ride stays on the mat with it
+		return
 	_enter(State.RIDE, {"hold": null})  # held till _set_line() has it on its line and lets it go
 	_carry_rifle()
 	_lie_down(false)
@@ -2854,8 +2873,7 @@ func _lie_down(down: bool) -> void:
 
 
 func _next_loop() -> void:
-	biathlon.phase = "loop"
-	biathlon.falls += rider.crashes.size()
+	biathlon.next_loop()
 	_set_line(biathlon.loop, 60.0)
 
 
@@ -2883,9 +2901,10 @@ func _carry_rifle() -> void:
 	Biathlon.sling(_rifle)
 
 
-## Over the line after the last loop: the time, and the medal by the event's limits. A biathlon is one stage: it is over.
+## Over the line after the last loop: the time, the falls, and the medal by the event's limits. A biathlon is one stage:
+## it is over.
 func _biathlon_result() -> bool:
-	biathlon.falls += rider.crashes.size()
+	biathlon.finish()
 	career.keep(active_event.id, "time_s", _player_finish, false, _event_used())
 	var medal := Events.medal_for_time(_player_finish, active_event.get("medals_s", {}))
 	if medal != "":
@@ -2893,8 +2912,8 @@ func _biathlon_result() -> bool:
 	var bouts := []
 	for r in biathlon.results:
 		bouts.append("%s %d/%d" % [r.stance, r.hits, Biathlon.SHOTS])
-	_middle.text = "%s\n%s, %d penalty lap%s%s" % [_time(_player_finish), ", ".join(PackedStringArray(bouts)),
-			biathlon.penalty_total, "" if biathlon.penalty_total == 1 else "s", ": %s medal" % medal if medal != "" else ""]
+	_middle.text = "%s\n%s, %d penalty lap%s, %s%s" % [_time(_player_finish), ", ".join(PackedStringArray(bouts)),
+			biathlon.penalty_total, "" if biathlon.penalty_total == 1 else "s", biathlon.falls_line(), ": %s medal" % medal if medal != "" else ""]
 	return true
 
 

@@ -2,17 +2,24 @@
 #   1. out of the bindings only when about stopped; on a flat street the walker keeps the cited pace in boots;
 #      R and the off-the-map rule put it back on foot, and the camera and the map go with it;
 #   2. it steps out at the foot of the Blaine Street Stairs and walks up them in the time the cited stair rate
-#      gives (+- 10 %);
+#      gives (+- 10 %). On the way something built stands on its side of the line, and going round it to the other
+#      side reads no speed over the walk's own; and where the steps' ground is too steep to stand on, F is refused
+#      and leaves it on the steps where it was (task I8);
 #   3. it climbs a punched-window facade to the roof at the cited rate, with a hold a floor's sill and lintel, and
 #      is refused by a curtain wall and a blank wall; then clicks in on the roof and rides off from a standstill,
-#      with no jump in the speed at the switch; a tower is timed for its height;
+#      with no jump in the speed at the switch; a tower is timed for its height, and letting go of it meets the air
+#      under it on the first frame, not the ground the climb started from (task I8);
 #   4. 5 minutes each of a random walk up and down a stairway, about a steep hillside, and over a building and its
 #      roof never leaves the walker inside a mesh or under the ground, and the look for a mesh does see one inside a
 #      building;
 #   5. the plank and the walker: F waits out a change-over, T does nothing on foot, the skins come off with the plank
-#      and the free-ride's push stays; Esc holds the walker, Restart and the way out end it, and a heli takes it aboard;
+#      and the free-ride's push stays; Esc holds the walker, Restart and the way out end it, and a heli takes it aboard.
+#      A profile set in the middle of a change-over ends it, nothing of it left, and the HUD's line with it (task I8);
 #   6. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back;
-#   7. off the end of the Fauntleroy dock it goes down through the Sound, 30 m deep there, and is put back for "sunk".
+#   7. off the end of the Fauntleroy dock it goes down through the Sound, 30 m deep there, and is put back for "sunk";
+#   8. the walker's modes and locks (task I8): one function writes the mode; Space held through the bindings and
+#      through a fall's 2 s down starts nothing; the HUD says it's down; in over the knees it doesn't click in; a
+#      stairway's wait counts seconds and place() clears it; ride.gd clicks in on the walker's clicked_in signal.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd
 extends SceneTree
@@ -20,6 +27,7 @@ extends SceneTree
 const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Walker = preload("res://scripts/walker.gd")
+const Heli = preload("res://scripts/heli.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
 const WITHIN := 0.1             # of the cited stair time (the task)
@@ -44,6 +52,8 @@ const UNDER_M := 0.1            # m under the collider's ground that counts
 const UNDER_READ_M := 3.0       # m under the height read that does, where a ray from over the walker meets nothing
 const OVERLAP_R := 0.2          # m, the capsule pulled in this far from RADIUS: less than this is a wall's margin
 const JUMP_MS := 0.2            # m/s in a frame: more than the push or a free fall's G/60 gives
+const BLOCK_M := 6.0            # m up a stairway from where it's taken to put a post on the walker's side of it
+const STEEP_DEG := 60.0         # steps' ground past the 55° a body stands on, by more than a cell's bumps
 
 var _refusal := ""
 var _met_stairs := 0
@@ -62,6 +72,14 @@ class Hold:
 		w.turn = turn
 		w.act = act
 		act = false
+
+
+## Space held down, frame after frame, as the keys read a key held.
+class HeldSpace:
+	func drive(w, _delta: float) -> void:
+		w.move = 0.0
+		w.turn = 0.0
+		w.act = true
 
 
 ## The walk's random way, turned towards the nearest stairway and along it when it's there, so that 5 minutes on
@@ -122,7 +140,7 @@ func _run() -> void:
 	ride._use_profile("ski")
 	var ok := true
 	var only := OS.get_cmdline_user_args()
-	for section in [_on_the_flat, _blaine, _walls, _the_plank, _random_walks, _into_the_sound, _at_a_ski_area]:
+	for section in [_on_the_flat, _modes_and_locks, _blaine, _walls, _the_plank, _random_walks, _into_the_sound, _at_a_ski_area]:
 		if not only.is_empty() and not String(section.get_method()).substr(1) in only:  # a name from the command line alone
 			continue
 		var t1 := Time.get_ticks_msec()
@@ -236,7 +254,7 @@ func _on_the_flat(ride: Node) -> bool:
 	await process_frame
 	await process_frame
 	await _seconds(Walker.BINDINGS_S + 1.0)
-	ok = _check("R while clicking in calls the click-in off", ride.on_foot and not w.ready_to_ride) and ok
+	ok = _check("R while clicking in calls the click-in off", ride.on_foot and not w.status().begins_with("Clicking")) and ok
 	# The autopilot before stepping out doesn't come back with the rider: the keys do.
 	_press(KEY_F)
 	await process_frame
@@ -279,6 +297,80 @@ func _on_the_flat(ride: Node) -> bool:
 	return ok
 
 
+## The walker's modes and locks (task I8), on South Michigan Street. Each check here but the signal's fails on the walker
+## before I8: there the mode was written in eight places, Space was a fresh press as a lock let go of it, status() had no
+## line for being down, a sunk walker clicked in, and a stairway's wait counted only walking frames and outlived place().
+func _modes_and_locks(ride: Node) -> bool:
+	print("The walker's modes and locks")
+	var writes := []  # "function: line" for each write of the mode in walker.gd
+	var at := ""
+	var write := RegEx.create_from_string("(^|[^.\\w])mode\\s*=[^=]")
+	var lines: PackedStringArray = FileAccess.get_file_as_string("res://scripts/walker.gd").split("\n")
+	for i in lines.size():
+		if lines[i].begins_with("func "):
+			at = lines[i].get_slice("(", 0).substr(5)
+		if write.search(lines[i].get_slice("#", 0)) != null:
+			writes.append("%s: %d" % [at, i + 1])
+	var ok := _check("the mode is written in one place, _enter(): %s" % [writes], writes.size() == 1 and writes[0].begins_with("_enter:"))
+	var dir := (STREET_B - STREET_A).normalized()
+	await _riding_at(ride, STREET_A, dir)
+	var w: CharacterBody3D = await _step_out(ride)
+	var refusals := []
+	var heard := func(why: String): refusals.append(why)
+	w.refused.connect(heard)
+	w.driver = HeldSpace.new()
+	await _seconds(Walker.BINDINGS_S + 1.0)
+	ok = _check("Space held through the %.0f s in the bindings starts nothing: refused %s, mode %d" % [Walker.BINDINGS_S, refusals, w.mode],
+			refusals.is_empty() and w.mode == Walker.Mode.WALK) and ok
+	# Off 6 m of air onto the street, Space held: down for DOWN_S, the HUD saying so, and nothing when it's up.
+	refusals.clear()
+	w.place(w.global_position + Vector3.UP * 6.0, w.heading)
+	var down_hud := ""
+	var down_status := ""
+	for i in int((2.0 + Walker.DOWN_S + 1.0) * Engine.physics_ticks_per_second):
+		await physics_frame
+		if w.fallen and down_hud == "" and ride._distance.text != "":
+			await physics_frame  # the HUD's line is written after the physics step that put it down
+			down_hud = ride._distance.text
+			down_status = w.status()
+	ok = _check("Space held through a fall's %.0f s down starts nothing: %d fall, refused %s, mode %d" % [Walker.DOWN_S, w.falls, refusals, w.mode],
+			w.falls == 1 and refusals.is_empty() and w.mode == Walker.Mode.WALK and not w.fallen) and ok
+	ok = _check("down, the HUD says so: \"%s\"" % down_hud, down_status.begins_with("Down") and down_hud.begins_with(down_status)) and ok
+	w.refused.disconnect(heard)
+	var hold := Hold.new()
+	w.driver = hold
+	await _seconds(0.2)
+	# In over the knees: as the rider, it doesn't click in.
+	w.sunk = true
+	var why: String = w.click_in()
+	var clicking: bool = w.status().begins_with("Clicking")
+	w.sunk = false
+	if clicking:
+		w.place(w.global_position, w.heading)  # calls it off, as R does
+	ok = _check("sunk, F is refused: \"%s\"" % why, why != "" and not clicking) and ok
+	# A stairway's wait, standing still, in seconds; and place() starts it from nothing.
+	w._stair_wait_s = Walker.STAIR_WAIT_S
+	await _seconds(Walker.STAIR_WAIT_S + 0.1)
+	var waited: float = w._stair_wait_s
+	w._stair_wait_s = Walker.STAIR_WAIT_S
+	w.place(w.global_position, w.heading)
+	ok = _check("a stairway's %.0f s wait counts down standing (%.2f s left after %.1f s), and place() clears it (%.2f)" % [
+			Walker.STAIR_WAIT_S, waited, Walker.STAIR_WAIT_S + 0.1, w._stair_wait_s], waited <= 0.0 and w._stair_wait_s == 0.0) and ok
+	# F: the rider is back in on the frame the bindings shut, by the walker's signal.
+	var signalled: bool = w.has_signal("clicked_in") and w.is_connected("clicked_in", ride._click_in) and not "ready_to_ride" in w
+	_press(KEY_F)
+	await process_frame
+	await process_frame
+	var frames := 0
+	while ride.on_foot and frames < 2 * Walker.BINDINGS_S * Engine.physics_ticks_per_second:
+		await physics_frame
+		frames += 1
+	ok = _check("ride.gd clicks in on the walker's clicked_in, with nothing to poll: in after %d frames" % frames,
+			signalled and not ride.on_foot and absf(frames - Walker.BINDINGS_S * Engine.physics_ticks_per_second) <= 3.0) and ok
+	ride._show_menu()
+	return ok
+
+
 func _blaine(ride: Node) -> bool:
 	print("The Blaine Street Stairs")
 	await _riding_at(ride, STREET_A, Vector3.FORWARD)
@@ -311,11 +403,47 @@ func _blaine(ride: Node) -> bool:
 	var frames := 0
 	var on_steps := 0
 	var bpm := 0.0
+	# Something built on its side of the line, BLOCK_M on: it goes round to the other side, at the walk's own speed. Past
+	# it, where the steps' ground is past STEEP_DEG, F is refused and leaves it where it was on them.
+	var plan_ms: float = Walker.STAIR_STEPS_MIN / 60.0 * f.length / f.steps
+	var block: StaticBody3D = null
+	var block_s := 0.0
+	var side := 0.0
+	var swaps := 0
+	var swap_ms := 0.0  # m/s in plan on the frame it went round
+	var steepest := 0.0
+	var tried := {}
 	while w.stairs_taken.is_empty() and frames < 1.5 * due * Engine.physics_ticks_per_second:
 		await physics_frame
 		frames += 1
 		on_steps += 1 if w.mode == Walker.Mode.STAIRS else 0
 		bpm = ride.free_ride.heart.bpm
+		if w.mode != Walker.Mode.STAIRS:
+			continue
+		if side != 0.0 and w._stair_side != side:
+			swaps += 1
+			swap_ms = maxf(swap_ms, Vector2(w.velocity.x, w.velocity.z).length())
+		side = w._stair_side
+		if block == null:
+			block_s = w._stair_s + w._stair_sign * BLOCK_M
+			block = _post(w._stair_point(f, block_s, w._stair_side, w.global_position.y))
+		elif tried.is_empty() and (w._stair_s - block_s) * w._stair_sign > 5.0:
+			var deg := _steps_deg(places, w)
+			steepest = maxf(steepest, deg)
+			if deg > STEEP_DEG:
+				var p0: Vector3 = w.global_position
+				var s0: float = w._stair_s
+				var why: String = w.click_in()
+				tried = {"why": why, "deg": deg, "s": s0, "stayed": w.mode == Walker.Mode.STAIRS and w.global_position == p0 and w._stair_s == s0}
+				if why == "":
+					w.place(w.global_position, w.heading)  # clicking in on the steps: called off, and the walk up fails
+	if block:
+		block.queue_free()
+	ok = _check("round something on its side of the steps: %d swap, at %.2f m/s in plan against the walk's %.2f" % [swaps, swap_ms, plan_ms],
+			swaps >= 1 and swap_ms <= 1.5 * plan_ms) and ok
+	ok = _check("F on the steps' %.0f° ground (past %.0f°; the steepest seen %.0f°), %.0f m along them: \"%s\", and still on them where it was" % [
+			tried.get("deg", 0.0), STEEP_DEG, steepest, tried.get("s", 0.0), tried.get("why", "not tried")],
+			tried.get("why", "") != "" and tried.get("stayed", false)) and ok
 	if w.stairs_taken.is_empty():
 		return _check("walked up them within %.0f s (at %.0f, %.0f, mode %d, %d frames on them)" % [1.5 * due, w.global_position.x, w.global_position.z, w.mode, on_steps], false)
 	var e: Dictionary = w.stairs_taken[-1]
@@ -528,11 +656,18 @@ func _tower(ride: Node) -> bool:
 	var got: float = w.climbed_m
 	var ok := _check("Smith Tower: %.1f m up its punched facade in %.0f s, %.2f m/min" % [got, TOWER_S, got / TOWER_S * 60.0], absf(got / TOWER_S - Walker.CLIMB_MS) < Walker.CLIMB_MS * 0.05)
 	print("  its facade rises %.0f m over the street in the engine: %.0f minutes at %.2f m/min, %.0f at Alain Robert's 2.1" % [tall.height, tall.height / Walker.CLIMB_M_MIN, Walker.CLIMB_M_MIN, tall.height / 2.1])
+	# Space lets go (task I8): the walker meets the air it's in at once, and its first frame walking is a fall, not a
+	# step on the street it started the climb from.
 	hold.move = 0.0
 	hold.act = true
+	var frames := 0
+	while w.mode == Walker.Mode.CLIMB and frames < 5:
+		await physics_frame
+		frames += 1
+	var floored: bool = w.is_on_floor()
 	await physics_frame
-	await physics_frame
-	return ok
+	return _check("let go %.1f m up: on a floor as it lets go %s, %.3f s in the air after its first frame walking" % [got, floored, w._air_s],
+			w.mode == Walker.Mode.WALK and not floored and w._air_s > 0.0) and ok
 
 
 ## A place at the foot of Smith Tower's punched facade: {at, n, top, height}, or {}.
@@ -584,6 +719,25 @@ func _the_plank(ride: Node) -> bool:
 	while r.changing_over():
 		await physics_frame
 	ok = _check("riding again, with the free-ride's push (%.1f m/s)" % r.profile.skate_max, not r.on_skins() and r.profile.skate_max == push) and ok
+	# A profile set halfway through a change-over to skins, as the menu's pick, an event's start or a free-ride's does (task
+	# I8): the change-over ends there, nothing of it is left, the HUD's line goes, and nothing finishes it later.
+	var riding: Resource = r.profile
+	r.velocity = Vector3.ZERO
+	var began: bool = ride.change_over()
+	await _seconds(0.5)
+	ride._update_trick_hud()
+	var during: String = ride._trick.text
+	r.profile = riding
+	var left := []
+	for k in ["_change_left", "_change_to", "_ride_profile", "_walk_v", "_tuck_wait"]:
+		if r.get(k):
+			left.append(k)
+	ride._update_trick_hud()
+	var after: String = ride._trick.text
+	await _seconds(load(riding.skins_path).change_s + 0.5)
+	ok = _check("a profile set mid change-over ends it: \"%s\", then \"%s\", left set %s, riding still %s" % [during, after, left, not r.on_skins()],
+			began and during == "Changing over" and after != during and left.is_empty() and not r.changing_over() and not r.on_skins()
+			and r.profile == riding) and ok
 	ok = _check("T again and R: the push through a put-back too", ride.change_over()) and ok
 	while r.changing_over():
 		await physics_frame
@@ -636,13 +790,13 @@ func _the_plank(ride: Node) -> bool:
 	var stood: Vector3 = w.global_position
 	ride.fly_heli({"x": stood.x + 300.0, "z": stood.z, "mark": {}})
 	await physics_frame
-	var looking: String = ride._heli.phase
+	var looking: Heli.Phase = ride._heli.phase
 	ride._heli.sky.cancelled = true  # as find() coming back empty: its search over, not left moving the trees' target
 	ride._heli_failed()
 	for i in 10:
 		await physics_frame
-	ok = _check("a heli %s for a drop finds none: on foot where it stood (%.2f m off), walking again" % [looking, w.global_position.distance_to(stood)],
-			looking == "search" and ride.on_foot and ride.state == ride.State.RIDE and w.visible and w.is_physics_processing()
+	ok = _check("a heli in its %s for a drop finds none: on foot where it stood (%.2f m off), walking again" % [Heli.phase_name(looking), w.global_position.distance_to(stood)],
+			looking == Heli.Phase.SEARCH and ride.on_foot and ride.state == ride.State.RIDE and w.visible and w.is_physics_processing()
 			and not ride.rider.visible and w.global_position.distance_to(stood) < 0.5) and ok
 	var from: Vector3 = w.global_position
 	ride.fly_heli({"x": from.x + 300.0, "z": from.z, "mark": {}})
@@ -940,6 +1094,29 @@ func _find_walls(ride: Node, w: CharacterBody3D, style: int, heights: Vector2, c
 				return out
 			break
 	return out
+
+
+## A post 3 m high and 0.3 m square standing on p, on the land's layer: something built, as a walker on a stairway reads it.
+func _post(p: Vector3) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	b.collision_layer = Walker.LAND_LAYER
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 3.0, 0.3)
+	cs.shape = box
+	b.add_child(cs)
+	current_scene.add_child(b)
+	b.global_position = p + Vector3.UP * 1.5
+	return b
+
+
+## The pitch of the ground under a walker on a stairway, along the stairway: the height read 0.5 m either way.
+func _steps_deg(places, w: CharacterBody3D) -> float:
+	var at: Array = Walker.Stairs.at_s(w._stair, w._stair_s)
+	var way := Vector3(at[1].x, 0.0, at[1].y)
+	var a: Vector3 = w.global_position - way * 0.5
+	var b: Vector3 = w.global_position + way * 0.5
+	return rad_to_deg(atan(absf(places.world.height(b.x, b.z) - places.world.height(a.x, a.z))))
 
 
 ## Starts a free-ride at p and waits for it. The rider it's riding.
