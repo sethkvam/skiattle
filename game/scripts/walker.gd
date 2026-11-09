@@ -15,6 +15,10 @@ extends CharacterBody3D
 ##   - CLIMB: up a punched-window facade at the climbing rate, in metres, so a tower's stretch changes only how
 ##     many metres there are. Curtain walls and blank walls refuse it (Facades);
 ##   - MANTLE: onto a ledge up to arm's reach over the soles, from the ground or off the top of a climb.
+## _enter() is the one way between the modes, and does each one's entry and exit (task I8). A lock holds the keys
+## whatever the mode: stepping out of the bindings, clicking into them and down after a fall, each for a time
+## (Lock). A press of Space is the key going down, read before a lock takes the keys, so one held through a lock
+## presses nothing when it lifts.
 
 const RiderFigure = preload("res://scripts/rider_figure.gd")
 
@@ -82,11 +86,18 @@ const STAIR_EFFORT := 0.75
 const CLIMB_EFFORT := 0.65
 
 enum Mode { WALK, STAIRS, CLIMB, MANTLE }
+## What holds the walker where it stands, its keys let go, for a time: FREE holds nothing; STEPPING_OUT and CLICKING_IN
+## are BINDINGS_S in the bindings, DOWN is DOWN_S after a fall. The last a lock is set to wins: a hard landing while
+## clicking in calls the click-in off.
+enum Lock { FREE, STEPPING_OUT, CLICKING_IN, DOWN }
 
 ## A reason this walker can't do what was asked ("Too smooth to climb"), for the HUD.
 signal refused(why: String)
+## In the bindings, where it stands: ride.gd swaps the rider back in.
+signal clicked_in
 
-var mode := Mode.WALK
+var mode := Mode.WALK           # _enter() alone writes it
+var lock := Lock.FREE
 var driver: Object = null
 var move := 0.0
 var turn := 0.0
@@ -95,9 +106,10 @@ var profile: Resource
 var figure: RiderFigure
 var heading := Vector3.FORWARD
 var sunk := false               # in over the knees: the session puts it back, as a sunk rider
-var fallen := false
+var fallen: bool:               # down after a fall, for the figure
+	get:
+		return lock == Lock.DOWN
 var falls := 0
-var ready_to_ride := false      # clicked in: ride.gd swaps the rider back
 var relief := 1.0               # of the map's ground
 var stairs: Stairs              # of the map, or null
 var facades := Facades.new()
@@ -107,17 +119,15 @@ var stairs_taken: Array = []    # [{name, steps, t}]: every stairway walked to i
 var mantles := 0
 
 var _terrain: Node
-var _was_act := false
-var _bind_s := 0.0
-var _clicking := false
-var _down_s := 0.0
+var _was_act := false           # act as the driver last set it, before any lock
+var _lock_s := 0.0              # s left of the lock
 var _air_s := 0.0
 var _stair := {}                # the flight being walked ...
 var _stair_s := 0.0             # ... m along its line ...
 var _stair_sign := 1.0          # ... going this way along it ...
 var _stair_side := 1.0          # ... on this side of its line ...
 var _stair_t := 0.0             # ... for this long
-var _stair_wait_s := 0.0
+var _stair_wait_s := 0.0        # s until a stairway can be taken again, after one stopped it (STAIR_WAIT_S)
 var _wall_n := Vector3.ZERO     # the wall being climbed
 var _style_y := INF             # where its style was last read
 var _mantle_from := Vector3.ZERO
@@ -399,23 +409,32 @@ func step_out(pos: Vector3, facing: Vector3, v: Vector3, prof: Resource) -> void
 		_build_figure(prof)
 	place(pos, facing)
 	velocity = v
-	_bind_s = BINDINGS_S
-	_clicking = false
+	_lock(Lock.STEPPING_OUT, BINDINGS_S)
 	visible = true
 	set_physics_process(true)
 	driver = Keys.new()
 
 
-## Starts clicking in, if there's something to stand on: "" or why not. ready_to_ride says when it's done.
+## Starts clicking in, if it's up, on dry land and on something to stand on: "" or why not. clicked_in says when
+## it's done. On a stairway it steps off the steps to see; refused, it is back on them where it was.
 func click_in() -> String:
-	if _clicking:
+	if lock == Lock.CLICKING_IN:
 		return ""
+	if lock == Lock.DOWN:
+		return "Down: up again in a moment"
+	if sunk:  # as rider.can_step_out() asks for dry land
+		return "Too deep to click in"
 	if mode == Mode.STAIRS:
+		var at := global_position
+		var v := velocity
 		_leave_stairs()
-	if mode != Mode.WALK or not is_on_floor() or fallen:
+		if not is_on_floor():
+			global_position = at
+			velocity = v
+			_enter(Mode.STAIRS)  # the flight, where it is along it and its time on it are as they were
+	if mode != Mode.WALK or not is_on_floor():
 		return "Nothing to stand on here to click in"
-	_clicking = true
-	_bind_s = BINDINGS_S
+	_lock(Lock.CLICKING_IN, BINDINGS_S)
 	return ""
 
 
@@ -425,8 +444,7 @@ func stop() -> void:
 	set_physics_process(false)
 	collision_layer = 0
 	collision_mask = 0
-	ready_to_ride = false
-	_clicking = false
+	_lock(Lock.FREE, 0.0)
 
 
 ## Standing at pos, with nothing under way.
@@ -436,27 +454,52 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	global_position = pos
 	heading = Vector3(facing.x, 0.0, facing.z).normalized()
 	velocity = Vector3.ZERO
-	mode = Mode.WALK
 	sunk = false
-	fallen = false
-	ready_to_ride = false
-	_clicking = false
-	_bind_s = 0.0
+	_lock(Lock.FREE, 0.0)
 	move = 0.0
 	turn = 0.0
 	act = false
 	_was_act = false
 	_air_s = 0.0
-	_down_s = 0.0
+	_stair_wait_s = 0.0
 	climbed_m = 0.0
 	holds_passed = 0
 	mantles = 0
 	falls = 0
 	stairs_taken.clear()
-	_find_floor()
+	_enter(Mode.WALK)
 	if figure:
 		figure.reset()
 		_pose_figure(1.0)
+
+
+## The one way into a mode: the old mode's exit, then the new one's entry. What a mode starts from (the flight and where
+## along it, the wall, the ledge) its caller sets first.
+##   - out of STAIRS: the speed is the walk's in plan, and no more than its pace;
+##   - into WALK: the floor that is under it now (_find_floor()). Walking reads is_on_floor() first thing, which a climb
+##     or a mantle would otherwise leave as it was at the wall's foot: a walker that let go 5 m up walked its first
+##     frame as if on the ground;
+##   - into CLIMB or MANTLE: at a standstill. A mantle counts, and goes from where the walker is.
+func _enter(to: Mode) -> void:
+	if mode == Mode.STAIRS and to != Mode.STAIRS:
+		velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(WALK_MS)
+	mode = to
+	match to:
+		Mode.WALK:
+			_find_floor()
+		Mode.CLIMB:
+			velocity = Vector3.ZERO
+		Mode.MANTLE:
+			velocity = Vector3.ZERO
+			_mantle_from = global_position
+			_mantle_t = 0.0
+			mantles += 1
+
+
+## Holds the keys for s, or with FREE lets go. One timer counts every lock.
+func _lock(what: Lock, s: float) -> void:
+	lock = what
+	_lock_s = s
 
 
 ## Meets what's under it now: is_on_floor() and its normal are otherwise from wherever it last moved.
@@ -486,8 +529,13 @@ func effort() -> float:
 
 ## What the HUD says it's doing.
 func status() -> String:
-	if _bind_s > 0.0:
-		return "Clicking in" if _clicking else "Out of the bindings, the skis on your back"
+	match lock:
+		Lock.STEPPING_OUT:
+			return "Out of the bindings, the skis on your back"
+		Lock.CLICKING_IN:
+			return "Clicking in"
+		Lock.DOWN:
+			return "Down: up again in %d s" % ceili(_lock_s)
 	match mode:
 		Mode.STAIRS:
 			return "On the steps, %d a minute" % roundi(STAIR_STEPS_MIN)
@@ -501,15 +549,22 @@ func status() -> String:
 func _physics_process(delta: float) -> void:
 	if driver:
 		driver.drive(self, delta)
-	if _bind_s > 0.0 or fallen:
+	var pressed := act and not _was_act  # before a lock takes the keys: Space held through one is no press after it
+	_was_act = act
+	_stair_wait_s = maxf(_stair_wait_s - delta, 0.0)
+	if lock != Lock.FREE:
 		move = 0.0
 		turn = 0.0
 		act = false
-		_bind_s -= delta
-		if _bind_s <= 0.0 and _clicking:
-			ready_to_ride = true
-	var pressed := act and not _was_act
-	_was_act = act
+		pressed = false
+		_lock_s -= delta
+		if _lock_s <= 0.0:
+			var was := lock
+			_lock(Lock.FREE, 0.0)
+			if was == Lock.CLICKING_IN:
+				clicked_in.emit()
+				if not is_physics_processing():  # ride.gd has the rider out in its place, and this walker put away
+					return
 	match mode:
 		Mode.WALK:
 			_walk(delta, pressed)
@@ -526,9 +581,6 @@ func _physics_process(delta: float) -> void:
 
 func _walk(delta: float, pressed: bool) -> void:
 	heading = heading.rotated(Vector3.UP, -turn * TURN_RATE * delta).normalized()
-	if fallen:
-		_down_s -= delta
-		fallen = _down_s > 0.0
 	var on_floor := is_on_floor()
 	if on_floor and pressed and _take_hold():
 		return
@@ -561,8 +613,7 @@ func _land(v: Vector3) -> void:
 	var into := maxf(-v.dot(get_floor_normal()), 0.0)
 	_air_s = 0.0
 	if into * into / (2.0 * G) > EFH_CRASH_M:
-		fallen = true
-		_down_s = DOWN_S
+		_lock(Lock.DOWN, DOWN_S)
 		falls += 1
 		velocity = Vector3.ZERO
 
@@ -684,12 +735,8 @@ func _flat(v: Vector3) -> Vector3:
 
 
 func _start_mantle(top: Vector3) -> void:
-	mode = Mode.MANTLE
-	velocity = Vector3.ZERO
-	_mantle_from = global_position
 	_mantle_to = top
-	_mantle_t = 0.0
-	mantles += 1
+	_enter(Mode.MANTLE)
 
 
 func _mantle(delta: float) -> void:
@@ -702,15 +749,13 @@ func _mantle(delta: float) -> void:
 	p.z = lerpf(_mantle_from.z, _mantle_to.z, across)
 	global_position = p
 	if t >= 1.0:
-		mode = Mode.WALK
-		_find_floor()
+		_enter(Mode.WALK)
 
 
 func _start_climb(face: Dictionary, n: Vector3) -> void:
-	mode = Mode.CLIMB
-	velocity = Vector3.ZERO
 	_wall_n = n
 	_style_y = global_position.y
+	_enter(Mode.CLIMB)
 	var to: Vector3 = face.position + n * (RADIUS + WALL_GAP_M)
 	to.y = global_position.y
 	# To the middle of a bay, where the windows are, if the wall goes on that far.
@@ -747,8 +792,7 @@ func _climb(delta: float, pressed: bool) -> void:
 	if step.y < 0.0:
 		var ground := KinematicCollision3D.new()
 		if test_move(global_transform, step + Vector3.DOWN * 0.02, ground) and ground.get_normal().y >= 0.5:
-			mode = Mode.WALK
-			_find_floor()
+			_enter(Mode.WALK)
 			return
 	var chest := to + Vector3.UP * CHEST_Y_M
 	var hit := _cast(chest + n * 0.2, chest - n * WALL_REACH_M)
@@ -777,17 +821,15 @@ func _climb(delta: float, pressed: bool) -> void:
 	global_position = to
 
 
+## Off the wall with a push away from it, onto whatever is under it: the ground at the wall's foot, or the air.
 func _let_go() -> void:
-	mode = Mode.WALK
 	velocity = _wall_n * 0.5
+	_enter(Mode.WALK)
 
 
 ## Takes the stairway it's walking along, if it's on its ground with enough of it left that way.
 func _catch_stairs() -> bool:
-	if stairs == null or Engine.get_physics_frames() % WATER_EVERY != 0:
-		return false
-	if _stair_wait_s > 0.0:
-		_stair_wait_s -= WATER_EVERY / float(Engine.physics_ticks_per_second)
+	if stairs == null or _stair_wait_s > 0.0 or Engine.get_physics_frames() % WATER_EVERY != 0:
 		return false
 	var p := global_position
 	var near: Dictionary = stairs.near(Vector2(p.x, p.z), STAIR_CATCH_M)
@@ -812,7 +854,7 @@ func _catch_stairs() -> bool:
 	_stair_s = near.s
 	_stair_sign = sign_along * signf(move)
 	_stair_t = 0.0
-	mode = Mode.STAIRS
+	_enter(Mode.STAIRS)
 	figure.ease_by(p - to)
 	global_position = to
 	return true
@@ -857,6 +899,7 @@ func _walk_stairs(delta: float) -> void:
 	s = clampf(s, 0.0, f.length)
 	var from := global_position
 	var to := _stair_point(f, s, _stair_side, from.y)
+	var walked := to - from  # this frame's way along the steps: a swap to the line's far side below adds none to it
 	if not _fits(to + Vector3.UP * 0.5, true):
 		# Round it on the far side of the line, or give up on these steps for a moment.
 		to = _stair_point(f, s, -_stair_side, from.y)
@@ -869,7 +912,9 @@ func _walk_stairs(delta: float) -> void:
 		figure.ease_by(from - to)
 	_stair_s = s
 	global_position = to
-	velocity = (to - from) / delta
+	# The swap is 0.9 m across in a frame, 54 m/s, which the chase camera, the HUD's km/h and the figure's stride
+	# would read as speed. The figure eases across it instead.
+	velocity = walked / delta
 	_phase += PI * STAIR_STEPS_MIN / 60.0 * delta * going
 	if ended:
 		stairs_taken.append({"name": f.name, "steps": f.steps, "t": _stair_t})
@@ -879,11 +924,9 @@ func _walk_stairs(delta: float) -> void:
 ## Back to walking from a stairway: its ramp may be steeper than a floor, so the capsule is lifted clear of it
 ## and let down onto what's there.
 func _leave_stairs() -> void:
-	mode = Mode.WALK
-	velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(WALK_MS)
 	global_position += Vector3.UP * 0.35
 	move_and_collide(Vector3.DOWN * 0.6)
-	_find_floor()
+	_enter(Mode.WALK)
 
 
 ## Too deep to walk in a lake's or the Sound's collider: on this layer a walker has no footing, so it goes on
