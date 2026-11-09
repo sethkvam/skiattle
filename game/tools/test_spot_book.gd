@@ -4,7 +4,8 @@
 #    on made spots: the 3 m reach beside a line and past its end, and the height band over and under it.
 # 2. A grind: a rideable rail is found by the grind, inside the rider's tick, with the HUD's line, and in the career
 #    file once that physics step has returned (task L3); the same rail ground again counts once. The Blaine Street Stairs' rail is flagged, so the rider can't lock to it.
-# 3. A wall ride, met from the air so the snow doesn't find it first.
+# 3. A wall ride, met from the air so the snow doesn't find it first. And one round a corner from one spot's wall onto
+#    another's, made 1,500 m up: both are found, from the ride's own record, as a grind's are (task I8).
 # 4. A spot cut back from a run keeps only its remnant's lines, and riding that remnant finds it.
 # 5. Passing: the autopilot rides the Admiral Way cross's qualification (no spot within 3 m of its line today),
 #    two timed runs with spots beside them, a line laid over a stair set and lines beside a ledge, a wall and a rail,
@@ -36,6 +37,10 @@ const WALLS_TRIED := 12 # walls tried in turn: the ground or a building stops so
 const WALL_V := 12.0    # m/s at the wall, 25° off it, as test_wall_rides.gd
 const WALL_DEG := 25.0
 const WALL_OVER_M := 1.5  # m over the ground the rider meets the wall from
+const CORNER_DEG := 20.0  # the second made wall turns in this far from the first: 3.8 m/s into it at 11, under WALL_CRASH_V
+const CORNER_RUN_M := 4.0 # m along the first made wall from where the rider meets it to the corner
+const CORNER_ID := 900000 # the made walls' spot ids, past any the map's list gives
+const WALL_M := 8.0       # m, each made wall's length
 const BAR_W_M := 0.2    # m, the widest spot's half width (spots.gd LEDGE_W): the cast's inner cylinder stops this short
 const CAST_HALF_H := 4.0  # m, the outer cylinder: past the book's 3 m under a rail's bar, which only its posts reach
 const STAIR_MIN_M := 25.0
@@ -71,7 +76,7 @@ func _run() -> void:
 	await _load()
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var ok := true
-	for part: Callable in [_who_counts, _the_rule, _grinds, _wall_ride, _cut_back, _passing, _restart, _renumbered]:
+	for part: Callable in [_who_counts, _the_rule, _grinds, _wall_ride, _wall_corner, _cut_back, _passing, _restart, _renumbered]:
 		var t1 := Time.get_ticks_msec()
 		ok = await part.call() and ok
 		print("  %s in %.1fs" % [part.get_method(), (Time.get_ticks_msec() - t1) / 1000.0])
@@ -263,6 +268,78 @@ func _wall_ride() -> bool:
 			break
 	_stop()
 	return _check("a wall is found by riding it (%d tried), and the file says so" % tried, named != "" and _on_disk().get(named, {}).get("how", "") == "wall")
+
+
+## Two walls of two spots of the book's own making, 1,500 m over the map, out of the snow's reach: the second turns 20°
+## in from the end of the first, so a ride along the first runs into the corner and on along the second. Both are found
+## as walls, and the book keeps no latch of its own (_wall_spot): it reads the ride's spot_ids. Before I8 the book cast
+## one ray at the wall as the ride began, and found only the first. The rider lets go of the key on the second wall, which
+## ends the ride there. Each made spot leaves the book and the file after.
+func _wall_corner() -> bool:
+	print("a wall ride round a corner")
+	var rider: CharacterBody3D = _ride.rider
+	var corner := Vector3(0.0, 1500.0, 0.0)
+	var turn := deg_to_rad(CORNER_DEG)
+	var ids := [CORNER_ID, CORNER_ID + 1]
+	var made := []
+	# The first face is z = 0 from x = -WALL_M to 0, facing -z; the second goes on from the corner turned in towards -z.
+	var faces := [[corner + Vector3(-WALL_M, 0.0, 0.0), corner], [corner, corner + Vector3(cos(turn), 0.0, -sin(turn)) * WALL_M]]
+	for k in 2:
+		var fa: Vector3 = faces[k][0]
+		var fb: Vector3 = faces[k][1]
+		var along := (fb - fa).normalized()
+		var body := StaticBody3D.new()
+		body.collision_layer = 1 | Spots.SPOT_LAYER
+		body.set_meta("spot_id", float(ids[k]))  # a float, as the JSON gives it
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(WALL_M, 20.0, 0.6)
+		cs.shape = box
+		body.add_child(cs)
+		_scene.add_child(body)
+		var back := along.cross(Vector3.UP)  # into the wall, away from the face the rider meets
+		body.global_transform = Transform3D(Basis(along, Vector3.UP, back), (fa + fb) / 2.0 + back * 0.3)
+		var spot := {"id": ids[k], "key": "wall:corner-test-%d" % k, "kind": "wall", "name": "", "depth": 20.0,
+				"lines": [PackedVector3Array([fa + Vector3.UP * 10.0, fb + Vector3.UP * 10.0])]}
+		_book.spots.append(spot)
+		_book._by_id[spot.id] = spot
+		made.append([body, spot])
+	_finds.clear()
+	var n := Vector3.FORWARD  # the first face's normal, -z
+	var way := Vector3.RIGHT
+	var a := deg_to_rad(WALL_DEG)
+	var dir: Vector3 = way * cos(a) - n * sin(a)
+	var off := Rider.RADIUS + 0.4
+	var start: Vector3 = corner + Vector3(-CORNER_RUN_M, 0.0, 0.0) + n * off - way * (off / tan(a))
+	await _hover(start)
+	rider.driver = null
+	rider.place(start, dir)
+	rider.velocity = dir * WALL_V
+	rider.wall_ride = true
+	# Let go CORNER_RUN_M along the second wall, short of its end: past an end the ride follows the box round.
+	var let_go: Vector3 = corner + (faces[1][1] - corner).normalized() * CORNER_RUN_M
+	for i in 120:
+		await physics_frame
+		_cam.global_position = rider.global_position + Vector3.UP * 5.0
+		if (rider.global_position - let_go).dot(faces[1][1] - corner) > 0.0:
+			rider.wall_ride = false
+		if not rider.wall_rides.is_empty():
+			break
+	rider.wall_ride = false
+	var ride: Dictionary = rider.wall_rides[0] if not rider.wall_rides.is_empty() else {}
+	var found: Array = _finds.filter(func(f: Array) -> bool: return f[1] == "wall").map(func(f: Array) -> int: return f[0].id)
+	_stop()
+	for m: Array in made:
+		m[0].queue_free()
+		_book.spots.erase(m[1])
+		_book._by_id.erase(m[1].id)
+		_book.career.found.erase(m[1].key)
+	_book.career.save()
+	_book.refresh_menu()
+	var ok := _check("round a %.0f° corner: %.1f m along the two walls (%s), spots %s on its record, the book found %s" % [CORNER_DEG,
+			ride.get("distance_m", 0.0), ride.get("why", "no ride"), ride.get("spot_ids", "none"), found],
+			found == ids and ride.get("spot_ids", []) == ids)
+	return _check("the book keeps no wall latch of its own", not "_wall_spot" in _book) and ok
 
 
 ## A rideable spot a run cut back keeps only its remnant's lines, and riding that remnant finds it. On today's

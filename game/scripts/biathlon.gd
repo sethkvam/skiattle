@@ -184,8 +184,12 @@ class Bank:
 		return down.count(false)
 
 
-## The race's order: loop, bout, penalties, loop, bout, penalties, loop, finish.
+## The race's order: loop, bout, penalties, loop, bout, penalties, loop, finish. Its steps are its own: start_bout() on
+## the mat, fire() for each shot, end_bout(), lap_at() round the laps owed, next_loop() and finish(). ride.gd calls them
+## and writes none of its fields; each step takes the race on only from the phase it follows, and is a no-op from any
+## other, so the order can't be skipped or run twice.
 class Race:
+	enum Phase {LOOP, SHOOT, PENALTY, FINISHED}
 	var event: Dictionary
 	var mat := Vector3.ZERO
 	var lane := Vector3.FORWARD   # horizontal, from the mat to the targets
@@ -194,7 +198,7 @@ class Race:
 	var sway: Sway
 	var loop                      # Course, mat to mat
 	var lap                       # Course: one penalty lap, mat to mat
-	var phase := "loop"           # "loop", "shoot" or "penalty"
+	var phase := Phase.LOOP
 	var loop_i := 0               # the loop being skied, from 0
 	var bout := 0                 # the bout being shot or next, from 0
 	var shots := 0                # fired this bout
@@ -202,7 +206,7 @@ class Race:
 	var penalty_laps := 0         # owed after the last bout
 	var penalty_done := 0         # laps of them finished
 	var penalty_total := 0
-	var falls := 0
+	var falls := 0                # every fall in the race, each as it happens (fell())
 	var stopped_m := 0.0          # how far from the mat's middle the rider last stopped
 	var _terrain: Node
 
@@ -218,32 +222,44 @@ class Race:
 		loop = line(e.name, e.loop)
 		lap = line("Penalty loop", e.penalty)
 
+	## The stance of the bout on the mat. Off the mat there is none: after the second bout, bout names no bout at all.
 	func stance() -> String:
-		return BOUTS[bout]
+		return BOUTS[bout] if phase == Phase.SHOOT else ""
 
 	func last_loop() -> bool:
 		return loop_i == LOOPS - 1
 
-	func start_bout() -> void:
-		phase = "shoot"
+	## Stopped on the mat, off_m from its middle: the bout begins, with the targets up and the breath let go. Only at a
+	## loop's end with a bout left to shoot; returns whether it began.
+	func start_bout(off_m := 0.0) -> bool:
+		if phase != Phase.LOOP or bout >= BOUTS.size():
+			return false
+		stopped_m = off_m
+		phase = Phase.SHOOT
 		shots = 0
 		bank.reset()
 		sway.let_breathe()  # a bout's held breath, or its gasp, is over by the next mat
+		return true
 
 	func muzzle() -> Vector3:
 		return mat + Vector3.UP * EYE_Y_M[stance()]
 
-	## Fires down the line through the aim, breath and sway included. Returns the target hit or -1.
+	## Fires down the line through the aim, breath and sway included. Returns the target hit or -1. On the mat, five a bout.
 	func fire(aim: Vector2) -> int:
+		if phase != Phase.SHOOT or shots >= SHOTS:
+			return -1
 		shots += 1
 		var hit: Variant = bank.cross(muzzle(), bank.world(aim + sway.offset))
 		return -1 if hit == null else bank.score(hit, stance())
 
 	func bout_over() -> bool:
-		return shots >= SHOTS
+		return phase == Phase.SHOOT and shots >= SHOTS
 
-	## The bout is over: each target left standing is a penalty lap. Returns the laps.
+	## The bout's five shots fired: each target left standing is a penalty lap, skied before the next loop. Returns the laps,
+	## or -1 for a bout not over, which stays on the mat.
 	func end_bout() -> int:
+		if not bout_over():
+			return -1
 		var missed := bank.standing()
 		results.append({"stance": stance(), "hits": SHOTS - missed, "misses": missed})
 		penalty_laps = missed
@@ -251,8 +267,32 @@ class Race:
 		penalty_total += missed
 		bout += 1
 		loop_i += 1
-		phase = "penalty" if missed > 0 else "loop"
+		phase = Phase.PENALTY if missed > 0 else Phase.LOOP
 		return missed
+
+	## s m round the laps owed (penalty_course()): the laps done, each counted 3 m short of the mat, as a line's end is.
+	func lap_at(s: float) -> void:
+		if phase == Phase.PENALTY:
+			penalty_done = mini(floori((s + 3.0) / lap.length), penalty_laps)
+
+	## The laps owed skied: on to the next loop.
+	func next_loop() -> void:
+		if phase == Phase.PENALTY:
+			phase = Phase.LOOP
+
+	## Over the line at the end of the last loop.
+	func finish() -> void:
+		if phase == Phase.LOOP and last_loop():
+			phase = Phase.FINISHED
+
+	## A fall, counted as it happens: putting the rider back (R, or onto the lap) clears the rider's own list of them.
+	func fell() -> void:
+		if phase != Phase.FINISHED:
+			falls += 1
+
+	## The falls as the result says them.
+	func falls_line() -> String:
+		return "no falls" if falls == 0 else "%d fall%s" % [falls, "" if falls == 1 else "s"]
 
 	## The laps owed as one line, mat to mat and round again.
 	func penalty_course():

@@ -258,22 +258,22 @@ class Session:
 		score.lose()
 
 	func grinded(g: Dictionary) -> int:
-		if watch and watch.fresh:
-			watch.grinds.append(g)
+		if watch:
+			watch.grinded(g)
 		var points: int = load("res://scripts/scoring.gd").grind_points(g)
 		_trick(points)
 		return points
 
 	func wall_rode(w: Dictionary) -> int:
-		if watch and watch.fresh:
-			watch.wall_rides.append(w)
+		if watch:
+			watch.wall_rode(w)
 		var points: int = load("res://scripts/scoring.gd").wall_points(w)
 		_trick(points)
 		return points
 
 	func manualled(m: Dictionary) -> int:
-		if watch and watch.fresh:
-			watch.manuals.append(m)
+		if watch:
+			watch.manualled(m)
 		var points: int = load("res://scripts/scoring.gd").manual_points(m)
 		_trick(points)
 		return points

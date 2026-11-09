@@ -42,6 +42,22 @@ const CHECK_S := 0.8        # s into the hover it reads again, with the ground a
 const PICKUP_UP_M := 5.0    # m over the rider it picks up
 const FROM_AWAY_M := 180.0  # m away it comes from
 const FROM_UP_M := 60.0     # m up
+## The ways in it tries, in order: from straight behind, then turned further round, each first at FROM_AWAY_M and
+## FROM_UP_M (18 deg down), then 45 deg and 72 deg down over the same 190 m, so the pickup keeps its PICKUP_S and speed.
+const WAYS_IN_DEG := [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0]
+const WAYS_DOWN_M := [[FROM_AWAY_M, FROM_UP_M], [134.2, 134.2], [FROM_UP_M, FROM_AWAY_M]]
+const CABIN_R_M := 2.5      # m round the cabin kept clear on its way in: Machine's 1.6 x 1.7 x 4.2 m cabin fits in it ...
+const CABIN_NEAR_M := 5.0   # ... till this far from the pickup, which a ray finishes: the rider may stand by a wall
+const SIGHT_STEP_M := 20.0  # m between the ground's heights read under a line of sight, where its collider isn't built
+## Where the pickup is watched from: on the rider's side of the machine, ahead of the pickup along the way in, at these
+## m from it, nearest last for a narrow street, and turned off the way in by these degrees, PICKUP_CAM_UP_M over the
+## pickup; and then from over the street. A spot must see the cabin at every physics frame of the pickup.
+const PICKUP_CAM_M := [28.0, 22.0, 16.0]
+const PICKUP_CAM_DEG := [40.0, -40.0, 75.0, -75.0, 10.0, -10.0]
+const PICKUP_CAM_UP_M := 2.0  # 7 m over the street
+const PICKUP_OVER_M := Vector2(10.0, 25.0)  # m back along the way in, and up
+const PICKUP_LOOK := 0.3    # of the way from the machine to the rider the pickup's camera looks at: both in frame
+const CAM_JOIN := 0.25      # of the cruise in which the camera goes from the pickup's spot to its place behind
 const CAM_BACK_M := 40.0    # m behind it the camera flies ...
 const CAM_UP_M := 16.0      # ... and over it ...
 const CAM_SIDE_M := 10.0    # ... and to one side
@@ -51,9 +67,19 @@ const CAM_CLEAR_M := 1.5    # m it stays over the ground
 const FOV := 60.0
 const LOCKED := "The heli opens with the city's goal"
 const PROMPT := "Pick where the heli drops you"
+const SKIP_KEY := "Space: skip the flight"
 
 const LAND := 1
 const WATER := 4
+
+## A flight's phases, in order: the map up to pick on, the drop looked for, the machine in to the rider, the cruise,
+## and the hover over the drop till the door opens. Flight._enter_phase() is the one place a flight's phase is written.
+enum Phase { PICK, SEARCH, PICKUP, CRUISE, HOVER }
+
+
+## A phase's name in lower case, for a file or a line.
+static func phase_name(p: Phase) -> String:
+	return Phase.keys()[p].to_lower()
 
 
 ## Where a drop may go on one map.
@@ -331,37 +357,53 @@ class Machine extends Node3D:
 			queue_free()
 
 
-## One flight, from a pick on the map to the rider let go. ride.gd ticks it in State.HELI.
+## One flight, from the phone to the rider let go, through its Phase. ride.gd makes it as the map opens, hands it the
+## pick (go()), and ticks it in State.HELI.
 class Flight:
 	var ride
 	var sky: Finder
 	var drop := {}              # what Finder found: {pos, kind, what, m, dir, slope_deg}
-	var phase := "search"       # "search", "pickup", "cruise", "hover"
+	var phase := Phase.PICK     # written only by _enter_phase()
 	var flight_m := 0.0
 	var moved_m := 0.0          # m the hover's second look moved the drop
+	var shot := {}              # how the pickup's shot was set up: {turn_deg, down_deg, cam, seen, looks, clear, tried, sights, ms}
 	var cam: Camera3D
 	var machine: Machine
+	var hud: Control            # the flight's line and its key, while the riding HUD is down (ride.gd's ENTER)
+	var _line: Label
+	var _key: Label
 	var _t := 0.0
 	var _checked := false
 	var _spot: Node3D           # where the trees' colliders follow
 	var _from := Vector3.ZERO   # where it picks up
 	var _to := Vector3.ZERO     # the door over the drop
 	var _dir := Vector3.FORWARD
+	var _away := Vector3.ZERO   # where it comes in from
+	var _pick_cam := Vector3.ZERO  # where the pickup is watched from
+	var _pick_seen := false     # a spot was found; else the pickup's camera is the cruise's, pulled in front of what's between
 	var _cruise_y := 0.0
 	var _cruise_s := CRUISE_MIN_S
-	var _cam0 := Vector3.ZERO
 	var _look0 := Vector3.ZERO
 	var _facing := Vector3.ZERO
 	var _pick := Vector2.ZERO
 	var _mark_dir := Vector3.ZERO
 	var _delta := 0.0
+	var _cast := PhysicsShapeQueryParameters3D.new()
+	var _ball := SphereShape3D.new()
 
 	func _init(r) -> void:
 		ride = r
 		sky = Finder.new(r)
+		_cast.shape = _ball
+		_cast.collision_mask = LAND
+
+	## The shot has begun: the machine is on its way in.
+	func flying() -> bool:
+		return phase >= Phase.PICKUP
 
 	## From the pick {x, z, mark}: finds where it goes, then starts the shot, or gives up.
 	func go(p: Dictionary) -> void:
+		_enter_phase(Phase.SEARCH)
 		var root: Node = ride.get_parent()
 		_spot = Node3D.new()
 		_spot.name = "HeliSpot"
@@ -372,41 +414,58 @@ class Flight:
 		var t0 := Time.get_ticks_usec()
 		var d: Dictionary = await sky.find(p.x, p.z, p.mark, _spot)
 		if sky.cancelled or not is_instance_valid(ride) or ride._heli != self:  # the ride ended while it looked
-			if is_instance_valid(_spot):
-				_spot.queue_free()  # not stopped, only no longer wanted
+			for n in [_spot, hud]:
+				if is_instance_valid(n):
+					n.queue_free()  # not stopped, only no longer wanted
 			return
 		if d.is_empty():
 			ride._heli_failed()
-			_spot.queue_free()
+			stop()
 			return
 		d.search_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		d.tried = sky.tried
 		drop = d
 		var r: CharacterBody3D = ride._free_body()
 		_from = r.global_position + Vector3.UP * PICKUP_UP_M
+		_look0 = r.global_position + Vector3.UP * 1.2
 		_set_drop()
 		var way := Vector2(_to.x - _from.x, _to.z - _from.z)
 		flight_m = way.length()
 		_dir = Vector3(way.x, 0.0, way.y).normalized() if flight_m > 1.0 else r.heading
 		_cruise_y = _path_top() + CRUISE_CLEAR_M
 		_cruise_s = clampf(flight_m / CRUISE_MS / TIME_SQUEEZE, CRUISE_MIN_S, CRUISE_MAX_S)
-		machine = Machine.new()
-		root.add_child(machine)
-		var chased: Camera3D = ride.chase
-		_cam0 = chased.global_position
-		_look0 = r.global_position + Vector3.UP * 1.2
-		cam = Camera3D.new()
-		cam.name = "HeliCamera"
-		cam.far = chased.far
-		cam.fov = FOV
-		root.add_child(cam)
-		cam.global_position = _cam0
-		cam.make_current()
-		if ride._terrain:
-			ride._terrain.set_camera(cam)
-		phase = "pickup"
+		_enter_phase(Phase.PICKUP)
+
+	## The one place phase is written, with what each phase starts with: its line and key; for the pickup the machine,
+	## the camera and where both go; from the cruise on the rider out of sight, aboard from the skis or on foot; for
+	## the hover the door over the drop and its second look to come.
+	func _enter_phase(p: Phase) -> void:
+		phase = p
 		_t = 0.0
-		ride._middle.text = _say()
+		if p >= Phase.CRUISE:
+			ride._free_body().visible = false
+		match p:
+			Phase.SEARCH:
+				_show("Heli: looking for a place to drop", "")
+			Phase.PICKUP:
+				var t0 := Time.get_ticks_usec()
+				_set_shot()
+				shot.ms = (Time.get_ticks_usec() - t0) / 1000.0
+				var root: Node = ride.get_parent()
+				machine = Machine.new()
+				root.add_child(machine)
+				cam = Camera3D.new()
+				cam.name = "HeliCamera"
+				cam.far = ride.chase.far
+				cam.fov = FOV
+				root.add_child(cam)
+				ride._use_camera(cam)
+				_pickup()
+				_show(_say(flight_m), SKIP_KEY)
+			Phase.HOVER:
+				_checked = false
+				_pose(_to)
+				_show("Heli: over %s, the door opens" % _about(), "")
 
 	## Where the door goes for the drop as it stands, and what it faces.
 	func _set_drop() -> void:
@@ -416,11 +475,35 @@ class Flight:
 		if drop.get("dir", Vector3.ZERO) == Vector3.ZERO:
 			drop.dir = sky.places.downhill(q.x, q.z, _facing) if drop.kind == "ground" else _facing
 
-	func _say() -> String:
-		return "Heli: %.1f km to %s, %d s at 252 km/h" % [flight_m / 1000.0, _about(), roundi(flight_m / CRUISE_MS)]
+	## The line for left_m still to fly, at the H125's cruise.
+	func _say(left_m: float) -> String:
+		return "Heli: %.1f km to %s, %d s at 252 km/h" % [left_m / 1000.0, _about(), roundi(left_m / CRUISE_MS)]
 
 	func _about() -> String:
 		return {"run": "a run's start", "stop": "a bus stop", "gate": "an event's gate", "lift": "the top of the lift"}.get(drop.what, "the %s" % drop.what)
+
+	## The flight's line at the top, where the clock stands, and its key on the bottom line, where the legend does.
+	func _show(line: String, key: String) -> void:
+		if hud == null:
+			hud = Control.new()
+			hud.name = "HeliHud"
+			hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+			hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ride._hud.add_child(hud)
+			_line = ride._label(hud, 30, Vector2.ZERO)
+			_line.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_line.offset_left = -600
+			_line.offset_right = 600
+			_line.offset_top = 16
+			_key = ride._label(hud, 16, Vector2.ZERO)
+			_key.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			_key.grow_vertical = Control.GROW_DIRECTION_BEGIN
+			_key.offset_left = 24
+			_key.offset_top = -16
+			_key.offset_bottom = -16
+		_line.text = line
+		_key.text = key
 
 	## The highest thing along the way, m.
 	func _path_top() -> float:
@@ -433,34 +516,133 @@ class Flight:
 				top = maxf(top, t.y)
 		return top
 
+	## Where it comes in from and where that's watched from. Of the ways in (WAYS_IN_DEG, WAYS_DOWN_M), the first with
+	## nothing in its cabin's way and a camera spot that sees the cabin at every physics frame of the pickup, with
+	## nothing between. With none, the way and spot that see it most, a clear way first; and with no spot at all, the
+	## cruise's place behind the pickup, pulled in front of what's between as the cruise's camera is.
+	func _set_shot() -> void:
+		_away = _from - _dir * FROM_AWAY_M + Vector3.UP * FROM_UP_M
+		_pick_cam = _from + _cruise_cam()
+		_pick_seen = false
+		var looks := int(PICKUP_S * Engine.physics_ticks_per_second) + 1
+		shot = {"turn_deg": 0.0, "down_deg": rad_to_deg(atan2(FROM_UP_M, FROM_AWAY_M)), "cam": "behind, pulled in", "seen": 0, "looks": looks,
+				"clear": false, "tried": 0, "sights": 0}
+		var best := -1
+		for turn: float in WAYS_IN_DEG:
+			var back := -_dir.rotated(Vector3.UP, deg_to_rad(turn))
+			for down: Array in WAYS_DOWN_M:
+				var away: Vector3 = _from + back * down[0] + Vector3.UP * down[1]
+				var clear := _clear_way(away)
+				var bonus := 1 if clear else 0
+				for c: Dictionary in _pickup_cams(away):
+					shot.tried += 1
+					var seen := _sees(c.at, away, looks, (best - bonus) / 2 + 1)
+					if seen * 2 + bonus > best:
+						best = seen * 2 + bonus
+						_away = away
+						_pick_cam = c.at
+						_pick_seen = true
+						shot.merge({"turn_deg": turn, "down_deg": rad_to_deg(atan2(down[1], down[0])), "cam": c.name, "seen": seen, "clear": clear}, true)
+					if best == looks * 2 + 1:
+						return
+
+	## The spots a pickup coming in from away may be watched from, in PICKUP_CAM_M's and PICKUP_CAM_DEG's order,
+	## [{at, name}]: each over the ground, in the open with the pickup, and touching nothing.
+	func _pickup_cams(away: Vector3) -> Array:
+		var come := _level(_from - away)
+		var side := come.cross(Vector3.UP)
+		var out := []
+		for m: float in PICKUP_CAM_M:
+			for a: float in PICKUP_CAM_DEG:
+				var c := _from + (come * cos(deg_to_rad(a)) + side * sin(deg_to_rad(a))) * m + Vector3.UP * PICKUP_CAM_UP_M
+				if _spot_ok(c):
+					out.append({"at": c, "name": "%+.0f deg off its way, %.0f m" % [a, m]})
+		var over := _from - come * PICKUP_OVER_M.x + Vector3.UP * PICKUP_OVER_M.y
+		if _spot_ok(over):
+			out.append({"at": over, "name": "over the street"})
+		return out
+
+	func _spot_ok(c: Vector3) -> bool:
+		var h: float = sky.places.world.height(c.x, c.z)
+		if is_nan(h) or c.y < h + CAM_CLEAR_M or not _open(_from, c):
+			return false
+		_ball.radius = 1.0
+		_cast.transform = Transform3D(Basis.IDENTITY, c)
+		_cast.motion = Vector3.ZERO
+		return sky.space.intersect_shape(_cast, 1).is_empty()
+
+	## At how many of the pickup's looks frames the camera at c sees the cabin coming in from away: every 4th frame from
+	## the far end first, then those between, so that a spot that misses shows it soon; it stops once it can't reach need.
+	func _sees(c: Vector3, away: Vector3, looks: int, need: int) -> int:
+		var n := 0
+		var read := 0
+		for first in 4:
+			for i in range(first, looks, 4):
+				if n + looks - read < need:
+					return n
+				read += 1
+				shot.sights += 1
+				if _open(c, _cabin(away.lerp(_from, smoothstep(0.0, 1.0, float(i) / (looks - 1))))):
+					n += 1
+		return n
+
+	## Whether the cabin can come in from away to the pickup with nothing in its way: a ball round it to CABIN_NEAR_M
+	## off, then a ray, since any way in meets what stands beside the pickup there.
+	func _clear_way(away: Vector3) -> bool:
+		var near := _cabin(_from) + (away - _from).normalized() * CABIN_NEAR_M
+		_ball.radius = CABIN_R_M
+		_cast.transform = Transform3D(Basis.IDENTITY, _cabin(away))
+		_cast.motion = near - _cabin(away)
+		var safe: PackedFloat32Array = sky.space.cast_motion(_cast)
+		return safe[0] >= 1.0 and _over_ground(_cabin(away), near, CABIN_R_M) and _open(near, _cabin(_from))
+
+	## Nothing between a and b: no collider, and the ground under the line, read off its heights where its collider
+	## isn't built yet.
+	func _open(a: Vector3, b: Vector3) -> bool:
+		var ray := PhysicsRayQueryParameters3D.create(a, b, LAND)
+		return sky.space.intersect_ray(ray).is_empty() and _over_ground(a, b, 0.0)
+
+	func _over_ground(a: Vector3, b: Vector3, room: float) -> bool:
+		var n := maxi(ceili(a.distance_to(b) / SIGHT_STEP_M), 1)
+		for i in n + 1:
+			var q := a.lerp(b, float(i) / n)
+			var h: float = sky.places.world.height(q.x, q.z)
+			if not is_nan(h) and q.y < h + room:
+				return false
+		return true
+
 	## Skips what's left of the flight, for the player who's seen it, and for a test.
 	func skip() -> void:
-		if phase == "pickup" or phase == "cruise":
-			ride._free_body().visible = false
-			_enter_hover()
+		if phase == Phase.PICKUP or phase == Phase.CRUISE:
+			_enter_phase(Phase.HOVER)
 
 	func tick(delta: float) -> void:
-		if phase == "search":
+		if not flying():
 			return
 		_t += delta
 		_delta = delta
 		match phase:
-			"pickup":
+			Phase.PICKUP:
 				_pickup()
-			"cruise":
+			Phase.CRUISE:
 				_cruise()
-			"hover":
+			Phase.HOVER:
 				_hover()
+		if phase == Phase.CRUISE:
+			_line.text = _say(Vector2(machine.global_position.x - _to.x, machine.global_position.z - _to.z).length())
 
+	## In from away, turning from the way it comes to the way it goes over the last of it, watched from the pickup's spot.
 	func _pickup() -> void:
 		var f := smoothstep(0.0, 1.0, _t / PICKUP_S)
-		var away := _from - _dir * FROM_AWAY_M + Vector3.UP * FROM_UP_M
-		_pose(away.lerp(_from, f))
-		_shoot(_cam0.lerp(_from + _cruise_cam(), f), _look0.lerp(machine.global_position, f))
+		_pose(_away.lerp(_from, f), _level(_from - _away).slerp(_dir, smoothstep(0.6, 1.0, f)))
+		var look := _cabin(machine.global_position).lerp(_look0, PICKUP_LOOK)
+		if _pick_seen:
+			cam.global_position = _pick_cam
+			cam.look_at(look, Vector3.UP)
+		else:
+			_shoot(_pick_cam, look)
 		if _t >= PICKUP_S:
-			ride._free_body().visible = false  # on board, from the skis or on foot
-			phase = "cruise"
-			_t = 0.0
+			_enter_phase(Phase.CRUISE)
 
 	func _cruise() -> void:
 		var f := minf(_t / _cruise_s, 1.0)
@@ -469,15 +651,9 @@ class Flight:
 		var q := _from.lerp(_to, along)
 		q.y = y
 		_pose(q)
-		_shoot(q + _cruise_cam(), q)
+		_shoot(_pick_cam.lerp(q + _cruise_cam(), smoothstep(0.0, CAM_JOIN, f)), q)
 		if f >= 1.0:
-			_enter_hover()
-
-	func _enter_hover() -> void:
-		phase = "hover"
-		_t = 0.0
-		_checked = false
-		_pose(_to)
+			_enter_phase(Phase.HOVER)
 
 	func _hover() -> void:
 		var f := smoothstep(0.0, 1.0, _t / HOVER_S)
@@ -513,14 +689,22 @@ class Flight:
 
 	func _let_go() -> void:
 		machine.leave(_dir)
-		cam.queue_free()
-		_spot.queue_free()
+		for n in [cam, _spot, hud]:
+			if is_instance_valid(n):
+				n.queue_free()
 		ride._heli_dropped(self)
 
-	func _pose(q: Vector3) -> void:
+	## The machine at q, facing way (the way it flies, if none).
+	func _pose(q: Vector3, way := Vector3.ZERO) -> void:
 		machine.global_position = q
-		var ahead := q + _dir * 10.0
-		machine.look_at(ahead, Vector3.UP)
+		machine.look_at(q + (way if way != Vector3.ZERO else _dir) * 10.0, Vector3.UP)
+
+	## The middle of the cabin of a machine whose door is at q.
+	func _cabin(q: Vector3) -> Vector3:
+		return q + Vector3.UP * 0.85
+
+	func _level(v: Vector3) -> Vector3:
+		return Vector3(v.x, 0.0, v.z).normalized()
 
 	func _cruise_cam() -> Vector3:
 		return -_dir * CAM_BACK_M + Vector3.UP * CAM_UP_M + _dir.cross(Vector3.UP) * CAM_SIDE_M
@@ -537,9 +721,9 @@ class Flight:
 		if at.distance_to(look) > 0.1:
 			cam.look_at(look, Vector3.UP)
 
-	## The ride ended with it in the air: nothing of it stays.
+	## The ride ended with it in the air, or before: nothing of it stays.
 	func stop() -> void:
 		sky.cancelled = true  # a go() still waiting on find() may or may not resume: a RefCounted's coroutines die with it
-		for n in [machine, cam, _spot]:
+		for n in [machine, cam, _spot, hud]:
 			if is_instance_valid(n):
 				n.queue_free()
