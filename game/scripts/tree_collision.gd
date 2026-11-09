@@ -1,9 +1,10 @@
 extends Node3D
 ## Trunk and bough collision for the lidar trees, streamed around the active camera (or `target`).
 ##
-## The map has ~895k trees, far too many colliders to build at load. This node keeps static
+## The map has ~895k trees, far too many colliders to build at load. This node keeps
 ## PhysicsServer3D bodies only for the 64 m cells within `radius` of the target and frees them
-## once they fall `cell_m` behind that. Each cell is one static body holding a cylinder shape per
+## once they fall `cell_m` behind that. Each cell is one kinematic body, asleep and never moved (_build_cell()
+## says why it isn't static), holding a cylinder shape per
 ## trunk and per small conifer's boughs; shapes are shared between colliders of the same (rounded)
 ## size. Ray and shape queries that hit one report this node as the collider.
 ##
@@ -212,7 +213,13 @@ func _build_cell(c: Vector2i) -> void:
 	if n_trunks + n_boughs == 0:
 		return
 	var body := PhysicsServer3D.body_create()
-	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	# Kinematic, though nothing moves it, so the ground always comes first (task T6). Godot's motion recovery
+	# pushes a body out of each contact in the order its query meets them, and the push from one changes the
+	# depth it reads at the next. Jolt meets them layer by layer, static before kinematic, and within a layer in
+	# an order that follows each body's history: which cells were built and freed, and where Terrain3D's
+	# collision has been. As static bodies the cells shared a layer with the ground, so a rider leaning on a
+	# trunk beside a slope moved by up to millimetres by what rode before it.
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_KINEMATIC)
 	PhysicsServer3D.body_set_collision_layer(body, collision_layer)
 	PhysicsServer3D.body_set_collision_mask(body, 0)
 	PhysicsServer3D.body_attach_object_instance_id(body, get_instance_id())
@@ -220,6 +227,9 @@ func _build_cell(c: Vector2i) -> void:
 		_add_cylinders(body, d, ci)
 	if n_boughs > 0:
 		_add_cylinders(body, dg, ci)
+	# Asleep before it enters the space, after the mode and the shapes, which each wake it: awake, Jolt steps a
+	# kinematic body for half a second before it sleeps, about 0.15 ms a frame while the cells stream in.
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
 	PhysicsServer3D.body_set_space(body, get_world_3d().space)
 	_bodies[c] = body
 	_cell_boughs[c] = n_boughs

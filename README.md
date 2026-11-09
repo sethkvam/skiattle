@@ -2798,7 +2798,7 @@ numbers are in `data/out/verify_report.json`.
 | The Sound (`test_puget_sound.gd`, task O1): the plane's square against the AOI and a ray at each corner; a skier dropped from 2 m 1 km and 4 km from the origin on one bearing; set down standing at 13 m/s heading out to sea in Elliott Bay 900 m from the origin, 300 m off Alki Beach and 300 m off the Fauntleroy dock, free-riding; then on the High Point run beside the dock; then the survival's, the heli's and the rivals' readings over Alki's shore and Green Lake | A 40 km square against an edge 16.4 km out; the water at 3.927 m at all four corners. Both drops meet it at 3.9270 m, 0.000000 m apart (under the old limit the 4 km one met the sea bed at −27.38 m). All three skims plane, slow every tick and sink after 38.24 m in 3.98 s, 239 ticks, and are put back 2.02 s later; beside the dock, back at the checkpoint at 4,700 m, 0.00 m from its place. On Alki's shore at 4.86 m, with the plane 0.93 m under it and no ground collider built, the survival, the heli and the rivals read ground; on Green Lake, its water 0.65 m under the ground, water | ✅ the same skim to the tick inside and outside the old square; the same height to 1 mm; lakes read as before |
 | Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame; a drop to each of Seattle's 21 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.29 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union | ✅ no drop over the cap |
 | On foot (`test_walker.gd`): out of the bindings on South Michigan Street; up the Blaine Street Stairs; a curtain wall, a blank wall and a ledge; a punched-window facade to its roof and riding off it on all three planks; 60 s up Smith Tower; three 5-minute random walks (a stairway, a steep hillside, a building and its roof) with a look every 0.1 s for a mesh around the walker, which is shown to see one from inside a building; off the end of the Fauntleroy dock into the Sound; the bus to Stevens Pass and walking there | 1.093 m/s against the cited 1.111 ± 5 %. Blaine in 163.1 s against the cited 163.6 ± 10 %. The curtain and blank walls refuse it, and a 1.2 m ledge is mantled. 13.5 m climbed at 5.52 m/min with 8 holds in 4.0 floors. The click-in goes from 0.00 m/s to 0.00, then at most 0.119 m/s in any frame to the roof's edge. In a mesh on none of the looks, and under the collider's ground on no frame. Off the dock 44.0 s in, 19.0 m under the water at the lowest, put back for "sunk" 2.1 s after going under (2.0 s run alone), on foot | ✅ within the cited rates, no mesh, no ground; put back from the Sound |
-| Trunks and boughs (`test_tree_collision.gd`), on Seattle and each ski area: at a small conifer with 8 m of clear ground before it, a ray at 1 m and one just over the collider, a capsule, and the rider at 5 and 12 m/s on skis and on the board; the ray at a conifer just over the 6 m limit and, in the city, a deciduous tree under it; the camera 2 km away and back | Each ray stops at the collider's surface, within 0.02 m, and the one over it passes. The capsule stops within 0.03 m of its contact. At 5 m/s the rider stops within 0.02 m of it with no crash, and at 12 m/s crashes at 11.5 m/s into `TreeCollision`, on both profiles. The taller conifer and the deciduous tree, crowns 3.5–4.2 m, stop the ray at the trunk. 2 km away the ray misses, and back it hits. The frame time is in Forest runs and boughs | ✅ rays within 0.06 m, the capsule and the rider within 0.1 m, the crash by the wall rule |
+| Trunks and boughs (`test_tree_collision.gd`), on Seattle and each ski area: at a small conifer with 8 m of clear ground before it, a ray at 1 m and one just over the collider, a capsule, and the rider at 5 and 12 m/s on skis and on the board; the ray at a conifer just over the 6 m limit and, in the city, a deciduous tree under it; the camera 2 km away and back; the rider's capsule pressed 1 cm into a trunk and into a 25° slope through its foot, on 8 sides, with the slope built before the cells and after them (task T6) | Each ray stops at the collider's surface, within 0.02 m, and the one over it passes. The capsule stops within 0.03 m of its contact. At 5 m/s the rider stops within 0.02 m of it with no crash, and at 12 m/s crashes at 11.5 m/s into `TreeCollision`, on both profiles. The taller conifer and the deciduous tree, crowns 3.5–4.2 m, stop the ray at the trunk. 2 km away the ray misses, and back it hits. The pressed capsule meets both on all 8 sides and moves the same to the bit either way; with static cells it moved apart on 6 of 8 sides at Stevens (3.78 mm) and 8 of 8 at Crystal (5.46 mm) (What rode before a ride). The frame time is in Forest runs and boughs | ✅ rays within 0.06 m, the capsule and the rider within 0.1 m, the crash by the wall rule, the pressed capsule the same to the bit on every side |
 | Street spots in the engine, with physics rays against the spots' layer (`probe_spots.gd`): from each side of the line, a level ray at the bar or ledge top, at every point of the Blaine Street Stairs rail's exported line and every 2 m along every placed spot (a vertical ray on a bank) | Blaine: 151/151 points hit the rail, in the `rail` group, its centre at most 0.02 m off the line. All 1,835 placed colliders are hit everywhere, at most 0.157 m off their lines | ✅ Blaine within 0.2 m; every spot within 0.3 m |
 | Street spot samples on full-density returns (`57_verify_street_spots.py`), read by eye against a test fixed before the draw | Plaza ledges 18 of 23 real; gaps 7 of 8, wallrides 2 of 3, banks to walls 1 of 1, roof drops 23 of 23 | ❌ plaza ledges: S8's bar is 20 of 23. The other kinds have no bar: this is their precision |
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
@@ -3039,8 +3039,8 @@ ride rides as it did: the first run of each map on each profile keeps its tick h
 Point alone keeps its time and falls and parts at the very end (Known limits, below). So a change to one run no longer moves the runs
 after it, and a trace diff points at the run that changed.
 
-- **Every run, in reverse.** Each of the four maps ridden in the reverse of its order: 819 of 822 rides on all three profiles keep their
-  tick hash, and every ride on skis and on the board does.
+- **Every run, in reverse.** Each of the four maps ridden in the reverse of its order: at T4, 819 of 822 rides on all three profiles kept
+  their tick hash, and every ride on skis and on the board did. The three that didn't are T6's, below, with today's count.
 - **High Point after every other course.** Alone and after each of the other 14 city courses, on skis and on the board: 28 rides, each the
   same as alone on every tick. The board left Colman Pool at 5.94 m/s over its 5.3 m/s stall in all 15, and since T5 at 8.43 (Known limits, above).
 - **The rivals.** Each of the ten races reads the same alone and in `test_rivals.gd`'s sequence, every rider's time and falls. Kai on
@@ -3064,15 +3064,73 @@ on the snowskate, a manual and a flick, leaves the rider on a slope, sets every 
 beside a new rider. All must match but `driver`, `profile`, `figure` and `_figure_pose`, the engine must hold no contact, and the two
 must then ride alike. A variable added later fails it until `place()` clears it or the test names it.
 
+**A trunk and the ground in one tick** (task T6). T4 left three rides parting by what rode before them, all on the snowskate at
+Stevens, and each parts on a tick its capsule touches a trunk and Terrain3D's collision in one slide: Orion at tick 131, Parachute 2 at
+676, Winnie Chute 1 at 330. The reason is in Godot's Jolt module, read at 4.7.2 for this (`_body_motion_recover` in
+`modules/jolt_physics/spaces/jolt_physics_direct_space_state_3d.cpp`). Before a motion, `move_and_slide()`, `apply_floor_snap()` and
+every `test_move()` push the body out of what it overlaps, 0.4 of each contact's depth in each of four passes (the project settings
+`physics/jolt_physics_3d/motion_queries/recovery_amount` and `recovery_iterations`, at their defaults), and within a pass each contact's
+depth is read after the pushes from the ones before it. On a slope the ground's push isn't square to a trunk's, so the order a query
+meets the two in moves where the rider ends up. Jolt meets bodies one broadphase layer at a time, static before kinematic
+(`BroadPhaseQuadTree::CollideAABox`), and within a layer in the order of a tree that follows each body's history: when it was added,
+and each time its bounds changed. The trees' cells were static, in the ground's layer, and both halves of their history came from the
+ride before: which cells `fill_now()` had left standing, and where Terrain3D had moved its shapes round the camera. Freeing every cell
+before each ride (`trees.clear()`, about 1 ms at a start) matched Orion and Parachute 2 but not Winnie Chute 1 after Wild Katz, which
+still parts on its trunk-and-ground tick: the ground's place in the tree has a history of its own.
+
+`tree_collision.gd` now builds each cell as a kinematic body that nothing moves, in a layer Jolt reads after the static one, so on
+every tick the ground comes first and the trunk second. A cell is added asleep, or Jolt steps it for half a second after it's built:
+in an A/B in one process at Stevens, with cells streaming in at 25 m/s, the median frame went from 0.018 ms to 0.155 ms with them
+awake and stayed at 0.018 ms with them asleep. `fill_now()` costs the same either way, 0.85–1.42 ms at the 25th percentile on the four
+maps over 40 rounds each with the tiles already read, and so does the node's `update` (p99 0.33–0.41 ms kinematic and 0.32–0.62 ms
+static, at a load of 25–35). `test_tree_collision.gd` presses the rider's capsule 1 cm into the probe's trunk and into a 25° slope
+through its foot, on 8 sides, and needs the same travel to the bit whether the slope or the cells were built first. Static cells fail
+it, by history: at Stevens on 6 of the 8 sides by up to 3.78 mm, and at Crystal, in the ride review's run, on all 8 by up to 5.46 mm.
+
+| Snowskate at Stevens | Before T6, in the three orders | Now, alone, in the map's order and in its reverse |
+|---|---|---|
+| Orion | 47.95 s alone and after Nancy's Backside; 48.02 s after Orion Chules, parting at tick 131 | 47.95 s, the same on every tick |
+| Parachute 2 | off course at 87 m in 12.50 s each way; after Parachute 1 it parts at tick 676 | off course at 87 m in 12.50 s, the same on every tick |
+| Winnie Chute 1 | 18.27 s alone and after Winnie Chute 3, 18.25 s after Wild Katz, parting after both | 18.27 s, the same on every tick |
+
+The ground now always comes first, which some rides had and some hadn't, so rides that met a trunk and the ground together moved. Every
+run in its map's order, traced before and after (`tools/ride_trace.sh diff`, 822 rides), moved 29: 3 on skis, 2 on the board and 24 on
+the snowskate, none in the city, and no pass or fail changed. 27 part within the second that holds a tick where the rider met a trunk and
+Terrain3D together. A probe beside the trace prints each tick whose slide met two bodies, which found 24 of them, and the other 3 show
+when the probe also lists every body within the safe margin of where the next tick's `test_move()`s and floor snap start (1–3 such
+ticks in each of those whole rides, and none with any other pair). The other two moved rides are Baker's banked slalom on skis and on the snowskate, which part on the ground and
+a built feature (Known limits).
+
+| Ride | Before | Now |
+|---|---|---|
+| Silver Basin (Crystal), skis | 85.73 s, no fall | 90.28 s, 1 fall: a trunk at 83.5 s, then 8.4 m/s into the ground at 832 m (Falls the autopilot still takes) |
+| pickhandle ridge (Crystal), skis and board; Rabbit Ears (Crystal), board | | the same time and falls |
+| The Legendary Banked Slalom (Baker), skis | 64.62 s alone, first in Baker's reverse and last in its order, the same on every tick | 64.62 s alone and first in the reverse, 64.83 s last in Baker's order (Known limits) |
+| 24 rides on the snowskate | 51 falls on the four maps | 46: Baker's banked slalom 144.05 s with 8 falls to 184.10 s with 5, Crystal's Exterminator 151.03 s with 3 to 140.97 s with 2, Stevens's Wild Katz 87.48 s with 3 to 79.45 s with 2; the rest within 9.1 s, the same passes |
+
+- **Every map, in reverse.** Each of the four maps ridden in the reverse of its order, on this code: 821 of 822 rides keep their tick
+  hash, every one on the board and on the snowskate. The one that parts is the banked slalom on skis, which T6 made part (Known limits).
+  On `main`, with the cells static (the same records, `main`'s `tree_collision.gd` swapped in), 819 of 822, as at T4: every ride on skis
+  and on the board, and all but Orion, Parachute 2 and Winnie Chute 1 on the snowskate.
+
 Known limits:
 
-- **Two contacts in one tick.** Three rides on the snowskate, which isn't in the gate, still part: Orion, Parachute 2 and Winnie Chute 1
-  at Stevens, by at most 1.4 m and 0.07 s, with no pass or fail changed. Two of them part by about 0.5 mm on the tick the capsule touches
-  a trunk and the ground at once, and freeing the trees' colliders before each ride matches those two. Why is inferred: the order Jolt
-  meets two contacts in, which would follow the bodies' history. The slide in `place()` moves such a tie too. High Point alone comes down
-  on the ferry's deck with two contacts at 641 s on the board, and from there parts from its ride before T4 by 1.6 mm at most (from 612 s
-  on skis, by about a micrometre), with the same time and falls. With no slide it keeps its old hash, with or without the mask of 0. Skis
-  and the board could meet a tie that shows in the order check, on a line that leans on a trunk, and none does on today's lines. Task T6.
+- **The ground and a feature in one tick, and one ride T6 made part.** Two static bodies still meet in their history's order, and the
+  ground's is what rode before. The pair that shows is Terrain3D and a built feature (`features.gd`), which share many ticks on the event
+  courses and the banked slalom: 26 on the Admiral Way cross on skis, 1,685 on Baker's Legendary Banked Slalom on the snowskate. That
+  slalom on skis rides 64.62 s alone and first in Baker's reverse, and 64.83 s last in Baker's order. They part in the second to tick 3180,
+  which holds its only ticks with Terrain3D and Baker's features both within the safe margin (3169 and 3172). On `main` it rides 64.62 s
+  all three ways, the same on every tick, so this part is T6's. Why the static cells kept that tie in one order is inferred: the cells
+  `fill_now()` built and freed at each start rebuilt most of the static layer's tree, and with them gone the ground's own moves decide where
+  it sits beside the features. Terrain3D's body can't be moved into a layer of its own the way the cells were: its `update()` takes every shape on the body for one of its heightmaps (Terrain3D 1.0.2,
+  `src/terrain_3d_collision.cpp`), so a far-off shape that would make the body "big" (1,000 m or more, Jolt's other static layer) would be
+  taken over. Task T8.
+- **Two cells in one tick.** A trunk in each of two cells, met in one slide, still come in the order of the kinematic layer's tree,
+  which the riders' own bodies move through. No slide in the 822 rides met two.
+- **The ferry's deck.** T6 leaves High Point as it was, on skis and on the board. On the board it has 10 ticks with two bodies within
+  the safe margin, all static and none a trunk: Terrain3D with Colman Pool's edge (ticks 23570–23779) and with the Fauntleroy dock
+  (36256–36384). The part from its ride before T4 that T4 found at 641 s came on two contacts with one mesh, which Jolt orders by that
+  body's own shape, not by a layer's tree, so this doesn't explain it.
 - **Twelve orders, not every order.** The gate rides three runs after two others, and the 28 rides and the reversed maps above were
   ridden once. A ride that would part only in an order nobody rode isn't ruled out.
 - **Every start has the drop a first start had.** A rider starts 0.15 m over the snow, so a run begins with 0.18 s of air and a landing
@@ -3089,10 +3147,11 @@ Known limits:
 ### Falls the autopilot still takes
 
 A run passes with falls, as long as the skier gets up and finishes within the ride test's rules. These
-are the 8 falls on skis in the last run of every ride test, all at the ski areas (25 before the autopilot read the snow, dodged
+are the 9 falls on skis in the last run of every ride test, all at the ski areas (25 before the autopilot read the snow, dodged
 trunks and rejoined the line after a fall, 17 before F1 moved two starts onto the snow and graded James Street, 13 before T4 kept
-what rode before out of a ride, 10 before R5 graded the Interlaken ravine's footway and steps). A run falls in the same places wherever it comes in the order (What rode before a ride, above). They are on K4's ground and reroute (Rideable),
-with Baker on all 44 of its lidar tiles: Baker 5, two each on The Canyon and Gunners Bowl; Stevens none; Crystal 3, one of them
+what rode before out of a ride, 10 before R5 graded the Interlaken ravine's footway and steps, 8 before T6 put every trunk after the
+ground in a contact). A run falls in the same places wherever it comes in the order (What rode before a ride, above). They are on K4's ground and reroute (Rideable),
+with Baker on all 44 of its lidar tiles: Baker 5, two each on The Canyon and Gunners Bowl; Stevens none; Crystal 4, one of them
 Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.3 m EFH. Crystal's went from 6 to 3 by
 changing the course, not by riding better: R4's 12 m clearing deleted the 5.5 m conifer behind Bear Pits' fall at 97 m and
 the 4.9 m one behind Northway Bowl's at 214 m, and Snorting Elk Bowl's lip fall at 76 m went with them as a knock-on. With K4's first
@@ -3114,6 +3173,7 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | Bear Pits (Crystal) | 157 m | 4.3 m EFH | a lip that lands harder than the line's profile predicts | Autopilot |
 | Northway Bowl (Crystal) | 65 m | tilted, 10.3 m EFH | off a 45–48° band onto a 15° bench | Rider; and the reroute, which drops the band onto the bench |
 | pickhandle ridge (Crystal) | 1409 m | 9.8 m/s into a tree | a trunk or bough met faster than the 7.7 m/s wall threshold | Autopilot: it steers round trunks, and missed this one |
+| Silver Basin (Crystal) | 832 m | 8.4 m/s into the ground | a trunk touched at 83.5 s together with the snow, which now comes first in that contact (T6), and then a face met faster than the 7.7 m/s wall threshold | Autopilot: it steers round trunks, and grazed this one |
 
 On the snowboard (`--rider snowboard`) the same ride tests take 9 falls in 7 runs (11 in 8 before R5). In the city one:
 Volunteer Park's tilted landing (2.7 m at 192 m), where `groom` leaves a step of 0.49 m under the line (task F3). At Baker: Pan Face
