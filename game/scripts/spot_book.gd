@@ -36,8 +36,9 @@ var _line_until := 0      # physics frame it shows until
 var _menu_line: Label     # "Spots found 12 of 1,279", over the runs
 
 
-## spots_node: the map's Spots node, or null. courses: what the menu lists. hud: the riding HUD. menu: the
-## menu's list, whose first child (the title) the count goes under.
+## spots_node: the map's Spots node, or null. courses: what the menu lists. hud: the HUD's top column (ride.gd's
+## _build_hud_stacks()), whose end the found line goes at. menu: the menu's list, whose first child (the title) the
+## count goes under.
 func setup(spots_node: Node, the_career, rider: CharacterBody3D, courses: Array, hud: Control, menu: Control) -> void:
 	career = the_career
 	_rider = rider
@@ -54,11 +55,8 @@ func setup(spots_node: Node, the_career, rider: CharacterBody3D, courses: Array,
 	_line.add_theme_font_size_override("font_size", 26)
 	_line.add_theme_color_override("font_outline_color", Color.BLACK)
 	_line.add_theme_constant_override("outline_size", 4)
-	_line.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.offset_left = -500
-	_line.offset_right = 500
-	_line.offset_top = 104
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # at the column's width
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(_line)
 	_menu_line = Label.new()
