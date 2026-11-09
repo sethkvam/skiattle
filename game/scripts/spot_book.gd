@@ -133,9 +133,10 @@ func _on_grinded(g: Dictionary) -> void:
 		_find(spot, "grind")
 
 
-## Each spot the ride was on, as rider.gd records them: round a corner onto another spot's wall, both.
+## Each spot the ride was on, as rider.gd records them: round a corner onto another spot's wall, both. A record a test
+## makes by hand may have none (test_ride_mode.gd, test_sound.gd).
 func _on_wall_rode(w: Dictionary) -> void:
-	for id: int in w.spot_ids:
+	for id: int in w.get("spot_ids", []):
 		var spot = _by_id.get(id)
 		if spot != null:
 			_find(spot, "wall")
