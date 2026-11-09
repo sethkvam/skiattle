@@ -1,7 +1,6 @@
 # I7: Biathlon's race order, the rivals' lines and the judges' fresh ground
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: -
 Branch: I7-race-order-lines-and-fresh-ground
@@ -42,15 +41,31 @@ review (`AGENTS.md`).
 
 ## Done when
 
-- [ ] Headless, `grep` finds no write to a `Race` field outside `biathlon.gd`, and `State.SHOOT` follows the race's phase.
-- [ ] Headless, a biathlon with an R and an off-the-lap put-back after falls counts every fall, and the result shows them;
+- [x] Headless, `grep` finds no write to a `Race` field outside `biathlon.gd`, and `State.SHOOT` follows the race's phase.
+- [x] Headless, a biathlon with an R and an off-the-lap put-back after falls counts every fall, and the result shows them;
       fails on `main`.
-- [ ] Headless, five starts of Queens cross keep one set of its lines, and a cached line reads through the ground strip
+- [x] Headless, five starts of Queens cross keep one set of its lines, and a cached line reads through the ground strip
       laid for the start that reads it.
-- [ ] Headless, a replayed rail, wall ride and manual each count in `replayed`, as a replayed landing does.
-- [ ] `tools/ride_trace.sh diff` shows the traced rides unchanged; the PR lists every figure that moved in
+- [x] Headless, a replayed rail, wall ride and manual each count in `replayed`, as a replayed landing does.
+- [x] `tools/ride_trace.sh diff` shows the traced rides unchanged; the PR lists every figure that moved in
       `test_rivals.gd`, `test_events.gd`, `test_resort_events.gd` and `test_biathlon.gd`, and why; the steps
       `tools/gate_steps.py` names pass.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 
 ## Comments
+
+### 2026-11-09: closed
+
+Closed by the PR from `I7-race-order-lines-and-fresh-ground` (commits 297f25e and 77d1c01, the review's follow-up, and
+this note). Each new check fails on `main`'s five scripts and passes on the branch's: on a copy of the game with
+`main`'s `biathlon.gd`, `ride.gd`, `rivals.gd`, `judging.gd` and `scoring.gd`, `test_biathlon.gd` finds 7 writes to the
+race's fields in `ride.gd` (the branch's `git grep` finds none in `scripts` or `tools`) and counts 0 falls of 2,
+`test_events.gd` counts 1 replayed hit of 4, and `test_resort_events.gd` keeps 7 sets of Queens' lines after five starts
+and reads Brennan's through a freed strip, its rays meeting the new one 3 times of 3; `main`'s `stance()` past the
+second bout is an out-of-bounds read. The per-frame check that the ride is on the mat exactly while the race is (84,028
+frames) passes on `main` too: the mirror held by convention, and the check now keeps it. `tools/ride_trace.sh diff`
+reads all 12 traces the same, recorded before the first script edit and again on 297f25e and on 77d1c01, and the 46
+steps `gate_steps.py` names passed on 77d1c01 in 3,730 s. The figures that moved: each biathlon result now names its
+falls ("no falls"), and the Queens cross on the board in `test_resort_events.gd`, which now rides the lines read for the
+ski run before it (13th, knocked down in its quarterfinal, for 9th); none moved in `test_rivals.gd` or `test_events.gd`.
+The ride review's findings are answered in the PR.
