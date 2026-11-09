@@ -467,9 +467,14 @@ Only spots with meta `rideable` true count. On the current `street_spots.json` t
 Both counts come from the map, not from the code, so they follow a rebuilt `street_spots.json`.
 
 A spot a run cut back counts by what is left of it: the book reads its `placed` lines, not the `line` it started from.
-A stair set has no collider, so it is measured from its pipeline line. Wall rides need a ray: the `collider` that
-`wall_rode` reports is `collider_name()`, which reads `Seattle/Spots` for every spot, so the book casts one at the wall on
-the spots' layer (8) while the ride lasts and takes the spot from what it hits.
+A stair set has no collider, so it is measured from its pipeline line. A wall ride's record carries the id of every spot
+it rode, in the order it met them (`spot_ids`), as a grind's carries its `spot_id`: the rider adds a spot's id as the ride
+starts on its wall, at each frame's wall, and round a bend it follows (task I8). The `collider` it also reports is
+`collider_name()`, which reads `Seattle/Spots` for every spot, so it can't tell them apart. Before I8 the book cast its own
+ray at the wall as a ride began and kept that one spot until the ride ended, so a ride round a corner onto a second
+spot's wall found only the first, and a ride too short to count (0.15 s) left its spot in the latch for the next ride to
+be credited with. `test_spot_book.gd` rides two walls of made spots 1,500 m up, the second turned 20° in from the first:
+both are found.
 
 Known limits:
 
@@ -1241,6 +1246,13 @@ more than 0.05 m/s a frame. W held all through a change-over back to riding coun
 the slope the riding plank's W would step up at 1 m/s at once, on a pitch of nothing. A fresh press of W there does that,
 as it does on any rise, from any stop. Changing to skins, W held starts the walk, its stride building at 2 m/s².
 `place()`, and so R or a fall off a timed run's course, puts the rider back on its riding plank.
+
+The change-over is one state in `rider.gd`, `tour`: riding, on its way to skins, on skins, on its way back (task I8).
+`change_over()` starts one and `_finish_change()` ends it on the other plank. Anything else that sets `profile` (the
+menu's pick, an event's start, a free-ride's start, a put-back) ends a change-over under way on purpose: the rider stands
+on the plank set, and the countdown, the plank it was going to, the plank the skins went on over, the stride and W held
+back all go with it, so the HUD's line is that plank's at once and nothing finishes the change-over later. Before I8 the
+setter zeroed only the countdown and left the rest.
 
 **In a free-ride (task D4)** T works as on a plain run, and the ride can start on skins, "from the bus stop up to runs no
 lift reaches". **On skins**, beside **Free-ride: pick a start on the map** on the menu, picks a start the same way and
@@ -2473,8 +2485,8 @@ map and the free-ride's heart go with the walker. `rider.gd` gains only `can_ste
 | Space at a ledge or roof up to 2.2 m over your soles | Mantle onto it, 1.5 s |
 | Space at a punched-window wall | Take hold: W/S climb at 5.52 m/min, A/D go along, over the top is a mantle, Space lets go |
 | Space at a curtain wall, a blank wall or anything else | Refused, and the HUD says why |
-| Fall so that the speed into the ground is over a 3 m fall (rider.gd's `EFH_CRASH`) | Down for 2 s |
-| F | 2 s to click in, then you're on the plank at a standstill. Refused with nothing to stand on |
+| Fall so that the speed into the ground is over a 3 m fall (rider.gd's `EFH_CRASH`) | Down for 2 s, and the HUD says so |
+| F | 2 s to click in, then you're on the plank at a standstill. Refused down, in over the knees, or with nothing to stand on |
 | P | A random walk, which takes the walls it walks into, climbs them a while and lets go |
 | Esc, R, off the map, in over the knees | As in a free-ride, and you stay on foot, but for Esc. Gates start nothing on foot |
 
@@ -2510,6 +2522,23 @@ climb in the test took 146.7 s at 5.52 m/min and passed 8 holds in its 4.0 floor
 metres, not bigger moves, since the shader paints a window every 3.4 m of the world whatever the stretch. Smith Tower's
 punched facade rises 215 m over the street in the engine: 39 minutes at 5.52 m/min, or 102 at Robert's rate. Its crown is
 painted and has no holds, so the climb stops under it.
+
+**Modes and locks (task I8).** Walking, the steps, a climb and a mantle are `walker.gd`'s `Mode`, and one function,
+`_enter()`, goes between them, with each one's entry and exit; before, eight places wrote the mode, each with its own
+exit. Walking always starts on the floor that is under it then: a walker that let go of a wall used to walk its first
+frame on the ground it took hold from, and now it falls from its first frame. Going round something built on a
+stairway's side of its line moves the walker 0.9 m across in a frame, which read as 54 m/s to the chase camera, the
+HUD's km/h and the figure's stride; the speed is now the walk's own, and the figure eases across. A stairway that
+stopped it waits 3 s, counted in seconds whatever the walker does, and `place()` clears it; it used to count only
+frames spent walking. Stepping out, clicking in and the 2 s down after a fall are one `Lock` with one timer, and the last
+one set holds: a fall over 3 m in the 2 s of clicking in (off a roof's edge, still moving as F was pressed) puts the walker
+down and calls the click-in off, so F has to be pressed again, where before it clicked a downed walker in. Space is
+a press when it goes down, read before a lock takes the keys, so Space held through the bindings or a fall starts no
+climb or mantle when the lock lifts. Down, the HUD says "Down: up again in 2 s" where it used to offer F, which then
+refused. F is refused down and in over the knees, as stepping out is in the water, and refused on a stairway where its
+ground is too steep to stand on, which leaves the walker on the steps where it was; before, the refusal had already
+taken it off them. The click-in ends with the walker's `clicked_in` signal, in its own physics step, where `ride.gd`
+used to poll a flag the frame after.
 
 **Clicking in.** The rider takes the walker's place and heading at 0 m/s, on the same capsule, and meets the floor
 there first, since `is_on_floor()` and its normal otherwise stay where the rider last was. That stale normal showed as a
