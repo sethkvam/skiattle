@@ -106,7 +106,7 @@ func _run() -> void:
 			quit(2)
 			return
 	for p: Path3D in paths:
-		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (not in_order and only.size() > 0 and not String(p.name) in only):
+		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event", "fall line"] or (not in_order and only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
 		var course = Course.from_path(p)
