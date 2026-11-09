@@ -87,6 +87,9 @@ const Web = preload("res://scripts/web.gd")
 ## What the rider is doing (mode()): riding the snow, in the air, on a wall, on a rail or ledge, down after a crash, sunk,
 ## changing over, on skins, or on a web.
 enum Mode { SNOW, AIR, WALL, GRIND, DOWN, SUNK, CHANGING, SKINS, ROPE }
+## The skins (task I8): riding, changing over onto skins, on skins, changing back. change_over() begins a change-over and
+## _finish_change() ends it on the other plank; an assignment to `profile` ends one on purpose, on the plank it names.
+enum Tour { RIDING, TO_SKINS, SKINS, TO_RIDING }
 
 const G := 9.81
 const MASS := 80.0          # kg, with kit
@@ -173,12 +176,13 @@ const CHANGE_V := 2.0       # m/s, the most a rider can stop from to change over
 const CHANGE_TURN := 1.0    # rad/s the plank comes round across the fall line, changing over: within a skis' change_s
 
 ## What it stands on: skis unless set otherwise. Setting it rebuilds the figure and puts a board back
-## in its regular stance; the physics reads it every frame.
+## in its regular stance; the physics reads it every frame. It also ends a change-over under way, with all of it
+## (_settle_tour()): the rider stands on the plank set, riding it or on its skins, and the HUD's line goes by that.
 var profile: Resource = preload("res://riders/ski.tres"):
 	set(p):
 		profile = p
 		riding_switch = false
-		_change_left = 0.0
+		_settle_tour()
 		safe_margin = WALK_MARGIN if p.on_skins() else SAFE_MARGIN
 		_deck_rest_yaw = 0.0
 		if figure:
@@ -313,6 +317,7 @@ var _slip_s := 0.0          # how long the edge has been letting go, and since w
 var _slip_gap := 0.0
 var _slip_t := 0.0          # the clock _track_slide() last ran at
 var _slide: Dictionary = {}
+var tour := Tour.RIDING     # on skins or not, or changing over: read it, and change it through change_over() or `profile`
 var _change_left := 0.0     # s left changing over, and the profile it ends on
 var _change_to: Resource = null
 var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
@@ -361,9 +366,9 @@ func mode() -> Mode:
 		return Mode.DOWN
 	if sunk:
 		return Mode.SUNK
-	if _change_left > 0.0:
+	if changing_over():
 		return Mode.CHANGING
-	if profile.on_skins():
+	if tour == Tour.SKINS:
 		return Mode.SKINS
 	if wall_riding:
 		return Mode.WALL
@@ -394,12 +399,9 @@ func click_in(pos: Vector3, facing: Vector3) -> void:
 ## Stand still at pos with the skis pointing along facing (horizontal part).
 func place(pos: Vector3, facing: Vector3) -> void:
 	if profile.on_skins():  # put back anywhere, it rides: it can change over again
-		profile = riding_profile()
-	_ride_profile = null
-	_change_left = 0.0
-	_change_to = null
-	_walk_v = 0.0
-	_tuck_wait = false
+		profile = riding_profile()  # which ends a change-over back to riding, as _settle_tour() ends one onto skins
+	else:
+		_settle_tour()
 	_real_drop = false
 	_come_down = false
 	_held_tricks = {}
@@ -553,11 +555,11 @@ func _physics_process(delta: float) -> void:
 	if _tuck_wait:
 		_tuck_wait = tuck
 		tuck = false
-	if sunk or fallen or _change_left > 0.0:  # in the water, down or changing over, there is nothing to push or steer
+	if sunk or fallen or changing_over():  # in the water, down or changing over, there is nothing to push or steer
 		steer = 0.0
 		tuck = false
 		brake = false
-	if sunk or fallen or _change_left > 0.0 or profile.on_skins():  # nor, on skins, anything to jump or spin on
+	if sunk or fallen or changing_over() or profile.on_skins():  # nor, on skins, anything to jump or spin on
 		jump = false
 		spin = 0.0
 		flip = 0.0
@@ -1132,7 +1134,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	ground_normal = n
 	if fallen:
 		return _slide_down(v, n, dt)
-	if _change_left > 0.0:
+	if changing_over():
 		return _changing(v, n, dt)
 	if profile.on_skins():
 		return _skin(v, n, dt)
@@ -1387,7 +1389,7 @@ func can_tour() -> bool:
 	return profile.on_skins() or profile.skins_path != ""
 
 
-## On skins, not changing over: the profile is the skins' (`ride_path` says what it rides on).
+## On skins, or changing back from them: the profile is the skins' (`ride_path` says what it rides on).
 func on_skins() -> bool:
 	return profile.on_skins()
 
@@ -1403,7 +1405,7 @@ func riding_profile() -> Resource:
 
 
 func changing_over() -> bool:
-	return _change_left > 0.0
+	return tour == Tour.TO_SKINS or tour == Tour.TO_RIDING
 
 
 ## On skins and striding: W is walking it (ride.gd's time lapse).
@@ -1416,24 +1418,57 @@ func walking() -> bool:
 func change_over() -> bool:
 	if not can_tour() or not on_snow or on_water or velocity.length() > CHANGE_V or mode() not in [Mode.SNOW, Mode.SKINS, Mode.ROPE]:
 		return false
-	var skins: Resource = profile if profile.on_skins() else load(profile.skins_path)
-	if profile.on_skins():
+	_begin_change()
+	return true
+
+
+## The change-over's start: onto skins from riding, which keeps the plank it went on over, or back to it. It takes the
+## skins' change_s, whichever way.
+func _begin_change() -> void:
+	if tour == Tour.SKINS:
+		tour = Tour.TO_RIDING
 		_change_to = riding_profile()
+		_change_left = profile.change_s
 	else:
+		tour = Tour.TO_SKINS
 		_ride_profile = profile
-		_change_to = skins
-	_change_left = skins.change_s
+		_change_to = load(profile.skins_path)
+		_change_left = _change_to.change_s
 	charge = 0.0
 	_was_jump = false
-	return true
+
+
+## The change-over's end, on the plank it was for. The profile's setter clears the change-over, then this keeps what
+## the skins went on over, or holds W till it is let go: across the slope a riding plank's W would step up at 1 m/s at
+## once, on a pitch of nothing.
+func _finish_change() -> void:
+	var to: Resource = _change_to
+	var over: Resource = _ride_profile
+	profile = to
+	if to.on_skins():
+		_ride_profile = over
+	else:
+		_tuck_wait = true
+
+
+## Whatever the change-over was doing, none of it goes on: the plank in `profile` is the one stood on, riding or on its
+## skins. The setter of `profile` and place() call it.
+func _settle_tour() -> void:
+	tour = Tour.SKINS if profile.on_skins() else Tour.RIDING
+	_change_left = 0.0
+	_change_to = null
+	_ride_profile = null
+	_walk_v = 0.0
+	_tuck_wait = false
 
 
 ## Skins on at once, with no change-over: for a rider just placed (Ride.tour_from). Returns whether
 ## this plank has them.
 func put_on_skins() -> bool:
 	if profile.skins_path != "":
-		_ride_profile = profile
+		var over: Resource = profile
 		profile = load(profile.skins_path)
+		_ride_profile = over
 	return profile.on_skins()
 
 
@@ -1453,10 +1488,7 @@ func _changing(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		heading = heading.rotated(Vector3.UP, clampf(heading.signed_angle_to(across, Vector3.UP), -most, most)).normalized()
 	_change_left -= dt
 	if _change_left <= 0.0:
-		# Across the slope a riding plank's W would step up at 1 m/s at once, on a pitch of nothing.
-		_tuck_wait = not _change_to.on_skins()
-		profile = _change_to
-		_walk_v = 0.0
+		_finish_change()
 	return v
 
 
@@ -1744,7 +1776,7 @@ func _pose(delta: float) -> void:
 	p.deck_yaw = _deck_yaw
 	p.deck_rest_yaw = _deck_rest_yaw
 	p.deck_turning = _deck_roll != _deck_roll_to or _deck_yaw != _deck_yaw_to
-	p.changing = _change_left > 0.0
+	p.changing = changing_over()
 	p.rope_up = (rope.anchor - global_position - Vector3.UP * Web.HAND).normalized() if rope else Vector3.ZERO
 	figure.pose(p, delta)
 
