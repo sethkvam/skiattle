@@ -459,9 +459,7 @@ class Flight:
 				cam.far = ride.chase.far
 				cam.fov = FOV
 				root.add_child(cam)
-				cam.make_current()
-				if ride._terrain:
-					ride._terrain.set_camera(cam)
+				ride._use_camera(cam)
 				_pickup()
 				_show(_say(flight_m), SKIP_KEY)
 			Phase.HOVER:
