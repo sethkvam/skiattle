@@ -22,7 +22,6 @@ const NEAR_CELL_M := 40.0 # m, the cell for the picker's counts: at least NEAR_R
 const NEAR_SAMPLE_M := 12.5  # m between the points of a spot's line kept in those cells
 const RUN_STEP_M := 5.0   # m along a run between lookups: 25.12 m at worst between two of them
 const LINE_S := 4.0       # s the HUD line stays
-const WALL_REACH_M := 1.0 # m from the rider to the wall it is riding, for the ray that names the wall
 
 var spots: Array = []     # the rideable ones: {id, key, kind, name, lines: [PackedVector3Array], depth (m)}
 var career                # Events.Career
@@ -30,7 +29,6 @@ var _rider: CharacterBody3D
 var _by_id := {}          # spot id -> spot
 var _cells := {}          # Vector2i (CELL_M) -> [[a, b, spot]]: the segments within FIND_M of the cell
 var _near := {}           # course -> [spot], every course the menu lists
-var _wall_spot = null     # the spot the rider's wall ride is on, until the ride is reported
 var _line: Label          # the HUD's line
 var _line_until := 0      # physics frame it shows until
 var _menu_line: Label     # "Spots found 12 of 1,279", over the runs
@@ -118,11 +116,6 @@ func _physics_process(_delta: float) -> void:
 		_line.text = ""
 	if not _rider.is_physics_processing():  # a count, the free camera, the rifle, the menu
 		return
-	if _rider.wall_riding:
-		if _wall_spot == null:
-			_wall_spot = _wall_under_rider()
-	else:
-		_wall_spot = null
 	if _rider.on_snow and not _rider.on_water:
 		_look_around(_rider.global_position)
 
@@ -134,28 +127,18 @@ func _look_around(p: Vector3) -> void:
 			_find(spot, "pass")
 
 
-## The spot whose collider is on the far side of the wall the rider is riding. wall_rode's own collider is
-## rider.gd's collider_name(), which gives every spot the name "Seattle/Spots", and a ride reports no place.
-func _wall_under_rider() -> Variant:
-	var from := _rider.global_position + Vector3.UP * 0.1
-	var n := Vector3(_rider.wall_normal.x, 0.0, _rider.wall_normal.z).normalized()
-	var q := PhysicsRayQueryParameters3D.create(from, from - n * WALL_REACH_M, Spots.SPOT_LAYER)
-	var hit := _rider.get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not hit.collider is Node:
-		return null
-	return _by_id.get(int(hit.collider.get_meta("spot_id", -1)))
-
-
 func _on_grinded(g: Dictionary) -> void:
 	var spot = _by_id.get(int(g.spot_id))  # the meta is a float, from the JSON
 	if spot != null:  # a flagged spot: rider.gd locks to none today
 		_find(spot, "grind")
 
 
-func _on_wall_rode(_w: Dictionary) -> void:
-	if _wall_spot != null:
-		_find(_wall_spot, "wall")
-		_wall_spot = null
+## Each spot the ride was on, as rider.gd records them: round a corner onto another spot's wall, both.
+func _on_wall_rode(w: Dictionary) -> void:
+	for id: int in w.spot_ids:
+		var spot = _by_id.get(id)
+		if spot != null:
+			_find(spot, "wall")
 
 
 func _find(spot: Dictionary, how: String) -> void:
