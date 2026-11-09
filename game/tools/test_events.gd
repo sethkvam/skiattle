@@ -14,7 +14,8 @@
 #      and a small final, no wall hit by any rider, and the medal kept in the career file and read back
 #      after Seattle is loaded again; then the Lumen Field big air's three jumps on J1's jump, scored
 #      through the hook, and three jumps with real tricks on it, scored by the judges; then the
-#      slopestyle's rule that ground scores once, with scripted landings at places along its line;
+#      slopestyle's rule that ground scores once, with scripted landings, a rail, a wall ride and a manual at places
+#      along its line;
 #   3. the Cowboy Cliffs freeride at Stevens: it starts at its gate and finishes at its arch, and
 #      a rider far off the line is not put back on it; the judges score that ride.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd
@@ -528,7 +529,11 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	r.landed.emit(air.call("1080", 1080.0))
 	r.grinded.emit({"t": 0.0, "pos": r.global_position, "length_m": 10.0, "end": "end", "spot_id": 0, "kind": "rail", "spot_name": "", "s": 1.0, "v_in": 8.0, "v_out": 7.0})
 	ok = _check("R to 300 m: the kicker hit again counts for nothing, nor a rail, and the HUD says so ('%s')" % ride._trick_text,
-			not w.fresh and w.airs.size() == 1 and w.grinds.is_empty() and w.replayed == 1 and ride._trick_text.contains("no score")) and ok
+			not w.fresh and w.airs.size() == 1 and w.grinds.is_empty() and ride._trick_text.contains("no score")) and ok
+	r.wall_rode.emit({"t": 0.0, "s": 1.0, "name": "Wall ride", "side": 1.0, "speed": 9.0, "into": 0.5, "distance_m": 6.0, "height_m": 1.0, "collider": "", "why": ""})
+	r.manualled.emit({"t": 0.0, "pos": r.global_position, "s": 1.5, "name": "Manual", "lost": false})
+	ok = _check("nor a wall ride or a manual, and each of the four counts as replayed (%d): the judges' Watch keeps the rule for every kind of hit"
+			% w.replayed, w.wall_rides.is_empty() and w.manuals.is_empty() and w.replayed == 4) and ok
 	await _stand_at(ride, 360.0)
 	r.landed.emit(air.call("1080", 1080.0))
 	ok = _check("nor taking off from 360 m, short of the 370 m reached", not w.fresh and w.airs.size() == 1) and ok

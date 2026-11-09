@@ -6,7 +6,10 @@
 #   3. the Hiawatha Playfield biathlon ridden end to end under the autopilot with scripted shooting: the
 #      range's 50 m clear and level, the rifle off the back at the mat, each miss a 150 m lap that can't
 #      be skipped, the heart up on arrival and down on the mat, and the time in the career file; then
-#      on its own shooting, on the snowboard, and a bout on the keys.
+#      on its own shooting, on the snowboard, a bout on the keys, and knocked down before R and before a
+#      put-back onto the penalty loop, each fall counted and in the result;
+#   4. the race owns its order (I7): no script but biathlon.gd writes its fields, and on every frame of the
+#      races above the ride is on the mat exactly while the race is.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -34,6 +37,7 @@ func _run() -> void:
 	Scratch.saves()
 	var ok := _shots()
 	ok = _heart() and ok
+	ok = _owns_its_order() and ok
 	print("  rules in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	var t1 := Time.get_ticks_msec()
 	ok = await _race() and ok
@@ -138,6 +142,22 @@ func _heart() -> bool:
 	return ok
 
 
+## The race owns its order: no script but biathlon.gd writes a field of it, or of its parts, through the ride's
+## `biathlon`. ride.gd calls its steps instead (start_bout(), fire(), end_bout(), lap_at(), next_loop(), finish(), fell()).
+func _owns_its_order() -> bool:
+	var write := RegEx.create_from_string("\\bbiathlon(\\.[A-Za-z_]\\w*)+\\s*(=|\\+=|-=|\\*=|/=)(?!=)")
+	var found := []
+	for f in DirAccess.get_files_at("res://scripts"):
+		if not f.ends_with(".gd") or f == "biathlon.gd":
+			continue
+		var lines := FileAccess.get_file_as_string("res://scripts/" + f).split("\n")
+		for i in lines.size():
+			if write.search(lines[i]):
+				found.append("%s:%d" % [f, i + 1])
+	return _check("no script but biathlon.gd writes the race's fields: %s" % ("none" if found.is_empty() else ", ".join(PackedStringArray(found))),
+			found.is_empty())
+
+
 ## The rms of the sway on x at a steady heart rate, breath not held, over 2 min.
 func _rms(bpm: float, stance: String) -> float:
 	var w = Biathlon.Sway.new(3)
@@ -177,6 +197,13 @@ func _race() -> bool:
 	for x in ride.events_data.events:
 		if x.id == "hiawatha_biathlon":
 			e = x
+	# Every physics frame of every race here: the ride is on the mat (SHOOT) exactly while the race is (Phase.SHOOT).
+	var mirror := {"frames": 0, "off": 0}
+	var follow := func() -> void:
+		if ride.biathlon and ride.state != ride.State.FREE:
+			mirror.frames += 1
+			mirror.off += int((ride.state == ride.State.SHOOT) != (ride.biathlon.phase == Biathlon.Race.Phase.SHOOT))
+	physics_frame.connect(follow)
 	var b: Button = ride._event_list.get_node_or_null("Event_hiawatha_biathlon")
 	ok = _check("menu lists it, open: %s" % (b.text.strip_edges() if b else "-"), b != null and not b.disabled) and ok
 	var run = ride._course_named(e.course)
@@ -231,7 +258,7 @@ func _race() -> bool:
 	ok = _check("the HUD says how the bout went: %s" % ride._trick.text, ride._trick.text.contains("penalty lap")) and ok
 	ok = _check("prone bout in %.1f s: %s; the heart down to %.0f bpm" % [bout_t, first, calmer],
 			first.get("hits", 0) == 3 and first.get("misses", 0) == 2 and calmer < arrive and ride.state == ride.State.RIDE) and ok
-	ok = _check("2 misses owe 2 laps, %.1f m of line" % ride.course.length, r.phase == "penalty" and r.penalty_laps == 2
+	ok = _check("2 misses owe 2 laps, %.1f m of line" % ride.course.length, r.phase == Biathlon.Race.Phase.PENALTY and r.penalty_laps == 2
 			and absf(ride.course.length - 2.0 * r.lap.length) < 0.01) and ok
 	ok = _check("the rifle is back on the skier", rifle.position.z > 0.1 and rifle.position.y > 0.2 and not rifle.top_level) and ok
 	# Skipping: put the rider on the lap's far side, then back at its end, past what it has ridden.
@@ -242,13 +269,13 @@ func _race() -> bool:
 	for i in 10:
 		await physics_frame
 	ok = _check("skipping to the end of the laps from %.1f m: still owed, %.1f m counted" % [keep, ride.s],
-			r.phase == "penalty" and r.penalty_done == 0 and ride.s < 20.0 and ride.state == ride.State.RIDE) and ok
+			r.phase == Biathlon.Race.Phase.PENALTY and r.penalty_done == 0 and ride.s < 20.0 and ride.state == ride.State.RIDE) and ok
 	var across: Vector3 = ride.course.point_at(0.5 * r.lap.length)
 	ride.rider.place(across + Vector3.DOWN * 0.85, Vector3.FORWARD)
 	for i in 10:
 		await physics_frame
 	ok = _check("cutting across the oval: still owed, %.1f m counted, told to go back (%s)" % [ride.s, ride._middle.text],
-			r.phase == "penalty" and r.penalty_done == 0 and ride.s < 20.0 and ride._middle.text.contains("penalty loop")) and ok
+			r.phase == Biathlon.Race.Phase.PENALTY and r.penalty_done == 0 and ride.s < 20.0 and ride._middle.text.contains("penalty loop")) and ok
 	for i in int((ride.LAP_OFF_S + 0.5) * 60.0):
 		await physics_frame
 	ok = _check("left off the oval, the rider is put back on it where it left", ride.course.locate(ride.rider.global_position, ride.s, 12.0).dist < 3.0
@@ -258,11 +285,11 @@ func _race() -> bool:
 	# The laps, for real.
 	t = 0.0
 	var clock0: float = ride.clock
-	while r.phase == "penalty" and t < 200.0:
+	while r.phase == Biathlon.Race.Phase.PENALTY and t < 200.0:
 		await physics_frame
 		t += 1.0 / 60.0
 	ok = _check("the 2 laps ridden in %.1f s, %.1f s a lap (Laaksonen et al.: about 25 s), then the next loop" % [t, t / 2.0],
-			r.phase == "loop" and r.loop_i == 1 and t > 30.0 and t < 90.0) and ok
+			r.phase == Biathlon.Race.Phase.LOOP and r.loop_i == 1 and t > 30.0 and t < 90.0) and ok
 	ok = _check("the clock ran on through them", ride.clock > clock0 + 30.0) and ok
 	# On to the finish.
 	t = 0.0
@@ -278,6 +305,8 @@ func _race() -> bool:
 			and stood.get("misses", 0) == 1) and ok
 	ok = _check("finishes: 3 loops, 2 bouts, %d penalty laps, %.1f s, %d fall(s), put back %d times" % [r.penalty_total, ride._player_finish, r.falls, ride.respawns],
 			ride._result == ride.Result.OVER and r.loop_i == 2 and r.penalty_total == 3 and ride._player_finish < INF) and ok
+	ok = _check("over the line the race is finished, with no stance past its second bout ('%s')" % r.stance(),
+			r.phase == Biathlon.Race.Phase.FINISHED and r.stance() == "") and ok
 	var best: Dictionary = ride.career.best.get("hiawatha_biathlon", {})
 	var medal := Events.medal_for_time(ride._player_finish, e.get("medals_s", {}))
 	ok = _check("the time is in the career file (%s), medal %s" % [best, medal if medal != "" else "none"],
@@ -304,6 +333,10 @@ func _race() -> bool:
 	ok = await _stop_short(ride, e) and ok
 	ok = await _snowboard(ride, e) and ok
 	ok = await _keys(ride, e) and ok
+	ok = await _falls(ride, e) and ok
+	physics_frame.disconnect(follow)
+	ok = _check("the ride on the mat exactly while the race is, %d frames of %d" % [mirror.frames - mirror.off, mirror.frames],
+			mirror.off == 0 and mirror.frames > 60 * 60 * 20) and ok
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -393,11 +426,12 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 			ok = _check("one press is one shot (%d)" % ride.biathlon.shots, ride.biathlon.shots == 1) and ok
 	var r = ride.biathlon
 	ok = _check("five wide shots on the keys: %s, %d laps owed, and the keys drive the rider off" % [r.results, r.penalty_laps],
-			r.results.size() == 1 and r.results[0].misses == 5 and r.phase == "penalty" and r.penalty_laps == 5
+			r.results.size() == 1 and r.results[0].misses == 5 and r.phase == Biathlon.Race.Phase.PENALTY and r.penalty_laps == 5
 			and ride.state == ride.State.RIDE and ride.rider.driver == ride._keys) and ok
-	# A bout ended holding the breath, or out of it, starts the next one breathing freely.
+	# A bout ended holding the breath, or out of it, starts the next one breathing freely: on the mat again after the laps.
 	r.sway.hold_s = 4.0
 	r.sway.gasp_s = 1.0
+	r.next_loop()
 	r.start_bout()
 	ok = _check("the next bout starts with the breath let go (held %.1f s, gasp %.1f s)" % [r.sway.hold_s, r.sway.gasp_s],
 			r.sway.hold_s == 0.0 and r.sway.gasp_s == 0.0) and ok
@@ -412,6 +446,58 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 	ok = _check("Restart from the mat: the biathlon from the top, the view off the sights", ride.state == ride.State.COUNT and ride.biathlon != r
 			and ride.biathlon.shots == 0 and ride.biathlon.results.is_empty() and ride.chase.is_current() and not ride._reticle.visible and not paused) and ok
 	return ok
+
+
+## Falls before R, and before the put-back onto a penalty lap: placing the rider clears its own list of them, so the race
+## counts each as it happens. On the autopilot, one target missed prone, knocked down twice. To keep it short, R on each
+## loop goes back to a checkpoint the test sets 7 m short of the loop's end, as _stop_short() does.
+func _falls(ride: Node, e: Dictionary) -> bool:
+	ride.shot_script = [[true, true, true, true, false], [true, true, true, true, true]]
+	ride.start_event(e)
+	var r = ride.biathlon
+	var seen := [0]
+	var count := func(_c: Dictionary) -> void: seen[0] += 1
+	ride.rider.crashed.connect(count)
+	while ride.state == ride.State.COUNT:
+		await physics_frame
+	ride._toggle_autopilot()
+	for i in 300:  # 5 s down the first loop
+		await physics_frame
+	ride.rider.knock_down("test", Vector3.ZERO)
+	await physics_frame
+	var was: int = ride.respawns
+	ride.checkpoint = r.loop.length - 7.0
+	await _tap(KEY_R)
+	var back: bool = ride.respawns == was + 1
+	var t := 0.0
+	while r.results.is_empty() and t < 120.0:  # on to the mat and through the bout, onto its lap
+		await physics_frame
+		t += 1.0 / 60.0
+	for i in 120:
+		await physics_frame
+	# Off the oval, down, and put back on it where it left.
+	ride.rider.set_physics_process(false)
+	ride.rider.place(ride.course.point_at(0.5 * r.lap.length) + Vector3.DOWN * 0.85, Vector3.FORWARD)
+	ride.rider.knock_down("test", Vector3.ZERO)
+	was = ride.respawns
+	for i in int((ride.LAP_OFF_S + 0.5) * 60.0):
+		await physics_frame
+	var put_back: bool = ride.respawns == was + 1
+	ride.rider.set_physics_process(true)
+	# The lap, then R from the start of each loop left, to the mat and over the line.
+	t = 0.0
+	while ride._result != ride.Result.OVER and t < 300.0:
+		if ride.state == ride.State.RIDE and ride.course == r.loop and ride.checkpoint < r.loop.length - 7.0:
+			ride.checkpoint = r.loop.length - 7.0
+			await _tap(KEY_R)
+		await physics_frame
+		t += 1.0 / 60.0
+	ride.rider.crashed.disconnect(count)
+	print("    knocked down twice: %s" % ride._middle.text.replace("\n", " | "))
+	var said: String = "%d falls" % seen[0]
+	return _check("knocked down before R and before a put-back onto the lap: %d falls counted of %d, the result says '%s'"
+			% [r.falls, seen[0], said], back and put_back and seen[0] >= 2 and r.falls == seen[0] and ride._result == ride.Result.OVER
+			and ride._middle.text.contains(said))
 
 
 ## Esc on the mat: the clock, the sight and the heart stop where they are, and Esc again goes on.
