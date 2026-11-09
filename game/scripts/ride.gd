@@ -2469,8 +2469,6 @@ func _follow_free_ride(delta: float) -> void:
 		return
 	if on_foot:
 		_middle.text = "Too deep to walk" if free_ride.sinking() else ""
-		if walker.ready_to_ride:
-			_click_in()
 		return
 	_middle.text = "Sunk: too slow to skim" if free_ride.sinking() else ""
 	if _autopilot == null:  # a gate starts its event for the player, not for the autopilot wandering by
@@ -2620,6 +2618,7 @@ func _step_out() -> void:
 		get_parent().add_child(walker)
 		walker.setup(String(get_parent().get_meta("map_key", "seattle")))
 		walker.refused.connect(_say)
+		walker.clicked_in.connect(_click_in)  # in the walker's own step, as its bindings shut
 	_set_driver(Driver.KEYS)  # it's the keys when it clicks back in, whatever was steering it
 	on_foot = true
 	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.riding_profile())  # the skins come off with the plank

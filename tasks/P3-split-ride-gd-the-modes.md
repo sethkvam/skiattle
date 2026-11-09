@@ -3,7 +3,7 @@
 State: open
 Status: blocked
 Lane: Game mode
-Needs: S4, X1, R2
+Needs: I6, I7, R6
 Branch: -
 
 ## Task
@@ -72,3 +72,8 @@ three open branches is a conflict for all of them.
   `ENTER` table, `_use_camera()`, `Result` for a stage's result and `_set_driver()` for who drives, and the
   Biathlon.Race is `biathlon`, no longer `race`. It widened the per-format interface above from `start`,
   `follow` and `result` to the six more things `ride.gd` still works out per format.
+
+### 2026-11-08: after the audit's last wave
+
+The owner placed P3 after the state-machine audit's last wave (I6, I7 and R6, all in `ride.gd`) rather than after U4, U5
+and W2: "After this wave merges". Its Needs line says so. The split then moves code those tasks have already named.

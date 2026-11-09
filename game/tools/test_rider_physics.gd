@@ -43,8 +43,9 @@
 # W held all through it as the keys hold it, and from a slow ride: the speed never rises, it is the same
 # either side of the profile changing, the rider stands across the slope when it does, and it rides
 # off from there with no jump. Fast or in the air it refuses, and place() puts the rider back on its
-# riding plank. The splitboard's riding numbers are the board's, so the gate's rides on the board
-# stand for it.
+# riding plank. A profile set halfway through a change-over, either way, ends it on that plank with none of
+# the change-over left, and nothing finishes it later (task I8). The splitboard's riding numbers are the
+# board's, so the gate's rides on the board stand for it.
 #
 # Webs (scripts/web.gd): on a 20 m rope under gravity alone the speed at the bottom is the drop's within
 # 2 %, the speed along the rope stays 0 within 0.01 m/s, the far side comes back to the height it fell
@@ -1733,7 +1734,40 @@ func _touring(world: Node3D) -> bool:
 	ok = await _touring_flat(world, skins) and ok
 	ok = await _touring_steep(world) and ok
 	ok = await _touring_bumps(world) and ok
+	ok = await _change_over_ended(world, skins) and ok
 	return ok
+
+
+## A profile set halfway through a change-over (task I8), onto skins and back: the change-over ends there, on the plank
+## set, with none of it left (the countdown, the plank it was to end on, the plank the skins went on over, the stride,
+## W held back), and nothing finishes it the change_s after. Before I8 the setter zeroed only the countdown.
+func _change_over_ended(world: Node3D, skins: Resource) -> bool:
+	var M: Dictionary = Rider.Mode
+	var ground := _flat(world, Vector3(40.0, 1.0, 40.0), 1)
+	var rider: CharacterBody3D = await _standing(world, Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
+	var got := []
+	for to: Resource in [_profile, skins]:
+		if to == skins:
+			rider.put_on_skins()
+		var began: bool = rider.change_over()
+		for i in Engine.physics_ticks_per_second / 2:
+			await physics_frame
+		var during: bool = rider.mode() == M.CHANGING
+		rider.profile = to
+		var left := []
+		for k in ["_change_left", "_change_to", "_ride_profile", "_walk_v", "_tuck_wait"]:
+			if rider.get(k):
+				left.append(k)
+		var mode_now: int = rider.mode()
+		for i in int((skins.change_s + 0.5) * Engine.physics_ticks_per_second):
+			await physics_frame
+		got.append([to.name, began and during, left, M.keys()[mode_now], rider.profile == to and rider.mode() == mode_now])
+	var good: bool = got.all(func(g): return g[1] and g[2].is_empty() and g[4]) and got[0][3] == "SNOW" and got[1][3] == "SKINS"
+	print("a profile set mid change-over [plank set, changing over then, fields left, mode after, kept]: %s  -> %s" % [got, "PASS" if good else "FAIL"])
+	await _free(rider)
+	ground.queue_free()
+	await physics_frame
+	return good
 
 
 ## Up ground like the real thing: 2 m cells of a 20° heightmap, each corner off by up to 0.1 m, so that
@@ -2436,8 +2470,8 @@ func _modes(world: Node3D) -> bool:
 	var skins: Resource = load("res://riders/ski_skins.tres")
 	var web := Web.new(Vector3.UP * 50.0, 30.0)
 	var wrong := []
-	for c in [[{"fallen": true, "sunk": true}, M.DOWN], [{"sunk": true, "_change_left": 1.0}, M.SUNK],
-			[{"profile": skins, "_change_left": 1.0}, M.CHANGING], [{"profile": skins, "wall_riding": true}, M.SKINS],
+	for c in [[{"fallen": true, "sunk": true}, M.DOWN], [{"sunk": true, "tour": Rider.Tour.TO_SKINS}, M.SUNK],
+			[{"profile": skins, "tour": Rider.Tour.TO_RIDING}, M.CHANGING], [{"profile": skins, "wall_riding": true}, M.SKINS],
 			[{"wall_riding": true, "grinding": true}, M.WALL], [{"grinding": true, "rope": web}, M.GRIND],
 			[{"rope": web, "on_snow": true}, M.ROPE], [{"on_snow": true}, M.SNOW], [{}, M.AIR]]:
 		var r: CharacterBody3D = Rider.new()
