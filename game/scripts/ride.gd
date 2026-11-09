@@ -116,7 +116,7 @@ enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
 ## riding HUD shown or hidden. null leaves it as it stands. A transition that does one differently passes it to _enter():
 ## the way back from the free camera, the heli's landing and the end of a bout. A run's start puts the chase camera on the
 ## rider as it places it (_respawn(), _place_free_ride()), the mat puts its scope on once it has made it (_start_bout()),
-## and heli.gd flies a camera of its own.
+## and heli.gd flies a camera of its own, with its own line and key in place of the riding HUD's.
 const ENTER := {
 	State.MENU: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
 	State.COUNT: {"hold": true, "free_cam": false, "camera": null, "riding": true},
@@ -124,7 +124,7 @@ const ENTER := {
 	State.DONE: {"hold": null, "free_cam": null, "camera": null, "riding": null},  # in: the rider brakes, the others ride on
 	State.FREE: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
 	State.SHOOT: {"hold": true, "free_cam": null, "camera": null, "riding": null},
-	State.HELI: {"hold": true, "free_cam": null, "camera": null, "riding": null},
+	State.HELI: {"hold": true, "free_cam": null, "camera": null, "riding": false},  # the map, then the flight (heli.gd's Phase)
 }
 ## An event stage's result (_finish(), _stage_result()): being ridden; the rider in and the others still riding; in, and
 ## Enter rides the next stage; or the event over, and Enter rides it again.
@@ -2528,7 +2528,7 @@ func hold_for_bus(on: bool) -> void:
 
 var heli_open := true          # Q2 sets this from the city's goal (docs/GAME_LOOP.md, "Rewards"); open until it lands
 var heli_drops: Array = []     # what each drop was: {pos, kind, what, m, slope_deg, tried, search_ms, flight_m, moved_m}
-var _heli                      # Heli.Flight being flown
+var _heli                      # Heli.Flight, from the phone (its first Phase, the map up to pick on) to the drop
 
 
 ## H in a free-ride: the map, with the ride held still, and a pick on it is the flight.
@@ -2539,36 +2539,42 @@ func phone_heli() -> void:
 		return
 	if _free_pause > 0.0:  # put back, waiting for the ground: as F waits, or the wait would freeze in the flight
 		return
-	_enter(State.HELI)
-	if _maps:
-		_maps.held = true
+	_board_heli()
 	_map_overlay().pick(fly_heli, _heli_back, Heli.PROMPT)
 
 
-## Flies to a pick {x, z, mark}, as the map hands it over. On foot, the walker waits where it stands while the
-## heli looks, boards from there, and rides from the drop (_heli_dropped()); a search that finds nowhere leaves it
-## on foot as it was.
+## Flies to a pick {x, z, mark}, as the map hands it to the flight phone_heli() made, or as a test hands one over with
+## no phone. On foot, the walker waits where it stands while the heli looks, boards from there, and rides from the
+## drop (_heli_dropped()); a search that finds nowhere leaves it on foot as it was.
 func fly_heli(p: Dictionary) -> void:
+	if _heli == null or _heli.phase != Heli.Phase.PICK:
+		_board_heli()
+	_heli.go(p)
+
+
+## The one way onto the heli: the ride held and the riding HUD down (ENTER), no bus, and a flight at its first phase.
+func _board_heli() -> void:
 	if _heli:  # a pick while one flies: that one goes, machine, camera and all
 		_heli.stop()
-		_heli = null
 	_enter(State.HELI)
 	if _maps:
 		_maps.held = true
 	_heli = Heli.Flight.new(self)
-	_heli.go(p)
 
 
-## Off the heli, dropped or not: riding again, held while a put-back's wait has time left, as it was when H was pressed.
+## The one way off the heli, dropped or not: riding again with the riding HUD up, held while a put-back's wait has time
+## left, as it was when H was pressed. A flight that never took off (Esc on the map) goes with it.
 func _heli_back() -> void:
-	_middle.text = ""
+	if _heli:
+		_heli.stop()
+		_heli = null
 	if _maps:
 		_maps.held = false
 	if _trees:
 		_trees.target = _free_body()
 		_trees.fill_now()
 	_free_body().visible = true  # a flight stopped after its pickup had it aboard
-	_enter(State.RIDE, {"hold": _free_pause > 0.0})
+	_enter(State.RIDE, {"hold": _free_pause > 0.0, "riding": true})
 
 
 func _heli_failed() -> void:
