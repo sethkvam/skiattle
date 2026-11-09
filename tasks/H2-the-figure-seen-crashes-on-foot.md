@@ -1,10 +1,10 @@
 # H2: The figure seen: crashes on a board, on foot, and on skins
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Rider
 Needs: -
-Branch: -
+Branch: night/H2-the-figure-seen-crashes-on-foot
 
 ## Task
 
@@ -45,19 +45,19 @@ figure section. `walker.gd` only if the carry changes with the walk. No change t
 
 ## Done when
 
-- [ ] Headless, in `test_rider_figure.gd`'s crash on each of the four profiles, the head joint stands at least its radius over
+- [x] Headless, in `test_rider_figure.gd`'s crash on each of the four profiles, the head joint stands at least its radius over
       the snow under it, and both shoulders over the snow; the check fails on `main` as it stands for the snowboard and the
       snowskate, and the PR shows that output.
-- [ ] Headless, in the crash on the board and the snowskate, seen from the side as `capture.gd`'s `side` view
+- [x] Headless, in the crash on the board and the snowskate, seen from the side as `capture.gd`'s `side` view
       sees it (`:161`, 3.6 m off), the plank's projected rect covers at most the PR's stated share of the body's (pelvis,
       spine, head) projected rect.
-- [ ] Headless, on foot on each profile, from the chase camera's eye (6 m back, `CHASE_HEAD_Y` up) a ray to the head joint
+- [x] Headless, on foot on each profile, from the chase camera's eye (6 m back, `CHASE_HEAD_Y` up) a ray to the head joint
       and one to the chest meet none of the carried plank's parts (by their boxes).
-- [ ] Headless, on skins, some part of the skins stands above the ski's top face or past its tip or tail, and seen from the
+- [x] Headless, on skins, some part of the skins stands above the ski's top face or past its tip or tail, and seen from the
       chase camera's eye it is not hidden by the ski.
-- [ ] Every other `test_rider_figure.gd` check passes unchanged, `tools/ride_trace.sh diff` shows the rides unchanged, and
+- [x] Every other `test_rider_figure.gd` check passes unchanged, `tools/ride_trace.sh diff` shows the rides unchanged, and
       `tools/validate.sh` passes, `capture_riders` reading 48 of 48.
-- [ ] The PR includes `tools/figure_preview.py`'s sheets for the four profiles before and after, with the crash and the
+- [x] The PR includes `tools/figure_preview.py`'s sheets for the four profiles before and after, with the crash and the
       skinning poses.
 - [ ] A person looks at `capture.gd -- --riders`' crash views and `capture_ride.gd`'s walk and skins frames at 1920 × 1080 on
       a display: the crashed rider lies on the snow with the head out, the walker's head and torso show over or beside the
@@ -93,3 +93,28 @@ list above, and none changes how a rider rides. Fold them in if the carry work r
 The whole fix is an on-foot branch at the top of the chain with its own frame (no stance yaws, the feet at a walking rest)
 and its own air pose. `test_rider_figure.gd` has no on-foot or climbing check today; a headless check that the hips' yaw is 0
 on foot for each profile would fail on `main` for the snowboard and the snowskate.
+
+### 2026-11-07: done but for the display (branch `night/H2-the-figure-seen-crashes-on-foot`)
+
+`a5c219b` sits a board and a deck back on the heel side in a crash (the same 80° lean, the plank turned back flat, a
+deck 1.1 m on along the slide), carries skis and a splitboard's halves in an A-frame and a board or a deck across the
+small of the back, puts a tip loop and a tail clip on the skins, and folds in the audit's three on-foot faults: the walker
+faces the way it walks with its feet under the hips, has a pose off the floor, and a `place()` made while hidden snaps at
+the first pose shown. The splash (`walker.gd` never hands the figure `sunk`) stays, as a README limit. `49c5a3c` checks
+the crash ridden switch and writes the README.
+
+Box 1: the head 0.54 m and the shoulders 0.30 and 0.48 m over the snow on the board and the deck (on `main` −0.12, 0.08
+and −0.11 m: it fails there for the snowboard, the splitboard and the snowskate, output in the PR); the skier's 0.27,
+0.45 and 0.01 m, as on `main`. Box 2: the stated share is 25 %; the board covers 10 % and 8 %, the deck 0 % (on `main` 44 %
+and 38 % from one side). Box 3: from 6 m back at 1.6 m and at the camera's 2.3 m, lines to the head joint, the chest and
+halfway out to each one's sides pass the plank in all 204 looks on each profile, through a stride and on a wall (the
+skier's 68 of 204 on `main`). Box 4: 6 of the skins' 8 parts show over the skis from the chase camera (0 of 2 on `main`).
+Box 6: the sheets are linked from the PR, with a view from behind added to `figure_preview.py`. `ride_trace.sh diff`:
+all 12 traces the same (786 and 814 s). Box 5: every `test_rider_figure.gd` check passes, 180 of them, the existing ones
+unchanged; the 46 steps `tools/gate_steps.py` named passed in 2747 s at a load of 6–22 (`validate: partial`), with
+`capture_riders` reading 48 of 48 in view and the ski areas 45/45, 75/75 and 139/139 on both profiles.
+
+For the person (the last box): `capture.gd -- --riders`' crash views on the three profiles, and `capture_ride.gd`'s
+`walk` frames (`ride_walk_standing`, `ride_walk_climb`, `ride_walk_stairs`) and `skins` frames at 1920 × 1080. Look for
+the crashed boarder lying back on the snow with the head out and the board flat, the deck ahead of the snowskater, the
+walker's head and torso showing between the skis' A-frame or over the board, and the blue tail clips on the skins.
