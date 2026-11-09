@@ -301,7 +301,8 @@ func _find_ride() -> void:
 			return
 
 
-## The count's beeps on the frames its number changes, as the HUD shows it; a gate; a checkpoint; the finish.
+## The count's beeps on the frames its number changes, as the HUD shows it; a gate; a checkpoint; the finish. The free
+## camera, opened in the count and closed on the same number, keeps the number heard: it beeps once (task I6).
 func _read_ride(st: int) -> void:
 	var states: Dictionary = _ride.State
 	if st == states.COUNT:
@@ -309,7 +310,7 @@ func _read_ride(st: int) -> void:
 		if shown != _count_shown and shown > 0:
 			play("beep")
 		_count_shown = shown
-	else:
+	elif st != states.FREE:
 		_count_shown = -1
 		if st == states.RIDE and _state == states.COUNT:
 			play("go")
