@@ -175,6 +175,10 @@ var _speed: Label
 var _middle: Label
 var _progress: ProgressBar
 var _distance: Label
+var _top_lines: VBoxContainer     # under the clock, centred: the trick line, then each mode's lines and the toasts (U1)
+var _bottom_lines: VBoxContainer  # on the bottom edge, growing up: the bars, then the trick keys and the legend
+var _bars: VBoxContainer          # the bars' column, centred: boost, distance, XP, health
+var _legend: Label                # the keys every ride has, on the bottom line
 var _low_y := 0.0
 var _sunk_s := 0.0
 var _maps: Node            # the Maps autoload (scripts/maps.gd): buses between the maps
@@ -266,12 +270,12 @@ func _setup() -> void:
 		score_hook = _judge
 	_build_hud()
 	_build_trick_hud()
-	scoring.build_hud(_hud.get_node("Riding"))
+	scoring.build_hud(_top_lines, _bars)
 	_build_event_hud()
 	spot_book = SpotBook.new()
 	spot_book.name = "SpotBook"
 	add_child(spot_book)
-	spot_book.setup(root.get_node_or_null("Spots"), career, rider, courses, _hud.get_node("Riding"), _title.get_parent())
+	spot_book.setup(root.get_node_or_null("Spots"), career, rider, courses, _top_lines, _title.get_parent())
 	_maps = get_node_or_null("/root/Maps")
 	if _maps:
 		_maps.setup(root)
@@ -826,6 +830,11 @@ func _use_profile(kind: String) -> void:
 		if p.kind == kind:
 			profile = p
 	rider.profile = profile
+	_show_trick_keys()
+
+
+## The HUD's trick keys, again whenever the profile or the free-ride they depend on changes.
+func _show_trick_keys() -> void:
 	if _trick_keys:
 		_trick_keys.text = _trick_keys_text()
 
@@ -1149,26 +1158,13 @@ func _build_hud() -> void:
 	_middle.offset_left = -600
 	_middle.offset_right = 600
 	_middle.offset_top = -160
+	_build_hud_stacks(riding)
+	_distance = _label(_bars, 22, Vector2.ZERO)
+	_distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_progress = ProgressBar.new()
 	_progress.show_percentage = false
-	_progress.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_progress.offset_left = -400
-	_progress.offset_right = 400
-	_progress.offset_top = -56
-	_progress.offset_bottom = -40
-	riding.add_child(_progress)
-	_distance = _label(riding, 22, Vector2.ZERO)
-	_distance.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_distance.offset_left = -400
-	_distance.offset_right = 400
-	_distance.offset_top = -96
-	_distance.offset_bottom = -60
-	var keys := _label(riding, 16, Vector2.ZERO)
-	keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	keys.offset_top = -40
-	keys.offset_left = 24
-	keys.text = "A/D steer or lean on a rail   W tuck/push   S brake   Space jump or leave a rail   Q boost   R checkpoint   P autopilot   Tab free camera   Esc pause"
+	_progress.custom_minimum_size = Vector2(BAR_W, 16)
+	_bars.add_child(_progress)
 
 	_menu = PanelContainer.new()
 	_menu.set_anchors_preset(Control.PRESET_CENTER_LEFT)
@@ -1254,6 +1250,52 @@ func _add_settings_entry(box: VBoxContainer) -> void:
 	box.add_child(b)
 
 
+const BAR_W := 800.0    # px, the bars' column
+const TRICK_W := 1000.0 # px, the trick line, which a long landing wraps to
+
+
+## The HUD's two stacks (U1). Each line and bar the ride shows over the snow goes in one of them, not at a pixel
+## offset of its own, so a line that gains a row pushes the rest along and nothing prints over anything: the top
+## column, centred under the clock and growing down, and the bottom stack, standing on the bottom edge and growing
+## up, with the bars' column centred over the key lines. The corners keep their anchors: the clock top left, the
+## speed and the places top right, the count and a level-up's choices in the middle.
+func _build_hud_stacks(riding: Control) -> void:
+	_top_lines = VBoxContainer.new()
+	_top_lines.name = "TopLines"
+	_top_lines.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_top_lines.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_top_lines.custom_minimum_size.x = TRICK_W  # its lines fill it and wrap, so a long name can't widen it into the corners
+	_top_lines.offset_top = 64
+	_top_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	riding.add_child(_top_lines)
+	_bottom_lines = VBoxContainer.new()
+	_bottom_lines.name = "BottomLines"
+	_bottom_lines.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_bottom_lines.offset_left = 24
+	_bottom_lines.offset_right = -24
+	_bottom_lines.offset_top = -16
+	_bottom_lines.offset_bottom = -16
+	_bottom_lines.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_bottom_lines.add_theme_constant_override("separation", 8)
+	_bottom_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	riding.add_child(_bottom_lines)
+	_bars = VBoxContainer.new()
+	_bars.name = "Bars"
+	_bars.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bars.custom_minimum_size.x = BAR_W
+	_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bottom_lines.add_child(_bars)
+	var keys := VBoxContainer.new()  # the trick keys over the legend, spaced as one label's lines are
+	keys.name = "Keys"
+	keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bottom_lines.add_child(keys)
+	_legend = _label(keys, 16, Vector2.ZERO)
+	_legend.name = "Legend"
+	_legend.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_legend.text = "A/D steer or lean on a rail   W tuck/push   S brake   Space jump or leave a rail   Q boost   R checkpoint   P autopilot   Tab free camera   Esc pause"
+	keys.add_theme_constant_override("separation", _legend.get_theme_constant("line_spacing"))
+
+
 func _label(parent: Control, size: int, pos: Vector2) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
@@ -1300,19 +1342,22 @@ var _trick_text := ""
 var _trick_until := 0         # physics frame the landing line shows until
 
 
-## One line under the clock: the tricks while in the air, then for a moment how the landing went.
+## The line under the clock: the tricks while in the air, then for a moment how the landing went. It is TRICK_W wide and
+## a longer one wraps; it keeps two lines' room, so what is under it stays put while one comes and goes. The trick keys
+## go over the legend.
 func _build_trick_hud() -> void:
-	var riding: Control = _hud.get_node("Riding")
-	_trick = _label(riding, 28, Vector2.ZERO)
-	_trick.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_trick = _label(_top_lines, 28, Vector2.ZERO)
+	_trick.name = "TrickLine"
+	_top_lines.move_child(_trick, 0)
 	_trick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_trick.offset_left = -500
-	_trick.offset_right = 500
-	_trick.offset_top = 64
-	_trick_keys = _label(riding, 16, Vector2.ZERO)
-	_trick_keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_trick_keys.offset_top = -62
-	_trick_keys.offset_left = 24
+	_trick.text = "Ag\nAg"
+	_trick.custom_minimum_size.y = _trick.get_minimum_size().y
+	_trick.text = ""
+	_trick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_trick_keys = _label(_legend.get_parent(), 16, Vector2.ZERO)
+	_trick_keys.name = "TrickKeys"
+	_legend.get_parent().move_child(_trick_keys, _legend.get_index())
+	_trick_keys.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_trick_keys.text = _trick_keys_text()
 	rider.landed.connect(_on_landed)
 	rider.crashed.connect(_on_crashed)
@@ -1895,6 +1940,7 @@ func _end_event() -> void:
 	if free_ride:
 		rider.profile = profile  # the cross-country copy lasts as long as the ride
 	free_ride = null
+	_show_trick_keys()
 	_free_pause = 0.0
 	if _heli:
 		_heli.stop()
@@ -1925,8 +1971,7 @@ func _end_event() -> void:
 	_shuttle_pause = 0.0
 	_set_lapse(1)  # a survival's slow time, and a free-ride's lapse
 	tour_allowed = false  # and with it the step-up's budget
-	if _survival_hud:
-		_survival_hud.visible = false
+	_show_survival_hud(false)
 	_stopping = false
 	_shooter = null
 	_lap_off_s = 0.0
@@ -2371,6 +2416,7 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO, skins := false) -> 
 	var places = _free_places()
 	free_ride = FreeRide.Session.new(places)
 	rider.profile = FreeRide.cross_country(profile)
+	_show_trick_keys()  # with the free-ride's own line
 	tour_allowed = true
 	if at.x == INF:
 		at = places.marks[0].pos
@@ -2859,6 +2905,7 @@ var _survival_view: Node3D
 var _survival_hud: Control
 var _health_bar: ProgressBar
 var _pointer: Label
+var _pointer_box: VBoxContainer  # the pointer over its arrow, in the top column
 var _arrow: Polygon2D
 var _choices: Label
 var _shuttle_pause := 0.0      # s left of waiting at a shuttle's drop
@@ -2993,7 +3040,8 @@ func _survival_result() -> bool:
 	return true
 
 
-## The health bar over the XP bar, the pointer to the nearest start and the level-up's choices.
+## The health bar under the XP bar, in the bars' column; the pointer to the nearest start and its arrow under the trick
+## line; the level-up's choices in the middle.
 func _build_survival_hud() -> void:
 	_survival_hud = Control.new()
 	_survival_hud.name = "SurvivalHUD"
@@ -3001,42 +3049,51 @@ func _build_survival_hud() -> void:
 	_survival_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.get_node("Riding").add_child(_survival_hud)
 	_health_bar = ProgressBar.new()
+	_health_bar.name = "HealthBar"
 	_health_bar.show_percentage = false
-	_health_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_health_bar.offset_left = -400
-	_health_bar.offset_right = 400
-	_health_bar.offset_top = -36
-	_health_bar.offset_bottom = -16
+	_health_bar.custom_minimum_size = Vector2(BAR_W, 20)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.8, 0.15, 0.15)
 	_health_bar.add_theme_stylebox_override("fill", fill)
-	_survival_hud.add_child(_health_bar)
-	_pointer = _label(_survival_hud, 24, Vector2.ZERO)
-	_pointer.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_bars.add_child(_health_bar)
+	_pointer_box = VBoxContainer.new()
+	_pointer_box.name = "Pointer"
+	_pointer_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_lines.add_child(_pointer_box)
+	_top_lines.move_child(_pointer_box, _trick.get_index() + 1)  # under the trick line, over the toasts
+	_pointer = _label(_pointer_box, 24, Vector2.ZERO)
 	_pointer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pointer.offset_left = -500
-	_pointer.offset_right = 500
-	_pointer.offset_top = 104
+	_pointer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_arrow = Polygon2D.new()
 	_arrow.polygon = PackedVector2Array([Vector2(0.0, -18.0), Vector2(12.0, 12.0), Vector2(0.0, 5.0), Vector2(-12.0, 12.0)])
 	_arrow.color = Color(1.0, 0.9, 0.3)
-	_arrow.position = Vector2(0.0, 160.0)
+	_arrow.position = Vector2(20.0, 20.0)  # the middle of its box, which holds it at any turn
 	var anchor := Control.new()
-	anchor.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	anchor.custom_minimum_size = Vector2(40.0, 40.0)
+	anchor.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor.add_child(_arrow)
-	_survival_hud.add_child(anchor)
+	_pointer_box.add_child(anchor)
 	_choices = _label(_survival_hud, 30, Vector2.ZERO)
 	_choices.set_anchors_preset(Control.PRESET_CENTER)
 	_choices.offset_left = -500
 	_choices.offset_right = 500
 	_choices.offset_top = -40
+	_choices.grow_horizontal = Control.GROW_DIRECTION_BOTH  # a choice wider than 1000 px stays centred
+
+
+## The survival's parts of the HUD, shown or hidden together: its own layer, and its bar and pointer in the stacks.
+func _show_survival_hud(on: bool) -> void:
+	if _survival_hud:
+		_survival_hud.visible = on
+		_health_bar.visible = on
+		_pointer_box.visible = on
 
 
 func _update_survival_hud() -> void:
 	if _survival_hud == null:
 		_build_survival_hud()
-	_survival_hud.visible = true
+	_show_survival_hud(true)
 	var r = survival
 	var when: String = "SWARM +%s" % _clock_text(r.swarm_s()) if r.in_swarm() else _clock_text(Survival.TIMER_S - r.t)
 	_top.text = "%s   %s" % [active_event.name, when]

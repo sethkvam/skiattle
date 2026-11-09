@@ -164,7 +164,7 @@ func _grinds() -> bool:
 	if rail.is_empty():
 		return false
 	var id: int = rail.node.get_meta("spot_id")
-	var text: String = _ride._hud.get_node("Riding/SpotFound").text
+	var text: String = _ride._hud.find_child("SpotFound", true, false).text
 	var named: String = rail.node.get_meta("spot_name")
 	ok = _check("HUD: %s" % text, text.begins_with("Spot found: rail") and (named == "" or text.contains(named))
 			and text.ends_with("%d of %s" % [_book.count(), SpotBook._thousands(_book.total())])) and ok

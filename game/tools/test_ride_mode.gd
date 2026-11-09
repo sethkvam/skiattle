@@ -26,6 +26,7 @@ const Scoring = preload("res://scripts/scoring.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const Rider = preload("res://scripts/rider.gd")
+const Survival = preload("res://scripts/survival.gd")
 
 var _saves := ""
 
@@ -54,6 +55,11 @@ func _run() -> void:
 	var ok := _player_files_kept_out()
 	var scene := await _load()
 	var ride: Node = scene.get_node("Ride")
+	if "--layout" in OS.get_cmdline_user_args():  # the HUD's layout alone (U1)
+		ok = await _hud_layout(ride) and ok
+		print("ride mode, the HUD's layout: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
+		quit(0 if ok else 1)
+		return
 	var n_bus: int = ride._menu_list.find_children("Bus_*", "Button", false, false).size()  # then the buses (maps.gd)
 	var n_fold: int = ride._menu_list.find_children("Fold_bus_*", "", false, false).size()  # each with its map's events (L4)
 	var n_menu: int = ride._menu_list.get_child_count() - n_bus - n_fold
@@ -145,6 +151,8 @@ func _run() -> void:
 	ok = await _boost(ride) and ok
 	ok = await _clean_and_assisted(ride) and ok
 	ok = await _skins(ride) and ok
+	ride._show_menu()
+	ok = await _hud_layout(ride) and ok
 	scene.queue_free()
 	await process_frame
 	print("ride mode: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
@@ -446,6 +454,172 @@ func _rows_match(page: Control) -> bool:
 	return _check("the page names all %d ride_ actions, each with a key and the pad's control where mapped (wrong: %s)" % [n, bad], n >= 20 and bad.is_empty())
 
 
+const LAYOUT_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080)]
+const LAYOUT_RIDERS := ["ski", "splitboard", "snowboard", "snowskate"]
+const LAYOUT_MODES := ["timed run", "Trick run", "free-ride", "survival"]
+
+
+## The ride HUD's lines and bars apart (U1): on each rider, in each mode, at three window sizes (the project
+## stretches canvas_items with aspect expand, so 1280 x 720 lays out as 1920 x 1080 and 2560 x 1080 is wider),
+## with the trick line, the pointer, the level-up and the spot line at their longest (_fill_hud). Each part
+## shown must lie on the screen and clear of every other, and the trick keys must read _trick_keys_text().
+## Headless lays Controls out with the same default font and text server as a display.
+func _hud_layout(ride: Node) -> bool:
+	print("The HUD's layout (text server %s)" % TextServerManager.get_primary_interface().get_name())
+	var ok := true
+	var was := get_root().size
+	var picked: String = ride.profile.kind
+	var survival_event: Dictionary = ride.events_data.events.filter(func(e): return e.format == "survival")[0]
+	for kind: String in LAYOUT_RIDERS:
+		ride.pick_rider(kind)
+		for mode: String in LAYOUT_MODES:
+			match mode:
+				"timed run":
+					ride._start(ride.courses[0])
+				"Trick run":
+					ride.start_trick(ride.courses[0])
+				"free-ride":
+					ride.start_free_ride()
+				"survival":
+					ride.start_event(survival_event)
+			for i in 5:
+				await physics_frame
+			ride.set_physics_process(false)  # nothing writes the HUD while it is filled and read
+			var landing := _fill_hud(ride)
+			if mode == "survival":  # what the longest lines read, for a person to judge
+				print("    the trick line on the %s: \"%s\"" % [ride.rider.profile.name, landing])
+				if kind == "ski":
+					print("    the pointer: \"%s\"; the spot line: \"%s\"" % [ride._pointer.text, ride.spot_book._line.text if ride.spot_book._line else ""])
+			var bad := []
+			var n := 0
+			for size in LAYOUT_SIZES:
+				get_root().size = size
+				for fill in ["two lines of tricks", "the landing as one string"]:
+					ride._trick.text = _two_lines(ride._trick, landing) if fill == "two lines of tricks" else landing
+					for i in 3:
+						await process_frame
+					var parts := _hud_parts(ride)
+					n = parts.size()
+					if size == LAYOUT_SIZES[0] and fill == "two lines of tricks" and kind == "ski":  # the rows, for a person to read
+						print("    on skis in a %s at 1920 x 1080, top to bottom: %s" % [mode, ", ".join(_by_top(parts))])
+					for p in _hud_overlaps(parts):
+						bad.append("%d x %d, %s: %s" % [size.x, size.y, fill, p])
+			if ride._trick_keys.text != ride._trick_keys_text():
+				bad.append("the trick keys read %s, not %s" % [ride._trick_keys.text.replace("\n", " | "), ride._trick_keys_text().replace("\n", " | ")])
+			ok = _check("on the %s in a %s, the HUD's %d parts on the screen and apart at %s%s" % [ride.rider.profile.name, mode, n,
+					", ".join(LAYOUT_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if bad.is_empty() else ":\n      " + "\n      ".join(bad)],
+					bad.is_empty()) and ok
+			ride.spot_book._line_until = 0
+			ride.set_physics_process(true)
+			ride._show_menu()
+			await physics_frame
+	get_root().size = was
+	ride.pick_rider(picked)
+	return ok
+
+
+## Each changing line at its longest: the longest place name on the map with the longest way to it, a level-up
+## offering the three longest choices, and the spot line for the longest spot. The rest read what the mode wrote.
+## Returns the trick line's longest: a landing after the longest chain the namer gives this rider, with a stumble off the
+## deck and a six-figure Trick-run payout, as _on_landed() writes one.
+func _fill_hud(ride: Node) -> String:
+	var p: Resource = ride.rider.profile
+	var grabs := [p.grab_tuck, p.grab_brake, p.grab_plain].map(func(g): return {"name": g, "s": 1.0})
+	var names: Array = Rider.trick_names(1080.0, -720.0, grabs, p, 1, true, ["Varial double kickflip"] if p.deck_free else [])
+	var landing := "Stumbled: %s   EFH 12.3 m, off the deck   +123,456 x10" % " + ".join(PackedStringArray(names))
+	if ride.scoring._score_label.visible:
+		var s := Scoring.Score.new()
+		s.total = 12345678
+		s.chain = 1234567
+		s.links = 10
+		ride.scoring._score_label.text = s.line()
+	if ride.spot_book._line:
+		var spot := {"kind": "", "name": ""}
+		for s: Dictionary in ride.spot_book.spots:
+			if (s.kind + s.name).length() > (spot.kind + spot.name).length():
+				spot = s
+		var all: String = ride.spot_book._thousands(ride.spot_book.total())
+		ride.spot_book._line.text = "Spot found: %s, %s   %s of %s" % [spot.kind, spot.name, all, all]
+		ride.spot_book._line_until = 1 << 40
+	if ride.survival:
+		var choices := []
+		for id in Survival.WEAPONS:
+			choices.append({"id": id, "type": "weapon", "level": 5, "name": Survival.WEAPONS[id].name, "text": Survival.WEAPONS[id].text})
+		for id in Survival.PASSIVES:
+			choices.append({"id": id, "type": "passive", "level": 5, "name": Survival.PASSIVES[id].name, "text": Survival.PASSIVES[id].text})
+		choices.sort_custom(func(a, b): return (a.name + a.text).length() > (b.name + b.text).length())
+		ride.survival.offer = choices.slice(0, 3)
+		ride._update_survival_hud()
+		var place := ""
+		for c in ride.courses:
+			place = c.name if c.name.length() > place.length() else place
+		ride._pointer.text = "%s, 1204 m %s" % [place, "behind on the right"]
+		ride._pointer.visible = true
+		ride._arrow.visible = true
+	return landing
+
+
+## The landing broken at its last " + " that leaves the first line within the trick line's 1000 px, in its own font:
+## two lines of tricks, whichever way the HUD wraps (or doesn't).
+static func _two_lines(l: Label, text: String) -> String:
+	var font := l.get_theme_font("font")
+	var px := l.get_theme_font_size("font_size")
+	var parts := text.split(" + ")
+	for k in range(parts.size() - 1, 0, -1):
+		var first := " + ".join(parts.slice(0, k))
+		if font.get_string_size(first, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= 1000.0:
+			return first + " +\n" + " + ".join(parts.slice(k))
+	return text
+
+
+## The HUD's parts that show, by name, each as the rect it covers on the screen; the arrow as the box it turns in.
+func _hud_parts(ride: Node) -> Dictionary:
+	var legend: Control = null
+	for l in ride._hud.get_node("Riding").find_children("*", "Label", true, false):
+		if l.text.begins_with("A/D steer"):
+			legend = l
+	var nodes := {"the clock": ride._top, "the speed": ride._speed, "the places": ride._positions, "the middle line": ride._middle,
+			"the trick line": ride._trick, "the score": ride.scoring._score_label, "the spot line": ride.spot_book._line,
+			"the pointer": ride._pointer, "the level-up": ride._choices, "the boost bar": ride.scoring._bar,
+			"the distance": ride._distance, "the XP bar": ride._progress, "the health bar": ride._health_bar,
+			"the trick keys": ride._trick_keys, "the legend": legend}
+	var parts := {}
+	for k in nodes:
+		var c: Control = nodes[k]
+		if c == null or not c.is_visible_in_tree() or (c is Label and c.text == ""):
+			continue
+		parts[k] = c.get_global_rect()
+	if ride._arrow and ride._arrow.is_visible_in_tree():
+		parts["the arrow"] = Rect2(ride._arrow.global_position - Vector2(20.0, 20.0), Vector2(40.0, 40.0))
+	return parts
+
+
+## Each part off the screen, and each pair that cover the same pixels.
+func _hud_overlaps(parts: Dictionary) -> Array:
+	var screen := get_root().get_visible_rect()
+	var out := []
+	var keys := parts.keys()
+	for i in keys.size():
+		var a: Rect2 = parts[keys[i]]
+		if not screen.encloses(a):
+			out.append("%s off the screen, %s of %s" % [keys[i], _px(a), _px(screen)])
+		for j in range(i + 1, keys.size()):
+			var b: Rect2 = parts[keys[j]]
+			if a.intersects(b):
+				out.append("%s %s over %s %s" % [keys[i], _px(a), keys[j], _px(b)])
+	return out
+
+
+static func _by_top(parts: Dictionary) -> Array:
+	var keys := parts.keys()
+	keys.sort_custom(func(a, b): return parts[a].position.y < parts[b].position.y)
+	return keys.map(func(k): return "%s %s" % [k, _px(parts[k])])
+
+
+static func _px(r: Rect2) -> String:
+	return "x %.0f-%.0f y %.0f-%.0f" % [r.position.x, r.end.x, r.position.y, r.end.y]
+
+
 ## Headless has no pictures, but it does lay Controls out: all of it on the screen at the project's size,
 ## and in the middle of it. The window here is another size, so the middle is measured against its own.
 func _on_screen(what: String, c: Control) -> bool:
@@ -484,6 +658,7 @@ const MENU_KEEPS := {
 	"_survival_hud": "survival's HUD, built once and hidden",
 	"_health_bar": "survival's HUD, built once",
 	"_pointer": "survival's HUD, built once",
+	"_pointer_box": "survival's HUD, built once",
 	"_arrow": "survival's HUD, built once",
 	"_choices": "survival's HUD, built once",
 	"_places": "the free-ride's places, built once per map",
