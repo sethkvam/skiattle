@@ -65,8 +65,9 @@ signal landed(landing: Dictionary)
 ## (m/s into the wall) and collider, or by (who knocked it down)}. Also kept in `crashes` since place().
 signal crashed(crash: Dictionary)
 ## A wall ride, as it ends: {t, s, name, side (+ the wall on the right), speed (m/s as it met the wall),
-## into (m/s into it), distance_m (along it), height_m (gained on it), collider, why ("floor", "top",
-## "end", "let go", "kick", "crash" or "knock")}. Also kept in `wall_rides` since place().
+## into (m/s into it), distance_m (along it), height_m (gained on it), collider, spot_ids (each street spot it rode,
+## in the order it met them: spots.gd's spot_id, as a grind's spot_id), why ("floor", "top", "end", "let go", "kick",
+## "crash" or "knock")}. Also kept in `wall_rides` since place().
 signal wall_rode(ride: Dictionary)
 
 ## A grind ended: {t, pos, spot_id, kind, spot_name, length_m, s, v_in, v_out (m/s), end ("end",
@@ -692,7 +693,17 @@ func _start_wall_ride(c: KinematicCollision3D, v: Vector3) -> void:
 	_ride_y = global_position.y
 	_ride = {"t": clock, "s": 0.0, "name": profile.wall_ride_name(int(side), chest()), "side": side,
 			"speed": v.length(), "into": into, "distance_m": 0.0, "height_m": 0.0,
-			"collider": collider_name(who), "why": ""}
+			"collider": collider_name(who), "spot_ids": [], "why": ""}
+	_ride_on(who)
+
+
+## The street spot a wall ride is on now, into its record once. collider_name() gives every spot the name
+## "Seattle/Spots", so the spot book reads the ids here (spot_book.gd), as it reads a grind's spot_id.
+func _ride_on(who: Object) -> void:
+	if who is Node and who.has_meta("spot_id"):
+		var id := int(who.get_meta("spot_id"))  # a float, from the JSON
+		if not _ride.spot_ids.has(id):
+			_ride.spot_ids.append(id)
 
 
 ## A frame on the wall. Returns false if the rider let go or kicked off, which leaves the frame to
@@ -755,6 +766,7 @@ func _ride_wall(dt: float) -> bool:
 			global_position += bend.get_travel()
 			wall_normal = bend.get_normal()
 			velocity = v
+			_ride_on(bend.get_collider())
 			return true
 		# Past its top the press carries the body over it; past its end, nothing does.
 		var top := _wall_ahead(Vector3.DOWN * 0.1, n) and not _wall_ahead(Vector3.UP * 0.3, n)
@@ -776,6 +788,7 @@ func _ride_wall(dt: float) -> bool:
 				"pos": global_position, "normal": nn, "collider": collider_name(hit.get_collider())})
 	wall_normal = nn
 	velocity = after
+	_ride_on(hit.get_collider())
 	return true
 
 
