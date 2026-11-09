@@ -5,6 +5,8 @@
 #   - a small conifer's boughs: the ray and the capsule stop at them, a ray just over them passes, a
 #     taller conifer and a deciduous tree stop the ray at the trunk, the rider crashes into them on
 #     skis and on the board by the wall rule, and they stream away and back;
+#   - a capsule pressed into a trunk and a slope at once moves the same, to the bit, whether the slope's body
+#     or the trees' cells were built first (task T6);
 #   - timings: node start-up, the first fill around the camera, the per-frame update cost while
 #     the camera skis through the densest forest, the refill after a 3 km teleport, and the frame
 #     time riding through the map's densest small conifers with the boughs and without.
@@ -22,6 +24,9 @@ const RUN_IN_M := 7.5  # m of the probe's 8 m of clear ground it rides first
 const COST_RUNS := 2  # rides of the path with the boughs and without, in turn: load on a shared machine drifts
 const COST_FRAMES := 1200
 const COST_MS := 25.0  # m/s, about the autopilot's top speed
+const TIE_SLOPE_DEG := 25.0  # the slope a trunk stands on in _tie(), about Orion's at its tie (task T6)
+const TIE_PEN := 0.01  # m the capsule is pressed into the trunk and into the slope
+const TIE_SIDES := 8
 
 
 func _initialize() -> void:
@@ -108,6 +113,7 @@ func _run() -> void:
 	skier.queue_free()
 	await physics_frame
 	ok = await _boughs(world, cam, tc, pr) and ok
+	ok = await _tie(world, cam, tc, pr) and ok
 	cam.global_position = _v(pr.start)
 	tc.fill_now()
 
@@ -269,6 +275,99 @@ func _boughs(world: Node3D, cam: Camera3D, tc: Node3D, pr: Dictionary) -> bool:
 			% [boughs_near, "misses" if away.is_empty() else "hits", "hits" if not back.is_empty() else "misses",
 			tc.stats.boughs, "PASS" if s_ok else "FAIL"])
 	return ok and s_ok
+
+
+## A trunk and the ground touched at once (task T6). The rider's capsule, pressed TIE_PEN m into the probe's trunk
+## and into a TIE_SLOPE_DEG slope through its foot, on TIE_SIDES sides of the trunk, makes one body_test_motion
+## each, with the slope built before the trees' cells and then after them. Jolt's motion recovery pushes the capsule
+## out of each contact in the order its query meets them, so the push from one changes the depth it reads at the
+## other, and that order follows each body's history within a broadphase layer. The cells are kinematic, a layer
+## Jolt reads after the static one the ground is in, so the ground comes first whichever was built first and
+## the two travels must match to the bit.
+func _tie(world: Node3D, cam: Camera3D, tc: Node3D, pr: Dictionary) -> bool:
+	var tr: Array = pr.hit.trunk
+	var foot := Vector3(tr[0], tr[1], tr[2])
+	cam.global_position = _v(pr.hit.from)
+	var slope := deg_to_rad(TIE_SLOPE_DEG)
+	var normal := Vector3(sin(slope), cos(slope), 0.0)
+	var body := CharacterBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = Rider.RADIUS
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position.y = 0.85
+	body.add_child(cs)
+	body.collision_layer = 2
+	body.collision_mask = 1
+	world.add_child(body)
+	var params := PhysicsTestMotionParameters3D.new()
+	params.margin = Rider.SAFE_MARGIN
+	params.max_collisions = 6  # as move_and_slide asks
+	params.recovery_as_collision = true
+	var travels := {}
+	for ground_first in [true, false]:
+		tc.clear()
+		var ground: StaticBody3D = null
+		if ground_first:
+			ground = _tie_ground(world, foot, slope)
+			await physics_frame
+			await physics_frame
+		tc.fill_now()
+		await physics_frame
+		await physics_frame
+		if not ground_first:
+			ground = _tie_ground(world, foot, slope)
+			await physics_frame
+			await physics_frame
+		var out := []
+		for k in TIE_SIDES:
+			var a := TAU * k / TIE_SIDES
+			var side := Vector3(cos(a), 0.0, sin(a))
+			var at: Vector3 = foot + side * (float(tr[3]) + Rider.RADIUS - TIE_PEN)
+			# The slope's height under the capsule, then its lower sphere TIE_PEN into the slope.
+			at.y = foot.y - (at.x - foot.x) * tan(slope) + (Rider.RADIUS - TIE_PEN) / normal.y - Rider.RADIUS
+			params.from = Transform3D(Basis.IDENTITY, at)
+			params.motion = (Vector3.DOWN - side) * 0.02  # into both, so both are reported
+			var res := PhysicsTestMotionResult3D.new()
+			PhysicsServer3D.body_test_motion(body.get_rid(), params, res)
+			var seen := {}
+			for i in res.get_collision_count():
+				seen[Rider.collider_name(res.get_collider(i))] = true
+			out.append([res.get_travel(), seen.size()])
+		travels[ground_first] = out
+		world.remove_child(ground)
+		ground.free()
+	body.queue_free()
+	var same := 0
+	var both := 0
+	var apart := 0.0
+	for k in TIE_SIDES:
+		same += int(travels[true][k][0] == travels[false][k][0])
+		both += int(travels[true][k][1] >= 2 and travels[false][k][1] >= 2)
+		apart = maxf(apart, travels[true][k][0].distance_to(travels[false][k][0]))
+	var t_ok := same == TIE_SIDES and both == TIE_SIDES
+	print("a trunk and a %.0f° slope touched at once, on %d sides: both met on %d, the travel the same to the bit whichever was built first on %d (at most %.4f mm apart) -> %s"
+			% [TIE_SLOPE_DEG, TIE_SIDES, both, same, apart * 1000.0, "PASS" if t_ok else "FAIL"])
+	cam.global_position = _v(pr.start)
+	tc.clear()
+	tc.fill_now()
+	await physics_frame
+	return t_ok
+
+
+## A slab whose top is a slope down toward +x through foot, as Terrain3D's collision is a static body of its own.
+func _tie_ground(world: Node3D, foot: Vector3, slope: float) -> StaticBody3D:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40.0, 1.0, 40.0)
+	shape.shape = box
+	ground.add_child(shape)
+	world.add_child(ground)
+	var b := Basis(Vector3.BACK, -slope)
+	ground.global_transform = Transform3D(b, foot - b.y * 0.5)
+	return ground
 
 
 ## The frame time riding the probe's path through the map's densest small conifers, the boughs on and

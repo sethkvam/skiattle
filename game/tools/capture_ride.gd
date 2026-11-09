@@ -526,7 +526,7 @@ func _heli() -> void:
 	await process_frame
 	var o = ride._map_overlay()
 	o.pick_at(o.to_px(far.pos))
-	while ride._heli != null and ride._heli.phase == "search":
+	while ride._heli != null and not ride._heli.flying():
 		await physics_frame
 	if not _check("a heli answers for %s" % far.name, ride._heli != null):
 		ride._show_menu()
@@ -540,7 +540,7 @@ func _heli() -> void:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if shot < HELI_SHOTS.size() and t >= HELI_SHOTS[shot] * due:
-			await _shoot("ride_heli_%02d_%s.png" % [roundi(HELI_SHOTS[shot] * 100.0), f.phase])
+			await _shoot("ride_heli_%02d_%s.png" % [roundi(HELI_SHOTS[shot] * 100.0), Heli.phase_name(f.phase)])
 			shot += 1
 	await _frames(5)
 	await _shoot("ride_heli_drop.png")
