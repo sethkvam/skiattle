@@ -156,6 +156,11 @@ class Lines:
 					right_lim[k] = minf(right_lim[k], maxf(bent[k] - 1.0, 0.0))
 			bent = _bend_least()
 
+	## The bodies the readings from here on look through: the ground strip of the start reading them. A strip is laid
+	## for each start and freed at the event's end, while the lines are kept from one start to the next.
+	func look_through(exclude: Array[RID]) -> void:
+		_reader.look_through(exclude)
+
 	## The line `mix` of the way from the centre line to the one that bends least, moved `side` m (+ right)
 	## where the corridor has room. Kept, so riders on one line share it.
 	func line(mix: float, side := 0.0):
@@ -457,6 +462,11 @@ class _Reader:
 		chord = PhysicsShapeQueryParameters3D.new()
 		chord.shape = body
 		chord.collision_mask = 1
+		chord.exclude = exclude
+
+	func look_through(exclude: Array[RID]) -> void:
+		ray.exclude = exclude
+		sweep.exclude = exclude
 		chord.exclude = exclude
 
 	## The height of what a rider would ride on at q, looking down from LOOK_UP_M over y; NAN on water or

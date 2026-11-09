@@ -8,6 +8,8 @@
 #   2. Crystal: the Queens cross on its first 1296 m, on skis and on the board;
 #   3. the Exterminator on skis and on the board, one run each, and its medal limits still the autopilot's on skis;
 #   4. the Bear Pits freeride on skis and on the board, from its gate through its arch and never put back on a line.
+#   5. each cross started again after its rides (Brennan's twice, Queens five times) keeps one set of its rivals' lines,
+#      which look through the ground strip of the start reading them (I7).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -32,6 +34,7 @@ func _run() -> void:
 	Scratch.saves()
 	var ride := await _load("res://resorts/stevens/stevens.tscn")
 	var ok := await _timed("Brennan's Trail cross", _brennans.bind(ride))
+	ok = await _timed("Brennan's Trail cross started again", _lines_kept.bind(ride, "brennans_cross", 2)) and ok
 	ride.get_parent().queue_free()
 	await process_frame
 	ride = await _load("res://resorts/crystal/crystal.tscn")
@@ -39,6 +42,7 @@ func _run() -> void:
 	ok = await _timed("Queens cross on the board", _queens.bind(ride, "snowboard")) and ok
 	ok = await _timed("the Exterminator", _exterminator.bind(ride)) and ok
 	ok = await _timed("Bear Pits freeride", _bear_pits.bind(ride)) and ok
+	ok = await _timed("Queens cross started five times", _lines_kept.bind(ride, "queens_cross", 5)) and ok
 	ride.get_parent().queue_free()
 	await process_frame
 	print("resort events: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
@@ -382,6 +386,49 @@ func _event(ride: Node, id: String) -> Dictionary:
 		if e.id == id:
 			return e
 	return {}
+
+
+## Starts of a cross after it has been ridden keep the one set of its lines read for it, though a sliced cross (Queens)
+## cuts its line afresh each time; and the set looks through the ground strip laid for the start that reads it, not
+## the first start's, which that event's end freed. By the lines' own ray, the strip alone on a layer: under the line it
+## meets nothing, where a plain ray meets the strip.
+func _lines_kept(ride: Node, id: String, starts: int) -> bool:
+	var e := _event(ride, id)
+	var space: PhysicsDirectSpaceState3D = ride.rider.get_world_3d().direct_space_state
+	var sets := []
+	var through := []
+	var plain := []
+	for i in starts:
+		ride.start_event(e)
+		await physics_frame
+		await physics_frame
+		sets.append(ride._lines.size())
+		var bot = ride.others[0].bot
+		var lines = ride._lines.values().filter(func(l): return l._lines.values().has(bot.course))[0]  # as the start left them
+		var g: StaticBody3D = ride._ground
+		g.collision_layer = STRIP_LAYER
+		await physics_frame
+		await physics_frame
+		var ray: PhysicsRayQueryParameters3D = lines._reader.ray
+		var met := 0
+		var bare := 0
+		for f in [0.1, 0.5, 0.9]:
+			var p: Vector3 = ride.course.point_at(f * ride.course.length)
+			ray.from = p + Vector3.UP * 2.0
+			ray.to = p + Vector3.DOWN * 40.0
+			ray.collision_mask = STRIP_LAYER
+			met += int(not space.intersect_ray(ray).is_empty())
+			bare += int(not space.intersect_ray(PhysicsRayQueryParameters3D.create(ray.from, ray.to, STRIP_LAYER)).is_empty())
+		g.collision_layer = 1
+		through.append(met)
+		plain.append(bare)
+	var name: String = ride.course.name
+	var kept: int = ride._lines.values().filter(func(l): return l.course.name == name).size()
+	ride._show_menu()
+	await physics_frame
+	return _check("%d starts of the %s cross: %d set of its lines (sets in all after each: %s); its rays meet the start's strip %s times of 3, a plain ray %s times"
+			% [starts, name, kept, sets, through, plain], kept == 1 and sets.all(func(n): return n == sets[0])
+			and through.all(func(n): return n == 0) and plain.all(func(n): return n > 0))
 
 
 static func _text(b: Button) -> String:
