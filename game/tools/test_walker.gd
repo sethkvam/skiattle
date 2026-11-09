@@ -20,6 +20,7 @@ extends SceneTree
 const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Walker = preload("res://scripts/walker.gd")
+const Heli = preload("res://scripts/heli.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
 const WITHIN := 0.1             # of the cited stair time (the task)
@@ -636,13 +637,13 @@ func _the_plank(ride: Node) -> bool:
 	var stood: Vector3 = w.global_position
 	ride.fly_heli({"x": stood.x + 300.0, "z": stood.z, "mark": {}})
 	await physics_frame
-	var looking: String = ride._heli.phase
+	var looking: Heli.Phase = ride._heli.phase
 	ride._heli.sky.cancelled = true  # as find() coming back empty: its search over, not left moving the trees' target
 	ride._heli_failed()
 	for i in 10:
 		await physics_frame
-	ok = _check("a heli %s for a drop finds none: on foot where it stood (%.2f m off), walking again" % [looking, w.global_position.distance_to(stood)],
-			looking == "search" and ride.on_foot and ride.state == ride.State.RIDE and w.visible and w.is_physics_processing()
+	ok = _check("a heli in its %s for a drop finds none: on foot where it stood (%.2f m off), walking again" % [Heli.phase_name(looking), w.global_position.distance_to(stood)],
+			looking == Heli.Phase.SEARCH and ride.on_foot and ride.state == ride.State.RIDE and w.visible and w.is_physics_processing()
 			and not ride.rider.visible and w.global_position.distance_to(stood) < 0.5) and ok
 	var from: Vector3 = w.global_position
 	ride.fly_heli({"x": from.x + 300.0, "z": from.z, "mark": {}})
