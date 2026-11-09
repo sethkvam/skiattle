@@ -2408,7 +2408,7 @@ from the heli put the camera: in a street, against a wall with the heli a speck 
 the heli can be seen coming in. It tries ways in from straight behind, then turned 45°, 90° and 135° either side, each at
 18° down (180 m out and 60 m up, as before) and then at 45° and 72° down over the same 190 m, so the 2 s and the speed
 stay. A way is clear when a 2.5 m ball round the cabin meets nothing to 5 m off the pickup, and a ray the rest, since a
-rider can stand by a wall. For each way the camera tries spots on the rider's side of the heli, ahead of the pickup along
+rider can stand by a wall (three run starts and a stop, at least, are within 2.5 m of one or of the water tower). For each way the camera tries spots on the rider's side of the heli, ahead of the pickup along
 the way in: 28, 22 and then 16 m out, turned 40°, 75° and 10° either side of the way in, 2 m over the pickup (7 m over the
 street); and then 25 m up over the street. A spot must be in the open with the pickup, 1.5 m over the ground and touching
 nothing. The shot takes the first spot that sees the cabin at every physics frame of the pickup, 121 lines of sight with
@@ -2418,7 +2418,7 @@ it goes over the last 40% of the pickup.
 
 | Pickups (a probe during R6, not kept) | Where from | The heli at the pickup's end, 1920 × 1080 |
 |---|---|---|
-| Seattle's 21 run starts and 2 bus stops, each to a far pick and a near one: 46 | 44 from 28 m; the 2 stops, among the towers with no clear way in, from over the street | In sight every frame of all 46; its bounds 597 to 900 px across, median 759 |
+| Seattle's 21 run starts and 2 bus stops, each to a far pick and a near one: 46 | 43 from 28 m, and 3 from over the street, all at the 2 stops among the towers, where no way in is clear | In sight every frame of all 46; its bounds 597 to 900 px across, median 759 |
 | `test_heli.gd`'s flight, First Hill to Highland Park, and a street downtown 82 m under the roofs round it | From 28 m, in at 45° down | 712 and 619 px; 403 and 523 px from the old 44 m, with the heli hidden in 51 and 59 of the 120 frames |
 
 Setting the shot up read 121 to 12,679 lines of sight, median 242: about 8 ms at the median and 182 ms at worst at a load
