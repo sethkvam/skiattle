@@ -455,8 +455,10 @@ func _falls(ride: Node, e: Dictionary) -> bool:
 	ride.shot_script = [[true, true, true, true, false], [true, true, true, true, true]]
 	ride.start_event(e)
 	var r = ride.biathlon
-	var seen := [0]
-	var count := func(_c: Dictionary) -> void: seen[0] += 1
+	var seen := [0, 0]  # every fall the rider's signal gave, and the test's own knocks among them
+	var count := func(c: Dictionary) -> void:
+		seen[0] += 1
+		seen[1] += int(c.get("by", "") == "test")
 	ride.rider.crashed.connect(count)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
@@ -495,8 +497,8 @@ func _falls(ride: Node, e: Dictionary) -> bool:
 	ride.rider.crashed.disconnect(count)
 	print("    knocked down twice: %s" % ride._middle.text.replace("\n", " | "))
 	var said: String = "%d falls" % seen[0]
-	return _check("knocked down before R and before a put-back onto the lap: %d falls counted of %d, the result says '%s'"
-			% [r.falls, seen[0], said], back and put_back and seen[0] >= 2 and r.falls == seen[0] and ride._result == ride.Result.OVER
+	return _check("knocked down before R and before a put-back onto the lap: %d falls counted of %d (%d of them the knocks), the result says '%s'"
+			% [r.falls, seen[0], seen[1], said], back and put_back and seen[1] == 2 and r.falls == seen[0] and ride._result == ride.Result.OVER
 			and ride._middle.text.contains(said))
 
 

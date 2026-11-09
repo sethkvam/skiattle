@@ -255,10 +255,11 @@ class Race:
 	func bout_over() -> bool:
 		return phase == Phase.SHOOT and shots >= SHOTS
 
-	## The bout's five shots fired: each target left standing is a penalty lap, skied before the next loop. Returns the laps.
+	## The bout's five shots fired: each target left standing is a penalty lap, skied before the next loop. Returns the laps,
+	## or -1 for a bout not over, which stays on the mat.
 	func end_bout() -> int:
 		if not bout_over():
-			return 0
+			return -1
 		var missed := bank.standing()
 		results.append({"stance": stance(), "hits": SHOTS - missed, "misses": missed})
 		penalty_laps = missed

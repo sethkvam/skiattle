@@ -410,6 +410,7 @@ func _lines_kept(ride: Node, id: String, starts: int) -> bool:
 		await physics_frame
 		await physics_frame
 		var ray: PhysicsRayQueryParameters3D = lines._reader.ray
+		var mask := ray.collision_mask
 		var met := 0
 		var bare := 0
 		for f in [0.1, 0.5, 0.9]:
@@ -420,6 +421,7 @@ func _lines_kept(ride: Node, id: String, starts: int) -> bool:
 			met += int(not space.intersect_ray(ray).is_empty())
 			bare += int(not space.intersect_ray(PhysicsRayQueryParameters3D.create(ray.from, ray.to, STRIP_LAYER)).is_empty())
 		g.collision_layer = 1
+		ray.collision_mask = mask
 		through.append(met)
 		plain.append(bare)
 	var name: String = ride.course.name
