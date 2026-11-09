@@ -7,7 +7,8 @@ extends Node3D
 ## A door is a pane of the wall's own glass with no collision, so nothing shows it. It slides away (hides) as
 ## someone comes near, and stays open once it has been found. Riding in through either door is the find: it is
 ## saved like a best time (save_path), and found_courses() then offers the building's run.
-## The elevator takes whoever rides into its car, up the shaft, and lets them out at the top.
+## The elevator takes whoever rides into its car, up the shaft, and lets them out at the top; the empty car then goes
+## back down to the lobby.
 ## A rider reaches the library on a free-ride, 420 m from any run's line; the free camera can find it too.
 
 signal found(id: String)
@@ -34,16 +35,19 @@ static var save_path := "user://secrets.json"
 
 ## Set by the ride (ride.gd) or a test. Without one the camera can still find a door.
 var rider: CharacterBody3D
-## Set by the ride while it stands still (its free camera, its count): the elevator waits with it, or the top
-## of the shaft would let the rider ride on with the clock stopped.
-var paused := false
+## What holds the rider still, set with it: ride.gd, or a test standing in for it. Its holds are the one switch for the
+## rider's physics, which is on only with none held (task I6). The elevator takes the lift's hold
+## (hold_rider(Hold.LIFT, true)) while it carries the rider up and lets it go at the top, and its ride up waits while
+## any other is held (held_besides(Hold.LIFT): the free camera, the count), or the top of the shaft would let the rider
+## ride on with the clock stopped. A rider steps in only with none held: out and riding.
+var holds: Object
 var buildings: Array = []
 var finds := {}            # id -> {"unix": seconds}
 var _inside := {}          # id -> the glb's node
 var _lamps := {}           # id -> Node3D of its lamps
 var _doors := []           # [{"pane", "at": Vector3, "find": Vector3, "id"}]
-var _lifts := []           # [{"car", "at", "top", "exit", "speed", "id"}]
-var _carry := {}           # the ride up in progress: {lift, t, from, y}
+var _lifts := []           # [{"car", "at", "top", "exit", "speed", "id", "y"}], y where its car stands
+var _carry := {}           # the ride up in progress: {lift, t, from, y, at}
 var _toast: Label
 var _toast_s := 0.0
 
@@ -86,7 +90,7 @@ func _ready() -> void:
 			var pane: Node = inside.find_child(door.node, true, false)
 			_doors.append({"pane": pane, "at": _v(door.at), "find": _v(door.find), "id": b.id})
 		_lifts.append({"car": inside.find_child(b.lift.node, true, false), "at": _v(b.lift.at), "top": _v(b.lift.top),
-				"exit": _v(b.lift.exit), "speed": float(b.lift.speed_ms), "id": b.id})
+				"exit": _v(b.lift.exit), "speed": float(b.lift.speed_ms), "id": b.id, "y": _v(b.lift.at).y})
 		_build_lamps(b)
 		_build_sign(b, inside)
 		if terrain:
@@ -132,6 +136,7 @@ func _physics_process(delta: float) -> void:
 	var who := _who()
 	if not _carry.is_empty():
 		_ride_up(delta)
+	_send_down(delta)
 	if who == null:
 		return
 	var at := who.global_position
@@ -142,18 +147,23 @@ func _physics_process(delta: float) -> void:
 			_find(d.id)
 	for id in _lamps:
 		_lamps[id].visible = at.distance_to(_lamps[id].position) < INSIDE_M
-	if rider and rider.visible and _carry.is_empty() and rider.is_physics_processing():
+	if _carry.is_empty() and _riding():
 		for l in _lifts:
 			var p: Vector3 = rider.global_position - l.at
-			if Vector2(p.x, p.z).length() < LIFT_R and absf(p.y) < LIFT_Y:
+			if l.y == l.at.y and Vector2(p.x, p.z).length() < LIFT_R and absf(p.y) < LIFT_Y:  # the car at the lobby
 				_step_in(l)
 
 
-## The rider if it is out and riding, else the camera (Maps does much the same for a bus stop).
+## The rider if it is out and riding, or on the way up, else the camera (Maps does much the same for a bus stop).
 func _who() -> Node3D:
-	if rider and rider.visible and (rider.is_physics_processing() or lifting()):
+	if (lifting() and rider.visible) or _riding():
 		return rider
 	return get_viewport().get_camera_3d()
+
+
+## Whether the rider is out and riding: shown, and nothing holding it besides the lift's own hold.
+func _riding() -> bool:
+	return rider != null and holds != null and rider.visible and not holds.held_besides(holds.Hold.LIFT)
 
 
 func _find(id: String) -> void:
@@ -185,21 +195,17 @@ func _mark(id: String) -> void:
 func _step_in(l: Dictionary) -> void:
 	_carry = {"lift": l, "t": 0.0, "from": rider.global_position, "y": l.at.y, "at": rider.global_position}
 	rider.velocity = Vector3.ZERO
-	rider.set_physics_process(false)
+	holds.hold_rider(holds.Hold.LIFT, true)
 
 
-## Stand the rider in the car, take it up, let it out. A rider that R or the menu has moved has gone from the car.
+## Stand the rider in the car, take it up, let it out. A rider that R or the menu has moved has gone from the car. The
+## lift's hold keeps the rider still the whole way, whatever else the ride holds and lets go meanwhile.
 func _ride_up(delta: float) -> void:
 	var l: Dictionary = _carry.lift
 	if not rider.visible or rider.global_position.distance_to(_carry.at) > 0.5:
-		var moved: bool = rider.visible
-		_set_car(l, l.at.y)
-		_carry = {}
-		if moved and not paused:
-			rider.set_physics_process(true)
+		_let_go()
 		return
-	rider.set_physics_process(false)  # the end of a pause turns it on, and it would fall out of the car
-	if paused:
+	if holds.held_besides(holds.Hold.LIFT):
 		return
 	_carry.t += delta
 	var settle: float = clampf(_carry.t / LIFT_SETTLE_S, 0.0, 1.0)
@@ -214,11 +220,26 @@ func _ride_up(delta: float) -> void:
 	if _carry.y >= l.top.y:
 		rider.heading = l.exit
 		rider.velocity = l.exit * LEAVE_MS
-		rider.set_physics_process(true)
-		_carry = {}
+		_let_go()
+
+
+## The rider off, at the top or moved out by R or the menu: the lift's hold let go, and the car free to go back down.
+func _let_go() -> void:
+	_carry = {}
+	holds.hold_rider(holds.Hold.LIFT, false)
+
+
+## An empty car goes back down to the lobby at its riding speed, so the next rider steps into it there rather than into
+## an empty shaft (the owner's call of 2026-11-08). Nothing in it is held with the ride, so it goes down whatever holds
+## the ride; only the tree's pause stops it.
+func _send_down(delta: float) -> void:
+	for l in _lifts:
+		if l.y > l.at.y and not (lifting() and is_same(_carry.lift, l)):
+			_set_car(l, maxf(l.y - l.speed * delta, l.at.y))
 
 
 func _set_car(l: Dictionary, y: float) -> void:
+	l.y = y
 	if l.car:
 		l.car.position.y = y - l.at.y
 

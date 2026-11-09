@@ -110,21 +110,38 @@ const LAPSE_MAX := 16       # the most the time lapse on skins runs simulated ti
 const LAPSE_RAMP_S := 0.25  # real s between its doublings: from 1 to LAPSE_MAX in a second
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
-## What entering each State does, as _enter() applies it, in this order: hold, the rider (or the walker) and the others
-## held still (true) or let go (false) (_pause_rider()); free_cam, the free camera flying on its keys (true) or parked;
-## camera, the one that looks, with the terrain built round it (_use_camera()): "free", "chase" or "scope"; riding, the
-## riding HUD shown or hidden. null leaves it as it stands. A transition that does one differently passes it to _enter():
-## the way back from the free camera, the heli's landing and the end of a bout. A run's start puts the chase camera on the
-## rider as it places it (_respawn(), _place_free_ride()), the mat puts its scope on once it has made it (_start_bout()),
-## and heli.gd flies a camera of its own.
+## Why the rider stands still (task I6). Each is taken and let go by its owner (hold_rider()), and the rider's physics
+## is on only with none held (_apply_holds(), the one place it is switched). The first five are the states' own, as
+## ENTER names them; the rest last as long as what holds:
+##   MENU: the run picker, nothing ridden.
+##   COUNT: a run's count, or a stage's start before it.
+##   FREE_CAM: the free camera looking about (FREE).
+##   MAT: on a biathlon's mat (SHOOT).
+##   HELI: the heli's map and its flight (HELI).
+##   PAUSE: the pause panel or its controls page, with the tree held too (pause_menu.gd's views, _on_pause_view()).
+##   PUT_BACK: a free-ride's put-back waiting for the ground there (_free_pause).
+##   SHUTTLE: a survival's shuttle drop waiting for the ground there (_shuttle_pause).
+##   BUS: the bus loading the next map (hold_for_bus()).
+##   LIFT: the library's elevator carrying the rider up (scripts/secrets.gd takes and lets it go).
+##   FOOT: stepped out of the bindings: the walker is out, the rider kept where it was.
+## The last two hold the rider alone (RIDER_ONLY); any other holds the whole ride: the walker and the others too.
+enum Hold { MENU, COUNT, FREE_CAM, MAT, HELI, PAUSE, PUT_BACK, SHUTTLE, BUS, LIFT, FOOT }
+const STATE_HOLDS: Array[Hold] = [Hold.MENU, Hold.COUNT, Hold.FREE_CAM, Hold.MAT, Hold.HELI]
+const RIDER_ONLY: Array[Hold] = [Hold.LIFT, Hold.FOOT]
+## What entering each State does, as _enter() applies it, in this order: hold, the state's own Hold, which replaces the
+## last state's (null, none); free_cam, the free camera flying on its keys (true) or parked; camera, the one that looks,
+## with the terrain built round it (_use_camera()): "free", "chase" or "scope"; riding, the riding HUD shown or hidden.
+## null leaves it as it stands. A transition that does one differently passes it to _enter(): the way back from the free
+## camera. A run's start puts the chase camera on the rider as it places it (_respawn(), _place_free_ride()), the mat puts
+## its scope on once it has made it (_start_bout()), and heli.gd flies a camera of its own.
 const ENTER := {
-	State.MENU: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
-	State.COUNT: {"hold": true, "free_cam": false, "camera": null, "riding": true},
-	State.RIDE: {"hold": false, "free_cam": null, "camera": null, "riding": null},
+	State.MENU: {"hold": Hold.MENU, "free_cam": true, "camera": "free", "riding": false},
+	State.COUNT: {"hold": Hold.COUNT, "free_cam": false, "camera": null, "riding": true},
+	State.RIDE: {"hold": null, "free_cam": null, "camera": null, "riding": null},
 	State.DONE: {"hold": null, "free_cam": null, "camera": null, "riding": null},  # in: the rider brakes, the others ride on
-	State.FREE: {"hold": true, "free_cam": true, "camera": "free", "riding": false},
-	State.SHOOT: {"hold": true, "free_cam": null, "camera": null, "riding": null},
-	State.HELI: {"hold": true, "free_cam": null, "camera": null, "riding": null},
+	State.FREE: {"hold": Hold.FREE_CAM, "free_cam": true, "camera": "free", "riding": false},
+	State.SHOOT: {"hold": Hold.MAT, "free_cam": null, "camera": null, "riding": null},
+	State.HELI: {"hold": Hold.HELI, "free_cam": null, "camera": null, "riding": null},
 }
 ## An event stage's result (_finish(), _stage_result()): being ridden; the rider in and the others still riding; in, and
 ## Enter rides the next stage; or the event over, and Enter rides it again.
@@ -150,6 +167,7 @@ static var save_dir := "user://":
 		Secrets.save_path = dir.path_join(Secrets.SAVE_FILE)
 
 var state := State.MENU
+var _held := {}            # Hold -> true: what holds the rider still now (hold_rider())
 var _before_free := State.RIDE
 var courses: Array = []
 var _secrets: Node3D  # the map's secret buildings, if it has any
@@ -247,12 +265,13 @@ func _setup() -> void:
 	root.add_child(rider)
 	if _secrets:
 		_secrets.rider = rider
+		_secrets.holds = self  # the elevator's lift hold
 	var web_view := Web.View.new()
 	web_view.name = "Web"
 	web_view.rider = rider
 	root.add_child(web_view)
 	pick_rider(_load_rider_pick())
-	_pause_rider(true)
+	hold_rider(Hold.MENU, true)  # the state it starts in, till _show_menu() or a free-ride off the bus enters one
 	rider.visible = false
 	chase = ChaseCamera.new()
 	chase.name = "ChaseCamera"
@@ -343,7 +362,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_menu_key()
 	elif event.is_action_pressed("ride_free"):
 		_toggle_free()
-		if _pause.held:
+		if _pause.view == PauseMenu.View.FREE_CAM:  # opened from the panel: back to it
 			_open_pause()
 	elif state == State.FREE:
 		return
@@ -599,15 +618,15 @@ func _trick_button(c) -> Button:
 	return b
 
 
-## Tab: the free camera, or back from it to the state it left, held as that state holds the rider (a count, the mat, a
-## put-back's or a shuttle's wait) and seen as it was, through the scope on the mat and the chase camera elsewhere.
+## Tab: the free camera, or back from it to the state it left, held as that state holds the rider (its own hold, a count's
+## or the mat's, with a put-back's or a shuttle's wait still held through it) and seen as it was, through the scope on the
+## mat and the chase camera elsewhere.
 func _toggle_free() -> void:
 	if state == State.FREE:
-		_enter(_before_free, {"hold": _before_free in [State.COUNT, State.SHOOT] or _free_pause > 0.0 or _shuttle_pause > 0.0,
-				"free_cam": false, "camera": "scope" if _before_free == State.SHOOT else "chase", "riding": true})
+		_enter(_before_free, {"free_cam": false, "camera": "scope" if _before_free == State.SHOOT else "chase", "riding": true})
 		return
 	_before_free = state
-	_set_lapse(1)  # the time scale too: a survival's level-up asks for it again when the ride goes on
+	_set_lapse(1)  # the lapse ends; the time scale is the project's in FREE, and a survival's slow time comes back after it
 	free_cam.global_transform = chase.global_transform
 	_enter(State.FREE)
 
@@ -669,20 +688,37 @@ func _build_pause(box: VBoxContainer) -> void:
 	_pause.leave.connect(_leave)
 	_pause.free_camera.connect(_toggle_free)
 	_pause.controls.connect(func() -> void: page.open(_trick_keys_text()))
+	_pause.view_changed.connect(_on_pause_view)
 	var b := Button.new()
 	b.name = "ControlsButton"
 	b.text = "Controls"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(func() -> void:
-		_menu.visible = false
+		_menu_page(true)
 		page.open(_trick_keys_text()))
 	page.closed.connect(func() -> void:
 		if state == State.MENU:
-			_menu.visible = true
+			_menu_page(false)
 			b.grab_focus()
 		else:
 			_pause.back_from_controls())
 	box.add_child(b)
+
+
+## The panel's view (pause_menu.gd): its pause hold while it holds the tree (the panel, the question, the controls page),
+## and the time scale, which is the project's while it shows anything.
+func _on_pause_view(view: PauseMenu.View) -> void:
+	hold_rider(Hold.PAUSE, not view in [PauseMenu.View.HIDDEN, PauseMenu.View.FREE_CAM])
+	_apply_time_scale()
+
+
+## A page over the run picker, the controls or the settings, open or closed: the picker hidden under it, and the free
+## camera parked, as the page takes the keys but not the WASD and QE the camera polls (task I6). Closed in MENU, both
+## come back.
+func _menu_page(open: bool) -> void:
+	_menu.visible = not open and state == State.MENU
+	if free_cam:
+		free_cam.set_process(not open and state == State.MENU)
 
 
 func _show_menu() -> void:
@@ -812,15 +848,35 @@ func _follow_lapse(delta: float) -> void:
 		_set_lapse(lapse * 2)
 
 
-## Runs k simulated seconds to a real one. Engine.time_scale alone would make each physics step k times as long, so the
-## ticks a second go up with it and each step stays the project's (exactly, k being a power of two); up to twice the
-## ticks a frame needs at 60 frames a second may run in one before Godot stops catching up. k = 1 is the project's time.
+## Runs k simulated seconds to a real one (_apply_time_scale()). k = 1 is the project's time.
 func _set_lapse(k: int) -> void:
 	lapse = k
 	_lapse_s = 0.0
+	_apply_time_scale()
+
+
+## The one place the time scale is written (task I6), worked out from the state, the pause and what the mode asks for,
+## and called on every change of them: a state entered, the pause panel's view, the lapse, a survival's tick.
+##   The pause panel, its controls page and the free camera run in the project's time (1), and so does leaving the map
+##     (out: the bus, a quit), whatever the ride was doing.
+##   Riding a survival, its level-up's slow time (Survival.Run's speed), which comes back as it was after any of those.
+##   Otherwise the skins' lapse (_follow_lapse()). Engine.time_scale alone would make each physics step k times as long,
+##     so the ticks a second go up with it and each step stays the project's (exactly, k being a power of two); up to
+##     twice the ticks a frame needs at 60 frames a second may run in one before Godot stops catching up.
+## A survival's slow time is never in a free-ride, so it and the lapse never meet.
+func _apply_time_scale(out := false) -> void:
+	var k := 1.0
+	var ticks := 1
+	if out or state == State.FREE or is_held(Hold.PAUSE):
+		pass
+	elif survival and state == State.RIDE:
+		k = survival.speed
+	else:
+		k = lapse
+		ticks = lapse
 	Engine.time_scale = k
-	Engine.physics_ticks_per_second = int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second")) * k
-	Engine.max_physics_steps_per_frame = maxi(int(ProjectSettings.get_setting("physics/common/max_physics_steps_per_frame")), 2 * k)
+	Engine.physics_ticks_per_second = int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second")) * ticks
+	Engine.max_physics_steps_per_frame = maxi(int(ProjectSettings.get_setting("physics/common/max_physics_steps_per_frame")), 2 * ticks)
 
 
 ## Puts the rider on the profile of that kind (the first if it's unknown), without keeping it as the pick.
@@ -855,24 +911,52 @@ func _save_rider_pick() -> void:
 	WholeFile.write(save_dir.path_join(RIDER_FILE), JSON.stringify({"kind": profile.kind}))
 
 
-func _pause_rider(paused: bool) -> void:
+## Takes hold kind (on) or lets it go (off), and switches what it holds to match: each owner takes and lets go only its
+## own, so a hold let go leaves the rider still while any other is held.
+func hold_rider(kind: Hold, on: bool) -> void:
+	if on:
+		_held[kind] = true
+	else:
+		_held.erase(kind)
+	_apply_holds()
+
+
+## Whether hold kind is held.
+func is_held(kind: Hold) -> bool:
+	return _held.has(kind)
+
+
+## Whether anything but kind holds the rider: the elevator's question, which owns LIFT (scripts/secrets.gd).
+func held_besides(kind: Hold) -> bool:
+	return _held.size() > int(_held.has(kind))
+
+
+## The one place the rider's physics is switched: on only with no hold held. The walker, out on foot, and the others in
+## an event ride on unless a hold on the whole ride is held (all but RIDER_ONLY).
+func _apply_holds() -> void:
+	var whole := false
+	for k in _held:
+		whole = whole or not k in RIDER_ONLY
 	if rider:
-		rider.set_physics_process(not paused and not on_foot)
+		rider.set_physics_process(_held.is_empty())
 	if on_foot:
-		walker.set_physics_process(not paused)
-	if _secrets:
-		_secrets.paused = paused
+		walker.set_physics_process(not whole)
 	for o in others:
-		o.rider.set_physics_process(not paused and not o.done)
+		o.rider.set_physics_process(not whole and not o.done)
 
 
 ## The one way into a State: writes it and applies its ENTER row, with how's keys over the row's where this transition
 ## does one differently. What else a transition does stays in its own function, in the order it had around the write.
+## The state's hold replaces the last state's; holds that aren't a state's (a put-back's wait, the lift, ...) stay.
 func _enter(new_state: State, how := {}) -> void:
 	state = new_state
 	var row: Dictionary = ENTER[new_state].merged(how, true)
+	for k in STATE_HOLDS:
+		_held.erase(k)
 	if row.hold != null:
-		_pause_rider(row.hold)
+		_held[row.hold] = true
+	_apply_holds()
+	_apply_time_scale()
 	if row.free_cam != null and free_cam:
 		free_cam.set_process(row.free_cam)
 	if row.camera != null:
@@ -1242,10 +1326,10 @@ func _add_settings_entry(box: VBoxContainer) -> void:
 	b.text = "Settings: graphics and sound"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(func() -> void:
-		_menu.visible = false
+		_menu_page(true)
 		screen.open())
 	screen.closed.connect(func() -> void:
-		_menu.visible = state == State.MENU
+		_menu_page(false)
 		b.grab_focus())
 	box.add_child(b)
 
@@ -1836,7 +1920,7 @@ func _start_stage() -> void:
 		_arch_dir = course.direction_at(arch)
 	if survival:
 		_keep_ground()
-	_pause_rider(true)
+	_apply_holds()  # the others just placed, held with the rider by the count's hold
 	chase.snap()
 
 
@@ -1942,6 +2026,7 @@ func _end_event() -> void:
 	free_ride = null
 	_show_trick_keys()
 	_free_pause = 0.0
+	hold_rider(Hold.PUT_BACK, false)
 	if _heli:
 		_heli.stop()
 		_heli = null
@@ -1969,6 +2054,7 @@ func _end_event() -> void:
 		_survival_view.queue_free()
 		_survival_view = null
 	_shuttle_pause = 0.0
+	hold_rider(Hold.SHUTTLE, false)
 	_set_lapse(1)  # a survival's slow time, and a free-ride's lapse
 	tour_allowed = false  # and with it the step-up's budget
 	_show_survival_hud(false)
@@ -2461,7 +2547,7 @@ func _follow_free_ride(delta: float) -> void:
 	if _free_pause > 0.0:
 		_free_pause -= delta
 		if _free_pause <= 0.0:
-			_pause_rider(false)
+			hold_rider(Hold.PUT_BACK, false)
 		return
 	var why: String = free_ride.why_back(_free_body(), delta)
 	if why != "":
@@ -2492,7 +2578,7 @@ func _free_ride_back(why: String) -> void:
 		rider.put_on_skins()
 	free_ride.settle(d.pos)  # a gate it lands in, as a run's start often is, waits till it has been ridden out of
 	respawns += 1
-	_pause_rider(true)
+	hold_rider(Hold.PUT_BACK, true)
 	_free_pause = SHUTTLE_PAUSE_S
 	_trick_text = "Back on the %s%s" % [d.kind, ", on skins" if skins else ": the change-over stopped, T for skins" if stopped else ""]
 	_trick_until = Engine.get_physics_frames() + int(2.5 * Engine.physics_ticks_per_second)
@@ -2525,7 +2611,7 @@ func hold_for_bus(on: bool) -> void:
 		_maps.on_skins = free_ride != null and not on_foot and rider.on_skins() and not rider.changing_over()
 	if on and lapse != 1:
 		_set_lapse(1)
-	_pause_rider(on or state != State.RIDE or _free_pause > 0.0)
+	hold_rider(Hold.BUS, on)
 
 
 var heli_open := true          # Q2 sets this from the city's goal (docs/GAME_LOOP.md, "Rewards"); open until it lands
@@ -2561,7 +2647,8 @@ func fly_heli(p: Dictionary) -> void:
 	_heli.go(p)
 
 
-## Off the heli, dropped or not: riding again, held while a put-back's wait has time left, as it was when H was pressed.
+## Off the heli, dropped or not: riding again, held while a put-back's wait has time left (its own hold, kept through the
+## flight), as it was when H was pressed.
 func _heli_back() -> void:
 	_middle.text = ""
 	if _maps:
@@ -2570,7 +2657,7 @@ func _heli_back() -> void:
 		_trees.target = _free_body()
 		_trees.fill_now()
 	_free_body().visible = true  # a flight stopped after its pickup had it aboard
-	_enter(State.RIDE, {"hold": _free_pause > 0.0})
+	_enter(State.RIDE)
 
 
 func _heli_failed() -> void:
@@ -2599,9 +2686,13 @@ func _free_body() -> CharacterBody3D:
 	return walker if on_foot else rider
 
 
-## F: out of the bindings if the rider can, or back into them.
+## F: out of the bindings if the rider can, or back into them. Not in the library's elevator while it carries the rider up
+## (the owner's call of 2026-11-08): the walker would start in the empty shaft.
 func _toggle_foot() -> void:
 	if _free_pause > 0.0:
+		return
+	if is_held(Hold.LIFT):
+		_say("Not while the elevator moves")
 		return
 	if on_foot:
 		var why: String = walker.click_in()
@@ -2623,7 +2714,7 @@ func _step_out() -> void:
 	_set_driver(Driver.KEYS)  # it's the keys when it clicks back in, whatever was steering it
 	on_foot = true
 	walker.step_out(rider.global_position, rider.heading, rider.velocity, rider.riding_profile())  # the skins come off with the plank
-	_pause_rider(false)
+	hold_rider(Hold.FOOT, true)
 	rider.visible = false
 	_follow_body(walker)
 
@@ -2634,7 +2725,6 @@ func _click_in() -> void:
 	var way: Vector3 = walker.heading
 	rider.click_in(at, way)  # first: _end_foot() fills the trees' colliders round the rider
 	_end_foot()
-	_pause_rider(false)
 	free_ride.settle(at)  # a gate it clicks in at waits till it has been ridden out of
 
 
@@ -2644,6 +2734,7 @@ func _end_foot() -> void:
 		return
 	on_foot = false
 	walker.stop()
+	hold_rider(Hold.FOOT, false)
 	rider.visible = true
 	_follow_body(rider)
 
@@ -2835,7 +2926,7 @@ func _shoot(delta: float) -> void:
 ## The bout's targets left standing become penalty laps, skied from the mat before the next loop.
 func _end_bout() -> void:
 	var misses: int = biathlon.end_bout()
-	_enter(State.RIDE, {"hold": null})  # held till _set_line() has it on its line and lets it go
+	_enter(State.RIDE)  # the mat let go: _set_line() puts the rider on its line before the next physics tick
 	_carry_rifle()
 	_lie_down(false)
 	if misses > 0:
@@ -2872,7 +2963,6 @@ func _set_line(c, window: float) -> void:
 	_set_driver(Driver.AUTO if _autopilot_on else Driver.KEYS)
 	_respawn(0.0)
 	respawns = kept
-	_pause_rider(false)
 
 
 ## The rifle on the rider's back.
@@ -2938,16 +3028,16 @@ func _follow_survival(delta: float) -> void:
 	for i in CHOICE_ACTIONS.size():
 		if Input.is_action_just_pressed(CHOICE_ACTIONS[i]):
 			survival.choose(i)
-	Engine.time_scale = survival.speed
+			break  # one choice a frame: a second key would take one from the next offer, which nobody has seen
+	_apply_time_scale()  # the speed the run asks for now; the project's once it is over (_finish(), DONE)
 	_survival_view.sync(survival, delta, rider.global_position + Vector3.UP * 0.2, -rider.velocity.normalized())
 	if survival.dead:
-		Engine.time_scale = 1.0
 		_finish()
 		return
 	if _shuttle_pause > 0.0:
 		_shuttle_pause -= delta
 		if _shuttle_pause <= 0.0:
-			_pause_rider(false)
+			hold_rider(Hold.SHUTTLE, false)
 		return
 	if survival.shuttle_ready != null:
 		_take_shuttle()
@@ -2998,7 +3088,7 @@ func _take_shuttle() -> void:
 	survival.moved()
 	_stopping = false  # the stop is over; _set_line() gives the driving back
 	_set_line(next, 60.0)
-	_pause_rider(true)
+	hold_rider(Hold.SHUTTLE, true)
 	_shuttle_pause = SHUTTLE_PAUSE_S
 	_keep_ground()
 	_trick_text = "Shuttle to %s" % next.name
@@ -3152,6 +3242,7 @@ static func _clock_text(t: float) -> String:
 ## A level-up may be slowing time when the map is left, by the bus or at the end, and a save may still be due. A quit from
 ## any state comes through here: it frees the tree, paused or not.
 func _exit_tree() -> void:
-	_set_lapse(1)
+	lapse = 1
+	_apply_time_scale(true)
 	if career:
 		career.flush()

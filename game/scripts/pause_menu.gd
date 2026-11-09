@@ -5,17 +5,27 @@ extends PanelContainer
 ## to the runs go to ride.gd by signal. Back to the runs asks once more in an event, which it forfeits.
 ## Tab opens the free camera: the tree runs again, since ride.gd's FREE holds the ride without it, and
 ## the same Tab comes back here.
+##
+## What the panel shows is one View (task I6), and _go() is the one way to each: it writes the panel's and its boxes'
+## visibility and the tree's pause together, and says so (view_changed), for ride.gd's pause hold and time scale.
+##   HIDDEN: nothing, the tree running.
+##   MAIN: Paused, with Resume, Restart, Controls and the way out.
+##   ASK: the question the way out asks in an event; Stay goes back to MAIN.
+##   ASK_ONLY: the question alone, opened over a stage's result; Stay goes back to the result (HIDDEN).
+##   CONTROLS: the controls page (scripts/controls_page.gd) in the panel's place, the tree still held.
+##   FREE_CAM: the free camera, opened from MAIN: the tree runs, and Tab comes back to MAIN. The state FREE goes back to
+##     is ride.gd's.
+enum View { HIDDEN, MAIN, ASK, ASK_ONLY, CONTROLS, FREE_CAM }
 
 signal restart      # the run again; in an event, the stage again; a free-ride from where it started
 signal leave        # back to the runs, or to the free-ride an event was entered from
 signal controls     # the controls page, in place of this panel
 signal free_camera  # the tree is running again: ride.gd takes over with FREE
+signal view_changed(view: View)
 
-var held := false   # in the free camera, opened from here
+var view := View.HIDDEN
 var back_label := "Back to the runs"  # the way out's name; an event entered from a free-ride goes back to that
 var _event := ""    # the event Back to the runs would end, "" on a timed run
-var _only_ask := false  # opened on the question, over a stage's result: Stay goes back to it
-var _scale := 1.0   # the time scale the ride stopped at, a survival's slow time
 var _main: VBoxContainer
 var _ask: VBoxContainer
 var _question: Label
@@ -71,44 +81,35 @@ func _add_button(box: VBoxContainer, id: String, text: String, on_press: Callabl
 ## Holds the tree and shows the panel. event: the event being ridden, "" on a timed run or a free-ride. only_ask: straight
 ## to the question, for Esc over a stage's result, where only leaving is on offer.
 func open(event: String, only_ask := false) -> void:
-	if not held:
-		_scale = Engine.time_scale
-	held = false
 	_event = event
-	_only_ask = only_ask
-	get_tree().paused = true
-	visible = true
-	if only_ask:
-		_show_question()
-	else:
-		_show_main(_resume)
+	_go(View.ASK_ONLY if only_ask else View.MAIN)
 
 
-## Resume: the tree runs on, at the time scale it stopped at.
+## Resume: the tree runs on, at the time scale ride.gd works out for it.
 func close() -> void:
-	visible = false
-	get_tree().paused = false
-	Engine.time_scale = _scale
+	_go(View.HIDDEN)
 
 
 ## Back from the controls page, with focus where it left.
 func back_from_controls() -> void:
-	visible = true
-	_controls.grab_focus()
+	_go(View.MAIN, _controls)
 
 
-func _show_main(focus: Button) -> void:
-	_back.text = back_label
-	_main.visible = true
-	_ask.visible = false
-	focus.grab_focus()
-
-
-func _show_question() -> void:
-	_question.text = "Leave %s?\nThe event ends here, and it starts again from the top." % _event
-	_main.visible = false
-	_ask.visible = true
-	_stay.grab_focus()
+## The one way to a view: the panel and its boxes shown as it has them, the tree held in all but HIDDEN and FREE_CAM,
+## and the focus on the view's first button (focus over it on MAIN).
+func _go(to: View, focus: Button = null) -> void:
+	view = to
+	visible = to in [View.MAIN, View.ASK, View.ASK_ONLY]
+	get_tree().paused = not to in [View.HIDDEN, View.FREE_CAM]
+	_main.visible = to == View.MAIN
+	_ask.visible = to in [View.ASK, View.ASK_ONLY]
+	if to == View.MAIN:
+		_back.text = back_label
+		(focus if focus else _resume).grab_focus()
+	elif _ask.visible:
+		_question.text = "Leave %s?\nThe event ends here, and it starts again from the top." % _event
+		_stay.grab_focus()
+	view_changed.emit(to)
 
 
 func _pressed_restart() -> void:
@@ -117,7 +118,7 @@ func _pressed_restart() -> void:
 
 
 func _pressed_controls() -> void:
-	visible = false
+	_go(View.CONTROLS)
 	controls.emit()
 
 
@@ -125,14 +126,14 @@ func _pressed_back() -> void:
 	if _event == "":
 		_leave_now()
 	else:
-		_show_question()
+		_go(View.ASK)
 
 
 func _pressed_stay() -> void:
-	if _only_ask:
+	if view == View.ASK_ONLY:
 		close()
 	else:
-		_show_main(_back)
+		_go(View.MAIN, _back)
 
 
 func _leave_now() -> void:
@@ -151,9 +152,7 @@ func _input(event: InputEvent) -> void:
 			_pressed_stay()
 		else:
 			close()
-	elif event.is_action_pressed("ride_free") and _main.visible:
+	elif event.is_action_pressed("ride_free") and view == View.MAIN:
 		get_viewport().set_input_as_handled()
-		held = true
-		visible = false
-		get_tree().paused = false
+		_go(View.FREE_CAM)
 		free_camera.emit()

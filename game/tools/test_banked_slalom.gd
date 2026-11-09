@@ -202,10 +202,11 @@ func _medals_by_category(ride: Node) -> bool:
 		for run: Array in runs:
 			while ride.state != ride.State.RIDE:
 				await physics_frame
-			ride._pause_rider(true)
+			ride.hold_rider(ride.Hold.PAUSE, true)  # still while its time is written: a hold the test owns, let go once in
 			ride.scoring.boost.used = run[1]
 			ride.clock = run[0]
 			ride._finish()
+			ride.hold_rider(ride.Hold.PAUSE, false)
 			if ride._result != ride.Result.OVER:
 				ride._next()
 		return [ride.career.medals.get(ID, ""), ride.career.medals.get(assisted, "")]

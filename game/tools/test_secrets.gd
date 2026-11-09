@@ -5,7 +5,10 @@
 # hidden and the run not offered; rides the autopilot in the 4th Avenue door, up the elevator, down the Books
 # Spiral and out of the 5th Avenue door on skis and on the snowboard, with no wall hit and no fall; and leaves
 # the find in the save file. The second run is a new process: the find is still there, the door still open, and
-# the menu offers the run, which goes on up the elevator under the game's own ride (scripts/ride.gd).
+# the menu offers the run, which goes on up the elevator under the game's own ride (scripts/ride.gd). On a free-ride
+# the empty car goes back down to the lobby once the rider is off at the top, in no longer than its ride up, the next
+# ride starts from it standing there, and F is refused all the way up (task I6). The elevator holds the rider by
+# ride.gd's lift hold; the first run's bare rider has a stand-in for it (LiftHolds).
 # The save file stands in for the player's, which neither run touches, and the rest go to a scratch folder
 # (tools/scratch.gd). A map with no library inside fails: `make library` builds it.
 extends SceneTree
@@ -23,6 +26,25 @@ const PAUSE_S := 15.0       # s of free camera in the elevator: past the time it
 
 var _ok := true
 var _no_library := false
+
+
+## Stands in for ride.gd's holds on the first run's bare rider, which has no Ride: the lift's hold switches the rider's
+## physics as ride.gd's would, and the test's own switching of it counts as a hold besides the lift's, as the ride's
+## free camera or count would.
+class LiftHolds:
+	enum Hold { LIFT }
+	var rider: CharacterBody3D
+	var _lift := false
+
+	func _init(r: CharacterBody3D) -> void:
+		rider = r
+
+	func hold_rider(_kind: int, on: bool) -> void:
+		_lift = on
+		rider.set_physics_process(not on)
+
+	func held_besides(_kind: int) -> bool:
+		return not _lift and not rider.is_physics_processing()
 
 
 func _initialize() -> void:
@@ -85,6 +107,7 @@ func _first_run() -> void:
 	if trees:
 		trees.target = rider
 	secrets.rider = rider
+	secrets.holds = LiftHolds.new(rider)
 	rider.visible = false
 	for i in 30:
 		await physics_frame
@@ -148,6 +171,7 @@ func _after_restart() -> void:
 	_check("after a restart: it comes after the %d hand-picked runs" % n_picked, ride.courses[n_picked] == run)
 	_check("a survival leaves it out", not ride._open_courses().has(run) and ride._open_courses().size() == ride.courses.size() - 1)
 	await _find_from_the_menu(ride, secrets, b)
+	await _free_ride_up(ride, secrets, b)
 	for c in ride.courses:
 		if c.name == b.run:
 			run = c
@@ -207,13 +231,81 @@ func _pause_in_the_elevator(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	var drift: float = ride.rider.global_position.distance_to(p0)
 	_check("free camera in the elevator: the rider waits, %.2f m in %.0f s at y %.1f, physics off" % [drift, PAUSE_S, y],
 			drift < 0.01 and secrets.lifting() and not ride.rider.is_physics_processing())
+	_check("  held by the lift's hold and the free camera's, nothing else", ride._held.size() == 2 and ride.is_held(ride.Hold.LIFT)
+			and ride.is_held(ride.Hold.FREE_CAM))
 	ride._toggle_free()
+	_check("  back from it: the lift's hold alone, physics still off", ride._held.keys() == [ride.Hold.LIFT] and not ride.rider.is_physics_processing())
 	var n := 0
 	while secrets.lifting() and n < 60 * 30:
 		await physics_frame
 		n += 1
-	_check("back from it: up and out at the top, y %.1f" % ride.rider.global_position.y, not secrets.lifting()
-			and absf(ride.rider.global_position.y - float(b.levels.head_y)) < 0.5)
+	_check("back from it: up and out at the top, y %.1f, nothing held and physics on" % ride.rider.global_position.y, not secrets.lifting()
+			and absf(ride.rider.global_position.y - float(b.levels.head_y)) < 0.5 and ride._held.is_empty() and ride.rider.is_physics_processing())
+
+
+## Up the elevator on a free-ride, twice (task I6, the owner's calls of 2026-11-08). The car stands at the lobby when the
+## rider rides in; once the rider is off at the top it goes back down, in no longer than the ride up took; and the second
+## ride starts from it standing there. F on the way up is refused, and the ride goes on to the top. The lift's hold is
+## the only one while it carries the rider.
+func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
+	var l: Dictionary = secrets._lifts[0]
+	var course = secrets.course_of(b)
+	var lift_s := float(b.s.lift)
+	var from: Vector3 = course.point_at(lift_s - 5.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the floor
+	var into: Vector3 = (l.at - from) * Vector3(1.0, 0.0, 1.0)
+	ride.start_free_ride(from, into)
+	while ride.state != ride.State.RIDE:
+		await physics_frame
+	var waited := 0
+	while l.car.position.y > 0.001 and waited < 60 * 30:  # the game ride's car, on its way down
+		await physics_frame
+		waited += 1
+	for ride_i in 2:
+		var at_lobby: float = l.car.position.y
+		ride.rider.place(from, into.normalized())
+		ride.rider.velocity = into.normalized() * 3.0
+		var n := 0
+		while not secrets.lifting() and n < 60 * 5:
+			await physics_frame
+			n += 1
+		var step_in_y: float = l.car.position.y
+		_check("free-ride %d: into the car in %.1f s, the car standing at the lobby (%.2f m up before, %.2f m as it stepped in)" % [
+				ride_i + 1, n / 60.0, at_lobby, step_in_y], secrets.lifting() and absf(step_in_y) < 0.01 and absf(at_lobby) < 0.01)
+		var up := 0
+		var refused := true
+		while secrets.lifting() and up < 60 * 30:
+			await physics_frame
+			up += 1
+			if ride_i == 1 and up == 60:
+				_key(KEY_F)
+				await process_frame
+				await process_frame
+				refused = not ride.on_foot and secrets.lifting() and ride.rider.visible
+				_check("free-ride 2: F 1 s up is refused (%s), the rider still in the car" % ride._trick_text, refused
+						and ride._trick_text.contains("elevator"))
+		var top_y: float = ride.rider.global_position.y
+		_check("free-ride %d: up and out at the top in %.1f s, y %.1f" % [ride_i + 1, up / 60.0, top_y], not secrets.lifting()
+				and absf(top_y - float(b.levels.head_y)) < 0.5 and not ride.on_foot)
+		var down := 0
+		while l.car.position.y > 0.001 and down < 60 * 60:
+			await physics_frame
+			down += 1
+		_check("free-ride %d: the empty car back at the lobby in %.1f s, in no longer than its %.1f s up" % [ride_i + 1, down / 60.0, up / 60.0],
+				l.car.position.y <= 0.001 and down <= up)
+	ride._show_menu()
+	await physics_frame
+
+
+## A key pressed and let go.
+func _key(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
+	var released := e.duplicate()
+	released.pressed = false
+	Input.parse_input_event(released)
 
 
 ## Reads the floors the rider stands on back from the collision, and holds each to its figure.
