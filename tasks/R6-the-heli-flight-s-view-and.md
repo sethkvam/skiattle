@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: R6-heli-view-and-phases
 
 ## Task
 
@@ -85,3 +85,19 @@ pickup. R6 builds on that; its camera, `Riding` layer and status line are untouc
 One correction to item 1 above: a pick on the water doesn't fail. `Finder.find()` falls back to the nearest street or
 piste and then to the map's first run, so a search comes back empty only if both have no safe surface; the failure path
 is a guard rather than something a player meets.
+
+### 2026-11-08: the flight's phases as an enum, folded in at the owner's word
+
+The owner asked on 2026-11-08 for the state-machine audit's last items to be built, and for R6 to take the heli's
+(machine 11) with it ("Yes, with the enum"). Besides the three items above:
+
+- `Flight.phase` is a string (`"search"`, `"pickup"`, `"cruise"`, `"hover"`) set in four places in `heli.gd`, and read
+  by `test_heli.gd` and `capture_ride.gd`. Make it an enum with one `_enter_phase()` that does each phase's entry
+  (hiding the body, the camera, the status line), so the body is hidden in one place rather than in `skip()` and
+  `_pickup()`.
+- In `ride.gd`, picking on the map and flying are both `State.HELI`, told apart by `_heli == null`. Name the picking
+  step (in I3's `_enter()` table, or as the flight's first phase) so the HUD's `Riding` layer (item 2 above) can be set
+  from it.
+
+Add to Done when: headless, `phase` is written only in `_enter_phase()`, and `grep` finds no string phase compared in
+`scripts` or `tools`.
