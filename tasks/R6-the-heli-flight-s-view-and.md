@@ -46,8 +46,8 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 - [x] Headless, `phase` is written only in `_enter_phase()`, and `grep` finds no string phase compared in `scripts` or
       `tools` (the owner's addition of 2026-11-08).
 - [x] Each check fails on `main` as it stands, and the PR shows that output.
-- [ ] `test_heli.gd` passes with no check dropped, and `tools/validate.sh` passes.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] `test_heli.gd` passes with no check dropped, and `tools/validate.sh` passes.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 - [ ] A person looks at `capture_ride.gd`'s heli frames at 1920 × 1080 on a display: the first view shows the heli coming in,
       no riding keys show in flight, and the line counts down.
 
@@ -125,3 +125,9 @@ setup #72 used) and look at `ride_heli_10_pickup.png`, which should show the hel
 `ride_heli_*.png` in flight, which should have no riding keys or legend, only the heli's line at the top and "Space: skip
 the flight" on the bottom line; and the line's seconds across them, which should fall, and in the hover read "over ...,
 the door opens". Tick it if so; the task closes then.
+
+Checks: `test_heli.gd` 132 of 132 (125 as before, the 7 new ones failing on `main`); the 46 steps `gate_steps.py` names
+pass, survival on a rerun at load 12.7 (1.10 ms at the 99th percentile against its 2.0 ms budget) after that budget
+failed at load 108 (3.46 ms), as it fails on `main` at that load (the parent's note); `tools/ride_trace.sh diff` reads all 12 traces the
+same. The ride review found nothing that moves a ride; its one code note, setting the heli's camera through
+`_use_camera()`, is in 2426fbc.
