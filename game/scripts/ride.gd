@@ -2847,6 +2847,8 @@ func _shoot(delta: float) -> void:
 ## The bout's targets left standing become penalty laps, skied from the mat before the next loop.
 func _end_bout() -> void:
 	var misses: int = biathlon.end_bout()
+	if misses < 0:  # the race's bout isn't over: the ride stays on the mat with it
+		return
 	_enter(State.RIDE, {"hold": null})  # held till _set_line() has it on its line and lets it go
 	_carry_rifle()
 	_lie_down(false)
