@@ -3110,7 +3110,8 @@ a built feature (Known limits).
 
 - **Every map, in reverse.** Each of the four maps ridden in the reverse of its order, on this code: 821 of 822 rides keep their tick
   hash, every one on the board and on the snowskate. The one that parts is the banked slalom on skis, which T6 made part (Known limits).
-  On `main`, with the cells static, ⟪REVMAIN⟫.
+  On `main`, with the cells static (the same records, `main`'s `tree_collision.gd` swapped in), 819 of 822, as at T4: every ride on skis
+  and on the board, and all but Orion, Parachute 2 and Winnie Chute 1 on the snowskate.
 
 Known limits:
 
