@@ -20,11 +20,13 @@ collision shapes round the camera, and each move changes where its body sits in 
 the ground and a built feature (`features.gd`), which share many ticks on the event courses and the banked slalom. T6's records
 (README, "What rode before a ride"):
 
-- The Legendary Banked Slalom at Baker on skis rides 64.62 s alone and 64.83 s last in Baker's order, parting at tick 3180, a
-  tick after Terrain3D and Baker's features both lie within the safe margin (ticks 3169 and 3172). On `main` before T6 it rode
-  64.62 s both ways and parted only between two of the trace's rows. T6 took the trees' cells out of the static layer, which
-  changed that layer's tree, and the tie now falls the other way in one of the two orders.
-- On the snowskate the same run went from 144.05 s with 8 falls to 184.10 s with 5, on a tick it met the ground and a feature.
+- The Legendary Banked Slalom at Baker on skis rides 64.62 s alone and first in Baker's reverse, and 64.83 s last in Baker's
+  order. The two part in the second to tick 3180, which holds its only ticks with Terrain3D and Baker's features both within the
+  safe margin (3169 and 3172). Before T6 it rode 64.62 s all three ways, the same on every tick, so T6 made this part: with the
+  trees' cells out of the static layer, the ground's own moves decide where it sits beside the features in that layer's tree
+  (inferred). It is the one ride of 822 that parts in reverse after T6.
+- On the snowskate the same run went from 144.05 s with 8 falls to 184.10 s with 5 in Baker's order, on a tick it met the ground
+  and a feature; it rides that way alone and in reverse too.
 
 What T6 ruled out:
 
