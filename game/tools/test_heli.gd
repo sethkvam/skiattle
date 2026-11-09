@@ -1,11 +1,14 @@
 # Headless check of the heli (scripts/heli.gd, the mode in scripts/ride.gd):
 #   1. shut until Q2's seam opens it; H opens the map with the rider held still, whatever the steering keys
 #      say; Esc goes back to the ride; no bus while it's up; the ride can end with it in the air;
-#   2. one whole flight, the camera over the ground and the rider out of sight and still all the way;
+#   2. one whole flight, the camera over the ground and the rider out of sight and still all the way; the riding HUD
+#      down from H to the drop and up after it, the line counting down over the cruise, and the machine in sight of
+#      the pickup's camera every frame and MACHINE_PX across at its end (task R6), there and in a street downtown;
 #   3. a drop to each city run start, each bus stop and gate, each ski area's top lift on every plank, and
 #      RANDOM_POINTS random points on each map;
 #   4. each drop lands on a collider, under nothing, in nothing, over the terrain, no further than the cap;
-#   5. a flip key held through the door lands clean with no trick, and a key pressed after the door opens counts (task T7).
+#   5. a flip key held through the door lands clean with no trick, and a key pressed after the door opens counts (task T7);
+#   6. a flight's phase is written in one place, and nothing in scripts/ or tools/ compares one as a string (R6).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_heli.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -27,6 +30,8 @@ const CROSS_CHECKS := [Vector2(0.0, -1200.0), Vector2(300.0, -1000.0), Vector2(-
 const ON_IT_M := 0.6        # m between the rider's soles and what a ray from the sky first meets
 const UNDER_M := 0.5        # m under the terrain's height that would be under the terrain, and not the 2 m grid
 const STILL_S := 0.5        # s after a landing it's watched for
+const SCREEN := Vector2(1920.0, 1080.0)  # the display the pickup is judged on (#72's renders)
+const MACHINE_PX := 480.0   # px across the machine's bounds at the pickup's end, at least: a quarter of SCREEN's width
 
 
 var _summary := {}
@@ -44,7 +49,8 @@ func _run() -> void:
 	ride._use_profile("ski")
 	var ok := _check("the cap is the rider's own clean landing, %.1f m, and the door hovers %.1f m up" % [Heli.DROP_CAP_M, Heli.DROP_M],
 			Heli.DROP_CAP_M == Rider.EFH_CLEAN and Heli.DROP_M < Heli.DROP_CAP_M and deg_to_rad(Heli.SAFE_SLOPE_DEG) < deg_to_rad(Rider.LAND_TOL_DEG))
-	for section in [_the_phone, _a_whole_flight, _off_the_door, _elevates, _run_starts, _stops_and_gates]:
+	ok = _phases_in_one_place() and ok
+	for section in [_the_phone, _a_whole_flight, _pickup_in_a_street, _off_the_door, _elevates, _run_starts, _stops_and_gates]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -105,7 +111,8 @@ func _the_phone(ride: Node) -> bool:
 	_press(KEY_ESCAPE)
 	await process_frame
 	await process_frame
-	ok = _check("Esc on the map: riding again where it was", ride.state == ride.State.RIDE and not o.visible and r.is_physics_processing() and ride.free_ride != null) and ok
+	ok = _check("Esc on the map: riding again where it was, the flight let go", ride.state == ride.State.RIDE and not o.visible and r.is_physics_processing()
+			and ride.free_ride != null and ride._heli == null) and ok
 	# Beside a bus stop: no bus while the map is up or the heli flies.
 	var maps: Node = get_root().get_node("Maps")
 	var stops: Array = ride._free_places().marks.filter(func(m): return m.kind == "stop")
@@ -130,12 +137,12 @@ func _the_phone(ride: Node) -> bool:
 		ride.fly_heli({"x": ELLIOTT_BAY.x, "z": ELLIOTT_BAY.z, "mark": {}})
 		await physics_frame
 		var flight: Variant = ride._heli if held else null
-		var looking: String = ride._heli.phase
+		var looking: Heli.Phase = ride._heli.phase
 		ride._show_menu()
 		for i in 10:
 			await physics_frame
-		ok = _check("the ride ended in the %s, the flight %s: the menu, no heli and no spot left" % [looking, "held" if flight else "let go"],
-				looking == "search" and ride.state == ride.State.MENU and ride._heli == null and current_scene.find_children("HeliSpot*", "", false, false).is_empty()) and ok
+		ok = _check("the ride ended in the %s, the flight %s: the menu, no heli and no spot left" % [Heli.phase_name(looking), "held" if flight else "let go"],
+				looking == Heli.Phase.SEARCH and ride.state == ride.State.MENU and ride._heli == null and current_scene.find_children("HeliSpot*", "", false, false).is_empty()) and ok
 	ride.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
 	# The ride ends with the heli in the air.
@@ -178,8 +185,10 @@ func _a_whole_flight(ride: Node) -> bool:
 	var at: Vector3 = r.global_position
 	var far := _farthest(runs, at)
 	r.driver = null
+	var riding: Control = ride._hud.get_node("Riding")
 	ride.phone_heli()
 	await process_frame
+	var riding_up := 1 if riding.visible else 0  # frames the riding HUD showed, from H to the drop
 	o.pick_at(o.to_px(far.pos))
 	var t0 := Time.get_ticks_msec()
 	var before: int = ride.heli_drops.size()
@@ -193,6 +202,7 @@ func _a_whole_flight(ride: Node) -> bool:
 	var skipped_tab := true
 	await _until_flying(ride)
 	var f = ride._heli
+	var w := Watch.new()
 	var want_s: float = Heli.PICKUP_S + f._cruise_s + Heli.HOVER_S
 	_press(KEY_TAB)  # the free camera, and Esc: neither does anything in the air
 	_press(KEY_ESCAPE)
@@ -207,6 +217,8 @@ func _a_whole_flight(ride: Node) -> bool:
 			break
 		phases[f.phase] = phases.get(f.phase, 0) + 1
 		skipped_tab = skipped_tab and ride.state == ride.State.HELI
+		riding_up += 1 if riding.visible else 0
+		_watch(w, ride, f)
 		moved = maxf(moved, r.global_position.distance_to(at))
 		if not r.visible and hidden_at < 0:
 			hidden_at = frames
@@ -217,26 +229,186 @@ func _a_whole_flight(ride: Node) -> bool:
 			bad_cam += 1
 	var d: Dictionary = ride.heli_drops[-1]
 	var s := float(frames) / Engine.physics_ticks_per_second
-	var ok := _check("%s: %.1f km in %.1f s of shot (%s frames), %.1f s of it due, the slowest frame %.1f ms [%d ms]" % [far.name, d.flight_m / 1000.0, s, str(phases), want_s, slowest / 1000.0, Time.get_ticks_msec() - t0],
-			absf(s - want_s) < 0.2 and phases.has("pickup") and phases.has("cruise") and phases.has("hover"))
+	var counts := {}
+	for p in phases:
+		counts[Heli.phase_name(p)] = phases[p]
+	var ok := _check("%s: %.1f km in %.1f s of shot (%s frames), %.1f s of it due, the slowest frame %.1f ms [%d ms]" % [far.name, d.flight_m / 1000.0, s, str(counts), want_s, slowest / 1000.0, Time.get_ticks_msec() - t0],
+			absf(s - want_s) < 0.2 and phases.has(Heli.Phase.PICKUP) and phases.has(Heli.Phase.CRUISE) and phases.has(Heli.Phase.HOVER))
 	ok = _check("a short flight: at most %.0f s, for %.0f s at the H125's cruise" % [Heli.PICKUP_S + Heli.CRUISE_MAX_S + Heli.HOVER_S, d.flight_m / Heli.CRUISE_MS], s <= Heli.PICKUP_S + Heli.CRUISE_MAX_S + Heli.HOVER_MAX_S + 0.1) and ok
 	ok = _check("the rider out of sight from frame %d, not moved till let go (%.2f m), Tab and Esc did nothing" % [hidden_at, moved], hidden_at > 0 and moved == 0.0 and skipped_tab) and ok
 	ok = _check("the camera over the ground all the way (%d frames under), the heli up to %.0f m" % [bad_cam, top_y], bad_cam == 0 and top_y > at.y) and ok
+	ok = _check("the riding HUD down from H to the drop (%d frames up)" % riding_up, riding_up == 0) and ok
+	ok = _seen(w, "from %s's start, a street (%.0f, %.0f)" % [runs[0].name, at.x, at.z], f) and ok
+	ok = _check("the line's seconds over the cruise, %s, fall with the distance left at %.0f m/s (%.1f s off at most)" % [_ends(w.said), Heli.CRUISE_MS, w.off_by],
+			w.said.size() > 1 and w.said[0] > w.said[-1] and not w.rose and w.off_by <= 1.0) and ok
+	ok = _check("  and by the hover read 0 or give way: \"%s\"" % w.hover_line, w.hover_line != "" and _seconds(w.hover_line) <= 0) and ok
 	ok = await _landing(ride, d, far.name) and ok
+	ok = _check("the riding HUD up once it lands, the trick keys and the legend with it, and the heli's line gone",
+			riding.visible and ride._trick_keys.is_visible_in_tree() and ride._legend.is_visible_in_tree() and _line(ride) == "") and ok
 	for i in int(Heli.Machine.LEAVE_S * Engine.physics_ticks_per_second) + 30:
 		await physics_frame
 	ok = _check("the heli and its camera gone %.0f s after, the chase camera on" % Heli.Machine.LEAVE_S, not is_instance_valid(f.machine) and not is_instance_valid(f.cam) and ride.chase.current) and ok
 	# Space skips it.
 	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await _until_flying(ride)
-	var was: String = ride._heli.phase
+	var was: Heli.Phase = ride._heli.phase
 	_press(KEY_SPACE)
 	await process_frame
 	await process_frame
-	ok = _check("Space skips the flight: %s to %s" % [was, ride._heli.phase], was == "pickup" and ride._heli.phase == "hover" and not r.visible) and ok
+	ok = _check("Space skips the flight: %s to %s" % [Heli.phase_name(was), Heli.phase_name(ride._heli.phase)], was == Heli.Phase.PICKUP and ride._heli.phase == Heli.Phase.HOVER and not r.visible) and ok
 	while ride._heli != null:
 		await physics_frame
 	return ok
+
+
+## A pickup in a street among the towers, where a camera put in front of the first thing a ray from the machine met
+## ended against a wall.
+func _pickup_in_a_street(ride: Node) -> bool:
+	print("A pickup among the towers")
+	ride.start_free_ride(DOWNTOWN)
+	await _until_riding(ride)
+	ride.rider.driver = null
+	var at: Vector3 = ride.rider.global_position
+	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	await _until_flying(ride)
+	var f = ride._heli
+	var w := Watch.new()
+	while ride._heli != null and f.phase == Heli.Phase.PICKUP:
+		await physics_frame
+		_watch(w, ride, f)
+	var ok := _seen(w, "a street downtown (%.0f, %.0f), %.0f m under the roofs round it" % [at.x, at.z, _roofs_over(ride, at)], f)
+	if ride._heli != null:
+		ride._heli.skip()
+	while ride._heli != null:
+		await physics_frame
+	return ok
+
+
+## What a flight's shot showed, frame by frame (_watch()).
+class Watch:
+	var pickup := 0             # pickup frames
+	var hidden := 0             # of them, with something between the camera and the machine
+	var first_hidden := -1
+	var px := Vector2.ZERO      # the machine's bounds on SCREEN at the pickup's last frame
+	var cam_m := 0.0            # and the camera's distance from it then
+	var said := []              # the line's seconds, each cruise frame
+	var off_by := 0.0           # the most they were off the distance left over CRUISE_MS
+	var rose := false
+	var hover_line := ""        # the line in the hover
+
+
+## One frame of a flight: in the pickup whether a ray from the camera meets anything before the machine's cabin, and
+## how big the machine is on SCREEN; in the cruise the seconds the line gives against the distance left; the hover's line.
+func _watch(w: Watch, ride: Node, f) -> void:
+	match f.phase:
+		Heli.Phase.PICKUP:
+			w.pickup += 1
+			var c: Vector3 = f.cam.global_position
+			var m: Vector3 = f.machine.global_position + Vector3.UP * 0.85
+			var ray := PhysicsRayQueryParameters3D.create(c, m, Heli.LAND)
+			if not ride.rider.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				w.hidden += 1
+				if w.first_hidden < 0:
+					w.first_hidden = w.pickup
+			w.px = _on_screen(f.cam, f.machine)
+			w.cam_m = c.distance_to(m)
+		Heli.Phase.CRUISE:
+			var s := _seconds(_line(ride))
+			var q: Vector3 = f.machine.global_position
+			var left := Vector2(q.x - f.drop.pos.x, q.z - f.drop.pos.z).length()
+			w.off_by = maxf(w.off_by, absf(s - left / Heli.CRUISE_MS))
+			w.rose = w.rose or (not w.said.is_empty() and s > w.said[-1])
+			w.said.append(s)
+		Heli.Phase.HOVER:
+			if w.hover_line == "":
+				w.hover_line = _line(ride)
+
+
+func _seen(w: Watch, where: String, f) -> bool:
+	var s: Dictionary = f.shot
+	print("  %s: in from %.0f deg round and %.0f deg down%s, watched from %s, %d of %d frames seen, %d spots tried in %.1f ms" % [
+			where, s.turn_deg, s.down_deg, "" if s.clear else " (not clear)", s.cam, s.seen, s.looks, s.tried, s.ms])
+	return _check("  the machine in sight of the pickup's camera %d of %d frames (first hidden: %d), %.0f x %.0f px at its end from %.0f m" % [
+			w.pickup - w.hidden, w.pickup, w.first_hidden, w.px.x, w.px.y, w.cam_m],
+			w.pickup > 0 and w.hidden == 0 and maxf(w.px.x, w.px.y) >= MACHINE_PX)
+
+
+## The machine's bounds on SCREEN, px, from unproject_position(), or zero with any of it behind the camera.
+func _on_screen(cam: Camera3D, machine: Node3D) -> Vector2:
+	var box := AABB()
+	var first := true
+	for m: MeshInstance3D in machine.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = m.global_transform * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for i in 8:
+		var p := box.get_endpoint(i)
+		if cam.is_position_behind(p):
+			return Vector2.ZERO
+		var s := cam.unproject_position(p)
+		lo = lo.min(s)
+		hi = hi.max(s)
+	return (hi - lo) * SCREEN / cam.get_viewport().get_visible_rect().size
+
+
+## The heli's line as the HUD shows it: the visible label that starts "Heli:", or "".
+func _line(ride: Node) -> String:
+	for l: Label in ride._hud.find_children("*", "Label", true, false):
+		if l.is_visible_in_tree() and l.text.begins_with("Heli:"):
+			return l.text
+	return ""
+
+
+## The seconds a line gives, or -1 if it gives none.
+func _seconds(line: String) -> int:
+	var m := RegEx.create_from_string("(\\d+) s at ").search(line)
+	return int(m.get_string(1)) if m else -1
+
+
+func _ends(a: Array) -> String:
+	return "none" if a.is_empty() else "%d to %d s over %d frames" % [a[0], a[-1], a.size()]
+
+
+## How far the highest roof within 30 m stands over p, m.
+func _roofs_over(ride: Node, p: Vector3) -> float:
+	var sky = Heli.Finder.new(ride)
+	var top := p.y
+	for i in 8:
+		var q := p + Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 8.0) * 30.0
+		top = maxf(top, sky.top(q.x, q.z).y)
+	return top - p.y
+
+
+## A flight's phase is written only in Flight._enter_phase(), and nothing in scripts/ or tools/ compares one as a
+## string: a line that names phase with one of the names a string phase had, or a match arm of one alone.
+func _phases_in_one_place() -> bool:
+	print("The flight's phases")
+	var writes := []
+	var in_func := ""
+	var head := RegEx.create_from_string("^\\s*func (\\w+)")
+	var write := RegEx.create_from_string("\\bphase\\s*=[^=]")
+	for line in FileAccess.get_file_as_string("res://scripts/heli.gd").split("\n"):
+		var m := head.search(line)
+		if m:
+			in_func = m.get_string(1)
+		if write.search(line):
+			writes.append(in_func)
+	var ok := _check("phase written in %s of heli.gd" % str(writes), writes == ["_enter_phase"])
+	var named := RegEx.create_from_string("\"(search|pickup|cruise|hover)\"")
+	var arm := RegEx.create_from_string("^\\s*\"(search|pickup|cruise|hover)\":\\s*$")
+	var found := []
+	for dir in ["res://scripts", "res://tools"]:
+		for file in DirAccess.get_files_at(dir):
+			if not file.ends_with(".gd"):
+				continue
+			var n := 0
+			for line in FileAccess.get_file_as_string(dir.path_join(file)).split("\n"):
+				n += 1
+				if ("phase" in line and named.search(line)) or arm.search(line):
+					found.append("%s:%d" % [file, n])
+	return _check("no phase compared as a string in scripts/ or tools/ %s" % str(found), found.is_empty()) and ok
 
 
 ## The run farthest from at.
@@ -539,7 +711,7 @@ func _until_riding(ride: Node) -> void:
 
 ## Until the shot has begun, or there's no flight after all.
 func _until_flying(ride: Node) -> void:
-	while ride._heli != null and ride._heli.phase == "search":
+	while ride._heli != null and not ride._heli.flying():
 		await physics_frame
 
 
