@@ -269,6 +269,14 @@ Known limits:
   the board, landing at up to 6.9 m EFH, and gets up each time.
 - **High Point stops short of the shore.** It ends at the foot of the 7 m hump behind Lowman Beach that the board
   stalled on, and the 198 m beyond it, to the water, are left out.
+- **Queen Anne starts on a pitch.** Moved 46 m in, below a 3 m drop, its start falls 28° over its first 12 m, steeper
+  than the heli's 25° (`Heli.SAFE_SLOPE_DEG`), so a heli drop to it lands 17.9 m away (`test_heli.gd`). The ride test's
+  start there lands at 0.67 m EFH.
+- **A best time stays with the name.** `ride.gd` keeps best times by course name and the six keep theirs, so a best set
+  on a fall line before F2 stands against the new line, which the game measures 5 % shorter (High Point) to 13 % longer (Capitol Hill).
+- **Distances measured on the old lines.** The biathlon's table below (Biathlon) puts Hiawatha Playfield 63 m from the
+  West Seattle fall line, as `biathlon_range.py` measured it before F2, and `events.json` says the same of the
+  survival's gate. In plan the gate stands 86 m from the new line (80 m from the old one).
 
 ### Forest runs and boughs
 
