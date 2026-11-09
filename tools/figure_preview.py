@@ -4,9 +4,9 @@
     godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_figure.gd -- --dump "$PWD/dump.json"
     .tools/env/bin/python tools/figure_preview.py dump.json out_dir
 
-Writes one sheet per profile, out_dir/figure_<profile>.png: each pose from the rider's right and from
-ahead and to its left, flat shaded, orthographic, on a grid of 0.5 m squares with the snow at the soles'
-height. It shows the shape of a pose and nothing of the game's lighting: capture.gd's views do that.
+Writes one sheet per profile, out_dir/figure_<profile>.png: each pose from the rider's right, from
+ahead and to its right, and from behind and above as the chase camera sees it, flat shaded, orthographic,
+on a grid of 0.5 m squares with the snow at the soles' height. It shows the shape of a pose and nothing of the game's lighting: capture.gd's views do that.
 """
 import json
 import math
@@ -17,6 +17,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 CELL = 300       # px of one view
+VIEWS = 3        # views of each pose, one over another
+CHASE_PITCH = math.atan2(2.3 - 1.2, 6.0)  # chase_camera.gd: 2.3 m up and 6 m back, aimed 1.2 m up over the rider
 SCALE = 62.0     # px per metre
 LIGHT = np.array([0.4, 0.8, 0.45])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
@@ -119,16 +121,17 @@ def sheet(profile, poses, out):
     names = list(poses)
     cols = min(len(names), 7)
     rows = math.ceil(len(names) / cols)
-    img = Image.new("RGB", (cols * CELL, rows * (2 * CELL + 18)), (240, 243, 247))
+    img = Image.new("RGB", (cols * CELL, rows * (VIEWS * CELL + 18)), (240, 243, 247))
     draw = ImageDraw.Draw(img)
     for i, name in enumerate(names):
-        ox, oy = (i % cols) * CELL, (i // cols) * (2 * CELL + 18)
+        ox, oy = (i % cols) * CELL, (i // cols) * (VIEWS * CELL + 18)
         faces = [f for part in poses[name]["parts"] for f in faces_of(part)]
         draw.text((ox + 6, oy + 3), f"{profile}: {name}", fill=(20, 20, 20))
         h = poses[name]["heading"]
         along = math.atan2(h[2], h[0])
         draw_view(draw, faces, ox, oy + 18, along + math.pi / 2.0, 0.12)  # from its right
         draw_view(draw, faces, ox, oy + 18 + CELL, along + 0.65, 0.28)    # ahead of it and to its right
+        draw_view(draw, faces, ox, oy + 18 + 2 * CELL, along + math.pi, CHASE_PITCH)  # behind it, as the chase camera
     img.save(out)
     print(f"{out}: {len(names)} poses, {img.size[0]} x {img.size[1]}")
 

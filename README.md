@@ -1300,8 +1300,10 @@ Known limits:
 - **Snow doesn't change the pace.** Breaking trail, ice and a skin that has lost its glue all walk at the same speed,
   and nothing tires: B1's heart rate doesn't rise on skins.
 - **The autopilot doesn't walk.** P does nothing on skins, and T does nothing under the autopilot.
-- **Nobody has looked at the figure on skins** at a real display. It is H1's body (The rider's figure, below), checked by
-  `test_rider_figure.gd` and `tools/figure_preview.py`'s CPU drawings; `capture.gd` has no view of it yet.
+- **Nobody has looked at the skins H2 added** at a real display. #72's frames (`capture_ride.gd`'s `ride_skins_*`) showed
+  nothing of the skins from the chase camera, since the plush is under the base; H2 put the tip loop and the tail clip on
+  the top of the ski (The rider's figure, below), checked by `test_rider_figure.gd` and `tools/figure_preview.py`'s
+  CPU drawings.
 
 Sources: Carpenter, S. (15 March 2022), How to Calculate Your Backcountry Touring Time Based on Distance and Elevation
 Gain, Backcountry Access, https://backcountryaccess.com/de-at/blog/p/how-to-calculate-backcountry-touring-time-based-distance-elevation-gain.
@@ -1466,17 +1468,38 @@ legs and arms by two-bone IK, so the feet stay on the plank and a hand on what i
 | Switch | The board and body stay where they were and the heading turns round them; the shoulders open towards the tail and the head looks over the other shoulder | `riding_switch` |
 | Manual | The deck's end up 12°, the other on the snow, the weight over it | `manual` |
 | Flick | The deck up 0.25 m and the feet 0.14 m above it while it turns | `deck_turning` |
-| Crash | On its side, 80° over, drawn in so the body lies over the capsule, curled with the arms out | `fallen` |
-| Getting up | 0.5 s rolling back up off the snow, knees deep, a hand on the snow | `fallen` ending |
+| Crash | On skis on its side, 80° over, drawn in so the body lies over the capsule, curled with the arms out. On a board or a deck the same 80° over the heading, which across the plank is onto the back, and always to the heel side: sat back onto a rounded back, chin in, the trunk about 30° up off the snow, the knees up and the arms out on the snow, the plank turned back flat on the snow at the feet, 0.30 m to the toe side of the capsule, the pelvis 0.25 m to the heel side. A deck has no bindings: it leaves the feet on the snow and is 1.1 m on along the slide | `fallen` |
+| Getting up | 0.5 s rolling back up off the snow, knees deep, a hand on the snow. On a board or a deck the plank stays flat while the body comes up onto it, and the deck comes back under the feet | `fallen` ending |
 | Grind | Over by the lean, crouched, arms out, the upper body against the lean | `grinding`, `grind_lean` |
 | Wall ride | The soles on the wall, one hand reaching in towards it | `wall_riding` |
-| Skinning | Upright, one ski slid ahead of the other by up to 0.22 m with the distance walked, a stride of 0.88 m, and the hands swinging against the feet. No pose of its own for a kick turn. A choice, from no measurement | on skins, `tuck` |
+| Skinning | Upright, one ski slid ahead of the other by up to 0.22 m with the distance walked, a stride of 0.88 m, and the hands swinging against the feet. No pose of its own for a kick turn. A choice, from no measurement. Each skin shows over its ski as its tip loop across the upturned tip and its tail clip, a 16 cm strap along the top of the tail and a hook over the end, in a blue (0.10, 0.36, 0.85) that stands apart from the yellow skis, the orange splitboard and the snow | on skins, `tuck` |
 | Changing over | Bent to the plank, the hands down at it. When the profile changes the new figure goes on from this one's numbers, so nothing jumps | `changing` |
 | Prone | Flat on the mat, square to the lane, up on the elbows with the head at the sights' 0.35 m (`biathlon.gd`). The body lies behind the rider's spot, so a board and a deck lie across behind the feet. Poles left aside | `ride.gd`'s `_lie_down()` asks the figure |
 | Web | Hanging along the web from a hand straight up it, the legs long and the feet swinging out under the hand, drawn in on a tuck; on the snow and in a trick only that arm changes, and it is the free one in a grab | `rope_up` |
+| On foot | Square to the way it walks on every profile, a board's stance included, the ankles 0.12 m out under the hips; a foot swings ahead as the other goes back and the arms against them. On a wall a hand on each of the two holds; off the floor the legs a little bent and the arms out. A walker that falls goes down as a skier does | `on_foot`, from `walker.gd` |
+| Carried | Skis and their poles, or a splitboard's two halves, in an A-frame on the back: a tail 0.40 m out by each hip and the tips crossed 2.26 m over the soles, leaning back 7°. A board or a deck across the small of the back, its middle 1.0 m over the soles | `walker.gd`'s `carry_plank()` |
 
 A heading that jumps in one frame (a backwards landing, a crash turning down its slide) is eased out over the same 0.15 s,
 as a grind's lock already was. The rifle hangs on the figure's spine, so it stays on the back in a tuck and on a boarder.
+
+#72's renders at 1920 × 1080 found three places the figure hid itself (task H2). Down on a board, the old crash leaned the
+body over the heading as on skis, which across a plank pitches it onto its face: in `test_rider_figure.gd`'s crash the
+head was 0.12 m under the snow and a shoulder 0.11 m, and from `capture.gd`'s side view (3.6 m off) the board, up on its
+edge, covered 44 % of the rect round the pelvis, the trunk and the head. Now the head is 0.54 m over the snow and the
+shoulders 0.30 and 0.48 m, and the board covers 10 % from one side and 8 % from the other, the deck none; the test allows
+25 %. The pose follows the controlled backward roll Burton has riders practise for a fall: sit back, tailbone down, then
+over onto a curved back with the chin tucked. On foot the plank stood up behind the head, on the line from the chase
+camera, which sits straight behind the back. From 6 m back at 1.6 m (the head's height) and at the camera's 2.3 m, the
+test draws lines to the head joint and the chest and halfway out to each one's sides, through a whole stride and on a
+wall: on `main` the skis stood in 136 of the skier's 204, and now none of them on any profile. The A-frame is a pack's
+ski carry, a ski strapped down each side and the tips joined (Mountain Journey). The board's horizontal carry is a
+choice, made to keep under the chest. On skins, only the plush under the base was drawn; now each skin's tail clip shows
+over its ski from the camera, as tip loops and tail clips hold a skin on (TetonAT, EarnYourTurns).
+
+The walker's figure also had the board's stance on foot, its hips 80° and its chest 65° off the way it walked, with the
+feet 0.53 m apart at the bindings; for 0.1 s off a kerb it took the riding stance; and after a step-out it eased in from
+where the last walk ended, since `place()` posed it while it was hidden. Now it faces the way it walks, has a pose of its
+own off the floor, and a place() made while hidden takes all of it at the first pose shown.
 
 Seen along its heading (`tools/figure_preview.py`), the skier's silhouette is 0.62 m² standing and 0.38 m² tucked, without
 the poles, which with the drag areas of 0.5 and 0.22 m² makes a drag coefficient of 0.81 and 0.58. That is a comparison and
@@ -1487,25 +1510,42 @@ A pose took 26 to 110 µs in a loop. A whole frame with one rider on a made slop
 side at a load average of about 25, took a median of 604 and 713 µs, so the figure adds about 18 % to a ride's frames and to
 the gate's rides; those numbers are noisy at that load. One of a heat's others out of sight isn't posed.
 
-`capture.gd -- --riders` renders the views with the rider in them for the owner: seven poses on each profile, from ahead
+`capture.gd -- --riders` renders the views with the rider in them for the owner: eight poses on each profile, from ahead
 and from the side. Headless it checks that each view holds the figure, and `tools/figure_preview.py` draws the poses from
-`test_rider_figure.gd -- --dump` on the CPU, flat shaded, which shows their shape and nothing of the game's light.
+`test_rider_figure.gd -- --dump` on the CPU, flat shaded, which shows their shape and nothing of the game's light: from
+the right, from ahead and to the right, and from behind and above as the chase camera sees them. The dump has the
+walker's figure standing, walking and climbing as well as the rider's poses.
 
 Known limits:
 
-- The body is primitives, and nobody has looked at it at a real display yet: the poses are choices, checked only by
-  those CPU drawings. The carve's 50° cap and everything in the pose table but the lean's formula and the blend are looks.
+- The body is primitives, and the poses are choices, checked by those CPU drawings and #72's renders at a display; H2's
+  crash, carry and skins haven't been seen at a display yet. The carve's 50° cap and everything in the pose table but the
+  lean's formula and the blend are looks.
 - The figure rolls about the soles, so in a hard carve the head is well inside the capsule's line while the physics, the
   camera and the shadow's contact with the snow stay on the capsule.
 - It stands square to the snow under it, as the old figure did, where a skier on a steep slope stays nearer upright.
 - Pushing, stepping up a rise and a slow turn have no pose of their own: the rider stands through them.
 - In a standing bout the hands stay at the sides with the rifle shouldered in front; only prone puts them on it.
 - The ground under a crash is taken as level across the figure, so on a side slope part of the body can lie in the snow.
+- A board or a deck always goes down on the heel side. A toeside fall goes to the knees and forearms (Burton has the
+  forearms and elbows take a forward fall), and the figure has no pose for it: a toeside lean swings over to the heel
+  side, within about 0.1 s at the lean's rate of 12/s.
+- The deck that left the feet is only the figure's. It isn't a body: it stops 1.1 m on, whatever the slide, and comes
+  back under the feet over the 0.5 s of getting up.
+- The A-frame's tails stand 0.40 m out, wider than a pack holds them, so that the head's sides show from behind. From
+  behind, each elbow is drawn in front of a ski. A walker that falls lies on its side with the plank on its back.
+- A walker in the water doesn't splash: `walker.gd` doesn't hand the figure `sunk`.
 
 Sources: Drillis, R. and Contini, R. (1966), *Body segment parameters*, New York University report 1166-03, as printed in
 Winter, D. A., *Biomechanics and Motor Control of Human Movement*, Figure 4.1 (the course copy at
 https://courses.grainger.illinois.edu/me481/sp2021/Anthro-Winter.pdf); the grabs from https://en.wikipedia.org/wiki/Indy_grab
 and Snowboard Addiction's guide, https://snowboardaddiction.com/blogs/tramp-board-training/112716804-the-complicated-world-of-snowboard-grabs.
+The crash on a board: Burton Snowboards, Injury Prevention: 6 Movements to Protect Yourself from Snowboard Falls,
+https://www.burton.com/fr-ca/blogs/the-burton-blog/get-fit-snowboard-injury-prevention (its controlled backward roll).
+The A-frame: Mountain Journey (21 May 2016), How To Carry Skis On A Backpack, https://mountainjourney.com/?p=9904. The
+skins' parts: randosteve (17 August 2009), Installing New Black Diamond Adjustable Skin-Tip Loops, TetonAT,
+https://www.tetonat.com/2009/08/17/installing-new-black-diamond-adjustable-skin-tip-loops; Dostie (4 April 2011), Tips 'n'
+Tails for Climbing Skins, EarnYourTurns, https://earnyourturns.com/2185/climbing-skin-tips-n-tails/.
 
 ### Events, heats and medals
 
@@ -2483,8 +2523,8 @@ turns down a ledge under a bridge. Clicking in on a stairway's ramp is allowed w
 and the rider then does what any rider does there: on the Blaine stairs, 128 m up, the ride review's probe had it
 slide and crash within 3 s.
 Facing a rise, the first push after a click-in steps up at the rider's own 1 m/s (`WALK_V`), as it does anywhere. Falls
-cost 2 s and nothing else. The climbing pose and the plank on the back have been checked only by where the joints
-are, as nobody has seen them on a display. At a ski area there's nothing to climb, since no building there has the
+cost 2 s and nothing else. The climbing pose and the plank on the back are checked by where the joints are and by the
+chase camera's lines past the plank (H2, The rider's figure); nobody has seen H2's carry on a display yet. At a ski area there's nothing to climb, since no building there has the
 facade shader.
 
 ## Graphics settings
