@@ -2146,11 +2146,11 @@ the nearest start and points at it.
 
 | Autopilot, seed 13 | Skis | Snowboard |
 |---|---|---|
-| Survived | 11:38.2 | 11:08.8 |
-| Kills (bowled over) | 4,367 (36) | 4,514 (22) |
-| Level at 5:00, at 10:00, at the end | 8, 19, 30 | 8, 19, 27 |
+| Survived | 12:05.1 | 11:25.8 |
+| Kills (bowled over) | 4,466 (29) | 2,946 (20) |
+| Level at 5:00, at 10:00, at the end | 8, 16, 27 | 8, 16, 24 |
 | Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
-| Medal | Silver | Silver |
+| Medal | Gold | Silver |
 
 **The cost.** With 300 alive, every weapon and passive at its last level and on the real map, the simulation
 takes 0.24 ms a tick on average at rest and 1.0 ms at the 99th percentile, and 0.17 and 0.71 ms riding at 15
@@ -2226,7 +2226,8 @@ Known limits:
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
   it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best (that sweep came before F1
-  moved High Point's start and S8's spots; seed 13 now reaches 11:38.2 on skis and 11:08.8 on the board, still silver). Its health before 10:00
+  moved High Point's start and S8's spots, which left seed 13 at 11:38.2 on skis and 11:08.8 on the board; since F2 laid the
+  fall lines anew, and the survival keeps every course live, it reaches 12:05.1 on skis, gold, and 11:25.8 on the board). Its health before 10:00
   never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
   level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
   these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
@@ -4129,7 +4130,7 @@ godot --headless --path game --script res://tools/build_scene.gd   # -> game/sea
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_physics.gd   # on skis, then on the snowboard
-godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the twelve runs and three event courses, ~100 s
+godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd       # the twelve runs, six fall lines and three event courses, ~9 min at a load of 30
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd        # webs in the city, about a minute; -- --search [--speed m/s] finds roof swings, ~5 min
