@@ -13,7 +13,8 @@
 #      roof never leaves the walker inside a mesh or under the ground, and the look for a mesh does see one inside a
 #      building;
 #   5. the plank and the walker: F waits out a change-over, T does nothing on foot, the skins come off with the plank
-#      and the free-ride's push stays; Esc holds the walker, Restart and the way out end it, and a heli takes it aboard;
+#      and the free-ride's push stays; Esc holds the walker, Restart and the way out end it, and a heli takes it aboard.
+#      A profile set in the middle of a change-over ends it, nothing of it left, and the HUD's line with it (task I8);
 #   6. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back;
 #   7. off the end of the Fauntleroy dock it goes down through the Sound, 30 m deep there, and is put back for "sunk";
 #   8. the walker's modes and locks (task I8): one function writes the mode; Space held through the bindings and
@@ -717,6 +718,25 @@ func _the_plank(ride: Node) -> bool:
 	while r.changing_over():
 		await physics_frame
 	ok = _check("riding again, with the free-ride's push (%.1f m/s)" % r.profile.skate_max, not r.on_skins() and r.profile.skate_max == push) and ok
+	# A profile set halfway through a change-over to skins, as the menu's pick, an event's start or a free-ride's does (task
+	# I8): the change-over ends there, nothing of it is left, the HUD's line goes, and nothing finishes it later.
+	var riding: Resource = r.profile
+	r.velocity = Vector3.ZERO
+	var began: bool = ride.change_over()
+	await _seconds(0.5)
+	ride._update_trick_hud()
+	var during: String = ride._trick.text
+	r.profile = riding
+	var left := []
+	for k in ["_change_left", "_change_to", "_ride_profile", "_walk_v", "_tuck_wait"]:
+		if r.get(k):
+			left.append(k)
+	ride._update_trick_hud()
+	var after: String = ride._trick.text
+	await _seconds(load(riding.skins_path).change_s + 0.5)
+	ok = _check("a profile set mid change-over ends it: \"%s\", then \"%s\", left set %s, riding still %s" % [during, after, left, not r.on_skins()],
+			began and during == "Changing over" and after != during and left.is_empty() and not r.changing_over() and not r.on_skins()
+			and r.profile == riding) and ok
 	ok = _check("T again and R: the push through a put-back too", ride.change_over()) and ok
 	while r.changing_over():
 		await physics_frame
