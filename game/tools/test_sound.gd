@@ -105,7 +105,7 @@ func _run() -> void:
 ## The count, then RIDE_S on the autopilot. Returns the state of every frame, for the trace.
 func _ride_and_check() -> PackedStringArray:
 	var lines := PackedStringArray()
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	var want_beeps := []
 	var shown := -1
 	while ride.state == ride.State.COUNT:
@@ -340,11 +340,11 @@ func _course_checks() -> void:
 	await physics_frame
 	_check("a checkpoint: %s" % str(_names()), _names().has("checkpoint"))
 	sound.heard.clear()
-	ride._missed += 1
+	ride.missed += 1
 	await physics_frame
 	await physics_frame
 	_check("a slalom's gate missed: %s" % str(_names()), _names().has("gate_miss"))
-	ride._missed -= 1
+	ride.missed -= 1
 	await physics_frame
 	# The finish, as _finish sets it, without its write to the player's best times.
 	ride.new_best = false
@@ -401,7 +401,7 @@ func _modes_checks() -> void:
 			event = e
 	sound.heard.clear()
 	if _check("the events have a biathlon", not event.is_empty()):
-		var race = Biathlon.Race.new(event, ride._terrain, 1)
+		var race = Biathlon.Race.new(event, ride.terrain, 1)
 		ride.biathlon = race
 		await physics_frame
 		await physics_frame
@@ -493,7 +493,7 @@ func _volume_checks() -> void:
 	_check("a preset leaves them as they are", settings.values.volume_master == 0.7 and settings.values.volume_wind == 0.2 and _buses_match(settings, want))
 	_check("half the slider is 12 dB down", _near(settings.volume_db(0.5), -12.04, 0.01))
 	# Off the settings screen: a pick applies, saves, and gives a taste of the level.
-	var screen: Control = ride._hud.find_child("SettingsScreen", true, false)
+	var screen: Control = ride.hud.find_child("SettingsScreen", true, false)
 	var pick: OptionButton = screen.find_child("Pick_volume_effects", true, false)
 	sound.heard.clear()
 	pick.select(9)

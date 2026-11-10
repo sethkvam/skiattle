@@ -283,7 +283,7 @@ func _on_the_map() -> bool:
 	_put(path, cut)
 	var scene := await _load()
 	var ride: Node = scene.get_node("Ride")
-	var note: Label = ride._menu.find_child("CareerNote", true, false)
+	var note: Label = ride.picker.find_child("CareerNote", true, false)
 	var ok := _check("the menu says so: %s" % (note.text if note else "no message"), note != null and note.is_visible_in_tree() and note.text.contains(bad.get_file()))
 	ok = _check("the career is empty, the cut file kept", _empty(ride.career) and _bytes(bad) == cut and not FileAccess.file_exists(path)) and ok
 	ride.career.grudges["rival"] = 3
@@ -296,7 +296,7 @@ func _on_the_map() -> bool:
 	await process_frame
 	scene = await _load()
 	ride = scene.get_node("Ride")
-	ok = _check("the map again: the career read back, nothing to say", ride.career.grudge("rival") == 3 and ride._menu.find_child("CareerNote", true, false) == null) and ok
+	ok = _check("the map again: the career read back, nothing to say", ride.career.grudge("rival") == 3 and ride.picker.find_child("CareerNote", true, false) == null) and ok
 	ride.pick_rider("snowboard")
 	ride.best["a run"] = 60.0
 	ride._save_best()
@@ -314,7 +314,7 @@ func _quit_paused(folder: String) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	Ride.save_dir = folder
 	var ride: Node = (await _load()).get_node("Ride")
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	for i in 30:

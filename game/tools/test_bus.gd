@@ -33,20 +33,20 @@ func _run() -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	var stops := current_scene.find_children("BusStop_*", "", false, false)
 	ok = _check("%d bus stops stand in Seattle" % stops.size(), stops.size() >= 2) and ok
-	var buttons: Array = ride._menu_list.find_children("Bus_*", "Button", false, false)
+	var buttons: Array = ride.picker.menu_list.find_children("Bus_*", "Button", false, false)
 	ok = _check("the menu lists %d buses" % buttons.size(), buttons.size() == maps.routes.size()) and ok
 	# L4: each bus's map's events in a fold of their own beside it; opening one shows them and boards nothing.
 	var folds_beside := buttons.filter(func(b: Button) -> bool:
-		var f: Node = ride._menu_list.get_node_or_null("Fold_bus_%s" % String(b.name).trim_prefix("Bus_"))
+		var f: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_%s" % String(b.name).trim_prefix("Bus_"))
 		return f != null and f.get_index() == b.get_index() + 1 and not f.get_node("Items").visible)
 	for b in buttons:
-		var f: Node = ride._menu_list.get_node_or_null("Fold_bus_%s" % String(b.name).trim_prefix("Bus_"))
+		var f: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_%s" % String(b.name).trim_prefix("Bus_"))
 		if f:
 			f.get_node("Toggle").button_pressed = true
 	for i in 3:
 		await process_frame
-	var opened: Array = ride._menu_list.find_children("Fold_bus_*", "", false, false).filter(func(f: Node) -> bool: return f.get_node("Items").visible)
-	var with_events: int = ride._bus_venues().size()  # a bus to a map with no events has no fold
+	var opened: Array = ride.picker.menu_list.find_children("Fold_bus_*", "", false, false).filter(func(f: Node) -> bool: return f.get_node("Items").visible)
+	var with_events: int = ride.picker.bus_venues().size()  # a bus to a map with no events has no fold
 	ok = _check("a closed fold of its map's events beside each bus with events (%d of %d); opened, %d show them and no bus boards"
 			% [folds_beside.size(), with_events, opened.size()],
 			with_events > 0 and folds_beside.size() == with_events and opened.size() == with_events and maps.current == "seattle" and maps._loading == "") and ok
@@ -89,9 +89,9 @@ func _run() -> void:
 				and doors.call() - doors_before == 2) and ok
 		ride = current_scene.get_node("Ride")
 		ok = _check("%s: %d runs in the menu" % [route.title, ride.courses.size()], ride.courses.size() > 10) and ok
-		var back: Array = ride._menu_list.find_children("Bus_seattle", "Button", false, false)
+		var back: Array = ride.picker.menu_list.find_children("Bus_seattle", "Button", false, false)
 		ok = _check("%s: one bus back to Seattle" % route.title, back.size() == 1) and ok
-		ride._start(ride.courses[0])
+		ride.start_run(ride.courses[0])
 		for i in 200:
 			await physics_frame
 		var p := InputEventKey.new()
@@ -104,8 +104,8 @@ func _run() -> void:
 		ride._show_menu()
 		await process_frame
 		t_bus = Time.get_ticks_msec()
-		back = ride._menu_list.find_children("Bus_seattle", "Button", false, false)  # the menu was rebuilt
-		var beside: Node = ride._menu_list.get_node_or_null("Fold_bus_seattle")
+		back = ride.picker.menu_list.find_children("Bus_seattle", "Button", false, false)  # the menu was rebuilt
+		var beside: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_seattle")
 		ok = _check("%s: the other maps' events in a fold beside it" % route.title, beside != null and beside.get_index() == back[0].get_index() + 1) and ok
 		back[0].pressed.emit()
 		var home := await _wait_for(maps, "seattle")
@@ -126,7 +126,7 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	broken.scene = "res://no_such_map.tscn"
 	var r: CharacterBody3D = ride.rider
 	var boards := func() -> bool:  # B at a stop where the rider (or the walker) is: whether it was offered or boarded
-		var stop := [ride._free_body().global_position, broken]
+		var stop := [ride.free_body().global_position, broken]
 		maps.stops().append(stop)
 		await process_frame
 		await process_frame
@@ -137,16 +137,16 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 		maps.stops().erase(stop)
 		return offered or maps._screen.visible
 	var ok := true
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	await physics_frame
 	ok = _check("in the count B boards nothing", not await boards.call()) and ok
 	ride.count = 0.0
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	ok = _check("in a timed run B boards nothing", not await boards.call()) and ok
-	ride._finish()
+	ride.finish()
 	ok = _check("at its finish B boards nothing", ride.state == ride.State.DONE and not await boards.call()) and ok
-	var events: Array = ride.events_data.events.filter(func(e): return ride._course_named(e.get("course", "")) != null)
+	var events: Array = ride.events_data.events.filter(func(e): return ride.course_named(e.get("course", "")) != null)
 	ride.start_event(events.filter(func(e): return e.format == "cross")[0])
 	while ride.state != ride.State.RIDE:
 		await physics_frame
@@ -154,9 +154,9 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	ride.start_event(events.filter(func(e): return e.format == "biathlon")[0])
 	while ride.state != ride.State.RIDE:
 		await physics_frame
-	ride._start_bout()
+	ride.biathlon_ride.start_bout()
 	ok = _check("on a biathlon's mat B boards nothing", ride.state == ride.State.SHOOT and not await boards.call()) and ok
-	var g: Dictionary = ride._free_places().gates[0]
+	var g: Dictionary = ride.free_places().gates[0]
 	ride.start_free_ride(g.pos + g.dir * (FreeRide.REARM_M + 10.0), g.dir)
 	while ride.state != ride.State.RIDE:
 		await physics_frame

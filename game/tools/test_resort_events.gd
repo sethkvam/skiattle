@@ -59,8 +59,8 @@ func _timed(what: String, step: Callable) -> bool:
 
 func _brennans(ride: Node) -> bool:
 	var e := _event(ride, "brennans_cross")
-	var here: Button = ride._event_list.get_node_or_null("Event_brennans_cross")
-	var seattle: Node = ride._menu_list.get_node_or_null("Fold_bus_seattle")
+	var here: Button = ride.picker.event_list.get_node_or_null("Event_brennans_cross")
+	var seattle: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_seattle")
 	var away: Button = seattle.find_child("Event_queens_cross", true, false) if seattle else null
 	var ok := _check("menu at Stevens: the cross open over the runs (%s), Queens by bus behind Seattle's (%s)" % [_text(here), _text(away)],
 			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km"))
@@ -69,7 +69,7 @@ func _brennans(ride: Node) -> bool:
 	_race_with_rivals(ride)
 	ride.start_event(e)
 	ok = _check("%s, the whole run: %.0f m, %.1f m down" % [ride.profile.kind, ride.course.length, _drop(ride.course)],
-			ride.profile.kind == "ski" and ride.course == ride._course_named("Brennan's Trail")) and ok
+			ride.profile.kind == "ski" and ride.course == ride.course_named("Brennan's Trail")) and ok
 	ok = await _strip(ride) and ok
 	ok = await _bracket(ride, e, true) and ok
 	var b = ride.bracket
@@ -82,7 +82,7 @@ func _brennans(ride: Node) -> bool:
 	ok = _check("in the career file: %s, medal '%s'" % [best, medal], best.get("qualification_s", INF) < INF
 			and int(best.get("place", 0)) == place and medal == Events.medal_for_place(place)) and ok
 	ride._show_menu()
-	var after: Button = ride._event_list.get_node_or_null("Event_brennans_cross")
+	var after: Button = ride.picker.event_list.get_node_or_null("Event_brennans_cross")
 	ok = _check("and on the menu: %s" % _text(after), after and after.text.contains("best %s" % Events.ordinal(place))) and ok
 	return ok
 
@@ -93,10 +93,10 @@ func _other_maps(ride: Node) -> bool:
 	var here: String = ride.get_parent().get_meta("map_key")
 	var list: Array = ride.events_data.events
 	var own: Array = _button_names(ride, list.filter(func(e): return e.venue == here))
-	var shown: Array = ride._event_list.find_children("Event_*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return String(b.name))
-	var ok := _check("%s's own events first, over the runs, and no other: %s" % [here, shown], ride._menu.visible and shown == own)
-	var buses: Array = ride._menu_list.find_children("Bus_*", "Button", false, false)
-	var fold: Node = ride._menu_list.get_node_or_null("Fold_bus_seattle")
+	var shown: Array = ride.picker.event_list.find_children("Event_*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return String(b.name))
+	var ok := _check("%s's own events first, over the runs, and no other: %s" % [here, shown], ride.picker.visible and shown == own)
+	var buses: Array = ride.picker.menu_list.find_children("Bus_*", "Button", false, false)
+	var fold: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_seattle")
 	if buses.size() != 1 or fold == null:
 		return _check("one bus, back to Seattle, with a fold beside it (%d buses, fold %s)" % [buses.size(), fold], false)
 	var items: Node = fold.get_node("Items")
@@ -140,7 +140,7 @@ func _button_names(ride: Node, events: Array) -> Array:
 	var out := []
 	for e in events:
 		for kind in e.get("riders", [""]):
-			out.append("Event_" + ride._career_id(e, kind))
+			out.append("Event_" + ride.career_id(e, kind))
 	return out
 
 
@@ -156,7 +156,7 @@ func _strip(ride: Node) -> bool:
 	g.collision_layer = STRIP_LAYER
 	await physics_frame
 	await physics_frame
-	var terrain: Node = ride._terrain
+	var terrain: Node = ride.terrain
 	var space: PhysicsDirectSpaceState3D = ride.rider.get_world_3d().direct_space_state
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
@@ -215,7 +215,7 @@ func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 		heats += 1
 		var name: String = ride.heat.name
 		run = await _ride_stage(ride)
-		ok = _check("%s %s: %s" % [name, _stage_line(run), ride._middle.text.get_slice("\n", 0)], run.done) and ok
+		ok = _check("%s %s: %s" % [name, _stage_line(run), ride.hud.middle.text.get_slice("\n", 0)], run.done) and ok
 		ok = _clean(run, clean) and ok
 	var names: Array = b.rounds.map(func(r): return r.name)
 	ok = _check("rounds: %s; the rider %s of %d" % [", ".join(PackedStringArray(names)), Events.ordinal(b.place_of(Events.PLAYER)), b.places.size()],
@@ -239,7 +239,7 @@ func _queens(ride: Node, kind: String) -> bool:
 	ride._use_profile(kind)
 	_race_with_rivals(ride)
 	ride.start_event(e)
-	var whole = ride._course_named("Queens")
+	var whole = ride.course_named("Queens")
 	var ok := _check("%s: its first %.0f m of %.0f, %.1f m down, %d heightmaps under it" % [ride.profile.kind, ride.course.length, whole.length,
 			_drop(ride.course), ride._ground.get_child_count()], ride.profile.kind == kind and absf(ride.course.length - e.s1_m) < 0.5
 			and whole.length > e.s1_m and ride._ground.get_child_count() > 100)
@@ -251,7 +251,7 @@ func _queens(ride: Node, kind: String) -> bool:
 
 func _exterminator(ride: Node) -> bool:
 	var e := _event(ride, "exterminator_race")
-	var open: Button = ride._event_list.get_node_or_null("Event_exterminator_race")
+	var open: Button = ride.picker.event_list.get_node_or_null("Event_exterminator_race")
 	var ok := _check("menu at Crystal: %s" % _text(open), open and not open.disabled and open.text.contains("timed"))
 	var limits: Dictionary = e.medals_s
 	var times := {}
@@ -259,9 +259,9 @@ func _exterminator(ride: Node) -> bool:
 		ride._use_profile(kind)
 		ride.start_event(e)
 		var run := await _ride_stage(ride)
-		times[kind] = ride._player_finish
-		ok = _check("%s %s: %s, %s by its limits" % [ride.profile.kind, _stage_line(run), ride._middle.text.replace("\n", " | "),
-				Events.medal_for_time(ride._player_finish, limits)], run.done and ride._result == ride.Result.OVER and ride.judged.best() == ride._player_finish
+		times[kind] = ride.player_finish
+		ok = _check("%s %s: %s, %s by its limits" % [ride.profile.kind, _stage_line(run), ride.hud.middle.text.replace("\n", " | "),
+				Events.medal_for_time(ride.player_finish, limits)], run.done and ride._result == ride.Result.OVER and ride.judged.best() == ride.player_finish
 				and ride.judged.runs.size() == 1) and ok
 		ride._show_menu()
 	var t: float = times.ski
@@ -280,7 +280,7 @@ func _exterminator(ride: Node) -> bool:
 
 func _bear_pits(ride: Node) -> bool:
 	var e := _event(ride, "bear_pits_freeride")
-	var b: Button = ride._event_list.get_node_or_null("Event_bear_pits_freeride")
+	var b: Button = ride.picker.event_list.get_node_or_null("Event_bear_pits_freeride")
 	var ok := _check("menu at Crystal: the freeride open (%s)" % _text(b), b and not b.disabled)
 	for kind in ["ski", "snowboard"]:
 		ride._use_profile(kind)
@@ -291,10 +291,10 @@ func _bear_pits(ride: Node) -> bool:
 		var off_gate := _flat(ride.rider.global_position - gate).length()
 		ok = _check("%s starts at its gate: %.2f m from it, %.0f m over the arch" % [ride.profile.kind, off_gate, gate.y - arch.y],
 				ride.state == ride.State.COUNT and off_gate < 1.0) and ok
-		ok = _check("no poles along the line, a start gate and a finish arch", ride._markers.get_child_count() == 2) and ok
+		ok = _check("no poles along the line, a start gate and a finish arch", ride.markers.get_child_count() == 2) and ok
 		while ride.state == ride.State.COUNT:
 			await physics_frame
-		if not ride._autopilot_on:
+		if not ride.autopilot_on:
 			ride._toggle_autopilot()
 		var t := 0.0
 		var far := 0.0
@@ -304,10 +304,10 @@ func _bear_pits(ride: Node) -> bool:
 			t += 1.0 / Engine.physics_ticks_per_second
 			far = maxf(far, ride.course.locate(ride.rider.global_position, ride.s).dist)
 		var p: Vector3 = ride.rider.global_position
-		var through := _flat(p - ride._arch).dot(ride._arch_dir.cross(Vector3.UP))
+		var through := _flat(p - ride.arch).dot(ride.arch_dir.cross(Vector3.UP))
 		ok = _check("finishes through its arch: %.1f s, %.1f m across it, %.1f m from the line at most, put back %d times, falls %s"
 				% [ride.clock, through, far, ride.respawns, ride.rider.crashes.map(func(c): return "%s at %.0f m" % [c.why, ride.course.locate(c.pos).s])],
-				ride.state == ride.State.DONE and ride._player_finish < INF and absf(through) <= ride.FINISH_HALF_W
+				ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.FINISH_HALF_W
 				and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
 		var score: float = ride.judged.result()
 		ok = _check("  the judges' %.2f of 100 against medals of %s: %s" % [score, e.medals, Events.medal_for_score(score, e.medals)],
@@ -324,7 +324,7 @@ func _bear_pits(ride: Node) -> bool:
 	var at: float = ride.s
 	var side: Vector3 = ride.course.direction_at(at).cross(Vector3.UP)
 	var q: Vector3 = ride.course.point_at(at) + side * 100.0
-	q.y = ride._terrain.data.get_height(q) + 0.2
+	q.y = ride.terrain.data.get_height(q) + 0.2
 	ride.rider.set_physics_process(false)  # while Terrain3D builds its collision round the camera there
 	ride.rider.place(q, ride.course.direction_at(at))
 	ride.chase.snap()
@@ -336,7 +336,7 @@ func _bear_pits(ride: Node) -> bool:
 	var dist: float = ride.course.locate(ride.rider.global_position).dist
 	ok = _check("100 m off the line, 3 s later: still riding, %.0f m from it, put back %d times" % [dist, ride.respawns],
 			ride.state == ride.State.RIDE and dist > ride.OFF_RESET_M and ride.respawns == 0
-			and not ride._middle.text.contains("Off the course")) and ok
+			and not ride.hud.middle.text.contains("Off the course")) and ok
 	ride._show_menu()
 	return ok
 
@@ -346,7 +346,7 @@ func _bear_pits(ride: Node) -> bool:
 func _ride_stage(ride: Node) -> Dictionary:
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	if not ride._autopilot_on:
+	if not ride.autopilot_on:
 		ride._toggle_autopilot()
 	var t := 0.0
 	var limit: float = ride.course.length / 2.0 + 300.0
@@ -362,7 +362,7 @@ func _ride_stage(ride: Node) -> Dictionary:
 		print("    hit: %.1f m/s lost into %s at %.0f m" % [h.loss, h.collider, ride.course.locate(h.pos).s])
 	for c in falls:
 		print("    fall: %s" % c.why)
-	return {"done": ride._result in [ride.Result.READY_NEXT, ride.Result.OVER], "time": ride._player_finish, "hits": hits, "falls": falls.size(),
+	return {"done": ride._result in [ride.Result.READY_NEXT, ride.Result.OVER], "time": ride.player_finish, "hits": hits, "falls": falls.size(),
 			"walls": falls.filter(func(c): return c.why == "wall").size()}
 
 

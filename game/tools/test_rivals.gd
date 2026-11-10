@@ -60,8 +60,8 @@ func _run() -> void:
 	# The first ride on a new map, and the tape of it ridden again on another: a fresh rider each.
 	var tape := Tape.new()
 	var ride: Node = scene.get_node("Ride")
-	tape.bot = Autopilot.new(ride._course_named(REPLAY_RUN))
-	var first: Dictionary = await _ride_taped(ride, tape, ride._course_named(REPLAY_RUN))
+	tape.bot = Autopilot.new(ride.course_named(REPLAY_RUN))
+	var first: Dictionary = await _ride_taped(ride, tape, ride.course_named(REPLAY_RUN))
 	scene = await _swap(scene)
 	ride = scene.get_node("Ride")
 	ride._use_profile("ski")
@@ -108,7 +108,7 @@ func _swap(scene: Node3D) -> Node3D:
 func _ride_taped(ride: Node, tape, c) -> Dictionary:
 	var keys_were = ride._keys
 	ride._keys = tape
-	ride._start(c)
+	ride.start_run(c)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	var limit: float = c.length / 2.0 + 120.0
@@ -134,8 +134,8 @@ func _ride_taped(ride: Node, tape, c) -> Dictionary:
 func _replay(ride: Node, first: Dictionary, tape) -> bool:
 	print("ghost")
 	var ok := true
-	var c = ride._course_named(REPLAY_RUN)
-	var path: String = ride.ghosts.path_of(ride._best_key(c))
+	var c = ride.course_named(REPLAY_RUN)
+	var path: String = ride.ghosts.path_of(ride.best_key(c))
 	var track = Ghost.Track.read(path)
 	ok = _check("a ride of %.1f s keeps a ghost: %d snapshots, %.0f kB" % [first.time, track.size() if track else 0,
 			FileAccess.get_file_as_bytes(path).size() / 1000.0], first.finished and track != null and absf(track.time_s - first.time) < 0.02) and ok
@@ -182,16 +182,16 @@ func _replay(ride: Node, first: Dictionary, tape) -> bool:
 			% [REPLAY_M, through, second.time, first.time], through <= REPLAY_M) and ok
 	# A slower run keeps the ghost; an unfinished one doesn't; a faster one replaces it.
 	var kept := Ghost.Keeper.new(ride.get_parent(), ride.ghosts.folder)
-	kept.begin(ride._best_key(c), "ski", c)
+	kept.begin(ride.best_key(c), "ski", c)
 	kept.tick(ride.rider, 1.0, 1.0 / 60.0)
 	var slower: bool = kept.finish(track.time_s + 1.0, true)
-	kept.begin(ride._best_key(c), "ski", c)
+	kept.begin(ride.best_key(c), "ski", c)
 	kept.tick(ride.rider, 1.0, 1.0 / 60.0)
 	var not_in: bool = kept.finish(1.0, false)
 	var still = Ghost.Track.read(path)
 	ok = _check("a slower run and one that didn't cross the line leave the ghost as it was",
 			not slower and not not_in and still.time_s == track.time_s) and ok
-	kept.begin(ride._best_key(c), "ski", c)
+	kept.begin(ride.best_key(c), "ski", c)
 	var gap: float = kept.gap(c.locate(track.position_at(20.0)).s, 22.0)
 	ok = _check("2 s after the ghost at the same place reads %+.2f s on it" % gap, absf(gap - 2.0) < 0.5) and ok
 	kept.tick(ride.rider, 1.0, 1.0 / 60.0)
@@ -238,13 +238,13 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 			clean = clean and o.finish < INF and o.rider.impacts.is_empty() and walls.is_empty()
 			for h in o.rider.impacts:
 				print("    %s hit at %.0f m (%.1f s): -%.1f m/s on %s" % [o.name, ride.course.locate(h.pos).s, h.t, h.loss, h.collider])
-		ok = _check("%s in %s (falls %d): %s" % [e.course, ride._time(ride._player_finish), ride.rider.crashes.size(), ", ".join(PackedStringArray(lines))], clean) and ok
+		ok = _check("%s in %s (falls %d): %s" % [e.course, ride.hud.time(ride.player_finish), ride.rider.crashes.size(), ", ".join(PackedStringArray(lines))], clean) and ok
 		var order: Array = ride._heat_order()
 		var rows: Array = ride.others.map(func(o): return {"id": o.id, "t": o.finish})
-		rows.append({"id": Events.PLAYER, "t": ride._player_finish})
+		rows.append({"id": Events.PLAYER, "t": ride.player_finish})
 		rows.sort_custom(func(a, b): return a.t < b.t)
 		ok = _check("  finish order by the line: %s (%.1f ms a frame over %.0f s)" % [", ".join(PackedStringArray(order)), d.ms, t_wall],
-				order == rows.map(func(r): return r.id) and ride._result == ride.Result.OVER and ride._middle.text.contains("1st")) and ok
+				order == rows.map(func(r): return r.id) and ride._result == ride.Result.OVER and ride.hud.middle.text.contains("1st")) and ok
 		var b: Dictionary = ride.career.best.get(e.id, {})
 		var place: int = order.find(Events.PLAYER) + 1
 		ok = _check("  place %d and time kept in the career file, medal '%s'" % [place, ride.career.medals.get(e.id, "")],
@@ -263,7 +263,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 func _race(ride: Node) -> Dictionary:
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	if not ride._autopilot_on:
+	if not ride.autopilot_on:
 		ride._toggle_autopilot()
 	var far := {}
 	for o in ride.others:

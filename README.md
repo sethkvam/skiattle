@@ -769,7 +769,7 @@ a field that hung on one of them.
 
 **Holding the rider.** What holds the rider still has a name in `ride.gd` (task I6): the run picker, the count, the free camera,
 the mat, the heli, the pause, a put-back's wait, a shuttle's wait, the bus loading, the library's elevator and the walker out on
-foot. Each owner takes its hold and lets it go, the five states' own come and go with the state (`_enter()`'s table), and the
+foot. Each owner takes its hold and lets it go, the five states' own come and go with the state (`enter()`'s table), and the
 rider's physics is on only with none held, switched in one place, `_apply_holds()`. The walker and a heat's others ride on under
 the elevator's hold and the walker's own, and stop under any other. Before, each owner switched the physics itself: the end of the
 free camera switched it on under the elevator, which `secrets.gd` switched off again every frame, and the elevator read "physics
@@ -777,11 +777,42 @@ on" as "riding". `test_ride_mode.gd`, `test_free_ride.gd`, `test_survival.gd` an
 the mat, a put-back, the heli, the bus, on foot, a shuttle's wait and the elevator, and read the rider's physics against the holds
 at each, and `test_ride_mode.gd` reads the scripts for one writer.
 
-**The time scale** is written in one place too, `ride.gd`'s `_apply_time_scale()`, worked out from the state, the pause and what
+**The time scale** is written in one place too, `ride.gd`'s `apply_time_scale()`, worked out from the state, the pause and what
 the mode asks for, and called on each change of them: the project's time in the pause, its controls page and the free camera, and
 when the map is left; a survival's slow time while its level-up is ridden; otherwise the skins' lapse (Skins). A survival's slow
 time comes back as it was after any of the three, and the first frame back from the free camera now runs slow too, where it ran at
 full speed until the survival's next tick asked again.
+
+**The ride's files** (task P3). `scripts/ride.gd` keeps the state machine (each `State` entered through `enter()` and its
+`ENTER` table), the course, the rider, the checkpoints, the holds, the time scale and the drivers (`set_driver()`). Six files
+took what it had grown around them, moved as they stood:
+
+| File | Lines | What it holds |
+|---|---|---|
+| `ride.gd` | 2,008 (3,268 before) | the states, the course and the rider, the checkpoints, the drivers, the events with no file of their own (a cross, a race, a judged or timed event, a freeride), the free-ride with its walker and heli |
+| `hud.gd` | 466 | the riding layer and its stacks, the trick line and its toasts, the heat's places, a free-ride's, a survival's and a biathlon's lines, the sight |
+| `run_picker.gd` | 471 | the panel: the free-ride's start, the rider picker, the events by venue and their folds, the runs and the buses, the settings and controls buttons |
+| `markers.gd` | 137 | gate poles, a slalom's gates and the banners |
+| `ride_mode.gd` | 125 | the interface a format answers, and the rifle a biathlon and a survival carry |
+| `biathlon_ride.gd` | 230 | the race made from the event, the loops and penalty laps, the mat, the bout down the scope, its HUD, markers and result |
+| `survival_ride.gd` | 200 | the run made from the event, a frame of it with the level-up's keys, the shuttle, the put-back to the ground, its HUD, markers and result |
+
+A format with a file of its own is `ride.gd`'s `mode` from its event's start to its end, and `ride.gd` asks it, where it used
+to work each out itself: its start and its stage's start, a frame of the stage (`follow()`, and `shoot()` on the mat), whether
+`s` follows the rider (off a penalty lap it doesn't), its result, the pause's Restart, R, its HUD, its markers, its ghost's
+key, what it scores, a landing and a fall, the time scale it asks for, the camera of its own state, and its end. `ride.gd`
+holds one of each for the session, as it held their fields before; `biathlon` and `survival` read and set their race and run.
+None of the new files reaches into another's private (`_`) names, and `heli.gd` and `sound.gd`, which read `ride.gd`'s, now
+read public ones. `test_ride_mode.gd`'s check that the menu after an event holds what it held after a plain run reads the
+HUD's, the picker's and both formats' fields as well as `ride.gd`'s. The HUD, the picker and the markers move no rider, so a
+change to them alone needs no ride review (`docs/OVERNIGHT.md`, Review); the formats' files do, as `ride.gd` does.
+The split changed no ride. `game/tools/trace_game_mode.gd`, which rides through `ride.gd` tick by tick on all three
+profiles, writes the same 87,358 lines byte for byte before and after, and so do all 12 of `tools/ride_trace.sh`'s traces
+(which ride `test_runs.gd` with the Ride node taken out). The 17 Game-mode steps' logs read the same but for the names that
+moved and the freeride judges' scores in `test_resort_events.gd`, whose panel draws on `randi()` (I3 saw the same); the PR
+has both. Known limits: `ride.gd` is still 2,008 lines, over the 800 P3 set when it was 1,963: the free-ride and the other
+events' formats are task P4. A format's `end()` runs only for the one ridden, where `_end_event()` reset both formats'
+fields each time; only its own event sets them in the game, so it comes to the same.
 
 **Controls.** The page (`scripts/controls_page.gd`), from the pause and from the run picker's Controls button, lists every action
 in the InputMap that starts with `ride_`, 29 of them today, with its keys and its pad control, and under them the trick keys
@@ -789,13 +820,13 @@ of the profile the rider is on. The keys and pad controls are read from the Inpu
 added later has its row, under its own name, before anyone describes it. What each action does is written by hand in the
 page's `NAMES`. Known limits: keys are named by their US-layout position (`physical_keycode`), so on another layout W is still
 called W; Enter after a run and the free camera's WASD aren't actions, so they have no row (they are in the table above); the two
-key lines on the HUD and `_trick_keys_text()` are written by hand and don't follow the InputMap; Tab, P, Enter and B have no pad
+key lines on the HUD and `hud.gd`'s `trick_keys_text()` are written by hand and don't follow the InputMap; Tab, P, Enter and B have no pad
 control, so a pad alone can't reach the free camera. Nobody has seen the panel or the page rendered yet: headless has no pictures,
 so `test_ride_mode.gd` checks only that each is laid out on a 1920 x 1080 screen, centred.
 The page and the Settings screen over the run picker park the free camera, which went on flying behind either on WASD and QE,
 since a page takes only key events (task I6); it flies again when the picker comes back.
 
-**The HUD.** The ride's lines and bars stand in two stacks (`ride.gd`'s `_build_hud_stacks()`, task U1), so a line that gains a
+**The HUD.** The ride's lines and bars stand in two stacks (`hud.gd`'s `_build_stacks()`, task U1), so a line that gains a
 row pushes the rest along rather than printing over them. Under the clock, a column 1,000 px wide and centred, growing down from
 y 64: the trick line, which wraps a long landing and keeps two lines' room (81 px) so what is under it stays put, then a survival's
 pointer over its arrow, a Trick run's score, and the spot line. On the bottom edge, growing up from 16 px above it: the legend, the
@@ -1578,7 +1609,7 @@ legs and arms by two-bone IK, so the feet stay on the plank and a hand on what i
 | Wall ride | The soles on the wall, one hand reaching in towards it | `wall_riding` |
 | Skinning | Upright, one ski slid ahead of the other by up to 0.22 m with the distance walked, a stride of 0.88 m, and the hands swinging against the feet. No pose of its own for a kick turn. A choice, from no measurement. Each skin shows over its ski as its tip loop across the upturned tip and its tail clip, a 16 cm strap along the top of the tail and a hook over the end, in a blue (0.10, 0.36, 0.85) that stands apart from the yellow skis, the orange splitboard and the snow | on skins, `tuck` |
 | Changing over | Bent to the plank, the hands down at it. When the profile changes the new figure goes on from this one's numbers, so nothing jumps | `changing` |
-| Prone | Flat on the mat, square to the lane, up on the elbows with the head at the sights' 0.35 m (`biathlon.gd`). The body lies behind the rider's spot, so a board and a deck lie across behind the feet. Poles left aside | `ride.gd`'s `_lie_down()` asks the figure |
+| Prone | Flat on the mat, square to the lane, up on the elbows with the head at the sights' 0.35 m (`biathlon.gd`). The body lies behind the rider's spot, so a board and a deck lie across behind the feet. Poles left aside | `biathlon_ride.gd`'s `_lie_down()` asks the figure |
 | Web | Hanging along the web from a hand straight up it, the legs long and the feet swinging out under the hand, drawn in on a tuck; on the snow and in a trick only that arm changes, and it is the free one in a grab | `rope_up` |
 | On foot | Square to the way it walks on every profile, a board's stance included, the ankles 0.12 m out under the hips; a foot swings ahead as the other goes back and the arms against them. On a wall a hand on each of the two holds; off the floor the legs a little bent and the arms out. A walker that falls goes down as a skier does | `on_foot`, from `walker.gd` |
 | Carried | Skis and their poles, or a splitboard's two halves, in an A-frame on the back: a tail 0.40 m out by each hip and the tips crossed 2.26 m over the soles, leaning back 7°. A board or a deck across the small of the back, its middle 1.0 m over the soles | `walker.gd`'s `carry_plank()` |
@@ -2087,7 +2118,7 @@ over 95 % (Laaksonen et al. 2018); a player gets there by waiting for the sight 
 is 395 s, silver 430 s and bronze 480 s, game values. The career file keeps the best time.
 
 **The race keeps its own order** (`Biathlon.Race`, I7). Stopping on the mat, each shot, the bout's end, the laps done,
-the next loop and the finish are its steps, each taken only from the phase before it, and `ride.gd` calls them and
+the next loop and the finish are its steps, each taken only from the phase before it, and `biathlon_ride.gd` calls them and
 writes none of its fields. The ride is on the mat (its `SHOOT` state) exactly while the race is: `test_biathlon.gd`
 checks that on every frame of its races. Every fall counts as it happens, and the result names them, as in
 "prone 3/5, standing 4/5, 3 penalty laps, no falls". Before, the falls were read off the rider's own list at the mat,
@@ -2577,7 +2608,7 @@ skips. The riding HUD comes back as the rider is let go.
 
 **The phases.** A flight's phase is `Heli.Phase` (the pick, the search, the pickup, the cruise, the hover), written in one
 place, `Flight._enter_phase()`, which does what each starts with: its line, the heli and camera, the rider out of sight.
-The flight is made as the map opens, so picking on the map is its first phase rather than an empty `_heli` in
+The flight is made as the map opens, so picking on the map is its first phase rather than an empty `heli` in
 `State.HELI`; `_board_heli()` and `_heli_back()` are the one way on and off.
 
 **The second look.** The ground's collider is only built near the camera and the trees' only near their target. So 0.8 s
@@ -2940,7 +2971,7 @@ Known limits:
   They were checked by their spectra and durations: each beep at its pitch, the hiss's centroid at 5.9 kHz, the
   wind's at 730 Hz, and a landing with 48 % of its energy over the 200 Hz a laptop's speakers play down to
   (the first version had almost none). The bus's engine has 20 % there, so it may be faint on a laptop.
-- **Reads `ride.gd` from outside.** The count, gates, finish and best come from `state`, `count`, `_next_gate`, `_missed`,
+- **Reads `ride.gd` from outside.** The count, gates, finish and best come from `state`, `count`, `next_gate`, `missed`,
   `checkpoint` and `best`, and the rail or ledge from `rider.gd`'s `_grind_body`, so those files needed no hook. A
   rename there is a script error `test_sound.gd` meets, which fails the gate.
 - **Gaps:** the survival's Avalauncher and rooster tail have no sound, and its sniper uses the rifle's. A wall ride has

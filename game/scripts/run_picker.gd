@@ -1,0 +1,471 @@
+extends PanelContainer
+## The run picker (task P3, out of scripts/ride.gd): the panel over the map when nothing is ridden, with the free-ride's
+## start, the rider picker, the events by venue over the runs and the buses, and the settings and controls pages. It starts
+## what is picked through the ride's own calls (start_run(), start_trick(), start_event(), start_free_ride(),
+## pick_rider()) and moves nothing itself, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
+
+const Events = preload("res://scripts/events.gd")
+const Biathlon = preload("res://scripts/biathlon.gd")
+const Survival = preload("res://scripts/survival.gd")
+const Scoring = preload("res://scripts/scoring.gd")
+const Bests = preload("res://scripts/bests.gd")
+const Hud = preload("res://scripts/hud.gd")
+
+## Trail-map marks in front of a ski area's runs (course.gd rating).
+const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
+
+var ride                      # scripts/ride.gd
+var box: VBoxContainer        # the panel's column: the title, then each row under it
+var title: Label
+var event_list: VBoxContainer
+var menu_list: VBoxContainer
+var _riders: HBoxContainer    # one toggle per profile
+var _skins_entry: Button      # the free-ride's start on skins
+## Each fold's state by key ("races_seattle", "bus_stevens"): true once the player opens it. Kept through a refill
+## of the list (a rider pick, back from a run); a new map starts with every fold closed.
+var _folds_open := {}
+
+
+func _init(the_ride) -> void:
+	ride = the_ride
+	set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	offset_left = 40
+	offset_top = -380
+	offset_bottom = 380
+
+
+## The panel's rows, under the HUD it was added to: the title, the career's note, the free-ride's start, the rider picker,
+## the events over the runs (scrolled together), the help line and the settings. ride.gd adds the controls page's button
+## after these (_build_pause(), add_controls()).
+func build() -> void:
+	box = VBoxContainer.new()
+	add_child(box)
+	title = Label.new()
+	title.text = "Skiattle: pick a run"
+	title.add_theme_font_size_override("font_size", 34)
+	box.add_child(title)
+	if ride.career.note != "":
+		var note := Label.new()
+		note.name = "CareerNote"
+		note.text = ride.career.note
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.custom_minimum_size.x = 760.0  # the runs' width: a wrapping label has no width of its own
+		note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
+		box.add_child(note)
+	_add_free_ride_entry()
+	_build_riders()
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(760, 640)
+	box.add_child(scroll)
+	var lists := VBoxContainer.new()  # the events over the runs, scrolled together
+	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(lists)
+	event_list = VBoxContainer.new()
+	lists.add_child(event_list)
+	menu_list = VBoxContainer.new()
+	menu_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lists.add_child(menu_list)
+	var help := Label.new()
+	help.text = "1-9 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
+	box.add_child(help)
+	_add_settings_entry()
+
+
+## A button over the rider picker: pick a start on the map, then ride; and beside it the same, on skins, for a plank
+## with them (shown_rider() keeps it so).
+func _add_free_ride_entry() -> void:
+	var row := HBoxContainer.new()
+	row.name = "FreeRideRow"
+	var b := Button.new()
+	b.name = "FreeRideButton"
+	b.text = "Free-ride: pick a start on the map"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(pick_free_ride_start)
+	row.add_child(b)
+	_skins_entry = Button.new()
+	_skins_entry.name = "FreeRideSkins"
+	_skins_entry.text = "On skins"
+	_skins_entry.tooltip_text = "Start walking uphill on skins; T changes back to ride"
+	_skins_entry.add_theme_font_size_override("font_size", 22)
+	_skins_entry.pressed.connect(pick_free_ride_start.bind(true))
+	_skins_entry.disabled = ride.profile == null or ride.profile.skins_path == ""
+	row.add_child(_skins_entry)
+	box.add_child(row)
+
+
+func pick_free_ride_start(skins := false) -> void:
+	visible = false
+	if ride.free_cam:
+		ride.free_cam.set_process(false)  # its WASD would fly it about under the map's cursor
+	ride.map_overlay().pick(_free_ride_picked.bind(skins), _free_ride_not_picked)
+
+
+func _free_ride_picked(p: Dictionary, skins := false) -> void:
+	ride.start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO), skins)
+
+
+func _free_ride_not_picked() -> void:
+	visible = true
+	if ride.free_cam:
+		ride.free_cam.set_process(true)
+
+
+## The rider picker over the runs: one toggle per profile (Rider_ski, Rider_snowboard), the one the
+## rider is on pressed.
+func _build_riders() -> void:
+	_riders = HBoxContainer.new()
+	_riders.name = "RiderPicker"
+	var l := Label.new()
+	l.text = "Ride on:  "
+	l.add_theme_font_size_override("font_size", 20)
+	_riders.add_child(l)
+	var group := ButtonGroup.new()
+	for p in ride.profiles:
+		var b := Button.new()
+		b.name = "Rider_%s" % p.kind
+		b.text = p.name
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = p == ride.profile
+		b.add_theme_font_size_override("font_size", 20)
+		b.pressed.connect(ride.pick_rider.bind(p.kind))
+		_riders.add_child(b)
+	box.add_child(_riders)
+
+
+## The profile ride.gd's pick_rider() just put the rider on: its toggle pressed, and the start on skins for a plank with
+## them.
+func shown_rider() -> void:
+	for b in _riders.get_children():
+		if b is Button:
+			b.set_pressed_no_signal(b.name == "Rider_%s" % ride.profile.kind)
+	_skins_entry.disabled = ride.profile.skins_path == ""
+
+
+## A Settings button under the runs, opening the graphics settings (scripts/settings.gd, the Settings
+## autoload) in place of the run picker.
+func _add_settings_entry() -> void:
+	var settings := get_node_or_null("/root/Settings")
+	if settings == null:
+		return
+	var screen: Control = settings.make_screen()
+	ride.hud.add_child(screen)
+	var b := Button.new()
+	b.name = "SettingsButton"
+	b.text = "Settings: graphics and sound"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(func() -> void:
+		page(true)
+		screen.open())
+	screen.closed.connect(func() -> void:
+		page(false)
+		b.grab_focus())
+	box.add_child(b)
+
+
+## The button to the controls page (scripts/controls_page.gd), last under the runs. ride.gd's pause opens the same page,
+## and its closing goes back to whichever opened it.
+func add_controls(controls_page: Control) -> Button:
+	var b := Button.new()
+	b.name = "ControlsButton"
+	b.text = "Controls"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(func() -> void:
+		page(true)
+		controls_page.open(ride.hud.trick_keys_text()))
+	box.add_child(b)
+	return b
+
+
+## A page over the run picker, the controls or the settings, open or closed: the picker hidden under it, and the free
+## camera parked, as the page takes the keys but not the WASD and QE the camera polls (task I6). Closed in MENU, both
+## come back.
+func page(open: bool) -> void:
+	visible = not open and ride.state == ride.State.MENU
+	if ride.free_cam:
+		ride.free_cam.set_process(not open and ride.state == ride.State.MENU)
+
+
+## The first row's button takes the focus: a run's, or a bus when the map has no runs.
+func focus_first() -> void:
+	if menu_list.get_child_count() > 0:
+		var first := menu_list.get_child(0)  # a run's row, or a bus when the map has no runs
+		(first.get_child(0) if first is HBoxContainer else first).grab_focus.call_deferred()
+
+
+## The run buttons, with the best time on the rider picked, then the buses, each with the fold of the events it
+## goes to (Fold_bus_<key>) under it.
+func fill_runs() -> void:
+	for b in menu_list.get_children():
+		menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
+		b.queue_free()
+	fill_events()
+	var courses: Array = ride.courses
+	for i in courses.size():
+		var c = courses[i]
+		var b := Button.new()
+		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
+		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, Bests.line(ride.best, ride.best_key(c), _shown_time), ride.spot_book.run_text(c)]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
+		b.pressed.connect(ride.start_run.bind(c))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var row := HBoxContainer.new()  # the timed run, and its Trick variant beside it
+		row.add_child(b)
+		row.add_child(_trick_button(c))
+		menu_list.add_child(row)
+	var maps: Node = ride.maps
+	if maps:
+		var where: String = ride.get_parent().get_meta("title", "Seattle")
+		title.text = "Skiattle: %s: pick a run" % where
+		var behind := bus_venues()
+		for r in maps.departures():
+			var b := Button.new()
+			b.name = "Bus_%s" % r.key
+			b.text = "Bus to %s\n    %s" % [r.title, maps.describe(r)]
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 18)
+			b.pressed.connect(maps.board.bind(r))
+			menu_list.add_child(b)
+			if behind.has(r.key):
+				_add_bus_fold(r.key, behind[r.key])
+
+
+## A run's Trick button, with its best score and that score's medal.
+func _trick_button(c) -> Button:
+	var b := Button.new()
+	b.name = "Trick"
+	b.text = "Trick" + Bests.line(ride.best, Scoring.best_key(ride.best_key(c)), func(top: float, _cat: String) -> String:
+		var medal := Events.medal_for_score(top, Scoring.medals_for(c.length))
+		return Scoring.comma(int(top)) + (" %s" % medal.capitalize() if medal != "" else ""))
+	b.add_theme_font_size_override("font_size", 16)
+	b.pressed.connect(ride.start_trick.bind(c))
+	return b
+
+
+## The events over the runs: this map's first, by venue, as buttons Event_<id>, those not built yet greyed with the
+## reason. A venue's races (format "race") fold under one heading, closed at first. The other maps' events are
+## under the runs, each behind the fold beside its bus (bus_venues); with no buses they stay here, greyed "by bus".
+func fill_events() -> void:
+	for c in event_list.get_children():
+		event_list.remove_child(c)
+		c.queue_free()
+	if ride.events_data.get("events", []).is_empty():
+		return
+	var venues := _event_venues()
+	var behind: Array = []
+	for vs in bus_venues().values():
+		behind += vs
+	event_list.add_child(_heading("Events"))
+	for v in venues:
+		if not v in behind:
+			_add_venue(event_list, v)
+	event_list.add_child(_heading("Runs: timed, or Trick beside each"))
+
+
+## The venues with events: this map's first, then the others as events.json lists them.
+func _event_venues() -> Array:
+	var venues: Array = [_map_key()]
+	for e in ride.events_data.get("events", []):
+		if not e.venue in venues:
+			venues.append(e.venue)
+	return venues
+
+
+func _map_key() -> String:
+	return String(ride.get_parent().get_meta("map_key", "seattle"))
+
+
+## Which other maps' events go behind which bus, {route key: [venues]}: a map's behind the bus to it, and on a map
+## with only one bus out (a ski area's, back to Seattle) every other map's behind that one, each under its venue's
+## name. A map no bus here goes to stays over the runs, and so does every other map's with no Maps autoload.
+func bus_venues() -> Dictionary:
+	var out := {}
+	if ride.maps == null:
+		return out
+	var keys: Array = ride.maps.departures().map(func(r: Dictionary) -> String: return r.key)
+	for v in _event_venues().slice(1):
+		var k = v if v in keys else (keys[0] if keys.size() == 1 else null)
+		if k != null:
+			out[k] = out.get(k, []) + [v]
+	return out
+
+
+## Venue v's events into a_box, under its name if named: a button each (one per rider for an event with riders of its
+## own), then its races in one fold. Returns every event button it added, the folded ones too.
+func _add_venue(a_box: VBoxContainer, v: String, named := true) -> Array:
+	var at: Array = ride.events_data.get("events", []).filter(func(e): return e.venue == v)
+	if at.is_empty():
+		return []
+	if named:
+		a_box.add_child(_heading("  %s" % _venue_name(v), 18))
+	var shown: Array = []
+	var races: Array = []
+	for e in at:
+		for b in _event_buttons(e, v):
+			if e.format == "race":
+				races.append(b)
+			else:
+				a_box.add_child(b)
+				shown.append(b)
+	if not races.is_empty():
+		var items := VBoxContainer.new()
+		for b in races:
+			items.add_child(b)
+		a_box.add_child(_fold("races_%s" % v, "Races", items, races))
+	return shown + races
+
+
+func _venue_name(v: String) -> String:
+	return String(ride.events_data.get("venues", {}).get(v, v))
+
+
+## Event e's buttons at venue v: one, or one per rider of its own ("riders", the default first), each with its own
+## results; greyed with the reason it can't be ridden from here.
+func _event_buttons(e: Dictionary, v: String) -> Array:
+	var why := ""
+	if v != _map_key():
+		why = "by bus"
+	elif e.get("needs", "") != "":
+		why = "%s builds it" % e.needs
+	elif ride.course_named(e.get("course", "")) == null:
+		why = "its run isn't on this map"
+	var out: Array = []
+	for kind: String in e.get("riders", [""]):
+		var id: String = ride.career_id(e, kind)
+		var b := Button.new()
+		b.name = "Event_%s" % id
+		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), ride.career.medal_line(id), "   (%s)" % why if why != "" else ""]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 20)
+		b.disabled = why != ""
+		b.pressed.connect(ride.start_event.bind(e, kind))
+		b.set_meta("career_id", id)
+		out.append(b)
+	return out
+
+
+## Under bus `key`'s button: the events of the venues it goes to, in a fold of their own, so pressing the bus still
+## boards it. One venue goes in unnamed (the bus names it); a ski area's one bus holds each under its name.
+func _add_bus_fold(key: String, venues: Array) -> void:
+	var items := VBoxContainer.new()
+	var buttons: Array = []
+	for v in venues:
+		buttons += _add_venue(items, v, venues.size() > 1)
+	if buttons.is_empty():
+		return
+	var names := PackedStringArray(venues.map(_venue_name))
+	var at := names[0] if names.size() == 1 else "%s and %s" % [", ".join(names.slice(0, -1)), names[-1]]
+	var fold := _fold("bus_%s" % key, "Events at %s, by bus" % at, items, buttons)
+	fold.get_node("Toggle").add_theme_font_size_override("font_size", 18)
+	menu_list.add_child(fold)
+
+
+## A fold named Fold_<key>: a toggle over items, closed at first and after that as the player left it. The toggle
+## reads "▸ <title>: <buttons>" and the medals held in them, so a closed fold hides no result.
+func _fold(key: String, fold_title: String, items: VBoxContainer, buttons: Array) -> VBoxContainer:
+	var fold := VBoxContainer.new()
+	fold.name = "Fold_%s" % key
+	var open: bool = _folds_open.get(key, false)
+	var t := Button.new()
+	t.name = "Toggle"
+	t.toggle_mode = true
+	t.button_pressed = open
+	t.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	t.add_theme_font_size_override("font_size", 20)
+	var said := "%s: %d%s" % [fold_title, buttons.size(), _medals_held(buttons)]
+	t.text = "    %s %s" % ["▾" if open else "▸", said]
+	fold.add_child(t)
+	items.name = "Items"
+	items.visible = open
+	fold.add_child(items)
+	t.toggled.connect(func(on: bool) -> void:
+		_folds_open[key] = on
+		items.visible = on
+		t.text = "    %s %s" % ["▾" if on else "▸", said])
+	return fold
+
+
+## The medals held in these event buttons, the best of each button's clean and assisted ones: "   Gold 1, Bronze 2",
+## or "" for none.
+func _medals_held(buttons: Array) -> String:
+	var order := ["gold", "silver", "bronze"]
+	var n := [0, 0, 0]
+	for b in buttons:
+		var id: String = b.get_meta("career_id")
+		var best := order.size()
+		for k in [id, Bests.key_in(id, Bests.ASSISTED)]:
+			var i := order.find(ride.career.medals.get(k, ""))
+			if i >= 0:
+				best = mini(best, i)
+		if best < order.size():
+			n[best] += 1
+	var held := PackedStringArray()
+	for i in order.size():
+		if n[i] > 0:
+			held.append("%s %d" % [order[i].capitalize(), n[i]])
+	return "   " + ", ".join(held) if not held.is_empty() else ""
+
+
+func _heading(text: String, size := 22) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	return l
+
+
+## An event's format and best result, for the menu. kind: the rider of its own it is ridden on, if any.
+func event_line(e: Dictionary, kind := "") -> String:
+	var b: Dictionary = ride.career.best.get(ride.career_id(e, kind), {})
+	match e.format:
+		"banked_slalom":
+			var who := "skis" if kind == "ski" else "the %s" % kind
+			return "on %s, the faster of 2 runs%s" % [who, Bests.line(b, "time_s", _shown_time)]
+		"timed":
+			return "timed, %.2f km%s" % [event_m(e) / 1000.0, Bests.line(b, "time_s", _shown_time)]
+		"cross":
+			return "cross, %d riders, %.2f km%s" % [int(ride.events_data.get("cross_field", {}).get("riders", 16)),
+					event_m(e) / 1000.0, Bests.line(b, "place", _shown_place)]
+		"race":
+			return "race, %d rivals, %.2f km%s" % [ride.events_data.get("race_rivals", []).size(), event_m(e) / 1000.0,
+					Bests.line(b, "place", _shown_place)]
+		"slopestyle":
+			return "slopestyle, best of 2, %.2f km%s" % [event_m(e) / 1000.0, Bests.line(b, "score", _shown_score)]
+		"big_air":
+			return "big air, best 2 of 3 different tricks%s" % Bests.line(b, "score", _shown_score)
+		"freeride":
+			return "freeride, gate to arch%s%s" % [Bests.line(b, "score", _shown_score), Bests.line(b, "time_s", _shown_time)]
+		"biathlon":
+			return "biathlon, %d loops of %.2f km, prone and standing%s" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0,
+					Bests.line(b, "time_s", _shown_time)]
+		"survival":
+			return "survival, %d:00 then the swarm%s" % [int(Survival.TIMER_S / 60.0), Bests.line(b, "survived_s", func(t: float, cat: String) -> String:
+				return "%s, %d kills" % [Hud.time(t), int(Bests.read(b, "kills", cat, 0))])]
+	return e.format
+
+
+func _shown_time(t: float, _cat: String) -> String:
+	return Hud.time(t)
+
+
+func _shown_place(place: float, _cat: String) -> String:
+	return Events.ordinal(int(place))
+
+
+func _shown_score(score: float, _cat: String) -> String:
+	return "%.2f" % score
+
+
+func _line_m(xz: Array) -> float:
+	var total := 0.0
+	for i in xz.size() - 1:
+		total += Vector2(xz[i][0], xz[i][1]).distance_to(Vector2(xz[i + 1][0], xz[i + 1][1]))
+	return total
+
+
+## Metres along the line event e rides; its length_m (events.json) when its course isn't on this map.
+func event_m(e: Dictionary) -> float:
+	var c = ride.course_named(e.get("course", ""))
+	return float(e.get("length_m", 0.0)) if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))

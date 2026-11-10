@@ -24,6 +24,7 @@ extends SceneTree
 
 const Scratch = preload("res://tools/scratch.gd")
 const Ride = preload("res://scripts/ride.gd")
+const Hud = preload("res://scripts/hud.gd")
 const Events = preload("res://scripts/events.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Bests = preload("res://scripts/bests.gd")
@@ -64,22 +65,22 @@ func _run() -> void:
 		print("ride mode, the HUD's layout: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 		quit(0 if ok else 1)
 		return
-	var n_bus: int = ride._menu_list.find_children("Bus_*", "Button", false, false).size()  # then the buses (maps.gd)
-	var n_fold: int = ride._menu_list.find_children("Fold_bus_*", "", false, false).size()  # each with its map's events (L4)
-	var n_menu: int = ride._menu_list.get_child_count() - n_bus - n_fold
+	var n_bus: int = ride.picker.menu_list.find_children("Bus_*", "Button", false, false).size()  # then the buses (maps.gd)
+	var n_fold: int = ride.picker.menu_list.find_children("Fold_bus_*", "", false, false).size()  # each with its map's events (L4)
+	var n_menu: int = ride.picker.menu_list.get_child_count() - n_bus - n_fold
 	ok = _check("menu lists every course (%d)" % n_menu, n_menu == ride.courses.size() and n_menu > 0) and ok
 	ok = _check("hand-picked runs come first", ride.courses[0].kind == "hand-picked") and ok
-	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
+	var picker: Node = ride.picker.find_child("RiderPicker", true, false)
 	var riders: Array = picker.find_children("Rider_*", "Button", false, false) if picker else []
 	ok = _check("menu offers the riders (%d)" % riders.size(), riders.size() == ride.profiles.size() and riders.size() >= 2) and ok
 	ride.pick_rider("snowskate")
 	ok = _check("snowskate picked: rider on it, its deck's keys shown", ride.rider.profile.kind == "snowskate"
-			and picker.get_node("Rider_snowskate").button_pressed and ride._trick_keys_text().contains("kickflip")) and ok
+			and picker.get_node("Rider_snowskate").button_pressed and ride.hud.trick_keys_text().contains("kickflip")) and ok
 	ride.pick_rider("snowboard")
 	ok = _check("snowboard picked: rider on it, its button down", ride.rider.profile.kind == "snowboard"
 			and picker.get_node("Rider_snowboard").button_pressed and not picker.get_node("Rider_ski").button_pressed) and ok
 	ok = await _controls_page(ride) and ok
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	for i in 60:
 		await physics_frame
 	ok = _check("counting down, clock stopped, the count's hold the only one (%s)" % _holds(ride), ride.state == ride.State.COUNT and ride.clock == 0.0
@@ -102,11 +103,11 @@ func _run() -> void:
 	for i in 20 * 60:
 		await physics_frame
 	ok = _check("autopilot rode %.0f m in 20 s on the %s" % [ride.s, ride.rider.profile.name], ride.s > 100.0) and ok
-	ok = _check("HUD shows the time and speed (%s, %s)" % [ride._top.text, ride._speed.text],
-			ride._top.text.contains(":") and ride._speed.text.ends_with("km/h")) and ok
+	ok = _check("HUD shows the time and speed (%s, %s)" % [ride.hud.top.text, ride.hud.speed.text],
+			ride.hud.top.text.contains(":") and ride.hud.speed.text.ends_with("km/h")) and ok
 	ok = await _pause(ride) and ok
 	var cp: float = ride.checkpoint
-	ride._respawn(cp)
+	ride.respawn(cp)
 	await physics_frame
 	ok = _check("R returns to the checkpoint at %.0f m (now %.0f m)" % [cp, ride.s], absf(ride.s - cp) < 5.0) and ok
 	var best_kept: float = await _results(ride)
@@ -140,17 +141,17 @@ func _run() -> void:
 	await physics_frame
 	ok = _left_as_it_was(ride, at_menu, "a free-ride left from the ride") and ok
 	ride.career.save()
-	var course_key: String = ride._best_key(ride.courses[0])
+	var course_key: String = ride.best_key(ride.courses[0])
 	var course_name: String = ride.courses[0].name
 	scene.queue_free()
 	await process_frame
 	scene = await _load()
 	ride = scene.get_node("Ride")
 	var read_back: float = ride.best.get(course_key, INF)
-	var run_button: Button = ride._menu_list.get_child(0).get_child(0)  # a row: the run, then its Trick variant
+	var run_button: Button = ride.picker.menu_list.get_child(0).get_child(0)  # a row: the run, then its Trick variant
 	ok = _check("the map again: the rider read back (%s), %s's best read back (%.2f s) and on its button (%s)" % [
 			ride.profile.kind, course_name, read_back, run_button.text.strip_edges()],
-			ride.profile.kind == "snowboard" and absf(read_back - best_kept) < 0.01 and run_button.text.contains("best %s" % Ride._time(read_back))) and ok
+			ride.profile.kind == "snowboard" and absf(read_back - best_kept) < 0.01 and run_button.text.contains("best %s" % Hud.time(read_back))) and ok
 	var files := DirAccess.get_files_at(_saves)
 	ok = _check("all three of ride.gd's files in the scratch folder (%s)" % ", ".join(files), Ride.RIDER_FILE in files and Ride.BEST_FILE in files
 			and Ride.CAREER_FILE in files and ride.career.path == _saves.path_join(Ride.CAREER_FILE)) and ok
@@ -194,15 +195,17 @@ func _player_files_kept_out() -> bool:
 			unscratched.append(f)
 	var ok := _check("no test names the user folder (%s)" % ", ".join(named), named.is_empty())
 	ok = _check("every test that keeps the Ride node has a scratch folder (%s)" % ", ".join(unscratched), unscratched.is_empty()) and ok
-	var in_ride := FileAccess.get_file_as_string("res://scripts/ride.gd").count(folder)
-	return _check("ride.gd names the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
+	var in_ride := 0
+	for f in ["ride", "hud", "run_picker", "markers", "ride_mode", "biathlon_ride", "survival_ride"]:  # ride.gd and its files (P3)
+		in_ride += FileAccess.get_file_as_string("res://scripts/%s.gd" % f).count(folder)
+	return _check("ride.gd and its files name the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
 
 
 ## The rider's physics and the time scale each written in one place in the game's scripts (task I6): the rider's
-## physics in ride.gd's _apply_holds(), the time scale in its _apply_time_scale(). Others' riders (o.rider) and the
-## walker are switched there too, and are not the rider.
+## physics in ride.gd's _apply_holds(), the time scale in its apply_time_scale(). Others' riders (o.rider) and the
+## walker are switched there too, and are not the rider; the formats' and the HUD's files reach the rider as ride.rider.
 func _one_owner() -> bool:
-	var physics := RegEx.create_from_string("(?<![\\w.])rider\\.set_physics_process\\(")
+	var physics := RegEx.create_from_string("(?<![\\w.])(_?ride\\.)?rider\\.set_physics_process\\(")
 	var scale := RegEx.create_from_string("Engine\\.time_scale\\s*=[^=]")
 	var where := {"physics": [], "scale": []}
 	for f in DirAccess.get_files_at("res://scripts"):
@@ -217,7 +220,7 @@ func _one_owner() -> bool:
 			if scale.search(line):
 				where.scale.append("%s:%s" % [f, func_name])
 	var ok := _check("rider.set_physics_process written in one place: %s" % [where.physics], where.physics == ["ride.gd:_apply_holds"])
-	return _check("Engine.time_scale written in one place: %s" % [where.scale], where.scale == ["ride.gd:_apply_time_scale"]) and ok
+	return _check("Engine.time_scale written in one place: %s" % [where.scale], where.scale == ["ride.gd:apply_time_scale"]) and ok
 
 
 ## Holds' names, for the messages.
@@ -228,7 +231,7 @@ func _holds(ride: Node) -> String:
 ## On a biathlon's mat (task I6): the mat's hold alone holds the rider, the free camera's replaces it and the mat's comes
 ## back with the scope, and the others' holds stay out of it.
 func _on_the_mat(ride: Node) -> bool:
-	ride._start_bout()
+	ride.biathlon_ride.start_bout()
 	var ok := _check("on the mat: the mat's hold alone (%s), the rider's physics off" % _holds(ride), ride.state == ride.State.SHOOT
 			and ride._held.keys() == [ride.Hold.MAT] and not ride.rider.is_physics_processing())
 	ride._toggle_free()
@@ -238,7 +241,7 @@ func _on_the_mat(ride: Node) -> bool:
 	for i in 10:
 		await physics_frame
 	return _check("back on the mat: the mat's hold again, the rider still where the mat put it", ride.state == ride.State.SHOOT
-			and ride._held.keys() == [ride.Hold.MAT] and not ride.rider.is_physics_processing() and ride._scope.is_current()) and ok
+			and ride._held.keys() == [ride.Hold.MAT] and not ride.rider.is_physics_processing() and ride.biathlon_ride.scope.is_current()) and ok
 
 
 ## Tuck on the keys, not the autopilot: for 5 s, and the speed rises.
@@ -310,7 +313,7 @@ func _pause(ride: Node) -> bool:
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc from the free camera: back in the pause too, not out of the run", ride.state == ride.State.RIDE and paused and panel.visible) and ok
 	(panel.find_child("Controls", true, false) as Button).pressed.emit()
-	var page: Control = ride._hud.find_child("ControlsPage", true, false)
+	var page: Control = ride.hud.find_child("ControlsPage", true, false)
 	ok = _check("Controls from the pause: the page in the panel's place, still paused, the view CONTROLS", page.visible and not panel.visible and paused
 			and panel.view == panel.View.CONTROLS and ride.is_held(ride.Hold.PAUSE) and not ride.rider.is_physics_processing()) and ok
 	await _tap(KEY_ESCAPE)
@@ -330,33 +333,33 @@ func _pause(ride: Node) -> bool:
 ## one, each with the difference on the HUD. Returns the best kept, 0 if a line was wrong.
 func _results(ride: Node) -> float:
 	var c = ride.course
-	var key: String = ride._best_key(c)
+	var key: String = ride.best_key(c)
 	ride.best.erase(key)
 	var ok := await _over_the_line(ride, c, 60.0)
 	var first: float = ride.best.get(key, INF)
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(_saves.path_join(Ride.BEST_FILE)))
-	ok = _check("over the finish: %s, and the best in the scratch folder (%.2f s)" % [ride._middle.text.replace("\n", ", "), first], ride.state == ride.State.DONE
-			and ride._middle.text.contains("best!") and first == ride.clock and saved is Dictionary and absf(float(saved.get(key, INF)) - first) < 0.01) and ok
+	ok = _check("over the finish: %s, and the best in the scratch folder (%.2f s)" % [ride.hud.middle.text.replace("\n", ", "), first], ride.state == ride.State.DONE
+			and ride.hud.middle.text.contains("best!") and first == ride.clock and saved is Dictionary and absf(float(saved.get(key, INF)) - first) < 0.01) and ok
 	await _tap(KEY_ENTER)
 	for i in 200:
 		await physics_frame
 	ok = await _over_the_line(ride, c, first + 2.31) and ok
-	var line := "%s clean   best %s   +%.2f" % [Ride._time(ride.clock), Ride._time(first), ride.clock - first]
-	ok = _check("a slower run: %s, the best unchanged" % ride._middle.text.replace("\n", ", "), ride._middle.text.contains(line) and ride.best[key] == first) and ok
+	var line := "%s clean   best %s   +%.2f" % [Hud.time(ride.clock), Hud.time(first), ride.clock - first]
+	ok = _check("a slower run: %s, the best unchanged" % ride.hud.middle.text.replace("\n", ", "), ride.hud.middle.text.contains(line) and ride.best[key] == first) and ok
 	await _tap(KEY_ENTER)
 	for i in 200:
 		await physics_frame
 	ok = await _over_the_line(ride, c, first - 1.04) and ok
-	line = "%s clean   best by %.2f, was %s" % [Ride._time(ride.clock), first - ride.clock, Ride._time(first)]
-	ok = _check("a faster run: %s, the best moved" % ride._middle.text.replace("\n", ", "), ride._middle.text.contains(line) and ride.best[key] == ride.clock) and ok
-	ok = _check("a run that missed a gate says so, however fast", Ride._results_line(1.0, 2.0, 3).contains("missed 3 gates")) and ok
+	line = "%s clean   best by %.2f, was %s" % [Hud.time(ride.clock), first - ride.clock, Hud.time(first)]
+	ok = _check("a faster run: %s, the best moved" % ride.hud.middle.text.replace("\n", ", "), ride.hud.middle.text.contains(line) and ride.best[key] == ride.clock) and ok
+	ok = _check("a run that missed a gate says so, however fast", Hud.results_line(1.0, 2.0, 3).contains("missed 3 gates")) and ok
 	return ride.best[key] if ok else 0.0
 
 
 ## Puts the rider just short of the finish, with the clock at clock_s, and rides over it.
 func _over_the_line(ride: Node, c, clock_s: float) -> bool:
 	ride.clock = clock_s
-	ride._respawn(c.length - 1.0)
+	ride.respawn(c.length - 1.0)
 	for i in 3:
 		await physics_frame
 	return ride.state == ride.State.DONE
@@ -365,7 +368,7 @@ func _over_the_line(ride: Node, c, clock_s: float) -> bool:
 ## A cross stops for the others too; Restart rides the stage again; Back to the runs asks, Stay stays, and
 ## then it reaches the menu with the event gone. Over a stage's result Esc goes straight to the question.
 func _cross(ride: Node) -> bool:
-	var cross: Dictionary = ride.events_data.events.filter(func(e): return e.format == "cross" and ride._course_named(e.get("course", "")) != null)[0]
+	var cross: Dictionary = ride.events_data.events.filter(func(e): return e.format == "cross" and ride.course_named(e.get("course", "")) != null)[0]
 	var panel: Control = ride._pause
 	ride.start_event(cross)
 	for i in 200:
@@ -399,7 +402,7 @@ func _cross(ride: Node) -> bool:
 	ok = _check("Esc on the question: Stay", paused and panel.find_child("Resume", true, false).is_visible_in_tree() and ride.active_event == cross) and ok
 	await _tap(KEY_ESCAPE)
 	# Rider in, the others still riding: still a stage under way, so Esc pauses.
-	ride._respawn(ride.course.length - 1.0)
+	ride.respawn(ride.course.length - 1.0)
 	for i in 3:
 		await physics_frame
 	ok = _check("in, the others riding: DONE, waiting", ride.state == ride.State.DONE and ride._result == ride.Result.WAITING) and ok
@@ -421,18 +424,18 @@ func _cross(ride: Node) -> bool:
 	(panel.find_child("Forfeit", true, false) as Button).pressed.emit()
 	await physics_frame
 	return _check("Leave the event: the menu, the event gone, the tree running", ride.state == ride.State.MENU and ride.active_event.is_empty()
-			and not paused and not panel.visible and ride._menu.visible and ride.bracket == null) and ok
+			and not paused and not panel.visible and ride.picker.visible and ride.bracket == null) and ok
 
 
 ## The page from the run picker, each ride_ action in the InputMap against its row, and a new action showing
 ## up with no name given it. Number keys don't start a run behind it, and Esc goes back.
 func _controls_page(ride: Node) -> bool:
-	var button: Button = ride._menu.find_child("ControlsButton", true, false)
-	var page: Control = ride._hud.find_child("ControlsPage", true, false)
+	var button: Button = ride.picker.find_child("ControlsButton", true, false)
+	var page: Control = ride.hud.find_child("ControlsPage", true, false)
 	var flying: bool = ride.free_cam.is_processing()
 	button.pressed.emit()
 	var ok := _check("Controls on the run picker: the page in its place, the free camera parked under it (flying before: %s)" % flying,
-			page.visible and not ride._menu.visible and flying and not ride.free_cam.is_processing())
+			page.visible and not ride.picker.visible and flying and not ride.free_cam.is_processing())
 	await _tap(KEY_1)
 	ok = _on_screen("the controls page", page) and ok
 	ok = _check("1 on the page doesn't start a run", ride.state == ride.State.MENU and page.visible) and ok
@@ -447,11 +450,11 @@ func _controls_page(ride: Node) -> bool:
 		ok = _check("%s reads %s" % [a, row], row == known[a]) and ok
 	ride.pick_rider("snowskate")
 	await _tap(KEY_ESCAPE)
-	ok = _check("Esc: back to the picker, the free camera flying again", not page.visible and ride._menu.visible and ride.state == ride.State.MENU
+	ok = _check("Esc: back to the picker, the free camera flying again", not page.visible and ride.picker.visible and ride.state == ride.State.MENU
 			and ride.free_cam.is_processing()) and ok
 	button.pressed.emit()
 	var tricks: Label = page.find_child("TrickKeys", true, false)
-	ok = _check("the profile's trick keys under the rows", tricks.text == ride._trick_keys_text() and tricks.text.contains("kickflip")) and ok
+	ok = _check("the profile's trick keys under the rows", tricks.text == ride.hud.trick_keys_text() and tricks.text.contains("kickflip")) and ok
 	ride.pick_rider("snowboard")
 	# An action nobody named yet.
 	InputMap.add_action("ride_test_new")
@@ -465,14 +468,14 @@ func _controls_page(ride: Node) -> bool:
 			and (page.find_child("Keys_ride_test_new", true, false) as Label).text == "F9") and ok
 	InputMap.erase_action("ride_test_new")
 	page.close()
-	var settings: Button = ride._menu.find_child("SettingsButton", true, false)
-	var screen: Control = ride._hud.find_child("SettingsScreen", true, false)
+	var settings: Button = ride.picker.find_child("SettingsButton", true, false)
+	var screen: Control = ride.hud.find_child("SettingsScreen", true, false)
 	if settings and screen:
 		settings.pressed.emit()
-		ok = _check("Settings on the run picker: the screen in its place, the free camera parked under it", screen.visible and not ride._menu.visible
+		ok = _check("Settings on the run picker: the screen in its place, the free camera parked under it", screen.visible and not ride.picker.visible
 				and not ride.free_cam.is_processing()) and ok
 		screen.close()
-		ok = _check("closed: the picker and the flying camera back", ride._menu.visible and ride.free_cam.is_processing()) and ok
+		ok = _check("closed: the picker and the flying camera back", ride.picker.visible and ride.free_cam.is_processing()) and ok
 	return ok
 
 
@@ -549,7 +552,7 @@ func _hud_layout(ride: Node) -> bool:
 		for mode: String in LAYOUT_MODES:
 			match mode:
 				"timed run":
-					ride._start(ride.courses[0])
+					ride.start_run(ride.courses[0])
 				"Trick run":
 					ride.start_trick(ride.courses[0])
 				"free-ride":
@@ -563,13 +566,13 @@ func _hud_layout(ride: Node) -> bool:
 			if mode == "survival":  # what the longest lines read, for a person to judge
 				print("    the trick line on the %s: \"%s\"" % [ride.rider.profile.name, landing])
 				if kind == "ski":
-					print("    the pointer: \"%s\"; the spot line: \"%s\"" % [ride._pointer.text, ride.spot_book._line.text if ride.spot_book._line else ""])
+					print("    the pointer: \"%s\"; the spot line: \"%s\"" % [ride.hud.pointer.text, ride.spot_book._line.text if ride.spot_book._line else ""])
 			var bad := []
 			var n := 0
 			for size in LAYOUT_SIZES:
 				get_root().size = size
 				for fill in ["two lines of tricks", "the landing as one string"]:
-					ride._trick.text = _two_lines(ride._trick, landing) if fill == "two lines of tricks" else landing
+					ride.hud.trick.text = _two_lines(ride.hud.trick, landing) if fill == "two lines of tricks" else landing
 					for i in 3:
 						await process_frame
 					var parts := _hud_parts(ride)
@@ -578,8 +581,8 @@ func _hud_layout(ride: Node) -> bool:
 						print("    on skis in a %s at 1920 x 1080, top to bottom: %s" % [mode, ", ".join(_by_top(parts))])
 					for p in _hud_overlaps(parts):
 						bad.append("%d x %d, %s: %s" % [size.x, size.y, fill, p])
-			if ride._trick_keys.text != ride._trick_keys_text():
-				bad.append("the trick keys read %s, not %s" % [ride._trick_keys.text.replace("\n", " | "), ride._trick_keys_text().replace("\n", " | ")])
+			if ride.hud.trick_keys.text != ride.hud.trick_keys_text():
+				bad.append("the trick keys read %s, not %s" % [ride.hud.trick_keys.text.replace("\n", " | "), ride.hud.trick_keys_text().replace("\n", " | ")])
 			ok = _check("on the %s in a %s, the HUD's %d parts on the screen and apart at %s%s" % [ride.rider.profile.name, mode, n,
 					", ".join(LAYOUT_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if bad.is_empty() else ":\n      " + "\n      ".join(bad)],
 					bad.is_empty()) and ok
@@ -623,13 +626,13 @@ func _fill_hud(ride: Node) -> String:
 			choices.append({"id": id, "type": "passive", "level": 5, "name": Survival.PASSIVES[id].name, "text": Survival.PASSIVES[id].text})
 		choices.sort_custom(func(a, b): return (a.name + a.text).length() > (b.name + b.text).length())
 		ride.survival.offer = choices.slice(0, 3)
-		ride._update_survival_hud()
+		ride.hud.update_survival(ride.survival)
 		var place := ""
 		for c in ride.courses:
 			place = c.name if c.name.length() > place.length() else place
-		ride._pointer.text = "%s, 1204 m %s" % [place, "behind on the right"]
-		ride._pointer.visible = true
-		ride._arrow.visible = true
+		ride.hud.pointer.text = "%s, 1204 m %s" % [place, "behind on the right"]
+		ride.hud.pointer.visible = true
+		ride.hud.arrow.visible = true
 	return landing
 
 
@@ -649,22 +652,22 @@ static func _two_lines(l: Label, text: String) -> String:
 ## The HUD's parts that show, by name, each as the rect it covers on the screen; the arrow as the box it turns in.
 func _hud_parts(ride: Node) -> Dictionary:
 	var legend: Control = null
-	for l in ride._hud.get_node("Riding").find_children("*", "Label", true, false):
+	for l in ride.hud.get_node("Riding").find_children("*", "Label", true, false):
 		if l.text.begins_with("A/D steer"):
 			legend = l
-	var nodes := {"the clock": ride._top, "the speed": ride._speed, "the places": ride._positions, "the middle line": ride._middle,
-			"the trick line": ride._trick, "the score": ride.scoring._score_label, "the spot line": ride.spot_book._line,
-			"the pointer": ride._pointer, "the level-up": ride._choices, "the boost bar": ride.scoring._bar,
-			"the distance": ride._distance, "the XP bar": ride._progress, "the health bar": ride._health_bar,
-			"the trick keys": ride._trick_keys, "the legend": legend}
+	var nodes := {"the clock": ride.hud.top, "the speed": ride.hud.speed, "the places": ride.hud.positions, "the middle line": ride.hud.middle,
+			"the trick line": ride.hud.trick, "the score": ride.scoring._score_label, "the spot line": ride.spot_book._line,
+			"the pointer": ride.hud.pointer, "the level-up": ride.hud.choices, "the boost bar": ride.scoring._bar,
+			"the distance": ride.hud.distance, "the XP bar": ride.hud.progress, "the health bar": ride.hud.health_bar,
+			"the trick keys": ride.hud.trick_keys, "the legend": legend}
 	var parts := {}
 	for k in nodes:
 		var c: Control = nodes[k]
 		if c == null or not c.is_visible_in_tree() or (c is Label and c.text == ""):
 			continue
 		parts[k] = c.get_global_rect()
-	if ride._arrow and ride._arrow.is_visible_in_tree():
-		parts["the arrow"] = Rect2(ride._arrow.global_position - Vector2(20.0, 20.0), Vector2(40.0, 40.0))
+	if ride.hud.arrow and ride.hud.arrow.is_visible_in_tree():
+		parts["the arrow"] = Rect2(ride.hud.arrow.global_position - Vector2(20.0, 20.0), Vector2(40.0, 40.0))
 	return parts
 
 
@@ -704,52 +707,63 @@ func _on_screen(what: String, c: Control) -> bool:
 
 
 ## What the menu may hold differently after an event or a free-ride than after a plain run, each with its reason; any
-## other field of ride.gd must read as it did at the menu after a plain run, or _end_event() left it behind.
+## other field of ride.gd, or of the parts it keeps for the session (_fields()), must read as it did at the menu after a
+## plain run, or _end_event() left it behind.
 const MENU_KEEPS := {
-	"course": "the last course ridden: _start() and start_free_ride() set it",
-	"clock": "the last run's time, which _start() zeroes",
-	"s": "the last run's arc length: _respawn() sets it",
-	"checkpoint": "the last checkpoint: _start() zeroes it",
-	"count": "the count left when the run began: _start() sets it",
-	"respawns": "the last run's resets: _start() zeroes them",
-	"new_best": "the last run's: _start() clears it",
-	"_low_y": "the last course's lowest point: _start() sets it",
-	"_player_finish": "the last stage's finish: _start_stage() sets it",
+	"course": "the last course ridden: start_run() and start_free_ride() set it",
+	"clock": "the last run's time, which start_run() zeroes",
+	"s": "the last run's arc length: respawn() sets it",
+	"checkpoint": "the last checkpoint: start_run() zeroes it",
+	"count": "the count left when the run began: start_run() sets it",
+	"respawns": "the last run's resets: start_run() zeroes them",
+	"new_best": "the last run's: start_run() clears it",
+	"low_y": "the last course's lowest point: start_run() sets it",
+	"player_finish": "the last stage's finish: _start_stage() sets it",
 	"_free_from": "where the last free-ride began: start_free_ride() sets it",
 	"_free_dir": "which way the last free-ride began: start_free_ride() sets it",
 	"_event_course": "the last event's course: start_event() sets it",
-	"_sunk_s": "the last run's time sunk: _respawn() zeroes it",
-	"_trick_text": "the last toast, which shows for 2.5 s",
-	"_trick_until": "when the last toast goes",
-	"_aim": "biathlon's sight: _start_bout() sets it",
-	"_ground_s": "survival's time since its last ground strip: _keep_ground() zeroes it",
-	"_ground_at": "survival's last ground strip: set when one is laid",
-	"_ground_dir": "survival's last ground strip: set when one is laid",
-	"_pointer_frame": "survival's pointer's last frame",
+	"sunk_s": "the last run's time sunk: respawn() zeroes it",
+	"hud.trick_text": "the last toast, which shows for 2.5 s",
+	"hud.trick_until": "when the last toast goes",
+	"biathlon_ride.aim": "biathlon's sight: start_bout() sets it",
+	"survival_ride.ground_s": "survival's time since its last ground strip: _keep_ground() zeroes it",
+	"survival_ride.ground_at": "survival's last ground strip: set when one is laid",
+	"survival_ride.ground_dir": "survival's last ground strip: set when one is laid",
+	"hud.pointer_frame": "survival's pointer's last frame",
 	"_lines": "the rivals' racing lines, cached by course (P3, the audit's \"Also noted\")",
 	"_pool": "the rivals' riders, kept to ride again",
-	"_range_node": "biathlon's targets, built once",
-	"_scope": "biathlon's view down the sights, built once (_start_bout())",
-	"_reticle": "biathlon's sight, built once and hidden",
+	"biathlon_ride.range_node": "biathlon's targets, built once",
+	"biathlon_ride.scope": "biathlon's view down the sights, built once (start_bout())",
+	"hud.reticle": "biathlon's sight, built once and hidden",
 	"_before_free": "the state the last free camera was opened from: _toggle_free() sets it",
-	"_survival_hud": "survival's HUD, built once and hidden",
-	"_health_bar": "survival's HUD, built once",
-	"_pointer": "survival's HUD, built once",
-	"_pointer_box": "survival's HUD, built once",
-	"_arrow": "survival's HUD, built once",
-	"_choices": "survival's HUD, built once",
+	"hud.survival_hud": "survival's HUD, built once and hidden",
+	"hud.health_bar": "survival's HUD, built once",
+	"hud.pointer": "survival's HUD, built once",
+	"hud.pointer_box": "survival's HUD, built once",
+	"hud.arrow": "survival's HUD, built once",
+	"hud.choices": "survival's HUD, built once",
 	"_places": "the free-ride's places, built once per map",
 	"_overlay": "the map, built once",
 }
 
 
-## Every script field of the ride, arrays and dictionaries copied as they stand.
+## Every script field of the ride, and of the parts it keeps for the session (task P3: the HUD, the run picker and each
+## format's file, "hud.trick_text"), arrays and dictionaries copied as they stand.
 func _fields(ride: Node) -> Dictionary:
+	var out := _fields_of(ride, "")
+	for part in ["hud", "picker", "biathlon_ride", "survival_ride"]:
+		out.merge(_fields_of(ride.get(part), part + "."))
+	return out
+
+
+func _fields_of(o: Object, prefix: String) -> Dictionary:
 	var out := {}
-	for p in ride.get_script().get_script_property_list():
+	for p in o.get_script().get_script_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
-			var v: Variant = ride.get(p.name)
-			out[p.name] = v.duplicate(true) if v is Array or v is Dictionary else v
+			var v: Variant = o.get(p.name)
+			if typeof(v) == TYPE_OBJECT and is_instance_valid(v) and v is RefCounted:  # by its id: a reference held here would outlive the test's coroutine at exit
+				v = "%s#%d" % [v.get_class(), v.get_instance_id()]
+			out[prefix + p.name] = v.duplicate(true) if v is Array or v is Dictionary else v
 	return out
 
 
@@ -772,13 +786,13 @@ func _left_as_it_was(ride: Node, was: Dictionary, after: String) -> bool:
 ## A stage finished with boost while the others ride, restarted from the pause and ridden clean: its place
 ## and medal go by the clean ride, not the one restarted (the state-machine audit, I1).
 func _restart_while_waiting(ride: Node) -> bool:
-	var cross: Dictionary = ride.events_data.events.filter(func(e): return e.format == "cross" and ride._course_named(e.get("course", "")) != null)[0]
+	var cross: Dictionary = ride.events_data.events.filter(func(e): return e.format == "cross" and ride.course_named(e.get("course", "")) != null)[0]
 	var panel: Control = ride._pause
 	ride.start_event(cross)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	ride.scoring.boost.used = true
-	ride._respawn(ride.course.length - 1.0)
+	ride.respawn(ride.course.length - 1.0)
 	for i in 3:
 		await physics_frame
 	var waited: bool = ride.state == ride.State.DONE and ride._result == ride.Result.WAITING
@@ -787,14 +801,14 @@ func _restart_while_waiting(ride: Node) -> bool:
 	await physics_frame
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._respawn(ride.course.length - 1.0)
+	ride.respawn(ride.course.length - 1.0)
 	for i in 3:
 		await physics_frame
 	for o in ride.others:
 		o.done = true
 	for i in 3:
 		await physics_frame
-	var used: Array = ride._event_used()
+	var used: Array = ride.event_used()
 	var ok := _check("a stage finished boosted, restarted while the others rode and ridden clean counts clean: %s" % [used],
 			waited and ride._result == ride.Result.READY_NEXT and not Bests.BOOST in used)
 	ride._show_menu()
@@ -849,17 +863,17 @@ func _trick_run(ride: Node) -> bool:
 	print("Trick run")
 	var ok := true
 	var c = ride.courses[0]
-	var row: Node = ride._menu_list.get_child(0)
+	var row: Node = ride.picker.menu_list.get_child(0)
 	var button := row.get_node_or_null("Trick") as Button
 	ok = _check("each run has a Trick button beside it ('%s')" % (button.text if button else ""),
-			button != null and button.text == "Trick" and ride._menu_list.get_child_count() - ride._menu_list.find_children("Bus_*", "Button", false, false).size()
-			- ride._menu_list.find_children("Fold_bus_*", "", false, false).size() == ride.courses.size()) and ok
-	var time_key: String = ride._best_key(c)
+			button != null and button.text == "Trick" and ride.picker.menu_list.get_child_count() - ride.picker.menu_list.find_children("Bus_*", "Button", false, false).size()
+			- ride.picker.menu_list.find_children("Fold_bus_*", "", false, false).size() == ride.courses.size()) and ok
+	var time_key: String = ride.best_key(c)
 	ride.best.erase(time_key)
 	button.pressed.emit()
 	await _riding_still(ride)
-	ok = _check("Trick run: scored, its HUD no clock ('%s')" % ride._top.text, ride.trick_run and ride.scoring.mode == "trick"
-			and not ride._top.text.contains(":0") and ride._top.text.ends_with(": Trick")) and ok
+	ok = _check("Trick run: scored, its HUD no clock ('%s')" % ride.hud.top.text, ride.trick_run and ride.scoring.mode == "trick"
+			and not ride.hud.top.text.contains(":0") and ride.hud.top.text.ends_with(": Trick")) and ok
 	var r: CharacterBody3D = ride.rider
 	r.landed.emit(_landing(["360", "Safety"], "clean", 360.0, 0.0, [{"name": "Safety", "s": 0.5}]))
 	var named: Array = Scoring.tricks_of(_landing(["360", "Safety"], "clean", 360.0, 0.0, [{"name": "Safety", "s": 0.5}]))
@@ -878,9 +892,9 @@ func _trick_run(ride: Node) -> bool:
 	r.wall_rode.emit({"t": 0.0, "s": 1.0, "name": "Wallride", "side": 1, "speed": 12.0, "into": 2.0, "distance_m": 8.0, "height_m": 2.0, "collider": "", "why": "floor"})
 	r.manualled.emit({"t": 0.0, "pos": Vector3.ZERO, "s": 2.0, "name": "Manual", "lost": false})
 	ok = _check("a grind, wall ride and manual chain too: %s" % score.line(), score.chain == 1500 + 1500 + 1500 and score.multiplier() == 3) and ok
-	ride._finish()
-	ok = _check("the finish banks the open chain: 7,000 + 4,500 x3 = %s ('%s')" % [Scoring.comma(score.total), ride._middle.text.replace("\n", " | ")],
-			score.total == 20500 and ride._middle.text.contains("20,500 points") and ride._middle.text.contains("best!")) and ok
+	ride.finish()
+	ok = _check("the finish banks the open chain: 7,000 + 4,500 x3 = %s ('%s')" % [Scoring.comma(score.total), ride.hud.middle.text.replace("\n", " | ")],
+			score.total == 20500 and ride.hud.middle.text.contains("20,500 points") and ride.hud.middle.text.contains("best!")) and ok
 	var key := Scoring.best_key(time_key)
 	ok = _check("best score beside the best time, the time untouched", int(ride.best.get(key, 0)) == 20500 and not ride.best.has(time_key)) and ok
 	var medals: Dictionary = Scoring.medals_for(c.length)
@@ -896,12 +910,12 @@ func _trick_run(ride: Node) -> bool:
 	ride._next()  # Enter: again, still the Trick variant
 	await _riding_still(ride)
 	ok = _check("Enter rides the Trick variant again, from nothing", ride.trick_run and ride.scoring.score.total == 0) and ok
-	ride._finish()
+	ride.finish()
 	ride._load_best()
-	ok = _check("a worse run leaves it", int(ride.best.get(key, 0)) == 20500 and ride._middle.text.contains("best 20,500")) and ok
+	ok = _check("a worse run leaves it", int(ride.best.get(key, 0)) == 20500 and ride.hud.middle.text.contains("best 20,500")) and ok
 	ride._show_menu()
 	await physics_frame
-	var shown := ride._menu_list.get_child(0).get_node("Trick") as Button
+	var shown := ride.picker.menu_list.get_child(0).get_node("Trick") as Button
 	ok = _check("the menu shows it ('%s')" % shown.text, shown.text.contains("best 20,500") and not ride.trick_run) and ok
 	return ok
 
@@ -979,8 +993,8 @@ func _finish_waits(ride: Node) -> bool:
 	await physics_frame
 	await physics_frame
 	ok = _check("  landed past it: in, the Backflip in the total, (1,000 + 2,000) x2 = %s ('%s')" % [Scoring.comma(score.total),
-			ride._middle.text.get_slice("\n", 1)], ride.state == ride.State.DONE and score.total == 6000
-			and ride._middle.text.contains("6,000 points")) and ok
+			ride.hud.middle.text.get_slice("\n", 1)], ride.state == ride.State.DONE and score.total == 6000
+			and ride.hud.middle.text.contains("6,000 points")) and ok
 	await at_line.call(false)
 	score = ride.scoring.score
 	r.landed.emit(_landing(["Backflip"], "crash", 0.0, -180.0))
@@ -1005,8 +1019,8 @@ func _finish_waits(ride: Node) -> bool:
 			ride.state == ride.State.DONE and score.total == 1000
 			and absf((30.0 + waited) / Engine.physics_ticks_per_second - ride.FINISH_WAIT_S) < 0.05) and ok
 	r.landed.emit(_landing(["Backflip"], "clean", 0.0, -360.0))
-	ok = _check("  a landing after that pays nothing and opens no chain ('%s')" % ride._trick_text, score.total == 1000
-			and score.links == 0 and not ride._trick_text.contains("+")) and ok
+	ok = _check("  a landing after that pays nothing and opens no chain ('%s')" % ride.hud.trick_text, score.total == 1000
+			and score.links == 0 and not ride.hud.trick_text.contains("+")) and ok
 	ride._show_menu()
 	await physics_frame
 	return ok
@@ -1019,7 +1033,7 @@ func _boost(ride: Node) -> bool:
 	print("Boost")
 	var ok := true
 	var r: CharacterBody3D = ride.rider
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	await _riding_still(ride)
 	r.tuck = true
 	Input.action_press("ride_boost")
@@ -1059,7 +1073,7 @@ func _boost(ride: Node) -> bool:
 	Input.action_press("ride_boost")
 	ride._keys.drive(r, 0.0)
 	ok = _check("the boost key tucks", r.tuck) and ok
-	ride._finish()
+	ride.finish()
 	ride.start_trick(ride.courses[0])
 	await _riding_still(ride)
 	r.tuck = true
@@ -1074,7 +1088,7 @@ func _boost(ride: Node) -> bool:
 
 ## Rides courses[0] to its finish in the seconds given, spending a little boost or none.
 func _timed(ride: Node, seconds: float, boosted: bool, web := false) -> void:
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	ride.count = 0.0
 	await _riding_still(ride)
 	ride.scoring.web_used = web
@@ -1086,14 +1100,14 @@ func _timed(ride: Node, seconds: float, boosted: bool, web := false) -> void:
 		await physics_frame
 		Input.action_release("ride_boost")
 	ride.clock = seconds
-	ride._finish()
+	ride.finish()
 
 
 ## The run's button in the menu.
 func _run_button(ride: Node) -> String:
 	ride._show_menu()
 	await physics_frame
-	return ride._menu_list.get_child(0).get_child(0).text
+	return ride.picker.menu_list.get_child(0).get_child(0).text
 
 
 ## Each run keeps a clean best and an assisted one, both saved and both shown, and neither can displace the other.
@@ -1101,26 +1115,26 @@ func _run_button(ride: Node) -> String:
 func _clean_and_assisted(ride: Node) -> bool:
 	print("Clean and assisted bests")
 	var ok := true
-	var key: String = ride._best_key(ride.courses[0])
+	var key: String = ride.best_key(ride.courses[0])
 	var assisted: String = Bests.key_in(key, Bests.ASSISTED)
 	ride.best = {}
 	await _timed(ride, 90.0, false)
-	ok = _check("clean 1:30: the clean best, nothing assisted ('%s')" % ride._middle.text.get_slice("\n", 1),
-			ride.best[key] == 90.0 and not ride.best.has(assisted) and ride._middle.text.contains("1:30.00 clean   best!")) and ok
+	ok = _check("clean 1:30: the clean best, nothing assisted ('%s')" % ride.hud.middle.text.get_slice("\n", 1),
+			ride.best[key] == 90.0 and not ride.best.has(assisted) and ride.hud.middle.text.contains("1:30.00 clean   best!")) and ok
 	await _timed(ride, 85.0, true)
-	ok = _check("boosted 1:25: the assisted best, the clean one untouched ('%s')" % ride._middle.text.get_slice("\n", 1),
-			ride.best[key] == 90.0 and ride.best[assisted] == 85.0 and ride._middle.text.contains("1:25.00 assisted (boost)   best!")) and ok
+	ok = _check("boosted 1:25: the assisted best, the clean one untouched ('%s')" % ride.hud.middle.text.get_slice("\n", 1),
+			ride.best[key] == 90.0 and ride.best[assisted] == 85.0 and ride.hud.middle.text.contains("1:25.00 assisted (boost)   best!")) and ok
 	ride.best = {}
 	ride._load_best()
 	var shown: String = await _run_button(ride)
 	ok = _check("both read back from the file and on the button ('%s')" % shown, ride.best[key] == 90.0 and ride.best[assisted] == 85.0
 			and shown.contains("clean best 1:30.00") and shown.contains("assisted best 1:25.00 (boost)")) and ok
 	await _timed(ride, 88.0, false)
-	ok = _check("clean 1:28: only the clean best moves ('%s')" % ride._middle.text.get_slice("\n", 1), ride.best[key] == 88.0 and ride.best[assisted] == 85.0
-			and ride._middle.text.contains("1:28.00 clean   best by 2.00, was 1:30.00")) and ok
+	ok = _check("clean 1:28: only the clean best moves ('%s')" % ride.hud.middle.text.get_slice("\n", 1), ride.best[key] == 88.0 and ride.best[assisted] == 85.0
+			and ride.hud.middle.text.contains("1:28.00 clean   best by 2.00, was 1:30.00")) and ok
 	await _timed(ride, 87.0, true)
-	ok = _check("boosted 1:27 beats the clean best and moves neither, against its own ('%s')" % ride._middle.text.get_slice("\n", 1), ride.best[key] == 88.0
-			and ride.best[assisted] == 85.0 and ride._middle.text.contains("1:27.00 assisted (boost)   best 1:25.00   +2.00")) and ok
+	ok = _check("boosted 1:27 beats the clean best and moves neither, against its own ('%s')" % ride.hud.middle.text.get_slice("\n", 1), ride.best[key] == 88.0
+			and ride.best[assisted] == 85.0 and ride.hud.middle.text.contains("1:27.00 assisted (boost)   best 1:25.00   +2.00")) and ok
 	await _timed(ride, 80.0, false)
 	ok = _check("clean 1:20 beats both and moves only the clean best", ride.best[key] == 80.0 and ride.best[assisted] == 85.0) and ok
 	await _timed(ride, 70.0, false, true)
@@ -1151,14 +1165,14 @@ func _clean_and_assisted(ride: Node) -> bool:
 		await _riding_still(ride)
 		ride.scoring.web_used = web
 		ride.scoring.score.total = points
-		ride._finish()
+		ride.finish()
 	await scored.call(5000, true)
 	await scored.call(3000, false)
-	ok = _check("Trick scores keep both: 5,000 assisted, 3,000 clean ('%s')" % ride._middle.text.get_slice("\n", 1), ride.best[trick] == 3000
+	ok = _check("Trick scores keep both: 5,000 assisted, 3,000 clean ('%s')" % ride.hud.middle.text.get_slice("\n", 1), ride.best[trick] == 3000
 			and ride.best[Bests.key_in(trick, Bests.ASSISTED)] == 5000) and ok
 	ride._show_menu()
 	await physics_frame
-	var trick_button: String = ride._menu_list.get_child(0).get_child(1).text
+	var trick_button: String = ride.picker.menu_list.get_child(0).get_child(1).text
 	ok = _check("and on the Trick button ('%s')" % trick_button, trick_button.contains("clean best 3,000") and trick_button.contains("assisted best 5,000")) and ok
 	return await _ghosts_by_category(ride) and ok
 
@@ -1200,10 +1214,10 @@ func _write(path: String, d: Dictionary) -> void:
 
 func _skins(ride: Node) -> bool:
 	ride.pick_rider("splitboard")
-	var picker: Node = ride._menu.find_child("RiderPicker", true, false)
+	var picker: Node = ride.picker.find_child("RiderPicker", true, false)
 	var ok := _check("splitboard picked: on the menu, its T shown", ride.rider.profile.kind == "splitboard"
-			and picker.get_node("Rider_splitboard").button_pressed and ride._trick_keys_text().contains("T skins"))
-	ride._start(ride.courses[0])
+			and picker.get_node("Rider_splitboard").button_pressed and ride.hud.trick_keys_text().contains("T skins"))
+	ride.start_run(ride.courses[0])
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	for i in 30:  # down onto the snow
@@ -1214,14 +1228,14 @@ func _skins(ride: Node) -> bool:
 	ok = _check("T starts a change-over on a plain run", ride.change_over() and ride.rider.changing_over()) and ok
 	await physics_frame
 	await physics_frame
-	ok = _check("the HUD says so (%s)" % ride._trick.text, ride._trick.text == "Changing over") and ok
+	ok = _check("the HUD says so (%s)" % ride.hud.trick.text, ride.hud.trick.text == "Changing over") and ok
 	for i in int(change_s * Engine.physics_ticks_per_second) + 2:
 		await physics_frame
 	ok = _check("on skins after %.0f s, the pick still the splitboard" % change_s, ride.rider.on_skins()
-			and ride.profile == board and ride._trick.text.begins_with("On skins")) and ok
+			and ride.profile == board and ride.hud.trick.text.begins_with("On skins")) and ok
 	ride._toggle_autopilot()
-	ok = _check("no autopilot on skins", ride._autopilot == null) and ok
-	ride._respawn(ride.checkpoint)
+	ok = _check("no autopilot on skins", ride.autopilot == null) and ok
+	ride.respawn(ride.checkpoint)
 	ok = _check("a respawn rides again", ride.rider.profile == board) and ok
 	for i in 30:
 		await physics_frame
@@ -1244,9 +1258,9 @@ func _skins(ride: Node) -> bool:
 	for i in 30:
 		await physics_frame
 	var refused: bool = not ride.change_over()
-	ok = _check("a solid board refuses T (%s)" % ride._trick_text, refused and ride._trick_text.ends_with("no skins")) and ok
+	ok = _check("a solid board refuses T (%s)" % ride.hud.trick_text, refused and ride.hud.trick_text.ends_with("no skins")) and ok
 	ride.pick_rider("splitboard")
-	ride._respawn(400.0)
+	ride.respawn(400.0)
 	for i in 30:
 		await physics_frame
 	ride.rider.put_on_skins()
@@ -1285,8 +1299,8 @@ func _web_key(scene: Node3D, ride: Node) -> bool:
 	Input.action_press("ride_web")
 	for i in 3:
 		await physics_frame
-	ok = _check("the key: a web to the wall, its line, the HUD's %s" % ride._trick.text, r.web and r.rope != null and view._line.visible and not view._dot.visible
-			and ride._trick.text.begins_with("Web")) and ok
+	ok = _check("the key: a web to the wall, its line, the HUD's %s" % ride.hud.trick.text, r.web and r.rope != null and view._line.visible and not view._dot.visible
+			and ride.hud.trick.text.begins_with("Web")) and ok
 	Input.action_release("ride_web")
 	for i in 3:
 		await physics_frame

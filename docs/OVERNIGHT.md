@@ -130,7 +130,7 @@ The reviewer reads the diff (`git diff main...<branch>`; the branch is on this m
 so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers four
 questions: does every ticked box have a check in the diff or the log that ran it, did the
 worker's last gate run cover every step `tools/gate_steps.py` names for the branch, and pass, does the change touch `rider.gd`,
-`autopilot.gd` or `ride.gd` without a before-and-after trace, and does the task file close
+`autopilot.gd`, `ride.gd` or a format's file without a before-and-after trace, and does the task file close
 with the PR (`State: closed` and a dated note when every box is ticked, or
 `Status: ready-for-human` and what a person should look at). A change to the rider is one
 coupled system with the autopilot and the ride tests, so the reviewer traces the knock-on
@@ -140,10 +140,13 @@ another run, a test that passes by loosening its own threshold.
 When the diff touches a file that can move a ride, the brief is the body of
 `.claude/agents/ride-reviewer.md` (everything below its front matter), followed by the
 four questions, the PR number, the branch, the worker's worktree path and the task file.
-Those files are `rider.gd`, `autopilot.gd`, `ride.gd`, `rider_profile.gd`,
+Those files are `rider.gd`, `autopilot.gd`, `ride.gd` and the formats' files it hands a
+ride to (`ride_mode.gd`, `biathlon_ride.gd`, `survival_ride.gd`, task P3), `rider_profile.gd`,
 `game/riders/*.tres`, `test_runs.gd`, `pipeline/r20_lidar.py`, `r30_trees.py`,
 `r40_runs.py`, `r50_export.py`, and a baseline in `tools/validate.sh`; the agent's
-`description` line is the list to keep in step with. That brief traces the change through
+`description` line is the list to keep in step with. The HUD (`hud.gd`), the run picker
+(`run_picker.gd`) and the markers (`markers.gd`), which P3 took out of `ride.gd`, write
+labels, buttons and poles and move no rider, so a change to them alone needs no ride review. That brief traces the change through
 the pipeline, rider, autopilot and ride test, and rides the changed runs in the worker's
 worktree. For any other diff the brief is the four questions alone.
 
