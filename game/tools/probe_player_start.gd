@@ -100,11 +100,11 @@ func _plain(rider_name: String) -> void:
 	var scene := await _load("res://seattle.tscn")
 	var ride: Node = scene.get_node("Ride")
 	ride._use_profile(rider_name)
-	var c = ride._course_named(RUN)
+	var c = ride.course_named(RUN)
 	var tape := Bot.new()
 	tape.bot = Autopilot.new(c)
 	ride._keys = tape
-	ride._start(c)
+	ride.start_run(c)
 	var first := await _rows(ride.rider)
 	print("first ride on %s: ended the %d ticks at %s, %.1f m/s, on_snow %s" % [c.name, first.size(), ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
 	# Restart, under P1's pause.
@@ -117,7 +117,7 @@ func _plain(rider_name: String) -> void:
 	_cmp("Restart under the pause", first, again)
 	# R: back to the last checkpoint, with no count: the handler's one line.
 	print("checkpoint for R: %.1f m" % ride.checkpoint)
-	ride._respawn(ride.checkpoint)
+	ride.respawn(ride.checkpoint)
 	tape.bot = Autopilot.new(c)
 	var r_rows := await _rows(ride.rider)
 	_cmp("R", first, r_rows)
@@ -164,11 +164,11 @@ func _bus(rider_name: String, out: String) -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	var old_rider: CharacterBody3D = ride.rider
 	ride._use_profile(rider_name)
-	var c = ride._course_named(RUN)
+	var c = ride.course_named(RUN)
 	var tape := Bot.new()
 	tape.bot = Autopilot.new(c)
 	ride._keys = tape
-	ride._start(c)
+	ride.start_run(c)
 	await _rows(ride.rider, 200)
 	print("in Seattle: ridden to %s, %.1f m/s, on_snow %s" % [ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
 	var old_id := old_rider.get_instance_id()
@@ -210,7 +210,7 @@ func _first_on(ride: Node, rider_name: String, out: String) -> void:
 	var tape := Bot.new()
 	tape.bot = Autopilot.new(c)
 	ride._keys = tape
-	ride._start(c)
+	ride.start_run(c)
 	var rows := await _rows(ride.rider)
 	print("first ride on %s: %d ticks, ended at %s, %.1f m/s" % [c.name, rows.size(), ride.rider.global_position, ride.rider.velocity.length()])
 	var f := FileAccess.open(out, FileAccess.WRITE)

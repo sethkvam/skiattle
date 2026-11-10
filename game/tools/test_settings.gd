@@ -231,14 +231,14 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 ## a run behind it; a pick on the screen applies and saves; Esc goes back.
 func _screen_checks(scene: Node3D) -> void:
 	var ride: Node = scene.get_node("Ride")
-	var button: Button = ride._hud.find_child("SettingsButton", true, false)
-	var screen: Control = ride._hud.find_child("SettingsScreen", true, false)
+	var button: Button = ride.hud.find_child("SettingsButton", true, false)
+	var screen: Control = ride.hud.find_child("SettingsScreen", true, false)
 	if not _check("run picker has a Settings button and its screen", button != null and screen != null):
 		return
 	settings.use_preset("high")
 	button.pressed.emit()
 	await process_frame
-	_check("Settings: screen up, run picker hidden", screen.visible and not ride._menu.visible)
+	_check("Settings: screen up, run picker hidden", screen.visible and not ride.picker.visible)
 	_key(KEY_1)
 	for i in 3:
 		await process_frame
@@ -252,7 +252,7 @@ func _screen_checks(scene: Node3D) -> void:
 			and (scene.get_node("Environment") as WorldEnvironment).environment.ssao_enabled)
 	_key(KEY_ESCAPE)
 	await process_frame
-	_check("Esc: back to the run picker", not screen.visible and ride._menu.visible and ride.state == ride.State.MENU)
+	_check("Esc: back to the run picker", not screen.visible and ride.picker.visible and ride.state == ride.State.MENU)
 	_key(KEY_1)
 	for i in 3:
 		await process_frame

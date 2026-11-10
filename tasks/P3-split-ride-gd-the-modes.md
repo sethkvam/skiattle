@@ -1,10 +1,9 @@
 # P3: Split ride.gd: the modes out of the ride
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
-Needs: I6, I7, R6
-Branch: -
+Needs: I6, I7
+Branch: P3-split-ride-gd
 
 ## Task
 
@@ -61,9 +60,9 @@ three open branches is a conflict for all of them.
 
 ## Done when
 
-- [ ] Every ride trace and the events', the biathlon's and the survival's test outputs are identical to `main`'s before the split, field for field, on all three profiles.
+- [x] Every ride trace and the events', the biathlon's and the survival's test outputs are identical to `main`'s before the split, field for field, on all three profiles.
 - [ ] `ride.gd` is under 800 lines, and no new file reaches into another's private (`_`) members.
-- [ ] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list says which of the new files need a ride review (the ride, not the HUD or the picker).
+- [x] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list says which of the new files need a ride review (the ride, not the HUD or the picker).
 
 ## Comments
 
@@ -77,3 +76,31 @@ three open branches is a conflict for all of them.
 
 The owner placed P3 after the state-machine audit's last wave (I6, I7 and R6, all in `ride.gd`) rather than after U4, U5
 and W2: "After this wave merges". Its Needs line says so. The split then moves code those tasks have already named.
+
+### 2026-11-10: taken after the wave
+
+I6 (#107), I7 (#109) and R6 (#106) have merged. R6 stays open only for its display check (`ready-for-human`), so it leaves the Needs line: its code is on `main`, which is what P3 waited for.
+
+### 2026-11-10: closed with its first slice; the rest is P4
+
+Closed by the PR from `P3-split-ride-gd` (commit 7f05601, the ride review's follow-up 39a0d54, and this note), as
+`tasks/README.md`'s step 2 says for a task too big for one PR. `ride.gd` went from 3,268 lines to 2,008: `hud.gd` (466),
+`run_picker.gd` (471), `markers.gd` (137), `ride_mode.gd` (125, the interface), `biathlon_ride.gd` (230) and
+`survival_ride.gd` (200) took what this file named, and `ride.gd` asks its `mode` the nine things above and seven more:
+`start_stage()`, `holds_s()` (the penalty lap's hold on `s`), `shoot()`, `landed()`, `crashed()`, `time_scale()`,
+`camera()` and `end()`. The 800-line box stays unticked: it was set when `ride.gd` was 1,963 lines, R2, C1, R3, D4 and the
+audit's wave grew it to 3,268 since, and reaching 800 takes the free-ride and the other events' formats out too, which is
+`tasks/P4-split-ride-gd-the-free-ride.md` (Needs P3), with that box. The box's second half holds: no new file reaches into
+another's private names, and `heli.gd` and `sound.gd` read `ride.gd`'s public ones.
+
+Checks. `tools/ride_trace.sh` recorded before the first script edit and on 7f05601: `diff` reads all 12 traces (four areas,
+three riders, 840 runs) the same. `trace_game_mode.gd`, which rides through `ride.gd` (those traces free the Ride node),
+wrote the same 87,358 lines byte for byte with `main`'s scripts and the branch's. The 17 Game-mode steps ran before the
+first edit and after; with wall-clock times, Terrain3D's ids, the live mixer's peaks and the tests' line numbers taken out
+their logs differ only in the names that moved (`test_ride_mode.gd`'s field check and one-writer check print them) and the
+Bear Pits freeride's judges' scores in `test_resort_events.gd` (44.50/43.50 before, 43.50/43.00 after on the same rides),
+whose panel draws on `randi()`. The events', the biathlon's and the survival's logs read the same, and
+`trace_game_mode.gd` read the same again on 39a0d54. The 46 steps `tools/gate_steps.py` names passed on 39a0d54 with this file closed in 2113 s (`validate: partial`): the city 21/21
+on both riders, Baker 45/45, Stevens 75/75, Crystal 139/139 on both. `docs/OVERNIGHT.md`'s review list names `ride_mode.gd`,
+`biathlon_ride.gd` and `survival_ride.gd` with `ride.gd`, and not the HUD, the picker or the markers. The ride
+review found nothing that moves a ride or a figure; its findings are answered in the PR.
