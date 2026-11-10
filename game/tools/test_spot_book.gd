@@ -627,7 +627,7 @@ func _near_m(s: Dictionary, pts: Array) -> float:
 ## Holds the rider high over p while Terrain3D builds its collision round the camera, in the air and still.
 func _hover(p: Vector3) -> void:
 	var rider: CharacterBody3D = _ride.rider
-	_ride._pause_rider(false)
+	_ride.hold_rider(_ride.Hold.MENU, false)  # the test rides the rider under the run picker
 	rider.visible = true
 	_cam.current = true
 	_ride._terrain.set_camera(_cam)
@@ -661,7 +661,7 @@ func _drop(line: PackedVector3Array, s: float) -> Dictionary:
 
 func _stop() -> void:
 	_ride.rider.driver = null
-	_ride._pause_rider(true)
+	_ride.hold_rider(_ride.Hold.MENU, true)
 	_ride.rider.visible = false
 
 

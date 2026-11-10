@@ -516,7 +516,7 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	ride.count = 0.0
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._pause_rider(true)
+	ride.hold_rider(ride.Hold.PAUSE, true)  # still where it is put: a hold the test owns, let go for the real ride below
 	var w = ride.scoring.watch
 	var r: CharacterBody3D = ride.rider
 	var air := func(name: String, spin: float) -> Dictionary:
@@ -549,6 +549,7 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	ok = _check("the run's difficulty counts the 1080 once: %.2f, not %.2f" % [d, (48.0 + 48.0 + 16.0) / 6.0], is_equal_approx(d, (48.0 + 16.0) / 6.0)) and ok
 	# The rule mustn't cost a run that only goes forward: ridden down the real line with a 360 off each air,
 	# the line never reads as going back and no hit is lost.
+	ride.hold_rider(ride.Hold.PAUSE, false)
 	ride._next()
 	ride.count = 0.0
 	while ride.state == ride.State.COUNT:

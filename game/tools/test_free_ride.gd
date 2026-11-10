@@ -17,6 +17,9 @@
 #      passes in the time lapse in a fraction of its simulated time, which the clock counts, and time runs as it did
 #      stepping up, steering, paused and off skins; R keeps the skins on, and stops a change-over; a start on skins in a
 #      gate starts nothing; and an event ridden into from the ride has no budget.
+#   8. what holds the rider still is named (task I6): a put-back's wait, the heli's map, the bus and the walker out each
+#      take their own hold, the rider's physics is on exactly when none is held, and the walker rides on under the rider's
+#      own hold but not under one on the whole ride.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -103,7 +106,7 @@ func _run() -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	ride._use_profile("ski")
 	var ok := true
-	for section in [_keys_at_go, _flat_push, _the_map, _put_back, _gates, _the_pause, _skins, _city_sessions]:
+	for section in [_keys_at_go, _flat_push, _the_map, _put_back, _held_still, _gates, _the_pause, _skins, _city_sessions]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -343,11 +346,55 @@ func _put_back(ride: Node) -> bool:
 	ride._free_ride_back("asked")
 	ride._toggle_free()
 	ride._toggle_free()
-	var held: bool = not r.is_physics_processing()
+	var held: bool = not r.is_physics_processing() and ride._held.keys() == [ride.Hold.PUT_BACK]
 	for i in Engine.physics_ticks_per_second:
 		await physics_frame
-	ok = _check("the free camera on and off during a put-back's wait: still waiting, then riding", held and r.is_physics_processing()) and ok
+	ok = _check("the free camera on and off during a put-back's wait: still waiting on its hold alone, then riding with none",
+			held and r.is_physics_processing() and ride._held.is_empty()) and ok
 	return ok
+
+
+## Each hold in a free-ride by its name (task I6): the heli's map, the bus, the walker out and a put-back on foot. The
+## rider's physics is on exactly when none is held; the walker's, under the rider's own hold (on foot) and no other.
+func _held_still(ride: Node) -> bool:
+	print("Held still")
+	ride.start_free_ride(STREET_A, (STREET_B - STREET_A).normalized())
+	await _until_riding(ride)
+	var r: CharacterBody3D = ride.rider
+	var ok := _check("riding: nothing held, the rider's physics on", ride._held.is_empty() and r.is_physics_processing())
+	ride.phone_heli()
+	ok = _check("H: the heli's map up, its hold alone (%s), the rider's physics off" % _holds(ride), ride.state == ride.State.HELI
+			and ride._held.keys() == [ride.Hold.HELI] and not r.is_physics_processing()) and ok
+	ride._overlay.cancel_pick()
+	ok = _check("no pick: riding, nothing held, the rider's physics on", ride.state == ride.State.RIDE and ride._held.is_empty()
+			and r.is_physics_processing()) and ok
+	ride.hold_for_bus(true)
+	ok = _check("the bus loading: its hold alone, the rider's physics off", ride._held.keys() == [ride.Hold.BUS] and not r.is_physics_processing()) and ok
+	ride.hold_for_bus(false)
+	ok = _check("let go by the bus: nothing held, the rider's physics on", ride._held.is_empty() and r.is_physics_processing()) and ok
+	ride._step_out()
+	var w: CharacterBody3D = ride.walker
+	ok = _check("stepped out: the foot's hold alone, the rider's physics off and the walker's on", ride._held.keys() == [ride.Hold.FOOT]
+			and not r.is_physics_processing() and w.is_physics_processing()) and ok
+	ride._free_ride_back("asked")
+	ok = _check("put back on foot: the put-back's hold beside the foot's (%s), the walker held too" % _holds(ride),
+			ride._held.size() == 2 and ride.is_held(ride.Hold.PUT_BACK) and ride.is_held(ride.Hold.FOOT) and not w.is_physics_processing()
+			and not r.is_physics_processing()) and ok
+	for i in Engine.physics_ticks_per_second:
+		await physics_frame
+	ok = _check("its wait over: the foot's hold alone, the walker walking again", ride._held.keys() == [ride.Hold.FOOT] and w.is_physics_processing()
+			and not r.is_physics_processing()) and ok
+	ride._click_in()
+	ok = _check("clicked in: nothing held, the rider's physics on, the walker's off", ride._held.is_empty() and r.is_physics_processing()
+			and not w.is_physics_processing()) and ok
+	ride._show_menu()
+	await physics_frame
+	return _check("the menu: its hold alone", ride._held.keys() == [ride.Hold.MENU] and not r.is_physics_processing()) and ok
+
+
+## Holds' names, for the messages.
+func _holds(ride: Node) -> String:
+	return ", ".join(PackedStringArray(ride._held.keys().map(func(k: int) -> String: return ride.Hold.find_key(k))))
 
 
 ## Puts the rider at p and waits for the reset: for why, to the nearest clear place, on its feet after.

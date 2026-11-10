@@ -94,6 +94,7 @@ func _run() -> void:
 	await _rule_checks()
 	await _signal_checks()
 	await _course_checks()
+	await _count_after_free_cam()
 	await _modes_checks()
 	ride.state = ride.State.MENU  # after a held rider: nothing is riding
 	await _volume_checks()
@@ -359,6 +360,25 @@ func _course_checks() -> void:
 	await physics_frame
 	_check("a best time: %s" % str(_names()), _names() == ["best"])
 	ride.new_best = false
+
+
+## Tab in the count and back on the same number (task I6): the number beeps once, not again after the free camera.
+func _count_after_free_cam() -> void:
+	sound.heard.clear()
+	ride.count = ride.COUNT_S - 0.5  # 3 on the screen, with half a second to the 2
+	ride.state = ride.State.COUNT
+	await physics_frame
+	await physics_frame
+	ride._toggle_free()
+	await physics_frame
+	await physics_frame
+	var away: bool = ride.state == ride.State.FREE
+	ride._toggle_free()
+	await physics_frame
+	await physics_frame
+	_check("the count's 3, the free camera and back to the 3: one beep (%s)" % str(_heard_frames("beep")),
+			away and ride.state == ride.State.COUNT and ceili(ride.count) == 3 and _heard_frames("beep").size() == 1)
+	ride.state = ride.State.MENU
 
 
 ## The count and the go, as the rule for a best time reads them, without starting a run.
