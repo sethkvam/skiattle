@@ -15,6 +15,9 @@
 # On the splitboard T changes over to skins and back on a plain run, an event refuses it
 # until a mode allows it, and tour_from() and a respawn do what R2's free-ride will call them for. And
 # a walk on skins up First Hill: real ground's creases, where a walk once stood vibrating on a 26° cell.
+# The rider's holds and the time scale each have one owner in the scripts (task I6): the pause, the count and the mat
+# hold the rider by name, the pause panel's views read as it walks them, and a page over the run picker parks the free
+# camera.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 extends SceneTree
@@ -53,6 +56,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	_saves = Scratch.saves()
 	var ok := _player_files_kept_out()
+	ok = _one_owner() and ok
 	var scene := await _load()
 	var ride: Node = scene.get_node("Ride")
 	if "--layout" in OS.get_cmdline_user_args():  # the HUD's layout alone (U1)
@@ -78,16 +82,20 @@ func _run() -> void:
 	ride._start(ride.courses[0])
 	for i in 60:
 		await physics_frame
-	ok = _check("counting down, clock stopped", ride.state == ride.State.COUNT and ride.clock == 0.0) and ok
+	ok = _check("counting down, clock stopped, the count's hold the only one (%s)" % _holds(ride), ride.state == ride.State.COUNT and ride.clock == 0.0
+			and ride._held.keys() == [ride.Hold.COUNT] and not ride.rider.is_physics_processing()) and ok
 	var count_was: float = ride.count
 	await _tap(KEY_ESCAPE)
 	for i in 30:
 		await physics_frame
-	ok = _check("Esc in the count holds it at %.2f s" % count_was, paused and absf(ride.count - count_was) < 0.05 and ride.state == ride.State.COUNT) and ok
+	ok = _check("Esc in the count holds it at %.2f s, the pause's hold beside the count's (%s)" % [count_was, _holds(ride)], paused
+			and absf(ride.count - count_was) < 0.05 and ride.state == ride.State.COUNT and ride.is_held(ride.Hold.PAUSE)
+			and ride.is_held(ride.Hold.COUNT)) and ok
 	await _tap(KEY_ESCAPE)
 	for i in 150:
 		await physics_frame
-	ok = _check("riding after the count", ride.state == ride.State.RIDE and not paused) and ok
+	ok = _check("riding after the count, nothing held and the rider's physics on", ride.state == ride.State.RIDE and not paused
+			and ride._held.is_empty() and ride.rider.is_physics_processing()) and ok
 	ok = await _tuck_on_the_keys(ride) and ok
 	ok = await _web_key(scene, ride) and ok
 	_key(KEY_P)
@@ -118,6 +126,8 @@ func _run() -> void:
 			await physics_frame
 		for i in 60:
 			await physics_frame
+		if format == "biathlon":
+			ok = await _on_the_mat(ride) and ok
 		ride._show_menu()
 		await physics_frame
 		ok = _left_as_it_was(ride, at_menu, "a %s left from the ride" % format) and ok
@@ -150,6 +160,7 @@ func _run() -> void:
 	ok = await _finish_waits(ride) and ok
 	ok = await _boost(ride) and ok
 	ok = await _clean_and_assisted(ride) and ok
+	_let_go(ride)
 	ok = await _skins(ride) and ok
 	ride._show_menu()
 	ok = await _hud_layout(ride) and ok
@@ -187,6 +198,49 @@ func _player_files_kept_out() -> bool:
 	return _check("ride.gd names the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
 
 
+## The rider's physics and the time scale each written in one place in the game's scripts (task I6): the rider's
+## physics in ride.gd's _apply_holds(), the time scale in its _apply_time_scale(). Others' riders (o.rider) and the
+## walker are switched there too, and are not the rider.
+func _one_owner() -> bool:
+	var physics := RegEx.create_from_string("(?<![\\w.])rider\\.set_physics_process\\(")
+	var scale := RegEx.create_from_string("Engine\\.time_scale\\s*=[^=]")
+	var where := {"physics": [], "scale": []}
+	for f in DirAccess.get_files_at("res://scripts"):
+		if not f.ends_with(".gd"):
+			continue
+		var func_name := ""
+		for line in FileAccess.get_file_as_string("res://scripts".path_join(f)).split("\n"):
+			if line.begins_with("func ") or line.begins_with("static func "):
+				func_name = line.get_slice("func ", 1).get_slice("(", 0)
+			if physics.search(line):
+				where.physics.append("%s:%s" % [f, func_name])
+			if scale.search(line):
+				where.scale.append("%s:%s" % [f, func_name])
+	var ok := _check("rider.set_physics_process written in one place: %s" % [where.physics], where.physics == ["ride.gd:_apply_holds"])
+	return _check("Engine.time_scale written in one place: %s" % [where.scale], where.scale == ["ride.gd:_apply_time_scale"]) and ok
+
+
+## Holds' names, for the messages.
+func _holds(ride: Node) -> String:
+	return ", ".join(PackedStringArray(ride._held.keys().map(func(k: int) -> String: return ride.Hold.find_key(k))))
+
+
+## On a biathlon's mat (task I6): the mat's hold alone holds the rider, the free camera's replaces it and the mat's comes
+## back with the scope, and the others' holds stay out of it.
+func _on_the_mat(ride: Node) -> bool:
+	ride._start_bout()
+	var ok := _check("on the mat: the mat's hold alone (%s), the rider's physics off" % _holds(ride), ride.state == ride.State.SHOOT
+			and ride._held.keys() == [ride.Hold.MAT] and not ride.rider.is_physics_processing())
+	ride._toggle_free()
+	ok = _check("the free camera from the mat: its hold in the mat's place (%s)" % _holds(ride), ride._held.keys() == [ride.Hold.FREE_CAM]
+			and not ride.rider.is_physics_processing()) and ok
+	ride._toggle_free()
+	for i in 10:
+		await physics_frame
+	return _check("back on the mat: the mat's hold again, the rider still where the mat put it", ride.state == ride.State.SHOOT
+			and ride._held.keys() == [ride.Hold.MAT] and not ride.rider.is_physics_processing() and ride._scope.is_current()) and ok
+
+
 ## Tuck on the keys, not the autopilot: for 5 s, and the speed rises.
 func _tuck_on_the_keys(ride: Node) -> bool:
 	var v0: float = ride.rider.velocity.length()
@@ -208,8 +262,9 @@ func _pause(ride: Node) -> bool:
 	var clock: float = ride.clock
 	var at: Vector3 = ride.rider.global_position
 	var s: float = ride.s
-	var ok := _check("Esc: the tree paused, the panel up with the focus on Resume", paused and panel.visible
-			and panel.get_viewport().gui_get_focus_owner() == panel.find_child("Resume", true, false))
+	var ok := _check("Esc: the tree paused, the panel up with the focus on Resume, its view MAIN, the pause held (%s)" % _holds(ride),
+			paused and panel.visible and panel.get_viewport().gui_get_focus_owner() == panel.find_child("Resume", true, false)
+			and panel.view == panel.View.MAIN and ride._held.keys() == [ride.Hold.PAUSE] and not ride.rider.is_physics_processing())
 	ok = _on_screen("the pause panel", panel) and ok
 	for i in 120:
 		await physics_frame
@@ -218,15 +273,17 @@ func _pause(ride: Node) -> bool:
 	await _tap(KEY_ESCAPE)
 	for i in 30:
 		await physics_frame
-	ok = _check("Esc again: on it rides, the clock at %.3f s" % ride.clock, not paused and not panel.visible and ride.clock > clock + 0.4
-			and ride.state == ride.State.RIDE) and ok
+	ok = _check("Esc again: on it rides, the clock at %.3f s, the view HIDDEN and nothing held" % ride.clock, not paused and not panel.visible
+			and ride.clock > clock + 0.4 and ride.state == ride.State.RIDE and panel.view == panel.View.HIDDEN and ride._held.is_empty()
+			and ride.rider.is_physics_processing()) and ok
 	clock = ride.clock
 	# Tab, with a button holding the focus, as it does in the pause: the focus key is Tab too.
 	await _tap(KEY_ESCAPE)
 	clock = ride.clock
 	await _tap(KEY_TAB)
-	ok = _check("Tab from the pause: the free camera, the tree running, the ride held", ride.state == ride.State.FREE and not paused
-			and not panel.visible and ride.free_cam.is_current() and ride.clock == clock and not ride.rider.is_physics_processing()) and ok
+	ok = _check("Tab from the pause: the free camera, the tree running, the ride held by the free camera's hold alone (%s), the view FREE_CAM" % _holds(ride),
+			ride.state == ride.State.FREE and not paused and not panel.visible and ride.free_cam.is_current() and ride.clock == clock
+			and not ride.rider.is_physics_processing() and ride._held.keys() == [ride.Hold.FREE_CAM] and panel.view == panel.View.FREE_CAM) and ok
 	# Its first drag turns the view from where the chase camera looked, not from where the free camera last was.
 	var looked: Vector3 = ride.free_cam.rotation
 	var right := InputEventMouseButton.new()
@@ -247,20 +304,23 @@ func _pause(ride: Node) -> bool:
 	ok = _check("the free camera's first drag turns %.4f rad from the chase camera's view (pitch %.4f off)" % [looked.y - turned.y, turned.x - looked.x],
 			absf(looked.y - turned.y - 0.003) < 1e-4 and absf(turned.x - looked.x) < 1e-4) and ok
 	await _tap(KEY_TAB)
-	ok = _check("Tab again: back in the pause", ride.state == ride.State.RIDE and paused and panel.visible and ride.chase.is_current() and ride.clock == clock) and ok
+	ok = _check("Tab again: back in the pause", ride.state == ride.State.RIDE and paused and panel.visible and ride.chase.is_current() and ride.clock == clock
+			and panel.view == panel.View.MAIN and ride._held.keys() == [ride.Hold.PAUSE]) and ok
 	await _tap(KEY_TAB)
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc from the free camera: back in the pause too, not out of the run", ride.state == ride.State.RIDE and paused and panel.visible) and ok
 	(panel.find_child("Controls", true, false) as Button).pressed.emit()
 	var page: Control = ride._hud.find_child("ControlsPage", true, false)
-	ok = _check("Controls from the pause: the page in the panel's place, still paused", page.visible and not panel.visible and paused) and ok
+	ok = _check("Controls from the pause: the page in the panel's place, still paused, the view CONTROLS", page.visible and not panel.visible and paused
+			and panel.view == panel.View.CONTROLS and ride.is_held(ride.Hold.PAUSE) and not ride.rider.is_physics_processing()) and ok
 	await _tap(KEY_ESCAPE)
-	ok = _check("Esc on the page: back to the panel, still paused", not page.visible and panel.visible and paused) and ok
+	ok = _check("Esc on the page: back to the panel, still paused, the view MAIN", not page.visible and panel.visible and paused
+			and panel.view == panel.View.MAIN) and ok
 	(panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
 	await physics_frame
-	ok = _check("Restart: the run again from the count", ride.state == ride.State.COUNT and not paused and not panel.visible
-			and ride.clock == 0.0 and ride.s < 1.0) and ok
+	ok = _check("Restart: the run again from the count, the count's hold the only one", ride.state == ride.State.COUNT and not paused and not panel.visible
+			and ride.clock == 0.0 and ride.s < 1.0 and panel.view == panel.View.HIDDEN and ride._held.keys() == [ride.Hold.COUNT]) and ok
 	for i in 200:
 		await physics_frame
 	return ok
@@ -316,7 +376,8 @@ func _cross(ride: Node) -> bool:
 	var clock: float = ride.clock
 	for i in 120:
 		await physics_frame
-	ok = _check("Esc in a cross: the others stop too", paused and ride.others[0].rider.global_position == at and ride.clock == clock) and ok
+	ok = _check("Esc in a cross: the others stop too, their physics held with the rider's", paused and ride.others[0].rider.global_position == at
+			and ride.clock == clock and not ride.others[0].rider.is_physics_processing()) and ok
 	var bracket = ride.bracket
 	(panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
@@ -327,8 +388,8 @@ func _cross(ride: Node) -> bool:
 	await _tap(KEY_ESCAPE)
 	(panel.find_child("Back", true, false) as Button).pressed.emit()
 	var question: Label = panel.find_child("Ask", true, false).get_child(0)
-	ok = _check("Back to the runs from a cross asks: %s" % question.text.replace("\n", " "), paused and question.is_visible_in_tree()
-			and question.text.contains(cross.name) and ride.state == ride.State.RIDE and ride.active_event == cross) and ok
+	ok = _check("Back to the runs from a cross asks: %s (the view ASK)" % question.text.replace("\n", " "), paused and question.is_visible_in_tree()
+			and question.text.contains(cross.name) and ride.state == ride.State.RIDE and ride.active_event == cross and panel.view == panel.View.ASK) and ok
 	await process_frame
 	ok = _on_screen("the question", panel) and _check("the question fills the panel's width (%.0f px)" % question.size.x, question.size.x > 400.0) and ok
 	(panel.find_child("Stay", true, false) as Button).pressed.emit()
@@ -351,9 +412,11 @@ func _cross(ride: Node) -> bool:
 		await physics_frame
 	ok = _check("all in: the stage's result, Enter for the next", ride.state == ride.State.DONE and ride._result == ride.Result.READY_NEXT) and ok
 	await _tap(KEY_ESCAPE)
-	ok = _check("Esc over the result asks first", paused and question.is_visible_in_tree() and ride.state == ride.State.DONE and ride.active_event == cross) and ok
+	ok = _check("Esc over the result asks first (the view ASK_ONLY)", paused and question.is_visible_in_tree() and ride.state == ride.State.DONE
+			and ride.active_event == cross and panel.view == panel.View.ASK_ONLY) and ok
 	await _tap(KEY_ESCAPE)
-	ok = _check("Esc on that question: back to the result", not paused and not panel.visible and ride.state == ride.State.DONE and ride.active_event == cross) and ok
+	ok = _check("Esc on that question: back to the result (HIDDEN)", not paused and not panel.visible and ride.state == ride.State.DONE
+			and ride.active_event == cross and panel.view == panel.View.HIDDEN) and ok
 	await _tap(KEY_ESCAPE)
 	(panel.find_child("Forfeit", true, false) as Button).pressed.emit()
 	await physics_frame
@@ -366,8 +429,10 @@ func _cross(ride: Node) -> bool:
 func _controls_page(ride: Node) -> bool:
 	var button: Button = ride._menu.find_child("ControlsButton", true, false)
 	var page: Control = ride._hud.find_child("ControlsPage", true, false)
+	var flying: bool = ride.free_cam.is_processing()
 	button.pressed.emit()
-	var ok := _check("Controls on the run picker: the page in its place", page.visible and not ride._menu.visible)
+	var ok := _check("Controls on the run picker: the page in its place, the free camera parked under it (flying before: %s)" % flying,
+			page.visible and not ride._menu.visible and flying and not ride.free_cam.is_processing())
 	await _tap(KEY_1)
 	ok = _on_screen("the controls page", page) and ok
 	ok = _check("1 on the page doesn't start a run", ride.state == ride.State.MENU and page.visible) and ok
@@ -382,7 +447,8 @@ func _controls_page(ride: Node) -> bool:
 		ok = _check("%s reads %s" % [a, row], row == known[a]) and ok
 	ride.pick_rider("snowskate")
 	await _tap(KEY_ESCAPE)
-	ok = _check("Esc: back to the picker", not page.visible and ride._menu.visible and ride.state == ride.State.MENU) and ok
+	ok = _check("Esc: back to the picker, the free camera flying again", not page.visible and ride._menu.visible and ride.state == ride.State.MENU
+			and ride.free_cam.is_processing()) and ok
 	button.pressed.emit()
 	var tricks: Label = page.find_child("TrickKeys", true, false)
 	ok = _check("the profile's trick keys under the rows", tricks.text == ride._trick_keys_text() and tricks.text.contains("kickflip")) and ok
@@ -399,6 +465,14 @@ func _controls_page(ride: Node) -> bool:
 			and (page.find_child("Keys_ride_test_new", true, false) as Label).text == "F9") and ok
 	InputMap.erase_action("ride_test_new")
 	page.close()
+	var settings: Button = ride._menu.find_child("SettingsButton", true, false)
+	var screen: Control = ride._hud.find_child("SettingsScreen", true, false)
+	if settings and screen:
+		settings.pressed.emit()
+		ok = _check("Settings on the run picker: the screen in its place, the free camera parked under it", screen.visible and not ride._menu.visible
+				and not ride.free_cam.is_processing()) and ok
+		screen.close()
+		ok = _check("closed: the picker and the flying camera back", ride._menu.visible and ride.free_cam.is_processing()) and ok
 	return ok
 
 
@@ -655,6 +729,9 @@ const MENU_KEEPS := {
 	"_lines": "the rivals' racing lines, cached by course (P3, the audit's \"Also noted\")",
 	"_pool": "the rivals' riders, kept to ride again",
 	"_range_node": "biathlon's targets, built once",
+	"_scope": "biathlon's view down the sights, built once (_start_bout())",
+	"_reticle": "biathlon's sight, built once and hidden",
+	"_before_free": "the state the last free camera was opened from: _toggle_free() sets it",
 	"_survival_hud": "survival's HUD, built once and hidden",
 	"_health_bar": "survival's HUD, built once",
 	"_pointer": "survival's HUD, built once",
@@ -749,12 +826,20 @@ static func _landing(tricks: Array, result := "clean", spin := 0.0, flip := 0.0,
 			"tilt_deg": 0.0, "yaw_deg": 0.0, "switch": false, "spin_deg": spin, "flip_deg": flip, "grabs": grabs, "tricks": tricks}
 
 
-## Waits out the count and holds the rider where it stands on the snow, so only the script's tricks count.
+## Waits out the count and holds the rider where it stands on the snow, so only the script's tricks count. The hold is
+## the pause's, standing in for the test's: it lasts through the run's end, as the pause would, and is let go before the
+## next count's GO, so the rider rides that frame as a run's start has it ride (_let_go()).
 func _riding_still(ride: Node) -> void:
+	_let_go(ride)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._pause_rider(true)
+	ride.hold_rider(ride.Hold.PAUSE, true)
 	ride.rider.on_snow = true
+
+
+## Lets go the hold _riding_still() took.
+func _let_go(ride: Node) -> void:
+	ride.hold_rider(ride.Hold.PAUSE, false)
 
 
 ## A scripted trick sequence, on the rider's own signals, with a fixed score: 360 + Safety held 0.5 s

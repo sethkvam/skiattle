@@ -1283,15 +1283,18 @@ func _course_in_event() -> bool:
 	ok = _check("a level-up slows time to %.0f %%, the rider running on, %.2f s of its own clock in a real second, and key 3 takes %s: time back to %.0f %%" % [slow_scale * 100.0, rode, offered.name, Engine.time_scale * 100.0],
 			is_equal_approx(slow_scale, Survival.SLOW) and absf(rode - Survival.SLOW) < 0.02 and r.offer.is_empty() and is_equal_approx(Engine.time_scale, 1.0)
 			and (r.weapons.get(offered.id, 0) if offered.type == "weapon" else r.passives.get(offered.id, 0)) == offered.level) and ok
+	ok = await _two_keys(ride, r) and ok
 	# The free camera, opened in a shuttle's wait at its drop, leaves the rider waiting for its ground.
 	ride._shuttle_pause = ride.SHUTTLE_PAUSE_S
-	ride._pause_rider(true)
+	ride.hold_rider(ride.Hold.SHUTTLE, true)
+	var shuttle_held: bool = not ride.rider.is_physics_processing()
 	await _tap(KEY_TAB)
 	await _tap(KEY_TAB)
-	var waited: bool = not ride.rider.is_physics_processing() and ride._shuttle_pause > 0.0
+	var waited: bool = not ride.rider.is_physics_processing() and ride._shuttle_pause > 0.0 and ride.is_held(ride.Hold.SHUTTLE)
 	for i in 40:
 		await physics_frame
-	ok = _check("back from the free camera in a shuttle's wait: the rider waits it out, then rides", waited and ride.rider.is_physics_processing()) and ok
+	ok = _check("back from the free camera in a shuttle's wait: the rider waits it out, its hold held, then rides with none",
+			shuttle_held and waited and ride.rider.is_physics_processing() and ride._held.is_empty()) and ok
 	await _tap(KEY_ESCAPE)
 	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
@@ -1373,8 +1376,44 @@ func _clock(t: float) -> String:
 	return "%d:%04.1f" % [int(t / 60.0), fmod(t, 60.0)]
 
 
+## Two level-ups waiting, and two choice keys pressed in the same frame (task I6): the first key takes its choice from
+## the offer on the screen, and the second is ignored rather than taking one from the next offer, which nobody has seen.
+func _two_keys(ride: Node, r) -> bool:
+	r.add_xp(r.xp_needed())
+	r.add_xp(r.xp_needed())
+	while r.offer.is_empty():
+		await physics_frame
+	await physics_frame
+	var first: Dictionary = r.offer[0]
+	var levels := _levels_held(r)
+	Input.action_press("ride_choice_1")
+	Input.action_press("ride_choice_2")
+	await physics_frame
+	await physics_frame
+	Input.action_release("ride_choice_1")
+	Input.action_release("ride_choice_2")
+	var took: int = _levels_held(r) - levels
+	var ok := _check("keys 1 and 2 in one frame with two level-ups waiting: %d choice taken (%s), the next offer up and untouched, time still slow (%.0f %%)" % [took, first.name, Engine.time_scale * 100.0],
+			took == (0 if first.type == "first_aid" else 1) and r.offer.size() > 0 and is_equal_approx(Engine.time_scale, Survival.SLOW))
+	r.choose(0)
+	await physics_frame
+	await physics_frame
+	return ok
+
+
+## The levels of every weapon and passive the run holds, summed: one more for each choice taken.
+func _levels_held(r) -> int:
+	var n := 0
+	for id in r.weapons:
+		n += r.weapons[id]
+	for id in r.passives:
+		n += r.passives[id]
+	return n
+
+
 ## Esc in a level-up's slow time: the run, its clock, its zombies and the offer's own clock stop. Tab flies the
-## free camera at full speed from there, Tab again comes back, and Esc brings the slow time back as it was.
+## free camera at full speed from there, Tab again comes back, the controls page holds it as the panel does (the
+## project's time while it is up), and Esc brings the slow time back as it was.
 func _pause_in_slow_time(ride: Node, r) -> bool:
 	var slow := Engine.time_scale
 	await _tap(KEY_ESCAPE)
@@ -1391,6 +1430,14 @@ func _pause_in_slow_time(ride: Node, r) -> bool:
 			and Engine.time_scale == 1.0 and r.t == t) and ok
 	await _tap(KEY_TAB)
 	ok = _check("Tab again: back in the pause", paused and ride.state == ride.State.RIDE and ride._pause.visible) and ok
+	(ride._pause.find_child("Controls", true, false) as Button).pressed.emit()
+	var page: Control = ride._hud.find_child("ControlsPage", true, false)
+	for i in 30:
+		await physics_frame
+	ok = _check("the controls page from there: still stopped (%.2f s), the project's time" % r.t,
+			page.visible and paused and r.t == t and Engine.time_scale == 1.0 and not ride.rider.is_physics_processing()) and ok
+	await _tap(KEY_ESCAPE)
+	ok = _check("Esc on the page: back in the pause", paused and ride._pause.visible and not page.visible) and ok
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc: the slow time back as it was (%.0f %%), the offer still up" % [Engine.time_scale * 100.0],
 			not paused and is_equal_approx(Engine.time_scale, slow) and is_equal_approx(slow, Survival.SLOW) and absf(r.offer_left - left) < 0.5 and not r.offer.is_empty()) and ok
