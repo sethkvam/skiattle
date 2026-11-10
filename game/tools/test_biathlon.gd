@@ -143,9 +143,10 @@ func _heart() -> bool:
 
 
 ## The race owns its order: no script but biathlon.gd writes a field of it, or of its parts, through the ride's
-## `biathlon`. ride.gd calls its steps instead (start_bout(), fire(), end_bout(), lap_at(), next_loop(), finish(), fell()).
+## `biathlon` or as the `race` biathlon_ride.gd and hud.gd hold it (task P3). biathlon_ride.gd calls its steps instead
+## (start_bout(), fire(), end_bout(), lap_at(), next_loop(), finish(), fell()).
 func _owns_its_order() -> bool:
-	var write := RegEx.create_from_string("\\bbiathlon(\\.[A-Za-z_]\\w*)+\\s*(=|\\+=|-=|\\*=|/=)(?!=)")
+	var write := RegEx.create_from_string("\\b(biathlon|race)(\\.[A-Za-z_]\\w*)+\\s*(=|\\+=|-=|\\*=|/=)(?!=)")
 	var found := []
 	for f in DirAccess.get_files_at("res://scripts"):
 		if not f.ends_with(".gd") or f == "biathlon.gd":

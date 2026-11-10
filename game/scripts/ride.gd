@@ -1324,6 +1324,8 @@ func _end_event() -> void:
 	if mode:  # the format's own state, its holds, its HUD and the rifle, let go together (ride_mode.gd's end())
 		mode.end()
 		mode = null
+	biathlon = null  # and a race or a run handed in with no event (test_sound.gd's), as every event's end cleared them
+	survival = null
 	_set_lapse(1)  # a survival's slow time, and a free-ride's lapse
 	tour_allowed = false  # and with it the step-up's budget
 	stopping = false

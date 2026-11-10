@@ -195,15 +195,17 @@ func _player_files_kept_out() -> bool:
 			unscratched.append(f)
 	var ok := _check("no test names the user folder (%s)" % ", ".join(named), named.is_empty())
 	ok = _check("every test that keeps the Ride node has a scratch folder (%s)" % ", ".join(unscratched), unscratched.is_empty()) and ok
-	var in_ride := FileAccess.get_file_as_string("res://scripts/ride.gd").count(folder)
-	return _check("ride.gd names the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
+	var in_ride := 0
+	for f in ["ride", "hud", "run_picker", "markers", "ride_mode", "biathlon_ride", "survival_ride"]:  # ride.gd and its files (P3)
+		in_ride += FileAccess.get_file_as_string("res://scripts/%s.gd" % f).count(folder)
+	return _check("ride.gd and its files name the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
 
 
 ## The rider's physics and the time scale each written in one place in the game's scripts (task I6): the rider's
 ## physics in ride.gd's _apply_holds(), the time scale in its apply_time_scale(). Others' riders (o.rider) and the
-## walker are switched there too, and are not the rider.
+## walker are switched there too, and are not the rider; the formats' and the HUD's files reach the rider as ride.rider.
 func _one_owner() -> bool:
-	var physics := RegEx.create_from_string("(?<![\\w.])rider\\.set_physics_process\\(")
+	var physics := RegEx.create_from_string("(?<![\\w.])(_?ride\\.)?rider\\.set_physics_process\\(")
 	var scale := RegEx.create_from_string("Engine\\.time_scale\\s*=[^=]")
 	var where := {"physics": [], "scale": []}
 	for f in DirAccess.get_files_at("res://scripts"):
