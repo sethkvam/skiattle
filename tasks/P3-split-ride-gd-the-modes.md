@@ -62,7 +62,7 @@ three open branches is a conflict for all of them.
 
 - [x] Every ride trace and the events', the biathlon's and the survival's test outputs are identical to `main`'s before the split, field for field, on all three profiles.
 - [ ] `ride.gd` is under 800 lines, and no new file reaches into another's private (`_`) members.
-- [ ] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list says which of the new files need a ride review (the ride, not the HUD or the picker).
+- [x] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list says which of the new files need a ride review (the ride, not the HUD or the picker).
 
 ## Comments
 
@@ -83,7 +83,7 @@ I6 (#107), I7 (#109) and R6 (#106) have merged. R6 stays open only for its displ
 
 ### 2026-11-10: closed with its first slice; the rest is P4
 
-Closed by the PR from `P3-split-ride-gd` (commit 7f05601, the ride review's follow-up REVIEW_SHA, and this note), as
+Closed by the PR from `P3-split-ride-gd` (commit 7f05601, the ride review's follow-up 39a0d54, and this note), as
 `tasks/README.md`'s step 2 says for a task too big for one PR. `ride.gd` went from 3,268 lines to 2,008: `hud.gd` (466),
 `run_picker.gd` (471), `markers.gd` (137), `ride_mode.gd` (125, the interface), `biathlon_ride.gd` (230) and
 `survival_ride.gd` (200) took what this file named, and `ride.gd` asks its `mode` the nine things above and seven more:
@@ -99,5 +99,8 @@ wrote the same 87,358 lines byte for byte with `main`'s scripts and the branch's
 first edit and after; with wall-clock times, Terrain3D's ids, the live mixer's peaks and the tests' line numbers taken out
 their logs differ only in the names that moved (`test_ride_mode.gd`'s field check and one-writer check print them) and the
 Bear Pits freeride's judges' scores in `test_resort_events.gd` (44.50/43.50 before, 43.50/43.00 after on the same rides),
-whose panel draws on `randi()`. The events', the biathlon's and the survival's logs read the same. GATE_LINE The ride
+whose panel draws on `randi()`. The events', the biathlon's and the survival's logs read the same, and
+`trace_game_mode.gd` read the same again on 39a0d54. The 46 steps `tools/gate_steps.py` names passed on 39a0d54 with this file closed in 2113 s (`validate: partial`): the city 21/21
+on both riders, Baker 45/45, Stevens 75/75, Crystal 139/139 on both. `docs/OVERNIGHT.md`'s review list names `ride_mode.gd`,
+`biathlon_ride.gd` and `survival_ride.gd` with `ride.gd`, and not the HUD, the picker or the markers. The ride
 review found nothing that moves a ride or a figure; its findings are answered in the PR.
