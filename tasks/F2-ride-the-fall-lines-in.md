@@ -46,10 +46,10 @@ section and Verification rows.
   writes them, and `test_runs.gd` rides kind "fall line" by default. Box 1: the gate's `city_runs_ski` and
   `city_runs_snowboard` read 21 runs, all pass, the six fall lines among them; none is taken out of the picker. Box 2:
   High Point ends 198 m short, at the foot of the hump the survival stalled on, and finishes in 371.9 s on skis and
-  385.7 s on the board; the survival's known limit says so. Box 3: `tools/ride_trace.sh record` on `main`'s
+  385.6 s on the board (385.7 before T6 merged); the survival's known limit says so. Box 3: `tools/ride_trace.sh record` on `main`'s
   `test_runs.gd` and scene, and on this branch: the 15 hand-picked and event courses are the same on every tick on
   skis and on the board; the `ride-reviewer` read the diff, and the PR answers its findings. The full gate
   (`tools/validate.sh`, as `tools/gate_steps.py` names for a diff that touches it) passed at 8246e65 in 2688 s,
-  `validate: ok (all)`. The survival's seed-13 figures moved (12:05.1 gold on skis, 11:25.8 on the board; 11:31.1 and
+  `validate: ok (all)`. The survival's seed-13 figures moved (12:05.1 gold on skis, 11:26.0 on the board with T6 merged; 11:31.1 and
   11:41.1 on `main`, each ridden twice), and the README says so. After the merge the main checkout needs
   `51_runs.py --fall-lines` and `make city-scene`, or its city ride steps ride the old lines and fail.
