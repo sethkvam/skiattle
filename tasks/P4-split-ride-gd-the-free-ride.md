@@ -1,10 +1,10 @@
 # P4: Split ride.gd: the free-ride and the events' formats out of the ride
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Game mode
 Needs: P3
-Branch: -
+Branch: P4-split-ride-gd-free-ride
 
 ## Task
 
