@@ -805,13 +805,6 @@ def main():
     print(f"{nb} bridges ({nb_hidden} under other decks end to end), Space Needle, lakes, {tree_info['count']} trees "
           f"in {time.time()-t0:.0f}s", flush=True)
 
-    courses = gpd.read_file(OUT / "courses.gpkg")
-    course_out = []
-    for _, c in courses.head(6).iterrows():
-        pts = np.asarray(c.geometry.coords)[::3]
-        course_out.append({"name": c["name"], "drop_m": c.drop_m, "length_m": c.length_m,
-                           "points": [[gx(x), engine_y(z, k) + 1.0, gz(y)] for x, y, z in pts]})
-
     manifest = {
         "exaggeration": k,
         "height_mapping": {"function": "config.engine_y", "msl_m": PUGET_MSL, "shore_band_m": SHORE_BAND_M},
@@ -840,7 +833,7 @@ def main():
         "terrain_fills": [{"ring": [[round(x, 2), round(y_, 2)] for x, y_ in q.exterior.coords], "z_m": round(z, 2)}
                           for poly, z in fills for q in getattr(poly, "geoms", [poly])],
         "pier_decks_y": decks,
-        "courses": course_out,
+        "courses": [],  # 51_runs.py, next, lays the fall lines (40_courses.py's traces) and the hand-picked runs
     }
     (ENGINE / "manifest.json").write_text(json.dumps(manifest))
     (ROOT / "game" / "manifest.json").write_text(json.dumps(manifest))

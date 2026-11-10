@@ -1,6 +1,6 @@
-# Rides every hand-picked run and event course (pipeline/features.py) with the autopilot under the
-# game's own physics (Jolt, Terrain3D's collision, the building and landmark trimeshes, the streamed
-# tree trunks, the built features), headless:
+# Rides every hand-picked run, fall line (51_runs.py lays them, task F2) and event course (pipeline/features.py)
+# with the autopilot under the game's own physics (Jolt, Terrain3D's collision, the building and landmark
+# trimeshes, the streamed tree trunks, the built features), headless:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd [-- <course node> ...]
 # A run passes when the rider reaches the finish, never strays more than MAX_OFFSET m from the
 # line, never moves slower than 0.6 m/s for STUCK_S s, and never crashes (loses more than CRASH_MS
@@ -106,7 +106,7 @@ func _run() -> void:
 			quit(2)
 			return
 	for p: Path3D in paths:
-		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event"] or (not in_order and only.size() > 0 and not String(p.name) in only):
+		if not String(p.get_meta("kind", "")) in ["hand-picked", "piste", "event", "fall line"] or (not in_order and only.size() > 0 and not String(p.name) in only):
 			continue
 		var t_run := Time.get_ticks_msec()
 		var course = Course.from_path(p)

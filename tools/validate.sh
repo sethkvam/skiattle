@@ -198,8 +198,11 @@ run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
-	run_godot city_runs_ski 900 --script res://tools/test_runs.gd -- --rider ski
-	run_godot city_runs_snowboard 900 --script res://tools/test_runs.gd -- --rider snowboard
+	# Every city course must pass (test_runs.gd exits 1 on any failure): the 12 hand-picked runs, the 3 event courses
+	# and, since F2, the 6 fall lines. The 21 took 539 s a profile at a load of 30, two at once; the limit has room
+	# for twice that load.
+	run_godot city_runs_ski 1800 --script res://tools/test_runs.gd -- --rider ski
+	run_godot city_runs_snowboard 1800 --script res://tools/test_runs.gd -- --rider snowboard
 	run_godot start_check 300 --script res://tools/test_start_check.gd
 	run_step ride_order sh tools/ride_order.sh "$logdir/ride_order"
 	run_godot features 300 --script res://tools/test_features.gd
