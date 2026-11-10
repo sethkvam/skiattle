@@ -246,7 +246,7 @@ about 2 min.
 
 | Fall line | Laid, of the trace | Off the trace, most and median | The corridor widened | Start and end | Skis | Snowboard |
 |---|---|---|---|---|---|---|
-| High Point | 3.74 km of 4.09 | 82 m, 4.0 m | round a block at 2.23 and 2.29 km (50 m), a 6 m drop at 95 m (100 m), a 47 m drop at 3.43 km (200 m) | ends 198 m short, at the foot of the last hump: 7 m up, at up to 20° | 371.9 s | 385.7 s |
+| High Point | 3.74 km of 4.09 | 82 m, 4.0 m | round a block at 2.23 and 2.29 km (50 m), a 6 m drop at 95 m (100 m), a 47 m drop at 3.43 km (200 m) | ends 198 m short, at the foot of the last hump: 7 m up, at up to 20° | 371.9 s | 385.6 s |
 | Uptown | 1.77 km of 1.78 | 90 m, 8.0 m | a 36 m drop at 125 m (200 m) | | 165.0 s | 168.7 s |
 | Capitol Hill | 2.40 km of 2.21 | 110 m, 5.7 m | round a block at 1.62 km (100 m), a 6 m drop at its start and a 22 m drop at 0.88 km (200 m) | starts 18 m in, off the water tower's mound | 276.4 s, 6 falls | 279.1 s, 5 falls |
 | Queen Anne | 2.40 km of 2.33 | 202 m, 6.0 m | a 3 m drop at 19 m and an 18 m drop at 1.0 km (200 m) | starts 46 m in | 225.4 s | 232.2 s |
@@ -2185,10 +2185,10 @@ the nearest start and points at it.
 
 | Autopilot, seed 13 | Skis | Snowboard |
 |---|---|---|
-| Survived | 12:05.1 | 11:25.8 |
-| Kills (bowled over) | 4,466 (29) | 2,946 (20) |
-| Level at 5:00, at 10:00, at the end | 8, 16, 27 | 8, 16, 24 |
-| Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
+| Survived | 12:05.1 | 11:26.0 |
+| Kills (bowled over) | 4,466 (29) | 2,166 (33) |
+| Level at 5:00, at 10:00, at the end | 8, 16, 27 | 8, 14, 20 |
+| Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 5 |
 | Medal | Gold | Silver |
 
 **The cost.** With 300 alive, every weapon and passive at its last level and on the real map, the simulation
@@ -2267,7 +2267,8 @@ Known limits:
   it dies between 11:15 and 11:46, all silver, so gold takes 14 s or more past its best (that sweep came before F1
   moved High Point's start and S8's spots; on `main` at fcb7ad8 seed 13 reached 11:31.1 on skis and 11:41.1 on the board,
   where this table had 11:38.2 and 11:08.8, and since F2 laid the fall lines anew, with the survival keeping every course
-  live, it reaches 12:05.1 on skis, gold, and 11:25.8 on the board; each the same twice). Its health before 10:00
+  live, it reaches 12:05.1 on skis, gold, and 11:25.8 on the board, each the same twice; with T6's contact order merged,
+  the board's is 11:26.0). Its health before 10:00
   never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
   level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
   these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
