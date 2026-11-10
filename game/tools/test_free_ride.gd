@@ -122,7 +122,7 @@ func _run() -> void:
 func _keys_at_go(ride: Node) -> bool:
 	print("A flip key held at GO")
 	Input.action_press(FLIP_KEY)
-	ride._start(ride.courses[0])
+	ride.start_run(ride.courses[0])
 	await _until_riding(ride)
 	var ok := await _came_down(ride, "the first start")
 	Input.action_press(FLIP_KEY)
@@ -204,7 +204,7 @@ func _flat_push(ride: Node) -> bool:
 	for i in frames:
 		await physics_frame
 		var p: Vector3 = r.global_position
-		var h: float = ride._terrain.data.get_height(p)
+		var h: float = ride.terrain.data.get_height(p)
 		low = minf(low, h)
 		high = maxf(high, h)
 		off = maxf(off, _off_line(p, STREET_A, STREET_B))
@@ -246,9 +246,9 @@ func _flat_push(ride: Node) -> bool:
 
 func _the_map(ride: Node) -> bool:
 	print("The map")
-	var o = ride._map_overlay()
+	var o = ride.map_overlay()
 	var t0 := Time.get_ticks_msec()
-	var places = ride._free_places()
+	var places = ride.free_places()
 	var marks: Array = places.marks
 	var runs: Array = marks.filter(func(m): return m.kind == "run")
 	var stops: Array = marks.filter(func(m): return m.kind == "stop")
@@ -274,9 +274,9 @@ func _the_map(ride: Node) -> bool:
 	await process_frame
 	# A pick there starts the ride there, snapping to a mark near it.
 	ride._show_menu()
-	ride._pick_free_ride_start()
+	ride.picker.pick_free_ride_start()
 	await process_frame
-	ok = _check("the menu's button opens the map to pick on (%s)" % o.size, o.picking and o.visible and not ride._menu.visible and o.size.x > 0.0) and ok
+	ok = _check("the menu's button opens the map to pick on (%s)" % o.size, o.picking and o.visible and not ride.picker.visible and o.size.x > 0.0) and ok
 	_press(KEY_1)
 	await process_frame
 	await process_frame
@@ -288,16 +288,16 @@ func _the_map(ride: Node) -> bool:
 	ok = _check("a pick on open ground starts there: %.1f m off it, the map shut" % _flat_m(ride.rider.global_position, FAR_OFF),
 			ride.free_ride != null and ride.state == ride.State.COUNT and not o.visible and _flat_m(ride.rider.global_position, FAR_OFF) < 40.0) and ok
 	ride._show_menu()
-	ride._pick_free_ride_start()
+	ride.picker.pick_free_ride_start()
 	await process_frame
 	o.pick_at(o.to_px(runs[3].pos) + Vector2(4.0, 0.0))
 	ok = _check("a pick beside a run's start takes it: %.1f m from %s" % [_flat_m(ride.rider.global_position, runs[3].pos), runs[3].name],
 			_flat_m(ride.rider.global_position, runs[3].pos) < 1.0) and ok
 	ride._show_menu()
-	ride._pick_free_ride_start()
+	ride.picker.pick_free_ride_start()
 	await process_frame
 	o.cancel_pick()
-	ok = _check("Esc on the map: back to the menu", not o.visible and ride._menu.visible and ride.free_ride == null) and ok
+	ok = _check("Esc on the map: back to the menu", not o.visible and ride.picker.visible and ride.free_ride == null) and ok
 	# Where it can't start: under water and on a roof.
 	var wet: Dictionary = places.drop_at(LAKE_UNION.x, LAKE_UNION.z)
 	ok = _check("a start on Lake Union lands on a %s %.0f m away, on dry ground" % [wet.kind, wet.m],
@@ -322,7 +322,7 @@ func _the_map(ride: Node) -> bool:
 
 func _put_back(ride: Node) -> bool:
 	print("Put back")
-	var places = ride._free_places()
+	var places = ride.free_places()
 	ride.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
 	var r: CharacterBody3D = ride.rider
@@ -336,7 +336,7 @@ func _put_back(ride: Node) -> bool:
 	var under := Vector3(FAR_OFF.x, h - FreeRide.OFF_MAP_M - 5.0, FAR_OFF.z)
 	ok = await _reset_to(ride, under, "off the map", "under the ground") and ok
 	# Past the map's edge.
-	var o = ride._map_overlay()
+	var o = ride.map_overlay()
 	var past := Vector3(o.bounds.end.x + 500.0, places.low_y - FreeRide.OFF_MAP_M - 5.0, 0.0)
 	ok = await _reset_to(ride, past, "off the map", "past the map's east edge") and ok
 	# In the Sound, too slow to skim, after its 2 s.
@@ -400,7 +400,7 @@ func _holds(ride: Node) -> String:
 ## Puts the rider at p and waits for the reset: for why, to the nearest clear place, on its feet after.
 func _reset_to(ride: Node, p: Vector3, why: String, what: String) -> bool:
 	var r: CharacterBody3D = ride.rider
-	var places = ride._free_places()
+	var places = ride.free_places()
 	var before: int = ride.free_ride.resets.size()
 	r.driver = null
 	r.place(p, Vector3.FORWARD)
@@ -424,7 +424,7 @@ func _reset_to(ride: Node, p: Vector3, why: String, what: String) -> bool:
 
 func _gates(ride: Node) -> bool:
 	print("Event gates")
-	var places = ride._free_places()
+	var places = ride.free_places()
 	var ok := true
 	var gates: Array = places.gates
 	for i in gates.size():
@@ -448,7 +448,7 @@ func _gates(ride: Node) -> bool:
 	ok = _check("the push is %.1f m/s free-riding and the plank's own %.1f in the event, its own resource again" % [free_push, ride.rider.profile.skate_max],
 			free_push == CITED_MS and ride.rider.profile == ride.profiles[0] and ride.profiles[0].skate_max < CITED_MS) and ok
 	await _leave_event(ride)
-	ok = _check("Leaving it: riding free again at its gate, no event and no menu", ride.free_ride != null and ride.active_event.is_empty() and not ride._menu.visible) and ok
+	ok = _check("Leaving it: riding free again at its gate, no event and no menu", ride.free_ride != null and ride.active_event.is_empty() and not ride.picker.visible) and ok
 	ok = _check("  and the event's ghost gone with it: nothing recording, no figure", ride.ghosts.recording == null and ride.ghosts.figure == null) and ok
 	await _until_riding(ride)
 	for i in Engine.physics_ticks_per_second:
@@ -470,7 +470,7 @@ func _gates(ride: Node) -> bool:
 		ok = _check("  Restart: the event again, still from the ride, with the tree running", ride.active_event.get("id", "") == event_id and ride.free_ride == null
 				and ride._hub_return and not paused and ride.state == ride.State.COUNT) and ok
 		await _leave_event(ride)
-		ok = _check("  and leaving it comes back", ride.free_ride != null and ride.active_event.is_empty() and not ride._menu.visible and not ride._hub_return) and ok
+		ok = _check("  and leaving it comes back", ride.free_ride != null and ride.active_event.is_empty() and not ride.picker.visible and not ride._hub_return) and ok
 	# The autopilot rides by.
 	ride.start_free_ride(g0.pos + g0.dir * (FreeRide.REARM_M + 10.0), g0.dir)
 	await _until_riding(ride)
@@ -496,7 +496,7 @@ func _gates(ride: Node) -> bool:
 			await physics_frame
 		ok = _check("  put back into %s's gate: it starts nothing" % g1.name, ride.free_ride != null and ride.active_event.is_empty()) and ok
 	ride._show_menu()
-	ok = _check("Esc from a free-ride: the menu", ride.state == ride.State.MENU and ride._menu.visible and not get_root().get_node("Maps").free_riding) and ok
+	ok = _check("Esc from a free-ride: the menu", ride.state == ride.State.MENU and ride.picker.visible and not get_root().get_node("Maps").free_riding) and ok
 	return ok
 
 
@@ -527,8 +527,8 @@ func _skins_t(ride: Node) -> bool:
 	var ok := _check("T in a free-ride (tour_allowed %s): changing over" % ride.tour_allowed, ride.tour_allowed and r.changing_over())
 	for i in int((change_s + 0.2) * tps):
 		await physics_frame
-	ok = _check("  on skins %.0f s later: \"%s\"" % [change_s, ride._trick.text], r.on_skins() and not r.changing_over()
-			and ride._trick.text.begins_with("On skins")) and ok
+	ok = _check("  on skins %.0f s later: \"%s\"" % [change_s, ride.hud.trick.text], r.on_skins() and not r.changing_over()
+			and ride.hud.trick.text.begins_with("On skins")) and ok
 	await _tap(KEY_T)
 	for i in int((change_s + 0.2) * tps):
 		await physics_frame
@@ -539,13 +539,13 @@ func _skins_t(ride: Node) -> bool:
 
 ## The menu's start on skins, picked at a bus stop's mark: there, on skins, offered the bus, and up the street at Munter's pace.
 func _skins_stop(ride: Node) -> bool:
-	var places = ride._free_places()
-	var o = ride._map_overlay()
+	var places = ride.free_places()
+	var o = ride.map_overlay()
 	var maps: Node = get_root().get_node("Maps")
 	var stop: Dictionary = places.marks.filter(func(m): return m.kind == "stop")[0]
 	ride._show_menu()
 	await process_frame  # its first button takes the focus then, before the picks below rebuild the list
-	var button: Button = ride._menu.find_child("FreeRideSkins", true, false)
+	var button: Button = ride.picker.find_child("FreeRideSkins", true, false)
 	ride.pick_rider("snowboard")
 	var none: bool = button != null and button.disabled
 	ride.pick_rider("ski")
@@ -570,7 +570,7 @@ func _skins_stop(ride: Node) -> bool:
 func _walk_up(ride: Node, what: String) -> bool:
 	var tps: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
 	var r: CharacterBody3D = ride.rider
-	var world = ride._free_places().world
+	var world = ride.free_places().world
 	var p: Vector3 = r.global_position
 	var way := Vector3.ZERO
 	var rise := 0.0
@@ -659,8 +659,8 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 			step_rate, step_ref, spent_y - ys, scale], absf(step_rate - step_ref) / step_ref < PACE_WITHIN
 			and absf(spent_y - ys - ride.STEP_UP_M) < 0.05 and scale == 1.0) and ok
 	ok = _check("  past it W gains no more height: %.3f m in the next 10 s, %.4f m in its last 8; \"%s\"" % [past,
-			r.global_position.y - later_y, ride._trick.text], past < 0.2 and absf(r.global_position.y - later_y) < 0.01 and r.on_snow
-			and ride._trick.text.begins_with("No step-up left")) and ok
+			r.global_position.y - later_y, ride.hud.trick.text], past < 0.2 and absf(r.global_position.y - later_y) < 0.01 and r.on_snow
+			and ride.hud.trick.text.begins_with("No step-up left")) and ok
 	# T there with W held, and a kick turn back up the fall line on the keys.
 	var change_s: float = load(r.profile.skins_path).change_s
 	await _tap(KEY_T)
@@ -696,7 +696,7 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 		real_s += 1.0 / Engine.physics_ticks_per_second  # a tick's share of a real second at the rate it ran
 		if ride.lapse > most:
 			most = ride.lapse
-			lapsed_hud = ride._trick.text
+			lapsed_hud = ride.hud.trick.text
 	var sim_s := float(ticks) / tps
 	var wall_s := (Time.get_ticks_msec() - ms0) / 1000.0
 	var frames := Engine.get_process_frames() - frames0
@@ -707,8 +707,8 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 			absf(ride.clock - clock0 - sim_s) < 1e-6 and real_s < sim_s / 8.0 and absf(frames / 60.0 - real_s) < 1.0
 			and most == ride.LAPSE_MAX) and ok
 	ok = _check("  the pace in simulated time %.0f m/h against Munter's %.0f; the HUD \"%s\" and \"%s\"" % [gain, CLIMB_M / hours,
-			lapsed_hud, ride._top.text], absf(gain - CLIMB_M / hours) / (CLIMB_M / hours) < PACE_WITHIN
-			and lapsed_hud.ends_with("x%d" % ride.LAPSE_MAX) and ride._top.text.contains(ride._time(ride.clock))) and ok
+			lapsed_hud, ride.hud.top.text], absf(gain - CLIMB_M / hours) / (CLIMB_M / hours) < PACE_WITHIN
+			and lapsed_hud.ends_with("x%d" % ride.LAPSE_MAX) and ride.hud.top.text.contains(ride.hud.time(ride.clock))) and ok
 	print("    %d ticks in %.1f s here: %.3f ms a tick, %.1f ms of physics a frame at x%d" % [ticks, wall_s, 1000.0 * wall_s / ticks,
 			1000.0 * wall_s / ticks * ride.LAPSE_MAX, ride.LAPSE_MAX])
 	# Steering, the pause, the air and W let go each bring time back, and walking on takes the lapse up again.
@@ -744,10 +744,10 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 		await physics_frame
 	var lapsed: int = ride.lapse
 	await _tap(KEY_R)
-	var line_s: float = float(ride._trick_until - Engine.get_physics_frames()) / tps
+	var line_s: float = float(ride.hud.trick_until - Engine.get_physics_frames()) / tps
 	Input.action_release("ride_tuck")
-	ok = _check("  R on skins at x%d: \"%s\" for %.2f s more, at time x%.0f" % [lapsed, ride._trick.text, line_s, Engine.time_scale],
-			lapsed == ride.LAPSE_MAX and r.on_skins() and ride._trick.text == "Back on the street, on skins" and line_s <= 2.5
+	ok = _check("  R on skins at x%d: \"%s\" for %.2f s more, at time x%.0f" % [lapsed, ride.hud.trick.text, line_s, Engine.time_scale],
+			lapsed == ride.LAPSE_MAX and r.on_skins() and ride.hud.trick.text == "Back on the street, on skins" and line_s <= 2.5
 			and _real_time(tps)) and ok
 	for k in 2 * tps:
 		await physics_frame
@@ -760,8 +760,8 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 		await physics_frame
 	var was: bool = r.changing_over()
 	await _tap(KEY_R)
-	ok = _check("  R changing over to skins: \"%s\"" % ride._trick.text, was and not r.on_skins() and not r.changing_over()
-			and ride._trick.text.begins_with("Back on the street: the change-over stopped")) and ok
+	ok = _check("  R changing over to skins: \"%s\"" % ride.hud.trick.text, was and not r.on_skins() and not r.changing_over()
+			and ride.hud.trick.text.begins_with("Back on the street: the change-over stopped")) and ok
 	for k in 2 * tps:
 		await physics_frame
 	ok = _check("  riding, at time x%.0f" % Engine.time_scale, not r.on_skins() and _real_time(tps)) and ok
@@ -772,7 +772,7 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 ## has its budget back.
 func _skins_event(ride: Node, plane: Node3D) -> bool:
 	var tps: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
-	var g: Dictionary = ride._free_places().gates[0]
+	var g: Dictionary = ride.free_places().gates[0]
 	var away: Vector3 = g.pos + g.dir * (FreeRide.REARM_M + 10.0)
 	ride.start_free_ride(away, g.dir)
 	await _until_riding(ride)
@@ -855,7 +855,7 @@ func _session(ride: Node, at: Vector3, seed_value: int) -> bool:
 	await _until_riding(ride)
 	ride._toggle_autopilot()
 	var r: CharacterBody3D = ride.rider
-	var places = ride._free_places()
+	var places = ride.free_places()
 	var far := 0.0
 	var started := r.global_position
 	var furthest := 0.0
@@ -931,15 +931,15 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 		await process_frame
 	var there: Node = current_scene.get_node("Ride")
 	ok = _check("the bus takes the ride on to %s in %.1f s, not to the menu" % [route.title, (Time.get_ticks_msec() - t0) / 1000.0],
-			maps.current == "stevens" and there.free_ride != null and not there._menu.visible) and ok
+			maps.current == "stevens" and there.free_ride != null and not there.picker.visible) and ok
 	var arrive: Vector3 = maps.arrival_stop()
 	ok = _check("off the bus at its stop: %.1f m from it" % _flat_m(there.rider.global_position, arrive), _flat_m(there.rider.global_position, arrive) < 15.0) and ok
-	var places = there._free_places()
+	var places = there.free_places()
 	var runs: Array = places.marks.filter(func(m): return m.kind == "run")
 	var gates: Array = places.gates
 	ok = _check("this map's own: %d run starts, none named, the Seattle stop, %d gate (%s), no streets" % [runs.size(), gates.size(), gates[0].name if gates else ""],
 			runs.size() == there.courses.size() and runs.filter(func(m): return m.major).is_empty() and gates.size() == 2 and places.streets.is_empty()) and ok
-	var o = there._map_overlay()
+	var o = there.map_overlay()
 	o.bake()
 	ok = _check("its picture %s" % o.image.get_size(), o.image.get_width() > 100) and ok
 	await _until_riding(there)
@@ -1013,17 +1013,17 @@ func _the_pause(ride: Node) -> bool:
 			not paused and ride.state == ride.State.COUNT and ride.free_ride != null and ride.course == null and ride.clock == 0.0
 			and ride.free_ride.ridden_m == 0.0 and _flat_m(ride.rider.global_position, from) < 1.0) and ok
 	await _until_riding(ride)
-	ride._map_overlay().show_map(true)
+	ride.map_overlay().show_map(true)
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc with the map open: the map closed, the panel up", paused and panel.visible and not ride._overlay.visible) and ok
 	await _tap(KEY_ESCAPE)
 	await _tap(KEY_ESCAPE)
 	back.pressed.emit()
 	await physics_frame
-	ok = _check("Back to the runs: the menu, nothing asked, the free-ride over and its push gone", ride.state == ride.State.MENU and ride._menu.visible and ride.free_ride == null
+	ok = _check("Back to the runs: the menu, nothing asked, the free-ride over and its push gone", ride.state == ride.State.MENU and ride.picker.visible and ride.free_ride == null
 			and not paused and not panel.visible and ride.rider.profile == ride.profile) and ok
 	# Over, from a gate: a stage's result goes straight back to the ride, as an event over goes to the runs.
-	var g: Dictionary = ride._free_places().gates[0]
+	var g: Dictionary = ride.free_places().gates[0]
 	ride.start_free_ride(g.pos + g.dir * (FreeRide.REARM_M + 10.0), g.dir)
 	await _until_riding(ride)
 	ride.rider.place(g.pos + Vector3.UP * 0.2, g.dir)
@@ -1062,7 +1062,7 @@ func _until_riding(ride: Node) -> void:
 
 ## The snow under p: the ground, or a deck a ray meets just below it.
 func _ground_y(ride: Node, p: Vector3) -> float:
-	var y: float = ride._terrain.data.get_height(p)
+	var y: float = ride.terrain.data.get_height(p)
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40.0, 1, [ride.rider.get_rid()])
 	var hit: Dictionary = ride.rider.get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():

@@ -54,7 +54,7 @@ func _run() -> void:
 			is_equal_approx(b.get(ID, {}).get("time_s", INF), _kept[ID])
 			and is_equal_approx(b.get(ID_SKI, {}).get("time_s", INF), _kept[ID_SKI])) and ok
 	ok = _check("the menu lists a button per rider",
-			ride._event_list.has_node("Event_%s" % ID) and ride._event_list.has_node("Event_%s" % ID_SKI)) and ok
+			ride.picker.event_list.has_node("Event_%s" % ID) and ride.picker.event_list.has_node("Event_%s" % ID_SKI)) and ok
 	t1 = Time.get_ticks_msec()
 	ok = await _missed_gate(ride) and ok
 	print("  missed gate in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -86,7 +86,7 @@ func _rules() -> bool:
 
 func _course(ride: Node) -> bool:
 	print("the course")
-	var c = ride._course_named(COURSE)
+	var c = ride.course_named(COURSE)
 	if not _check("on the map", c != null):
 		return false
 	var fall: float = c.points[0].y - c.points[-1].y
@@ -106,7 +106,7 @@ func _course(ride: Node) -> bool:
 func _banks(ride: Node) -> bool:
 	print("the banks")
 	var scene: Node = ride.get_parent()
-	var c = ride._course_named(COURSE)
+	var c = ride.course_named(COURSE)
 	var at: Vector3 = c.point_at(c.gates[5])
 	var body: StaticBody3D = scene.get_node("Features").get_child(0)
 	var ok := _check("a banks body, off until its course is ridden", body.collision_layer == 0 and not body.visible)
@@ -137,16 +137,16 @@ func _event(ride: Node, kind: String, arg: String, id: String) -> bool:
 	var times := []
 	for run in 2:
 		var done := await _ride_run(ride)
-		ok = _check("run %d finished in %s, %d gates missed" % [run + 1, ride._time(ride._player_finish), ride._missed],
-				done and ride._missed == 0 and ride._next_gate == TURNS) and ok
-		times.append(ride._player_finish)
+		ok = _check("run %d finished in %s, %d gates missed" % [run + 1, ride.hud.time(ride.player_finish), ride.missed],
+				done and ride.missed == 0 and ride.next_gate == TURNS) and ok
+		times.append(ride.player_finish)
 		if run == 0:
 			ok = _check("after run 1, the next is ready", ride._result == ride.Result.READY_NEXT) and ok
 			ride._next()
 	ok = _check("the event is over", ride._result == ride.Result.OVER) and ok
 	var best: float = ride.career.best.get(id, {}).get("time_s", INF)
 	_kept[id] = best
-	ok = _check("the faster of %s counts: %s kept" % [times, ride._time(best)], is_equal_approx(best, minf(times[0], times[1]))) and ok
+	ok = _check("the faster of %s counts: %s kept" % [times, ride.hud.time(best)], is_equal_approx(best, minf(times[0], times[1]))) and ok
 	print("    medal: %s (limits %s)" % [ride.career.medals.get(id, "none"), _entry(ride).medals_s])
 	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
@@ -165,24 +165,24 @@ func _missed_gate(ride: Node) -> bool:
 		await physics_frame
 	var c = ride.course
 	ride.s = c.gates[0] + 0.5
-	ride._next_gate = 0
+	ride.next_gate = 0
 	ride._pass_gates(Events.SLALOM_HALF_W + 2.0)
-	var ok := _check("off the line at gate 1: missed", ride._missed == 1 and ride._next_gate == 1)
-	ride._next_gate = 1
+	var ok := _check("off the line at gate 1: missed", ride.missed == 1 and ride.next_gate == 1)
+	ride.next_gate = 1
 	ride.s = c.gates[1] + 0.5
 	ride._pass_gates(Events.SLALOM_HALF_W - 1.0)
-	ok = _check("through gate 2 inside its width: not missed", ride._missed == 1 and ride._next_gate == 2) and ok
+	ok = _check("through gate 2 inside its width: not missed", ride.missed == 1 and ride.next_gate == 2) and ok
 	ride.s = 0.0
-	ride._autopilot.s = 0.0
+	ride.autopilot.s = 0.0
 	var done := await _ride_run(ride)
-	ok = _check("run 1 finished, disqualified (%d missed)" % ride._missed, done and ride._missed >= 1) and ok
-	var t1: float = ride._player_finish
+	ok = _check("run 1 finished, disqualified (%d missed)" % ride.missed, done and ride.missed >= 1) and ok
+	var t1: float = ride.player_finish
 	ride._next()
 	done = await _ride_run(ride)
-	ok = _check("run 2 clean", done and ride._missed == 0) and ok
-	var t2: float = ride._player_finish
+	ok = _check("run 2 clean", done and ride.missed == 0) and ok
+	var t2: float = ride.player_finish
 	var counted: float = ride.judged.best()
-	ok = _check("only the clean run counts: %s, not %s" % [ride._time(t2), ride._time(t1)], is_equal_approx(counted, t2)) and ok
+	ok = _check("only the clean run counts: %s, not %s" % [ride.hud.time(t2), ride.hud.time(t1)], is_equal_approx(counted, t2)) and ok
 	ok = _check("the career keeps the better of it and its old best",
 			is_equal_approx(ride.career.best[ID].time_s, minf(before, t2))) and ok
 	return ok
@@ -205,19 +205,19 @@ func _medals_by_category(ride: Node) -> bool:
 			ride.hold_rider(ride.Hold.PAUSE, true)  # still while its time is written: a hold the test owns, let go once in
 			ride.scoring.boost.used = run[1]
 			ride.clock = run[0]
-			ride._finish()
+			ride.finish()
 			ride.hold_rider(ride.Hold.PAUSE, false)
 			if ride._result != ride.Result.OVER:
 				ride._next()
 		return [ride.career.medals.get(ID, ""), ride.career.medals.get(assisted, "")]
 	var gold: float = limits.gold - 0.5
 	var got: Array = await ridden.call([[gold, false], [gold - 1.0, true]])
-	var ok := _check("clean %s at gold pace, then boosted %s: the clean gold and the assisted gold (%s)" % [ride._time(gold),
-			ride._time(gold - 1.0), got], got == ["gold", "gold"])
+	var ok := _check("clean %s at gold pace, then boosted %s: the clean gold and the assisted gold (%s)" % [ride.hud.time(gold),
+			ride.hud.time(gold - 1.0), got], got == ["gold", "gold"])
 	var bronze: float = limits.bronze - 0.5
 	got = await ridden.call([[bronze, true], [gold, false]])
 	ok = _check("boosted %s, then clean %s: the assisted medal by its own run, bronze, beside the clean gold (%s)" % [
-			ride._time(bronze), ride._time(gold), got], got == ["gold", "bronze"]) and ok
+			ride.hud.time(bronze), ride.hud.time(gold), got], got == ["gold", "bronze"]) and ok
 	ride._show_menu()
 	return ok
 

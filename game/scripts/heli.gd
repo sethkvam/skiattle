@@ -96,10 +96,10 @@ class Finder:
 	var _cylinder := CylinderShape3D.new()
 
 	func _init(ride) -> void:
-		places = ride._free_places()
+		places = ride.free_places()
 		space = ride.rider.get_world_3d().direct_space_state
-		terrain = ride._terrain
-		trees = ride._trees
+		terrain = ride.terrain
+		trees = ride.trees
 		for m in places.marks:
 			if m.kind == "lift":
 				_lifts.append(m.line)
@@ -408,24 +408,24 @@ class Flight:
 		_spot = Node3D.new()
 		_spot.name = "HeliSpot"
 		root.add_child(_spot)
-		_facing = ride._free_body().heading  # the walker's, waiting on foot
+		_facing = ride.free_body().heading  # the walker's, waiting on foot
 		_pick = Vector2(p.x, p.z)
 		_mark_dir = p.mark.get("dir", Vector3.ZERO)
 		var t0 := Time.get_ticks_usec()
 		var d: Dictionary = await sky.find(p.x, p.z, p.mark, _spot)
-		if sky.cancelled or not is_instance_valid(ride) or ride._heli != self:  # the ride ended while it looked
+		if sky.cancelled or not is_instance_valid(ride) or ride.heli != self:  # the ride ended while it looked
 			for n in [_spot, hud]:
 				if is_instance_valid(n):
 					n.queue_free()  # not stopped, only no longer wanted
 			return
 		if d.is_empty():
-			ride._heli_failed()
+			ride.heli_failed()
 			stop()
 			return
 		d.search_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		d.tried = sky.tried
 		drop = d
-		var r: CharacterBody3D = ride._free_body()
+		var r: CharacterBody3D = ride.free_body()
 		_from = r.global_position + Vector3.UP * PICKUP_UP_M
 		_look0 = r.global_position + Vector3.UP * 1.2
 		_set_drop()
@@ -443,7 +443,7 @@ class Flight:
 		phase = p
 		_t = 0.0
 		if p >= Phase.CRUISE:
-			ride._free_body().visible = false
+			ride.free_body().visible = false
 		match p:
 			Phase.SEARCH:
 				_show("Heli: looking for a place to drop", "")
@@ -459,7 +459,7 @@ class Flight:
 				cam.far = ride.chase.far
 				cam.fov = FOV
 				root.add_child(cam)
-				ride._use_camera(cam)
+				ride.use_camera(cam)
 				_pickup()
 				_show(_say(flight_m), SKIP_KEY)
 			Phase.HOVER:
@@ -489,14 +489,14 @@ class Flight:
 			hud.name = "HeliHud"
 			hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 			hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ride._hud.add_child(hud)
-			_line = ride._label(hud, 30, Vector2.ZERO)
+			ride.hud.add_child(hud)
+			_line = ride.hud.label(hud, 30, Vector2.ZERO)
 			_line.set_anchors_preset(Control.PRESET_CENTER_TOP)
 			_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_line.offset_left = -600
 			_line.offset_right = 600
 			_line.offset_top = 16
-			_key = ride._label(hud, 16, Vector2.ZERO)
+			_key = ride.hud.label(hud, 16, Vector2.ZERO)
 			_key.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 			_key.grow_vertical = Control.GROW_DIRECTION_BEGIN
 			_key.offset_left = 24
@@ -692,7 +692,7 @@ class Flight:
 		for n in [cam, _spot, hud]:
 			if is_instance_valid(n):
 				n.queue_free()
-		ride._heli_dropped(self)
+		ride.heli_dropped(self)
 
 	## The machine at q, facing way (the way it flies, if none).
 	func _pose(q: Vector3, way := Vector3.ZERO) -> void:

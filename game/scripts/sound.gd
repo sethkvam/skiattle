@@ -29,7 +29,7 @@ const CRASH_MIN_DB := -12.0 # a crash always reads, however low it came down fro
 const SILENT_DB := -60.0    # at or under this a loop stops
 const RISE_DB_S := 300.0    # how fast a loop's level follows: a silent loop is up in a fifth of a second ...
 const FALL_DB_S := 150.0    # ... and down again in under half a second
-const GATE_M := 25.0        # ride.gd's GATE_M: its poles stand at the middle of each stretch
+const GATE_M := 25.0        # markers.gd's GATE_M: its poles stand at the middle of each stretch
 const PITCH_V := 30.0       # m/s at which the hiss and wind are at their brightest
 const OTHER_VOICES := 3     # the other riders in a heat of four
 const GROAN_VOICES := 3     # zombies heard at once: "one player for the nearest few"
@@ -318,10 +318,10 @@ func _read_ride(st: int) -> void:
 		play("best" if _ride.new_best else "finish")
 	if _ride.course == null:
 		return
-	# A slalom counts its gates; any other run has its poles every GATE_M (ride.gd's _gates).
-	var gate: int = _ride._next_gate if not _ride.course.gates.is_empty() else floori(_ride.s / GATE_M + 0.5)
+	# A slalom counts its gates; any other run has its poles every GATE_M (markers.gd's gates()).
+	var gate: int = _ride.next_gate if not _ride.course.gates.is_empty() else floori(_ride.s / GATE_M + 0.5)
 	if st == states.RIDE and _ride.survival == null and _ride.active_event.get("format", "") != "freeride":
-		if _ride._missed > _missed:
+		if _ride.missed > _missed:
 			play("gate_miss")
 		elif gate > _gate:
 			play("gate")
@@ -330,7 +330,7 @@ func _read_ride(st: int) -> void:
 	# s can step back as the rider skids about, and that's no new gate; a respawn is further back.
 	if gate > _gate or gate < _gate - 1:
 		_gate = gate
-	_missed = _ride._missed
+	_missed = _ride.missed
 	_checkpoint = _ride.checkpoint
 
 

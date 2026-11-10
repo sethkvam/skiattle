@@ -128,17 +128,17 @@ func _cross() -> bool:
 	ride.autopilot_limits = {"a_lat": 12.0, "v_cap": 34.0, "line": 1.0, "side": 0.0}
 	ride.bracket_seed = 1
 	ride._use_profile("ski")  # whatever rider.json holds, without changing it
-	var here: Button = ride._event_list.get_node_or_null("Event_admiral_cross")
-	var stevens: Node = ride._menu_list.get_node_or_null("Fold_bus_stevens")
+	var here: Button = ride.picker.event_list.get_node_or_null("Event_admiral_cross")
+	var stevens: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_stevens")
 	var away: Button = stevens.find_child("Event_cowboy_freeride", true, false) if stevens else null
-	var air: Button = ride._event_list.get_node_or_null("Event_lumen_big_air")
+	var air: Button = ride.picker.event_list.get_node_or_null("Event_lumen_big_air")
 	ok = _check("menu lists the events by venue: the cross and the big air open over the runs, Stevens' freeride greyed behind its bus",
 			here and not here.disabled and air and not air.disabled and away and away.disabled) and ok
 	ok = await _picker_folds(ride) and ok
 	var t_start := Time.get_ticks_msec()
 	ride.start_event(e)
 	print("    %.2f s to lay the ground and read the 15 rivals' lines" % ((Time.get_ticks_msec() - t_start) / 1000.0))
-	var built = ride._course_named("Admiral Way cross")
+	var built = ride.course_named("Admiral Way cross")
 	ok = _check("course: J1's Admiral Way cross, %.0f m" % ride.course.length,
 			built != null and built.kind == "event" and ride.course == built) and ok
 	ok = _check("ground strip under the line for the riders away from the camera (%d heightmaps)"
@@ -251,7 +251,7 @@ func _cross() -> bool:
 	var again := await _load("res://seattle.tscn")
 	var ride2: Node = again.get_node("Ride")
 	var kept: String = ride2.career.medals.get("admiral_cross", "")
-	var button: Button = ride2._event_list.get_node("Event_admiral_cross")
+	var button: Button = ride2.picker.event_list.get_node("Event_admiral_cross")
 	ok = _check("after a restart the career file has the %s medal, and the menu shows it (%s)" % [kept, button.text.strip_edges()],
 			kept == medal and button.text.contains(medal.capitalize())) and ok
 	ok = await _big_air(ride2) and ok
@@ -481,7 +481,7 @@ func _big_air_judged(ride: Node) -> bool:
 		airs.append(a)
 		panels.append(ride.panel.last)
 		print("    jump %d in %.1f s: %s" % [k + 1, t, a.map(func(x): return "%s, %.2f m up (of %.2f), EFH %.2f, %s%s" % [Judging.trick_of(x), x.height_m, x.top_m, x.efh, x.result, ", sweet" if x.sweet else ""])])
-		print("      %s -> %s, %.2f; %s" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score, ride._middle.text.replace("
+		print("      %s -> %s, %.2f; %s" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score, ride.hud.middle.text.replace("
 ", " | ")])
 	var j = ride.judged
 	var scores: Array = j.runs.map(func(r): return r.score)
@@ -499,7 +499,7 @@ func _big_air_judged(ride: Node) -> bool:
 
 ## Stands the rider on the snow at arc length at of the line, as if it had ridden or been put back there.
 func _stand_at(ride: Node, at: float) -> void:
-	ride._respawn(at)
+	ride.respawn(at)
 	ride.rider.on_snow = true
 	await physics_frame
 	await physics_frame
@@ -528,8 +528,8 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	await _stand_at(ride, 300.0)
 	r.landed.emit(air.call("1080", 1080.0))
 	r.grinded.emit({"t": 0.0, "pos": r.global_position, "length_m": 10.0, "end": "end", "spot_id": 0, "kind": "rail", "spot_name": "", "s": 1.0, "v_in": 8.0, "v_out": 7.0})
-	ok = _check("R to 300 m: the kicker hit again counts for nothing, nor a rail, and the HUD says so ('%s')" % ride._trick_text,
-			not w.fresh and w.airs.size() == 1 and w.grinds.is_empty() and ride._trick_text.contains("no score")) and ok
+	ok = _check("R to 300 m: the kicker hit again counts for nothing, nor a rail, and the HUD says so ('%s')" % ride.hud.trick_text,
+			not w.fresh and w.airs.size() == 1 and w.grinds.is_empty() and ride.hud.trick_text.contains("no score")) and ok
 	r.wall_rode.emit({"t": 0.0, "s": 1.0, "name": "Wall ride", "side": 1.0, "speed": 9.0, "into": 0.5, "distance_m": 6.0, "height_m": 1.0, "collider": "", "why": ""})
 	r.manualled.emit({"t": 0.0, "pos": r.global_position, "s": 1.5, "name": "Manual", "lost": false})
 	ok = _check("nor a wall ride or a manual, and each of the four counts as replayed (%d): the judges' Watch keeps the rule for every kind of hit"
@@ -544,7 +544,7 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	await _stand_at(ride, 300.0)
 	r.crashed.emit({"t": 0.0, "pos": r.global_position, "why": "tilted", "efh": 1.2})
 	ok = _check("a crash on ground ridden already still counts, so going back costs", w.crashes.size() == 2) and ok
-	ride._finish()
+	ride.finish()
 	var d: float = ride.panel.last.criteria.difficulty
 	ok = _check("the run's difficulty counts the 1080 once: %.2f, not %.2f" % [d, (48.0 + 48.0 + 16.0) / 6.0], is_equal_approx(d, (48.0 + 16.0) / 6.0)) and ok
 	# The rule mustn't cost a run that only goes forward: ridden down the real line with a 360 off each air,
@@ -611,39 +611,39 @@ func _picker_folds(ride: Node) -> bool:
 	var list: Array = ride.events_data.events
 	var own: Array = list.filter(func(e): return e.venue == "seattle" and e.format != "race")
 	var races: Array = list.filter(func(e): return e.venue == "seattle" and e.format == "race")
-	var shown := _shown_events(ride._event_list)
-	var folds: Array = ride._event_list.find_children("Fold_*", "", true, false)
+	var shown := _shown_events(ride.picker.event_list)
+	var folds: Array = ride.picker.event_list.find_children("Fold_*", "", true, false)
 	ok = _check("closed, over the first run: Seattle's %d events that aren't races of events.json's %d (%s), and one closed fold '%s'"
 			% [shown.size(), own.size(), ", ".join(PackedStringArray(shown)), folds.map(func(f): return f.get_node("Toggle").text.strip_edges())],
-			ride._menu.visible and shown == _button_names(ride, own) and folds.size() == 1 and folds[0].name == "Fold_races_seattle"
+			ride.picker.visible and shown == _button_names(ride, own) and folds.size() == 1 and folds[0].name == "Fold_races_seattle"
 			and not folds[0].get_node("Items").visible) and ok
-	ok = _check("and under the runs no event shown while the folds are closed", _shown_events(ride._menu_list).is_empty()) and ok
+	ok = _check("and under the runs no event shown while the folds are closed", _shown_events(ride.picker.menu_list).is_empty()) and ok
 	# The races: open, each as it read before the fold, and pressing one starts it.
-	var fold: Node = ride._event_list.get_node("Fold_races_seattle")
+	var fold: Node = ride.picker.event_list.get_node("Fold_races_seattle")
 	var toggle: Button = fold.get_node("Toggle")
 	ok = _check("the races' fold counts them: '%s'" % toggle.text.strip_edges(), toggle.text.contains("Races: %d" % races.size())) and ok
 	toggle.button_pressed = true
 	var as_before := races.filter(func(e):
 		var b: Button = fold.find_child("Event_" + e.id, true, false)
-		return (b and not b.disabled and b.text == "    %s   %s%s" % [e.name, ride._event_line(e), ride.career.medal_line(e.id)]
-				and b.text.contains("race, %d rivals, %.2f km" % [ride.events_data.race_rivals.size(), ride._event_m(e) / 1000.0])))
+		return (b and not b.disabled and b.text == "    %s   %s%s" % [e.name, ride.picker.event_line(e), ride.career.medal_line(e.id)]
+				and b.text.contains("race, %d rivals, %.2f km" % [ride.events_data.race_rivals.size(), ride.picker.event_m(e) / 1000.0])))
 	ok = _check("open, the %d races shown (%s), each open and reading as before ('%s')" % [races.size(), _shown_events(fold).size(),
 			fold.find_child("Event_" + races[0].id, true, false).text.strip_edges()],
 			_shown_events(fold) == _button_names(ride, races) and as_before.size() == races.size() and toggle.text.contains("▾")) and ok
-	var e: Dictionary = races.reduce(func(a, x): return x if ride._event_m(x) < ride._event_m(a) else a)  # the shortest: least ground to lay
+	var e: Dictionary = races.reduce(func(a, x): return x if ride.picker.event_m(x) < ride.picker.event_m(a) else a)  # the shortest: least ground to lay
 	fold.find_child("Event_" + e.id, true, false).pressed.emit()
 	ok = _check("pressing %s's button starts it: %s, stage %s, %d rivals" % [e.name, ride.active_event.get("id", ""), ride.stage, ride.others.size()],
-			ride.active_event.get("id", "") == e.id and ride.stage == "race" and ride.course == ride._course_named(e.course)
+			ride.active_event.get("id", "") == e.id and ride.stage == "race" and ride.course == ride.course_named(e.course)
 			and ride.others.size() == ride.events_data.race_rivals.size()) and ok
 	ride._show_menu()
 	await process_frame  # its deferred focus lands before the refills below free the row it picked
-	fold = ride._event_list.get_node("Fold_races_seattle")
+	fold = ride.picker.event_list.get_node("Fold_races_seattle")
 	ok = _check("back at the picker the races' fold is still open", fold.get_node("Items").visible and fold.get_node("Toggle").button_pressed) and ok
 	# Each bus: beside it, its map's events, closed; open, each greyed "by bus" with its length, as before.
-	for r in ride._maps.departures():
+	for r in ride.maps.departures():
 		var at: Array = list.filter(func(x): return x.venue == r.key)
-		var bus: Button = ride._menu_list.get_node_or_null("Bus_%s" % r.key)
-		var f: Node = ride._menu_list.get_node_or_null("Fold_bus_%s" % r.key)
+		var bus: Button = ride.picker.menu_list.get_node_or_null("Bus_%s" % r.key)
+		var f: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_%s" % r.key)
 		if bus == null or f == null:
 			ok = _check("%s: a bus (%s) and its events' fold (%s)" % [r.title, bus, f], false) and ok
 			continue
@@ -653,8 +653,8 @@ func _picker_folds(ride: Node) -> bool:
 		t.button_pressed = true
 		var greyed := at.filter(func(x):
 			for kind in x.get("riders", [""]):
-				var b: Button = f.find_child("Event_" + ride._career_id(x, kind), true, false)
-				if not (b and b.disabled and b.text == "    %s   %s%s   (by bus)" % [x.name, ride._event_line(x, kind), ride.career.medal_line(ride._career_id(x, kind))]
+				var b: Button = f.find_child("Event_" + ride.career_id(x, kind), true, false)
+				if not (b and b.disabled and b.text == "    %s   %s%s   (by bus)" % [x.name, ride.picker.event_line(x, kind), ride.career.medal_line(ride.career_id(x, kind))]
 						and (not x.has("length_m") or b.text.contains("%.2f km" % (x.length_m / 1000.0)))):
 					return false
 			return true)
@@ -663,41 +663,41 @@ func _picker_folds(ride: Node) -> bool:
 				and greyed.size() == at.size() and t.text.contains(": %d" % _button_names(ride, at).size())) and ok
 		t.button_pressed = false
 	# A medal held in a closed fold shows on it, an assisted one too.
-	ride._event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
-	var bus_key: String = ride._maps.departures()[0].key
-	var away_id: String = ride._career_id(list.filter(func(x): return x.venue == bus_key)[0], "")
+	ride.picker.event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
+	var bus_key: String = ride.maps.departures()[0].key
+	var away_id: String = ride.career_id(list.filter(func(x): return x.venue == bus_key)[0], "")
 	var assisted := Bests.key_in(away_id, Bests.ASSISTED)
 	ride.career.medals[races[0].id] = "gold"
 	ride.career.medals[assisted] = "silver"
-	ride._fill_runs()
-	var races_said: String = ride._event_list.get_node("Fold_races_seattle/Toggle").text
-	var bus_said: String = ride._menu_list.get_node("Fold_bus_%s/Toggle" % bus_key).text
+	ride.picker.fill_runs()
+	var races_said: String = ride.picker.event_list.get_node("Fold_races_seattle/Toggle").text
+	var bus_said: String = ride.picker.menu_list.get_node("Fold_bus_%s/Toggle" % bus_key).text
 	ok = _check("a medal held shows on its closed fold: '%s', '%s'" % [races_said.strip_edges(), bus_said.strip_edges()],
-			races_said.ends_with("   Gold 1") and bus_said.ends_with("   Silver 1") and _shown_events(ride._menu).size() == own.size()) and ok
+			races_said.ends_with("   Gold 1") and bus_said.ends_with("   Silver 1") and _shown_events(ride.picker).size() == own.size()) and ok
 	ride.career.medals.erase(races[0].id)
 	ride.career.medals.erase(assisted)
 	# Through a rider pick: the races' fold left open stays open, the buses' left closed stay closed.
 	var kind: String = ride._picked_kind
 	var other: String = ride.profiles[1].kind if ride.profiles[0].kind == kind else ride.profiles[0].kind
-	ride._event_list.get_node("Fold_races_seattle/Toggle").button_pressed = true
+	ride.picker.event_list.get_node("Fold_races_seattle/Toggle").button_pressed = true
 	ride.pick_rider(other)
-	var open_after := ride._event_list.get_node("Fold_races_seattle/Items").visible as bool
-	var shut_after: bool = ride._menu_list.find_children("Fold_bus_*", "", false, false).all(func(x): return not x.get_node("Items").visible)
-	ride._event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
+	var open_after := ride.picker.event_list.get_node("Fold_races_seattle/Items").visible as bool
+	var shut_after: bool = ride.picker.menu_list.find_children("Fold_bus_*", "", false, false).all(func(x): return not x.get_node("Items").visible)
+	ride.picker.event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
 	ride.pick_rider(kind)
 	ok = _check("through a rider pick (%s, then back to %s) a fold stays as it was left: open, closed, then closed again" % [other, kind],
-			open_after and shut_after and not ride._event_list.get_node("Fold_races_seattle/Items").visible) and ok
+			open_after and shut_after and not ride.picker.event_list.get_node("Fold_races_seattle/Items").visible) and ok
 	# With no Maps autoload, as some tests run: the other maps' events over the runs, greyed by bus, and the races folded.
-	var maps: Node = ride._maps
-	ride._maps = null
-	ride._fill_runs()
+	var maps: Node = ride.maps
+	ride.maps = null
+	ride.picker.fill_runs()
 	var away: Array = list.filter(func(x): return x.venue != "seattle")
-	var listed: Array = _button_names(ride, away).filter(func(n): return ride._event_list.has_node(n) and ride._event_list.get_node(n).disabled)
+	var listed: Array = _button_names(ride, away).filter(func(n): return ride.picker.event_list.has_node(n) and ride.picker.event_list.get_node(n).disabled)
 	ok = _check("no Maps: the other maps' %d events listed over the runs as before, greyed; the races still folded" % listed.size(),
-			listed.size() == _button_names(ride, away).size() and ride._event_list.has_node("Fold_races_seattle")
-			and not ride._event_list.get_node("Fold_races_seattle/Items").visible) and ok
-	ride._maps = maps
-	ride._fill_runs()
+			listed.size() == _button_names(ride, away).size() and ride.picker.event_list.has_node("Fold_races_seattle")
+			and not ride.picker.event_list.get_node("Fold_races_seattle/Items").visible) and ok
+	ride.maps = maps
+	ride.picker.fill_runs()
 	ride._use_profile("ski")
 	return ok
 
@@ -712,7 +712,7 @@ func _button_names(ride: Node, events: Array) -> Array:
 	var out := []
 	for e in events:
 		for kind in e.get("riders", [""]):
-			out.append("Event_" + ride._career_id(e, kind))
+			out.append("Event_" + ride.career_id(e, kind))
 	return out
 
 
@@ -723,7 +723,7 @@ func _freeride() -> bool:
 	var ride: Node = scene.get_node("Ride")
 	var e := _event(ride, "cowboy_freeride")
 	ride.judge_seed = 2026  # the panel's noise as the big air's is, so the score below repeats
-	var b: Button = ride._event_list.get_node_or_null("Event_cowboy_freeride")
+	var b: Button = ride.picker.event_list.get_node_or_null("Event_cowboy_freeride")
 	ok = _check("menu at Stevens: the freeride open", b and not b.disabled) and ok
 	ride.start_event(e)
 	var gate: Vector3 = ride.course.point_at(e.gate_s_m)
@@ -732,7 +732,7 @@ func _freeride() -> bool:
 	var off_gate := _flat(ride.rider.global_position - gate).length()
 	ok = _check("starts at its gate: %.2f m from it, %.0f m over the arch" % [off_gate, gate.y - arch.y],
 			ride.state == ride.State.COUNT and off_gate < 1.0) and ok
-	ok = _check("no poles along the line, a start gate and a finish arch", ride._markers.get_child_count() == 2) and ok
+	ok = _check("no poles along the line, a start gate and a finish arch", ride.markers.get_child_count() == 2) and ok
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	ride._toggle_autopilot()
@@ -744,16 +744,16 @@ func _freeride() -> bool:
 		t += 1.0 / Engine.physics_ticks_per_second
 		far = maxf(far, ride.course.locate(ride.rider.global_position, ride.s).dist)
 	var p: Vector3 = ride.rider.global_position
-	var through := _flat(p - ride._arch).dot(ride._arch_dir.cross(Vector3.UP))
+	var through := _flat(p - ride.arch).dot(ride.arch_dir.cross(Vector3.UP))
 	ok = _check("finishes at its arch: %.1f s, %.1f m across it, %.1f m from the line at most, put back %d times"
 			% [ride.clock, through, far, ride.respawns],
-			ride.state == ride.State.DONE and ride._player_finish < INF and absf(through) <= ride.FINISH_HALF_W
+			ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.FINISH_HALF_W
 			and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
 	ok = _check("freeride time in the career file (%s)" % ride.career.best.get("cowboy_freeride", {}),
 			ride.career.best.get("cowboy_freeride", {}).has("time_s")) and ok
 	var marks: Dictionary = ride.panel.last
 	print("    %s -> %s, %.2f off %s; %s" % [marks.criteria, marks.judges, marks.deductions.total, marks.deductions, ride.scoring.watch.stats()])
-	ok = _check("the judges score the ride: %.2f, kept in the career file; '%s'" % [marks.score, ride._middle.text.replace("\n", " | ")],
+	ok = _check("the judges score the ride: %.2f, kept in the career file; '%s'" % [marks.score, ride.hud.middle.text.replace("\n", " | ")],
 			marks.judges.size() == 6 and marks.score >= 0.0 and marks.score <= 100.0
 			and is_equal_approx(ride.career.best.get("cowboy_freeride", {}).get("score", -1.0), marks.score)) and ok
 	ok = _check("a freeride has no line to go back along: nothing it does is on ground ridden already",
@@ -780,7 +780,7 @@ func _freeride() -> bool:
 	var dist: float = ride.course.locate(ride.rider.global_position).dist
 	ok = _check("100 m off the line, 3 s later: still riding, %.0f m from it, put back %d times" % [dist, ride.respawns],
 			ride.state == ride.State.RIDE and dist > ride.OFF_RESET_M and ride.respawns == 0
-			and not ride._middle.text.contains("Off the course")) and ok
+			and not ride.hud.middle.text.contains("Off the course")) and ok
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -790,7 +790,7 @@ func _freeride() -> bool:
 func _ride_stage(ride: Node, heat := false) -> bool:
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	if not ride._autopilot_on:
+	if not ride.autopilot_on:
 		ride._toggle_autopilot()
 	var t := 0.0
 	var hud := not heat
@@ -804,9 +804,9 @@ func _ride_stage(ride: Node, heat := false) -> bool:
 			var along := ["you %.0f m" % ride.s]
 			for o in ride.others:
 				along.append("%s %.0f m" % [o.name, o.s])
-			hud = _check("the heat's places on the HUD at 20 s: %s (%s)" % [ride._positions.text.replace("\n", " | "),
-					", ".join(PackedStringArray(along))], ride._positions.text.split("\n").size() == 4)
-	print("    %.1f s ridden: %s" % [t, ride._middle.text.replace("\n", " | ")])
+			hud = _check("the heat's places on the HUD at 20 s: %s (%s)" % [ride.hud.positions.text.replace("\n", " | "),
+					", ".join(PackedStringArray(along))], ride.hud.positions.text.split("\n").size() == 4)
+	print("    %.1f s ridden: %s" % [t, ride.hud.middle.text.replace("\n", " | ")])
 	return ride._result in [ride.Result.READY_NEXT, ride.Result.OVER] and hud
 
 
@@ -816,7 +816,7 @@ func _wall_hits(ride: Node) -> Array:
 	var out := []
 	for r in [{"name": "You", "rider": ride.rider}] + ride.others:
 		for h in r.rider.impacts:
-			if r.name != "You" or h.t <= ride._player_finish:
+			if r.name != "You" or h.t <= ride.player_finish:
 				out.append("%s -%.1f m/s on %s at %.0f m" % [r.name, h.loss, h.collider, ride.course.locate(h.pos).s])
 	return out
 

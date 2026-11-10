@@ -161,7 +161,7 @@ func _after_restart() -> void:
 	if run == null:
 		return
 	var listed := false
-	for child in ride._menu_list.get_children():
+	for child in ride.picker.menu_list.get_children():
 		if _run_button_of(child) and _run_button_of(child).text.contains(b.run):
 			listed = true
 	_check("after a restart: the menu has its button", listed)
@@ -170,14 +170,14 @@ func _after_restart() -> void:
 		if c.kind == "hand-picked":
 			n_picked += 1
 	_check("after a restart: it comes after the %d hand-picked runs" % n_picked, ride.courses[n_picked] == run)
-	_check("a survival leaves it out", not ride._open_courses().has(run) and ride._open_courses().size() == ride.courses.size() - 1)
+	_check("a survival leaves it out", not ride.open_courses().has(run) and ride.open_courses().size() == ride.courses.size() - 1)
 	await _find_from_the_menu(ride, secrets, b)
 	await _free_ride_up(ride, secrets, b)
 	for c in ride.courses:
 		if c.name == b.run:
 			run = c
 	# The game's own ride, not the test's: on the keys' place, with the autopilot, past the elevator.
-	ride._start(run)
+	ride.start_run(run)
 	for i in int(ride.COUNT_S * 60.0) + 5:
 		await physics_frame
 	ride._toggle_autopilot()
@@ -213,7 +213,7 @@ func _find_from_the_menu(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 
 
 func _menu_has(ride: Node, run: String) -> bool:
-	for child in ride._menu_list.get_children():
+	for child in ride.picker.menu_list.get_children():
 		if _run_button_of(child) and _run_button_of(child).text.contains(run):
 			return true
 	return false
@@ -295,8 +295,8 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 				await process_frame
 				await process_frame
 				var refused: bool = not ride.on_foot and secrets.lifting() and ride.rider.visible
-				_check("free-ride 2: F 1 s up is refused (%s), the rider still in the car" % ride._trick_text, refused
-						and ride._trick_text.contains("elevator"))
+				_check("free-ride 2: F 1 s up is refused (%s), the rider still in the car" % ride.hud.trick_text, refused
+						and ride.hud.trick_text.contains("elevator"))
 		var top_y: float = ride.rider.global_position.y
 		_check("free-ride %d: up and out at the top in %.1f s, y %.1f" % [ride_i + 1, up / 60.0, top_y], not secrets.lifting()
 				and absf(top_y - float(b.levels.head_y)) < 0.5 and not ride.on_foot)

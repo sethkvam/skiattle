@@ -133,9 +133,9 @@ func _skims(ride: Node) -> bool:
 	ok = _check("the skim in Elliott Bay ends inside the old square, at (%.0f, %.0f)" % [end.x, end.z],
 			absf(end.x) < OLD_HALF_M and absf(end.z) < OLD_HALF_M) and ok
 	var spots := [["Elliott Bay inside the old square", inside, _bearing()]]
-	var alki: Vector3 = _off(ride._course_named("Admiral to Alki Beach"), Vector3.LEFT)
+	var alki: Vector3 = _off(ride.course_named("Admiral to Alki Beach"), Vector3.LEFT)
 	spots.append(["%.0f m off Alki Beach" % OFF_M, alki, Vector3.LEFT])
-	var dock: Vector3 = _off(ride._course_named("High Point to the Fauntleroy ferry"), Vector3.LEFT)
+	var dock: Vector3 = _off(ride.course_named("High Point to the Fauntleroy ferry"), Vector3.LEFT)
 	spots.append(["%.0f m off the Fauntleroy dock" % OFF_M, dock, Vector3.LEFT])
 	var ref := {}
 	for spot in spots:
@@ -157,7 +157,7 @@ func _skims(ride: Node) -> bool:
 ## A timed run of the High Point run, set down on the water beside the dock: back at the checkpoint.
 func _checkpoint(ride: Node) -> bool:
 	print("Sunk on a timed run, beside the Fauntleroy dock")
-	var c = ride._course_named("High Point to the Fauntleroy ferry")
+	var c = ride.course_named("High Point to the Fauntleroy ferry")
 	var found := {}
 	for off in [15.0, 20.0, 25.0, 30.0, 35.0, 40.0]:
 		var s: float = c.length - 300.0
@@ -174,12 +174,12 @@ func _checkpoint(ride: Node) -> bool:
 	if found.is_empty():
 		return _check("open water within 40 m of the line in its last 300 m", false)
 	ride._show_menu()  # out of the free-ride, as Esc goes
-	ride._start(c)
+	ride.start_run(c)
 	ride.count = 0.0
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	await physics_frame
-	ride._respawn(found.s)  # along the line first, so the ride's place on it follows
+	ride.respawn(found.s)  # along the line first, so the ride's place on it follows
 	await physics_frame
 	var respawns0: int = ride.respawns
 	var m := await _skim(ride, found.p, found.dir, func(): return ride.respawns > respawns0)
@@ -197,12 +197,12 @@ func _checkpoint(ride: Node) -> bool:
 ## shore the Sound's plane under the ground is ground; at Green Lake the lake's mesh under the ground is water.
 func _readers(ride: Node) -> bool:
 	print("Water under the ground")
-	var places = ride._free_places()
+	var places = ride.free_places()
 	var finder = Heli.Finder.new(ride)
 	var none: Array[RID] = []
 	var reader = Rivals._Reader.new(_terrain, _space, none, _level)
 	var shore := Vector3.INF
-	var p: Vector3 = ride._course_named("Admiral to Alki Beach").points[-1]
+	var p: Vector3 = ride.course_named("Admiral to Alki Beach").points[-1]
 	for i in 500:  # west from the finish to the first ground that close over the level
 		var h: float = _terrain.data.get_height(p)
 		if h >= _level and h < _level + NEAR_LEVEL_M:

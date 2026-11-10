@@ -777,9 +777,9 @@ func _city() -> bool:
 	var world = Survival.CityWorld.new(terrain, space, Survival.sound_y(scene))  # as ride.gd builds it
 	# On the shore at Alki and at the piers, each found by walking west from its run's finish to the water
 	# and stepping back; and among the towers at Smith Tower.
-	var alki: Vector3 = _shore(world, terrain, ride._course_named("Admiral to Alki Beach").points[-1])
-	var piers: Vector3 = _shore(world, terrain, ride._course_named("Pike Street to the piers").points[-1])
-	var tower: Vector3 = ride._course_named("First Hill to Smith Tower").points[-1]
+	var alki: Vector3 = _shore(world, terrain, ride.course_named("Admiral to Alki Beach").points[-1])
+	var piers: Vector3 = _shore(world, terrain, ride.course_named("Pike Street to the piers").points[-1])
+	var tower: Vector3 = ride.course_named("First Hill to Smith Tower").points[-1]
 	tower.y = terrain.data.get_height(tower)
 	for place in [["Alki shore", alki, "water"], ["the piers", piers, "water"], ["Smith Tower", tower, "roof"]]:
 		var r = Survival.Run.new(world, 41)
@@ -1126,7 +1126,7 @@ func _trace(with_zombies: bool) -> Array:
 		ride.survival_instant = true
 		ride.start_event(e)
 	else:
-		ride._start(ride._course_named(e.course))
+		ride.start_run(ride.course_named(e.course))
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	ride._toggle_autopilot()
@@ -1174,15 +1174,15 @@ func _course_in_event() -> bool:
 	var r = ride.survival
 	ok = _check("the rider starts on Hiawatha Playfield, %.0f m from the gate" % Vector2(ride.rider.global_position.x - e.gate[0], ride.rider.global_position.z - e.gate[1]).length(),
 			Vector2(ride.rider.global_position.x - e.gate[0], ride.rider.global_position.z - e.gate[1]).length() < 2.0) and ok
-	var line_c = ride._course_named(e.course)
+	var line_c = ride.course_named(e.course)
 	var fall: Dictionary = r.tracks[r._track_of(line_c)]
 	ok = _check("the gate's line is under way, paid to %d00 m" % fall.paid, fall.started and fall.paid == floori(Survival.join_s(e, line_c) / 100.0)) and ok
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	ride._toggle_autopilot()
 	_tough(r)
-	var cross = ride._course_named("Admiral Way cross")
-	ride._set_line(cross, 60.0)
+	var cross = ride.course_named("Admiral Way cross")
+	ride.set_line(cross, 60.0)
 	for i in 30:
 		await physics_frame
 	var tr: Dictionary = r.tracks[r._track_of(cross)]
@@ -1214,8 +1214,8 @@ func _course_in_event() -> bool:
 	ok = _check("picked up at %d00 m: paid once for each of the 2 courses on this line, and the 2 skipped behind it not at all (%d more paid)" % [k, r.checkpoints - paid0],
 			tr.paid == k and r.checkpoints == paid0 + 2) and ok
 	# On to the finish, under the autopilot: its chest, its stop and its shuttle.
-	ride._respawn(cross.length - 120.0)
-	ride.rider.driver = ride._autopilot
+	ride.respawn(cross.length - 120.0)
+	ride.rider.driver = ride.autopilot
 	var chests0: int = r.chests
 	var clock0: float = ride.clock
 	var next = r.next_course(cross)
@@ -1236,7 +1236,7 @@ func _course_in_event() -> bool:
 	# Sinking or leaving the map: back to the last place on the ground, for 10 health.
 	var health0: float = r.health
 	var backs0: int = r.backs
-	var ground: Vector3 = ride._ground_at
+	var ground: Vector3 = ride.survival_ride.ground_at
 	ride.rider.place(Vector3(ride.rider.global_position.x, terrain.data.get_height(ride.rider.global_position) - 40.0, ride.rider.global_position.z), Vector3.FORWARD)
 	await physics_frame
 	await physics_frame
@@ -1247,9 +1247,9 @@ func _course_in_event() -> bool:
 	# rider, who sinks (rider.sunk), and goes back.
 	health0 = r.health
 	backs0 = r.backs
-	ground = ride._ground_at
+	ground = ride.survival_ride.ground_at
 	var space: PhysicsDirectSpaceState3D = ride.rider.get_world_3d().direct_space_state
-	var sea: Vector3 = _shore(Survival.CityWorld.new(terrain, space, Survival.sound_y(scene)), terrain, ride._course_named("Admiral to Alki Beach").points[-1])
+	var sea: Vector3 = _shore(Survival.CityWorld.new(terrain, space, Survival.sound_y(scene)), terrain, ride.course_named("Admiral to Alki Beach").points[-1])
 	var water: float = _water_y(space, sea.x - 120.0, sea.z)
 	ride.rider.place(Vector3(sea.x - 120.0, water + 0.2, sea.z), Vector3.LEFT)
 	var sunk_t := 0.0
@@ -1285,12 +1285,12 @@ func _course_in_event() -> bool:
 			and (r.weapons.get(offered.id, 0) if offered.type == "weapon" else r.passives.get(offered.id, 0)) == offered.level) and ok
 	ok = await _two_keys(ride, r) and ok
 	# The free camera, opened in a shuttle's wait at its drop, leaves the rider waiting for its ground.
-	ride._shuttle_pause = ride.SHUTTLE_PAUSE_S
+	ride.survival_ride.shuttle_pause = ride.SHUTTLE_PAUSE_S
 	ride.hold_rider(ride.Hold.SHUTTLE, true)
 	var shuttle_held: bool = not ride.rider.is_physics_processing()
 	await _tap(KEY_TAB)
 	await _tap(KEY_TAB)
-	var waited: bool = not ride.rider.is_physics_processing() and ride._shuttle_pause > 0.0 and ride.is_held(ride.Hold.SHUTTLE)
+	var waited: bool = not ride.rider.is_physics_processing() and ride.survival_ride.shuttle_pause > 0.0 and ride.is_held(ride.Hold.SHUTTLE)
 	for i in 40:
 		await physics_frame
 	ok = _check("back from the free camera in a shuttle's wait: the rider waits it out, its hold held, then rides with none",
@@ -1300,10 +1300,10 @@ func _course_in_event() -> bool:
 	await physics_frame
 	ok = _check("Restart in a survival: a new run from the top, the old one's HUD cleared", ride.state == ride.State.COUNT and ride.survival != r
 			and ride.survival.t == 0.0 and ride.survival.kills == 0 and not paused and Engine.time_scale == 1.0) and ok
-	var view: Node = ride._survival_view
+	var view: Node = ride.survival_ride.view
 	ride._show_menu()
 	ok = _check("Back to the runs: the menu up, time at full, the view gone", ride.state == ride.State.MENU and Engine.time_scale == 1.0 and ride.survival == null
-			and ride._survival_view == null and view.is_queued_for_deletion()) and ok
+			and ride.survival_ride.view == null and view.is_queued_for_deletion()) and ok
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -1319,7 +1319,7 @@ func _whole_event(kind: String) -> bool:
 	var ride: Node = scene.get_node("Ride")
 	ride.pick_rider(kind)
 	var e := _event(ride)
-	var button: Button = ride._event_list.get_node_or_null("Event_%s" % EVENT_ID)
+	var button: Button = ride.picker.event_list.get_node_or_null("Event_%s" % EVENT_ID)
 	ok = _check("the picker lists it, open: %s" % (button.text.strip_edges() if button else "-"), button != null and not button.disabled) and ok
 	ride.survival_seed = 13
 	ride.start_event(e)
@@ -1347,7 +1347,7 @@ func _whole_event(kind: String) -> bool:
 			level_at[minute] = r.level
 			print("    %s  health %3.0f  level %2d  kills %4d  alive %3d  %s  %.0f km/h  %d bpm  %d chests  %d checkpoints  put back %d  (%.0f s of wall time)" % [_clock(r.t), r.health, r.level, r.kills, r.n, ride.course.name,
 					ride.rider.velocity.length() * 3.6, roundi(r.heart.bpm), r.chests, r.checkpoints, r.backs, (Time.get_ticks_msec() - wall_t) / 1000.0])
-	print("    %s" % ride._middle.text.replace("\n", " | "))
+	print("    %s" % ride.hud.middle.text.replace("\n", " | "))
 	print("    weapons %s, passives %s, %d hits from %d shots, %d spawned, %d recycled, %d rejected on water, %d on roofs" % [r.weapons, r.passives, r.stats.hits, r.stats.shots, r.stats.spawned, r.stats.recycled, r.stats.water, r.stats.roof])
 	ok = _check("survived %s, %d kills (%d bowled over), level %d, %d courses finished, %d shuttle drops, %d chests" % [_clock(r.t), r.kills, r.bowled, r.level, r.courses_done, drops, r.chests],
 			ride._result == ride.Result.OVER and r.dead) and ok
@@ -1362,8 +1362,8 @@ func _whole_event(kind: String) -> bool:
 	ok = _check("and the career file", saved is Dictionary and saved.best.has(EVENT_ID) and saved.best[EVENT_ID].survived_s >= r.t - 1e-3 and saved.medals.get(EVENT_ID, "") != "") and ok
 	await physics_frame
 	await physics_frame
-	ok = _check("the result stands alone on the screen, with no choice over it", ride._choices.text == "" and ride._middle.text.contains("Survived")) and ok
-	var again: bool = ride._middle.text.contains("Enter: again")
+	ok = _check("the result stands alone on the screen, with no choice over it", ride.hud.choices.text == "" and ride.hud.middle.text.contains("Survived")) and ok
+	var again: bool = ride.hud.middle.text.contains("Enter: again")
 	ride._next()
 	ok = _check("Enter rides it again, from the gate", again and ride.state == ride.State.COUNT and ride.survival != r and ride.survival.t == 0.0) and ok
 	ride._show_menu()
@@ -1431,7 +1431,7 @@ func _pause_in_slow_time(ride: Node, r) -> bool:
 	await _tap(KEY_TAB)
 	ok = _check("Tab again: back in the pause", paused and ride.state == ride.State.RIDE and ride._pause.visible) and ok
 	(ride._pause.find_child("Controls", true, false) as Button).pressed.emit()
-	var page: Control = ride._hud.find_child("ControlsPage", true, false)
+	var page: Control = ride.hud.find_child("ControlsPage", true, false)
 	for i in 30:
 		await physics_frame
 	ok = _check("the controls page from there: still stopped (%.2f s), the project's time" % r.t,
