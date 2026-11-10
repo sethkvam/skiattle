@@ -1,10 +1,10 @@
 # P3: Split ride.gd: the modes out of the ride
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Game mode
-Needs: I6, I7, R6
-Branch: -
+Needs: I6, I7
+Branch: P3-split-ride-gd
 
 ## Task
 
@@ -77,3 +77,7 @@ three open branches is a conflict for all of them.
 
 The owner placed P3 after the state-machine audit's last wave (I6, I7 and R6, all in `ride.gd`) rather than after U4, U5
 and W2: "After this wave merges". Its Needs line says so. The split then moves code those tasks have already named.
+
+### 2026-11-10: taken after the wave
+
+I6 (#107), I7 (#109) and R6 (#106) have merged. R6 stays open only for its display check (`ready-for-human`), so it leaves the Needs line: its code is on `main`, which is what P3 waited for.
