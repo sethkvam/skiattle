@@ -40,7 +40,7 @@ func _run() -> void:
 		ride.rider.grinded.disconnect(ride.spot_book._on_grinded)
 		ride.rider.wall_rode.disconnect(ride.spot_book._on_wall_rode)
 	print("scene loaded in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
-	var lines: Array = RUNS.map(func(n: String): return ride._course_named(n))
+	var lines: Array = RUNS.map(func(n: String): return ride.course_named(n))
 	lines.append(_over_stairs(scene))
 	var f := FileAccess.open(out, FileAccess.WRITE)
 	for kind: String in KINDS:
@@ -48,7 +48,7 @@ func _run() -> void:
 		for c in lines:
 			var run_name: String = c.name
 			var t1 := Time.get_ticks_msec()
-			ride._start(c)
+			ride.start_run(c)
 			while ride.state == ride.State.COUNT:
 				await physics_frame
 			ride._toggle_autopilot()

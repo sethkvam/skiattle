@@ -122,7 +122,7 @@ func _who_counts() -> bool:
 	for spot: Dictionary in _book.spots:
 		keys[spot.key] = true
 	ok = _check("each spot in the book has a key of its own (%d)" % keys.size(), keys.size() == _book.total()) and ok
-	var line: Label = _ride._menu.find_child("SpotsFound", true, false)
+	var line: Label = _ride.picker.find_child("SpotsFound", true, false)
 	return _check("picker: %s" % line.text, line.text == "Spots found 0 of %s" % SpotBook._thousands(rideable)) and ok
 
 
@@ -169,7 +169,7 @@ func _grinds() -> bool:
 	if rail.is_empty():
 		return false
 	var id: int = rail.node.get_meta("spot_id")
-	var text: String = _ride._hud.find_child("SpotFound", true, false).text
+	var text: String = _ride.hud.find_child("SpotFound", true, false).text
 	var named: String = rail.node.get_meta("spot_name")
 	ok = _check("HUD: %s" % text, text.begins_with("Spot found: rail") and (named == "" or text.contains(named))
 			and text.ends_with("%d of %s" % [_book.count(), SpotBook._thousands(_book.total())])) and ok
@@ -212,7 +212,7 @@ func _grinds() -> bool:
 func _wall_ride() -> bool:
 	print("a wall ride")
 	var rider: CharacterBody3D = _ride.rider
-	var terrain: Node = _ride._terrain
+	var terrain: Node = _ride.terrain
 	var tried := 0
 	var named := ""
 	for n: Node in get_nodes_in_group("ledge"):
@@ -368,7 +368,7 @@ func _cut_back() -> bool:
 func _passing() -> bool:
 	print("passing")
 	var ok := true
-	_ride._autopilot_on = true
+	_ride.autopilot_on = true
 	var e: Dictionary = {}
 	for x in _ride.events_data.events:
 		if x.id == "admiral_cross":
@@ -383,7 +383,7 @@ func _passing() -> bool:
 	await physics_frame
 	var passed := 0
 	for run_name: String in RUNS:
-		_ride._start(_ride._course_named(run_name))
+		_ride.start_run(_ride.course_named(run_name))
 		ok = await _ride_and_compare(run_name) and ok
 		passed += _finds.size()
 		_ride._show_menu()
@@ -406,7 +406,7 @@ func _passing() -> bool:
 	for p in line:
 		c.points.append(p + Vector3.UP)
 	c._measure()
-	_ride._start(c)
+	_ride.start_run(c)
 	ok = await _ride_and_compare("over stair set %d %s, %.0f m" % [stairs.id, stairs.name, c.length], SHORT_LINE_S) and ok
 	ok = _check("the stair set is found by passing", _finds.any(func(f: Array) -> bool: return f[0].id == stairs.id and f[1] == "pass")) and ok
 	_ride._show_menu()
@@ -418,7 +418,7 @@ func _passing() -> bool:
 		if by.is_empty():
 			print("  no %s here to ride beside" % kind)
 			continue
-		_ride._start(by.course)
+		_ride.start_run(by.course)
 		ok = await _ride_and_compare("%.0f m beside %s %d" % [BESIDE_M, kind, by.spot.id], SHORT_LINE_S) and ok
 		ok = _check("the %s is found by passing" % kind, _finds.any(func(f: Array) -> bool: return f[0].id == by.spot.id and f[1] == "pass")) and ok
 		_ride._show_menu()
@@ -430,7 +430,7 @@ func _passing() -> bool:
 
 ## A course BESIDE_M off a long, near-level spot of that kind not found yet, on a side whose ground is at its foot.
 func _line_beside(kind: String) -> Dictionary:
-	var terrain: Node = _ride._terrain
+	var terrain: Node = _ride.terrain
 	for s: Dictionary in _book.spots:
 		if s.kind != kind or _book.is_found(s) or _node_of(s.id).get_meta("steepest_deg", 90.0) > BESIDE_MAX_DEG:
 			continue
@@ -460,7 +460,7 @@ func _line_beside(kind: String) -> Dictionary:
 func _ride_and_compare(what: String, short_s := 0.0) -> bool:
 	while _ride.state == _ride.State.COUNT:
 		await physics_frame
-	if not _ride._autopilot:
+	if not _ride.autopilot:
 		_ride._toggle_autopilot()
 	_finds.clear()
 	var before: Dictionary = _book.career.found.duplicate()
@@ -578,10 +578,10 @@ func _restart() -> bool:
 	await process_frame
 	await _load()
 	ok = _check("read back: %d found" % _book.count(), _book.count() == n and _same(_book.career.found.keys(), ids)) and ok
-	var line: Label = _ride._menu.find_child("SpotsFound", true, false)
+	var line: Label = _ride.picker.find_child("SpotsFound", true, false)
 	ok = _check("picker: %s" % line.text, line.text == "Spots found %s of %s" % [SpotBook._thousands(n), SpotBook._thousands(_book.total())]) and ok
 	var shown := 0
-	for row: Control in _ride._menu_list.get_children():
+	for row: Control in _ride.picker.menu_list.get_children():
 		var b: Control = row.get_child(0) if row is HBoxContainer else row  # S4's rows: the run, then its Trick variant
 		if not b is Button:
 			continue
@@ -593,7 +593,7 @@ func _restart() -> bool:
 	ok = _check("%d runs show their spots" % shown, shown > 0) and ok
 	var some_found := false
 	for run_name in RUNS + ["Admiral Way cross"]:
-		var c = _ride._course_named(run_name)
+		var c = _ride.course_named(run_name)
 		var got: Array = _book.near(c).map(func(s: Dictionary) -> int: return s.id)
 		var missed := 0
 		var extra := 0
@@ -630,7 +630,7 @@ func _hover(p: Vector3) -> void:
 	_ride.hold_rider(_ride.Hold.MENU, false)  # the test rides the rider under the run picker
 	rider.visible = true
 	_cam.current = true
-	_ride._terrain.set_camera(_cam)
+	_ride.terrain.set_camera(_cam)
 	_cam.global_position = p + Vector3.UP * 20.0
 	rider.driver = null
 	rider.place(p + Vector3.UP * 20.0, Vector3.FORWARD)
