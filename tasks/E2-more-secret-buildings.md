@@ -1,7 +1,7 @@
 # E2: More secret buildings
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: City map
 Needs: E1, R2
 Branch: -

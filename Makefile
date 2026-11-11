@@ -5,7 +5,9 @@
 #   make rebuild                 the city's and the ski areas' pipelines, each with its scenes
 #   make resorts AREAS=crystal   one ski area's pipeline and scene
 #   make city FROM=51            a pipeline from one step on (tools/pipeline.sh names them)
-#   make quick, make gate        tools/validate.sh quick, and the full gate
+#   make quick                   tools/validate.sh quick: with the PR's own tests, most PRs' gate (AGENTS.md)
+#   make rides                   quick and the full ride runs, for a change that can move a ride
+#   make gate                    the full gate, which runs once a night on main
 #
 # Headless Godot runs through tools/godot.sh, which gives each run a timeout and fails on a
 # script error. The pipeline needs .tools/env (make env, once, in the main checkout); in a
@@ -28,7 +30,7 @@ RUNS ?=
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 .PHONY: help build import scenes city-scene resort-scenes rebuild city library resorts resort-runs osm fetch-crystal \
-	quick gate gate-city physics runs verify previews play editor captures resort-captures bench \
+	quick rides gate gate-city physics runs verify previews play editor captures resort-captures bench \
 	tasks env data
 
 help: ## this list
@@ -96,7 +98,11 @@ fetch-crystal: ## Crystal's flight lines from rockyweb: 2.9 GB, ~2.5 h, resumabl
 quick: ## tools/validate.sh quick: tracker, tools, scenes, physics, the figure, ride mode (about a minute)
 	tools/validate.sh quick
 
-gate: ## tools/validate.sh: the full gate, on skis and on the board (about 35 min)
+rides: ## quick, then the city's and the ski areas' rides on skis and the board (about 20 min more)
+	tools/validate.sh quick
+	tools/validate.sh --only physics,city_runs_ski,city_runs_snowboard,start_check,ride_order,runs_baker_ski,runs_stevens_ski,runs_crystal_ski,runs_baker_snowboard,runs_stevens_snowboard,runs_crystal_snowboard
+
+gate: ## tools/validate.sh: the full gate (about 35 min), run once a night on main
 	tools/validate.sh
 
 gate-city: ## tools/validate.sh city: quick, plus the city's runs, features and events
@@ -116,6 +122,7 @@ verify: ## the pipeline's checks against its sources, and the engine's (reports 
 		82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do $(PY) $$s.py || exit 1; done
 	cd pipeline && $(PY) secret_library.py --verify
 	cd pipeline && $(PY) r60_verify.py
+	cd pipeline && $(PY) -I r62_verify_lodges.py baker
 
 previews: ## CPU renders of the capture views -> data/out/preview/, data/resorts/<key>/preview/
 	cd pipeline && $(PY) 90_preview.py
