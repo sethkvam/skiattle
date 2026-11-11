@@ -106,8 +106,8 @@ func _swap(scene: Node3D) -> Node3D:
 
 ## Rides the course on the keys of the tape; returns the rider's position per frame of the clock.
 func _ride_taped(ride: Node, tape, c) -> Dictionary:
-	var keys_were = ride._keys
-	ride._keys = tape
+	var keys_were = ride.keys
+	ride.keys = tape
 	ride.start_run(c)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
@@ -126,7 +126,7 @@ func _ride_taped(ride: Node, tape, c) -> Dictionary:
 		ghost.append(ride.ghosts.figure.global_position if ride.ghosts.figure else Vector3.INF)
 		facing.append(-ride.rider.figure.global_basis.z)
 		ghost_facing.append(-ride.ghosts.figure.figure.global_basis.z if ride.ghosts.figure else Vector3.ZERO)
-	ride._keys = keys_were
+	ride.keys = keys_were
 	return {"path": path, "times": times, "ghost": ghost, "facing": facing, "ghost_facing": ghost_facing, "time": ride.clock,
 			"finished": ride.state == ride.State.DONE}
 
@@ -239,7 +239,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 			for h in o.rider.impacts:
 				print("    %s hit at %.0f m (%.1f s): -%.1f m/s on %s" % [o.name, ride.course.locate(h.pos).s, h.t, h.loss, h.collider])
 		ok = _check("%s in %s (falls %d): %s" % [e.course, ride.hud.time(ride.player_finish), ride.rider.crashes.size(), ", ".join(PackedStringArray(lines))], clean) and ok
-		var order: Array = ride._heat_order()
+		var order: Array = ride.race_ride._heat_order()
 		var rows: Array = ride.others.map(func(o): return {"id": o.id, "t": o.finish})
 		rows.append({"id": Events.PLAYER, "t": ride.player_finish})
 		rows.sort_custom(func(a, b): return a.t < b.t)
@@ -304,17 +304,17 @@ func _knock(ride: Node) -> String:
 	o.rider.fallen = false
 	ride.rider.global_position = here - dir * 0.6
 	ride.rider.velocity = dir * 11.0
-	ride._touch(o)
+	ride.race_ride._touch(o)
 	ok = _check("a brush at 1 m/s closing knocks nobody down", not o.rider.fallen and not ride.rider.fallen and ride.career.grudge(o.id) == 0) and ok
 	ride.rider.velocity = dir * 15.0
-	ride._touch(o)
+	ride.race_ride._touch(o)
 	ok = _check("the rider into a rival at 5 m/s closing: it goes down (%s), both at 12.5 m/s (%.1f, %.1f), and holds a grudge (%d)"
 			% [o.rider.crashes.back().why if not o.rider.crashes.is_empty() else "", ride.rider.velocity.length(), o.rider.velocity.length(), ride.career.grudge(o.id)],
 			o.rider.fallen and not ride.rider.fallen and absf(ride.rider.velocity.length() - 12.5) < 0.01
 			and absf(o.rider.velocity.length() - 12.5) < 0.01 and ride.career.grudge(o.id) == 1) and ok
 	ride.rider.velocity = dir * 15.0
 	o.rider.fallen = false
-	ride._touch(o)
+	ride.race_ride._touch(o)
 	ok = _check("the same two can't knock again within %.0f s" % Rivals.KNOCK_AGAIN_S, not o.rider.fallen and ride.career.grudge(o.id) == 1) and ok
 	var other: Dictionary = ride.others[1]
 	other.rider.set_physics_process(false)
@@ -322,7 +322,7 @@ func _knock(ride: Node) -> String:
 	other.rider.velocity = dir * 5.0
 	ride.rider.global_position = here + dir * 1.2
 	ride.rider.velocity = dir * 1.0
-	ride._touch(other)
+	ride.race_ride._touch(other)
 	ok = _check("a rival with no grudge going into the rider passes through it", not ride.rider.fallen and not other.rider.fallen) and ok
 	ride.rider.set_physics_process(true)
 	return o.id if ok else ""
@@ -366,7 +366,7 @@ func _grudge(ride: Node, hated: String, times: Dictionary) -> bool:
 	foe.rider.global_position = ride.rider.global_position - dir * 0.6
 	foe.rider.velocity = dir * 12.0
 	foe.touched = -INF
-	ride._touch(foe)
+	ride.race_ride._touch(foe)
 	ok = _check("into the rider at 8 m/s closing it knocks it down (by %s), with no new grudge for that"
 			% (ride.rider.crashes.back().get("by", "") if not ride.rider.crashes.is_empty() else ""),
 			ride.rider.fallen and not foe.rider.fallen and ride.career.grudge(hated) == 1) and ok

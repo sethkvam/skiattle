@@ -126,7 +126,7 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	broken.scene = "res://no_such_map.tscn"
 	var r: CharacterBody3D = ride.rider
 	var boards := func() -> bool:  # B at a stop where the rider (or the walker) is: whether it was offered or boarded
-		var stop := [ride.free_body().global_position, broken]
+		var stop := [ride.free_ride_mode.free_body().global_position, broken]
 		maps.stops().append(stop)
 		await process_frame
 		await process_frame
@@ -156,18 +156,18 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 		await physics_frame
 	ride.biathlon_ride.start_bout()
 	ok = _check("on a biathlon's mat B boards nothing", ride.state == ride.State.SHOOT and not await boards.call()) and ok
-	var g: Dictionary = ride.free_places().gates[0]
-	ride.start_free_ride(g.pos + g.dir * (FreeRide.REARM_M + 10.0), g.dir)
+	var g: Dictionary = ride.free_ride_mode.free_places().gates[0]
+	ride.free_ride_mode.start_free_ride(g.pos + g.dir * (FreeRide.REARM_M + 10.0), g.dir)
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	r.place(g.pos + Vector3.UP * 0.2, g.dir)
 	await physics_frame
 	await physics_frame
-	var gated: bool = ride.free_ride == null and ride._hub_return
+	var gated: bool = ride.free_ride_mode.session == null and ride.hub_return
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	ok = _check("in an event ridden into at its gate (%s) B boards nothing" % g.name, gated and not await boards.call()) and ok
-	ride.start_free_ride()
+	ride.free_ride_mode.start_free_ride()
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	for i in 30:
@@ -185,9 +185,9 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	await _tap(KEY_ESCAPE)
 	ok = _check("  Esc lets it go: no pause, the screen down, the free-ride going on from where it was (%.2f m, %.2f s on)" % [
 			r.global_position.distance_to(at), ride.clock - clock], not paused and not maps._screen.visible
-			and ride.state == ride.State.RIDE and ride.free_ride != null and r.is_physics_processing()
+			and ride.state == ride.State.RIDE and ride.free_ride_mode.session != null and r.is_physics_processing()
 			and r.global_position.distance_to(at) < 0.5 and ride.clock - clock < 0.1) and ok
-	ride._step_out()
+	ride.free_ride_mode._step_out()
 	for i in 10:
 		await physics_frame
 	ok = _check("on foot B boards, and holds the walker", ride.on_foot and await boards.call() and not ride.walker.is_physics_processing()) and ok

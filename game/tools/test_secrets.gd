@@ -255,7 +255,7 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	var lift_s := float(b.s.lift)
 	var from: Vector3 = course.point_at(lift_s - 5.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the floor
 	var into: Vector3 = (l.at - from) * Vector3(1.0, 0.0, 1.0)
-	ride.start_free_ride(from, into)
+	ride.free_ride_mode.start_free_ride(from, into)
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	var waited := 0

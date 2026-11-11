@@ -162,21 +162,21 @@ func _into_the_sound(ride: Node) -> bool:
 	var w: CharacterBody3D = await _step_out(ride)
 	var ok := _check("out of the bindings on the dock's deck, %.2f m up" % w.global_position.y, ride.on_foot)
 	await _seconds(Walker.BINDINGS_S + 0.2)
-	var level: float = ride.free_places().sound_y
-	var resets0: int = ride.free_ride.resets.size()
+	var level: float = ride.free_ride_mode.free_places().sound_y
+	var resets0: int = ride.free_ride_mode.session.resets.size()
 	w.heading = west
 	(w.driver as Hold).move = 1.0
 	var lowest := INF
 	var under_t := -1.0  # s when its soles went WADE_M under the water's level
 	var t := 0.0
-	while ride.free_ride.resets.size() == resets0 and t < DOCK_WAIT_S:
+	while ride.free_ride_mode.session.resets.size() == resets0 and t < DOCK_WAIT_S:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		lowest = minf(lowest, w.global_position.y)
 		if under_t < 0.0 and w.global_position.y < level - Walker.WADE_M:
 			under_t = t
-	var back: bool = ride.free_ride.resets.size() > resets0
-	var why: String = ride.free_ride.resets[-1].why if back else ""
+	var back: bool = ride.free_ride_mode.session.resets.size() > resets0
+	var why: String = ride.free_ride_mode.session.resets[-1].why if back else ""
 	var after := "put back for \"%s\" %.1f s after going under, %s" % [why, t - under_t, "on foot" if ride.on_foot else "on the plank"] if back \
 			else "not put back in %.0f s" % t
 	ok = _check("walked off its end: %.1f s in it went under, %.1f m under the water at the lowest, and was %s" % [under_t, level - lowest, after],
@@ -210,7 +210,7 @@ func _on_the_flat(ride: Node) -> bool:
 	ok = _check("about stopped it steps out where it stood, %.2f m off, the rider hidden and still" % w.global_position.distance_to(at),
 			ride.on_foot and w.visible and not r.visible and not r.is_physics_processing() and w.global_position.distance_to(at) < 0.5) and ok
 	ok = _check("the camera, the trees' colliders and the map follow the walker",
-			ride.chase.rider == w and ride.trees.target == w and ride._overlay.rider == w) and ok
+			ride.chase.rider == w and ride.trees.target == w and ride.free_ride_mode.overlay.rider == w) and ok
 	ok = _check("the plank's on its back", w.figure._carried.visible and not w.figure._plank.get_child(0).visible) and ok
 	var hold := Hold.new()
 	w.driver = hold
@@ -231,7 +231,7 @@ func _on_the_flat(ride: Node) -> bool:
 	ok = _check("%.3f m/s walking, the cited %.3f +- %.0f %% (%.1f km/h), its feet %.2f m apart" % [pace, Walker.WALK_MS, PACE_WITHIN * 100.0, Walker.WALK_MS * 3.6, wide],
 			absf(pace - Walker.WALK_MS) <= Walker.WALK_MS * PACE_WITHIN and wide > 0.3) and ok
 	# The heart goes with what the walker is doing.
-	var bpm: float = ride.free_ride.heart.bpm
+	var bpm: float = ride.free_ride_mode.session.heart.bpm
 	ok = _check("a walking heart: %d bpm" % roundi(bpm), bpm > FreeRide.Biathlon.HR_REST and bpm < FreeRide.Biathlon.HR_REST + 0.3 * (FreeRide.Biathlon.HR_MAX - FreeRide.Biathlon.HR_REST)) and ok
 	# Put back: still on foot.
 	hold.move = 0.0
@@ -239,12 +239,12 @@ func _on_the_flat(ride: Node) -> bool:
 	await process_frame
 	await process_frame
 	await _seconds(1.0)
-	ok = _check("R puts it back on the nearest street, still on foot (%s)" % ride.free_ride.resets[-1].kind, ride.on_foot and ride.free_ride.resets[-1].why == "asked") and ok
-	var places = ride.free_places()
+	ok = _check("R puts it back on the nearest street, still on foot (%s)" % ride.free_ride_mode.session.resets[-1].kind, ride.on_foot and ride.free_ride_mode.session.resets[-1].why == "asked") and ok
+	var places = ride.free_ride_mode.free_places()
 	var h: float = places.world.height(w.global_position.x, w.global_position.z)
 	w.global_position.y = h - FreeRide.OFF_MAP_M - 5.0
 	await _seconds(1.5)
-	ok = _check("under the ground: back up, on foot, on its feet", ride.on_foot and ride.free_ride.resets[-1].why == "off the map" and w.is_on_floor()) and ok
+	ok = _check("under the ground: back up, on foot, on its feet", ride.on_foot and ride.free_ride_mode.session.resets[-1].why == "off the map" and w.is_on_floor()) and ok
 	# R while clicking in: put back, on foot, the click-in called off.
 	_press(KEY_F)
 	await process_frame
@@ -263,7 +263,7 @@ func _on_the_flat(ride: Node) -> bool:
 		await physics_frame
 	await _standing(r)
 	ride._toggle_autopilot()
-	var piloted: bool = r.driver != ride._keys
+	var piloted: bool = r.driver != ride.keys
 	await _standing(r)
 	_press(KEY_F)
 	await process_frame
@@ -274,7 +274,7 @@ func _on_the_flat(ride: Node) -> bool:
 	await process_frame
 	while ride.on_foot:
 		await physics_frame
-	ok = _check("after P, out and back in: the keys drive the rider and P is off", piloted and out and r.driver == ride._keys and ride.autopilot == null) and ok
+	ok = _check("after P, out and back in: the keys drive the rider and P is off", piloted and out and r.driver == ride.keys and ride.autopilot == null) and ok
 	r.driver = skis
 	await _standing(r)
 	_press(KEY_F)
@@ -357,7 +357,7 @@ func _modes_and_locks(ride: Node) -> bool:
 	ok = _check("a stairway's %.0f s wait counts down standing (%.2f s left after %.1f s), and place() clears it (%.2f)" % [
 			Walker.STAIR_WAIT_S, waited, Walker.STAIR_WAIT_S + 0.1, w._stair_wait_s], waited <= 0.0 and w._stair_wait_s == 0.0) and ok
 	# F: the rider is back in on the frame the bindings shut, by the walker's signal.
-	var signalled: bool = w.has_signal("clicked_in") and w.is_connected("clicked_in", ride._click_in) and not "ready_to_ride" in w
+	var signalled: bool = w.has_signal("clicked_in") and w.is_connected("clicked_in", ride.free_ride_mode._click_in) and not "ready_to_ride" in w
 	_press(KEY_F)
 	await process_frame
 	await process_frame
@@ -380,7 +380,7 @@ func _blaine(ride: Node) -> bool:
 		if s.name == BLAINE and s.steps > 100:
 			f = s
 	var ok := _check("%s: %d steps, %.0f m in plan" % [f.name, f.steps, f.length], f.length > 100.0)
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var ends: Array = [Walker.Stairs.at_s(f, 0.0)[0], Walker.Stairs.at_s(f, f.length)[0]]
 	var h0: float = places.world.height(ends[0].x, ends[0].y)
 	var h1: float = places.world.height(ends[1].x, ends[1].y)
@@ -417,7 +417,7 @@ func _blaine(ride: Node) -> bool:
 		await physics_frame
 		frames += 1
 		on_steps += 1 if w.mode == Walker.Mode.STAIRS else 0
-		bpm = ride.free_ride.heart.bpm
+		bpm = ride.free_ride_mode.session.heart.bpm
 		if w.mode != Walker.Mode.STAIRS:
 			continue
 		if side != 0.0 and w._stair_side != side:
@@ -508,7 +508,7 @@ func _walls(ride: Node) -> bool:
 
 ## A street spot's ledge, up to arm's reach over the ground: Space puts the walker on top of it.
 func _mantle_a_ledge(ride: Node) -> bool:
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var w: CharacterBody3D = ride.walker
 	for spot in get_nodes_in_group("ledge"):
 		var high: float = spot.get_meta("height_over_ground_m", 0.0)
@@ -672,7 +672,7 @@ func _tower(ride: Node) -> bool:
 
 ## A place at the foot of Smith Tower's punched facade: {at, n, top, height}, or {}.
 func _smith_tower(ride: Node) -> Dictionary:
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var w: CharacterBody3D = ride.walker
 	var facade: MeshInstance3D = current_scene.get_node("Landmarks/smith_tower").find_children("*_facade", "MeshInstance3D", true, false)[0]
 	var box: AABB = facade.global_transform * facade.get_aabb()
@@ -741,7 +741,7 @@ func _the_plank(ride: Node) -> bool:
 	ok = _check("T again and R: the push through a put-back too", ride.change_over()) and ok
 	while r.changing_over():
 		await physics_frame
-	ride._free_ride_back("asked")
+	ride.free_ride_mode._free_ride_back("asked")
 	await physics_frame
 	ok = _check("  still on skins (task D4), over a riding plank of %.1f m/s" % r.riding_profile().skate_max, r.on_skins()
 			and r.riding_profile().skate_max == push) and ok
@@ -771,15 +771,15 @@ func _the_plank(ride: Node) -> bool:
 	await physics_frame
 	await physics_frame
 	ok = _check("Restart on foot: on the plank at the start, in the count, the walker gone", not paused and not ride.on_foot and ride.rider.visible
-			and ride.free_ride != null and ride.state == ride.State.COUNT and not ride.rider.on_skins() and ride.chase.rider == ride.rider) and ok
+			and ride.free_ride_mode.session != null and ride.state == ride.State.COUNT and not ride.rider.on_skins() and ride.chase.rider == ride.rider) and ok
 	r = await _riding_at(ride, STREET_A, dir)
 	r.driver = Skis.new()
 	await _standing(r)
 	w = await _step_out(ride)
 	await _seconds(Walker.BINDINGS_S + 0.1)
 	# The map opens on foot, and backing out leaves it on foot.
-	var o = ride.map_overlay()
-	ride.phone_heli()
+	var o = ride.free_ride_mode.map_overlay()
+	ride.free_ride_mode.phone_heli()
 	await process_frame
 	o.cancel_pick()
 	await physics_frame
@@ -788,18 +788,18 @@ func _the_plank(ride: Node) -> bool:
 	# always finds somewhere (the nearest street, else the map's first run), so the test fails the search as
 	# Flight.go() does when it comes back empty.
 	var stood: Vector3 = w.global_position
-	ride.fly_heli({"x": stood.x + 300.0, "z": stood.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": stood.x + 300.0, "z": stood.z, "mark": {}})
 	await physics_frame
 	var looking: Heli.Phase = ride.heli.phase
 	ride.heli.sky.cancelled = true  # as find() coming back empty: its search over, not left moving the trees' target
-	ride.heli_failed()
+	ride.free_ride_mode.heli_failed()
 	for i in 10:
 		await physics_frame
 	ok = _check("a heli in its %s for a drop finds none: on foot where it stood (%.2f m off), walking again" % [Heli.phase_name(looking), w.global_position.distance_to(stood)],
 			looking == Heli.Phase.SEARCH and ride.on_foot and ride.state == ride.State.RIDE and w.visible and w.is_physics_processing()
 			and not ride.rider.visible and w.global_position.distance_to(stood) < 0.5) and ok
 	var from: Vector3 = w.global_position
-	ride.fly_heli({"x": from.x + 300.0, "z": from.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": from.x + 300.0, "z": from.z, "mark": {}})
 	while ride.heli == null or not ride.heli.has_method("skip"):
 		await physics_frame
 	ok = _check("a heli takes the walker aboard: on foot while it looks, on the plank from the drop", ride.on_foot and ride.state == ride.State.HELI) and ok
@@ -822,7 +822,7 @@ func _the_plank(ride: Node) -> bool:
 	await process_frame
 	(panel.find_child("Back", true, false) as Button).pressed.emit()
 	await physics_frame
-	return _check("Back to the runs on foot: the menu, the walker gone, the tree running", ride.state == ride.State.MENU and not ride.on_foot and not paused and ride.free_ride == null) and ok
+	return _check("Back to the runs on foot: the menu, the walker gone, the tree running", ride.state == ride.State.MENU and not ride.on_foot and not paused and ride.free_ride_mode.session == null) and ok
 
 
 ## Whether a tuck on skins would spend the boost.
@@ -860,7 +860,7 @@ func _at_a_ski_area(ride: Node) -> bool:
 	hold.move = 0.0
 	await _seconds(0.5)
 	var moved: float = Vector2(w.global_position.x - from.x, w.global_position.z - from.z).length()
-	ok = _check("it walks on the snow: %.1f m in 20 s, %.2f m over the ground" % [moved, w.global_position.y - there.free_places().world.height(w.global_position.x, w.global_position.z)], moved > 5.0 and w.is_on_floor()) and ok
+	ok = _check("it walks on the snow: %.1f m in 20 s, %.2f m over the ground" % [moved, w.global_position.y - there.free_ride_mode.free_places().world.height(w.global_position.x, w.global_position.z)], moved > 5.0 and w.is_on_floor()) and ok
 	_refusal = ""
 	w.refused.connect(func(why: String): _refusal = why)
 	hold.act = true
@@ -912,7 +912,7 @@ func _random_walk(ride: Node, at: Vector3, seed_value: int, facing := Vector3.FO
 		w.driver = Walker.RandomWalk.new(seed_value)
 		w.driver._way = w.heading
 		w.driver._hold = 10.0
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var start: Vector3 = w.global_position
 	var under := 0
 	var low := INF
@@ -937,14 +937,14 @@ func _random_walk(ride: Node, at: Vector3, seed_value: int, facing := Vector3.FO
 	var worst := ""
 	var n := int(WALK_S * Engine.physics_ticks_per_second)
 	var t0 := Time.get_ticks_msec()
-	var resets_seen: int = ride.free_ride.resets.size()
+	var resets_seen: int = ride.free_ride_mode.session.resets.size()
 	for i in n:
 		await physics_frame
 		var p: Vector3 = w.global_position
 		var h: float = places.world.height(p.x, p.z)
 		# place() zeroes the walker's own counts when the session puts it back: bank them first.
-		if ride.free_ride.resets.size() > resets_seen:
-			resets_seen = ride.free_ride.resets.size()
+		if ride.free_ride_mode.session.resets.size() > resets_seen:
+			resets_seen = ride.free_ride_mode.session.resets.size()
 			was_climbed = 0.0
 			was_holds = 0
 			was_mantles = 0
@@ -966,7 +966,7 @@ func _random_walk(ride: Node, at: Vector3, seed_value: int, facing := Vector3.FO
 		modes[w.mode] = modes.get(w.mode, 0) + 1
 		if not is_nan(h):
 			if p.y - h < low:
-				worst = "at %s, mode %d, on a floor %s, moving %s, %d put-backs, ground by ray %.2f" % [p, w.mode, w.is_on_floor(), w.velocity, ride.free_ride.resets.size(), _ground_by_ray(w, p)]
+				worst = "at %s, mode %d, on a floor %s, moving %s, %d put-backs, ground by ray %.2f" % [p, w.mode, w.is_on_floor(), w.velocity, ride.free_ride_mode.session.resets.size(), _ground_by_ray(w, p)]
 			low = minf(low, p.y - h)
 			# The ground is what the terrain's collider says. On a slope its height read stands over the collider
 			# by up to 0.3 m, and at a cliff's edge by 1 m, so a read only says where to ask the collider.
@@ -985,7 +985,7 @@ func _random_walk(ride: Node, at: Vector3, seed_value: int, facing := Vector3.FO
 	print("  %.1f s to run: %.2f km in plan, up to %.0f m from its start; walking %.0f s, on steps %.0f s, climbing %.0f s, mantling %.0f s, on roofs %.0f s" % [
 			(Time.get_ticks_msec() - t0) / 1000.0, walked / 1000.0, far, float(modes.get(Walker.Mode.WALK, 0)) / 60.0, float(modes.get(Walker.Mode.STAIRS, 0)) / 60.0,
 			float(modes.get(Walker.Mode.CLIMB, 0)) / 60.0, float(modes.get(Walker.Mode.MANTLE, 0)) / 60.0, float(roof_s) / 60.0])
-	print("  %.1f m climbed, %d holds, %d mantles, %d stairways walked to an end, %d falls, %d puts back: %s" % [climbed, holds, mantles, stairs, falls, ride.free_ride.resets.size(), ride.free_ride.resets.map(func(e): return e.why)])
+	print("  %.1f m climbed, %d holds, %d mantles, %d stairways walked to an end, %d falls, %d puts back: %s" % [climbed, holds, mantles, stairs, falls, ride.free_ride_mode.session.resets.size(), ride.free_ride_mode.session.resets.map(func(e): return e.why)])
 	_met_stairs += stairs
 	_met_climbed += climbed
 	_met_mantles += mantles
@@ -1063,7 +1063,7 @@ func _find_wall(ride: Node, w: CharacterBody3D, style: int, heights: Vector2) ->
 ## Up to count walls of a style on buildings of a height, each seen from a street in the downtown rectangle, with
 ## clear ground at its foot: {at (on the ground), n, top, height}.
 func _find_walls(ride: Node, w: CharacterBody3D, style: int, heights: Vector2, count: int) -> Array:
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var out := []
 	for q2 in places.streets:
 		if not DOWNTOWN.has_point(q2):
@@ -1121,7 +1121,7 @@ func _steps_deg(places, w: CharacterBody3D) -> float:
 
 ## Starts a free-ride at p and waits for it. The rider it's riding.
 func _riding_at(ride: Node, p: Vector3, dir: Vector3) -> CharacterBody3D:
-	ride.start_free_ride(p, dir)
+	ride.free_ride_mode.start_free_ride(p, dir)
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	await physics_frame

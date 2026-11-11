@@ -181,7 +181,7 @@ func _missed_gate(ride: Node) -> bool:
 	done = await _ride_run(ride)
 	ok = _check("run 2 clean", done and ride.missed == 0) and ok
 	var t2: float = ride.player_finish
-	var counted: float = ride.judged.best()
+	var counted: float = ride.judged_ride.judged.best()
 	ok = _check("only the clean run counts: %s, not %s" % [ride.hud.time(t2), ride.hud.time(t1)], is_equal_approx(counted, t2)) and ok
 	ok = _check("the career keeps the better of it and its old best",
 			is_equal_approx(ride.career.best[ID].time_s, minf(before, t2))) and ok

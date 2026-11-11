@@ -72,7 +72,7 @@ func _brennans(ride: Node) -> bool:
 			ride.profile.kind == "ski" and ride.course == ride.course_named("Brennan's Trail")) and ok
 	ok = await _strip(ride) and ok
 	ok = await _bracket(ride, e, true) and ok
-	var b = ride.bracket
+	var b = ride.race_ride.bracket
 	ok = _check("the rider rode the big final", b.rounds[-1].heats[0].name == "Big final" and Events.PLAYER in b.rounds[-1].heats[0].riders) and ok
 	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
@@ -147,7 +147,7 @@ func _button_names(ride: Node, events: Array) -> Array:
 ## Heights from a resort's Terrain3D, as Seattle's: near the camera the strip against Terrain3D's own collision, by
 ## ray at any point (the two split their cells along one diagonal, or they would differ); far from it the strip alone.
 func _strip(ride: Node) -> bool:
-	var g: StaticBody3D = ride._ground
+	var g: StaticBody3D = ride.race_ride._ground
 	var ok := _check("ground strip under the line (%d heightmaps)" % (g.get_child_count() if g else 0), g != null and g.get_child_count() > 100)
 	if not ok:
 		return false
@@ -206,14 +206,14 @@ func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 	var ok := _check("qualification %s: %s" % [_stage_line(run), ride.others.map(func(o): return "%s %.1f s" % [o.id, o.finish])],
 			run.done and run.time < INF and ride.others.all(func(o): return o.finish < INF))
 	ok = _clean(run, clean) and ok
-	var b = ride.bracket
+	var b = ride.race_ride.bracket
 	ok = _check("seeded %d of %d" % [b.seeds.find(Events.PLAYER) + 1, b.seeds.size()], b.seeds.size() == 16
 			and b.seeds.all(func(id): return b.times[id] < INF)) and ok
 	var heats := 0
 	while ride._result != ride.Result.OVER and heats < 4:
 		ride._next()
 		heats += 1
-		var name: String = ride.heat.name
+		var name: String = ride.race_ride.heat.name
 		run = await _ride_stage(ride)
 		ok = _check("%s %s: %s" % [name, _stage_line(run), ride.hud.middle.text.get_slice("\n", 0)], run.done) and ok
 		ok = _clean(run, clean) and ok
@@ -241,8 +241,8 @@ func _queens(ride: Node, kind: String) -> bool:
 	ride.start_event(e)
 	var whole = ride.course_named("Queens")
 	var ok := _check("%s: its first %.0f m of %.0f, %.1f m down, %d heightmaps under it" % [ride.profile.kind, ride.course.length, whole.length,
-			_drop(ride.course), ride._ground.get_child_count()], ride.profile.kind == kind and absf(ride.course.length - e.s1_m) < 0.5
-			and whole.length > e.s1_m and ride._ground.get_child_count() > 100)
+			_drop(ride.course), ride.race_ride._ground.get_child_count()], ride.profile.kind == kind and absf(ride.course.length - e.s1_m) < 0.5
+			and whole.length > e.s1_m and ride.race_ride._ground.get_child_count() > 100)
 	ok = await _bracket(ride, e, false) and ok
 	ride.autopilot_limits = {}  # the Exterminator's limits are the plain autopilot's
 	ride._show_menu()
@@ -261,8 +261,8 @@ func _exterminator(ride: Node) -> bool:
 		var run := await _ride_stage(ride)
 		times[kind] = ride.player_finish
 		ok = _check("%s %s: %s, %s by its limits" % [ride.profile.kind, _stage_line(run), ride.hud.middle.text.replace("\n", " | "),
-				Events.medal_for_time(ride.player_finish, limits)], run.done and ride._result == ride.Result.OVER and ride.judged.best() == ride.player_finish
-				and ride.judged.runs.size() == 1) and ok
+				Events.medal_for_time(ride.player_finish, limits)], run.done and ride._result == ride.Result.OVER and ride.judged_ride.judged.best() == ride.player_finish
+				and ride.judged_ride.judged.runs.size() == 1) and ok
 		ride._show_menu()
 	var t: float = times.ski
 	# The limits are the skis' time at the biathlon's ratios, kept in events.json; if the autopilot moves past the
@@ -304,12 +304,12 @@ func _bear_pits(ride: Node) -> bool:
 			t += 1.0 / Engine.physics_ticks_per_second
 			far = maxf(far, ride.course.locate(ride.rider.global_position, ride.s).dist)
 		var p: Vector3 = ride.rider.global_position
-		var through := _flat(p - ride.arch).dot(ride.arch_dir.cross(Vector3.UP))
+		var through := _flat(p - ride.freeride_ride.arch).dot(ride.freeride_ride.arch_dir.cross(Vector3.UP))
 		ok = _check("finishes through its arch: %.1f s, %.1f m across it, %.1f m from the line at most, put back %d times, falls %s"
 				% [ride.clock, through, far, ride.respawns, ride.rider.crashes.map(func(c): return "%s at %.0f m" % [c.why, ride.course.locate(c.pos).s])],
-				ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.FINISH_HALF_W
+				ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.freeride_ride.FINISH_HALF_W
 				and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
-		var score: float = ride.judged.result()
+		var score: float = ride.judged_ride.judged.result()
 		ok = _check("  the judges' %.2f of 100 against medals of %s: %s" % [score, e.medals, Events.medal_for_score(score, e.medals)],
 				score > 0.0 and score <= 100.0 and e.medals.gold <= 100.0) and ok
 		ride._show_menu()
@@ -402,10 +402,10 @@ func _lines_kept(ride: Node, id: String, starts: int) -> bool:
 		ride.start_event(e)
 		await physics_frame
 		await physics_frame
-		sets.append(ride._lines.size())
+		sets.append(ride.race_ride._lines.size())
 		var bot = ride.others[0].bot
-		var lines = ride._lines.values().filter(func(l): return l._lines.values().has(bot.course))[0]  # as the start left them
-		var g: StaticBody3D = ride._ground
+		var lines = ride.race_ride._lines.values().filter(func(l): return l._lines.values().has(bot.course))[0]  # as the start left them
+		var g: StaticBody3D = ride.race_ride._ground
 		g.collision_layer = STRIP_LAYER
 		await physics_frame
 		await physics_frame
@@ -425,7 +425,7 @@ func _lines_kept(ride: Node, id: String, starts: int) -> bool:
 		through.append(met)
 		plain.append(bare)
 	var name: String = ride.course.name
-	var kept: int = ride._lines.values().filter(func(l): return l.course.name == name).size()
+	var kept: int = ride.race_ride._lines.values().filter(func(l): return l.course.name == name).size()
 	ride._show_menu()
 	await physics_frame
 	return _check("%d starts of the %s cross: %d set of its lines (sets in all after each: %s); its rays meet the start's strip %s times of 3, a plain ray %s times"

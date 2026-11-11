@@ -80,10 +80,10 @@ func _load(path: String) -> Node:
 
 func _the_phone(ride: Node) -> bool:
 	print("The phone")
-	ride.start_free_ride(FAR_OFF)
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
 	var r: CharacterBody3D = ride.rider
-	var o = ride.map_overlay()
+	var o = ride.free_ride_mode.map_overlay()
 	ride.heli_open = false
 	_press(KEY_H)
 	await process_frame
@@ -112,16 +112,16 @@ func _the_phone(ride: Node) -> bool:
 	await process_frame
 	await process_frame
 	ok = _check("Esc on the map: riding again where it was, the flight let go", ride.state == ride.State.RIDE and not o.visible and r.is_physics_processing()
-			and ride.free_ride != null and ride.heli == null) and ok
+			and ride.free_ride_mode.session != null and ride.heli == null) and ok
 	# Beside a bus stop: no bus while the map is up or the heli flies.
 	var maps: Node = get_root().get_node("Maps")
-	var stops: Array = ride.free_places().marks.filter(func(m): return m.kind == "stop")
-	ride.start_free_ride(stops[0].pos)
+	var stops: Array = ride.free_ride_mode.free_places().marks.filter(func(m): return m.kind == "stop")
+	ride.free_ride_mode.start_free_ride(stops[0].pos)
 	await _until_riding(ride)
 	await process_frame
 	await process_frame
 	var offered: bool = not maps.nearby.is_empty()
-	ride.phone_heli()
+	ride.free_ride_mode.phone_heli()
 	await process_frame
 	await process_frame
 	ok = _check("beside a bus stop (offered: %s), no bus while the map is up" % offered, offered and maps.nearby.is_empty()) and ok
@@ -132,9 +132,9 @@ func _the_phone(ride: Node) -> bool:
 	# The ride ends while it looks for the place. The flight's coroutine goes on if anything still holds the flight,
 	# and with the flight if nothing does; the gate fails on the script error the first of those used to be.
 	for held in [true, false]:
-		ride.start_free_ride(FAR_OFF)
+		ride.free_ride_mode.start_free_ride(FAR_OFF)
 		await _until_riding(ride)
-		ride.fly_heli({"x": ELLIOTT_BAY.x, "z": ELLIOTT_BAY.z, "mark": {}})
+		ride.free_ride_mode.fly_heli({"x": ELLIOTT_BAY.x, "z": ELLIOTT_BAY.z, "mark": {}})
 		await physics_frame
 		var flight: Variant = ride.heli if held else null
 		var looking: Heli.Phase = ride.heli.phase
@@ -143,10 +143,10 @@ func _the_phone(ride: Node) -> bool:
 			await physics_frame
 		ok = _check("the ride ended in the %s, the flight %s: the menu, no heli and no spot left" % [Heli.phase_name(looking), "held" if flight else "let go"],
 				looking == Heli.Phase.SEARCH and ride.state == ride.State.MENU and ride.heli == null and current_scene.find_children("HeliSpot*", "", false, false).is_empty()) and ok
-	ride.start_free_ride(FAR_OFF)
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
 	# The ride ends with the heli in the air.
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await _until_flying(ride)
 	var machine: Node = ride.heli.machine
 	var cam: Node = ride.heli.cam
@@ -154,19 +154,19 @@ func _the_phone(ride: Node) -> bool:
 	await process_frame
 	ok = _check("the ride ended in the air: the menu, no heli left, no bus held", ride.state == ride.State.MENU and ride.heli == null and not is_instance_valid(machine) and not is_instance_valid(cam) and not maps.held) and ok
 	# H while a put-back waits for its ground: refused, as F is, or the wait froze and the drop hung the rider at the door.
-	ride.start_free_ride(FAR_OFF)
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
-	ride._free_ride_back("asked")
-	ride.phone_heli()
+	ride.free_ride_mode._free_ride_back("asked")
+	ride.free_ride_mode.phone_heli()
 	await process_frame
-	ok = _check("H during a put-back's wait: refused, the wait still running", ride.state == ride.State.RIDE and not o.picking and ride._free_pause > 0.0) and ok
+	ok = _check("H during a put-back's wait: refused, the wait still running", ride.state == ride.State.RIDE and not o.picking and ride.free_ride_mode._free_pause > 0.0) and ok
 	for i in Engine.physics_ticks_per_second:
 		await physics_frame
 	# A second pick stops the first flight rather than leaving its machine, camera and spot behind.
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await physics_frame
 	var first: Variant = ride.heli
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await physics_frame
 	ok = _check("a second fly_heli() stops the first flight", first != null and ride.heli != first and first.sky.cancelled) and ok
 	ride._show_menu()
@@ -177,21 +177,21 @@ func _the_phone(ride: Node) -> bool:
 
 func _a_whole_flight(ride: Node) -> bool:
 	print("A whole flight")
-	var runs: Array = ride.free_places().marks.filter(func(m): return m.kind == "run")
-	var o = ride.map_overlay()
-	ride.start_free_ride(runs[0].pos, runs[0].dir)
+	var runs: Array = ride.free_ride_mode.free_places().marks.filter(func(m): return m.kind == "run")
+	var o = ride.free_ride_mode.map_overlay()
+	ride.free_ride_mode.start_free_ride(runs[0].pos, runs[0].dir)
 	await _until_riding(ride)
 	var r: CharacterBody3D = ride.rider
 	var at: Vector3 = r.global_position
 	var far := _farthest(runs, at)
 	r.driver = null
 	var riding: Control = ride.hud.get_node("Riding")
-	ride.phone_heli()
+	ride.free_ride_mode.phone_heli()
 	await process_frame
 	var riding_up := 1 if riding.visible else 0  # frames the riding HUD showed, from H to the drop
 	o.pick_at(o.to_px(far.pos))
 	var t0 := Time.get_ticks_msec()
-	var before: int = ride.heli_drops.size()
+	var before: int = ride.free_ride_mode.heli_drops.size()
 	var bad_cam := 0
 	var moved := 0.0
 	var frames := 0
@@ -207,7 +207,7 @@ func _a_whole_flight(ride: Node) -> bool:
 	_press(KEY_TAB)  # the free camera, and Esc: neither does anything in the air
 	_press(KEY_ESCAPE)
 	var last := Time.get_ticks_usec()
-	while ride.heli_drops.size() == before:
+	while ride.free_ride_mode.heli_drops.size() == before:
 		await physics_frame
 		frames += 1
 		var now := Time.get_ticks_usec()
@@ -227,7 +227,7 @@ func _a_whole_flight(ride: Node) -> bool:
 		var h: float = ride.terrain.data.get_height(c)
 		if not is_nan(h) and c.y < h + 1.0:
 			bad_cam += 1
-	var d: Dictionary = ride.heli_drops[-1]
+	var d: Dictionary = ride.free_ride_mode.heli_drops[-1]
 	var s := float(frames) / Engine.physics_ticks_per_second
 	var counts := {}
 	for p in phases:
@@ -249,7 +249,7 @@ func _a_whole_flight(ride: Node) -> bool:
 		await physics_frame
 	ok = _check("the heli and its camera gone %.0f s after, the chase camera on" % Heli.Machine.LEAVE_S, not is_instance_valid(f.machine) and not is_instance_valid(f.cam) and ride.chase.current) and ok
 	# Space skips it.
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await _until_flying(ride)
 	var was: Heli.Phase = ride.heli.phase
 	_press(KEY_SPACE)
@@ -265,11 +265,11 @@ func _a_whole_flight(ride: Node) -> bool:
 ## ended against a wall.
 func _pickup_in_a_street(ride: Node) -> bool:
 	print("A pickup among the towers")
-	ride.start_free_ride(DOWNTOWN)
+	ride.free_ride_mode.start_free_ride(DOWNTOWN)
 	await _until_riding(ride)
 	ride.rider.driver = null
 	var at: Vector3 = ride.rider.global_position
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	await _until_flying(ride)
 	var f = ride.heli
 	var w := Watch.new()
@@ -424,19 +424,19 @@ func _farthest(runs: Array, at: Vector3) -> Dictionary:
 ## through the door lands clean with no trick and no points, and a spin pressed after it opens counts.
 func _off_the_door(ride: Node) -> bool:
 	print("A trick off the door")
-	ride.start_free_ride(FAR_OFF)
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
 	var r: CharacterBody3D = ride.rider
 	Input.action_press("ride_flip_front")
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	var d: Dictionary = await _flown(ride)
 	var ok := await _landing(ride, d, "a flip held through the door")
 	Input.action_release("ride_flip_front")
-	ok = _check("  on the keys %s: %s, %d points, %.0f° of flip" % [r.driver == ride._keys, _last.get("tricks", []), Scoring.landing_points(_last), _last.get("flip_deg", 0.0)],
-			r.driver == ride._keys and _last.get("tricks", ["none"]).is_empty() and Scoring.landing_points(_last) == 0 and _last.get("flip_deg", 1.0) == 0.0) and ok
-	ride.start_free_ride(FAR_OFF)
+	ok = _check("  on the keys %s: %s, %d points, %.0f° of flip" % [r.driver == ride.keys, _last.get("tricks", []), Scoring.landing_points(_last), _last.get("flip_deg", 0.0)],
+			r.driver == ride.keys and _last.get("tricks", ["none"]).is_empty() and Scoring.landing_points(_last) == 0 and _last.get("flip_deg", 1.0) == 0.0) and ok
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
-	ride.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
+	ride.free_ride_mode.fly_heli({"x": FAR_OFF.x, "z": FAR_OFF.z, "mark": {}})
 	d = await _flown(ride)
 	while r.clock == 0.0:  # the door's first tick marks what's already down, and nothing is
 		await physics_frame
@@ -451,7 +451,7 @@ func _off_the_door(ride: Node) -> bool:
 
 func _elevates(ride: Node) -> bool:
 	print("It elevates")
-	ride.start_free_ride(FAR_OFF)
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
 	await _until_riding(ride)
 	ride.rider.driver = null
 	var d: Dictionary = await _drop(ride, DOWNTOWN.x, DOWNTOWN.z, {})
@@ -496,12 +496,12 @@ func _elevates(ride: Node) -> bool:
 
 func _run_starts(ride: Node) -> bool:
 	print("Each city run start")
-	var marks: Array = ride.free_places().marks.filter(func(m): return m.kind == "run")
+	var marks: Array = ride.free_ride_mode.free_places().marks.filter(func(m): return m.kind == "run")
 	var ok := _check("%d run starts, the %d runs" % [marks.size(), ride.courses.size()], marks.size() == ride.courses.size())
-	var o = ride.map_overlay()
+	var o = ride.free_ride_mode.map_overlay()
 	var worst := 0.0
 	for m in marks:
-		ride.phone_heli()
+		ride.free_ride_mode.phone_heli()
 		await process_frame
 		var picked: Dictionary = o.mark_at(o.to_px(m.pos))
 		o.pick_at(o.to_px(m.pos))
@@ -518,13 +518,13 @@ func _run_starts(ride: Node) -> bool:
 func _stops_and_gates(ride: Node) -> bool:
 	print("Each bus stop and gate")
 	var ok := true
-	for m in ride.free_places().marks:
+	for m in ride.free_ride_mode.free_places().marks:
 		if m.kind == "run":
 			continue
 		var d: Dictionary = await _drop(ride, m.pos.x, m.pos.z, m)
 		ok = _check("%s: a drop %.1f m from it" % [m.name, d.m], d.what == m.kind and d.m <= Heli.NEARBY_M) and ok
 		ok = await _landing(ride, d, m.name) and ok
-		ok = _check("  and it starts nothing, as a free-ride started on it doesn't", ride.free_ride != null) and ok
+		ok = _check("  and it starts nothing, as a free-ride started on it doesn't", ride.free_ride_mode.session != null) and ok
 		if m.kind == "stop":
 			await process_frame
 			await process_frame
@@ -535,10 +535,10 @@ func _stops_and_gates(ride: Node) -> bool:
 ## The highest lift's top, as r50_export.py's summit view has it, on each plank.
 func _top_lift(ride: Node, key: String) -> bool:
 	print("%s's top lift" % key)
-	ride.start_free_ride()
+	ride.free_ride_mode.start_free_ride()
 	await _until_riding(ride)
 	ride.rider.driver = null
-	var lifts: Array = ride.free_places().marks.filter(func(m): return m.kind == "lift")
+	var lifts: Array = ride.free_ride_mode.free_places().marks.filter(func(m): return m.kind == "lift")
 	var m = JSON.parse_string(FileAccess.get_file_as_string("res://resorts/%s/manifest.json" % key))
 	var about: String = m.views[1].about
 	var top: Dictionary = lifts[0]
@@ -548,10 +548,10 @@ func _top_lift(ride: Node, key: String) -> bool:
 	var line: Array = top.line
 	var mid: Vector2 = line[0].lerp(line[1], 0.5)
 	ok = _check("halfway up the lift's line counts as under its ropes", Heli.Finder.new(ride).under_rope(mid.x, mid.y)) and ok
-	var o = ride.map_overlay()
+	var o = ride.free_ride_mode.map_overlay()
 	for kind in ["ski", "snowboard", "snowskate"]:
 		ride._use_profile(kind)
-		ride.phone_heli()
+		ride.free_ride_mode.phone_heli()
 		await process_frame
 		o.pick_at(o.to_px(top.pos))
 		var d: Dictionary = await _flown(ride)
@@ -563,10 +563,10 @@ func _top_lift(ride: Node, key: String) -> bool:
 
 func _random_points(ride: Node, key: String) -> bool:
 	print("%d random points on %s" % [RANDOM_POINTS, key])
-	if ride.free_ride == null or ride.state != ride.State.RIDE:
-		ride.start_free_ride()
+	if ride.free_ride_mode.session == null or ride.state != ride.State.RIDE:
+		ride.free_ride_mode.start_free_ride()
 		await _until_riding(ride)
-	var o = ride.map_overlay()
+	var o = ride.free_ride_mode.map_overlay()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + key.hash()
 	var ok := true
@@ -612,20 +612,20 @@ var _last_fell := 0.0       # and how far it fell
 ## Drops at (x, z) with the flight skipped: the drop, or {} if there was none.
 func _drop(ride: Node, x: float, z: float, mark: Dictionary) -> Dictionary:
 	ride.rider.driver = null
-	ride.fly_heli({"x": x, "z": z, "mark": mark})
+	ride.free_ride_mode.fly_heli({"x": x, "z": z, "mark": mark})
 	return await _flown(ride)
 
 
 ## A flight begun: skips it and waits for the door. The drop's record, or {}.
 func _flown(ride: Node) -> Dictionary:
-	var before: int = ride.heli_drops.size()
+	var before: int = ride.free_ride_mode.heli_drops.size()
 	await _until_flying(ride)
 	if ride.heli == null:
 		return {}
 	ride.heli.skip()
 	while ride.heli != null:
 		await physics_frame
-	return ride.heli_drops[-1] if ride.heli_drops.size() > before else {}
+	return ride.free_ride_mode.heli_drops[-1] if ride.free_ride_mode.heli_drops.size() > before else {}
 
 
 ## Watches the fall the door has just begun. A landing on a collider that isn't water, the first thing a ray from
@@ -637,7 +637,7 @@ func _landing(ride: Node, d: Dictionary, what: String, quiet := false) -> bool:
 	var cb := func(l): seen.append(l)
 	r.landed.connect(cb)
 	var crashes: int = r.crashes.size()
-	var resets: int = ride.free_ride.resets.size()
+	var resets: int = ride.free_ride_mode.session.resets.size()
 	for i in 3 * Engine.physics_ticks_per_second:
 		await physics_frame
 		if not seen.is_empty():
@@ -658,9 +658,9 @@ func _landing(ride: Node, d: Dictionary, what: String, quiet := false) -> bool:
 		await physics_frame
 	var q2: Vector3 = r.global_position
 	var h2: float = ride.terrain.data.get_height(q2)
-	var after: bool = r.crashes.size() == crashes and ride.free_ride.resets.size() == resets and not r.fallen and not r.sunk and not is_nan(h2) and q2.y >= h2 - UNDER_M
+	var after: bool = r.crashes.size() == crashes and ride.free_ride_mode.session.resets.size() == resets and not r.fallen and not r.sunk and not is_nan(h2) and q2.y >= h2 - UNDER_M
 	if not after:
-		line += "; %.1f s later %d crashes, %d resets, fallen %s, sunk %s, %.2f m over the terrain" % [STILL_S, r.crashes.size() - crashes, ride.free_ride.resets.size() - resets, r.fallen, r.sunk, q2.y - h2]
+		line += "; %.1f s later %d crashes, %d resets, fallen %s, sunk %s, %.2f m over the terrain" % [STILL_S, r.crashes.size() - crashes, ride.free_ride_mode.session.resets.size() - resets, r.fallen, r.sunk, q2.y - h2]
 	if quiet and ok and after:
 		return true
 	return _check(line, ok and after)

@@ -462,27 +462,27 @@ func _race() -> void:
 ## A gate's banner, the map over the ride here and at Baker, and the map to pick on.
 func _map() -> void:
 	var ride: Node = await _city()
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var gates: Array = places.marks.filter(func(m): return m.kind == "gate")
 	_report["map"] = {"marks": places.marks.size(), "gates": gates.size()}
 	if not gates.is_empty():
 		var g: Dictionary = gates[0]
-		ride.start_free_ride(g.pos - g.dir * 25.0, g.dir)
+		ride.free_ride_mode.start_free_ride(g.pos - g.dir * 25.0, g.dir)
 		await _until_riding(ride)
 		await _seconds(1.0)
 		await _shoot("ride_gate_banner.png")
 		ride._show_menu()
 		await _frames(5)
-	ride.start_free_ride()
+	ride.free_ride_mode.start_free_ride()
 	await _until_riding(ride)
 	await _seconds(1.0)
 	await _shoot("ride_free_ride.png")
 	await _shoot_map(ride, "ride_map.png")
 	ride.heli_open = true
-	ride.phone_heli()
+	ride.free_ride_mode.phone_heli()
 	await _frames(10)
 	await _shoot("ride_map_pick.png")
-	ride.map_overlay().cancel_pick()
+	ride.free_ride_mode.map_overlay().cancel_pick()
 	await _frames(5)
 	ride._show_menu()
 	await _frames(5)
@@ -492,7 +492,7 @@ func _map() -> void:
 	var baker: Node = current_scene.get_node("Ride")
 	while baker.courses.is_empty():
 		await process_frame
-	baker.start_free_ride()
+	baker.free_ride_mode.start_free_ride()
 	await _until_riding(baker)
 	await _seconds(1.0)
 	await _shoot_map(baker, "ride_map_baker.png")
@@ -501,19 +501,19 @@ func _map() -> void:
 
 
 func _shoot_map(ride: Node, file: String) -> void:
-	ride.map_overlay().show_map(true)
+	ride.free_ride_mode.map_overlay().show_map(true)
 	await _frames(20)
 	await _shoot(file)
-	ride.map_overlay().show_map(false)
+	ride.free_ride_mode.map_overlay().show_map(false)
 	await _frames(5)
 
 
 ## A flight from one run's start to the farthest, from the pick to the landing.
 func _heli() -> void:
 	var ride: Node = await _city()
-	var runs: Array = ride.free_places().marks.filter(func(m): return m.kind == "run")
+	var runs: Array = ride.free_ride_mode.free_places().marks.filter(func(m): return m.kind == "run")
 	ride.heli_open = true
-	ride.start_free_ride(runs[0].pos, runs[0].dir)
+	ride.free_ride_mode.start_free_ride(runs[0].pos, runs[0].dir)
 	await _until_riding(ride)
 	await _seconds(1.0)
 	ride.rider.driver = null
@@ -522,9 +522,9 @@ func _heli() -> void:
 	for m: Dictionary in runs:
 		if Vector2(m.pos.x, m.pos.z).distance_to(Vector2(at.x, at.z)) > Vector2(far.pos.x, far.pos.z).distance_to(Vector2(at.x, at.z)):
 			far = m
-	ride.phone_heli()
+	ride.free_ride_mode.phone_heli()
 	await process_frame
-	var o = ride.map_overlay()
+	var o = ride.free_ride_mode.map_overlay()
 	o.pick_at(o.to_px(far.pos))
 	while ride.heli != null and not ride.heli.flying():
 		await physics_frame
@@ -533,10 +533,10 @@ func _heli() -> void:
 		return
 	var f = ride.heli
 	var due: float = Heli.PICKUP_S + f._cruise_s + Heli.HOVER_S
-	var before: int = ride.heli_drops.size()
+	var before: int = ride.free_ride_mode.heli_drops.size()
 	var t := 0.0
 	var shot := 0
-	while ride.heli_drops.size() == before and ride.heli != null:
+	while ride.free_ride_mode.heli_drops.size() == before and ride.heli != null:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if shot < HELI_SHOTS.size() and t >= HELI_SHOTS[shot] * due:
@@ -546,7 +546,7 @@ func _heli() -> void:
 	await _shoot("ride_heli_drop.png")
 	await _seconds(2.5)
 	await _shoot("ride_heli_landed.png")
-	var drops: Array = ride.heli_drops
+	var drops: Array = ride.free_ride_mode.heli_drops
 	_report["heli"] = {"to": far.name, "due_s": due, "flew_s": t, "shots": shot, "drop": str(drops[-1]) if not drops.is_empty() else ""}
 	_check("the whole flight is taken, %d views in %.1f s" % [shot, t], shot == HELI_SHOTS.size() and drops.size() > before)
 	ride._show_menu()
@@ -722,7 +722,7 @@ func _walk() -> void:
 		if s.name == BLAINE and s.steps > 100:
 			f = s
 	if _check("the Blaine Street Stairs are on the map", not f.is_empty()):
-		var places = ride.free_places()
+		var places = ride.free_ride_mode.free_places()
 		var ends: Array = [Walker.Stairs.at_s(f, 0.0)[0], Walker.Stairs.at_s(f, f.length)[0]]
 		var low_first: bool = places.world.height(ends[0].x, ends[0].y) < places.world.height(ends[1].x, ends[1].y)
 		var foot: Array = Walker.Stairs.at_s(f, 0.5 if low_first else f.length - 0.5)
@@ -762,7 +762,7 @@ func _walk() -> void:
 
 ## At p, in a free-ride, stopped, and F: out of the bindings.
 func _step_out(ride: Node, p: Vector3, dir: Vector3) -> void:
-	ride.start_free_ride(p, dir)
+	ride.free_ride_mode.start_free_ride(p, dir)
 	await _until_riding(ride)
 	var r: CharacterBody3D = ride.rider
 	Input.action_press("ride_brake")
@@ -771,13 +771,13 @@ func _step_out(ride: Node, p: Vector3, dir: Vector3) -> void:
 		await physics_frame
 		frames += 1
 	Input.action_release("ride_brake")
-	ride._toggle_foot()
+	ride.free_ride_mode._toggle_foot()
 	await _seconds(0.3)
 
 
 ## A place at the foot of Smith Tower's punched facade, as test_walker.gd finds it.
 func _smith_tower(ride: Node, w: CharacterBody3D) -> Dictionary:
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var facade: MeshInstance3D = current_scene.get_node("Landmarks/smith_tower").find_children("*_facade", "MeshInstance3D", true, false)[0]
 	var box: AABB = facade.global_transform * facade.get_aabb()
 	var mid: Vector3 = box.get_center()
