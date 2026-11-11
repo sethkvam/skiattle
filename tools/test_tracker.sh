@@ -22,6 +22,7 @@ task B1 Two
 task C1 Three
 task D1 Four ready-for-human merged-d1 # frees lane Four for D2, and isn't launched again
 task D2 Four
+task E10 Five # an id with two digits is a task like any other
 printf '# Queue\n\n1. A1\n2. B1\n3. C1\n4. A2\n' >"$t/tasks/queue.md"
 
 g() { git -C "$t" -c user.name=t -c user.email=t@t -c core.autocrlf=false "$@"; }
@@ -37,9 +38,9 @@ g switch -q main
 got=$("$t/tools/tracker.sh" ready | tr '\n' ' ')
 taken=$("$t/tools/tracker.sh" taken | cut -d' ' -f1 | tr '\n' ' ')
 mv "$t" "$t.done" # bash-guard blocks rm; $TMPDIR is cleared by the OS
-if [ "$got" = "C1 D2 " ] && [ "$taken" = "A1 A3 B1 D1 " ]; then
+if [ "$got" = "C1 D2 E10 " ] && [ "$taken" = "A1 A3 B1 D1 " ]; then
 	echo "tracker ready: PASS"
 else
-	echo "tracker ready: FAIL, expected ready 'C1 D2 ' and taken 'A1 A3 B1 D1 ', got '$got' and '$taken'" >&2
+	echo "tracker ready: FAIL, expected ready 'C1 D2 E10 ' and taken 'A1 A3 B1 D1 ', got '$got' and '$taken'" >&2
 	exit 1
 fi

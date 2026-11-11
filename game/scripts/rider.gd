@@ -33,7 +33,7 @@ extends CharacterBody3D
 ##     edges in, and gets up once it has stopped;
 ##   - water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a
 ##     spring pond skim: planing lift goes with speed squared times the trim angle, so the trim
-##     rises as the skis slow, and below V_PLANE the trim they would need stalls them and the
+##     rises as the skis slow, and below the profile's v_plane the trim they would need stalls them and the
 ##     rider sinks. Planing costs the lift tilted back by the trim, g tan(trim), and skin friction
 ##     on the wetted skis; there is no pushing off water;
 ##   - a wall ridden while wall_ride is held (see _can_ride_wall()): met at a shallow angle, the share
@@ -110,7 +110,7 @@ const LAND_TOL_DEG := 30.0  # skis off the travel, or body off the slope's norma
 const EFH_CLEAN := 1.5      # m, the most absorbed with control (McNeil et al. 2012; US TPC)
 const EFH_CRASH := 3.0      # m, "probably still too large" (McNeil et al.); a trauma call (Moore)
 const POP_LIP := 1.2        # m/s, the most pop off a takeoff McNeil et al. measured
-const LIP_SIN := 0.1        # riding up the snow steeper than this (6°) at over SKATE_MAX is a lip
+const LIP_SIN := 0.1        # riding up the snow steeper than this (6°) at over the profile's skate_max is a lip
 const SNAP_OFF := 0.14      # rad (8°, autopilot.gd's LIP_STEEPENS) off a feature's snow past which the rider leaves it
 const WALL_CRASH_V := 7.67  # m/s into a wall: met like a landing, the speed of a fall from EFH_CRASH
 const MU_FALL := 0.3        # a body sliding on its ski clothes (0.19-0.48, Nachbauer et al. 2016)
@@ -1559,7 +1559,7 @@ func air_tricks() -> Array:
 ## Names for an air's rotation and grabs: whole flips ("Backflip", "Double frontflip"), the spin
 ## in half turns ("360"; on a board "Frontside 360" or "Backside 360" by which way the chest led,
 ## see rider_profile.gd), each counted once it is within LAND_TOL_DEG of whole, with "Switch" in
-## front when the air was taken riding switch; then what the deck did (deck_tricks()); then the grabs
+## front when the air was taken riding switch; then what the deck did (_deck_tricks()); then the grabs
 ## held at least GRAB_MIN_S.
 static func trick_names(spin_deg: float, flip_deg: float, grabs: Array, prof: Resource = null,
 		chest_side := 0, switch := false, deck: Array = []) -> Array:
@@ -1707,7 +1707,7 @@ func knock_down(by: String, push: Vector3) -> void:
 
 
 ## Down on the snow after a crash: the body slides on its clothes for TUMBLE_S, then the skis come
-## round below it, across the slide, and the edges stop it as they stop a skid (GRIP), holding the
+## round below it, across the slide, and the edges stop it as they stop a skid (the profile's grip), holding the
 ## slope's pull across them, until it is slow enough to get up, or SLIDE_MAX_S at most. Both count
 ## the time on the snow: a crash high up falls first, lands down, and tumbles from there. It gets up
 ## facing the way it slid, and rides on from there.

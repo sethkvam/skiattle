@@ -464,6 +464,10 @@ func _modes_checks() -> void:
 	sound.heard.clear()
 	other.landed.emit({"pos": other.global_position, "efh": 1.0, "result": "clean"})
 	_check("and its landing there", sound.heard[-1].name == "thump" and sound.heard[-1].pos == other.global_position)
+	other.visible = false
+	for i in SETTLE_FRAMES:
+		await physics_frame
+	_check("a rider the game hides is silent (a cross's qualification)", not loop.player.playing)
 	ride.others.clear()
 	other.queue_free()
 	for i in SETTLE_FRAMES:

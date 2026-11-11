@@ -52,4 +52,4 @@ art team on Unreal tooling. The port path:
 3. Import the glTF building and bridge tiles as they are. They are already in
    metres, and the frame (x east, y up, z south) maps to UE's left-handed Z-up
    with the usual glTF importer conversion.
-4. Re-run `tools/verify_engine.gd`'s checks as a UE automation test before trusting it.
+4. Re-run `game/tools/verify_engine.gd`'s checks as a UE automation test before trusting it.

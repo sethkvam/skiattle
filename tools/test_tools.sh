@@ -59,7 +59,7 @@ gate part --from runs_crystal_ski
 check "a partial run that passes exits 0" test "$rc" -eq 0
 check "--from starts at its step" silent "$work/part" '==> runs_stevens_ski'
 check "--from runs to the end" says "$work/part" '==> runs_crystal_snowboard'
-check "a partial run says it isn't the gate" says "$work/part" 'validate: partial'
+check "a partial run says it is partial" says "$work/part" 'validate: partial'
 check "a partial run never reads ok" silent "$work/part" 'validate: ok'
 
 : >"$work/calls"
@@ -163,7 +163,7 @@ steps() { python3 -I tools/gate_steps.py --only --files "$@"; }
 has() { printf ',%s,' "$1" | grep -q ",$2,"; }
 check "a doc reaches no step" test "$(steps README.md)" = none
 d=tasks   # a task path built here, since a path this file names is one the tools step reads
-task="$d/$(ls "$d" | grep -m1 -- '^[A-Z][0-9]-')"
+task="$d/$(ls "$d" | grep -m1 -- '^[A-Z][0-9][0-9]*-')"
 check "a task file reaches the tracker alone" test "$(steps "$task")" = tracker
 check "the gate's script reaches every step" test "$(steps tools/validate.sh)" = all
 s=$(steps game/tools/test_grinds.gd)

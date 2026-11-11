@@ -1,5 +1,5 @@
 extends PanelContainer
-## The pause (task P1), on the HUD's layer, which ride.gd keeps on PROCESS_MODE_ALWAYS. Esc or Start
+## The pause (task P1), on the HUD's layer, which hud.gd keeps on PROCESS_MODE_ALWAYS. Esc or Start
 ## during a run holds the whole tree, so the rider, the others, the zombies and the clock stop where they
 ## are and take up from there, with nothing to put back: Resume, or Esc again. Restart, Controls and Back
 ## to the runs go to ride.gd by signal. Back to the runs asks once more in an event, which it forfeits.
