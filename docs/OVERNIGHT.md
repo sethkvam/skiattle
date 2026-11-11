@@ -16,7 +16,7 @@ reads.
 |---|---|---|
 | Queue | tonight's order and settings | `tasks/queue.md` |
 | Tasks | one file each, with `Needs:` and `## Done when` | `tasks/*.md`, `tools/tracker.sh ready` |
-| Gate | every headless check in one command | `tools/validate.sh` |
+| Gate | every headless check in one command; a PR runs `quick` and its own tests, `main` runs it all each night | `tools/validate.sh` |
 | Dispatcher | the scheduled T3 task; every tick is a new turn in one thread in the project root | T3 scheduler, prompt below |
 | Workers | one T3 thread per task, in its own worktree off `main` | `t3_thread_launch` with `workspaceStrategy: worktree` |
 | Night log | what happened, for the morning | `tasks/night-log.md` in the main checkout (ignored by git), and each tick's reply |
@@ -64,7 +64,9 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
 2. **Inventory.** List this project's threads whose titles start with `Night:`. For each
    running one, note its task id. For each that stopped with a rate-limit error, parse the
    reset time from the error text. For each, note the PR number and state from the
-   thread's `pullRequests`. Run `tools/tracker.sh taken` for the tasks agents hold.
+   thread's `pullRequests`. Run `tools/tracker.sh taken` for the tasks agents hold. Note
+   whether a thread titled `Night: gate <date>` exists for tonight's date (the date the night
+   started); a running one counts towards `max_parallel`.
 3. **Resume.** If the current time is past a paused worker's reset time, send it
    "continue from where you stopped" with `t3_thread_send`. Count it as running. Never
    launch a replacement for a paused worker. A failed `tools/tick.sh built` doesn't hold a
@@ -78,6 +80,9 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    settings deny `gh pr merge`, so `auto_merge: on` has nothing to run yet. Close the
    worker's task file only through the PR, never from the dispatcher.
 5. **Launch.** Skip this step when `tools/tick.sh built` failed in step 0.
+   First, if tonight has no `Night: gate <date>` thread, launch the nightly gate (below)
+   before any task. It takes a slot of `max_parallel` and doesn't count against
+   `max_launches_per_night`.
    While running workers are fewer than `max_parallel` and tonight's launches
    are fewer than `max_launches_per_night`, launch the first task in
    `tools/tracker.sh ready`. That list already leaves out tasks an agent has taken (a
@@ -105,7 +110,9 @@ next tick is 40 minutes away; nothing is lost.
 > You are working on task `<id>` in this worktree. Run `tools/link_main_data.sh`, then
 > read `AGENTS.md` and `tasks/<file>`. Set the task's `Branch:` line in your first commit.
 > Do the task. Tick a **Done when** box only when its check has run. Before opening the PR,
-> run the command `tools/gate_steps.py` prints for your diff, and paste its output in the PR. Open the PR against `main` with the task id in
+> run its gate as `AGENTS.md`'s "The gate" says (`tools/validate.sh quick`, the steps for what
+> you touched, and `make rides` for a change that can move a ride), and name each step and its
+> result in the PR. Open the PR against `main` with the task id in
 > the title and the description in `.github/pull_request_template.md`'s sections, link it
 > to this thread, start its review guide with `write_pull_request_guides`, and stop. Close
 > the task in the same PR once every box is ticked and the gate has passed
@@ -113,6 +120,30 @@ next tick is 40 minutes away; nothing is lost.
 > stays open as `ready-for-human` (step 5). If the task is too big, ship the first slice
 > that passes and add the rest as a new task file. If you hit a usage limit, stop; you
 > will be resumed.
+
+## The nightly gate
+
+A PR runs `tools/validate.sh quick` and the tests for what it touched, and the full ride runs only when it
+can move a ride (AGENTS.md, "The gate"); since 2026-11-11 nobody runs the whole gate on a PR, or again after
+merging `main`. The whole gate (about 35 min) runs once a night on `main` instead. The first tick inside
+`hours` whose `tools/tick.sh built` passes launches it (step 5): title `Night: gate <date>`, a new worktree from
+`main` on the branch `night/gate-<date>`, `modelSelection` from `worker_model`, and this message:
+
+> You run tonight's full gate on `main` in this worktree. Run `tools/link_main_data.sh`, then
+> `tools/validate.sh --keep-going` in the background and wait for it with `t3_background_wait`. If it ends
+> `validate: ok (all)`, reply with that line and stop. If it fails, file a task for it: list the merges into
+> `main` in the 24 hours before this run (`git log --merges --since='24 hours ago' --format='%h %s'
+> origin/main`); take the next free `G` id (`ls tasks/G*`); write `tasks/G<n>-the-nightly-gate-failed-on-<date>.md`
+> by the template in `tasks/README.md` (`State: open`, `Status: ready-for-agent`, `Lane: Tools`, `Needs: -`,
+> `Branch: -`), its **Task** naming the commit, each failed step with the last lines of its log, and those
+> merges, and its one **Done when** box "`tools/validate.sh` passes on `main`"; add the id to `tools/board.py`'s
+> `BUGS` with "the nightly gate failed on <date>"; run `tools/tracker.sh check`; commit on this branch,
+> push it, and open a PR titled `File G<n>: the nightly gate failed on <date>` with the PR template's
+> sections. Link the PR to this thread and stop. Never fix the failure yourself, and never merge.
+
+The gate's PR gets no review: it adds a task file and changes no code. The owner merges it in the morning,
+and the task goes through the queue like any other. The gate rides the scenes the main checkout last
+built, which is why it waits for `tools/tick.sh built` to pass.
 
 Until 2026-10-25 the message told workers to leave the task open for the review to close,
 and the review never did. L1, D1 and S6 merged with every box ticked and stayed open until
@@ -129,7 +160,8 @@ taken, so no tick launches it again.
 The reviewer reads the diff (`git diff main...<branch>`; the branch is on this machine,
 so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers four
 questions: does every ticked box have a check in the diff or the log that ran it, did the
-worker's last gate run cover every step `tools/gate_steps.py` names for the branch, and pass, does the change touch `rider.gd`,
+worker's gate cover what the diff touched (quick, the tests that read the changed code, and `make rides`
+for a change that can move a ride), and pass, does the change touch `rider.gd`,
 `autopilot.gd`, `ride.gd` or a format's file without a before-and-after trace, and does the task file close
 with the PR (`State: closed` and a dated note when every box is ticked, or
 `Status: ready-for-human` and what a person should look at). A change to the rider is one
@@ -188,7 +220,8 @@ once a week of verdicts has matched the owner's own.
 ## The merge step
 
 A tick never rebuilds, so the main checkout stays stale from a merge until someone rebuilds
-it, and every tick in between launches nothing. After a merge, in the main checkout:
+it, and every tick in between launches nothing. No gate runs after a merge: the nightly gate
+covers the day's merges. After a merge, in the main checkout:
 
 1. Run `tools/tick.sh pull`, then `tools/tick.sh built`. Its line names what is out of date
    and one command that fixes it. A merge that moves no input passes here, and the rest of
@@ -311,7 +344,8 @@ tools/tick.sh built; if it fails, log the line it prints, launch nothing this ti
 on with the other steps. Never rebuild. Run
 tools/tick.sh fresh before every resume, review and launch; stop when it fails. Never run
 gh. Read tasks/queue.md for settings and order. Do
-one tick: window, inventory, resume, review, launch, log. Launch the first task in
+one tick: window, inventory, resume, review, launch, log. Once a night, before any task,
+launch the nightly gate as the doc's "The nightly gate" says. Launch the first task in
 tools/tracker.sh ready with t3_thread_launch (title "Night: <id> <title>",
 workspaceStrategy worktree from main on the branch tools/tracker.sh branch <id> prints,
 modelSelection from tools/tracker.sh model <id>, the worker message from the doc). Resume

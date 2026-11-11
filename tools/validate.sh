@@ -13,8 +13,8 @@
 #   --from <step>                start at that step, after a failure
 #   --only <step>[,<step>]       only those steps
 #
-# Only a whole mode prints "validate: ok". A run with --from or --only ends "validate: partial"; it is
-# a PR's gate when its steps are the ones tools/gate_steps.py printed (AGENTS.md, "The gate"). A step
+# Only a whole mode prints "validate: ok". A run with --from or --only ends "validate: partial"; with
+# quick, the steps a PR picked for what it touched are its gate (AGENTS.md, "The gate"). A step
 # that isn't Godot goes through run_step, so that --list doesn't run it. Each step's line gives the
 # load average, to tell a real failure from a busy machine.
 #
@@ -262,7 +262,7 @@ if [ -n "$failed" ]; then
 	exit 1
 fi
 if [ -n "$from$only" ]; then
-	echo "validate: partial: $ran steps passed in $(elapsed "$started") (a PR's gate when they are the steps tools/gate_steps.py printed)"
+	echo "validate: partial: $ran steps passed in $(elapsed "$started")"
 else
 	echo "validate: ok ($mode) in $(elapsed "$started")"
 fi
