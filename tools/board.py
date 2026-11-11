@@ -129,16 +129,16 @@ def load_prs(path):
 
 def pr_task(pr):
     """The task a PR does: '(ID)' at the end of its title, else a head branch that names it."""
-    m = re.search(r"\(([A-Z][0-9])\)$", pr["title"])
+    m = re.search(r"\(([A-Z][0-9]+)\)$", pr["title"])
     if m:
         return m.group(1)
-    m = re.match(r"(?:night/([A-Z][0-9])-|(?:build|work)-([a-z][0-9])$)", pr["head"])
+    m = re.match(r"(?:night/([A-Z][0-9]+)-|(?:build|work)-([a-z][0-9]+)$)", pr["head"])
     return (m.group(1) or m.group(2)).upper() if m else None
 
 
 def build(a):
     head = git("rev-parse", "HEAD").strip()
-    files = [p for p in git("ls-tree", "--name-only", "HEAD:tasks").split() if re.match(r"[A-Z][0-9]-.*\.md$", p)]
+    files = [p for p in git("ls-tree", "--name-only", "HEAD:tasks").split() if re.match(r"[A-Z][0-9]+-.*\.md$", p)]
     tasks = {}
     for fn in files:
         text = git("show", f"HEAD:tasks/{fn}")
@@ -160,10 +160,10 @@ def build(a):
         }
 
     queue_md = git("show", "HEAD:tasks/queue.md")
-    order = re.findall(r"^\d+\. *([A-Z][0-9])\b", queue_md, re.M)
+    order = re.findall(r"^\d+\. *([A-Z][0-9]+)\b", queue_md, re.M)
     # Every task the Order's opening paragraph names from "A task waiting on a person is not listed" on.
     waits = re.search(r"A task waiting on a person is not listed(.*?)(?:\n\s*\n|\Z)", queue_md, re.S)
-    queue_waits = list(dict.fromkeys(re.findall(r"\b([A-Z][0-9])\b", waits.group(1)))) if waits else []
+    queue_waits = list(dict.fromkeys(re.findall(r"\b([A-Z][0-9]+)\b", waits.group(1)))) if waits else []
 
     ready = sh("tools/tracker.sh", "ready").split()
     taken = {}
@@ -342,7 +342,7 @@ def verify(a):
         ok &= bool(cond)
         print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
 
-    paths = sorted(glob.glob(os.path.join(ROOT, "tasks", "[A-Z][0-9]-*.md")))
+    paths = sorted(glob.glob(os.path.join(ROOT, "tasks", "[A-Z][0-9]*-*.md")))
     text = {os.path.basename(p).split("-", 1)[0]: open(p, encoding="utf-8").read() for p in paths}
     state = {i: re.search(r"^State: *(\S+)", t, re.M).group(1) for i, t in text.items()}
     n_open = sum(v == "open" for v in state.values())
@@ -375,7 +375,7 @@ def verify(a):
                "ticked": t["ticked"], "total": t["total"]}
         diffs = [f"{k}: board {got[k]!r}, file {want[k]!r}" for k in want if got[k] != want[k]]
         check(f"card {tid} matches its file", not diffs, "; ".join(diffs) or f"{t['column']}")
-    order = re.findall(r"^\d+\. *([A-Z][0-9])\b", open(os.path.join(ROOT, "tasks", "queue.md")).read(), re.M)
+    order = re.findall(r"^\d+\. *([A-Z][0-9]+)\b", open(os.path.join(ROOT, "tasks", "queue.md")).read(), re.M)
     nxt = next((i for i in order if i in ready), ready[0] if ready else None)
     check("next launch == the first queue.md entry tracker.sh calls ready", (B["ready"] or [None])[0] == nxt, str(nxt))
     rfh = sorted(i for i, s in text.items() if re.search(r"^Status: *ready-for-human", s, re.M))

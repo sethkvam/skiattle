@@ -167,7 +167,7 @@ thread.
   on 2026-10-06); the owner moved it to Opus on 2026-11-03, when usage stopped being the limit
   on their plan. Workers and the reviewer are where the budget goes, and they run on Opus or
   Fable unless the owner names another model in a task's `Model:` line.
-- The reviewer runs on Fable 5.1, at 2.5 times Opus 5.5's per-token price. A review
+- The reviewer runs on Fable 5.2, at 2.5 times Opus 5.5's per-token price. A review
   reads one diff and one task file, so the price lands on a short job, and it is the
   call the owner's morning, and later `auto_merge`, rests on. A task that needs Fable
   for the work itself says so in its `Model:` line.

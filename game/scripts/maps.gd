@@ -6,7 +6,7 @@ extends Node
 ## times, the road, and whether a real bus runs at all (none runs to Mt. Baker; the game's is made up
 ## and says so). In Seattle each stop stands at its address as a sign; a rider, or the free camera over
 ## the run menu, within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's
-## can_take_bus(): the menu and a free-ride). The run menu (ride.gd) lists the same buses.
+## can_take_bus(): the menu and a free-ride). The run menu (run_picker.gd) lists the same buses.
 ## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
 ## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
 

@@ -327,7 +327,6 @@ class Bands:
 # Facade colours (sRGB, A = building.gdshader window style) from photographs and NAIP.
 BRICK = (148, 74, 56, 128)
 CREAM = (222, 212, 186, 128)
-STUCCO = (200, 194, 178, 128)
 GREEN = (46, 92, 70, 0)
 SHADE = (70, 62, 54, 0)      # the dark open fronts of the arcades and stalls
 STYLE = {

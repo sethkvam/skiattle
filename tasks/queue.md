@@ -14,7 +14,7 @@ file by day; the dispatcher reads it at every tick and never edits it.
 | worker_provider | claude | `claude`, `codex`, or `alternate` (switch after each rate limit) |
 | dispatcher_model | claude-opus-5-5, effort low, fast mode off | what each tick runs on; set by the thread that registers the scheduled task (`docs/OVERNIGHT.md`, "Scheduling") |
 | worker_model | claude-opus-5-5, effort xhigh, fast mode off | what a worker is launched with when its task has no `Model:` line; passed explicitly, because a launched thread otherwise inherits the dispatcher's model |
-| reviewer | claude-fable-5-1, effort high | model and effort that review each finished PR; a different model from the workers', so it doesn't share their blind spots |
+| reviewer | claude-fable-5-2, effort high | model and effort that review each finished PR; a different model from the workers', so it doesn't share their blind spots |
 
 The dispatcher, workers and reviewers run on Opus or Fable. A task's `Model:` line names another
 model only when the owner asks for it. Subagents they start can use what suits the job, such as

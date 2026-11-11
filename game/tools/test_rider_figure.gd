@@ -245,7 +245,7 @@ func _riding() -> void:
 	if rider.profile.stance != 0:
 		_down_both_ways(rider)
 
-	# Prone on the mat, with the rider paused, as ride.gd has it.
+	# Prone on the mat, with the rider paused, as biathlon_ride.gd has it.
 	rider.set_physics_process(false)
 	rider.place(Vector3(0.0, 0.15, 0.0), Vector3.FORWARD)
 	fig.lie_down(true, 0.15)

@@ -73,7 +73,6 @@ LEVELS = 4
 LEVEL_M = (Z_HEAD - Z_FOOT) / LEVELS
 PITCH_DEG = 2.0
 SPIRAL_M = 800.0
-TOLERANCE = 0.05   # task E1's "within 5 %"
 
 # ------------------------------------------------------------------- plan ----
 DOOR_W, DOOR_H = 5.0, 3.3

@@ -541,7 +541,7 @@ def space_needle_mesh(k, tower_scale=1.0):
     ground, top = prof["ground_m"], prof["top_m"]
     s = structure_scale(float(top - ground), tower_scale)
     zr = np.array(prof["profile"])
-    # Below ~28 m the 30 m search radius catches trees and the pavilion: use the
+    # Below ~28 m the 32 m search radius catches trees and the pavilion: use the
     # leg spread instead.
     low = zr[:, 0] < ground + 28
     zr[low, 1] = np.minimum(zr[low, 1], 13.0)

@@ -131,6 +131,8 @@ def main():
                 print(f"{done}/{len(tiles)} tiles, {pts/1e6:.0f}M pts, {failed} failed, "
                       f"{el/60:.1f} min elapsed, ETA {el/done*(len(tiles)-done)/60:.1f} min", flush=True)
     print(f"Total runtime: {(time.time()-t0)/60:.1f} min")
+    if failed:  # the tiles on disk are kept, so running it again fetches only these
+        sys.exit(f"{failed} of {len(tiles)} tiles failed; run it again before 20_merge_dem.py fills them in")
 
 
 if __name__ == "__main__":
