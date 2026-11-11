@@ -5,7 +5,8 @@
 #      Brennan's Trail cross from qualification to its final with no wall hit, its result in the career file and
 #      the menu; the picker's rule at a ski area (L4): its own events over the runs, and every other map's behind the
 #      fold beside its one bus, back to Seattle, each under its venue's name, greyed by bus, with its length;
-#   2. Crystal: the Queens cross on its first 1296 m, on skis and on the board;
+#   2. Crystal: the picker at its widest, every row inside its scroll (U2, tools/picker_layout.gd); the Queens cross on
+#      its first 1296 m, on skis and on the board;
 #   3. the Exterminator on skis and on the board, one run each, and its medal limits still the autopilot's on skis;
 #   4. the Bear Pits freeride on skis and on the board, from its gate through its arch and never put back on a line.
 #   5. each cross started again after its rides (Brennan's twice, Queens five times) keeps one set of its rivals' lines,
@@ -16,6 +17,7 @@ extends SceneTree
 
 const Events = preload("res://scripts/events.gd")
 const Scratch = preload("res://tools/scratch.gd")
+const PickerLayout = preload("res://tools/picker_layout.gd")
 
 const STRIP_LAYER := 1 << 19  # a layer the strip has alone while it is measured against Terrain3D's collision
 # The biathlon's ratios (README, Biathlon): 395, 430 and 480 s on the 380 s the autopilot rides.
@@ -38,6 +40,7 @@ func _run() -> void:
 	ride.get_parent().queue_free()
 	await process_frame
 	ride = await _load("res://resorts/crystal/crystal.tscn")
+	ok = await _timed("the picker's layout", func() -> bool: return await PickerLayout.widest(self, ride, _check)) and ok
 	ok = await _timed("Queens cross on skis", _queens.bind(ride, "ski")) and ok
 	ok = await _timed("Queens cross on the board", _queens.bind(ride, "snowboard")) and ok
 	ok = await _timed("the Exterminator", _exterminator.bind(ride)) and ok
@@ -121,7 +124,7 @@ func _other_maps(ride: Node) -> bool:
 	var wrong := away.filter(func(e):
 		for n in _button_names(ride, [e]):
 			var b: Button = fold.find_child(n, true, false)
-			if under.get(n, "") != names[e.venue] or not (b.disabled and b.text.ends_with("   (by bus)")):
+			if under.get(n, "") != names[e.venue] or not (b.disabled and b.text.get_slice("\n", 0).ends_with("   (by bus)")):
 				return true
 		return false)
 	ok = _check("behind the bus to Seattle, closed ('%s'): the other maps' %d events, each under its venue's name, greyed by bus%s"

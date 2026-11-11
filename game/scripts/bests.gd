@@ -9,6 +9,7 @@ extends RefCounted
 
 const CLEAN := "clean"
 const ASSISTED := "assisted"
+const CATEGORIES: Array[String] = [CLEAN, ASSISTED]  # in the order a menu shows them: line(), Career.medal_line(), the picker
 const ASSISTED_PREFIX := "assisted: "
 const HOW_PREFIX := "assisted how: "
 const BOOST := "boost"
@@ -84,11 +85,21 @@ static func mark(assists: Array) -> String:
 
 
 ## Both bests of key, labelled, for a menu: "   clean best 1:30.00   assisted best 1:25.00 (boost)", with only those
-## that exist. shown takes the value and the category, and gives the text for it.
-static func line(book: Dictionary, key: String, shown: Callable) -> String:
+## that exist. shown takes the value and the category, and gives the text for it. sep goes before each best: the run
+## picker passes a line break, to show each on a line of its own (task U2).
+static func line(book: Dictionary, key: String, shown: Callable, sep := "   ") -> String:
 	var out := ""
-	if book.has(key):
-		out += "   %s best %s" % [CLEAN, shown.call(book[key], CLEAN)]
-	if book.has(ASSISTED_PREFIX + key):
-		out += "   %s best %s (%s)" % [ASSISTED, shown.call(book[ASSISTED_PREFIX + key], ASSISTED), ", ".join(PackedStringArray(how(book, key)))]
+	for cat in CATEGORIES:
+		var said := text(book, key, cat, shown)
+		if said != "":
+			out += sep + said
 	return out
+
+
+## Key's best in one category, labelled as line() labels it: "clean best 1:30.00", "assisted best 1:25.00 (boost)", or
+## "" if there is none.
+static func text(book: Dictionary, key: String, cat: String, shown: Callable) -> String:
+	if not book.has(key_in(key, cat)):
+		return ""
+	var said := "%s best %s" % [cat, shown.call(book[key_in(key, cat)], cat)]
+	return said + " (%s)" % ", ".join(PackedStringArray(how(book, key))) if cat == ASSISTED else said
