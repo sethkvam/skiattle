@@ -875,7 +875,7 @@ func _at_a_ski_area(ride: Node) -> bool:
 	await physics_frame
 	var r: CharacterBody3D = there.rider
 	ok = _check("and clicks back in: on skis, %.2f m from where it stood, %.2f m/s, on the snow" % [r.global_position.distance_to(at), r.velocity.length()], r.visible and r.on_snow and r.global_position.distance_to(at) < 0.3 and r.velocity.length() < 0.5) and ok
-	there._show_menu()
+	there.show_menu()
 	return ok
 
 

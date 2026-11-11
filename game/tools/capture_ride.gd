@@ -496,7 +496,7 @@ func _map() -> void:
 	await _until_riding(baker)
 	await _seconds(1.0)
 	await _shoot_map(baker, "ride_map_baker.png")
-	baker._show_menu()
+	baker.show_menu()
 	await _frames(5)
 
 
