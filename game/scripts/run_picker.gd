@@ -98,11 +98,11 @@ func pick_free_ride_start(skins := false) -> void:
 	visible = false
 	if ride.free_cam:
 		ride.free_cam.set_process(false)  # its WASD would fly it about under the map's cursor
-	ride.map_overlay().pick(_free_ride_picked.bind(skins), _free_ride_not_picked)
+	ride.free_ride_mode.map_overlay().pick(_free_ride_picked.bind(skins), _free_ride_not_picked)
 
 
 func _free_ride_picked(p: Dictionary, skins := false) -> void:
-	ride.start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO), skins)
+	ride.free_ride_mode.start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO), skins)
 
 
 func _free_ride_not_picked() -> void:

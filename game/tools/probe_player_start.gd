@@ -103,7 +103,7 @@ func _plain(rider_name: String) -> void:
 	var c = ride.course_named(RUN)
 	var tape := Bot.new()
 	tape.bot = Autopilot.new(c)
-	ride._keys = tape
+	ride.keys = tape
 	ride.start_run(c)
 	var first := await _rows(ride.rider)
 	print("first ride on %s: ended the %d ticks at %s, %.1f m/s, on_snow %s" % [c.name, first.size(), ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
@@ -129,14 +129,14 @@ func _putback(rider_name: String) -> void:
 	var ride: Node = scene.get_node("Ride")
 	ride._use_profile(rider_name)
 	var tuck := Tuck.new()
-	ride._keys = tuck
-	ride.start_free_ride()
+	ride.keys = tuck
+	ride.free_ride_mode.start_free_ride()
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	for i in 300:
 		await physics_frame
 	print("free-ride before the put-back: %s, %.1f m/s, on_snow %s" % [ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
-	ride._free_ride_back("asked")
+	ride.free_ride_mode._free_ride_back("asked")
 	var d := {"pos": ride.rider.global_position + Vector3.DOWN * 0.15, "dir": ride.rider.heading, "kind": "put back"}
 	var again := await _rows(ride.rider)
 	# The same place as the first ride of a new scene.
@@ -146,9 +146,9 @@ func _putback(rider_name: String) -> void:
 	scene = await _load("res://seattle.tscn")
 	ride = scene.get_node("Ride")
 	ride._use_profile(rider_name)
-	ride._keys = tuck
-	ride.start_free_ride(d.pos, d.dir)
-	ride._place_free_ride(d)
+	ride.keys = tuck
+	ride.free_ride_mode.start_free_ride(d.pos, d.dir)
+	ride.free_ride_mode._place_free_ride(d)
 	var first := await _rows(ride.rider)
 	print("first free-ride tick count %d, put-back %d" % [first.size(), again.size()])
 	_cmp("free-ride put-back", first, again)
@@ -167,7 +167,7 @@ func _bus(rider_name: String, out: String) -> void:
 	var c = ride.course_named(RUN)
 	var tape := Bot.new()
 	tape.bot = Autopilot.new(c)
-	ride._keys = tape
+	ride.keys = tape
 	ride.start_run(c)
 	await _rows(ride.rider, 200)
 	print("in Seattle: ridden to %s, %.1f m/s, on_snow %s" % [ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
@@ -209,7 +209,7 @@ func _first_on(ride: Node, rider_name: String, out: String) -> void:
 	var c = ride.courses[0]
 	var tape := Bot.new()
 	tape.bot = Autopilot.new(c)
-	ride._keys = tape
+	ride.keys = tape
 	ride.start_run(c)
 	var rows := await _rows(ride.rider)
 	print("first ride on %s: %d ticks, ended at %s, %.1f m/s" % [c.name, rows.size(), ride.rider.global_position, ride.rider.velocity.length()])

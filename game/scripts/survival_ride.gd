@@ -6,7 +6,6 @@ extends "res://scripts/ride_mode.gd"
 
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
-const Events = preload("res://scripts/events.gd")
 const Hud = preload("res://scripts/hud.gd")
 
 const GROUND_EVERY_S := 1.0 # s between keeping the place to go back to
@@ -178,6 +177,11 @@ func markers(m) -> void:
 		m.banner(c, maxf(c.length - 6.0, 0.0), "SHUTTLE", Color(0.1, 0.35, 0.9), Survival.SHUTTLE_R_M)
 	view = Survival.View.new()
 	m.add_child(view)
+
+
+## No ghost: a survival has no line to race.
+func ghost_key() -> String:
+	return ""
 
 
 func landed(l: Dictionary) -> void:

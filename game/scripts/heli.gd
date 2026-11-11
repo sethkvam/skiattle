@@ -7,7 +7,7 @@ extends RefCounted
 ## how it elevates: a roof or a hilltop. A pick on a mark (a run start, a bus stop, a gate, the top of a lift) takes
 ## the mark, or the safe surface closest to it of the same sort: a mark on the ground stays on the ground, off the
 ## roof beside it. A pick with nothing safe near, as on the water, goes to the nearest street or piste. Flight is
-## the shot. ride.gd holds only the state and the keys.
+## the shot. ride.gd holds the state, the flight and the keys; scripts/free_ride_mode.gd the phone, the boarding and the drop.
 
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
@@ -96,7 +96,7 @@ class Finder:
 	var _cylinder := CylinderShape3D.new()
 
 	func _init(ride) -> void:
-		places = ride.free_places()
+		places = ride.free_ride_mode.free_places()
 		space = ride.rider.get_world_3d().direct_space_state
 		terrain = ride.terrain
 		trees = ride.trees
@@ -408,7 +408,7 @@ class Flight:
 		_spot = Node3D.new()
 		_spot.name = "HeliSpot"
 		root.add_child(_spot)
-		_facing = ride.free_body().heading  # the walker's, waiting on foot
+		_facing = ride.free_ride_mode.free_body().heading  # the walker's, waiting on foot
 		_pick = Vector2(p.x, p.z)
 		_mark_dir = p.mark.get("dir", Vector3.ZERO)
 		var t0 := Time.get_ticks_usec()
@@ -419,13 +419,13 @@ class Flight:
 					n.queue_free()  # not stopped, only no longer wanted
 			return
 		if d.is_empty():
-			ride.heli_failed()
+			ride.free_ride_mode.heli_failed()
 			stop()
 			return
 		d.search_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		d.tried = sky.tried
 		drop = d
-		var r: CharacterBody3D = ride.free_body()
+		var r: CharacterBody3D = ride.free_ride_mode.free_body()
 		_from = r.global_position + Vector3.UP * PICKUP_UP_M
 		_look0 = r.global_position + Vector3.UP * 1.2
 		_set_drop()
@@ -443,7 +443,7 @@ class Flight:
 		phase = p
 		_t = 0.0
 		if p >= Phase.CRUISE:
-			ride.free_body().visible = false
+			ride.free_ride_mode.free_body().visible = false
 		match p:
 			Phase.SEARCH:
 				_show("Heli: looking for a place to drop", "")
@@ -692,7 +692,7 @@ class Flight:
 		for n in [cam, _spot, hud]:
 			if is_instance_valid(n):
 				n.queue_free()
-		ride.heli_dropped(self)
+		ride.free_ride_mode.heli_dropped(self)
 
 	## The machine at q, facing way (the way it flies, if none).
 	func _pose(q: Vector3, way := Vector3.ZERO) -> void:

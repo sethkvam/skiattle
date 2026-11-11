@@ -3,7 +3,6 @@ extends "res://scripts/ride_mode.gd"
 ## the loops and the penalty laps skied, the stop on the mat, the bout shot down the scope, its HUD lines, its markers and
 ## its result. The race owns its order (task I7): this file calls its steps and writes none of its fields.
 
-const Events = preload("res://scripts/events.gd")
 const Hud = preload("res://scripts/hud.gd")
 
 const MAT_M := 4.0          # m from the mat's middle that counts as on it (a game value: the mat is 2 by 1.5 m)

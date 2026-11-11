@@ -132,7 +132,7 @@ func _run() -> void:
 		ride._show_menu()
 		await physics_frame
 		ok = _left_as_it_was(ride, at_menu, "a %s left from the ride" % format) and ok
-	ride.start_free_ride()
+	ride.free_ride_mode.start_free_ride()
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	for i in 60:
@@ -196,7 +196,8 @@ func _player_files_kept_out() -> bool:
 	var ok := _check("no test names the user folder (%s)" % ", ".join(named), named.is_empty())
 	ok = _check("every test that keeps the Ride node has a scratch folder (%s)" % ", ".join(unscratched), unscratched.is_empty()) and ok
 	var in_ride := 0
-	for f in ["ride", "hud", "run_picker", "markers", "ride_mode", "biathlon_ride", "survival_ride"]:  # ride.gd and its files (P3)
+	for f in ["ride", "hud", "run_picker", "markers", "ride_mode", "biathlon_ride", "survival_ride", "race_ride", "judged_ride",
+			"freeride_ride", "free_ride_mode", "ride_keys"]:  # ride.gd and its files (P3, P4)
 		in_ride += FileAccess.get_file_as_string("res://scripts/%s.gd" % f).count(folder)
 	return _check("ride.gd and its files name the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
 
@@ -254,7 +255,7 @@ func _tuck_on_the_keys(ride: Node) -> bool:
 	var v1: float = ride.rider.velocity.length()
 	Input.action_release("ride_tuck")
 	return _check("W held 5 s on the keys: %.1f to %.1f m/s, %.1f s on the clock" % [v0, v1, ride.clock - clock0],
-			ride.rider.driver == ride._keys and v1 > v0 + 1.0 and absf(ride.clock - clock0 - 5.0) < 0.1)
+			ride.rider.driver == ride.keys and v1 > v0 + 1.0 and absf(ride.clock - clock0 - 5.0) < 0.1)
 
 
 ## Mid-run: Esc holds everything, Esc again goes on; Tab to the free camera and back to the pause; the
@@ -381,11 +382,11 @@ func _cross(ride: Node) -> bool:
 		await physics_frame
 	ok = _check("Esc in a cross: the others stop too, their physics held with the rider's", paused and ride.others[0].rider.global_position == at
 			and ride.clock == clock and not ride.others[0].rider.is_physics_processing()) and ok
-	var bracket = ride.bracket
+	var bracket = ride.race_ride.bracket
 	(panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
 	ok = _check("Restart in a cross: the stage again, the same bracket", ride.state == ride.State.COUNT and ride.stage == "qualification"
-			and ride.bracket == bracket and ride.clock == 0.0 and ride.active_event == cross) and ok
+			and ride.race_ride.bracket == bracket and ride.clock == 0.0 and ride.active_event == cross) and ok
 	for i in 200:
 		await physics_frame
 	await _tap(KEY_ESCAPE)
@@ -424,7 +425,7 @@ func _cross(ride: Node) -> bool:
 	(panel.find_child("Forfeit", true, false) as Button).pressed.emit()
 	await physics_frame
 	return _check("Leave the event: the menu, the event gone, the tree running", ride.state == ride.State.MENU and ride.active_event.is_empty()
-			and not paused and not panel.visible and ride.picker.visible and ride.bracket == null) and ok
+			and not paused and not panel.visible and ride.picker.visible and ride.race_ride.bracket == null) and ok
 
 
 ## The page from the run picker, each ride_ action in the InputMap against its row, and a new action showing
@@ -556,7 +557,7 @@ func _hud_layout(ride: Node) -> bool:
 				"Trick run":
 					ride.start_trick(ride.courses[0])
 				"free-ride":
-					ride.start_free_ride()
+					ride.free_ride_mode.start_free_ride()
 				"survival":
 					ride.start_event(survival_event)
 			for i in 5:
@@ -708,7 +709,7 @@ func _on_screen(what: String, c: Control) -> bool:
 
 ## What the menu may hold differently after an event or a free-ride than after a plain run, each with its reason; any
 ## other field of ride.gd, or of the parts it keeps for the session (_fields()), must read as it did at the menu after a
-## plain run, or _end_event() left it behind.
+## plain run, or end_event() left it behind.
 const MENU_KEEPS := {
 	"course": "the last course ridden: start_run() and start_free_ride() set it",
 	"clock": "the last run's time, which start_run() zeroes",
@@ -718,9 +719,9 @@ const MENU_KEEPS := {
 	"respawns": "the last run's resets: start_run() zeroes them",
 	"new_best": "the last run's: start_run() clears it",
 	"low_y": "the last course's lowest point: start_run() sets it",
-	"player_finish": "the last stage's finish: _start_stage() sets it",
-	"_free_from": "where the last free-ride began: start_free_ride() sets it",
-	"_free_dir": "which way the last free-ride began: start_free_ride() sets it",
+	"player_finish": "the last stage's finish: start_stage() sets it",
+	"free_ride_mode._free_from": "where the last free-ride began: start_free_ride() sets it",
+	"free_ride_mode._free_dir": "which way the last free-ride began: start_free_ride() sets it",
 	"_event_course": "the last event's course: start_event() sets it",
 	"sunk_s": "the last run's time sunk: respawn() zeroes it",
 	"hud.trick_text": "the last toast, which shows for 2.5 s",
@@ -730,8 +731,8 @@ const MENU_KEEPS := {
 	"survival_ride.ground_at": "survival's last ground strip: set when one is laid",
 	"survival_ride.ground_dir": "survival's last ground strip: set when one is laid",
 	"hud.pointer_frame": "survival's pointer's last frame",
-	"_lines": "the rivals' racing lines, cached by course (P3, the audit's \"Also noted\")",
-	"_pool": "the rivals' riders, kept to ride again",
+	"race_ride._lines": "the rivals' racing lines, cached by course (P3, the audit's \"Also noted\")",
+	"race_ride._pool": "the rivals' riders, kept to ride again",
 	"biathlon_ride.range_node": "biathlon's targets, built once",
 	"biathlon_ride.scope": "biathlon's view down the sights, built once (start_bout())",
 	"hud.reticle": "biathlon's sight, built once and hidden",
@@ -742,16 +743,16 @@ const MENU_KEEPS := {
 	"hud.pointer_box": "survival's HUD, built once",
 	"hud.arrow": "survival's HUD, built once",
 	"hud.choices": "survival's HUD, built once",
-	"_places": "the free-ride's places, built once per map",
-	"_overlay": "the map, built once",
+	"free_ride_mode._places": "the free-ride's places, built once per map",
+	"free_ride_mode.overlay": "the map, built once",
 }
 
 
-## Every script field of the ride, and of the parts it keeps for the session (task P3: the HUD, the run picker and each
-## format's file, "hud.trick_text"), arrays and dictionaries copied as they stand.
+## Every script field of the ride, and of the parts it keeps for the session (tasks P3 and P4: the HUD, the run picker and
+## each format's file, "hud.trick_text"), arrays and dictionaries copied as they stand.
 func _fields(ride: Node) -> Dictionary:
 	var out := _fields_of(ride, "")
-	for part in ["hud", "picker", "biathlon_ride", "survival_ride"]:
+	for part in ["hud", "picker", "biathlon_ride", "survival_ride", "race_ride", "judged_ride", "freeride_ride", "free_ride_mode"]:
 		out.merge(_fields_of(ride.get(part), part + "."))
 	return out
 
@@ -1071,7 +1072,7 @@ func _boost(ride: Node) -> bool:
 	await physics_frame
 	ok = _check("let go, it stays", meter.level == before and r.boost == 0.0) and ok
 	Input.action_press("ride_boost")
-	ride._keys.drive(r, 0.0)
+	ride.keys.drive(r, 0.0)
 	ok = _check("the boost key tucks", r.tuck) and ok
 	ride.finish()
 	ride.start_trick(ride.courses[0])
@@ -1250,10 +1251,10 @@ func _skins(ride: Node) -> bool:
 	ride.active_event = event
 	ride.set_physics_process(true)
 	var at: Vector3 = ride.rider.global_position
-	ok = _check("tour_from(): placed there on skins", ride.tour_from(at, Vector3.FORWARD) and ride.rider.on_skins()
+	ok = _check("tour_from(): placed there on skins", ride.free_ride_mode.tour_from(at, Vector3.FORWARD) and ride.rider.on_skins()
 			and ride.rider.global_position == at) and ok
 	ride.pick_rider("snowboard")
-	ok = _check("tour_from() on a solid board: placed, riding", not ride.tour_from(at, Vector3.FORWARD) and not ride.rider.on_skins()) and ok
+	ok = _check("tour_from() on a solid board: placed, riding", not ride.free_ride_mode.tour_from(at, Vector3.FORWARD) and not ride.rider.on_skins()) and ok
 	ride.rider.velocity = Vector3.ZERO
 	for i in 30:
 		await physics_frame
@@ -1314,7 +1315,7 @@ func _web_key(scene: Node3D, ride: Node) -> bool:
 	for i in 3:
 		await physics_frame
 	ok = _check("no keys driving: it lets go with the key still down", held and r.rope == null and not r.web) and ok
-	r.driver = ride._keys
+	r.driver = ride.keys
 	Input.action_release("ride_web")
 	await physics_frame
 	r.swings.clear()

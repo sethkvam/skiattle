@@ -428,7 +428,7 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 	var r = ride.biathlon
 	ok = _check("five wide shots on the keys: %s, %d laps owed, and the keys drive the rider off" % [r.results, r.penalty_laps],
 			r.results.size() == 1 and r.results[0].misses == 5 and r.phase == Biathlon.Race.Phase.PENALTY and r.penalty_laps == 5
-			and ride.state == ride.State.RIDE and ride.rider.driver == ride._keys) and ok
+			and ride.state == ride.State.RIDE and ride.rider.driver == ride.keys) and ok
 	# A bout ended holding the breath, or out of it, starts the next one breathing freely: on the mat again after the laps.
 	r.sway.hold_s = 4.0
 	r.sway.gasp_s = 1.0
