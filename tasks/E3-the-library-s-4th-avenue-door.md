@@ -1,10 +1,10 @@
 # E3: The library's 4th Avenue door: snow to the ceiling
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: City map
 Needs: -
-Branch: -
+Branch: night/E3-the-library-s-4th-avenue-door
 
 ## Task
 
@@ -42,11 +42,11 @@ a figure moves. A rebuild of the library (`make library`), not the city.
 
 ## Done when
 
-- [ ] Headless, `test_secrets.gd` casts rays down on a grid at most 1 m apart over the passage (A 18.0 to 22.4, B ±3.2 about
+- [x] Headless, `test_secrets.gd` casts rays down on a grid at most 1 m apart over the passage (A 18.0 to 22.4, B ±3.2 about
       the door) and each meets Level 1's floor within 0.02 m, or the snow ribbon where it lies; and rays up from 0.1 m over
       that meet the ceiling at `y1 + LIFT_H` within 0.05 m. The PR gives the smallest floor-to-ceiling clearance read.
-- [ ] The check fails on the Mac's `main` data as it stands, or the PR says it passes there and the Windows build differs.
-- [ ] `secret_library.py --verify` and `make library` pass, a skier still rides in on one surface (the ride in through the
+- [x] The check fails on the Mac's `main` data as it stands, or the PR says it passes there and the Windows build differs.
+- [x] `secret_library.py --verify` and `make library` pass, a skier still rides in on one surface (the ride in through the
       door, as `test_secrets.gd` rides it, finishes), and `tools/validate.sh` passes.
 - [ ] A person looks at `capture_ride.gd`'s library door frame at 1920 × 1080 on a display: the passage shows its floor and
       ceiling, with the snow stopping at the door.
@@ -56,3 +56,34 @@ a figure moves. A rebuild of the library (`make library`), not the city.
 ### 2026-11-06
 
 Filed from #72's renders.
+
+### 2026-11-10
+
+Taken on `night/E3-the-library-s-4th-avenue-door` (a01c529, 1916b4b). On the Mac's `main` data the snow is inside the
+passage, as the task suspected. Of 294 rays from `capture_ride.gd`'s door camera through the door's opening, 16 met the
+terrain inside it, at A 20.5 to 22.4 and up to 0.24 m over the floor, all on its Spring Street side (B 4 to 6). The rest
+met the floor, the walls and the lobby. The terrain stood at most 0.25 m over the floor where the test's rays read it,
+not near the ceiling, so either the Windows frame shows that sheet at a grazing angle, or its terrain stands higher
+there. Either way the fix reads the live terrain. The 5th Avenue passage is clear: the terrain stays under Level 3's
+floor all through it.
+
+Lowered, not cut. A hole at a vertex takes every cell touching it from the collision, a 4 m square turned 32 degrees to
+the passage, so it reaches 2.76 m either way of the vertex across the passage. Only vertices 2.76 m in from the door and
+within 0.44 m of the centre line keep their cells inside the walls, which is what `terrain_holes` already cuts, and any
+hole nearer the door opens the street outside the glass wall. `terrain_lowered` lists every corner of a 2 m cell that
+reaches into the passage (27). `secrets.gd` holds each of them no higher than the bare earth at the door, the floor less
+0.1 m, when the map loads, and 14 go down. One of those stands in the doorway under the step of snow (0.14 m), and two
+stand outside the wall on the door's Spring Street side and go down 0.35 and 0.18 m (README, known limits).
+
+Checks: `test_secrets.gd`'s new passage check casts 48 rays down, 0.89 m apart and 0.1 m in from the walls, and 48 up.
+On `main`'s terrain (this branch's `secrets.json` with `lowered` emptied), 39 meet the floor (worst 0.250 m) and 42 the
+ceiling. With the fix all 48 meet each, worst 0.000 m, and the smallest floor-to-ceiling clearance read is 3.600 m.
+`make library` and `--verify` pass, with 48,123 of 48,123 vertices inside the shell and the shell's ray check passing.
+The ride in finishes on skis in 157.8 s and on the board in 158.3 s, the same as on `main`'s terrain, with no wall hit
+and no fall. `tools/validate.sh --only <the 46 steps gate_steps.py names>` passed in 2152 s.
+
+For a person, at a display: run `capture_ride.gd`'s library view at 1920 × 1080 and look at
+`ride_library_door_open.png`. The passage should show its brown floor from wall to wall and its ceiling, with the snow
+stopping at the step in front of the door. A rough CPU ray-cast of that view on the Mac's data showed the sheet of snow
+on the passage's left side before the fix and a clear floor after.
+
