@@ -1252,20 +1252,26 @@ func _wall_rides(world: Node3D) -> bool:
 	await physics_frame
 	# A trunk standing 6 cm proud of the wall's face partway along (as spot 2231 has one): the ride goes on past it
 	# along the built wall, and comes down on the floor, as it does with no trunk there.
+	rider = await _run_at_wall(world, 12.0, 25.0, true, 1.0)  # the same ride with no trunk, for its length
+	for i in 180:
+		await physics_frame
+	var clear_m: float = rider.wall_rides[0].distance_m if not rider.wall_rides.is_empty() else 0.0
+	await _free(rider)
 	var trunk := _unbuilt_wall(world, Vector3(0.3, 8.0, 0.3), Vector3(-96.0, 4.0, -3.09))
 	rider = await _run_at_wall(world, 12.0, 25.0, true, 1.0)
 	for i in 180:
 		await physics_frame
 	var past: Dictionary = rider.wall_rides[0] if not rider.wall_rides.is_empty() else {}
-	good = not past.is_empty() and past.why == "floor" and rider.global_position.x > -95.0 and rider.crashes.is_empty()
-	print("a trunk in the wall's face, held: %s, %d crashes, at x %.1f  -> %s" % [
-			"ends " + past.why if not past.is_empty() else "no ride", rider.crashes.size(), rider.global_position.x, "PASS" if good else "FAIL"])
+	good = not past.is_empty() and past.why == "floor" and past.distance_m > 0.6 * clear_m and rider.crashes.is_empty()
+	print("a trunk in the wall's face, held: %s, %.1f m along (%.1f with no trunk), %d crashes  -> %s" % [
+			"ends " + past.why if not past.is_empty() else "no ride", past.get("distance_m", 0.0), clear_m, rider.crashes.size(), "PASS" if good else "FAIL"])
 	ok = ok and good
 	await _free(rider)
 	trunk[1].free()
 	PhysicsServer3D.free_rid(trunk[0])
 	PhysicsServer3D.free_rid(trunk[2])
 	await physics_frame
+	ok = await _wall_into_unbuilt(world, site) and ok
 	# Too hard into it is still a wall met: 16 m/s at 40° is 10.3 m/s into it.
 	rider = await _run_at_wall(world, 16.0, 40.0, true, 1.0)
 	for i in 60:
@@ -1302,16 +1308,55 @@ func _wall_rides(world: Node3D) -> bool:
 	return ok
 
 
+## A built wall that ends at x -96 where something unbuilt goes on (as a terrain face or a trunk can): turned 20° into
+## the ride, it is slid along and the ride ends there, not carried on; met square at 11 m/s, it is a crash.
+func _wall_into_unbuilt(world: Node3D, site: Array) -> bool:
+	var ok := true
+	for b in site:
+		b.collision_layer = 0
+	var floor_only := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	var built := _flat(world, Vector3(54.0, 8.0, 4.0), 1)
+	built.position = Vector3(-123.0, 8.0, -5.0)
+	var a := deg_to_rad(20.0)
+	var d := Vector3(cos(a), 0.0, sin(a))
+	var out := Vector3(-sin(a), 0.0, cos(a))  # towards the rider
+	var cases := [
+		["a wall's end where something unbuilt turns 20° into the ride", Vector3(20.0, 8.0, 0.4),
+			Vector3(-96.0, 4.0, -3.0) + d * 10.0 - out * 0.2, Basis(Vector3.UP, -a), "end"],
+		["something unbuilt across the wall, met square", Vector3(0.4, 8.0, 4.0), Vector3(-95.8, 4.0, -1.0), Basis(), "crash"],
+	]
+	for c in cases:
+		var obstacle := _unbuilt_wall(world, c[1], c[2], c[3])
+		await physics_frame
+		var rider: CharacterBody3D = await _run_at_wall(world, 12.0, 25.0, true, 1.0)
+		for i in 180:
+			await physics_frame
+		var why: String = rider.wall_rides[0].why if not rider.wall_rides.is_empty() else "no ride"
+		var good: bool = why == c[4] and (rider.crashes.size() == 1 and rider.crashes[0].why == "wall" if c[4] == "crash" else rider.crashes.is_empty())
+		print("%s: the ride ends %s, %d crashes  -> %s" % [c[0], why, rider.crashes.size(), "PASS" if good else "FAIL"])
+		ok = ok and good
+		await _free(rider)
+		obstacle[1].free()
+		PhysicsServer3D.free_rid(obstacle[0])
+		PhysicsServer3D.free_rid(obstacle[2])
+	built.queue_free()
+	floor_only.queue_free()
+	for b in site:
+		b.collision_layer = 1
+	await physics_frame
+	return ok
+
+
 ## A box on layer 1 whose collider is a plain Node3D, as tree_collision.gd builds a trunk's: a server body with
 ## the node's instance id. Returns [body RID, node, shape RID].
-func _unbuilt_wall(world: Node3D, size: Vector3, at: Vector3) -> Array:
+func _unbuilt_wall(world: Node3D, size: Vector3, at: Vector3, turn := Basis()) -> Array:
 	var node := Node3D.new()
 	world.add_child(node)
 	var box := PhysicsServer3D.box_shape_create()
 	PhysicsServer3D.shape_set_data(box, size * 0.5)
 	var body := PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
-	PhysicsServer3D.body_add_shape(body, box, Transform3D(Basis(), at))
+	PhysicsServer3D.body_add_shape(body, box, Transform3D(turn, at))
 	PhysicsServer3D.body_set_collision_layer(body, 1)
 	PhysicsServer3D.body_set_collision_mask(body, 0)
 	PhysicsServer3D.body_attach_object_instance_id(body, node.get_instance_id())

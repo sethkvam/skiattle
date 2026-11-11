@@ -803,7 +803,7 @@ func _ride_wall(dt: float) -> bool:
 			return true
 		# Held off the wall by something standing in its face (a trunk), which the follow meets first: ride on
 		# along it, so that past it the press finds the wall again.
-		if met and not bend.get_collider() is StaticBody3D and _built_behind(n):
+		if met and not bend.get_collider() is StaticBody3D and absf(bend.get_normal().y) < WALL_RIDE_NY and _built_behind(n):
 			velocity = v if other == null else v - other.get_normal() * minf(v.dot(other.get_normal()), 0.0)
 			return true
 		# Past its top the press carries the body over it; past its end, nothing does.
@@ -821,9 +821,14 @@ func _ride_wall(dt: float) -> bool:
 		_crash("wall", {"into": most, "collider": collider_name(hit.get_collider())})
 		return true
 	var after := v - nn * minf(v.dot(nn), 0.0)
+	var struck := hit
+	if other != null:  # an obstacle beside the wall (a trunk) takes the speed into it too
+		after -= other.get_normal() * minf(after.dot(other.get_normal()), 0.0)
+		if other_into > most:
+			struck = other
 	if v.length() - after.length() > IMPACT_MS:
-		impacts.append({"t": clock, "loss": v.length() - after.length(), "into": most,
-				"pos": global_position, "normal": nn, "collider": collider_name(hit.get_collider())})
+		impacts.append({"t": clock, "loss": v.length() - after.length(), "into": maxf(most, other_into),
+				"pos": global_position, "normal": struck.get_normal(), "collider": collider_name(struck.get_collider())})
 	wall_normal = nn
 	velocity = after
 	_ride_on(hit.get_collider())
