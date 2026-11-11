@@ -13,10 +13,19 @@ const Hud = preload("res://scripts/hud.gd")
 
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
+## A line of a row's results under its first line, in from it, so the first line stays the run or the event and a
+## result breaks across two lines only when a line of them is wider than the row (task U2): a line for each category,
+## clean then assisted, with a run's best, or an event's bests and its medal, in it.
+const UNDER := "\n      "
+## The results the picker shows of each event format, in the order its button shows them: the keys the picker read
+## before U2. The modes keep more (a cross's qualification_s, a race's time_s, a survival's level) that it doesn't show.
+const KEPT := {"banked_slalom": ["time_s"], "timed": ["time_s"], "cross": ["place"], "race": ["place"], "slopestyle": ["score"],
+		"big_air": ["score"], "freeride": ["score", "time_s"], "biathlon": ["time_s"], "survival": ["survived_s"]}
 
 var ride                      # scripts/ride.gd
 var box: VBoxContainer        # the panel's column: the title, then each row under it
 var title: Label
+var scroll: ScrollContainer   # the events over the runs and the buses
 var event_list: VBoxContainer
 var menu_list: VBoxContainer
 var _riders: HBoxContainer    # one toggle per profile
@@ -36,7 +45,8 @@ func _init(the_ride) -> void:
 
 ## The panel's rows, under the HUD it was added to: the title, the career's note, the free-ride's start, the rider picker,
 ## the events over the runs (scrolled together), the help line and the settings. ride.gd adds the controls page's button
-## after these (ride_pause.gd's build(), add_controls()).
+## after these (ride_pause.gd's build(), add_controls()). The scroll goes up and down only: every row in it wraps its text
+## to the scroll's width (_wraps()), so none is wider than the panel, and nothing sits past its edge (task U2).
 func build() -> void:
 	box = VBoxContainer.new()
 	add_child(box)
@@ -54,8 +64,9 @@ func build() -> void:
 		box.add_child(note)
 	_add_free_ride_entry()
 	_build_riders()
-	var scroll := ScrollContainer.new()
+	scroll = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(760, 640)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
 	var lists := VBoxContainer.new()  # the events over the runs, scrolled together
 	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -204,10 +215,10 @@ func fill_runs() -> void:
 	var courses: Array = ride.courses
 	for i in courses.size():
 		var c = courses[i]
-		var b := Button.new()
+		var b := _wraps(Button.new())
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
-				c.points[0].y - c.points[-1].y, c.length / 1000.0, Bests.line(ride.best, ride.timed_ride.best_key(c), _shown_time), ride.spot_book.run_text(c)]
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, ride.spot_book.run_text(c), Bests.line(ride.best, ride.timed_ride.best_key(c), _shown_time, UNDER)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(ride.start_run.bind(c))
@@ -222,7 +233,7 @@ func fill_runs() -> void:
 		title.text = "Skiattle: %s: pick a run" % where
 		var behind := bus_venues()
 		for r in maps.departures():
-			var b := Button.new()
+			var b := _wraps(Button.new())
 			b.name = "Bus_%s" % r.key
 			b.text = "Bus to %s\n    %s" % [r.title, maps.describe(r)]
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -233,13 +244,15 @@ func fill_runs() -> void:
 				_add_bus_fold(r.key, behind[r.key])
 
 
-## A run's Trick button, with its best score and that score's medal.
+## A run's Trick button, with its best scores and their medals, each on a line of its own under "Trick". It doesn't wrap:
+## its lines are short, so it keeps the width of the longest and the run's button beside it wraps in the rest.
 func _trick_button(c) -> Button:
 	var b := Button.new()
 	b.name = "Trick"
 	b.text = "Trick" + Bests.line(ride.best, Scoring.best_key(ride.timed_ride.best_key(c)), func(top: float, _cat: String) -> String:
 		var medal := Events.medal_for_score(top, Scoring.medals_for(c.length))
-		return Scoring.comma(int(top)) + (" %s" % medal.capitalize() if medal != "" else ""))
+		return Scoring.comma(int(top)) + (" %s" % medal.capitalize() if medal != "" else ""), "\n")
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size", 16)
 	b.pressed.connect(ride.timed_ride.start_trick.bind(c))
 	return b
@@ -323,7 +336,7 @@ func _venue_name(v: String) -> String:
 
 
 ## Event e's buttons at venue v: one, or one per rider of its own ("riders", the default first), each with its own
-## results; greyed with the reason it can't be ridden from here.
+## results under its format; greyed with the reason it can't be ridden from here.
 func _event_buttons(e: Dictionary, v: String) -> Array:
 	var why := ""
 	if v != _map_key():
@@ -335,9 +348,9 @@ func _event_buttons(e: Dictionary, v: String) -> Array:
 	var out: Array = []
 	for kind: String in e.get("riders", [""]):
 		var id: String = ride.career_id(e, kind)
-		var b := Button.new()
+		var b := _wraps(Button.new())
 		b.name = "Event_%s" % id
-		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), ride.career.medal_line(id), "   (%s)" % why if why != "" else ""]
+		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % why if why != "" else "", event_results(e, kind)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 20)
 		b.disabled = why != ""
@@ -369,7 +382,7 @@ func _fold(key: String, fold_title: String, items: VBoxContainer, buttons: Array
 	var fold := VBoxContainer.new()
 	fold.name = "Fold_%s" % key
 	var open: bool = _folds_open.get(key, false)
-	var t := Button.new()
+	var t := _wraps(Button.new())
 	t.name = "Toggle"
 	t.toggle_mode = true
 	t.button_pressed = open
@@ -412,38 +425,68 @@ func _medals_held(buttons: Array) -> String:
 func _heading(text: String, size := 22) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", size)
 	return l
 
 
-## An event's format and best result, for the menu. kind: the rider of its own it is ridden on, if any.
+## A button in the scroll: its text wraps at the width the scroll gives it, so the button asks for no width of its own
+## and its row can't push the scroll past the panel (task U2).
+static func _wraps(b: Button) -> Button:
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return b
+
+
+## An event's format, for the menu: its button's first line. kind: the rider of its own it is ridden on, if any.
 func event_line(e: Dictionary, kind := "") -> String:
-	var b: Dictionary = ride.career.best.get(ride.career_id(e, kind), {})
 	match e.format:
 		"banked_slalom":
-			var who := "skis" if kind == "ski" else "the %s" % kind
-			return "on %s, the faster of 2 runs%s" % [who, Bests.line(b, "time_s", _shown_time)]
+			return "on %s, the faster of 2 runs" % ("skis" if kind == "ski" else "the %s" % kind)
 		"timed":
-			return "timed, %.2f km%s" % [event_m(e) / 1000.0, Bests.line(b, "time_s", _shown_time)]
+			return "timed, %.2f km" % (event_m(e) / 1000.0)
 		"cross":
-			return "cross, %d riders, %.2f km%s" % [int(ride.events_data.get("cross_field", {}).get("riders", 16)),
-					event_m(e) / 1000.0, Bests.line(b, "place", _shown_place)]
+			return "cross, %d riders, %.2f km" % [int(ride.events_data.get("cross_field", {}).get("riders", 16)), event_m(e) / 1000.0]
 		"race":
-			return "race, %d rivals, %.2f km%s" % [ride.events_data.get("race_rivals", []).size(), event_m(e) / 1000.0,
-					Bests.line(b, "place", _shown_place)]
+			return "race, %d rivals, %.2f km" % [ride.events_data.get("race_rivals", []).size(), event_m(e) / 1000.0]
 		"slopestyle":
-			return "slopestyle, best of 2, %.2f km%s" % [event_m(e) / 1000.0, Bests.line(b, "score", _shown_score)]
+			return "slopestyle, best of 2, %.2f km" % (event_m(e) / 1000.0)
 		"big_air":
-			return "big air, best 2 of 3 different tricks%s" % Bests.line(b, "score", _shown_score)
+			return "big air, best 2 of 3 different tricks"
 		"freeride":
-			return "freeride, gate to arch%s%s" % [Bests.line(b, "score", _shown_score), Bests.line(b, "time_s", _shown_time)]
+			return "freeride, gate to arch"
 		"biathlon":
-			return "biathlon, %d loops of %.2f km, prone and standing%s" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0,
-					Bests.line(b, "time_s", _shown_time)]
+			return "biathlon, %d loops of %.2f km, prone and standing" % [Biathlon.LOOPS, _line_m(e.loop) / 1000.0]
 		"survival":
-			return "survival, %d:00 then the swarm%s" % [int(Survival.TIMER_S / 60.0), Bests.line(b, "survived_s", func(t: float, cat: String) -> String:
-				return "%s, %d kills" % [Hud.time(t), int(Bests.read(b, "kills", cat, 0))])]
+			return "survival, %d:00 then the swarm" % int(Survival.TIMER_S / 60.0)
 	return e.format
+
+
+## Event e's results in the career, a line (UNDER) for each category held: its bests in KEPT's order, then its medal,
+## "      clean best 3rd   Bronze clean". "" for none.
+func event_results(e: Dictionary, kind := "") -> String:
+	var id: String = ride.career_id(e, kind)
+	var b: Dictionary = ride.career.best.get(id, {})
+	var out := ""
+	for cat in Bests.CATEGORIES:
+		var said: Array = KEPT.get(e.format, []).map(func(key: String) -> String: return Bests.text(b, key, cat, _shown_for(key, b)))
+		said.append(ride.career.medal_text(id, cat))
+		said = said.filter(func(s: String) -> bool: return s != "")
+		if not said.is_empty():
+			out += UNDER + "   ".join(PackedStringArray(said))
+	return out
+
+
+## How a best under key reads; a survival's with the kills of the same ride, from book b.
+func _shown_for(key: String, b: Dictionary) -> Callable:
+	match key:
+		"time_s":
+			return _shown_time
+		"place":
+			return _shown_place
+		"score":
+			return _shown_score
+	return func(t: float, cat: String) -> String:
+		return "%s, %d kills" % [Hud.time(t), int(Bests.read(b, "kills", cat, 0))]
 
 
 func _shown_time(t: float, _cat: String) -> String:

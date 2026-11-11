@@ -587,7 +587,7 @@ func _restart() -> bool:
 			continue
 		for c in _ride.courses:
 			if b.text.contains(c.name) and _book.run_text(c) != "":
-				ok = _check("  %s" % b.text.strip_edges(), b.text.ends_with(_book.run_text(c))) and ok
+				ok = _check("  %s" % b.text.strip_edges(), b.text.get_slice("\n", 0).ends_with(_book.run_text(c))) and ok  # its bests go under (U2)
 				shown += 1
 				break
 	ok = _check("%d runs show their spots" % shown, shown > 0) and ok

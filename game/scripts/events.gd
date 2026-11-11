@@ -311,15 +311,22 @@ class Career:
 			return ""
 		return MEDALS[mini(clean if clean >= 0 else MEDALS.size(), assisted if assisted >= 0 else MEDALS.size())]
 
-	## Event id's medals as the picker shows them, each labelled: "   Gold clean   Gold assisted (web)".
+	## Event id's medals, each labelled: "   Gold clean   Gold assisted (web)".
 	func medal_line(id: String) -> String:
 		var out := ""
-		if medals.has(id):
-			out += "   %s%s" % [String(medals[id]).capitalize(), Bests.tag([])]
-		var assisted: String = Bests.key_in(id, Bests.ASSISTED)
-		if medals.has(assisted):
-			out += "   %s%s" % [String(medals[assisted]).capitalize(), Bests.tag(Bests.how(medals, id))]
+		for cat in Bests.CATEGORIES:
+			var said := medal_text(id, cat)
+			if said != "":
+				out += "   " + said
 		return out
+
+	## Event id's medal in one category, labelled as medal_line() labels it ("Gold clean", "Gold assisted (web)"), or "".
+	## The run picker shows it beside the bests of the same category (task U2).
+	func medal_text(id: String, cat: String) -> String:
+		var medal: String = medals.get(Bests.key_in(id, cat), "")
+		if medal == "":
+			return ""
+		return medal.capitalize() + Bests.tag(Bests.how(medals, id) if cat == Bests.ASSISTED else [])
 
 	## Keeps value as event id's best `key` in the category these assists make it, if it beats the one kept there:
 	## lower, or higher if higher_better. Returns whether it did.
