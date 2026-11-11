@@ -51,9 +51,13 @@ static func widest(tree: SceneTree, ride: Node, check: Callable) -> bool:
 	var longest = ride.courses.reduce(func(a, c): return c if c.name.length() > a.name.length() else a)
 	_fill_career(ride, longest)
 	picker.fill_runs()
+	root.size = SIZES[0]
+	await _settle(tree)
+	var scroll := _scroll(ride)
+	var ok: bool = check.call("every best and medal held, the folds closed: run 1's row starts %.0f px down the scroll (it shows %.0f)"
+			% [picker.menu_list.get_child(0).get_global_rect().position.y - scroll.get_global_rect().position.y + scroll.scroll_vertical, scroll.size.y], true)
 	for f in picker.find_children("Fold_*", "", true, false):
 		f.get_node("Toggle").button_pressed = true
-	var ok := true
 	for size in SIZES:
 		root.size = size
 		await _settle(tree)
