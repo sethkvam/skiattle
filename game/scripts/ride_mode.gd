@@ -2,9 +2,9 @@ extends RefCounted
 ## A format with a file of its own (tasks P3 and P4): what the ride (scripts/ride.gd) asks it, in each place where ride.gd
 ## used to work it out per format. The biathlon (scripts/biathlon_ride.gd), the survival (scripts/survival_ride.gd), a cross
 ## and a race (scripts/race_ride.gd), a judged or timed event (scripts/judged_ride.gd), a freeride's face
-## (scripts/freeride_ride.gd, a judged event of its own) and the free-ride (scripts/free_ride_mode.gd) extend it; ride.gd
-## holds one of each for the session and makes it its `mode` from the event's start, or the free-ride's, to its end. Every
-## event has one; a timed run and a Trick run leave `mode` null. Each method names the ride.gd code it stands in for. The
+## (scripts/freeride_ride.gd, a judged event of its own), the free-ride (scripts/free_ride_mode.gd) and a plain timed or Trick
+## run (scripts/timed_ride.gd) extend it. ride.gd holds one of each for the session, made its `mode` from the run's or event's
+## start to its end; the menu leaves mode null. Each method names the ride.gd code it stands in for. The
 ## defaults are an event's stage on a line, as a cross, a race and a judged event ride it; a format overrides the rest. A
 ## format reads and calls only the ride's public state and steps.
 ##
@@ -119,7 +119,7 @@ func markers(m) -> void:
 func ghost_key() -> String:
 	if ride.active_event.has("s1_m"):
 		return "%s [%s]" % [ride.active_event.id, ride.profile.name]
-	return ride.best_key(ride.course)
+	return ride.timed_ride.best_key(ride.course)
 
 
 ## What the stage scores and what the meter may do (_score_mode()): "" scores nothing and has no meter.

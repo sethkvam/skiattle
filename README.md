@@ -783,36 +783,49 @@ when the map is left; a survival's slow time while its level-up is ridden; other
 time comes back as it was after any of the three, and the first frame back from the free camera now runs slow too, where it ran at
 full speed until the survival's next tick asked again.
 
-**The ride's files** (task P3). `scripts/ride.gd` keeps the state machine (each `State` entered through `enter()` and its
-`ENTER` table), the course, the rider, the checkpoints, the holds, the time scale and the drivers (`set_driver()`). Six files
-took what it had grown around them, moved as they stood:
+**The ride's files** (tasks P3 and P4). `scripts/ride.gd` keeps the state machine (each `State` entered through `enter()` and its
+`ENTER` table), the course, the rider, the checkpoints, the holds, the time scale and the drivers (`set_driver()`). The
+formats, interface, input, setup, pause, HUD, picker and markers live beside it:
 
 | File | Lines | What it holds |
 |---|---|---|
-| `ride.gd` | 2,008 (3,268 before) | the states, the course and the rider, the checkpoints, the drivers, the events with no file of their own (a cross, a race, a judged or timed event, a freeride), the free-ride with its walker and heli |
-| `hud.gd` | 466 | the riding layer and its stacks, the trick line and its toasts, the heat's places, a free-ride's, a survival's and a biathlon's lines, the sight |
-| `run_picker.gd` | 471 | the panel: the free-ride's start, the rider picker, the events by venue and their folds, the runs and the buses, the settings and controls buttons |
-| `markers.gd` | 137 | gate poles, a slalom's gates and the banners |
-| `ride_mode.gd` | 125 | the interface a format answers, and the rifle a biathlon and a survival carry |
-| `biathlon_ride.gd` | 230 | the race made from the event, the loops and penalty laps, the mat, the bout down the scope, its HUD, markers and result |
-| `survival_ride.gd` | 200 | the run made from the event, a frame of it with the level-up's keys, the shuttle, the put-back to the ground, its HUD, markers and result |
+| `ride.gd` | 797 (2,008 after P3, 3,268 before) | states, course, rider, checkpoints, holds, time scale, drivers and common start/finish transitions |
+| `hud.gd` | 458 | riding labels, trick line and toasts, heat places, free-ride, survival and biathlon lines, sight |
+| `run_picker.gd` | 471 | free-ride start, rider picker, event folds, runs, buses, settings and controls buttons |
+| `markers.gd` | 137 | gate poles, slalom gates and banners |
+| `ride_keys.gd` | 126 | InputMap actions, keys as the rider's driver, and input dispatch in its original order |
+| `ride_setup.gd` | 111 | deferred setup, node insertion and signal wiring, secret-course listing and rider-pick persistence |
+| `ride_pause.gd` | 80 | pause and controls wiring, Restart, Leave, Esc, and the panel's hold/time-scale callback |
+| `ride_mode.gd` | 195 | the shared format interface, line-event defaults, and the rifle a biathlon and survival carry |
+| `timed_ride.gd` | 98 | plain timed and Trick runs: results, finish wait, best times, HUD, ghost key and Restart |
+| `biathlon_ride.gd` | 229 | loops, penalty laps, mat, bout, HUD, markers and result |
+| `survival_ride.gd` | 204 | survival frames, level-up keys, shuttle, put-back, HUD and result |
+| `race_ride.gd` | 388 | cross bracket and race field, racing lines, ground strip, rivals, places and results |
+| `judged_ride.gd` | 128 | judged runs and their panel, timed-event and banked-slalom results |
+| `freeride_ride.gd` | 99 | freeride gate, arch, reset, markers and descent HUD; delegates judging to the same panel |
+| `free_ride_mode.gd` | 410 | free-ride session, put-back, skins lapse, map, walker, heli and its bus handling |
 
-A format with a file of its own is `ride.gd`'s `mode` from its event's start to its end, and `ride.gd` asks it, where it used
-to work each out itself: its start and its stage's start, a frame of the stage (`follow()`, and `shoot()` on the mat), whether
-`s` follows the rider (off a penalty lap it doesn't), its result, the pause's Restart, R, its HUD, its markers, its ghost's
-key, what it scores, a landing and a fall, the time scale it asks for, the camera of its own state, and its end. `ride.gd`
-holds one of each for the session, as it held their fields before; `biathlon` and `survival` read and set their race and run.
-None of the new files reaches into another's private (`_`) names, and `heli.gd` and `sound.gd`, which read `ride.gd`'s, now
-read public ones. `test_ride_mode.gd`'s check that the menu after an event holds what it held after a plain run reads the
-HUD's, the picker's and both formats' fields as well as `ride.gd`'s. The HUD, the picker and the markers move no rider, so a
-change to them alone needs no ride review (`docs/OVERNIGHT.md`, Review); the formats' files do, as `ride.gd` does.
-The split changed no ride. `game/tools/trace_game_mode.gd`, which rides through `ride.gd` tick by tick on all three
-profiles, writes the same 87,358 lines byte for byte before and after, and so do all 12 of `tools/ride_trace.sh`'s traces
-(which ride `test_runs.gd` with the Ride node taken out). The 17 Game-mode steps' logs read the same but for the names that
-moved and the freeride judges' scores in `test_resort_events.gd`, whose panel draws on `randi()` (I3 saw the same); the PR
-has both. Known limits: `ride.gd` is still 2,008 lines, over the 800 P3 set when it was 1,963: the free-ride and the other
-events' formats are task P4. A format's `end()` runs only for the one ridden, where `_end_event()` reset both formats'
-fields each time; only its own event sets them in the game, so it comes to the same.
+Every running format has a `mode`, including a plain timed run and its Trick variant; the menu leaves it null. The ride asks
+its mode for the same steps at the same points: stage start, whole-frame handling, rivals, stage following, results, restart,
+reset, input, HUD, markers, ghost key, scoring/watch, pilot, landing/fall callbacks, time scale, camera and cleanup. `_follow()`
+still runs the free-ride's whole-frame hook first; then locates `s`, follows the others, resolves a waiting result, advances the
+clock and ghost, follows the mode, passes checkpoints and gates, tests the finish, tests a heat's last rider, and handles sinking
+or leaving the course. The timed format's extra hooks are the interface's existing no-ops.
+
+`ride.gd` still holds `others`, the walker, `on_foot` and the heli flight because its count, holds and `State.HELI` switch them.
+`best` and `new_best` also remain public: the picker and sound read them, while the timed format writes the same saved file.
+The extracted files use public members; the tests and capture tools follow the moved paths. The field-reset check includes
+all format objects and the pause controller. No new file reads another's private (`_`) members. Existing private reads elsewhere,
+such as sound's rider/Maps state and builders' `Course._measure()`, are outside this split.
+
+The startup helper inserts the same nodes and connects signals in the same deferred call and order. The pause controller calls
+the existing state/hold/time-scale owners; its panel still lives under the HUD. The HUD, picker and markers need no ride review
+when changed alone. The formats, input, startup and pause files do (`docs/OVERNIGHT.md`, Review).
+
+The P4 game-mode trace, which keeps `ride.gd` active, matches all 87,358 lines before and after byte for byte on skis, snowboard
+and snowskate. The PR records the full-precision ride traces, the 17 Game-mode steps' output comparison, and the gate selected
+by `tools/gate_steps.py`. The resort freeride judges use unseeded `randi()` scores, so those scores can differ on identical rides;
+headless checks do not establish how the HUD looks on a display.
 
 **Controls.** The page (`scripts/controls_page.gd`), from the pause and from the run picker's Controls button, lists every action
 in the InputMap that starts with `ride_`, 29 of them today, with its keys and its pad control, and under them the trick keys
@@ -1380,7 +1393,7 @@ setter zeroed only the countdown and left the rest.
 **In a free-ride (task D4)** T works as on a plain run, and the ride can start on skins, "from the bus stop up to runs no
 lift reaches". **On skins**, beside **Free-ride: pick a start on the map** on the menu, picks a start the same way and
 sets the rider down there on them; it is offered on the skis and the splitboard. A bus boarded on skins sets the rider
-down on them at the stop it comes in to. Both go through `ride.tour_from()`, which places the rider, settles the event
+down on them at the stop it comes in to. Both go through `free_ride_mode.gd`'s `tour_from()`, which places the rider, settles the event
 gates round it, so a start on skins in a gate doesn't start its event, and puts the skins on. The map's edge, a sinking
 or R puts a rider on skins back on the nearest street or piste still on them, and the HUD says "Back on the street, on
 skins"; one put back while changing over to skins stands on its riding plank, and the HUD says the change-over stopped.
@@ -2609,7 +2622,7 @@ skips. The riding HUD comes back as the rider is let go.
 **The phases.** A flight's phase is `Heli.Phase` (the pick, the search, the pickup, the cruise, the hover), written in one
 place, `Flight._enter_phase()`, which does what each starts with: its line, the heli and camera, the rider out of sight.
 The flight is made as the map opens, so picking on the map is its first phase rather than an empty `heli` in
-`State.HELI`; `_board_heli()` and `_heli_back()` are the one way on and off.
+`State.HELI`; `free_ride_mode.gd`'s `_board_heli()` and `_heli_back()` are the one way on and off.
 
 **The second look.** The ground's collider is only built near the camera and the trees' only near their target. So 0.8 s
 into the hover, with both there, the drop is read again and moved to the closest safe surface if it no longer stands up.

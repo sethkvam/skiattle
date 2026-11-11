@@ -127,7 +127,7 @@ func _keys_at_go(ride: Node) -> bool:
 	var ok := await _came_down(ride, "the first start")
 	Input.action_press(FLIP_KEY)
 	await _tap(KEY_ESCAPE)
-	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+	(ride.pause.panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
 	await physics_frame
 	await _until_riding(ride)
@@ -135,7 +135,7 @@ func _keys_at_go(ride: Node) -> bool:
 	Input.action_press(FLIP_KEY)
 	await _tap(KEY_R)
 	ok = await _came_down(ride, "R") and ok
-	ride._show_menu()
+	ride.show_menu()
 	await physics_frame
 	Input.action_press(FLIP_KEY)
 	ride.free_ride_mode.start_free_ride(FAR_OFF)
@@ -273,7 +273,7 @@ func _the_map(ride: Node) -> bool:
 			absf(bay.r - o.COLOR_WATER.r) + absf(bay.g - o.COLOR_WATER.g) + absf(bay.b - o.COLOR_WATER.b) < 0.02) and ok
 	await process_frame
 	# A pick there starts the ride there, snapping to a mark near it.
-	ride._show_menu()
+	ride.show_menu()
 	ride.picker.pick_free_ride_start()
 	await process_frame
 	ok = _check("the menu's button opens the map to pick on (%s)" % o.size, o.picking and o.visible and not ride.picker.visible and o.size.x > 0.0) and ok
@@ -287,13 +287,13 @@ func _the_map(ride: Node) -> bool:
 	o.pick_at(o.to_px(FAR_OFF))
 	ok = _check("a pick on open ground starts there: %.1f m off it, the map shut" % _flat_m(ride.rider.global_position, FAR_OFF),
 			ride.free_ride_mode.session != null and ride.state == ride.State.COUNT and not o.visible and _flat_m(ride.rider.global_position, FAR_OFF) < 40.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	ride.picker.pick_free_ride_start()
 	await process_frame
 	o.pick_at(o.to_px(runs[3].pos) + Vector2(4.0, 0.0))
 	ok = _check("a pick beside a run's start takes it: %.1f m from %s" % [_flat_m(ride.rider.global_position, runs[3].pos), runs[3].name],
 			_flat_m(ride.rider.global_position, runs[3].pos) < 1.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	ride.picker.pick_free_ride_start()
 	await process_frame
 	o.cancel_pick()
@@ -344,8 +344,8 @@ func _put_back(ride: Node) -> bool:
 	ok = await _reset_to(ride, bay, "sunk", "in Elliott Bay") and ok
 	# The wait for the ground holds through the free camera.
 	ride.free_ride_mode._free_ride_back("asked")
-	ride._toggle_free()
-	ride._toggle_free()
+	ride.toggle_free()
+	ride.toggle_free()
 	var held: bool = not r.is_physics_processing() and ride._held.keys() == [ride.Hold.PUT_BACK]
 	for i in Engine.physics_ticks_per_second:
 		await physics_frame
@@ -387,7 +387,7 @@ func _held_still(ride: Node) -> bool:
 	ride.free_ride_mode._click_in()
 	ok = _check("clicked in: nothing held, the rider's physics on, the walker's off", ride._held.is_empty() and r.is_physics_processing()
 			and not w.is_physics_processing()) and ok
-	ride._show_menu()
+	ride.show_menu()
 	await physics_frame
 	return _check("the menu: its hold alone", ride._held.keys() == [ride.Hold.MENU] and not r.is_physics_processing()) and ok
 
@@ -464,7 +464,7 @@ func _gates(ride: Node) -> bool:
 		ok = _check("%s: its gate starts %s" % [g.name, g.event.format], ride.free_ride_mode.session == null and ride.active_event.get("id", "") == g.event.id and ride.hub_return) and ok
 		var event_id: String = ride.active_event.id
 		await _tap(KEY_ESCAPE)
-		(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+		(ride.pause.panel.find_child("Restart", true, false) as Button).pressed.emit()
 		await physics_frame
 		await physics_frame
 		ok = _check("  Restart: the event again, still from the ride, with the tree running", ride.active_event.get("id", "") == event_id and ride.free_ride_mode.session == null
@@ -474,12 +474,12 @@ func _gates(ride: Node) -> bool:
 	# The autopilot rides by.
 	ride.free_ride_mode.start_free_ride(g0.pos + g0.dir * (FreeRide.REARM_M + 10.0), g0.dir)
 	await _until_riding(ride)
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	ride.rider.place(g0.pos + Vector3.UP * 0.2, g0.dir)
 	await physics_frame
 	await physics_frame
 	ok = _check("the autopilot wandering through a gate starts nothing", ride.free_ride_mode.session != null) and ok
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	await physics_frame
 	await physics_frame
 	ok = _check("  nor taking the keys back inside it", ride.free_ride_mode.session != null and ride.rider.driver == ride.keys) and ok
@@ -495,7 +495,7 @@ func _gates(ride: Node) -> bool:
 		for i in 2 * Engine.physics_ticks_per_second:
 			await physics_frame
 		ok = _check("  put back into %s's gate: it starts nothing" % g1.name, ride.free_ride_mode.session != null and ride.active_event.is_empty()) and ok
-	ride._show_menu()
+	ride.show_menu()
 	ok = _check("Esc from a free-ride: the menu", ride.state == ride.State.MENU and ride.picker.visible and not get_root().get_node("Maps").free_riding) and ok
 	return ok
 
@@ -509,7 +509,7 @@ func _skins(ride: Node) -> bool:
 	ok = await _skins_climb(ride, plane) and ok
 	ok = await _skins_event(ride, plane) and ok
 	plane.queue_free()
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -543,7 +543,7 @@ func _skins_stop(ride: Node) -> bool:
 	var o = ride.free_ride_mode.map_overlay()
 	var maps: Node = get_root().get_node("Maps")
 	var stop: Dictionary = places.marks.filter(func(m): return m.kind == "stop")[0]
-	ride._show_menu()
+	ride.show_menu()
 	await process_frame  # its first button takes the focus then, before the picks below rebuild the list
 	var button: Button = ride.picker.find_child("FreeRideSkins", true, false)
 	ride.pick_rider("snowboard")
@@ -720,9 +720,9 @@ func _skins_climb(ride: Node, plane: Node3D) -> bool:
 	for k in 2 * tps:
 		await physics_frame
 	var again: int = ride.free_ride_mode.lapse
-	ride._open_pause()
+	ride.pause.open()
 	var paused_back: bool = _real_time(tps)
-	ride._pause.close()
+	ride.pause.panel.close()
 	for k in 2 * tps:
 		await physics_frame
 	var again_paused: int = ride.free_ride_mode.lapse
@@ -853,7 +853,7 @@ func _session(ride: Node, at: Vector3, seed_value: int) -> bool:
 	ride.free_ride_seed = seed_value
 	ride.free_ride_mode.start_free_ride(at)
 	await _until_riding(ride)
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var r: CharacterBody3D = ride.rider
 	var places = ride.free_ride_mode.free_places()
 	var far := 0.0
@@ -897,7 +897,7 @@ func _session(ride: Node, at: Vector3, seed_value: int) -> bool:
 			s.ridden_m > SESSION_MOVED_M and far > OFF_RESET_M) and ok
 	ok = _check("resets: %s, none but off the map or sunk" % (str(whys) if not whys.is_empty() else "none"), others.is_empty() and ride.respawns == s.resets.size()) and ok
 	ok = _check("each landed on its feet", landed_bad == 0) and ok
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	return ok
 
 
@@ -984,7 +984,7 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 ## goes straight back to the ride.
 func _the_pause(ride: Node) -> bool:
 	print("The pause")
-	var panel: Control = ride._pause
+	var panel: Control = ride.pause.panel
 	var dir := (STREET_B - STREET_A).normalized()
 	ride.free_ride_mode.start_free_ride(STREET_A, dir)
 	await _until_riding(ride)
@@ -1030,7 +1030,7 @@ func _the_pause(ride: Node) -> bool:
 	await physics_frame
 	await physics_frame
 	ride.state = ride.State.DONE
-	ride._result = ride.Result.OVER
+	ride.result_state = ride.Result.OVER
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc over an event that's over: back in the free-ride, the panel down", ride.free_ride_mode.session != null and ride.active_event.is_empty() and not paused and not panel.visible) and ok
 	await _until_riding(ride)
@@ -1040,10 +1040,10 @@ func _the_pause(ride: Node) -> bool:
 ## Out of an event ridden into at a gate, through the panel: Esc, the way out, then the question.
 func _leave_event(ride: Node) -> void:
 	await _tap(KEY_ESCAPE)
-	var back: Button = ride._pause.find_child("Back", true, false)
+	var back: Button = ride.pause.panel.find_child("Back", true, false)
 	assert(back.text == "Back to the free-ride")
 	back.pressed.emit()
-	(ride._pause.find_child("Forfeit", true, false) as Button).pressed.emit()
+	(ride.pause.panel.find_child("Forfeit", true, false) as Button).pressed.emit()
 	await physics_frame
 	await process_frame
 

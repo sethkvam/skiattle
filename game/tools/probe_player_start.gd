@@ -108,10 +108,10 @@ func _plain(rider_name: String) -> void:
 	var first := await _rows(ride.rider)
 	print("first ride on %s: ended the %d ticks at %s, %.1f m/s, on_snow %s" % [c.name, first.size(), ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
 	# Restart, under P1's pause.
-	ride._open_pause()
+	ride.pause.open()
 	for i in 5:
 		await process_frame
-	ride._pause._pressed_restart()
+	ride.pause.panel._pressed_restart()
 	tape.bot = Autopilot.new(c)
 	var again := await _rows(ride.rider)
 	_cmp("Restart under the pause", first, again)
@@ -121,7 +121,7 @@ func _plain(rider_name: String) -> void:
 	tape.bot = Autopilot.new(c)
 	var r_rows := await _rows(ride.rider)
 	_cmp("R", first, r_rows)
-	ride._show_menu()
+	ride.show_menu()
 
 
 func _putback(rider_name: String) -> void:
@@ -140,7 +140,7 @@ func _putback(rider_name: String) -> void:
 	var d := {"pos": ride.rider.global_position + Vector3.DOWN * 0.15, "dir": ride.rider.heading, "kind": "put back"}
 	var again := await _rows(ride.rider)
 	# The same place as the first ride of a new scene.
-	ride._show_menu()
+	ride.show_menu()
 	scene.queue_free()
 	await process_frame
 	scene = await _load("res://seattle.tscn")
@@ -152,7 +152,7 @@ func _putback(rider_name: String) -> void:
 	var first := await _rows(ride.rider)
 	print("first free-ride tick count %d, put-back %d" % [first.size(), again.size()])
 	_cmp("free-ride put-back", first, again)
-	ride._show_menu()
+	ride.show_menu()
 
 
 ## A ride on the first run of a map come to by bus after a ride in Seattle, to compare with _direct()'s.
@@ -217,4 +217,4 @@ func _first_on(ride: Node, rider_name: String, out: String) -> void:
 	for row in rows:
 		f.store_line(JSON.stringify(row, "", false, true))
 	f.close()
-	ride._show_menu()
+	ride.show_menu()

@@ -61,7 +61,7 @@ three open branches is a conflict for all of them.
 ## Done when
 
 - [x] Every ride trace and the events', the biathlon's and the survival's test outputs are identical to `main`'s before the split, field for field, on all three profiles.
-- [ ] `ride.gd` is under 800 lines, and no new file reaches into another's private (`_`) members.
+- [x] `ride.gd` is under 800 lines, and no new file reaches into another's private (`_`) members.
 - [x] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list says which of the new files need a ride review (the ride, not the HUD or the picker).
 
 ## Comments
@@ -104,3 +104,8 @@ whose panel draws on `randi()`. The events', the biathlon's and the survival's l
 on both riders, Baker 45/45, Stevens 75/75, Crystal 139/139 on both. `docs/OVERNIGHT.md`'s review list names `ride_mode.gd`,
 `biathlon_ride.gd` and `survival_ride.gd` with `ride.gd`, and not the HUD, the picker or the markers. The ride
 review found nothing that moves a ride or a figure; its findings are answered in the PR.
+
+### 2026-11-10: the size box completed by P4
+
+P4 takes `ride.gd` to 797 lines. Its extracted format, pause, startup and input files use public members, completing
+this task's remaining size/private-access box; P4 records the fresh traces, gate and review.

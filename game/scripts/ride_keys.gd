@@ -1,4 +1,5 @@
 extends RefCounted
+const PauseMenu = preload("res://scripts/pause_menu.gd")
 ## The ride's input (task P4, out of scripts/ride.gd): its actions in the InputMap, made once as the ride sets up, and the
 ## keys as a driver.
 ##
@@ -86,3 +87,40 @@ static func add_trick_actions() -> void:
 			var b := InputEventJoypadButton.new()
 			b.button_index = pad_buttons[action]
 			InputMap.action_add_event(action, b)
+
+
+static func handle(ride, event: InputEvent) -> void:
+	if ride.state == ride.State.HELI:
+		if ride.heli and event.is_action_pressed("ride_jump"):
+			ride.heli.skip()
+		return
+	if ride.state == ride.State.MENU:
+		var overlay = ride.free_ride_mode.overlay
+		if overlay and overlay.picking:  # the map has the keys: a run mustn't start under it
+			return
+		if event is InputEventKey and event.pressed and not event.echo:
+			var i: int = 9 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_1  # 1-9, then 0
+			if i >= 0 and i < mini(10, ride.courses.size()):
+				ride.start_run(ride.courses[i])
+		return
+	if event.is_action_pressed("ride_menu"):
+		ride.pause.menu_key()
+	elif event.is_action_pressed("ride_free"):
+		ride.toggle_free()
+		if ride.pause.panel.view == PauseMenu.View.FREE_CAM:  # opened from the panel: back to it
+			ride.pause.open()
+	elif ride.state == ride.State.FREE:
+		return
+	elif ride.mode and ride.mode.input(event):  # a free-ride's map, heli and bindings
+		pass
+	elif event.is_action_pressed("ride_reset") and ride.state == ride.State.RIDE:
+		if ride.mode:  # a free-ride's put-back, a freeride's gate, a survival's last place on the ground
+			ride.mode.reset()
+		else:
+			ride.respawn(ride.checkpoint)
+	elif event.is_action_pressed("ride_skins") and ride.state == ride.State.RIDE:
+		ride.change_over()
+	elif event.is_action_pressed("ride_autopilot") and ride.state == ride.State.RIDE:
+		ride.toggle_autopilot()
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ENTER and ride.state == ride.State.DONE:
+		ride.next_run()

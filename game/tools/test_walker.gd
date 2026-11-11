@@ -181,7 +181,7 @@ func _into_the_sound(ride: Node) -> bool:
 			else "not put back in %.0f s" % t
 	ok = _check("walked off its end: %.1f s in it went under, %.1f m under the water at the lowest, and was %s" % [under_t, level - lowest, after],
 			back and why == "sunk" and ride.on_foot and under_t > 0.0 and t - under_t < FreeRide.SUNK_S + 1.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -262,7 +262,7 @@ func _on_the_flat(ride: Node) -> bool:
 	while ride.on_foot:
 		await physics_frame
 	await _standing(r)
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var piloted: bool = r.driver != ride.keys
 	await _standing(r)
 	_press(KEY_F)
@@ -282,15 +282,15 @@ func _on_the_flat(ride: Node) -> bool:
 	await process_frame
 	w = ride.walker
 	w.driver = hold
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	ok = _check("P on foot gives the walker a random walk", w.driver is Walker.RandomWalk) and ok
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	ok = _check("and P again the keys", w.driver is Walker.Keys) and ok
 	# Esc leaves it, and the next ride starts on skis.
 	_press(KEY_ESCAPE)
 	await process_frame
 	await process_frame
-	(ride._pause.find_child("Back", true, false) as Button).pressed.emit()
+	(ride.pause.panel.find_child("Back", true, false) as Button).pressed.emit()
 	await process_frame
 	await process_frame
 	ok = _check("Esc to the menu puts the walker away and the camera on the rider", not ride.on_foot and not w.visible and ride.chase.rider == r) and ok
@@ -367,7 +367,7 @@ func _modes_and_locks(ride: Node) -> bool:
 		frames += 1
 	ok = _check("ride.gd clicks in on the walker's clicked_in, with nothing to poll: in after %d frames" % frames,
 			signalled and not ride.on_foot and absf(frames - Walker.BINDINGS_S * Engine.physics_ticks_per_second) <= 3.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -389,7 +389,7 @@ func _blaine(ride: Node) -> bool:
 	var foot: Array = Walker.Stairs.at_s(f, foot_s)
 	var way := Vector3(foot[1].x, 0.0, foot[1].y) * up
 	var due: float = f.steps / (Walker.STAIR_STEPS_MIN / 60.0)
-	ride._show_menu()
+	ride.show_menu()
 	var r: CharacterBody3D = await _riding_at(ride, Vector3(foot[0].x, 0.0, foot[0].y), way)
 	r.driver = Skis.new()
 	await _standing(r)
@@ -454,7 +454,7 @@ func _blaine(ride: Node) -> bool:
 	await _seconds(1.0)
 	var ground: float = places.world.height(w.global_position.x, w.global_position.z)
 	ok = _check("off the top, walking on the street: %.2f m over the ground" % (w.global_position.y - ground), w.mode == Walker.Mode.WALK and absf(w.global_position.y - ground) < 1.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -502,7 +502,7 @@ func _walls(ride: Node) -> bool:
 			ok = await _ride_off(ride, climbed) and ok
 	ride._use_profile("ski")
 	ok = await _tower(ride) and ok
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -757,7 +757,7 @@ func _the_plank(ride: Node) -> bool:
 	ok = _check("T on foot does nothing", not ride.change_over() and not r.changing_over()) and ok
 	await _seconds(Walker.BINDINGS_S + 0.1)
 	# Esc holds the walker; Tab's free camera is the same hold as a rider's.
-	var panel: Control = ride._pause
+	var panel: Control = ride.pause.panel
 	var at: Vector3 = w.global_position
 	(w.driver as Hold).move = 1.0
 	await _seconds(0.5)
@@ -890,7 +890,7 @@ func _random_walks(ride: Node) -> bool:
 	var w: CharacterBody3D = await _step_out(ride)
 	var low: Array = _find_walls(ride, w, Walker.Facades.PUNCHED, WALK_LOW_M, 1)
 	print("5 minutes on foot from the foot of a %.0f m building at (%.0f, %.0f)" % [low[0].height, low[0].at.x, low[0].at.z])
-	ride._show_menu()
+	ride.show_menu()
 	ok = await _random_walk(ride, low[0].at, 7, -low[0].n, false) and ok
 	ok = _check("between them they took %d stairways, %.0f m of wall and %d mantles" % [_met_stairs, _met_climbed, _met_mantles],
 			_met_stairs > 0 and _met_climbed > 1.0 and _met_mantles > 0) and ok
@@ -993,7 +993,7 @@ func _random_walk(ride: Node, at: Vector3, seed_value: int, facing := Vector3.FO
 	ok = _check("overlapping a wall on %s of its looks%s" % [str(overlaps) if overlaps else "none", " (last at %s)" % seen_at if overlaps else ""], overlaps.is_empty()) and ok
 	ok = _check("under the ground on %d frames: at the lowest %.2f m over it (%s)" % [under, low, worst], under == 0) and ok
 	ok = _check("it went somewhere: %.0f m walked" % walked, walked > 50.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -1150,7 +1150,7 @@ func _step_out(ride: Node) -> CharacterBody3D:
 
 ## On foot at a wall's foot, facing it, on its feet.
 func _stand_at_wall(ride: Node, wall: Dictionary) -> void:
-	ride._show_menu()
+	ride.show_menu()
 	await _riding_at(ride, wall.at, -wall.n)
 	var w: CharacterBody3D = await _step_out(ride)
 	await _seconds(Walker.BINDINGS_S + 0.2)

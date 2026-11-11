@@ -379,14 +379,14 @@ func _passing() -> bool:
 		on_line.append(_ride.course.point_at(float(t)) + Vector3.DOWN)  # course points sit 1 m over the snow
 	print("  %d rideable spots within 3 m of the cross's line" % _scan(on_line).size())
 	ok = await _ride_and_compare("Admiral Way cross, qualification") and ok
-	_ride._show_menu()
+	_ride.show_menu()
 	await physics_frame
 	var passed := 0
 	for run_name: String in RUNS:
 		_ride.start_run(_ride.course_named(run_name))
 		ok = await _ride_and_compare(run_name) and ok
 		passed += _finds.size()
-		_ride._show_menu()
+		_ride.show_menu()
 		await physics_frame
 	# A line over a stair set, which has no collider: so that this part always finds something by passing.
 	var stairs: Dictionary = {}
@@ -409,7 +409,7 @@ func _passing() -> bool:
 	_ride.start_run(c)
 	ok = await _ride_and_compare("over stair set %d %s, %.0f m" % [stairs.id, stairs.name, c.length], SHORT_LINE_S) and ok
 	ok = _check("the stair set is found by passing", _finds.any(func(f: Array) -> bool: return f[0].id == stairs.id and f[1] == "pass")) and ok
-	_ride._show_menu()
+	_ride.show_menu()
 	await physics_frame
 	passed += _finds.size()
 	# Lines beside spots with colliders, so the physics has something to agree with.
@@ -421,7 +421,7 @@ func _passing() -> bool:
 		_ride.start_run(by.course)
 		ok = await _ride_and_compare("%.0f m beside %s %d" % [BESIDE_M, kind, by.spot.id], SHORT_LINE_S) and ok
 		ok = _check("the %s is found by passing" % kind, _finds.any(func(f: Array) -> bool: return f[0].id == by.spot.id and f[1] == "pass")) and ok
-		_ride._show_menu()
+		_ride.show_menu()
 		await physics_frame
 		passed += _finds.size()
 	ok = _check("the physics confirmed %d spots with colliders" % _confirmed, _confirmed >= MIN_CONFIRMED) and ok
@@ -461,7 +461,7 @@ func _ride_and_compare(what: String, short_s := 0.0) -> bool:
 	while _ride.state == _ride.State.COUNT:
 		await physics_frame
 	if not _ride.autopilot:
-		_ride._toggle_autopilot()
+		_ride.toggle_autopilot()
 	_finds.clear()
 	var before: Dictionary = _book.career.found.duplicate()
 	var rider: CharacterBody3D = _ride.rider

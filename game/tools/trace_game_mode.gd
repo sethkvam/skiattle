@@ -51,7 +51,7 @@ func _run() -> void:
 			ride.start_run(c)
 			while ride.state == ride.State.COUNT:
 				await physics_frame
-			ride._toggle_autopilot()
+			ride.toggle_autopilot()
 			var limit := int((ride.course.length / 2.0 + 120.0) * Engine.physics_ticks_per_second)
 			var tick := 0
 			while ride.state == ride.State.RIDE and tick < limit:
@@ -61,7 +61,7 @@ func _run() -> void:
 				var v: Vector3 = ride.rider.velocity
 				f.store_line("%s %s %d %.9f %.9f %.9f %.9f %.9f %.9f" % [kind, run_name, tick, p.x, p.y, p.z, v.x, v.y, v.z])
 			print("%s on %s: %d ticks, s %.0f m, in %.1fs" % [run_name, kind, tick, ride.s, (Time.get_ticks_msec() - t1) / 1000.0])
-			ride._show_menu()
+			ride.show_menu()
 			await physics_frame
 	f.close()
 	print("trace in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))

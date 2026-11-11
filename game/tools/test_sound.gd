@@ -116,7 +116,7 @@ func _ride_and_check() -> PackedStringArray:
 			want_beeps.append(Engine.get_physics_frames() - 1)
 		lines.append(_trace_line())
 	var go_frame := Engine.get_physics_frames() - 1
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var samples := []
 	for i in RIDE_S * 60:
 		await physics_frame
@@ -369,11 +369,11 @@ func _count_after_free_cam() -> void:
 	ride.state = ride.State.COUNT
 	await physics_frame
 	await physics_frame
-	ride._toggle_free()
+	ride.toggle_free()
 	await physics_frame
 	await physics_frame
 	var away: bool = ride.state == ride.State.FREE
-	ride._toggle_free()
+	ride.toggle_free()
 	await physics_frame
 	await physics_frame
 	_check("the count's 3, the free camera and back to the 3: one beep (%s)" % str(_heard_frames("beep")),
