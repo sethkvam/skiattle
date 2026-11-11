@@ -20,6 +20,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run from
 cd "$root"
 godot=${GODOT:-}
 for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/Godot.app/Contents/MacOS/Godot; do
@@ -35,7 +36,7 @@ red="Red Square to Husky Stadium"
 
 case ${1:-} in
 "" | -h | --help)
-	sed -n 2,5p "$0" >&2
+	sed -n 2,6p "$self" >&2
 	exit 2
 	;;
 one) # one <dir> <rider> <list>: what the step runs for each pair
@@ -72,7 +73,7 @@ one) # one <dir> <rider> <list>: what the step runs for each pair
 		for list in alone_high alone_ravine alone_kinnear after_lumen after_red; do
 			echo "$rider $list"
 		done
-	done | xargs -P "${ORDER_JOBS:-4}" -L 1 sh "$0" one "$dir"
+	done | xargs -P "${ORDER_JOBS:-4}" -L 1 sh "$self" one "$dir"
 	python3 -I tools/ride_compare.py --orders "$dir"
 	echo "ride_order: every order the same, in $(($(date +%s) - t0)) s"
 	;;

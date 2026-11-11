@@ -185,12 +185,11 @@ class Bank:
 
 
 ## The race's order: loop, bout, penalties, loop, bout, penalties, loop, finish. Its steps are its own: start_bout() on
-## the mat, fire() for each shot, end_bout(), lap_at() round the laps owed, next_loop() and finish(). ride.gd calls them
+## the mat, fire() for each shot, end_bout(), lap_at() round the laps owed, next_loop() and finish(). biathlon_ride.gd calls them
 ## and writes none of its fields; each step takes the race on only from the phase it follows, and is a no-op from any
 ## other, so the order can't be skipped or run twice.
 class Race:
 	enum Phase {LOOP, SHOOT, PENALTY, FINISHED}
-	var event: Dictionary
 	var mat := Vector3.ZERO
 	var lane := Vector3.FORWARD   # horizontal, from the mat to the targets
 	var bank: Bank
@@ -211,7 +210,6 @@ class Race:
 	var _terrain: Node
 
 	func _init(e: Dictionary, terrain: Node, seed_value: int) -> void:
-		event = e
 		_terrain = terrain
 		sway = Sway.new(seed_value)
 		mat = _ground(e.mat)

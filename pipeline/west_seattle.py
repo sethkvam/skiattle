@@ -98,13 +98,6 @@ def bar(p0, p1, w, d=None):
     return P, outward(P, F)
 
 
-def rect(c, u, hl, hw):
-    """Oriented rectangle: centre c, long axis u (unit), half-length hl along u, half-width hw."""
-    c, u = np.asarray(c, float), np.asarray(u, float)
-    v = np.array([-u[1], u[0]])
-    return Polygon([c - u * hl - v * hw, c + u * hl - v * hw, c + u * hl + v * hw, c - u * hl + v * hw])
-
-
 class Kit:
     """Mesh parts in true coordinates (east, north, NAVD88 z); y(e, n, z) maps them to Godot y.
     zbot(e, n) is the true height whose Godot y is the model's wall floor (under the engine ground)."""
@@ -193,14 +186,6 @@ def gable_roof(kit, c, u, hl, hw, z_eave, z_top, t, roof_rgb, gable_rgb, soffit_
             C.append(rgb)
     kit.mesh(P, outward(P, F), np.array(C, float))
     return pitch
-
-
-def hip_height(e, n, c, hl_e, hl_n, z_eave, z_top):
-    """True height of an axis-aligned hip roof (centre c, half sizes) at plan points; NaN outside it."""
-    de, dn = hl_e - np.abs(np.asarray(e) - c[0]), hl_n - np.abs(np.asarray(n) - c[1])
-    d = np.minimum(de, dn)
-    z = np.minimum(z_eave + (z_top - z_eave) / min(hl_e, hl_n) * d, z_top)
-    return np.where(d >= 0, z, np.nan)
 
 
 def frame(P, area, k, tower_scale, z_top):
@@ -881,9 +866,7 @@ def station_quarters(k, b):
 # ------------------------------------------------------- High Point library --
 
 LIB_WAY = "231984722"
-LIB_START = (546960.19, 5266271.23)   # the High Point run's first point (its entrance node, 7712174524)
 BRICK = (148, 74, 58)                 # burnished red brick (photographs)
-BRICK_DARK = (92, 56, 48)
 GLASS = (56, 68, 78)
 MULLION = (54, 54, 52)
 SOFFIT = (176, 118, 76)               # cedar soffits and exposed rafters

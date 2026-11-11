@@ -1,7 +1,7 @@
 """Rebuild the Space Needle as a lathe from its own lidar returns.
 
 An extruded footprint cannot represent the waist, saucer and spire. Instead,
-take every full-density lidar return within 30 m of the tower axis, find the
+take every full-density lidar return within 32 m of the tower axis, find the
 axis from the highest returns, and record the outer radius in 1 m height bins.
 Writes data/out/space_needle_profile.json (axis E/N, base, list of [z, r]).
 """
