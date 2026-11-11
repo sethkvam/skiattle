@@ -49,7 +49,7 @@ something already on `main`, or else in `NOT_BUGS`. `tracker.sh check` fails unt
    the steps for what it touched, named in the PR; `AGENTS.md`, "The gate"), and the
    README describes what was added in the same style (sources, numbers, known limits).
    A change that can move a ride (the rider, the autopilot, a profile, `test_runs.gd`, the
-   r20 to r50 pipeline steps) also needs `make rides` to pass. If the diff touches a file in
+   r20 to r50 pipeline steps, `51_runs.py`) also needs `make rides` to pass. If the diff touches a file in
    the `description` line of `.claude/agents/ride-reviewer.md`, it is also done only
    once a ride review has run (`AGENTS.md` says how) and the PR answers each finding:
    fixed, with the commit, or why not. Then, in the same PR, set `State: closed`, drop the

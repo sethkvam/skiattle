@@ -14,8 +14,8 @@ are working from (`tasks/`) before anything else.
   with each run's last line. That is the PR's gate, and what a **Done when** box that says
   "`tools/validate.sh` passes" asks for.
 - **A change that can move a ride:** `rider.gd`, `autopilot.gd`, `rider_profile.gd` or `game/riders/*.tres`,
-  `test_runs.gd`, or the ski areas' `pipeline/r20_lidar.py`, `r30_trees.py`, `r40_runs.py` and
-  `r50_export.py`. Add the full ride runs, `make rides` (the city's and the ski areas' runs on skis and the
+  `test_runs.gd`, the ski areas' `pipeline/r20_lidar.py`, `r30_trees.py`, `r40_runs.py` and
+  `r50_export.py`, or the city's `pipeline/51_runs.py` (its lines and `groom`). Add the full ride runs, `make rides` (the city's and the ski areas' runs on skis and the
   board, with the start and order checks, about 20 min), and the ride review (Known issues, below).
 - **Docs, task files and comment-only changes** run nothing.
 - **After merging `main` into a branch,** run nothing again.
