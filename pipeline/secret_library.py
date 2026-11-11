@@ -695,7 +695,7 @@ def build(origin, ua, ub, k, panes):
     return {
         "glb": GLB, "faces": faces, "bookcases": n_o + n_i, "spiral_m": round(spiral_m, 1), "lap_m": round(lap_m, 1),
         "ramp_deg": round(ramp_deg, 1), "l1_y": round(y1, 2), "l3_y": round(y3, 2), "foot_y": round(lv.foot, 2),
-        "head_y": round(head, 2), "terrain_holes": len(holes), "terrain_lowered": len(lowered),
+        "head_y": round(head, 2), "terrain_holes": len(holes),
     }
 
 
