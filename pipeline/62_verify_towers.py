@@ -13,7 +13,8 @@ rooftop 8 m west, Magnolia Presbyterian's spire a tree 11 m away).
 Self-test: every station displaced 3 m in eight directions must read as
 displaced (median offset >= 2.5 m), so the nearest-peak rule cannot pass by
 finding some peak next to any point.
-Pass: median offset <= 1 m, every station <= 2 m, and the self-test.
+Pass: median offset <= 1 m, every station <= 2 m, and the self-test. A station in EXCLUDED is measured and
+reported, not scored.
 """
 import json
 
@@ -26,6 +27,7 @@ from config import CRS, OUT, RAW
 
 STATIONS = ["SY4314", "SY4513", "SY4467", "SY3856", "SY4621", "SY4623", "SY3864", "SY4528",
             "SY4442", "SY4002", "SY3981", "SY4339", "SY4316", "SY4413", "SY4242", "SY4398", "SY4816"]
+EXCLUDED = {"SY4316": "last recovered 1940; structure gone"}
 SEARCH = 12
 PEAK_R = 6
 PAD = SEARCH + PEAK_R + 2
@@ -77,14 +79,14 @@ def main():
                 s = apex(dsm, dem, se, sn)
                 if s is not None:
                     shifted.append(float(np.hypot(s[0] - se, s[1] - sn)))
-    off = np.array([r["offset_m"] for r in rows])
+    off = np.array([r["offset_m"] for r in rows if r["pid"] not in EXCLUDED])
     self_test = {"displacement_m": 3.0, "cases": len(shifted), "median_offset_m": round(float(np.median(shifted)), 2),
                  "pass": bool(np.median(shifted) >= 2.5)}
     report = {"stations": rows, "n": len(rows), "median_offset_m": round(float(np.median(off)), 2),
               "max_offset_m": round(float(off.max()), 2),
               "mean_vector_m": [round(float(np.mean([r["dx_e_m"] for r in rows])), 2),
                                 round(float(np.mean([r["dy_n_m"] for r in rows])), 2)],
-              "self_test": self_test, "below_12m_not_scored": below,
+              "self_test": self_test, "below_12m_not_scored": below, "excluded": EXCLUDED,
               "pass": bool(np.median(off) <= 1.0 and off.max() <= 2.0 and self_test["pass"])}
     (OUT / "verify_towers.json").write_text(json.dumps(report, indent=2))
     for r in rows:

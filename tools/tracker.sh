@@ -17,7 +17,8 @@
 # Rules (check): each file is tasks/<ID>-<slug>.md with a "# <ID>: title" first line,
 # "State: open|closed", an open task has exactly one "Status:" from the five roles,
 # a closed task has none (or "Status: wontfix"), "Lane:", "Needs:" and "Branch:" lines,
-# a "## Done when" section with at least one checkbox, and every id in Needs exists.
+# a "## Done when" section with at least one checkbox, every id in Needs exists, and the
+# task has a bug label in tools/board.py's BUGS or NOT_BUGS (its board reads them).
 # A "Model:" line is optional; it and queue.md's model settings read
 # "<claude-|gpt-model>[, effort <level>][, fast mode on|off]".
 set -eu
@@ -139,6 +140,8 @@ cmd_check() {
 	failed=0
 	fail() { echo "$1: $2" >&2; failed=1; }
 	ids=""
+	# tools/board.py's labels: a BUGS key is a line '    "<ID>": ...', NOT_BUGS a list of ids up to its ')'.
+	not_bugs=$(sed -n '/^NOT_BUGS = /,/)$/p' tools/board.py 2>/dev/null)
 	for f in tasks/[A-Z][0-9]*-*.md; do ids="$ids $(id_of "$f")"; done
 	for f in tasks/[A-Z][0-9]*-*.md; do
 		id=$(id_of "$f")
@@ -167,6 +170,9 @@ cmd_check() {
 		done
 		if [ "$state" = open ] && [ "$status" = blocked ]; then
 			[ "$(field "$f" Needs)" != "-" ] || fail "$f" "blocked with nothing in Needs"
+		fi
+		if [ -f tools/board.py ] && ! grep -q "^    \"$id\":" tools/board.py && ! printf '%s\n' "$not_bugs" | grep -qw "$id"; then
+			fail "$f" "no bug label: add $id to tools/board.py's BUGS (with what was wrong) or NOT_BUGS"
 		fi
 		m=$(field "$f" Model)
 		[ "$m" = "-" ] || model_ok "$m" ||

@@ -31,6 +31,9 @@ Model: claude-fable-5-2, effort high
 ## Comments                      dated notes, newest last
 ```
 
+A new task's id also goes in `tools/board.py`: in `BUGS`, with a line on what was wrong, when it fixes
+something already on `main`, or else in `NOT_BUGS`. `tracker.sh check` fails until it is there.
+
 ## How to take a task
 
 1. Take the first line of `tools/tracker.sh ready` whose **Touches** doesn't overlap a task
@@ -88,6 +91,10 @@ Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrai
 | Research | `docs/` only | S6 |
 | Design | `docs/GAME_LOOP.md`, `queue.md` | G1 |
 | Look | `project.godot` rendering, `environment.tres`, `shaders/`, settings | V1 |
+| Tools | `tools/`, `Makefile`, the gate | G3 → G6 → G9 → G5 → G7 → G8 |
+| Windows | runs on the Windows desktop | N1 |
+
+The Order column is the order each lane first ran in; `queue.md` holds today's.
 
 One task per lane per night: tasks in a lane share files. A taken task with
 `Status: ready-for-human` on `main` has merged and only waits on a person, so it stays
@@ -125,8 +132,9 @@ K5 then K4), and the parent agent merges their branches.
   rendered trail-map views with the resorts' maps and photos yet. K1 rebuilt Baker's
   trees from its lidar, so its trail-map view and the view from Chair 8 toward Shuksan
   have changed.
-- **V1's frame times and before/after views.** `bench.gd` and `capture.gd` need a display
-  (task V1, `ready-for-human`).
+- **The tasks that wait on a person.** Each `ready-for-human` task's comments say what to look at
+  (`tools/tracker.sh open` lists them: A1, E3, G6, H1, H2, K3, L4, N1, R6, S8, U1, U2, V2, V4, W1 and Z1
+  on 2026-11-11).
 - **Grinds, played by hand** (S2, closed 2026-11-06). The lean on rail 266 (52 m, OSM 51480299
   and 48786854) and whether the balance rates feel right; whether locking only on contact feels
   fair, above all landing on a steep rail, since from 0.1 m up 12 of the 202 candidates missed;

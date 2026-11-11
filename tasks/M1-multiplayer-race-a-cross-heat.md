@@ -1,7 +1,7 @@
 # M1: Multiplayer: race a cross heat together
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Game mode
 Needs: X1
 Branch: -
