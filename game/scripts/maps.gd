@@ -6,7 +6,9 @@ extends Node
 ## times, the road, and whether a real bus runs at all (none runs to Mt. Baker; the game's is made up
 ## and says so). In Seattle each stop stands at its address as a sign; a rider, or the free camera over
 ## the run menu, within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's
-## can_take_bus(): the menu and a free-ride). The run menu (run_picker.gd) lists the same buses.
+## can_take_bus(): the menu and a free-ride). Where two routes share a stop (Mt. Baker's and Stevens Pass's
+## buses leave from one hotel), B opens a chooser on the bus screen: B or up and down pick, Enter boards,
+## Esc backs out. The run menu (run_picker.gd) lists the same buses.
 ## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
 ## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
 
@@ -20,8 +22,10 @@ var routes: Array = []
 var seattle_scene := "res://seattle.tscn"
 ## Key of the map now loaded ("seattle", "baker", "stevens", "crystal").
 var current := "seattle"
-## The route the player can board here and now (near a stop), or {}.
+## The route the player can board here and now (near a stop), or {}: the first of nearby_all.
 var nearby: Dictionary = {}
+## Every route that leaves from the stop the player is at, in buses.json's order; [] away from one.
+var nearby_all: Array = []
 ## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
 var free_riding := false
 var came_from := ""
@@ -31,6 +35,8 @@ var on_skins := false
 var held := false
 var _loading := ""
 var _boarding: Dictionary = {}
+var _choosing: Array = []  # the routes on the chooser while it is open, else []
+var _choice := 0          # which of them is picked
 var _screen: CanvasLayer
 var _title: Label
 var _detail: Label
@@ -152,20 +158,62 @@ func _process(_delta: float) -> void:
 			_detail.text = "The bus broke down: %s did not load.\nEnter or Esc: back" % _loading
 			_loading = ""
 		return
-	nearby = {}
+	nearby_all = []
 	var who := _who()
-	if who and _can_board():
+	if who and _can_board() and _choosing.is_empty():
 		for s in _stops:
-			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS:
-				nearby = s[1]
+			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS \
+					and not nearby_all.has(s[1]):
+				nearby_all.append(s[1])
+	nearby = nearby_all[0] if not nearby_all.is_empty() else {}
 	_prompt.visible = not nearby.is_empty()
 	if _prompt.visible:
-		_prompt.text = "B: take the bus to %s" % nearby.title
+		_prompt.text = "B: take the bus to %s" % " or ".join(PackedStringArray(nearby_all.map(func(r): return r.title)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ride_bus") and not nearby.is_empty() and _loading == "" and _can_board():
-		board(nearby)
+		if nearby_all.size() > 1:
+			_open_chooser(nearby_all.duplicate())
+		else:
+			board(nearby)
+
+
+## The chooser for a stop several routes leave from: the bus screen, its routes listed and none loading, the ride held
+## under it as on the bus.
+func _open_chooser(choices: Array) -> void:
+	_choosing = choices
+	_choice = 0
+	var ride := _ride()
+	if ride:
+		ride.hold_for_bus(true)
+	_title.text = "Which bus?"
+	_bar.visible = false
+	_prompt.visible = false
+	_screen.visible = true
+	_show_choices()
+
+
+func _show_choices() -> void:
+	var lines := []
+	for i in _choosing.size():
+		lines.append("%s %s\n%s" % [">" if i == _choice else "  ", _choosing[i].title, describe(_choosing[i])])
+	lines.append("B or up and down: the other bus.   Enter: board.   Esc: back.")
+	_detail.text = "\n\n".join(PackedStringArray(lines))
+
+
+## Closes the chooser: boards the route picked, or lets the ride go on where it was.
+func _close_chooser(take: bool) -> void:
+	var route: Dictionary = _choosing[_choice]
+	_choosing = []
+	_bar.visible = true
+	if take:
+		board(route)
+		return
+	_screen.visible = false
+	var ride := _ride()
+	if ride:
+		ride.hold_for_bus(false)
 
 
 ## On the bus the keys are the bus's: none reaches the ride under the screen, where Esc would pause the tree and the
@@ -174,6 +222,18 @@ func _input(event: InputEvent) -> void:
 	if not _screen.visible:
 		return
 	get_viewport().set_input_as_handled()
+	if not _choosing.is_empty():
+		if event.is_action_pressed("ride_bus") or event.is_action_pressed("ui_down"):
+			_choice = (_choice + 1) % _choosing.size()
+			_show_choices()
+		elif event.is_action_pressed("ui_up"):
+			_choice = (_choice + _choosing.size() - 1) % _choosing.size()
+			_show_choices()
+		elif event.is_action_pressed("ui_accept"):
+			_close_chooser(true)
+		elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("ride_menu"):
+			_close_chooser(false)
+		return
 	if _loading == "" and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("ride_menu")):
 		_screen.visible = false
 		_boarding = {}
