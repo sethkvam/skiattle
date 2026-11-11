@@ -13,8 +13,9 @@ const Hud = preload("res://scripts/hud.gd")
 
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
-## What goes before each of a row's results (a best, a medal): a line of its own under the row's first line, in from it,
-## so a result never breaks across two lines and the first line stays the run or the event (task U2).
+## A line of a row's results under its first line, in from it, so the first line stays the run or the event and a
+## result breaks across two lines only when a line of them is wider than the row (task U2): a line for each category,
+## clean then assisted, with a run's best, or an event's bests and its medal, in it.
 const UNDER := "\n      "
 ## What each event format keeps of a result, in the order its button shows them (the modes' career.keep() calls).
 const KEPT := {"banked_slalom": ["time_s"], "timed": ["time_s"], "cross": ["place"], "race": ["place"], "slopestyle": ["score"],
@@ -348,8 +349,7 @@ func _event_buttons(e: Dictionary, v: String) -> Array:
 		var id: String = ride.career_id(e, kind)
 		var b := _wraps(Button.new())
 		b.name = "Event_%s" % id
-		b.text = "    %s   %s%s%s%s" % [e.name, event_line(e, kind), "   (%s)" % why if why != "" else "", event_bests(e, kind),
-				ride.career.medal_line(id, UNDER)]
+		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % why if why != "" else "", event_results(e, kind)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 20)
 		b.disabled = why != ""
@@ -460,12 +460,18 @@ func event_line(e: Dictionary, kind := "") -> String:
 	return e.format
 
 
-## Event e's best results, each on a line of its own (UNDER), in KEPT's order: "" for none.
-func event_bests(e: Dictionary, kind := "") -> String:
-	var b: Dictionary = ride.career.best.get(ride.career_id(e, kind), {})
+## Event e's results in the career, a line (UNDER) for each category held: its bests in KEPT's order, then its medal,
+## "      clean best 3rd   Bronze clean". "" for none.
+func event_results(e: Dictionary, kind := "") -> String:
+	var id: String = ride.career_id(e, kind)
+	var b: Dictionary = ride.career.best.get(id, {})
 	var out := ""
-	for key: String in KEPT.get(e.format, []):
-		out += Bests.line(b, key, _shown_for(key, b), UNDER)
+	for cat in Bests.CATEGORIES:
+		var said: Array = KEPT.get(e.format, []).map(func(key: String) -> String: return Bests.text(b, key, cat, _shown_for(key, b)))
+		said.append(ride.career.medal_text(id, cat))
+		said = said.filter(func(s: String) -> bool: return s != "")
+		if not said.is_empty():
+			out += UNDER + "   ".join(PackedStringArray(said))
 	return out
 
 

@@ -791,7 +791,7 @@ formats, interface, input, setup, pause, HUD, picker and markers live beside it:
 |---|---|---|
 | `ride.gd` | 797 (2,008 after P3, 3,268 before) | states, course, rider, checkpoints, holds, time scale, drivers and common start/finish transitions |
 | `hud.gd` | 458 | riding labels, trick line and toasts, heat places, free-ride, survival and biathlon lines, sight |
-| `run_picker.gd` | 507 | free-ride start, rider picker, event folds, runs, buses, settings and controls buttons |
+| `run_picker.gd` | 513 | free-ride start, rider picker, event folds, runs, buses, settings and controls buttons |
 | `markers.gd` | 137 | gate poles, slalom gates and banners |
 | `ride_keys.gd` | 126 | InputMap actions, keys as the rider's driver, and input dispatch in its original order |
 | `ride_setup.gd` | 111 | deferred setup, node insertion and signal wiring, secret-course listing and rider-pick persistence |
@@ -1722,24 +1722,36 @@ run below them, those three courses included, is still a timed run, as before.
 wraps its text at the scroll's width (Godot's `Button.autowrap_mode`, smart word wrap), so no name, bus route or result
 runs past the panel, as they did in #72's renders at 1920 × 1080: the first run's button read "clean best 1:30.85 as…"
 at the panel's edge with every Trick button off it, and the events read "prone and standin" and "clean best 3rd
-Bronz". A row's results go on lines of their own under its first line, one each for a run's bests, an event's bests and
-its medals, so a result never breaks across two lines and the first line stays the run or the event. A Trick button
-doesn't wrap: its lines are short ("Trick", then a best on each), so it keeps the width of the longest, and the run's
-button beside it wraps in the rest. `game/tools/picker_layout.gd` checks this headless, on Seattle in `test_events.gd` and on
-Crystal in `test_resort_events.gd`. It gives the career a clean and an assisted best with every assist (boost and web) on
-the longest-named run and on its Trick, and a best and a medal of each category on every event, then opens every fold.
-At 1920 × 1080 and at 1280 × 720 every button and heading must then lie inside the scroll's 752 px (760 less its scroll
-bar), and every button's text must fit inside it, wrapped lines included. The project stretches its canvas from 1920 × 1080
-(`project.godot`, `canvas_items`, aspect `expand`), so 1280 × 720 lays out on the same canvas; the check runs both
-sizes to keep it that way. Before this, on `main`, every row on both maps ran out to x 2,023 against the scroll's right edge at 792, and
-on a fresh career Seattle's widest row, the bus to Crystal, was 1,469 px. Now the longest-named run's row with
-everything held is 4 lines: its title wraps once in a 419 px button beside a 329 px Trick of 3 lines. Run 1 sat 340 px
-down the scroll before; it now sits 368 px down, since the biathlon's line wraps. Known limits: at 760 px a fresh career wraps the first line of
-4 of Seattle's 47 rows with every fold open (the biathlon, runs 9 and 0, and the banked slalom reached by bus), leaving a word or
-two on the second line, and 1 or 2 rows on each ski area. An 805 px scroll would keep Seattle's rows on one line, and
-the biathlon reached by bus needs 875. Headless Godot shapes text as a display does but draws nothing, so the widths are
-measured and the look is not. `capture_ride.gd`'s `race` view renders the picker with both bests and its last rows
-(`ride_picker_buses.png`, in place of the scrolled-right frame), for a person to look at.
+Bronz". A row's results go on lines of their own under its first line, one for each category it holds, clean then
+assisted, so the first line stays the run or the event. A run's line holds its best; an event's holds its bests and its
+medal (`      clean best 3rd   Bronze clean`). A Trick button doesn't wrap: its lines are short ("Trick", then a best on
+each), so it keeps the width of the longest, and the run's button beside it wraps in the rest.
+`game/tools/picker_layout.gd` checks this headless, on Seattle in `test_events.gd` and on Crystal in
+`test_resort_events.gd`. It gives the career a clean and an assisted best with every assist (boost and web) on the
+longest-named run and on its Trick, and a best and a medal of each category on every event, then opens every fold. At
+1920 × 1080 and at 1280 × 720 every button and heading must then lie inside the scroll's 752 px (760 less its scroll
+bar), and every button's text must fit inside it, wrapped lines included. The project stretches its canvas from
+1920 × 1080 (`project.godot`, `canvas_items`, aspect `expand`), so 1280 × 720 lays out on the same canvas; the check runs
+both sizes to keep it that way. Before this, on `main`, the same check found every row on both maps running out to x
+1,973 to 2,023, against the scroll's right edge at 792: Seattle's 21 run rows, their Tricks and 22 event rows, Crystal's
+139 runs, and on a fresh career Seattle's bus to Crystal alone was 1,469 px wide. Now the longest-named run's row, with
+everything held, is 4 lines: its title wraps once in a 419 px button, beside a 329 px Trick of 3 lines.
+
+Where run 1's row starts, down the 640 px scroll, with the folds closed:
+
+| Career on Seattle | On `main` | Now |
+|---|---|---|
+| Fresh | 340 px | 368 px (the biathlon's line wraps) |
+| A clean best and medal on every event | 340 px | 508 px |
+| A clean and an assisted best and medal on every event, every assist | 340 px | 648 px, under the first screen |
+
+Known limits: at 760 px a fresh career wraps the first line of 4 of Seattle's 47 rows with every fold open (the biathlon,
+runs 9 and 0, and the banked slalom reached by bus), leaving a word or two on the second line, and 1 or 2 rows on each
+ski area. An 805 px scroll would keep Seattle's rows on one line, and the biathlon reached by bus needs 875. A career
+holding both categories on every Seattle event puts run 1 just under the first screen. Headless Godot shapes text as a
+display does but draws nothing, so the widths are measured and the look is not. `capture_ride.gd`'s `race` view renders
+the picker with both bests and its last rows (`ride_picker_buses.png`, in place of the scrolled-right frame), for a
+person to look at.
 
 | Event | Venue | Course | Format |
 |---|---|---|---|
