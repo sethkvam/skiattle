@@ -3,8 +3,12 @@
 Inputs: game/verify_engine_out.json (what Godot/Terrain3D reports, from
 tools/verify_engine.gd), game/checkpoints.json, and the pipeline checks
 (verify_alignment.json, verify_towers.json, verify_models.json, verify_water.json, buildings_check.json).
+
+Exits 1 when any check fails, bar those in ACCEPTED, each a failure the README records and explains; the report
+lists both under "failures" and "accepted".
 """
 import json
+import sys
 
 import numpy as np
 
@@ -14,6 +18,25 @@ from config import OUT, ROOT, engine_y, structure_scale, structure_top, true_z
 # SCALED = digitised from a topo map (tens of metres); HD_HELD2 = autonomous
 # hand-held GPS. Chosen after seeing the residuals; all classes are reported.
 GOOD_POSITION = ("ADJUSTED", "HD_HELD1")
+
+# Failures the README records, by their path in the report, and why each is no defect of the map.
+ACCEPTED = {
+    "alignment/lidar_vs_naip_m": "NAIP's own spec is +-4-6 m (95 %), so it cannot settle a 2 m test (README, Verification)",
+    "photo_match_kerry_park/exif_focal": "the photo-match passes on the fitted focal length; the EXIF one is reported "
+                                         "(README, Verification)",
+}
+
+
+def failures(o, path=""):
+    """The paths of every "pass": false in the report."""
+    out = []
+    if isinstance(o, dict):
+        if o.get("pass") is False:
+            out.append(path)
+        for k, v in o.items():
+            if k != "rounds":  # the blind test's history; its verdict is its latest round's
+                out += failures(v, f"{path}/{k}" if path else k)
+    return out
 
 
 def stats(r):
@@ -85,10 +108,11 @@ def main():
 
     # 5-8. Pipeline-side checks.
     towers = json.loads((OUT / "verify_towers.json").read_text())
-    kept = [t for t in towers["stations"] if t["pid"] != "SY4316"]  # last recovered 1940
+    excluded = towers.get("excluded", {})
+    kept = [t for t in towers["stations"] if t["pid"] not in excluded]
     off = np.array([t["offset_m"] for t in kept])
     rep["lidar_vs_ngs_towers"] = {
-        "stations": len(towers["stations"]), "excluded": {"SY4316": "last recovered 1940; structure gone"},
+        "stations": len(towers["stations"]), "excluded": excluded,
         "median_offset_m": round(float(np.median(off)), 2),
         "within_1_25m": int((off <= 1.25).sum()), "of": len(kept),
         "outliers": {t["pid"]: f'{t["name"]}: {t["offset_m"]} m' for t in kept if t["offset_m"] > 2},
@@ -96,7 +120,9 @@ def main():
         "criterion": "median <= 1 m, every station <= 2 m; stations displaced 3 m read as displaced",
         "pass": bool(np.median(off) <= 1 and off.max() <= 2 and towers["self_test"]["pass"])}
     al = json.loads((OUT / "verify_alignment.json").read_text())
-    rep["alignment"] = al["summary"] | {"self_test_injected_3m_east": al["self_test_injected_3m_east"]}
+    se, sn = al["self_test_injected_3m_east"]  # the OSM mask moved 3 m east must read as 3 m off, either sign
+    rep["alignment"] = al["summary"] | {"self_test": {"injected_3m_east": [se, sn],
+                                                      "pass": abs(abs(se) - 3.0) <= 0.5 and abs(sn) <= 0.5}}
     rep["water"] = json.loads((OUT / "verify_water.json").read_text())
     rep["models_vs_lidar"] = json.loads((OUT / "verify_models.json").read_text()) | {
         "criterion": "every model: median |model - lidar| <= 0.5 m and >= 85 % of vertical rays within 2 m, against "
@@ -121,7 +147,9 @@ def main():
         "pass": all(r["spearman"] >= 0.9 for r in chosen.values()) and chosen["Kerry Park"]["needle_rank"] == 1}
     placement = json.loads((OUT / "capture_placement.json").read_text())
     rep["capture_placement"] = {"views": len(placement), "passed": sum(bool(p["ok"]) for p in placement.values()),
-                                "criterion": "every camera outside all meshes, target in sight, no foreground clutter"}
+                                "failed": sorted(v for v, p in placement.items() if not p["ok"]),
+                                "criterion": "every camera outside all meshes, target in sight, no foreground clutter",
+                                "pass": all(bool(p["ok"]) for p in placement.values())}
     rep["blind_recognition_test"] = {
         "criterion": ">= 8 of 10 locations named correctly by people who know Seattle",
         "key": "data/out/blind_test_key.json",
@@ -141,8 +169,17 @@ def main():
              "causes": ["the facade shader gives the water tower an office window grid"]}],
     }
 
+    rep["blind_recognition_test"]["pass"] = rep["blind_recognition_test"]["rounds"][-1]["pass"]
+    found = failures(rep)
+    rep["accepted"] = {p: ACCEPTED[p] for p in found if p in ACCEPTED}
+    rep["failures"] = [p for p in found if p not in ACCEPTED]
     (OUT / "verify_report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=1))
+    for p, why in rep["accepted"].items():
+        print(f"accepted: {p}: {why}")
+    if rep["failures"]:
+        sys.exit(f"verify: {len(rep['failures'])} checks failed: {', '.join(rep['failures'])}")
+    print("verify: every check passes, bar the accepted")
 
 
 if __name__ == "__main__":
