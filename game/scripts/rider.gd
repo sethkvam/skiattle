@@ -641,11 +641,12 @@ func _physics_process(delta: float) -> void:
 
 ## Whether this contact is a wall to ride: wall_ride held, up and lined up with the travel as for a
 ## landing, crossing the ground at WALL_RIDE_V or more and no more than WALL_RIDE_DEG off the wall,
-## between WALL_RIDE_INTO and WALL_CRASH_V into it, on something built (a streamed trunk has no node) that stands
+## between WALL_RIDE_INTO and WALL_CRASH_V into it, on something built (a StaticBody3D, as web.gd asks of an anchor:
+## not a streamed trunk or bough, whose collider is the TreeCollision node, nor the Terrain3D node's ground) that stands
 ## WALL_RIDE_H over the soles.
 func _can_ride_wall(c: KinematicCollision3D, v: Vector3) -> bool:
 	var n := c.get_normal()
-	if not (wall_ride or rope != null) or fallen or sunk or absf(n.y) >= WALL_RIDE_NY or not c.get_collider() is Node:  # a web asks for no key: the swing ends on the wall instead of in it
+	if not (wall_ride or rope != null) or fallen or sunk or absf(n.y) >= WALL_RIDE_NY or not c.get_collider() is StaticBody3D:  # a web asks for no key: the swing ends on the wall instead of in it
 		return false
 	var into := -v.dot(n)
 	var flat := Vector3(v.x, 0.0, v.z)
@@ -762,7 +763,7 @@ func _ride_wall(dt: float) -> bool:
 		# A wall that bends away a little is followed round the bend: the body is put back on it.
 		var bend := KinematicCollision3D.new()
 		if test_move(global_transform, -n * WALL_FOLLOW, bend) and absf(bend.get_normal().y) < WALL_RIDE_NY \
-				and bend.get_normal().dot(n) > cos(deg_to_rad(WALL_RIDE_DEG)) and bend.get_collider() is Node:
+				and bend.get_normal().dot(n) > cos(deg_to_rad(WALL_RIDE_DEG)) and bend.get_collider() is StaticBody3D:
 			global_position += bend.get_travel()
 			wall_normal = bend.get_normal()
 			velocity = v
