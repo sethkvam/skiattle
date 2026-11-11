@@ -116,6 +116,7 @@ verify: ## the pipeline's checks against its sources, and the engine's (reports 
 		82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do $(PY) $$s.py || exit 1; done
 	cd pipeline && $(PY) secret_library.py --verify
 	cd pipeline && $(PY) r60_verify.py
+	cd pipeline && $(PY) -I r62_verify_lodges.py baker
 
 previews: ## CPU renders of the capture views -> data/out/preview/, data/resorts/<key>/preview/
 	cd pipeline && $(PY) 90_preview.py

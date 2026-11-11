@@ -20,6 +20,7 @@ any map was built:
                finishes, at most 12 m off its line, never held below 0.6 m/s for 3 s, no hit over 8 m/s
 """
 import json
+import sys
 
 import geopandas as gpd
 import numpy as np
@@ -169,8 +170,26 @@ def verify(key):
     return rep
 
 
+# Published figures the README shows to be the trail maps' own labels, not the ground's (README, Checks against what
+# the resorts publish).
+ACCEPTED = {("crystal", "The Throne"): "the map labels it 6,600 ft; the lidar and OSM's ele put it at 2091-2094 m"}
+
+
+def failures(key, rep):
+    """What failed in one area's report: an elevation (unless it is in ACCEPTED, or its also_at point is within),
+    the vertical, a lift, or a run the autopilot failed to ride."""
+    out = [f"elevation {p['name']}" for p in rep["elevations"] if p["result"] == "fail"
+           and (key, p["name"]) not in ACCEPTED and not p.get("also", {}).get("within")]
+    if rep.get("vertical", {}).get("result") == "fail":
+        out.append("vertical")
+    out += [f"lift {l['name']}" for l in rep["lifts"]["verticals"] if l["result"] == "fail"]
+    out += [f"ride {f['name']}" for f in rep.get("ride", {}).get("failures", [])]
+    return out
+
+
 def main():
     out = {}
+    failed = []
     for key in keys([]):
         out[key] = verify(key)
         rep = out[key]
@@ -191,7 +210,12 @@ def main():
               f"{[t['trail_map'] for t in ru['table'] if t['result'] != 'on the map']}")
         if "ride" in rep:
             print(f"  ride: {rep['ride']['pass']}/{rep['ride']['runs']} pass; failures {rep['ride']['failures']}")
+        rep["failures"] = failures(key, rep)
+        failed += [f"{key}: {f}" for f in rep["failures"]]
     (RESORT_DATA / "verify_report.json").write_text(json.dumps(out, indent=1))
+    if failed:
+        sys.exit(f"r60_verify: {len(failed)} checks failed: {'; '.join(failed)}")
+    print("r60_verify: every check passes, bar the accepted")
 
 
 if __name__ == "__main__":

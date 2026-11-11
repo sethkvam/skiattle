@@ -15,8 +15,8 @@ look it.
 
 Give them one palette and one colour grade across the day and weather the game shows, and make the landmarks and the
 ordinary buildings read as one place. Do the same for the three ski areas, which `build_resort_scene.gd` builds apart
-from Seattle. Fix the HUD's legibility against the new image, such as the survival's key legend, which the Windows
-bring-up saw cut off at "leave a rai".
+from Seattle. Fix the HUD's legibility against the new image (U1 already stacked its lines, which ended the
+survival's key legend cut off at "leave a rai").
 
 No rider, autopilot or collider changes, so no ride may move.
 

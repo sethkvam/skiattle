@@ -1190,9 +1190,9 @@ lands regular again.
 What a board rider gets from these numbers: 4 % slower down a 20° plane after 6 s tucked (18.3 against 19.1
 m/s), the same terminal speed standing, a skim that stalls at 5.3 instead of 6 m/s but costs more air drag
 tucked, so it comes off Colman Pool at 8.4 m/s where the skis come off at 10.0, and a 180 that rides away
-rather than costing 30 % of the speed. The autopilot rides every run on it: the city 15/15, Baker 45/45, Stevens
-75/75 and Crystal 139/139, with 3, 6, 0 and 3 falls (skis: 2, 5, 0 and 3), all listed in Falls the autopilot
-still takes. Known limits: the heelside figure is a
+rather than costing 30 % of the speed. The autopilot rides every run on it: the city 21/21, Baker 45/45, Stevens
+75/75 and Crystal 139/139, with 6, 5, 0 and 3 falls (skis: 6, 5, 0 and 4), all listed in Falls the autopilot
+still takes and The fall lines, ridden. Known limits: the heelside figure is a
 choice, and the push and turn rates are the skis'.
 
 Sources: the speed records, https://en.wikipedia.org/wiki/Speed_skiing_world_records, with the days from the
@@ -3047,7 +3047,9 @@ Known limits:
 ## Verification
 
 Each check below compares against something other than this pipeline. The full
-numbers are in `data/out/verify_report.json`.
+numbers are in `data/out/verify_report.json`. `make verify` fails when a check fails, bar the two the table explains
+(NAIP, which can't settle 2 m, and the EXIF focal length): `80_verify_report.py` lists them under `accepted` and the
+rest under `failures`, and `r60_verify.py` does the same for the ski areas, accepting the trail maps' two labels below.
 
 | Check | Result | Pass? |
 |---|---|---|
@@ -3064,7 +3066,7 @@ numbers are in `data/out/verify_report.json`.
 | Lake levels above the Ballard Locks (5 water bodies) | all within 0.05 m of 5.63 m NAVD88, inside the USACE band of 5.12–5.73 m | ✅ |
 | Kerry Park photo-match (2026 photo, CC BY 4.0), held-out tower tops, leave-one-out | 1.63 % and 1.65 % of frame width with fitted focal length; 2.5–2.6 % at the EXIF focal length | ✅ at ≤ 2 % (marginal, two check points) |
 | Skyline order from Kerry Park, Hamilton Viewpoint, Jose Rizal Park and the Elliott Bay ferry under the engine transform | rank correlation 0.91–0.98 with reality; Space Needle 1st from Kerry Park | ✅ ≥ 0.9, Needle 1st |
-| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 38/38 views: the 10 blind-test views and 28 of the landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 14 views down the runs | ✅ |
+| Capture cameras: outside every mesh, target in sight, no foreground clutter (engine geometry, ray cast) | 37/38 views: the 10 blind-test views and 27 of the 28 landmark models (their street-level shots may have walls cover up to 15 % of the frame), plus 14 views down the runs. No candidate camera for the Pioneer Square pergola passes (`capture_placement.json`, since 2026-11-03), so `make verify` fails on it until its view is fixed | ❌ one view |
 | The rider's physics vs the same terms integrated independently (`test_rider_physics.gd`), on skis and on the snowboard with its own numbers: down a 20° plane from rest, tucked, on a box and on a heightmap (the shape Terrain3D uses); a steady carve each way on the flat against coasting straight; the plank on water from 13 m/s; a rider stopped across a 30° slope, then pushing straight up it | within 0.1 m/s over 6 s on both planes (skis 19.1 m/s after 6 s, the board 18.3); from 12 m/s, 6 s of carving ends at 6.15 m/s either way on skis, 6.15 toeside and 5.90 heelside on the board, and 6 s of coasting at 7.70; on water within 1 % while planing, and sunk 1.0 s after the model drops below 6 m/s (the board 5.3); across the slope either moves 0.000 m in 5 s, and steps up it at 0.40 m/s of height | ✅ within 5 %; a carve never faster than coasting; sunk within 1 s; under 0.01 m slid; climbing within 0.05 m/s of the 0.4 m/s step |
 | Skins (`test_rider_physics.gd`, `test_ride_mode.gd`), on the skis and the splitboard: up a 20° plane on a box and on a heightmap against Munter's own sum; standing on it; on the level; over a 0.2 m curb on both; at a 35° plane, straight up and on a traverse; up 20° ground bumped by 0.1 m; up First Hill's real cells of 22–26°; a change-over from a walk on the plane, W held all through it, and from 1.5 m/s on the level; refused fast and in the air; T on a plain run, in an event and from `tour_from()` | 314 m/h up against 314, 0.255 m/s along it, on both shapes; 0.000 m stood in 5 s; 1.11 m/s on the level against 1.11; both curbs passed; 14.2 m down the 35° plane in 5 s, and 0.88 m up it in 10 s on the traverse; 312 m/h over the bumps, 0.24 m at least in any second; 327 m/h up First Hill. The profile changes at 2.0 s on skis and 5.0 s on the splitboard, the speed 0.000 m/s either side and rising 0.0000 m/s at most through it, 0.0° off across the slope and 0.000 m slid in the next 2 s; 15.3 m/s after 6 s riding off, rising at most 0.050 m/s a frame. The figure (`test_rider_figure.gd`): the feet up to 0.41 m apart in a stride and on the plank within 0.015 m; the head down from 1.43 to 0.85 m changing over, and at most 0.205 m in a frame (0.281 on the splitboard) of the 0.67–0.73 m it rises as the next figure takes over | ✅ within 5 % of the pace; over the bumps 280–350 m/h and 0.2 m in any second; First Hill over 280 m/h; under 0.001 m/s of rise and 0.01 m/s across the change; profile within 2 frames of `change_s`; under 1° off across and 0.01 m slid; the feet on the plank within 0.03 m; the head under half its rise in a frame |
 | Tricks, landings and crashes (`test_rider_physics.gd`), on both profiles: off a 30° slope at 10 m/s along it and 5 m/s off it, a 360 with a grab, a 180, a 270, a backflip and half a backflip; drops from rest onto flat snow; a wall met head-on; a jump released riding up a 25° kicker at 16 m/s, and one fully charged on the flat | the 360 (with its Safety; on the board a Backside 360 with an Indy), the 180 (switch: skis ride away at 10.4 m/s, the board switch at 14.8) and the backflip land clean at 1.22 m EFH; the 270 comes down 90° off its flight and half a backflip 180° off the normal, both crashes, and both get up; 1.5 m reads 1.47 m EFH and lands clean; 4 m reads 3.89 m, a crash, up 0.8 s later and pushing off; 20 m/s into the wall crashes, 3 m/s stops at it; the kicker pops 1.20 m/s off it, the flat 7.00 m/s | ✅ clean, crash and up again as the rule says; 1.5 m within ±0.1 m; up within 3 s; the pop within 0.15 m/s of 1.2 and of 7 |
@@ -3195,7 +3197,7 @@ Known limits:
   are named by the keys held, not by a hand on the plank. The skier and the boarder are figures built from
   primitives (Rider profiles).
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
-  harder: 11 of the 274 runs have a fall on skis and 9 on the snowboard (Falls the autopilot still takes, below).
+  harder: 8 of the 274 runs have a fall on skis and 8 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns and at most 26 m/s. It plans on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
@@ -3643,7 +3645,7 @@ picker (`events.json`) with its own course, built by `pipeline/r41_banked_slalom
 | Finish | None found; "continue down east side of course" | the race's site | On the open fan below the gully's walls, set by that fall |
 | Runs | "Finalists take 2 runs. The FASTEST time of the two runs is used to determine final placing." | [the race's rules](https://lbs.mtbaker.us/racers/race-rules/), and the same in the [2025 press](https://www.cascadiadaily.com/2025/feb/09/riders-young-and-old-shine-at-mt-bakers-world-famous-snowboard-race/) | The same |
 | Gates | "Missing any gate" is a disqualification | the race's rules | The same, within 5 m of the line either side, the banks' own width (a game value) |
-| A run's time | 1:09.19 and 1:14.41, the 2025 Pro winners; "around 90 seconds" | [the race's results](https://lbs.mtbaker.us/results), the Seattle Times | 1:04.95 on the board and 1:04.65 on skis, under the autopilot |
+| A run's time | 1:09.19 and 1:14.41, the 2025 Pro winners; "around 90 seconds" | [the race's results](https://lbs.mtbaker.us/results), the Seattle Times | 1:05.78 on the board and 1:04.62 on skis, under the autopilot |
 
 **The 500 feet.** It is the only length published, and it can't be the course's. 152 m in the winner's 69.19 s is 2.2 m/s,
 walking pace, on ground falling 14°. On the lidar, the gully's walls alone run some 340 m, and OSM's Natural Halfpipe, which
@@ -4088,7 +4090,7 @@ As at Baker, the map's smoother canopy merges neighbouring crowns, so it finds a
 of the lidar's tops have one of its tops within 3 m (those a median 6.2 m lower). The whole map now has 565k trees
 (244k from the canopy map before), median 18.9 m, p95 38.6 m.
 
-Every Crystal run rides, 139/139: on skis with 6 falls on 4 runs, on the board with 3 on 2 (Falls the autopilot
+Every Crystal run rides, 139/139: on skis with 4 falls on 4 runs, on the board with 3 on 3 (Falls the autopilot
 still takes). On the first build three didn't: couloir stopped against a 4–5 m wall that GDAL's edge fill had left
 where the flight lines end, and I-405 and pickhandle ridge stalled on climbs of 25–31 m that the reroute round a
 few cells of road bank and rock had taken them up (see Rideable). Against the trail map, as before: 6 of 7
@@ -4102,7 +4104,7 @@ and 43 m from the returns), the old fill sat a median 34.0 m and 17.6 m (p95 81.
 the new one 8.7 m and 2.4 m (p95 24.8 m and 6.3 m). The reroute that now counts climbs (Rideable) moves 10 of
 Baker's lines (on those 35 tiles), 18 of Stevens' and 26 of Crystal's from K4's first version of it, which had
 taken The Canyon, Parachute 2 and Out of Bounds Woods by their stretches only. On the 35 tiles Baker rode 38/38
-with 6 falls on 4 runs on skis (8 with that first reroute, 6 before it); on all 44 it rides with 5 on 4 (Falls
+with 6 falls on 4 runs on skis (8 with that first reroute, 6 before it); on all 44 it rides with 5 on 3 (Falls
 the autopilot still takes). Stevens rides 75/75 with none (1, and 3 before). Every reroute is now a fresh path, picked whenever
 it climbs no more than 5 m above the stretches-only one, and four ride slower than the drawn lines they replaced:
 13-F 104 → 140 s, Out of Bounds Woods 78 → 88 s, Parachute 2 39 → 45 s and I-5 220 → 257 s, on skis.
@@ -4116,9 +4118,9 @@ it climbs no more than 5 m above the stretches-only one, and four ride slower th
 | Lift verticals on the map vs the resorts' lift tables, within 10 m or 5 % | (no table) | 10/10 (0.8–5.9 m) | 10/10 (0.4–15.6 m) | ✅ |
 | Trail-map runs on the map | 37/37 (25 by OSM's name, 6 by an alias, 6 named or traced from the map) | 49/58 | 63/76 | listed below |
 | The autopilot rides every run under the game's physics (`test_runs.gd`) | 45/45, with the Legendary Banked Slalom | 75/75 | 139/139 | ✅ 259/259 |
-| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 4 runs, 5 falls | none | 4 runs, 6 falls | reported |
+| Of those, runs with a fall the rider gets up from (see Falls the autopilot still takes) | 3 runs, 5 falls | none | 4 runs, 4 falls | reported |
 | Of those, the first 50 m, on skis and the snowboard: falls, and landings over 1.5 m EFH (below) | none; at most 1.33 m (Gunners Bowl) | Big Chief Bowl, 2.90 m at 35 m (the board 2.91 m) | Brain Damage, 2.30 m at 27 m and 2.89 m at 49 m (the board 2.24 and 2.87 m) | reported |
-| The same on the snowboard (`--rider snowboard`) | 45/45, 3 runs with 5 falls | 75/75, 1 run with 1 fall | 139/139, 2 runs with 3 falls | ✅ 259/259 |
+| The same on the snowboard (`--rider snowboard`) | 45/45, 3 runs with 5 falls | 75/75, none | 139/139, 3 runs with 3 falls | ✅ 259/259 |
 | The bus: Seattle stop, board with B, ski area loads with its runs and a bus back, ride, bus home (`test_bus.gd`) | | | | ✅ |
 
 The two elevations that miss are the trail maps' own labels. Stevens prints "Top Elevation Big Chief
@@ -4178,8 +4180,10 @@ run, at a run's finish, in an event (one ridden into at a free-ride's gate inclu
 over a ride (Tab), or with the map or the heli up. The prompt shows only where it would board. `ride.gd`'s `can_take_bus()` says where, and the menu's own bus
 buttons stay. Boarding holds the ride (`hold_for_bus()`): the rider or the walker stands still, the clock stops, and the keys
 are the bus's, so Esc can't pause the tree, and the load with it, under the screen. A map that doesn't load says the bus broke
-down, and Enter or Esc sends it away: the ride goes on as it was, where it was. `test_bus.gd` checks each of these with a stop
-put under the rider and a map that doesn't exist.
+down, and Enter or Esc sends it away: the ride goes on as it was, where it was. Mt. Baker's and Stevens Pass's buses leave
+from the same hotel, so there the prompt names both and B opens a chooser on the bus screen, with the ride held under it: B or
+up and down pick, Enter boards, and Esc backs out to the ride. `test_bus.gd` checks each of these with stops put under the
+rider and maps that don't exist.
 
 | To | Leaves from | Times | Operator |
 |---|---|---|---|
