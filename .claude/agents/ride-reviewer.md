@@ -1,6 +1,6 @@
 ---
 name: ride-reviewer
-description: Use proactively before opening or merging a PR, or accepting a worker's result, that touches rider.gd, autopilot.gd, ride.gd, ride_mode.gd, biathlon_ride.gd, survival_ride.gd, race_ride.gd, judged_ride.gd, freeride_ride.gd, free_ride_mode.gd, timed_ride.gd, ride_keys.gd, ride_pause.gd, ride_setup.gd, test_runs.gd, rider_profile.gd or riders/*.tres; the pipeline steps that make the ground, trees and lines (r20_lidar.py, r30_trees.py, r40_runs.py, r50_export.py); or a baseline in tools/validate.sh. Reviews whether the diff changes how a run rides, on skis and on the board.
+description: Use proactively before opening or merging a PR, or accepting a worker's result, that touches rider.gd, autopilot.gd, ride.gd, ride_mode.gd, biathlon_ride.gd, survival_ride.gd, race_ride.gd, judged_ride.gd, freeride_ride.gd, free_ride_mode.gd, timed_ride.gd, ride_keys.gd, ride_pause.gd, ride_setup.gd, test_runs.gd, rider_profile.gd or riders/*.tres; the pipeline steps that make the ground, trees and lines (r20_lidar.py, r30_trees.py, r40_runs.py, r50_export.py, and the city's 51_runs.py); or a baseline in tools/validate.sh. Reviews whether the diff changes how a run rides, on skis and on the board.
 tools: Read, Grep, Glob, Bash
 model: fable
 effort: high
@@ -47,8 +47,8 @@ before running anything. A ride that shows the defect is worth more than an argu
   after the change: falls, hits, time and offset, run by run.
 - Run Godot under a timeout (a script that throws doesn't exit), with `TMPDIR` set to a
   folder of your own, and keep probes there; `user://` isn't writable in the sandbox. A
-  worktree needs `tools/link_main_data.sh` first. The PR runs the gate steps
-  `tools/gate_steps.py` names for its diff, so ride the affected runs instead.
+  worktree needs `tools/link_main_data.sh` first. The PR runs `make rides`
+  (AGENTS.md, "The gate"), so ride the runs the change affects instead.
 
 Report findings ranked by severity. Each one names `file:line`, the run and profile that
 fails and how, and how sure you are (shown by a ride, or inferred). When you find nothing,
