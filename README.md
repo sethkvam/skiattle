@@ -4292,7 +4292,8 @@ failure and names each step that failed, `--from <step>` and `--only <step>` run
 step's line gives the load average, to tell a real failure from a busy machine. A run with
 `--from` or `--only` ends `validate: partial`.
 
-A change runs only the steps it can reach (AGENTS.md, "The gate"). `tools/gate_steps.py` (0.3 s)
+A PR runs `tools/validate.sh quick` and the steps for what it touched, `make rides` too when it can move a ride, and
+the whole gate runs once a night on `main` (AGENTS.md, "The gate"). `tools/gate_steps.py` (0.3 s), which chose the steps before that,
 reads the diff against `origin/main` and prints the command: `tools/validate.sh --only <steps>`, the
 whole gate, or nothing. It reads `tools/validate.sh` for each step's entry file and follows what that
 code loads: `res://` paths in GDScript, scenes and resources (a path built from a prefix, such as

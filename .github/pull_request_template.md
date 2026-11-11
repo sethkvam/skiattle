@@ -15,8 +15,9 @@ Task:
 1. In a new worktree, run `tools/link_main_data.sh`.
 2.
 
-The gate on this branch, merged with `main` at `<sha>`: `tools/gate_steps.py`'s output, then each
-step it named and the run's last line (AGENTS.md, "The gate").
+The checks on this branch (AGENTS.md, "The gate"): `tools/validate.sh quick`, each step picked for what the
+PR touched and why, and for a change that can move a ride `make rides` and the ride review. Each with its
+run's last line. Docs, task files and comments run nothing: say so.
 
 | Step | Result | Time |
 |---|---|---|
