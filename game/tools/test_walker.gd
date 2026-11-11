@@ -24,7 +24,6 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd
 extends SceneTree
 
-const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Walker = preload("res://scripts/walker.gd")
 const Heli = preload("res://scripts/heli.gd")

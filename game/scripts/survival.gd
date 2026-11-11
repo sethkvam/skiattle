@@ -113,7 +113,7 @@ const AIM_REF_M := 50.0           # the sway's offset is metres at this range
 const RETRY_S := 0.1              # s before a gun with no clear target looks again
 const LOS_TRIES := 3              # targets tried a shot, nearest first
 
-## The weapons. Each level past the first adds what its row says; "every" is a multiple on the rate.
+## The weapons. Each level past the first adds what its row says; "rate" is a multiple on the rate.
 const WEAPONS := {
 	"rifle": {"name": "Biathlon rifle", "text": "the nearest; each level adds pierce or rate", "damage": 10.0,
 			"cooldown": 0.8, "range": 50.0, "pierce": 0, "sway": true,
@@ -257,13 +257,11 @@ class Run:
 	var heart := Biathlon.Heart.new()
 	var sway: Biathlon.Sway
 	var aim_off := false          # a test: no aim error
-	var wave := 0
 	var chests := 0
 	var checkpoints := 0
 	var courses_done := 0
 	var damage_taken := 0.0
 	var backs := 0                # times put back on the ground
-	var offers := 0
 	var stats := {"spawned": 0, "water": 0, "roof": 0, "hole": 0, "recycled": 0, "shots": 0, "hits": 0}
 	var keep_spawns := false      # a test: keep every spawn point and its kind
 	var spawns: Array = []
@@ -357,7 +355,6 @@ class Run:
 		_speed = vel.length()
 		heart.update(delta, work)
 		sway.advance(delta, heart.bpm, "standing", false)
-		wave = floori(t / WAVE_S)
 		_swarm_ms = SWARM_SPEED_MSS * swarm_s()
 		if spawning:
 			_spawn_tick(delta)
@@ -1078,7 +1075,6 @@ class Run:
 			if list.is_empty():
 				health = minf(health + FIRST_AID_HEAL, max_health)
 				continue
-			offers += 1
 			if instant_pick:
 				_apply(list[0])
 				continue

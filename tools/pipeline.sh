@@ -11,6 +11,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run from
 cd "$root"
 
 city_steps() {
@@ -56,14 +57,14 @@ resorts_steps() {
 what=${1:-}
 case $what in
 city | resorts) shift ;;
-*) sed -n 2,10p "$0" >&2; exit 2 ;;
+*) sed -n 2,10p "$self" >&2; exit 2 ;;
 esac
 from= dry=0
 while [ $# -gt 0 ]; do
 	case $1 in
 	--from) from=${2:?--from needs a step}; shift ;;
 	--dry-run) dry=1 ;;
-	-*) sed -n 2,10p "$0" >&2; exit 2 ;;
+	-*) sed -n 2,10p "$self" >&2; exit 2 ;;
 	*) break ;;
 	esac
 	shift

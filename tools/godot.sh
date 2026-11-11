@@ -41,11 +41,11 @@ while :; do
 		echo "$rc" >"$log.rc"; } | tee "$log"
 	rc=$(cat "$log.rc")
 	secs=$(($(date +%s) - t0))
-	if [ "$rc" = 0 ] && ! grep -qE 'SCRIPT ERROR|Parse Error' "$log"; then
+	if [ "$rc" = 0 ] && ! grep -qE 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
 		echo "godot.sh: ok in $secs s (try $try of $tries; log $log)"
 		exit 0
 	fi
-	if [ "$rc" = 142 ]; then why="timed out after $limit s"; elif [ "$rc" = 0 ]; then why="script error"; else why="exit $rc"; fi
+	if [ "$rc" = 142 ] || [ "$rc" = 14 ]; then why="timed out after $limit s"; elif [ "$rc" = 0 ]; then why="script error"; else why="exit $rc"; fi
 	echo "godot.sh: $why (try $try of $tries, $secs s; log $log)" >&2
 	[ "$try" -ge "$tries" ] && exit 1
 	try=$((try + 1))

@@ -133,7 +133,7 @@ func _run() -> void:
 	for v in SOFT_MS + [KNUCKLE_MS]:
 		var j: Dictionary = await _off_lip(big, runs, rider, cam, v)
 		j.soft = v in SOFT_MS
-		j.pass = not j.soft or (j.landed and j.efh_m <= EFH_MAX)
+		j.pass = not j.soft or (j.landed and j.efh_m <= EFH_MAX and j.v_in_matches_rider)
 		ok = ok and j.pass
 		jumps.append(j)
 		print("big air off the lip at %.2f m/s, %.1f° up: lands %.1f m out on %.1f° snow, v_perp %.2f m/s, EFH %.2f m (rider.gd: %.2f m, %s)  %s"

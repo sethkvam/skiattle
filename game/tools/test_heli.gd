@@ -14,7 +14,6 @@
 extends SceneTree
 
 const Scratch = preload("res://tools/scratch.gd")
-const Events = preload("res://scripts/events.gd")
 const Heli = preload("res://scripts/heli.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Scoring = preload("res://scripts/scoring.gd")
@@ -234,7 +233,7 @@ func _a_whole_flight(ride: Node) -> bool:
 		counts[Heli.phase_name(p)] = phases[p]
 	var ok := _check("%s: %.1f km in %.1f s of shot (%s frames), %.1f s of it due, the slowest frame %.1f ms [%d ms]" % [far.name, d.flight_m / 1000.0, s, str(counts), want_s, slowest / 1000.0, Time.get_ticks_msec() - t0],
 			absf(s - want_s) < 0.2 and phases.has(Heli.Phase.PICKUP) and phases.has(Heli.Phase.CRUISE) and phases.has(Heli.Phase.HOVER))
-	ok = _check("a short flight: at most %.0f s, for %.0f s at the H125's cruise" % [Heli.PICKUP_S + Heli.CRUISE_MAX_S + Heli.HOVER_S, d.flight_m / Heli.CRUISE_MS], s <= Heli.PICKUP_S + Heli.CRUISE_MAX_S + Heli.HOVER_MAX_S + 0.1) and ok
+	ok = _check("a short flight: at most %.0f s, for %.0f s at the H125's cruise" % [Heli.PICKUP_S + Heli.CRUISE_MAX_S + Heli.HOVER_MAX_S, d.flight_m / Heli.CRUISE_MS], s <= Heli.PICKUP_S + Heli.CRUISE_MAX_S + Heli.HOVER_MAX_S + 0.1) and ok
 	ok = _check("the rider out of sight from frame %d, not moved till let go (%.2f m), Tab and Esc did nothing" % [hidden_at, moved], hidden_at > 0 and moved == 0.0 and skipped_tab) and ok
 	ok = _check("the camera over the ground all the way (%d frames under), the heli up to %.0f m" % [bad_cam, top_y], bad_cam == 0 and top_y > at.y) and ok
 	ok = _check("the riding HUD down from H to the drop (%d frames up)" % riding_up, riding_up == 0) and ok

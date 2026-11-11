@@ -93,10 +93,10 @@ fetch-crystal: ## Crystal's flight lines from rockyweb: 2.9 GB, ~2.5 h, resumabl
 
 ##@ Check
 
-quick: ## tools/validate.sh quick: tracker, scenes, physics, ride mode (about a minute)
+quick: ## tools/validate.sh quick: tracker, tools, scenes, physics, the figure, ride mode (about a minute)
 	tools/validate.sh quick
 
-gate: ## tools/validate.sh: the full gate, on skis and on the board (about 25 min)
+gate: ## tools/validate.sh: the full gate, on skis and on the board (about 35 min)
 	tools/validate.sh
 
 gate-city: ## tools/validate.sh city: quick, plus the city's runs, features and events

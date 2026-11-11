@@ -718,10 +718,8 @@ def section_info(sh):
     return [[round(v, 2), round(z, 2)] for v, z in sh.prof]
 
 
-SIGN_FONT = "DejaVu Sans"
 SERIF = "DejaVu Serif"
 GLASS = (40, 52, 62)
-DARK = (30, 32, 36)
 
 
 def pier54(b, piers, k, ts):

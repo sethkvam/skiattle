@@ -1,5 +1,5 @@
 extends PanelContainer
-## The settings screen (scripts/settings.gd), opened from the run picker (scripts/ride.gd). Every
+## The settings screen (scripts/settings.gd), opened from the run picker (scripts/run_picker.gd). Every
 ## change is applied at once and saved; picking a preset sets the rest, and changing any of them
 ## shows the preset as Custom. Esc (or Start) goes back to the runs.
 
