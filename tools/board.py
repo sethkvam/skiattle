@@ -46,6 +46,10 @@ BUGS = {
     "G7": "unstable test sorts and two unexplained drifts",
     "G9": "the sound check read the mixer before it ran",
     "H2": "three poses hide the rider's figure",
+    "I1": "mode hand-overs forget a side effect: a restart keeps a stage's assists",
+    "I4": "faults where the rider hands over between its modes",
+    "I5": "a long fall lands with the edges already dug in",
+    "I8": "the walker's, the skins' and the spot book's entries and exits drift apart",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",
@@ -62,15 +66,17 @@ BUGS = {
     "T5": "the board skims Colman Pool with tenths of a m/s to spare",
     "T6": "three snowskate rides part on a trunk-and-ground contact",
     "T7": "a held trick key crashed the rider at the gate",
+    "T8": "a ride parts by what rode before it where the ground and a feature touch",
     "U1": "the ride HUD's lines print over each other",
     "U2": "the run picker's rows run past its panel",
     "U3": "the controls page's fold and trick keys",
     "U4": "the free-ride map's labels print over each other",
     "U5": "race name tags pile up",
+    "U6": "the bus prompt prints over the trick line",
     "W2": "a trunk and a wall block the web's views",
 }
-NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 F2 G1 G3 G4 G6 G8 H1 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 Q1 Q2 "
-               "R2 R3 R4 S1 S2 S3 S4 S5 S6 S8 V1 V2 V3 V4 V5 V6 V7 V8 W1 X1 X2 Z1".split())
+NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 F2 G1 G3 G4 G6 G8 H1 I2 I3 I6 I7 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 P4 "
+               "Q1 Q2 R2 R3 R4 S1 S2 S3 S4 S5 S6 S8 V1 V2 V3 V4 V5 V6 V7 V8 W1 X1 X2 Z1".split())
 
 COLUMNS = [("triage", "Triage"), ("blocked", "Blocked"), ("ready", "Ready"), ("progress", "In progress"),
            ("review", "In review"), ("human", "Needs you"), ("done", "Done")]

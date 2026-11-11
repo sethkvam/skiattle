@@ -12,10 +12,10 @@ The first real-display renders of a race (#72, 1920 × 1080, Windows, `main` at 
 each other when they ride abreast: "Wren", "Kai" and "Ines" can't be told apart at 2, 5 and 10 s, and at the count "Your best"
 joins them.
 
-From the code on `main`: a rival's tag is a `Label3D` named `Tag` made in `ride.gd`'s `_add_other()` (`:1712`), billboarded,
+From the code on `main`: a rival's tag is a `Label3D` named `Tag` made in `race_ride.gd`'s `_add_other()` (`:118`), billboarded,
 2.3 m over the rider, `font_size` 64 at `pixel_size` 0.008, so about 0.5 m tall in the world whatever the distance, its text
 `rival.name` and its colour the grudge's. The ghost's is the same in `ghost.gd`'s `make_figure()` (`:90`), `font_size` 48,
-"Your best" or "Your assisted best". `_add_lanes()` (`ride.gd:1674`) starts the field side by side in lanes from
+"Your best" or "Your assisted best". `_add_lanes()` (`race_ride.gd:73`) starts the field side by side in lanes from
 `rivals.gd`'s `lanes()`, so at the start every tag is in one row a lane apart, and seen from the chase camera behind they
 cover each other. Nothing spreads them out.
 
@@ -30,8 +30,8 @@ at 3024 × 1898.
 
 ## Touches
 
-`scripts/ride.gd` (`_add_other`, the tags' update each frame), `scripts/ghost.gd` (`make_figure`'s tag), `tools/test_rivals.gd`
-(a layout check). `ride.gd` means a ride review (`AGENTS.md`); nothing here may change how a rival rides.
+`scripts/race_ride.gd` (`_add_other`, the tags' update each frame), `scripts/ghost.gd` (`make_figure`'s tag), `tools/test_rivals.gd`
+(a layout check). `race_ride.gd` means a ride review (`AGENTS.md`); nothing here may change how a rival rides.
 
 ## Done when
 

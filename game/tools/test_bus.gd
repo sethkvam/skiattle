@@ -1,7 +1,8 @@
 # Headless check of the buses between Seattle and the ski areas (scripts/maps.gd, the Maps autoload):
 # the stops stand in Seattle at their addresses and the run menu lists every bus; B boards only from the menu and
 # a free-ride, holds the ride while the bus loads, and a bus that breaks down can be let go (the owner's call, I2);
-# at a stop, B boards, and Esc on the bus screen neither pauses nor stops the load;
+# at a stop, B boards, and Esc on the bus screen neither pauses nor stops the load; where two routes share a stop,
+# B opens a chooser in which B moves, Esc backs out and Enter boards the one picked;
 # the ski area loads with its runs and a bus back; a run there can be ridden; the bus back returns to
 # Seattle. Needs res://seattle.tscn and the resort scenes (tools/build_resort_scene.gd).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd [-- crystal]
@@ -51,6 +52,7 @@ func _run() -> void:
 			% [folds_beside.size(), with_events, opened.size()],
 			with_events > 0 and folds_beside.size() == with_events and opened.size() == with_events and maps.current == "seattle" and maps._loading == "") and ok
 	ok = await _where_it_boards(ride, maps) and ok
+	ok = await _shared_stop(maps) and ok
 	var route: Dictionary = {}
 	for r in maps.routes:
 		if r.key == key:
@@ -196,6 +198,48 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	ride.show_menu()
 	await process_frame
 	return ok
+
+
+## A stop two routes leave from, as Mt. Baker's and Stevens Pass's do: B offers both and opens a chooser, B moves
+## its pick, Esc backs out with nothing boarded, and Enter boards the route picked. Both routes go to maps that
+## don't load, so the bus breaks down and Esc lets it go.
+func _shared_stop(maps: Node) -> bool:
+	print("a stop two buses leave from")
+	var routes := []
+	for name in ["Nowhere", "Elsewhere"]:
+		var r: Dictionary = maps.routes[0].duplicate()
+		r.key = name.to_lower()
+		r.title = name
+		r.scene = "res://no_such_map.tscn"
+		routes.append(r)
+	var at: Vector3 = maps._who().global_position
+	var planted := [[at, routes[0]], [at, routes[1]]]
+	maps.stops().append_array(planted)
+	await process_frame
+	await process_frame
+	var ok := _check("both buses offered: '%s'" % maps._prompt.text, maps.nearby_all.size() == 2
+			and maps._prompt.text.contains("Nowhere") and maps._prompt.text.contains("Elsewhere"))
+	await _tap(KEY_B)
+	ok = _check("  B opens the chooser, nothing loading", maps._screen.visible and maps._choosing.size() == 2
+			and maps._choice == 0 and maps._loading == "" and maps._detail.text.contains("Elsewhere")) and ok
+	await _tap(KEY_B)
+	ok = _check("  B picks the other", maps._choice == 1) and ok
+	await _tap(KEY_ESCAPE)
+	ok = _check("  Esc backs out: no pause, nothing boarded", not paused and not maps._screen.visible
+			and maps._choosing.is_empty() and maps._boarding.is_empty() and maps._loading == "") and ok
+	await process_frame
+	await _tap(KEY_B)
+	await _tap(KEY_B)
+	await _tap(KEY_ENTER)
+	ok = _check("  Enter boards the one picked ('%s')" % maps._title.text, maps._screen.visible
+			and maps._title.text == "Bus to Elsewhere" and maps._choosing.is_empty()) and ok
+	for i in 5:
+		await process_frame
+	await _tap(KEY_ESCAPE)
+	for s in planted:
+		maps.stops().erase(s)
+	await process_frame
+	return _check("  its bus broke down and Esc let it go", not maps._screen.visible and maps._loading == "") and ok
 
 
 ## A key pressed and let go, and the frames for it to arrive.

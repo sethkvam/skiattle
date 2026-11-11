@@ -31,6 +31,9 @@ Model: claude-fable-5-2, effort high
 ## Comments                      dated notes, newest last
 ```
 
+A new task's id also goes in `tools/board.py`: in `BUGS`, with a line on what was wrong, when it fixes
+something already on `main`, or else in `NOT_BUGS`. `tracker.sh check` fails until it is there.
+
 ## How to take a task
 
 1. Take the first line of `tools/tracker.sh ready` whose **Touches** doesn't overlap a task
@@ -42,12 +45,12 @@ Model: claude-fable-5-2, effort high
    as a new task file with its own `Needs:`.
 3. Tick each **Done when** box as its check passes. The PR title names the task as
    `(T1)` so `tracker.sh open` shows it as `pr`.
-4. A task is done when its boxes are all ticked, the gate steps `tools/gate_steps.py` names
-   for its diff pass (`AGENTS.md`, "The gate"), and the
+4. A task is done when its boxes are all ticked, its gate passes (`tools/validate.sh quick` and
+   the steps for what it touched, named in the PR; `AGENTS.md`, "The gate"), and the
    README describes what was added in the same style (sources, numbers, known limits).
-   If the diff touches a file in the `description` line of
-   `.claude/agents/ride-reviewer.md` (the rider, autopilot, ride test, a profile, the
-   r20 to r50 pipeline steps, a baseline in `tools/validate.sh`), it is also done only
+   A change that can move a ride (the rider, the autopilot, a profile, `test_runs.gd`, the
+   r20 to r50 pipeline steps) also needs `make rides` to pass. If the diff touches a file in
+   the `description` line of `.claude/agents/ride-reviewer.md`, it is also done only
    once a ride review has run (`AGENTS.md` says how) and the PR answers each finding:
    fixed, with the commit, or why not. Then, in the same PR, set `State: closed`, drop the
    `Status:` line, and add a dated closing note under **Comments** naming the commits and
@@ -58,8 +61,8 @@ Model: claude-fable-5-2, effort high
    GitHub's web form fills them in; `gh pr create --body-file` doesn't, so copy them.
 7. If `main` moves while your PR is open, merge `main` into your branch and push. Don't
    rebase: a rebase needs a force push, and the agents' bash-guard hook blocks them.
-   Then run the checks in step 4 again, and update any numbers in the README and the
-   PR description that the merge changed.
+   Don't run the checks again for the merge: the nightly gate on `main` covers it. Do update
+   any numbers in the README and the PR description that the merge changed.
 8. After you open your PR, and after each later push to it, start its T3 review guide:
    call `write_pull_request_guides` with the PR's URL. T3 writes the guide itself, in
    its own checkout, with the model chosen in T3, so don't hand it to a subagent. A push
@@ -88,6 +91,10 @@ Data and generated assets (`data/`, `.tools/`, `game/seattle.tscn`, `game/terrai
 | Research | `docs/` only | S6 |
 | Design | `docs/GAME_LOOP.md`, `queue.md` | G1 |
 | Look | `project.godot` rendering, `environment.tres`, `shaders/`, settings | V1 |
+| Tools | `tools/`, `Makefile`, the gate | G3 → G6 → G9 → G5 → G7 → G8 |
+| Windows | runs on the Windows desktop | N1 |
+
+The Order column is the order each lane first ran in; `queue.md` holds today's.
 
 One task per lane per night: tasks in a lane share files. A taken task with
 `Status: ready-for-human` on `main` has merged and only waits on a person, so it stays
@@ -125,8 +132,9 @@ K5 then K4), and the parent agent merges their branches.
   rendered trail-map views with the resorts' maps and photos yet. K1 rebuilt Baker's
   trees from its lidar, so its trail-map view and the view from Chair 8 toward Shuksan
   have changed.
-- **V1's frame times and before/after views.** `bench.gd` and `capture.gd` need a display
-  (task V1, `ready-for-human`).
+- **The tasks that wait on a person.** Each `ready-for-human` task's comments say what to look at
+  (`tools/tracker.sh open` lists them: A1, E3, G6, H1, H2, K3, L4, N1, R6, S8, U1, U2, V2, V4, W1 and Z1
+  on 2026-11-11).
 - **Grinds, played by hand** (S2, closed 2026-11-06). The lean on rail 266 (52 m, OSM 51480299
   and 48786854) and whether the balance rates feel right; whether locking only on contact feels
   fair, above all landing on a steep rail, since from 0.1 m up 12 of the 202 candidates missed;

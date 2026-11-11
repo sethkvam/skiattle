@@ -8,8 +8,8 @@ Branch: -
 
 ## Task
 
-Found while doing U1, from the code; no render shows it yet. U1 put the ride HUD's lines in two stacks (`ride.gd`'s
-`_build_hud_stacks()`), so nothing on the HUD's own layer prints over anything else, and `test_ride_mode.gd`'s
+Found while doing U1, from the code; no render shows it yet. U1 put the ride HUD's lines in two stacks (`hud.gd`'s
+`_build_stacks()`), so nothing on the HUD's own layer prints over anything else, and `test_ride_mode.gd`'s
 `_hud_layout()` checks it. The bus prompt is not on that layer: `maps.gd` builds it in `_build_screen()` on a
 `CanvasLayer` of its own (layer 5), `PRESET_CENTER_TOP`, offsets −400…400, offset_top 70, font 30, and shows "B: take
 the bus to %s" whenever a free-ride's rider is within `STOP_RADIUS` of a stop. That is the trick line's rows (y 64–145
@@ -23,7 +23,7 @@ builds its label there for each map. Say which and why.
 
 ## Touches
 
-`scripts/maps.gd` (`_build_screen()`, the prompt in `_physics_process`), `scripts/ride.gd` (the top column, if the Ride
+`scripts/maps.gd` (`_build_screen()`, the prompt in `_process`), `scripts/hud.gd` (the top column, if the Ride
 shows the line), `tools/test_ride_mode.gd` (`_hud_layout()` gains the prompt), `tools/test_bus.gd` if it reads the
 prompt, the README's Playing section ("The HUD").
 
