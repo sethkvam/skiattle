@@ -25,8 +25,8 @@ model only when the owner asks for it. Subagents they start can use what suits t
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane holds no
 taken task is next; a taken task that has merged and waits on a person with
 `Status: ready-for-human` holds no lane (`tools/tracker.sh`). Each "after" names the tasks still
-open. A task waiting on a person is not listed, because it is never launched again: A1, G6, H1, K3,
-L4, S8, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), N1,
+open. A task waiting on a person is not listed, because it is never launched again: A1, E3, G6, H1, H2,
+K3, L4, R6, S8, U1, U2, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), N1,
 which runs on the Windows desktop when the owner asks, or V2 and V4, which are the owner's to do
 (both `Status: ready-for-human`).
 
@@ -49,22 +49,13 @@ ticked (E1's look inside came with #72's renders; S2's playtest is under "Needs 
 that part on a trunk-and-ground contact with no pass or fail changed, so it waits behind T5, which keeps
 the gate's skim from flipping, and H2, which a player sees.
 
-1. T5 The board's Colman Pool margin
-2. G7 Stable test sorts and two unexplained drifts
-3. H2 The figure seen: crashes on a board, on foot, and on skins
-4. T6 A trunk and the ground touched together
-5. D4 Skins in free-ride
-6. U1 The ride HUD's lines print over each other
-7. U2 The run picker's rows fit its panel
-8. U3 The controls page's fold and its trick keys
-9. Q2 Progression: goals that open the next map
-10. R5 Ease the Interlaken ravine's falls
-11. F2 Ride the fall lines in the gate
-12. U4 The free-ride map's labels print over each other
-13. U5 Race name tags that don't pile up
-14. R6 The heli flight's view and its line
-15. W2 The web's views: a trunk in the capture, a wall in the chase camera
-16. P3 Split ride.gd: the modes out of the ride
-17. M1 Multiplayer: race a cross heat together
-18. E3 The library's 4th Avenue door: snow to the ceiling
-19. E2 More secret buildings
+On 2026-11-11 the tasks that had closed (T5, G7, T6, D4, R5, F2, P3) or merged to wait on a person (H2,
+U1, U2, R6, E3) left the list; the rest keep their order.
+
+1. U3 The controls page's fold and its trick keys
+2. Q2 Progression: goals that open the next map
+3. U4 The free-ride map's labels print over each other
+4. U5 Race name tags that don't pile up
+5. W2 The web's views: a trunk in the capture, a wall in the chase camera
+6. M1 Multiplayer: race a cross heat together
+7. E2 More secret buildings
