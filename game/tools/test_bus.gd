@@ -101,7 +101,7 @@ func _run() -> void:
 		for i in 10 * 60:
 			await physics_frame
 		ok = _check("%s: the autopilot rode %.0f m of %s in 10 s" % [route.title, ride.s, ride.course.name], ride.s > 40.0) and ok
-		ride._show_menu()
+		ride.show_menu()
 		await process_frame
 		t_bus = Time.get_ticks_msec()
 		back = ride.picker.menu_list.find_children("Bus_seattle", "Button", false, false)  # the menu was rebuilt
@@ -193,7 +193,7 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	ok = _check("on foot B boards, and holds the walker", ride.on_foot and await boards.call() and not ride.walker.is_physics_processing()) and ok
 	await _tap(KEY_ENTER)
 	ok = _check("  Enter lets it go: on foot again", not maps._screen.visible and ride.on_foot and ride.walker.is_physics_processing()) and ok
-	ride._show_menu()
+	ride.show_menu()
 	await process_frame
 	return ok
 

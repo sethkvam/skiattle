@@ -46,7 +46,7 @@ func _init(the_ride) -> void:
 
 
 ## The riding layer: the clock top left, the speed top right, the count in the middle, and the two stacks with the
-## distance and its bar in the bars' column. The run picker and the pause go over it (ride.gd's _setup()).
+## distance and its bar in the bars' column. The run picker and the pause go over it (ride_setup.gd's setup()).
 func build() -> void:
 	riding = Control.new()
 	riding.name = "Riding"

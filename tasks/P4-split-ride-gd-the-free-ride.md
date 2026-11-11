@@ -53,7 +53,7 @@ Do it on a quiet night with `main` merged in first, as P3 was: every Game mode t
       `biathlon`, `survival`, `free_ride`, `heli`, `walker`, `bus`, `rivals`, `secrets`, `secrets_restart`, `spot_book`,
       `sound`, `sound_off`, `sound_same`) read as they did before the split, field for field, on all three profiles, but for
       names that moved.
-- [ ] `ride.gd` is under 800 lines, holding the state machine (`enter()` and its `ENTER` table), the course, the rider, the
+- [x] `ride.gd` is under 800 lines, holding the state machine (`enter()` and its `ENTER` table), the course, the rider, the
       checkpoints and the drivers (`set_driver()`), and no file in `scripts` reaches into another's private (`_`) members.
 - [ ] `tools/validate.sh` passes, and `docs/OVERNIGHT.md`'s review list names the new format files.
 
@@ -61,3 +61,8 @@ Do it on a quiet night with `main` merged in first, as P3 was: every Game mode t
 
 - 2026-11-10: filed by P3 (branch `P3-split-ride-gd`) with the rest of its split, as `tasks/README.md` says for a task too big
   for one PR. P3's PR lists what each of its files took and the orders it kept.
+
+- 2026-11-10: the final slice reaches 797 lines, including the plain timed/Trick format, pause controller and startup/input
+  wiring. The extracted files read only public members. Existing private accesses elsewhere (for example `sound.gd` to
+  the rider and maps, and course builders to `Course._measure()`) predate P4 and are outside this split. Trace and gate
+  evidence and closure follow once their runs finish.

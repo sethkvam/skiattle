@@ -225,7 +225,7 @@ func _race() -> bool:
 			and rifle.position.z > 0.1) and ok
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	# Loop 1, to the mat.
 	var t := 0.0
 	var limit := 400.0
@@ -296,7 +296,7 @@ func _race() -> bool:
 	t = 0.0
 	limit = 900.0
 	var shot_standing := false
-	while ride._result != ride.Result.OVER and t < limit:
+	while ride.result_state != ride.Result.OVER and t < limit:
 		await physics_frame
 		t += 1.0 / 60.0
 		shot_standing = shot_standing or (ride.state == ride.State.SHOOT and ride.biathlon.stance() == "standing")
@@ -305,7 +305,7 @@ func _race() -> bool:
 	ok = _check("standing bout: %s, 1 lap" % stood, shot_standing and stood.get("stance", "") == "standing" and stood.get("hits", 0) == 4
 			and stood.get("misses", 0) == 1) and ok
 	ok = _check("finishes: 3 loops, 2 bouts, %d penalty laps, %.1f s, %d fall(s), put back %d times" % [r.penalty_total, ride.player_finish, r.falls, ride.respawns],
-			ride._result == ride.Result.OVER and r.loop_i == 2 and r.penalty_total == 3 and ride.player_finish < INF) and ok
+			ride.result_state == ride.Result.OVER and r.loop_i == 2 and r.penalty_total == 3 and ride.player_finish < INF) and ok
 	ok = _check("over the line the race is finished, with no stance past its second bout ('%s')" % r.stance(),
 			r.phase == Biathlon.Race.Phase.FINISHED and r.stance() == "") and ok
 	var best: Dictionary = ride.career.best.get("hiawatha_biathlon", {})
@@ -318,19 +318,19 @@ func _race() -> bool:
 	# A run on its own shooting: what the sway gives the autopilot.
 	ride.shot_script = []
 	ride.biathlon_seed = 11
-	ride._next()
+	ride.next_run()
 	var r2 = ride.biathlon
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	if not ride.autopilot_on:
-		ride._toggle_autopilot()
+		ride.toggle_autopilot()
 	t = 0.0
-	while ride._result != ride.Result.OVER and t < limit:
+	while ride.result_state != ride.Result.OVER and t < limit:
 		await physics_frame
 		t += 1.0 / 60.0
 	print("    unscripted: %s" % ride.hud.middle.text.replace("\n", " | "))
 	ok = _check("with no script the autopilot shoots through the sway and finishes: %s, %d laps" % [r2.results, r2.penalty_total],
-			ride._result == ride.Result.OVER and r2.results.size() == 2) and ok
+			ride.result_state == ride.Result.OVER and r2.results.size() == 2) and ok
 	ok = await _stop_short(ride, e) and ok
 	ok = await _snowboard(ride, e) and ok
 	ok = await _keys(ride, e) and ok
@@ -348,7 +348,7 @@ func _stop_short(ride: Node, e: Dictionary) -> bool:
 	ride.start_event(e)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	ride.checkpoint = 700.0
 	ride.respawn(ride.course.length - 7.0)
 	ride.s = ride.course.length - 7.0
@@ -363,14 +363,14 @@ func _stop_short(ride: Node, e: Dictionary) -> bool:
 
 ## The whole race on the board, on the autopilot, shooting clean: the gate rides everything else on skis.
 func _snowboard(ride: Node, e: Dictionary) -> bool:
-	ride._show_menu()
+	ride.show_menu()
 	ride.pick_rider("snowboard")
 	ride.shot_script = [[true, true, true, true, true], [true, true, true, true, false]]
 	ride.start_event(e)
 	var r = ride.biathlon
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var t := 0.0
 	while ride.state != ride.State.SHOOT and t < 400.0:
 		await physics_frame
@@ -380,14 +380,14 @@ func _snowboard(ride: Node, e: Dictionary) -> bool:
 		await physics_frame
 	var body: Vector3 = ride.rider.figure.joint("Pelvis").rotation
 	t = 0.0
-	while ride._result != ride.Result.OVER and t < 900.0:
+	while ride.result_state != ride.Result.OVER and t < 900.0:
 		await physics_frame
 		t += 1.0 / 60.0
 	print("    snowboard: %s" % ride.hud.middle.text.replace("\n", " | "))
 	var ok := _check("on the snowboard: stops %.2f m from the mat's middle, lies square to the lane, finishes in %.1f s, %d lap, %d fall(s)"
 			% [stopped, ride.player_finish, r.penalty_total, r.falls],
-			stopped < ride.biathlon_ride.MAT_M and absf(body.y) < 0.01 and ride._result == ride.Result.OVER and r.penalty_total == 1 and ride.player_finish < INF)
-	ride._show_menu()
+			stopped < ride.biathlon_ride.MAT_M and absf(body.y) < 0.01 and ride.result_state == ride.Result.OVER and r.penalty_total == 1 and ride.player_finish < INF)
+	ride.show_menu()
 	ride.pick_rider("ski")
 	ride.shot_script = []
 	return ok
@@ -437,12 +437,12 @@ func _keys(ride: Node, e: Dictionary) -> bool:
 	ok = _check("the next bout starts with the breath let go (held %.1f s, gasp %.1f s)" % [r.sway.hold_s, r.sway.gasp_s],
 			r.sway.hold_s == 0.0 and r.sway.gasp_s == 0.0) and ok
 	# A biathlon is one stage: Restart starts it from the top, here from the mat.
-	ride._restart()
+	ride.pause.restart()
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	ride.biathlon_ride.start_bout()
 	await _tap(KEY_ESCAPE)
-	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+	(ride.pause.panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
 	ok = _check("Restart from the mat: the biathlon from the top, the view off the sights", ride.state == ride.State.COUNT and ride.biathlon != r
 			and ride.biathlon.shots == 0 and ride.biathlon.results.is_empty() and ride.chase.is_current() and not ride.hud.reticle.visible and not paused) and ok
@@ -463,7 +463,7 @@ func _falls(ride: Node, e: Dictionary) -> bool:
 	ride.rider.crashed.connect(count)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	for i in 300:  # 5 s down the first loop
 		await physics_frame
 	ride.rider.knock_down("test", Vector3.ZERO)
@@ -489,7 +489,7 @@ func _falls(ride: Node, e: Dictionary) -> bool:
 	ride.rider.set_physics_process(true)
 	# The lap, then R from the start of each loop left, to the mat and over the line.
 	t = 0.0
-	while ride._result != ride.Result.OVER and t < 300.0:
+	while ride.result_state != ride.Result.OVER and t < 300.0:
 		if ride.state == ride.State.RIDE and ride.course == r.loop and ride.checkpoint < r.loop.length - 7.0:
 			ride.checkpoint = r.loop.length - 7.0
 			await _tap(KEY_R)
@@ -499,7 +499,7 @@ func _falls(ride: Node, e: Dictionary) -> bool:
 	print("    knocked down twice: %s" % ride.hud.middle.text.replace("\n", " | "))
 	var said: String = "%d falls" % seen[0]
 	return _check("knocked down before R and before a put-back onto the lap: %d falls counted of %d (%d of them the knocks), the result says '%s'"
-			% [r.falls, seen[0], seen[1], said], back and put_back and seen[1] == 2 and r.falls == seen[0] and ride._result == ride.Result.OVER
+			% [r.falls, seen[0], seen[1], said], back and put_back and seen[1] == 2 and r.falls == seen[0] and ride.result_state == ride.Result.OVER
 			and ride.hud.middle.text.contains(said))
 
 

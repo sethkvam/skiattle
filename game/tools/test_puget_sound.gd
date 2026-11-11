@@ -173,7 +173,7 @@ func _checkpoint(ride: Node) -> bool:
 			break
 	if found.is_empty():
 		return _check("open water within 40 m of the line in its last 300 m", false)
-	ride._show_menu()  # out of the free-ride, as Esc goes
+	ride.show_menu()  # out of the free-ride, as Esc goes
 	ride.start_run(c)
 	ride.count = 0.0
 	while ride.state != ride.State.RIDE:
@@ -189,7 +189,7 @@ func _checkpoint(ride: Node) -> bool:
 	# The checkpoint is the last 100 m the skim passed, ahead of where it was set down or the one before.
 	var passed: bool = ride.checkpoint >= floorf(found.s / 100.0) * 100.0 and ride.checkpoint <= found.s + m.skim
 	var ok := _report("on the run", m, what, ride.state == ride.State.RIDE and passed and from_it < 0.5, ride.SUNK_S)
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 

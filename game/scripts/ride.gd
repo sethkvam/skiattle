@@ -21,34 +21,24 @@ extends Node
 ##
 ## This file keeps the state machine, the course, the rider, the checkpoints and the drivers (tasks P3 and P4). The HUD is
 ## scripts/hud.gd, the run picker scripts/run_picker.gd, the markers scripts/markers.gd, the keys scripts/ride_keys.gd.
-## Each event's format and the free-ride have a file of their own (scripts/ride_mode.gd lists them), which is `mode` while
+## Every format, including timed and Trick runs, has a file of its own (scripts/ride_mode.gd lists them), which is `mode` while
 ## it runs and answers what this file asks of it.
 
-const Course = preload("res://scripts/course.gd")
-const Rider = preload("res://scripts/rider.gd")
-const Web = preload("res://scripts/web.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
-const ChaseCamera = preload("res://scripts/chase_camera.gd")
 const Events = preload("res://scripts/events.gd")
 const Features = preload("res://scripts/features.gd")
-const PauseMenu = preload("res://scripts/pause_menu.gd")
-const WholeFile = preload("res://scripts/whole_file.gd")
-const ControlsPage = preload("res://scripts/controls_page.gd")
 const Scoring = preload("res://scripts/scoring.gd")
-const Bests = preload("res://scripts/bests.gd")
-const SpotBook = preload("res://scripts/spot_book.gd")
 const Secrets = preload("res://scripts/secrets.gd")
-const Ghost = preload("res://scripts/ghost.gd")
 const Rivals = preload("res://scripts/rivals.gd")
-const Hud = preload("res://scripts/hud.gd")
-const RunPicker = preload("res://scripts/run_picker.gd")
-const Markers = preload("res://scripts/markers.gd")
 const RideKeys = preload("res://scripts/ride_keys.gd")
 const BiathlonRide = preload("res://scripts/biathlon_ride.gd")
 const SurvivalRide = preload("res://scripts/survival_ride.gd")
 const RaceRide = preload("res://scripts/race_ride.gd")
 const JudgedRide = preload("res://scripts/judged_ride.gd")
 const FreerideRide = preload("res://scripts/freeride_ride.gd")
+const RideSetup = preload("res://scripts/ride_setup.gd")
+const RidePause = preload("res://scripts/ride_pause.gd")
+const TimedRide = preload("res://scripts/timed_ride.gd")
 const FreeRideMode = preload("res://scripts/free_ride_mode.gd")
 
 const COUNT_S := 3.0
@@ -62,7 +52,6 @@ const CAREER_FILE := "career.json"
 ## The rider profiles the menu offers, in order (scripts/rider_profile.gd); the first is the default.
 const PROFILE_PATHS := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/splitboard.tres", "res://riders/snowskate.tres"]
 const SHUTTLE_PAUSE_S := 0.5  # s the rider waits at a shuttle's drop while Terrain3D builds the ground there (test_runs.gd's 30 frames)
-const FINISH_WAIT_S := 5.0  # s a Trick run crossed mid-trick waits for it to end: 3.5 times the 1.4 s of air off a charged jump (scoring.gd)
 const STEP_UP_M := 10.0     # m of height W steps up in a free-ride before skins are the way on (rider.gd's climb_budget); a choice
 
 enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
@@ -74,7 +63,7 @@ enum State { MENU, COUNT, RIDE, DONE, FREE, SHOOT, HELI }
 ##   FREE_CAM: the free camera looking about (FREE).
 ##   MAT: on a biathlon's mat (SHOOT).
 ##   HELI: the heli's map and its flight (HELI).
-##   PAUSE: the pause panel or its controls page, with the tree held too (pause_menu.gd's views, _on_pause_view()).
+##   PAUSE: the pause panel or its controls page, with the tree held too (pause_menu.gd's views, ride_pause.gd).
 ##   PUT_BACK: a free-ride's put-back waiting for the ground there (free_ride_mode.gd's _free_pause).
 ##   SHUTTLE: a survival's shuttle drop waiting for the ground there (survival_ride.gd's shuttle_pause).
 ##   BUS: the bus loading the next map (hold_for_bus()).
@@ -127,7 +116,7 @@ var state := State.MENU
 var _held := {}            # Hold -> true: what holds the rider still now (hold_rider())
 var _before_free := State.RIDE
 var courses: Array = []
-var _secrets: Node3D  # the map's secret buildings, if it has any
+var secrets: Node3D  # the map's secret buildings, if it has any
 var course = null
 var rider: CharacterBody3D
 var chase: Camera3D
@@ -147,6 +136,8 @@ var picker: Control        # scripts/run_picker.gd
 var low_y := 0.0           # the line's lowest point: 30 m under it is off the map
 var sunk_s := 0.0          # s the rider has been sunk in water too slowly skimmed
 var maps: Node            # the Maps autoload (scripts/maps.gd): buses between the maps
+var pause = RidePause.new(self)  # pause panel and controls wiring
+var timed_ride = TimedRide.new(self)  # plain timed and Trick runs
 var mode = null            # the format with a file of its own being ridden (scripts/ride_mode.gd), or null
 var biathlon_ride = BiathlonRide.new(self)  # the biathlon's, made once and mode while one runs
 var survival_ride = SurvivalRide.new(self)  # the survival's, the same
@@ -170,12 +161,10 @@ var survival:
 var profiles: Array = []   # the loaded PROFILE_PATHS
 var profile: Resource      # the one the rider is on
 var _picked_kind := ""     # what the picker holds; an event's own rider lasts only as long as the event
-var _pause: Control        # scripts/pause_menu.gd
 var scoring := Scoring.Session.new()  # this run's tricks, chain, boost and what the judges watch
 var trick_run := false     # the run being ridden is its Trick variant
 var new_best := false      # the run just finished set a best of its category
 var _event_assists: Array = []  # what an event's stages ridden so far have used (scripts/bests.gd)
-var _finish_wait := -1.0   # s a Trick run has waited past the line for its trick to end; below 0, not waiting
 var _bus_hold := false     # the bus is loading the next map (scripts/maps.gd): the ride stands still under its screen
 var judge_seed := -1       # the judges' seed; below 0 a new one each event (judged_ride.gd reads it)
 var spot_book              # scripts/spot_book.gd: the street spots found, kept in the career file
@@ -198,7 +187,7 @@ var score_hook: Callable
 var _event_course = null
 var autopilot_on := false     # P's choice: an event keeps it from stage to stage (set_driver())
 var player_finish := INF
-var _result := Result.RIDING   # the stage's result (Result): set by start_stage(), finish() and _stage_result()
+var result_state := Result.RIDING   # the stage's result (Result): set by start_stage(), finish() and _stage_result()
 var next_gate := 0            # the next of a slalom's gates (course.gates)
 var missed := 0               # the gates this run has missed
 var event_rider := ""          # the kind this event puts the rider on, or "" for the picker's
@@ -218,133 +207,17 @@ var stopping := false          # the autopilot is braking onto the mat or for a 
 var _locate_m := 60.0          # m along the line the rider is looked for (Course.locate's window)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	RideKeys.handle(self, event)
+
+
 func _ready() -> void:
-	_setup.call_deferred()
-
-
-func _setup() -> void:
-	RideKeys.add_actions()
-	RideKeys.add_trick_actions()
-	SurvivalRide.add_choice_actions()
-	var root := get_parent()
-	terrain = root.get_node_or_null("Terrain3D")
-	trees = root.get_node_or_null("TreeCollision")
-	free_cam = root.get_node_or_null("Camera")
-	var picked := []
-	var fall_lines := []
-	for p in root.get_node("Courses").get_children():
-		(picked if p.get_meta("kind", "") == "hand-picked" else fall_lines).append(Course.from_path(p))
-	courses = picked + fall_lines
-	_secrets = root.get_node_or_null(Secrets.NODE)
-	if _secrets:
-		_list_secrets()
-		_secrets.found.connect(func(_id: String) -> void: _list_secrets())
-	for path in PROFILE_PATHS:
-		profiles.append(load(path))
-	rider = Rider.new()
-	rider.name = "Rider"
-	root.add_child(rider)
-	if _secrets:
-		_secrets.rider = rider
-		_secrets.holds = self  # the elevator's lift hold
-	var web_view := Web.View.new()
-	web_view.name = "Web"
-	web_view.rider = rider
-	root.add_child(web_view)
-	pick_rider(_load_rider_pick())
-	hold_rider(Hold.MENU, true)  # the state it starts in, till _show_menu() or a free-ride off the bus enters one
-	rider.visible = false
-	chase = ChaseCamera.new()
-	chase.name = "ChaseCamera"
-	chase.rider = rider
-	chase.far = free_cam.far if free_cam else 300000.0
-	root.add_child(chase)
-	markers = Markers.new()
-	root.add_child(markers)
-	_load_best()
-	events_data = Events.load_file()
-	career = Events.Career.new(Events.career_path)
-	ghosts = Ghost.Keeper.new(root, Events.career_path.get_basename() + "_ghosts")
-	if not score_hook.is_valid():
-		score_hook = judged_ride.judge
-	hud = Hud.new(self)
-	add_child(hud)
-	hud.build()
-	picker = RunPicker.new(self)
-	hud.add_child(picker)
-	picker.build()
-	_build_pause()
-	hud.build_trick()
-	rider.landed.connect(_on_landed)
-	rider.crashed.connect(_on_crashed)
-	rider.wall_rode.connect(func(w: Dictionary) -> void: hud.wall_rode(w, scoring.wall_rode(w)))
-	rider.grinded.connect(func(g: Dictionary) -> void: hud.grinded(g, scoring.grinded(g)))
-	rider.manualled.connect(func(m: Dictionary) -> void: hud.manualled(m, scoring.manualled(m)))
-	rider.swung.connect(hud.swung)
-	scoring.build_hud(hud.top_lines, hud.bars)
-	hud.build_positions()
-	spot_book = SpotBook.new()
-	spot_book.name = "SpotBook"
-	add_child(spot_book)
-	spot_book.setup(root.get_node_or_null("Spots"), career, rider, courses, hud.top_lines, picker.box)
-	maps = get_node_or_null("/root/Maps")
-	if maps:
-		maps.setup(root)
-	if maps and maps.free_riding:  # the bus was taken from a free-ride: it goes on from the stop, on skins if it got on so
-		free_ride_mode.start_free_ride(maps.arrival_stop(), Vector3.ZERO, maps.on_skins)
-	else:
-		_show_menu()
-
-
-## A found building's run goes after the hand-picked runs (scripts/secrets.gd).
-func _list_secrets() -> void:
-	var rest := courses.filter(func(c) -> bool: return c.kind != "secret")
-	var n := rest.filter(func(c) -> bool: return c.kind == "hand-picked").size()
-	courses = rest.slice(0, n) + _secrets.found_courses() + rest.slice(n)
-	if state == State.MENU and picker:
-		picker.fill_runs()
+	RideSetup.setup.call_deferred(self)
 
 
 ## The courses a survival keeps live: not one shut up inside a secret building.
 func open_courses() -> Array:
 	return courses.filter(func(c) -> bool: return c.kind != "secret")
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if state == State.HELI:
-		if heli and event.is_action_pressed("ride_jump"):
-			heli.skip()
-		return
-	if state == State.MENU:
-		var overlay = free_ride_mode.overlay
-		if overlay and overlay.picking:  # the map has the keys: a run mustn't start under it
-			return
-		if event is InputEventKey and event.pressed and not event.echo:
-			var i: int = 9 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_1  # 1-9, then 0
-			if i >= 0 and i < mini(10, courses.size()):
-				start_run(courses[i])
-		return
-	if event.is_action_pressed("ride_menu"):
-		_menu_key()
-	elif event.is_action_pressed("ride_free"):
-		_toggle_free()
-		if _pause.view == PauseMenu.View.FREE_CAM:  # opened from the panel: back to it
-			_open_pause()
-	elif state == State.FREE:
-		return
-	elif mode and mode.input(event):  # a free-ride's map, heli and bindings
-		pass
-	elif event.is_action_pressed("ride_reset") and state == State.RIDE:
-		if mode:  # a free-ride's put-back, a freeride's gate, a survival's last place on the ground
-			mode.reset()
-		else:
-			respawn(checkpoint)
-	elif event.is_action_pressed("ride_skins") and state == State.RIDE:
-		change_over()
-	elif event.is_action_pressed("ride_autopilot") and state == State.RIDE:
-		_toggle_autopilot()
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ENTER and state == State.DONE:
-		_next()
 
 
 func _physics_process(delta: float) -> void:
@@ -378,7 +251,7 @@ func _physics_process(delta: float) -> void:
 			if heli:
 				heli.tick(delta)
 	if state in [State.COUNT, State.RIDE, State.DONE, State.SHOOT]:
-		_update_hud()
+		mode.hud(hud)
 
 
 ## A frame of the run: a mode with no line (a free-ride) takes it all; else s along the line, the others, a result that
@@ -391,7 +264,7 @@ func _follow(delta: float) -> void:
 		s = at.s
 	if mode:
 		mode.follow_others(delta)
-	if _result == Result.WAITING:
+	if result_state == Result.WAITING:
 		_stage_result()
 	if state == State.RIDE:
 		clock += delta
@@ -400,8 +273,8 @@ func _follow(delta: float) -> void:
 			return
 		pass_checkpoints()
 		_pass_gates(at.offset)
-		if s >= course.length - 3.0 or _finish_wait >= 0.0:
-			if not _waits_for_trick(delta):
+		if s >= course.length - 3.0 or timed_ride.finish_wait >= 0.0:
+			if not timed_ride.waits_for_trick(delta):
 				finish()
 			return
 		if mode and mode.out():  # a heat the others have all finished: last, wherever the rider is
@@ -434,6 +307,7 @@ func start_run(c) -> void:
 	course = c
 	Features.set_course(get_parent(), course.name)
 	if active_event.is_empty():
+		mode = timed_ride
 		autopilot_on = false  # a timed run starts on the keys
 	picker.visible = false
 	low_y = INF
@@ -447,11 +321,11 @@ func start_run(c) -> void:
 	clock = 0.0
 	missed = 0
 	new_best = false
-	scoring.begin(_score_mode(), mode.watch() if mode else null)
+	scoring.begin(mode.score_mode(), mode.watch())
 	respawn(0.0)
 	respawns = 0
 	enter(State.COUNT)  # the free camera parked: its WASD would fly it about under the steering keys
-	ghosts.begin(_ghost_key(), profile.kind, course)
+	ghosts.begin(mode.ghost_key(), profile.kind, course)
 	count = COUNT_S
 
 
@@ -460,7 +334,7 @@ func respawn(at: float) -> void:
 	var p: Vector3 = course.point_at(at)
 	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
 	scoring.score.lose()  # going back doesn't carry a chain over ground it can ride again
-	_finish_wait = -1.0
+	timed_ride.finish_wait = -1.0
 	s = at
 	next_gate = _gate_after(at)
 	respawns += 1
@@ -484,20 +358,10 @@ func finish(crossed := true) -> void:
 	ghosts.finish(clock, crossed and missed == 0)
 	if not active_event.is_empty():
 		player_finish = clock if crossed else INF
-		_result = Result.WAITING
+		result_state = Result.WAITING
 		_stage_result()
 		return
-	if trick_run:
-		_trick_finish()
-		return
-	var key := best_key(course)
-	var assists: Array = scoring.assists()
-	var prev: float = Bests.read(best, key, Bests.category(assists), INF)
-	new_best = clock < prev and missed == 0  # a run that missed a slalom's gate doesn't count
-	if new_best:
-		Bests.keep(best, key, assists, clock)
-		_save_best()
-	hud.middle.text = "%s\n%s\nEnter: again   Esc: runs" % [course.name, Hud.results_line(clock, prev, missed, assists)]
+	mode.result()
 
 
 ## What the event has used, the stage under way with those ridden: its bests and medals go by this.
@@ -509,54 +373,10 @@ func event_used() -> Array:
 	return used
 
 
-## A Trick run that reaches the line mid-trick (in the air, on a rail or a wall, in a manual) waits for the trick to end,
-## the owner's call of 2026-11-06: a landing's trick goes on the chain, which the rider reports the frame before this
-## node sees it down (the rider ticks after it), a crash loses the chain, and finish() banks what is left and shows it.
-## FINISH_WAIT_S past the line the run is in all the same, and a trick still going then pays nothing (_trick_finish()).
-## Returns whether the finish waits this frame.
-func _waits_for_trick(delta: float) -> bool:
-	if not trick_run or rider.sunk or not Scoring.Score.mid_trick(rider):
-		return false
-	_finish_wait = maxf(_finish_wait, 0.0) + delta
-	return _finish_wait < FINISH_WAIT_S
-
-
-## Rides a run's Trick variant: scored instead of timed.
-func start_trick(c) -> void:
-	trick_run = true
-	start_run(c)
-
-
-## What this run scores and what the meter may do: a Trick run is scored, and a timed run spends the meter, as SSX
-## Tricky's Race and Showoff divide a course; an event's format says (a cross races).
-func _score_mode() -> String:
-	if active_event.is_empty():
-		return "trick" if trick_run else "race"
-	return mode.score_mode()
-
-
-## A Trick run is in: the open chain banked, the best score kept, the medal by the run's length.
-func _trick_finish() -> void:
-	scoring.score.bank()
-	scoring.update_hud()
-	scoring.closed = true  # a trick still going, past FINISH_WAIT_S, would open a chain nothing banks
-	var total: int = scoring.score.total
-	var assists: Array = scoring.assists()
-	var key := Scoring.best_key(best_key(course))
-	var prev := int(Bests.read(best, key, Bests.category(assists), 0))
-	new_best = total > prev
-	if new_best:
-		Bests.keep(best, key, assists, total, true)
-		_save_best()
-	var medal := Events.medal_for_score(total, Scoring.medals_for(course.length))
-	hud.middle.text = "%s: Trick\n%s points%s%s%s\nEnter: again   Esc: runs" % [course.name, Scoring.comma(total), Bests.tag(assists),
-			": %s medal" % medal if medal != "" else "", "   best!" if new_best else "   best %s" % Scoring.comma(prev)]
-
-
 ## Tab: the free camera, or back from it to the state it left, held as that state holds the rider (its own hold, a count's
 ## or the mat's, with a put-back's or a shuttle's wait still held through it) and seen as it was, through the scope on the
 ## mat and the chase camera elsewhere.
-func _toggle_free() -> void:
+func toggle_free() -> void:
 	if state == State.FREE:
 		enter(_before_free, {"free_cam": false, "camera": "scope" if _before_free == State.SHOOT else "chase", "riding": true})
 		return
@@ -566,80 +386,12 @@ func _toggle_free() -> void:
 	enter(State.FREE)
 
 
-## Esc or Start: a run under way pauses, and so does a free-ride, with the map closed. After a run it is
-## back to the runs, with the question first in an event not yet over, which that forfeits. From the free
-## camera, to what it left and on from there.
-func _menu_key() -> void:
-	if state == State.FREE:
-		_toggle_free()
-	free_ride_mode.hide_map()
-	if state != State.DONE or _result == Result.WAITING:
-		_open_pause()
-	elif active_event.is_empty() or _result == Result.OVER:
-		_leave()
-	else:
-		_open_pause(true)
-
-
-## The panel, whose way out names where it goes: an event ridden into at its gate goes back to the free-ride.
-func _open_pause(only_ask := false) -> void:
-	if free_ride_mode.lapse != 1:
-		free_ride_mode.set_lapse(1)
-	_pause.back_label = "Back to the free-ride" if hub_return else "Back to the runs"
-	_pause.open(active_event.get("name", ""), only_ask)
-
-
-## The pause's way out: back to the free-ride an event was ridden into from, or to the runs.
-func _leave() -> void:
-	if hub_return:
-		free_ride_mode.back_to_hub()
-	else:
-		_show_menu()
-
-
-## The pause's Restart: the run again, or what the mode says (ride_mode.gd's restart(): a biathlon and a survival start
-## again from the top, another event rides its stage again, and a free-ride starts again from where it started).
-func _restart() -> void:
-	if mode:
-		mode.restart()
-	else:
-		start_run(course)
-
-
 ## The event being ridden again from its first stage, on the rider it was ridden on.
 func restart_event() -> void:
 	start_event(active_event, event_rider)
 
 
-## The pause panel and the controls page, and the picker's button to the page. The page goes back to
-## whichever opened it.
-func _build_pause() -> void:
-	var page := ControlsPage.new()
-	hud.add_child(page)
-	_pause = PauseMenu.new()
-	hud.add_child(_pause)
-	_pause.restart.connect(_restart)
-	_pause.leave.connect(_leave)
-	_pause.free_camera.connect(_toggle_free)
-	_pause.controls.connect(func() -> void: page.open(hud.trick_keys_text()))
-	_pause.view_changed.connect(_on_pause_view)
-	var b: Button = picker.add_controls(page)
-	page.closed.connect(func() -> void:
-		if state == State.MENU:
-			picker.page(false)
-			b.grab_focus()
-		else:
-			_pause.back_from_controls())
-
-
-## The panel's view (pause_menu.gd): its pause hold while it holds the tree (the panel, the question, the controls page),
-## and the time scale, which is the project's while it shows anything.
-func _on_pause_view(view: PauseMenu.View) -> void:
-	hold_rider(Hold.PAUSE, not view in [PauseMenu.View.HIDDEN, PauseMenu.View.FREE_CAM])
-	apply_time_scale()
-
-
-func _show_menu() -> void:
+func show_menu() -> void:
 	end_event()
 	hub_return = false
 	if maps:
@@ -663,7 +415,7 @@ func _show_menu() -> void:
 func pick_rider(kind: String) -> void:
 	_use_profile(kind)
 	_picked_kind = profile.kind
-	_save_rider_pick()
+	RideSetup.save_rider_pick(self)
 	if picker:
 		picker.shown_rider()
 	if state == State.MENU and picker:
@@ -728,20 +480,6 @@ func _use_profile(kind: String) -> void:
 		hud.show_trick_keys()
 
 
-## Best times are kept by run name on skis, as before D1, and by run and rider otherwise.
-func best_key(c) -> String:
-	return c.name if profile == profiles[0] else "%s [%s]" % [c.name, profile.name]
-
-
-func _load_rider_pick() -> String:
-	var d = WholeFile.read_json(save_dir.path_join(RIDER_FILE))
-	if d is Dictionary and d.get("kind") is String:
-		return d.kind
-	return profiles[0].kind
-
-
-func _save_rider_pick() -> void:
-	WholeFile.write(save_dir.path_join(RIDER_FILE), JSON.stringify({"kind": profile.kind}))
 
 
 ## Takes hold kind (on) or lets it go (off), and switches what it holds to match: each owner takes and lets go only its
@@ -838,36 +576,10 @@ func set_driver(kind: Driver) -> void:
 			rider.driver = null
 
 
-## The HUD's lines (scripts/hud.gd): the mode's own (ride_mode.gd's hud()), or a timed run's, and then the trick line.
-func _update_hud() -> void:
-	if mode:
-		mode.hud(hud)
-		return
-	hud.run_line(course.name)
-	hud.progress_line()
-	hud.ghost_gap()
-	hud.positions.text = ""
-	hud.update_trick()
-
-
-func _load_best() -> void:
-	var d = WholeFile.read_json(save_dir.path_join(BEST_FILE))
-	if d is Dictionary:
-		best = d
-		Bests.migrate_boost_marks(best)
-
-
-func _save_best() -> void:
-	WholeFile.write(save_dir.path_join(BEST_FILE), JSON.stringify(best))
-
-
-## The markers (scripts/markers.gd) for the line about to be ridden: the mode's own, or the course's gates and banners.
+## The markers (scripts/markers.gd) for the line about to be ridden, supplied by its mode.
 func _build_markers() -> void:
 	markers.clear()
-	if mode:
-		mode.markers(markers)
-	else:
-		markers.course(course, terrain)
+	mode.markers(markers)
 
 
 ## The first gate past arc length t.
@@ -889,7 +601,7 @@ func _pass_gates(offset: float) -> void:
 
 
 ## A landing: the judges' scoring takes it, then the format, then the trick line says how it went.
-func _on_landed(l: Dictionary) -> void:
+func on_landed(l: Dictionary) -> void:
 	var paid: int = scoring.landed(l)
 	if mode:
 		mode.landed(l)
@@ -897,7 +609,7 @@ func _on_landed(l: Dictionary) -> void:
 
 
 ## A fall: the scoring takes it, then the format, then the trick line says what it was into.
-func _on_crashed(c: Dictionary) -> void:
+func on_crashed(c: Dictionary) -> void:
 	scoring.crashed(c)
 	if mode:
 		mode.crashed(c)
@@ -938,7 +650,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 
 ## Rides the event's next stage: the count at the start, the rider and the others in place (ride_mode.gd's start_stage()).
 func start_stage() -> void:
-	_result = Result.RIDING
+	result_state = Result.RIDING
 	player_finish = INF
 	_clear_others()
 	start_run(_event_course)
@@ -958,7 +670,7 @@ func _clear_others() -> void:
 ## The event, or the free-ride, let go: on every new start and at the menu, whatever was ridden.
 func end_event() -> void:
 	_event_assists = []
-	_finish_wait = -1.0
+	timed_ride.finish_wait = -1.0
 	ghosts.stop()  # a run left, into a free-ride or another event: its recording and its ghost go with it
 	_clear_others()
 	free_ride_mode.stop()  # the walker, the cross-country plank, the session, the put-back's wait, the heli and the map
@@ -976,7 +688,7 @@ func end_event() -> void:
 	free_ride_mode.set_lapse(1)  # a survival's slow time, and a free-ride's lapse
 	tour_allowed = false  # and with it the step-up's budget
 	stopping = false
-	_result = Result.RIDING
+	result_state = Result.RIDING
 	autopilot_on = false
 
 
@@ -996,7 +708,7 @@ func new_autopilot():
 	return bot
 
 
-func _toggle_autopilot() -> void:
+func toggle_autopilot() -> void:
 	if on_foot:
 		walker.toggle_pilot(free_ride_seed if free_ride_seed >= 0 else Time.get_ticks_usec())
 		return
@@ -1010,18 +722,13 @@ func _toggle_autopilot() -> void:
 
 
 ## Enter after a run: the same run again, the event's next stage, or the event again once it is over.
-func _next() -> void:
+func next_run() -> void:
 	if active_event.is_empty():
 		start_run(course)
-	elif _result == Result.OVER:
+	elif result_state == Result.OVER:
 		restart_event()
-	elif _result == Result.READY_NEXT:
+	elif result_state == Result.READY_NEXT:
 		start_stage()
-
-
-## What a run is kept and raced under: a line and a rider, whether timed or an event's (ride_mode.gd's ghost_key()).
-func _ghost_key() -> String:
-	return mode.ghost_key() if mode else best_key(course)
 
 
 ## Once the rider and the others are in: the stage's result, and the event's when it is the last. Each format's result
@@ -1031,7 +738,7 @@ func _stage_result() -> void:
 		return
 	_event_assists = event_used()  # a stage's result is taken: what it used now counts for the event, not at the line
 	var over: bool = mode.result()
-	_result = Result.OVER if over else Result.READY_NEXT
+	result_state = Result.OVER if over else Result.READY_NEXT
 	if over:
 		career.save()
 		hud.middle.text += "\nEnter: again   Esc: events"

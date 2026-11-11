@@ -36,7 +36,7 @@ func _init(the_ride) -> void:
 
 ## The panel's rows, under the HUD it was added to: the title, the career's note, the free-ride's start, the rider picker,
 ## the events over the runs (scrolled together), the help line and the settings. ride.gd adds the controls page's button
-## after these (_build_pause(), add_controls()).
+## after these (ride_pause.gd's build(), add_controls()).
 func build() -> void:
 	box = VBoxContainer.new()
 	add_child(box)
@@ -207,7 +207,7 @@ func fill_runs() -> void:
 		var b := Button.new()
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
 		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
-				c.points[0].y - c.points[-1].y, c.length / 1000.0, Bests.line(ride.best, ride.best_key(c), _shown_time), ride.spot_book.run_text(c)]
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, Bests.line(ride.best, ride.timed_ride.best_key(c), _shown_time), ride.spot_book.run_text(c)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(ride.start_run.bind(c))
@@ -237,11 +237,11 @@ func fill_runs() -> void:
 func _trick_button(c) -> Button:
 	var b := Button.new()
 	b.name = "Trick"
-	b.text = "Trick" + Bests.line(ride.best, Scoring.best_key(ride.best_key(c)), func(top: float, _cat: String) -> String:
+	b.text = "Trick" + Bests.line(ride.best, Scoring.best_key(ride.timed_ride.best_key(c)), func(top: float, _cat: String) -> String:
 		var medal := Events.medal_for_score(top, Scoring.medals_for(c.length))
 		return Scoring.comma(int(top)) + (" %s" % medal.capitalize() if medal != "" else ""))
 	b.add_theme_font_size_override("font_size", 16)
-	b.pressed.connect(ride.start_trick.bind(c))
+	b.pressed.connect(ride.timed_ride.start_trick.bind(c))
 	return b
 
 
