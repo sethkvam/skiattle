@@ -447,10 +447,9 @@ func _race() -> void:
 	scroll.scroll_vertical = int(ride.picker.menu_list.position.y)
 	await _frames(10)
 	await _shoot("ride_picker_runs.png")
-	scroll.scroll_horizontal = 10000  # what the panel's width hides
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)  # the last rows: the buses, their routes wrapped (U2)
 	await _frames(10)
-	await _shoot("ride_picker_runs_scrolled_right.png")
-	scroll.scroll_horizontal = 0
+	await _shoot("ride_picker_buses.png")
 	var row: Button = ride.picker.menu_list.get_child(0).get_child(0)
 	_report["picker"] = {"row": row.text, "row_px": row.size, "spots": ride.spot_book.count(), "list_px": scroll.size,
 			"text_px": row.get_theme_font("font").get_string_size(row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, row.get_theme_font_size("font_size"))}

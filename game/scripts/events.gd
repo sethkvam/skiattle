@@ -311,14 +311,14 @@ class Career:
 			return ""
 		return MEDALS[mini(clean if clean >= 0 else MEDALS.size(), assisted if assisted >= 0 else MEDALS.size())]
 
-	## Event id's medals as the picker shows them, each labelled: "   Gold clean   Gold assisted (web)".
-	func medal_line(id: String) -> String:
+	## Event id's medals, each labelled: "   Gold clean   Gold assisted (web)". sep goes before each, as in Bests.line().
+	func medal_line(id: String, sep := "   ") -> String:
 		var out := ""
 		if medals.has(id):
-			out += "   %s%s" % [String(medals[id]).capitalize(), Bests.tag([])]
+			out += "%s%s%s" % [sep, String(medals[id]).capitalize(), Bests.tag([])]
 		var assisted: String = Bests.key_in(id, Bests.ASSISTED)
 		if medals.has(assisted):
-			out += "   %s%s" % [String(medals[assisted]).capitalize(), Bests.tag(Bests.how(medals, id))]
+			out += "%s%s%s" % [sep, String(medals[assisted]).capitalize(), Bests.tag(Bests.how(medals, id))]
 		return out
 
 	## Keeps value as event id's best `key` in the category these assists make it, if it beats the one kept there:

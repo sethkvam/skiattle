@@ -1,0 +1,193 @@
+## The run picker's layout (task U2), for test_events.gd on Seattle and test_resort_events.gd on Crystal: at
+## 1920 x 1080 and 1280 x 720, with the career at its widest (a clean and an assisted best with every assist on the
+## longest-named run and on its Trick variant, and a best and a medal of each category on every event) and every fold
+## open, every button in the scroll lies inside the scroll's visible rect, the scroll inside the screen, nothing scrolls
+## sideways, and each button's text fits it, its wrapped lines too. Headless Godot shapes text as a display does, so the
+## widths are a display's; it draws nothing. What the check changed (the career, the bests, the folds, the root's size) goes
+## back as it was before it returns.
+extends RefCounted
+
+const Bests = preload("res://scripts/bests.gd")
+const Scoring = preload("res://scripts/scoring.gd")
+
+const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
+## Every assist a result can use (scoring.gd's assists()): the longest assisted line.
+const EVERY_ASSIST: Array[String] = [Bests.BOOST, Bests.WEB]
+## The widest values each best can show: a time over a minute, a place, a judged score, survival's time and kills, and
+## a Trick score in the hundreds of thousands.
+const WIDEST := {"time_s": 86.77, "place": 3.0, "score": 88.25, "survived_s": 301.5, "kills": 1234.0}
+const TRICK_SCORE := 123456.0
+
+
+## The picker on a fresh career: run 1's row inside the scroll's visible rect, unscrolled. Prints what sits above it.
+static func first_screen(tree: SceneTree, ride: Node, check: Callable) -> bool:
+	var root := tree.get_root()
+	var was := root.size
+	root.size = SIZES[0]
+	await _settle(tree)
+	var scroll := _scroll(ride)
+	var row: Control = ride.picker.menu_list.get_child(0)
+	var view := scroll.get_global_rect()
+	var at := row.get_global_rect()
+	var above := 0
+	for c in ride.picker.event_list.get_children():
+		if c.is_visible_in_tree():
+			above += 1
+	var ok: bool = check.call("a fresh picker shows run 1 unscrolled: its row at %.0f-%.0f px of the scroll's 0-%.0f, under %d rows of events and headings"
+			% [at.position.y - view.position.y, at.end.y - view.position.y, view.size.y, above],
+			scroll.scroll_vertical == 0 and at.position.y >= view.position.y and at.end.y <= view.end.y)
+	root.size = was
+	await _settle(tree)
+	return ok
+
+
+## The picker at its widest, at each size: every button and label in the scroll inside its visible rect, the scroll on
+## the screen and not scrolling sideways, and every button's text inside the button.
+static func widest(tree: SceneTree, ride: Node, check: Callable) -> bool:
+	var picker: Control = ride.picker
+	var root := tree.get_root()
+	var was := {"size": root.size, "best": ride.best.duplicate(true), "medals": ride.career.medals.duplicate(true),
+			"career_best": ride.career.best.duplicate(true), "folds": picker._folds_open.duplicate()}
+	var longest = ride.courses.reduce(func(a, c): return c if c.name.length() > a.name.length() else a)
+	_fill_career(ride, longest)
+	picker.fill_runs()
+	for f in picker.find_children("Fold_*", "", true, false):
+		f.get_node("Toggle").button_pressed = true
+	var ok := true
+	for size in SIZES:
+		root.size = size
+		await _settle(tree)
+		ok = _inside(ride, size, longest, check) and ok
+	for pair in [[ride.best, was.best], [ride.career.medals, was.medals], [ride.career.best, was.career_best], [picker._folds_open, was.folds]]:
+		pair[0].clear()  # in place: the ride's parts hold these dictionaries
+		pair[0].merge(pair[1])
+	picker.fill_runs()
+	root.size = was.size
+	await _settle(tree)
+	return ok
+
+
+static func _fill_career(ride: Node, longest) -> void:
+	var key: String = ride.timed_ride.best_key(longest)
+	_both(ride.best, key, WIDEST.time_s)
+	_both(ride.best, Scoring.best_key(key), TRICK_SCORE)
+	for e in ride.events_data.get("events", []):
+		for kind: String in e.get("riders", [""]):
+			var id: String = ride.career_id(e, kind)
+			var b := {}
+			for k: String in WIDEST:
+				_both(b, k, WIDEST[k])
+			ride.career.best[id] = b
+			ride.career.medals[id] = "bronze"
+			ride.career.medals[Bests.key_in(id, Bests.ASSISTED)] = "silver"
+			ride.career.medals[Bests.HOW_PREFIX + id] = EVERY_ASSIST.duplicate()
+
+
+## A clean best and an assisted one with every assist, under key.
+static func _both(book: Dictionary, key: String, value: float) -> void:
+	book[key] = value
+	book[Bests.key_in(key, Bests.ASSISTED)] = value
+	book[Bests.HOW_PREFIX + key] = EVERY_ASSIST.duplicate()
+
+
+static func _inside(ride: Node, size: Vector2i, longest, check: Callable) -> bool:
+	var scroll := _scroll(ride)
+	var screen := scroll.get_viewport_rect()
+	var view := scroll.get_global_rect()
+	var bar := scroll.get_v_scroll_bar()
+	if bar.visible:
+		view.size.x -= bar.size.x
+	var outside := {}  # each kind of row: [how many past the edge, how many, the widest past it]
+	var cut := PackedStringArray()
+	var buttons := 0
+	var lines := 0
+	for c: Control in scroll.find_children("*", "Control", true, false):
+		if not c.is_visible_in_tree() or not (c is Button or c is Label):
+			continue
+		var r := c.get_global_rect()
+		var kind := _kind(c)
+		var o: Array = outside.get(kind, [0, 0, null])
+		o[1] += 1
+		if r.position.x < view.position.x - 0.5 or r.end.x > view.end.x + 0.5:
+			o[0] += 1
+			if o[2] == null or r.end.x > o[2].get_global_rect().end.x:
+				o[2] = c
+		outside[kind] = o
+		if c is Button:
+			buttons += 1
+			var fit := _fits(c)
+			lines += fit.lines
+			if not fit.ok:
+				cut.append("%s '%s': %s" % [c.name, _first(c.text), fit.why])
+	var row: Node = ride.picker.menu_list.get_child(ride.courses.find(longest))
+	var ok: bool = check.call("%d x %d: the scroll %.0f px wide at x %.0f on a %.0f x %.0f screen, sideways scroll %s"
+			% [size.x, size.y, view.size.x, view.position.x, screen.size.x, screen.size.y,
+			"off" if scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED else "on"],
+			screen.encloses(scroll.get_global_rect()) and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED)
+	var past := PackedStringArray()
+	for kind: String in outside:
+		var o: Array = outside[kind]
+		if o[0] > 0:
+			past.append("%s %d of %d, the widest '%s' to x %.0f" % [kind, o[0], o[1], _first(o[2].text), o[2].get_global_rect().end.x])
+	ok = check.call("%d x %d: %d buttons in %d lines, every best and medal held, every fold open: inside the scroll's x %.0f-%.0f (past it: %s)"
+			% [size.x, size.y, buttons, lines, view.position.x, view.end.x, "; ".join(past) if not past.is_empty() else "none"], past.is_empty()) and ok
+	ok = check.call("%d x %d: every button's text fits it (cut: %s)" % [size.x, size.y, ", ".join(cut.slice(0, 6)) + (" and %d more" % (cut.size() - 6) if cut.size() > 6 else "")],
+			cut.is_empty()) and ok
+	var run: Button = row.get_child(0)
+	var trick: Button = row.get_node("Trick")
+	return check.call("%d x %d: the longest-named run's row, %s and its Trick, %s" % [size.x, size.y, _shown(run), _shown(trick)], true) and ok
+
+
+## Whether button b shows all of its text: shaped as the button shapes it, wrapped to its width if it wraps, every line
+## no wider than the button's inside and all of them no taller. {ok, lines, why}
+static func _fits(b: Button) -> Dictionary:
+	var inner := b.size - b.get_theme_stylebox("normal").get_minimum_size()
+	var p := TextParagraph.new()
+	p.add_string(b.text, b.get_theme_font("font"), b.get_theme_font_size("font_size"))
+	var wraps := b.autowrap_mode != TextServer.AUTOWRAP_OFF
+	p.break_flags = TextServer.BREAK_MANDATORY | (TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE if wraps else 0)
+	if wraps:
+		p.width = inner.x
+	var w := 0.0
+	for i in p.get_line_count():
+		w = maxf(w, p.get_line_width(i))
+	var h := p.get_size().y
+	var ok := w <= inner.x + 0.5 and h <= inner.y + 0.5 and not b.clip_text
+	return {"ok": ok, "lines": p.get_line_count(), "why": "%d lines, %.0f x %.0f px of text in %.0f x %.0f" % [p.get_line_count(), w, h, inner.x, inner.y]}
+
+
+## Which kind of row c is, for the report: a run, its Trick, an event, a bus, a fold's toggle or a heading.
+static func _kind(c: Control) -> String:
+	if c is Label:
+		return "headings"
+	var n := String(c.name)
+	if n == "Trick":
+		return "Tricks"
+	for prefix in ["Event_", "Bus_", "Toggle"]:
+		if n.begins_with(prefix):
+			return {"Event_": "events", "Bus_": "buses", "Toggle": "folds"}[prefix]
+	return "runs" if c.get_parent() is HBoxContainer else "other buttons"
+
+
+static func _shown(b: Button) -> String:
+	return "%.0f px wide, %d lines: '%s'" % [b.size.x, _fits(b).lines, b.text.replace("\n", " / ").strip_edges()]
+
+
+static func _first(text: String) -> String:
+	var t := text.get_slice("\n", 0).strip_edges()
+	return t if t.length() <= 40 else t.left(37) + "..."
+
+
+## The scroll the events and runs are in.
+static func _scroll(ride: Node) -> ScrollContainer:
+	var n: Node = ride.picker.event_list
+	while not n is ScrollContainer:
+		n = n.get_parent()
+	return n
+
+
+## Three frames: a container sorts its children at the end of one, and a wrapping button takes its height from the width
+## the sort gave it, so its row sorts again on the next.
+static func _settle(tree: SceneTree) -> void:
+	for i in 3:
+		await tree.process_frame

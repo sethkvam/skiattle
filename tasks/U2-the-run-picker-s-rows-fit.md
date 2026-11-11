@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: night/U2-the-run-picker-s-rows-fit
 
 ## Task
 

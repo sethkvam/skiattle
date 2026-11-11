@@ -85,11 +85,12 @@ static func mark(assists: Array) -> String:
 
 
 ## Both bests of key, labelled, for a menu: "   clean best 1:30.00   assisted best 1:25.00 (boost)", with only those
-## that exist. shown takes the value and the category, and gives the text for it.
-static func line(book: Dictionary, key: String, shown: Callable) -> String:
+## that exist. shown takes the value and the category, and gives the text for it. sep goes before each best: the run
+## picker passes a line break, to show each on a line of its own (task U2).
+static func line(book: Dictionary, key: String, shown: Callable, sep := "   ") -> String:
 	var out := ""
 	if book.has(key):
-		out += "   %s best %s" % [CLEAN, shown.call(book[key], CLEAN)]
+		out += "%s%s best %s" % [sep, CLEAN, shown.call(book[key], CLEAN)]
 	if book.has(ASSISTED_PREFIX + key):
-		out += "   %s best %s (%s)" % [ASSISTED, shown.call(book[ASSISTED_PREFIX + key], ASSISTED), ", ".join(PackedStringArray(how(book, key)))]
+		out += "%s%s best %s (%s)" % [sep, ASSISTED, shown.call(book[ASSISTED_PREFIX + key], ASSISTED), ", ".join(PackedStringArray(how(book, key)))]
 	return out
