@@ -17,7 +17,8 @@ const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double"
 ## result breaks across two lines only when a line of them is wider than the row (task U2): a line for each category,
 ## clean then assisted, with a run's best, or an event's bests and its medal, in it.
 const UNDER := "\n      "
-## What each event format keeps of a result, in the order its button shows them (the modes' career.keep() calls).
+## The results the picker shows of each event format, in the order its button shows them: the keys the picker read
+## before U2. The modes keep more (a cross's qualification_s, a race's time_s, a survival's level) that it doesn't show.
 const KEPT := {"banked_slalom": ["time_s"], "timed": ["time_s"], "cross": ["place"], "race": ["place"], "slopestyle": ["score"],
 		"big_air": ["score"], "freeride": ["score", "time_s"], "biathlon": ["time_s"], "survival": ["survived_s"]}
 

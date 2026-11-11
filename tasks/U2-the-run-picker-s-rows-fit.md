@@ -1,7 +1,7 @@
 # U2: The run picker's rows fit its panel
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/U2-the-run-picker-s-rows-fit
@@ -45,17 +45,17 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 
 ## Done when
 
-- [ ] A headless layout check sets the root to 1920 × 1080 and 1280 × 720, fills the picker on Seattle and on Crystal with a
+- [x] A headless layout check sets the root to 1920 × 1080 and 1280 × 720, fills the picker on Seattle and on Crystal with a
       career that holds a clean and an assisted best with every assist on the longest-named run, and a medal on every
       event, opens every fold, and reads `get_global_rect()`: every run button, Trick button and event button lies inside
       the scroll's visible rect horizontally, the scroll's `horizontal_scroll_mode` is off, and each button's whole text
       shows (no clipped glyphs: the text's measured width, or its wrapped lines, fit the button).
-- [ ] The check fails on `main` as it stands for the run row and the event row above, and the PR shows that output.
-- [ ] Headless, on a fresh career on Seattle, run 1's row lies inside the scroll's visible rect without scrolling, or the PR
+- [x] The check fails on `main` as it stands for the run row and the event row above, and the PR shows that output.
+- [x] Headless, on a fresh career on Seattle, run 1's row lies inside the scroll's visible rect without scrolling, or the PR
       gives L4's count of what sits above it and the owner's word that it stays.
 - [ ] `test_events.gd`, `test_bus.gd`, `test_career.gd`, `test_resort_events.gd` and `test_ride_mode.gd` pass with no check
       dropped, and `tools/validate.sh` passes.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 - [ ] A person looks at `capture_ride.gd`'s picker frames at 1920 × 1080 on a display: no row is cut, every Trick button sits
       on the panel, and the first screen shows runs. This also answers L4's open box.
 
@@ -64,3 +64,26 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 ### 2026-11-06
 
 Filed from #72's renders.
+
+### 2026-11-10
+
+Taken on `night/U2-the-run-picker-s-rows-fit`. P3 had moved the picker into `game/scripts/run_picker.gd`, so the work is
+there, not in `ride.gd`. The scroll no longer moves sideways, and every row in it wraps at the scroll's width
+(`Button.autowrap_mode`). A row's results go on lines under its first line, one line per category, and a Trick keeps its
+short lines unwrapped. The README has the measurements, under "The picker's rows". `game/tools/picker_layout.gd` is the
+check, run from `test_events.gd` on Seattle and `test_resort_events.gd` on Crystal. On `main` it fails: every row on both
+maps runs out to x 1,973–2,023, past the scroll's right edge at 792 (the PR has the output).
+
+What L4 left: on `main`, a fresh career on Seattle shows run 1's row 340 px down the 640 px scroll, unscrolled, under
+L4's 5 events, the Races fold and three headings. It now starts at 368 px, 508 px with a clean medal on every event, and
+648 px when both categories are held on every event.
+
+The ride review found that `test_spot_book.gd` wanted a run's spots last on its button. The spots stay on the first line,
+and Q1's check now reads that line. It also found that the layout check couldn't fail on a row that stopped wrapping;
+the check now asserts the scroll stays at its 760 px.
+
+For a person: run `capture_ride.gd`'s `pause` and `race` views on a display and look at the picker frames
+(`ride_picker_fresh.png`, `ride_picker_fresh_runs.png`, `ride_picker_events.png`, `ride_picker_runs.png`, and
+`ride_picker_buses.png`, which replaces the scrolled-right frame). Check that no row is cut, every Trick button sits on
+the panel, and the first screen shows runs. Also judge whether the four Seattle rows that wrap a word onto a second
+line read well at 760 px, or whether the panel should be 805 px.
