@@ -77,7 +77,7 @@ func build() -> void:
 	menu_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lists.add_child(menu_list)
 	var help := Label.new()
-	help.text = "1-9 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
+	help.text = "1-9, 0 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
 	_add_settings_entry()
 

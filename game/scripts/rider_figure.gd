@@ -1019,7 +1019,7 @@ func angles() -> Dictionary:
 	return out
 
 
-## A joint by name (Pelvis, HipL, KneeR, WristL ...), for a test.
+## A joint by name (Pelvis, HipL, KneeR, WristL ...), for the biathlon's rifle (ride_mode.gd) and for a test.
 func joint(joint_name: String) -> Node3D:
 	return find_child(joint_name, true, false)
 

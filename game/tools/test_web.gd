@@ -1,5 +1,5 @@
 # Webs in the city, in res://seattle.tscn, headless (the rope's own numbers are in test_rider_physics.gd):
-#   godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd [-- --search [--speed m/s]]
+#   godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd [-- --search | --shots]
 # - How often a shot sticks: from every SAMPLE_M of the hand-picked runs, looking along the run, by run. Only
 #   reports, apart from the cost of a shot, which has a budget: a shot is all its rays in one frame.
 # - The terrain is no anchor: a ray down through it finds the terrain, and the web's ray goes through.
@@ -83,8 +83,8 @@ func _run() -> void:
 	ok = await _terrain_no_anchor(rider) and ok
 	ok = _landmarks(rider) and ok
 	if "--shots" in args:  # only how often a shot sticks
-		await _how_often(rider)
-		quit(0)
+		ok = await _how_often(rider) and ok
+		quit(0 if ok else 1)
 		return
 	for path in PROFILES:
 		rider.profile = load(path)

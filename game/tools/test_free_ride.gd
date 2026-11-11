@@ -25,7 +25,6 @@
 extends SceneTree
 
 const Biathlon = preload("res://scripts/biathlon.gd")
-const Events = preload("res://scripts/events.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Scoring = preload("res://scripts/scoring.gd")

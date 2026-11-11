@@ -17,7 +17,7 @@ const NOISE := 3            # points either way a judge's impression may differ,
 ## Judged hits a slopestyle's difficulty is averaged over: FIS Level A asks at least 6 (ICR 3102.3.3).
 const SLOPESTYLE_HITS := 6
 const CRASH_CAP := 25.0     # the most an impression can be of a run with a crash, a game value
-const STOP_MS := 1.0        # m/s, under which a rider has stopped (ride.gd's MAT_STOP_MS)
+const STOP_MS := 1.0        # m/s, under which a rider has stopped (biathlon_ride.gd's MAT_STOP_MS)
 const SLIP_MS := 6.0        # m/s, under which a slide across the skis is a side-slip (the profiles' skate_max), not a turn
 const SLIP_SKID := 0.7      # share of the speed across the skis at which rider.gd's carve gives nothing back
 const CARVE_SKID := 0.35    # ... and under which it gives back all it can
@@ -316,8 +316,8 @@ static func _air_style(airs: Array) -> float:
 	return 2.0 * minf(v, 1.0) - 1.0
 
 
-## Where a format's jumps land, from J1's features: [{origin, along, right, half_w, from, to, top_m,
-## knuckle}], with along and right the feature's axes on the map. top_m is the height over the lip at
+## Where a format's jumps land, from J1's features: [{origin, along, right, half_w, knuckle, foot,
+## top_m}], with along and right the feature's axes on the map. top_m is the height over the lip at
 ## the top of its soft speeds, with the pop: (v sin takeoff + POP_LIP)²/2g.
 static func landings_of(features: Dictionary, event_kind: String) -> Array:
 	var out := []

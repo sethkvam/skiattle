@@ -406,12 +406,13 @@ func _nearest_zombies(run: Variant) -> Array:
 	return near.map(func(e: Array) -> Vector3: return e[1])
 
 
-## Each other rider's snow where it is, and its landings and crashes there.
+## Each other rider's snow where it is, and its landings and crashes there. A rider the game hides (the field on a
+## cross's qualification, which the rider rides alone) is silent.
 func _read_others(delta: float) -> void:
 	var list: Array = _ride.others
 	for i in others.size():
 		var loop: Loop = others[i]
-		if i >= list.size() or not is_instance_valid(list[i].rider):
+		if i >= list.size() or not is_instance_valid(list[i].rider) or not list[i].rider.visible:
 			loop.level(SILENT_DB, delta)
 			continue
 		var r: Node = list[i].rider

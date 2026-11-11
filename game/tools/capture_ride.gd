@@ -23,7 +23,6 @@
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
-const Features = preload("res://scripts/features.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Heli = preload("res://scripts/heli.gd")
 const Secrets = preload("res://scripts/secrets.gd")
@@ -75,6 +74,11 @@ func _run() -> void:
 	var todo := OS.get_cmdline_user_args()
 	if todo.is_empty():
 		todo = PackedStringArray(VIEWS)
+	for view in todo:
+		if not view in VIEWS:
+			push_error("capture_ride: no view '%s'; the views are %s" % [view, ", ".join(PackedStringArray(VIEWS))])
+			quit(1)
+			return
 	DirAccess.make_dir_recursive_absolute(OUT)
 	FileAccess.open(OUT + ".gdignore", FileAccess.WRITE).close()  # screenshots are not game assets
 	Engine.max_fps = 0

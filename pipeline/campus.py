@@ -640,11 +640,9 @@ def mix(a, b, t):
 
 GLASS = (40, 48, 58)
 DOOR = (52, 40, 34)
-CAST = (212, 200, 184)            # cast stone / terra cotta trim (photographs)
 SUZ_CAST = (214, 196, 182)        # Suzzallo's pinkish terra cotta
 SUZ_BRICK = (170, 116, 82)        # Suzzallo's tapestry brick between the Reading Room windows
 SUZ_SLATE = (112, 132, 128)       # green-grey slate (MK03217, Martin Kraft)
-COPPER = (96, 146, 126)
 QUAD_BRICK = (134, 84, 68)        # the Quad's red-brown tapestry brick (HMPinnsvinet, Joe Mabel, Cody Logan)
 QUAD_CAST = (206, 196, 188)       # its pinkish-grey cast stone
 QUAD_SLATE = (100, 122, 112)      # green-grey slate
