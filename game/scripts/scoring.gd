@@ -295,7 +295,7 @@ class Session:
 		return "   +%s x%d" % [load("res://scripts/scoring.gd").comma(points), score.multiplier()]
 
 	## The score at the end of the HUD's top column, under the trick line, and the meter at the top of its bars' column,
-	## over the distance line (ride.gd's _build_hud_stacks()). Both hidden until a run's mode shows one.
+	## over the distance line (hud.gd's _build_stacks()). Both hidden until a run's mode shows one.
 	func build_hud(top: Container, bars: Container) -> void:
 		_score_label = Label.new()
 		_score_label.name = "Score"

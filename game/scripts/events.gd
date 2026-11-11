@@ -41,7 +41,7 @@ const FORM_S := 1.0       # s, one standard deviation of a rival's form in a hea
 static var career_path := "user://career.json"
 
 
-## events.json: {venues, cross_field, events}.
+## events.json: {about, venues, cross_field, about_rivals, rivals, race_rivals, events}.
 static func load_file(path := FILE) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	return d if d is Dictionary else {"venues": {}, "cross_field": {}, "events": []}
@@ -232,7 +232,7 @@ class Career:
 	var best := {}
 	var tricks := {}
 	var grudges := {}
-	var note := ""        # what the load found wrong with the file, for the menu to say (ride.gd); "" when nothing was
+	var note := ""        # what the load found wrong with the file, for the menu to say (run_picker.gd); "" when nothing was
 	var dirty := false    # changed since the file was last written
 	var writes := 0       # times the file has been written, which the tests count
 	var _held := false    # a file that isn't whole and couldn't be moved aside: nothing writes over it
@@ -530,19 +530,6 @@ class Bracket:
 
 	func place_of(id: String) -> int:
 		return places.find(id) + 1
-
-	## The bracket as text, a line per heat: "Quarterfinal 1: 1 You, 2 Rider H, ...".
-	func describe() -> String:
-		var lines := []
-		for r in rounds:
-			for heat in r.heats:
-				var who := []
-				var ids: Array = heat.order if not heat.order.is_empty() else heat.riders
-				for i in ids.size():
-					who.append(("%d %s" % [i + 1, riders[ids[i]].name]) if not heat.order.is_empty()
-							else riders[ids[i]].name)
-				lines.append("%s: %s" % [heat.name, ", ".join(PackedStringArray(who))])
-		return "\n".join(PackedStringArray(lines))
 
 	func _round(heats: Array) -> Dictionary:
 		var h := heats.size()

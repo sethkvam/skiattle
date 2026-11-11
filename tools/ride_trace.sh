@@ -16,6 +16,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run from
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 godot=${GODOT:-}
@@ -56,7 +57,7 @@ record)
 		for rider in ${TRACE_RIDERS:-ski snowboard snowskate}; do
 			echo "$area $rider"
 		done
-	done | xargs -P "${TRACE_JOBS:-3}" -L 1 sh "$0" one "$dir"
+	done | xargs -P "${TRACE_JOBS:-3}" -L 1 sh "$self" one "$dir"
 	echo "ride_trace: recorded in $(($(date +%s) - t0)) s"
 	;;
 diff)
@@ -77,7 +78,7 @@ compare)
 	exec python3 -I tools/ride_compare.py "$2" "$3"
 	;;
 *)
-	sed -n 2,15p "$0" >&2
+	sed -n 2,15p "$self" >&2
 	exit 2
 	;;
 esac

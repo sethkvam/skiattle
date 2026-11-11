@@ -11,7 +11,7 @@ extends Node
 ##
 ## Medium is the look the game had before these settings: full resolution, 4x MSAA, Godot's default
 ## four shadow cascades over 3 km, the procedural sky and no ambient occlusion. High and Ultra add the
-## look pass; which of them holds 60 fps is a prediction until tools/bench.gd is run on a display.
+## look pass; the owner's bench of 2026-10-23 (tools/bench.gd, README, Graphics settings) held 60 fps on all four.
 ##
 ## SKIATTLE_PRESET=<low|medium|high|ultra> in the environment applies that preset for the run without
 ## saving it (for tools/capture.gd before and after), whatever the file says. A change on the screen in that run
@@ -59,7 +59,7 @@ const DISPLAY_DEFAULTS := {"window_mode": "windowed", "resolution": "1920x1080",
 const SOUND_DEFAULTS := {"volume_master": 1.0, "volume_effects": 1.0, "volume_wind": 0.8}
 const VOLUME_BUS := {"volume_master": &"Master", "volume_effects": &"Effects", "volume_wind": &"Wind"}
 const MUTED_DB := -80.0
-## What each preset sets. Medium is the game before these settings; High and Ultra are predictions.
+## What each preset sets. Medium is the game before these settings; High and Ultra add the look pass.
 const PRESETS := {
 	"low": {"render_scale": 0.67, "upscaler": "fsr", "msaa": "off", "taa": false, "screen_aa": "fxaa",
 			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "sky": "procedural"},
@@ -364,7 +364,7 @@ func _apply_map_later(ref: WeakRef) -> void:
 		apply_map(node)
 
 
-## The settings screen, for the run picker (ride.gd) to add to its HUD.
+## The settings screen, for the run picker (run_picker.gd) to add to its HUD.
 func make_screen() -> Control:
 	var s: Control = SettingsScreen.new()
 	s.settings = self

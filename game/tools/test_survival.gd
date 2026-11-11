@@ -7,7 +7,7 @@
 #   4. level-ups: three choices, only upgrades with the slots full, the slow time and the pick after 5 s;
 #      every rider field unchanged by every upgrade; a ride trace with zombies equal to one without;
 #   5. a course ridden mid-event: checkpoints, a chest, no reset for leaving it, the shuttle;
-#   6. the cost of 300 zombies a tick, printed;
+#   6. the cost of 300 zombies a tick, held to its budget (BUDGET_MS);
 #   7. the event under the autopilot from its gate to its end, on skis and the board, into the career file.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_survival.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.

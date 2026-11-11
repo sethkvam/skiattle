@@ -21,7 +21,7 @@ import rasterio
 from rasterio.features import rasterize
 from scipy.ndimage import binary_dilation
 from scipy.spatial import cKDTree
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point
 
 import config
 

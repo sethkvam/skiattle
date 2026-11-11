@@ -23,6 +23,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run from
 cd "$root"
 
 field() { # field <file> <name> -> value, or "-"
@@ -48,7 +49,7 @@ boxes() { # boxes <file> -> "ticked total" inside ## Done when
 
 cmd_open() {
 	subjects=$(git log --format=%s 2>/dev/null || true)
-	for f in tasks/[A-Z][0-9]-*.md; do
+	for f in tasks/[A-Z][0-9]*-*.md; do
 		[ "$(field "$f" State)" = closed ] && continue
 		id=$(id_of "$f")
 		pr=""
@@ -60,7 +61,7 @@ cmd_open() {
 }
 
 closed_ids() {
-	for f in tasks/[A-Z][0-9]-*.md; do
+	for f in tasks/[A-Z][0-9]*-*.md; do
 		if [ "$(field "$f" State)" = closed ]; then id_of "$f"; printf '\n'; fi
 	done
 }
@@ -71,18 +72,18 @@ closed_ids() {
 # it, before the worker's first commit, and without asking GitHub.
 cmd_taken() {
 	{
-		for f in tasks/[A-Z][0-9]-*.md; do
+		for f in tasks/[A-Z][0-9]*-*.md; do
 			b=$(field "$f" Branch)
 			[ "$b" = "-" ] || echo "$(id_of "$f") $b"
 		done
 		git for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null | while read -r ref; do
-			case "$ref" in night/[A-Z][0-9]-*)
+			case "$ref" in night/[A-Z][0-9]*-*)
 				id=${ref#night/}
 				echo "${id%%-*} $ref"
 				continue
 				;;
 			esac
-			git diff --name-only main..."$ref" -- 'tasks/[A-Z][0-9]-*.md' 2>/dev/null | while read -r f; do
+			git diff --name-only main..."$ref" -- 'tasks/[A-Z][0-9]*-*.md' 2>/dev/null | while read -r f; do
 				if git show "$ref:$f" 2>/dev/null | grep -Eq '^Branch: *[^ -]'; then echo "$(id_of "$f") $ref"; fi
 			done
 		done
@@ -109,8 +110,8 @@ cmd_ready() {
 	taken=$(cmd_taken)
 	taken_ids=$(printf '%s\n' "$taken" | cut -d' ' -f1)
 	busy_lanes=$(printf '%s\n' "$taken" | busy_lanes)
-	order=$(sed -n 's/^[0-9]*\. *\([A-Z][0-9]\)[^A-Za-z0-9].*/\1/p' tasks/queue.md 2>/dev/null || true)
-	for f in tasks/[A-Z][0-9]-*.md; do
+	order=$(sed -n 's/^[0-9]*\. *\([A-Z][0-9][0-9]*\)[^A-Za-z0-9].*/\1/p' tasks/queue.md 2>/dev/null || true)
+	for f in tasks/[A-Z][0-9]*-*.md; do
 		[ "$(field "$f" State)" = closed ] && continue
 		case "$(field "$f" Status)" in ready-for-agent | blocked) ;; *) continue ;; esac
 		if printf '%s\n' "$taken_ids" | grep -qx "$(id_of "$f")"; then continue; fi
@@ -138,8 +139,8 @@ cmd_check() {
 	failed=0
 	fail() { echo "$1: $2" >&2; failed=1; }
 	ids=""
-	for f in tasks/[A-Z][0-9]-*.md; do ids="$ids $(id_of "$f")"; done
-	for f in tasks/[A-Z][0-9]-*.md; do
+	for f in tasks/[A-Z][0-9]*-*.md; do ids="$ids $(id_of "$f")"; done
+	for f in tasks/[A-Z][0-9]*-*.md; do
 		id=$(id_of "$f")
 		head -1 "$f" | grep -q "^# $id: ." || fail "$f" "first line must be '# $id: <title>'"
 		state=$(field "$f" State)
@@ -180,7 +181,7 @@ cmd_check() {
 	else
 		fail tasks/queue.md "missing"
 	fi
-	[ $failed = 0 ] && echo "tracker: ok ($(ls tasks/[A-Z][0-9]-*.md | wc -l | tr -d ' ') tasks)"
+	[ $failed = 0 ] && echo "tracker: ok ($(ls tasks/[A-Z][0-9]*-*.md | wc -l | tr -d ' ') tasks)"
 	return $failed
 }
 
@@ -206,5 +207,5 @@ taken) cmd_taken ;;
 branch) cmd_branch "${2:?usage: tools/tracker.sh branch ID}" ;;
 check) cmd_check ;;
 model) cmd_model "${2:?usage: tools/tracker.sh model ID}" ;;
-*) sed -n '2,22p' "$0" >&2; exit 2 ;;
+*) sed -n '2,22p' "$self" >&2; exit 2 ;;
 esac

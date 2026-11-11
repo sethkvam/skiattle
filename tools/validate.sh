@@ -5,7 +5,7 @@
 #
 #   tools/validate.sh            every step; --list names them, so this comment needn't
 #   tools/validate.sh quick      the steps a worker runs often (about a minute)
-#   tools/validate.sh city       quick, plus the city's (about 15 min more)
+#   tools/validate.sh city       quick, plus the city's (about 25 min more)
 #   GODOT=/path/to/godot tools/validate.sh
 #
 #   --list                       the mode's steps in order, running nothing
@@ -13,10 +13,10 @@
 #   --from <step>                start at that step, after a failure
 #   --only <step>[,<step>]       only those steps
 #
-# Only a whole mode prints "validate: ok". A run with --from or --only ends "validate: partial",
-# and the gate that counts is the whole one. A step that isn't Godot goes through run_step, so that
-# --list doesn't run it. Each step's line gives the load average, to tell a real failure from a busy
-# machine.
+# Only a whole mode prints "validate: ok". A run with --from or --only ends "validate: partial"; it is
+# a PR's gate when its steps are the ones tools/gate_steps.py printed (AGENTS.md, "The gate"). A step
+# that isn't Godot goes through run_step, so that --list doesn't run it. Each step's line gives the
+# load average, to tell a real failure from a busy machine.
 #
 # Each ski area passes when it rides at least its baseline below, on skis and on the
 # snowboard (D1). Since T1 and S3 every run rides, so the baselines are the run counts; a
@@ -29,10 +29,11 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run from
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
-usage() { sed -n 2,25p "$0" >&2; exit 2; }
+usage() { sed -n 2,28p "$self" >&2; exit 2; }
 while [ $# -gt 0 ]; do
 	case $1 in
 	quick | city | all) mode=$1 ;;
@@ -46,7 +47,7 @@ while [ $# -gt 0 ]; do
 done
 [ -z "$from" ] || [ -z "$only" ] || { echo "validate: --from or --only, not both" >&2; exit 2; }
 if [ "$listing" = 0 ]; then
-	steps=$(sh "$0" --list "$mode")
+	steps=$(sh "$self" --list "$mode")
 	for step in $from $(printf '%s' "$only" | tr ',' ' '); do
 		printf '%s\n' "$steps" | grep -qx "$step" || { echo "validate: no step \"$step\" in $mode; --list names them" >&2; exit 2; }
 	done
@@ -234,7 +235,8 @@ if [ "$mode" = all ]; then
 		if selected "tree_collision_$area" && ! python3 tools/tree_probe.py "$logdir/tree_probe_$area.json" "$area" >"$logdir/tree_probe_$area.log" 2>&1; then
 			echo "validate: tools/tree_probe.py $area failed" >&2
 			cat "$logdir/tree_probe_$area.log" >&2
-			fail "tree_probe_$area"
+			fail "tree_collision_$area"   # the step --from and --only know
+			continue
 		fi
 		run_godot "tree_collision_$area" 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe_$area.json"
 	done
@@ -260,7 +262,7 @@ if [ -n "$failed" ]; then
 	exit 1
 fi
 if [ -n "$from$only" ]; then
-	echo "validate: partial, not the gate: $ran steps passed in $(elapsed "$started")"
+	echo "validate: partial: $ran steps passed in $(elapsed "$started") (a PR's gate when they are the steps tools/gate_steps.py printed)"
 else
 	echo "validate: ok ($mode) in $(elapsed "$started")"
 fi
