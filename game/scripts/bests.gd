@@ -9,6 +9,7 @@ extends RefCounted
 
 const CLEAN := "clean"
 const ASSISTED := "assisted"
+const CATEGORIES: Array[String] = [CLEAN, ASSISTED]  # in the order a menu shows them: line(), Career.medal_line(), the picker
 const ASSISTED_PREFIX := "assisted: "
 const HOW_PREFIX := "assisted how: "
 const BOOST := "boost"
