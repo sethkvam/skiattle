@@ -1250,6 +1250,22 @@ func _wall_rides(world: Node3D) -> bool:
 	for b in site:
 		b.collision_layer = 1
 	await physics_frame
+	# A trunk standing 6 cm proud of the wall's face partway along (as spot 2231 has one): the ride goes on past it
+	# along the built wall, and comes down on the floor, as it does with no trunk there.
+	var trunk := _unbuilt_wall(world, Vector3(0.3, 8.0, 0.3), Vector3(-96.0, 4.0, -3.09))
+	rider = await _run_at_wall(world, 12.0, 25.0, true, 1.0)
+	for i in 180:
+		await physics_frame
+	var past: Dictionary = rider.wall_rides[0] if not rider.wall_rides.is_empty() else {}
+	good = not past.is_empty() and past.why == "floor" and rider.global_position.x > -95.0 and rider.crashes.is_empty()
+	print("a trunk in the wall's face, held: %s, %d crashes, at x %.1f  -> %s" % [
+			"ends " + past.why if not past.is_empty() else "no ride", rider.crashes.size(), rider.global_position.x, "PASS" if good else "FAIL"])
+	ok = ok and good
+	await _free(rider)
+	trunk[1].free()
+	PhysicsServer3D.free_rid(trunk[0])
+	PhysicsServer3D.free_rid(trunk[2])
+	await physics_frame
 	# Too hard into it is still a wall met: 16 m/s at 40° is 10.3 m/s into it.
 	rider = await _run_at_wall(world, 16.0, 40.0, true, 1.0)
 	for i in 60:

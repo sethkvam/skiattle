@@ -666,6 +666,22 @@ func _wall_ahead(offset: Vector3, n: Vector3) -> bool:
 	return not hit.is_empty() and absf(hit.normal.y) < WALL_RIDE_NY
 
 
+## Whether a built wall facing about n stands within RADIUS + 0.3 m behind the rider, looking past what isn't built
+## (a trunk, the terrain) as web.gd's rays do.
+func _built_behind(n: Vector3) -> bool:
+	var flat_n := Vector3(n.x, 0.0, n.z).normalized()
+	var skip: Array[RID] = [get_rid()]
+	for i in 4:
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position - flat_n * (RADIUS + 0.3), 1, skip)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty():
+			return false
+		if hit.collider is StaticBody3D:
+			return absf(hit.normal.y) < WALL_RIDE_NY and hit.normal.dot(n) > cos(deg_to_rad(WALL_RIDE_DEG))
+		skip.append(hit.rid)
+	return false
+
+
 ## On to the wall: the plank turns up it and the share `carve` of the energy of the speed into it goes
 ## up the wall, as a carve hands speed back along the skis, so the wall never adds speed. Met falling,
 ## that speed takes from the fall instead of turning it round. The impact takes mu of the speed into
@@ -752,22 +768,43 @@ func _ride_wall(dt: float) -> bool:
 		on_water = _floor_is_water()
 		_end_wall_ride("floor")
 		return true
+	# Only something built is the wall ridden (_can_ride_wall()). A trunk or the terrain met on the way is an obstacle:
+	# a crash when met too hard, else the ride goes on along the built wall, or round the bend below.
 	var hit: KinematicCollision3D = null
 	var most := -INF
+	var other: KinematicCollision3D = null
+	var other_into := -INF
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
-		if absf(c.get_normal().y) < WALL_RIDE_NY and -v.dot(c.get_normal()) > most:
+		if absf(c.get_normal().y) >= WALL_RIDE_NY:
+			continue
+		if not c.get_collider() is StaticBody3D:
+			if -v.dot(c.get_normal()) > other_into:
+				other = c
+				other_into = -v.dot(c.get_normal())
+		elif -v.dot(c.get_normal()) > most:
 			hit = c
 			most = -v.dot(c.get_normal())
+	if other_into > WALL_CRASH_V:
+		velocity = Vector3(0.0, minf(v.y, 0.0), 0.0)
+		_end_wall_ride("crash")
+		_crash("wall", {"into": other_into, "collider": collider_name(other.get_collider())})
+		return true
 	if hit == null:
 		# A wall that bends away a little is followed round the bend: the body is put back on it.
 		var bend := KinematicCollision3D.new()
-		if test_move(global_transform, -n * WALL_FOLLOW, bend) and absf(bend.get_normal().y) < WALL_RIDE_NY \
+		var met := test_move(global_transform, -n * WALL_FOLLOW, bend)
+		if met and absf(bend.get_normal().y) < WALL_RIDE_NY \
 				and bend.get_normal().dot(n) > cos(deg_to_rad(WALL_RIDE_DEG)) and bend.get_collider() is StaticBody3D:
 			global_position += bend.get_travel()
 			wall_normal = bend.get_normal()
 			velocity = v
 			_ride_on(bend.get_collider())
+			return true
+		# Held off the wall by something standing in its face (a trunk), which the follow meets first: ride on
+		# along it, so that past it the press finds the wall again.
+		if met and not bend.get_collider() is StaticBody3D and _built_behind(n):
+			velocity = v if other == null else v - other.get_normal() * minf(v.dot(other.get_normal()), 0.0)
 			return true
 		# Past its top the press carries the body over it; past its end, nothing does.
 		var top := _wall_ahead(Vector3.DOWN * 0.1, n) and not _wall_ahead(Vector3.UP * 0.3, n)
