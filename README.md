@@ -823,9 +823,14 @@ the existing state/hold/time-scale owners; its panel still lives under the HUD. 
 when changed alone. The formats, input, startup and pause files do (`docs/OVERNIGHT.md`, Review).
 
 The P4 game-mode trace, which keeps `ride.gd` active, matches all 87,358 lines before and after byte for byte on skis, snowboard
-and snowskate. The PR records the full-precision ride traces, the 17 Game-mode steps' output comparison, and the gate selected
-by `tools/gate_steps.py`. The resort freeride judges use unseeded `randi()` scores, so those scores can differ on identical rides;
-headless checks do not establish how the HUD looks on a display.
+and snowskate. All 12 full-precision ride traces also match byte for byte: 840 rides and 50,980 recorded seconds across the
+city and three resorts; all 840 result records are unchanged. The sound-on and sound-off traces each match their 1,381-frame
+baseline. The 17 Game-mode steps preserve their deterministic gameplay figures, with renamed field owners in the reset check.
+Timing, scratch paths and mixer sampling differ; the sound test samples wall-clock mixes while physics advances, so later
+absolute frames and an incidental checkpoint sound can differ. The resort freeride judges use unseeded `randi()` scores
+(45.50/46.25 before, 43.00/44.50 after at Crystal), despite identical ride figures. The PR records these raw-log differences
+and the gate selected by `tools/gate_steps.py`; no assertion or baseline changed. Headless checks do not establish how the HUD
+looks on a display.
 
 **Controls.** The page (`scripts/controls_page.gd`), from the pause and from the run picker's Controls button, lists every action
 in the InputMap that starts with `ride_`, 29 of them today, with its keys and its pad control, and under them the trick keys
