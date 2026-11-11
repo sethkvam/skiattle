@@ -791,7 +791,7 @@ formats, interface, input, setup, pause, HUD, picker and markers live beside it:
 |---|---|---|
 | `ride.gd` | 797 (2,008 after P3, 3,268 before) | states, course, rider, checkpoints, holds, time scale, drivers and common start/finish transitions |
 | `hud.gd` | 458 | riding labels, trick line and toasts, heat places, free-ride, survival and biathlon lines, sight |
-| `run_picker.gd` | 513 | free-ride start, rider picker, event folds, runs, buses, settings and controls buttons |
+| `run_picker.gd` | 514 | free-ride start, rider picker, event folds, runs, buses, settings and controls buttons |
 | `markers.gd` | 137 | gate poles, slalom gates and banners |
 | `ride_keys.gd` | 126 | InputMap actions, keys as the rider's driver, and input dispatch in its original order |
 | `ride_setup.gd` | 111 | deferred setup, node insertion and signal wiring, secret-course listing and rider-pick persistence |
