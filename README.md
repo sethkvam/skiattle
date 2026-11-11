@@ -1093,7 +1093,7 @@ takes a face within 15° of vertical on a built thing that stands at least 2 m o
 a building, a model), crossed at 5.6 m/s or more and no more than 45° off the wall, at 1.5 m/s or more into it
 (7° at 12 m/s, so a brush along a wall is not a ride), with the plank lined up as a landing must be (30°). The 2 m and the 20 km/h are the lower ends of the wallride row in
 `docs/STREET_SPOT_REFERENCE.md`, which are estimates; 15°, 45° and 1.5 m/s are choices. Faster than 7.7 m/s into
-the wall it is still a wall met, and a crash. Streamed tree trunks and boughs are not ridden.
+the wall it is still a wall met, and a crash. A wall is something built, a `StaticBody3D`: streamed tree trunks and boughs and the terrain are not ridden (`test_rider_physics.gd` holds E at a wall whose collider is a plain node, as theirs are; before this check a held E rode them).
 
 Going on to the wall, the plank turns up it and hands 75 % (the profile's `carve`) of the energy of the speed
 into the wall to speed up it, as a carve hands speed back along the skis. Met going down a street, that speed

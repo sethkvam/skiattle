@@ -1228,6 +1228,28 @@ func _wall_rides(world: Node3D) -> bool:
 				rider.crashes.size(), "PASS" if good else "FAIL"])
 		ok = ok and good
 		await _free(rider)
+	# The same wall where its collider is a plain node, as a streamed trunk's (the TreeCollision node) and the terrain's
+	# (the Terrain3D node) are: nothing built, so held at 12 m/s and 25° it is not ridden.
+	for b in site:
+		b.collision_layer = 0
+	var unbuilt := _unbuilt_wall(world, Vector3(300.0, 8.0, 4.0), Vector3(0.0, 4.0, -5.0))
+	var floor_only := _flat(world, Vector3(400.0, 1.0, 100.0), 1)
+	rider = await _run_at_wall(world, 12.0, 25.0, true, 1.0)
+	for i in 120:
+		await physics_frame
+	var touched: bool = rider.global_position.z < -2.6  # against the face at z -3, a radius off it
+	good = rider.wall_rides.is_empty() and rider.crashes.is_empty() and touched
+	print("a wall with no StaticBody3D (a trunk's or the terrain's collider), held: %s, %d crashes  -> %s" % [
+			"rode it" if not rider.wall_rides.is_empty() else "not ridden", rider.crashes.size(), "PASS" if good else "FAIL"])
+	ok = ok and good
+	await _free(rider)
+	unbuilt[1].free()
+	PhysicsServer3D.free_rid(unbuilt[0])
+	PhysicsServer3D.free_rid(unbuilt[2])
+	floor_only.queue_free()
+	for b in site:
+		b.collision_layer = 1
+	await physics_frame
 	# Too hard into it is still a wall met: 16 m/s at 40° is 10.3 m/s into it.
 	rider = await _run_at_wall(world, 16.0, 40.0, true, 1.0)
 	for i in 60:
@@ -1262,6 +1284,23 @@ func _wall_rides(world: Node3D) -> bool:
 	ok = await _wall_downhill(world) and ok
 	ok = await _wall_edge(world) and ok
 	return ok
+
+
+## A box on layer 1 whose collider is a plain Node3D, as tree_collision.gd builds a trunk's: a server body with
+## the node's instance id. Returns [body RID, node, shape RID].
+func _unbuilt_wall(world: Node3D, size: Vector3, at: Vector3) -> Array:
+	var node := Node3D.new()
+	world.add_child(node)
+	var box := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(box, size * 0.5)
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_add_shape(body, box, Transform3D(Basis(), at))
+	PhysicsServer3D.body_set_collision_layer(body, 1)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	PhysicsServer3D.body_attach_object_instance_id(body, node.get_instance_id())
+	PhysicsServer3D.body_set_space(body, world.get_world_3d().space)
+	return [body, node, box]
 
 
 func _free(rider: CharacterBody3D) -> void:
