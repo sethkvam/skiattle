@@ -53,7 +53,7 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 - [x] The check fails on `main` as it stands for the run row and the event row above, and the PR shows that output.
 - [x] Headless, on a fresh career on Seattle, run 1's row lies inside the scroll's visible rect without scrolling, or the PR
       gives L4's count of what sits above it and the owner's word that it stays.
-- [ ] `test_events.gd`, `test_bus.gd`, `test_career.gd`, `test_resort_events.gd` and `test_ride_mode.gd` pass with no check
+- [x] `test_events.gd`, `test_bus.gd`, `test_career.gd`, `test_resort_events.gd` and `test_ride_mode.gd` pass with no check
       dropped, and `tools/validate.sh` passes.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
 - [ ] A person looks at `capture_ride.gd`'s picker frames at 1920 × 1080 on a display: no row is cut, every Trick button sits
@@ -81,6 +81,10 @@ L4's 5 events, the Races fold and three headings. It now starts at 368 px, 508 p
 The ride review found that `test_spot_book.gd` wanted a run's spots last on its button. The spots stay on the first line,
 and Q1's check now reads that line. It also found that the layout check couldn't fail on a row that stopped wrapping;
 the check now asserts the scroll stays at its 760 px.
+
+The gate on 883cd1e, with `main` merged in at 6e04ddd, passed: the 46 steps `tools/gate_steps.py` printed, in 2125 s,
+ending `validate: partial`. Merging #114 had removed `Bests.CATEGORIES` as unused; b16b602 puts it back, since U2's
+lines read it.
 
 For a person: run `capture_ride.gd`'s `pause` and `race` views on a display and look at the picker frames
 (`ride_picker_fresh.png`, `ride_picker_fresh_runs.png`, `ride_picker_events.png`, `ride_picker_runs.png`, and
