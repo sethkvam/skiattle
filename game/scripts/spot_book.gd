@@ -31,11 +31,11 @@ var _cells := {}          # Vector2i (CELL_M) -> [[a, b, spot]]: the segments wi
 var _near := {}           # course -> [spot], every course the menu lists
 var _line: Label          # the HUD's line
 var _line_until := 0      # physics frame it shows until
-var _menu_line: Label     # "Spots found 12 of 1,279", over the runs
+var _menu_line: Label     # "Spots found 12 of 1,319", over the runs
 
 
-## spots_node: the map's Spots node, or null. courses: what the menu lists. hud: the HUD's top column (ride.gd's
-## _build_hud_stacks()), whose end the found line goes at. menu: the menu's list, whose first child (the title) the
+## spots_node: the map's Spots node, or null. courses: what the menu lists. hud: the HUD's top column (hud.gd's
+## _build_stacks()), whose end the found line goes at. menu: the menu's list, whose first child (the title) the
 ## count goes under.
 func setup(spots_node: Node, the_career, rider: CharacterBody3D, courses: Array, hud: Control, menu: Control) -> void:
 	career = the_career

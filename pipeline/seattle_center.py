@@ -242,7 +242,6 @@ MASSES = {
                               (549000, 5274398), (548993, 5274389), (548988, 5274388), (548986, 5274396),
                               (548975, 5274410)]),
 }
-PURPLE_ROOF = (92, 64, 84)          # the drum's flat roof (NAIP), under snow in the model
 # The painted steel ribs draped over the gold and red masses (green and blue in the aerials and the
 # Space Needle photographs); centrelines estimated from the NAIP aerial.
 RIBS = [((66, 150, 100), [(548971, 5274436), (548974, 5274422), (548978, 5274407)]),
@@ -485,7 +484,7 @@ def psc_regions(P, F, court, dome_c, dome_r):
     N = c[1] + AA * ua[1] + BB * ub[1]
     Z = P.sample(P.dsm, E, N)
     inside = shapely.contains_xy(F, E, N)
-    lab = np.digitize(Z, ROOF_BANDS) - 1                  # 0..3, -1 below, 4 above
+    lab = np.digitize(Z, ROOF_BANDS) - 1                  # 0..4, -1 below, 5 above
     lab = np.clip(lab, 0, len(ROOF_BANDS) - 2)
     disc = np.hypot(E - dome_c[0], N - dome_c[1]) < dome_r + 1.5
     ring = (np.hypot(E - dome_c[0], N - dome_c[1]) > dome_r + 2) & (np.hypot(E - dome_c[0], N - dome_c[1]) < dome_r + 5) & inside

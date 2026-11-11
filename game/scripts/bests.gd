@@ -9,7 +9,6 @@ extends RefCounted
 
 const CLEAN := "clean"
 const ASSISTED := "assisted"
-const CATEGORIES: Array[String] = [CLEAN, ASSISTED]
 const ASSISTED_PREFIX := "assisted: "
 const HOW_PREFIX := "assisted how: "
 const BOOST := "boost"

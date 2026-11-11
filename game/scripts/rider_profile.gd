@@ -11,7 +11,7 @@ extends Resource
 ## profile for the walk up, riders/ski_skins.tres and riders/splitboard_skins.tres ("Skins and the
 ## splitboard").
 
-## "ski", "snowboard", "splitboard", "snowskate" or "skins": which figure rider.gd builds.
+## "ski", "snowboard", "splitboard", "snowskate" or "skins": which figure rider_figure.gd builds.
 @export var kind := "ski"
 @export var name := "Skis"
 

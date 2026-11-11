@@ -55,7 +55,6 @@ WIRE = (112, 114, 116)
 BOARDS = (156, 158, 152)                   # weathered grey board and batten
 BOARDS_GREEN = (128, 140, 132)
 ROOF_GREY = (168, 170, 166)                # corrugated roofing on the steep faces and edges
-GLAZING = (64, 76, 84)
 POST = (118, 116, 110)
 CONCRETE = (176, 172, 164)
 PAINT = {"red": (176, 50, 40), "orange": (214, 98, 40), "yellow": (226, 186, 52), "purple": (118, 84, 148),
