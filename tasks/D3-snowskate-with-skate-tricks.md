@@ -4,7 +4,7 @@ State: closed
 Lane: Rider
 Needs: D1, S3
 Branch: build-d3
-Model: claude-fable-5-1, effort high
+Model: claude-fable-5-2, effort high
 
 ## Task
 
