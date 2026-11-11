@@ -4297,22 +4297,7 @@ step's line gives the load average, to tell a real failure from a busy machine. 
 `--from` or `--only` ends `validate: partial`.
 
 A PR runs `tools/validate.sh quick` and the steps for what it touched, `make rides` too when it can move a ride, and
-the whole gate runs once a night on `main` (AGENTS.md, "The gate"). `tools/gate_steps.py` (0.3 s), which chose the steps before that,
-reads the diff against `origin/main` and prints the command: `tools/validate.sh --only <steps>`, the
-whole gate, or nothing. It reads `tools/validate.sh` for each step's entry file and follows what that
-code loads: `res://` paths in GDScript, scenes and resources (a path built from a prefix, such as
-`res://riders/%s.tres`, takes its directory), `project.godot`, its autoloads and `addons/` for every step
-that runs Godot, and the paths, globbed directories, siblings and imports written in shell and Python
-code, not in comments or docstrings. A step that loads a generated scene also reads the scene builders,
-all they load, and `pipeline/`, and brings the `scenes` check with it. Steps that pass a file through the
-log directory run together. On the files of recent PRs it gives: #84's sound fix, `tracker`, `scenes`,
-`sound`, `sound_off` and `sound_same` (5 of 48); #89's task files, `tracker`; #90's docs, nothing; and the
-whole gate for #86, #80 and #81, which change `tools/validate.sh` or the rider. Known limits: it reads
-what code names, so a file loaded from a name built at run time can be missed; for that it runs every
-Godot step for any changed file under `game/` that no Godot step's code reads, and a `.uid` file reaches
-what its script does. `tools/test_tools.sh` checks the cases a miss would hide: a doc reaches nothing, a
-task file the tracker, a test its own step, the rider the city's and the ski areas' rides, and an unread
-game file every Godot step.
+the whole gate runs once a night on `main` (AGENTS.md, "The gate").
 
 `tools/board.py build` writes the tasks as a board (`$TMPDIR/skiattle-board/board.html`, one page): a
 column for each place in the workflow, taken from the task files at `HEAD`, `tools/tracker.sh ready` and
