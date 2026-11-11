@@ -94,7 +94,7 @@ func _ready() -> void:
 		_build_lamps(b)
 		_build_sign(b, inside)
 		if terrain:
-			_cut_terrain(terrain, b.holes)
+			_cut_terrain(terrain, b.holes, b.get("lowered", []))
 		if is_found(b.id):
 			_mark(b.id)
 	_build_toast()
@@ -251,9 +251,17 @@ func _set_car(l: Dictionary, y: float) -> void:
 
 # --- Building it ---
 
-func _cut_terrain(terrain: Node, holes: Array) -> void:
+## Cuts a building's holes in the terrain and holds the vertices under its floors down ([x, z, y]: no higher than y,
+## secret_library.terrain_lowered), then rebuilds the collision once.
+func _cut_terrain(terrain: Node, holes: Array, lowered: Array = []) -> void:
+	for v in lowered:
+		var p := Vector3(v[0], 0.0, v[1])
+		if terrain.data.get_pixel(Terrain3DRegion.TYPE_HEIGHT, p).r > float(v[2]):
+			terrain.data.set_height(p, float(v[2]))
 	for h in holes:
 		terrain.data.set_control_hole(Vector3(h[0], 0.0, h[1]), true)
+	if not lowered.is_empty():
+		terrain.data.update_maps(Terrain3DRegion.TYPE_HEIGHT, false, false)
 	terrain.data.update_maps(Terrain3DRegion.TYPE_CONTROL, false, false)
 	terrain.collision.build()
 

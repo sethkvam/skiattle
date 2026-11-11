@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: City map
 Needs: -
-Branch: -
+Branch: night/E3-the-library-s-4th-avenue-door
 
 ## Task
 
@@ -42,10 +42,10 @@ a figure moves. A rebuild of the library (`make library`), not the city.
 
 ## Done when
 
-- [ ] Headless, `test_secrets.gd` casts rays down on a grid at most 1 m apart over the passage (A 18.0 to 22.4, B ±3.2 about
+- [x] Headless, `test_secrets.gd` casts rays down on a grid at most 1 m apart over the passage (A 18.0 to 22.4, B ±3.2 about
       the door) and each meets Level 1's floor within 0.02 m, or the snow ribbon where it lies; and rays up from 0.1 m over
       that meet the ceiling at `y1 + LIFT_H` within 0.05 m. The PR gives the smallest floor-to-ceiling clearance read.
-- [ ] The check fails on the Mac's `main` data as it stands, or the PR says it passes there and the Windows build differs.
+- [x] The check fails on the Mac's `main` data as it stands, or the PR says it passes there and the Windows build differs.
 - [ ] `secret_library.py --verify` and `make library` pass, a skier still rides in on one surface (the ride in through the
       door, as `test_secrets.gd` rides it, finishes), and `tools/validate.sh` passes.
 - [ ] A person looks at `capture_ride.gd`'s library door frame at 1920 × 1080 on a display: the passage shows its floor and

@@ -625,6 +625,7 @@ def build(origin, ua, ub, k, panes):
     spiral_m = s_foot - s_head
 
     holes = terrain_holes(f, lv, passage)
+    lowered = terrain_lowered(f, lv, passage)
 
     def g(a, b, y):
         return [round(float(v), 3) for v in f.xyz([a], [b], [y])[0]]
@@ -659,6 +660,7 @@ def build(origin, ua, ub, k, panes):
             "lift": {"node": "lift_car", "at": g(LIFT[0], LIFT[1], y1), "top": g(LIFT[0], LIFT[1], head),
                      "exit": [round(float(v), 4) for v in f.vec([0.0], [-1.0], [0.0])[0]], "speed_ms": LIFT_MS},
             "holes": holes,
+            "lowered": lowered,
             "lamps": lamps,
             "line": [[round(float(v), 3) for v in q] for q in line],
             "s": {"lift": round(s_lift, 2), "spiral_head": round(s_head, 2), "spiral_foot": round(s_foot, 2),
@@ -666,6 +668,12 @@ def build(origin, ua, ub, k, panes):
             "levels": {"l1_y": round(y1, 3), "l1_z": round(float(np.interp(y1 - 0.1, [engine_y(48.0, k), engine_y(49.0, k)], [48.0, 49.0])), 2),
                        "l3_y": round(y3, 3), "foot_y": round(lv.foot, 3), "head_y": round(head, 3), "tiers": tiers},
             "probes": {"tiers": g(22.0, RING_B[0], head + 2.0), "living_room": g(-25.0, -5.0, y3 + 1.0),
+                       # The 4th Avenue passage's plan, from its corner by the lobby along A and B (Godot), and its ceiling.
+                       "passage": {"from": g(passage["a0"], passage["b0"], y1),
+                                   "a": [round(float(v), 4) for v in f.vec([1.0], [0.0], [0.0])[0]],
+                                   "b": [round(float(v), 4) for v in f.vec([0.0], [1.0], [0.0])[0]],
+                                   "m": [round(passage["a1"] - passage["a0"], 3), round(passage["b1"] - passage["b0"], 3)],
+                                   "ceiling_y": round(y1 + LIFT_H, 3)},
                        # The ground just outside each street-level wall (downtown.LIB_SIDES), which keeps its terrain.
                        "outside": [g(door_a + 1.2, v, 0.0) for v in np.arange(-18.0, 30.0, 2.0)]
                        + [g(door5_a - 0.8, v, 0.0) for v in np.arange(-34.0, 24.0, 2.0)]
@@ -687,7 +695,7 @@ def build(origin, ua, ub, k, panes):
     return {
         "glb": GLB, "faces": faces, "bookcases": n_o + n_i, "spiral_m": round(spiral_m, 1), "lap_m": round(lap_m, 1),
         "ramp_deg": round(ramp_deg, 1), "l1_y": round(y1, 2), "l3_y": round(y3, 2), "foot_y": round(lv.foot, 2),
-        "head_y": round(head, 2), "terrain_holes": len(holes),
+        "head_y": round(head, 2), "terrain_holes": len(holes), "terrain_lowered": len(lowered),
     }
 
 
@@ -715,6 +723,28 @@ def terrain_holes(f, lv, passage):
                     and float(lv.ground(ca, cb).max()) > lv.y3 - 0.05:
                 holes.append([float(x), float(z)])
     return holes
+
+
+def terrain_lowered(f, lv, passage):
+    """The terrain's vertices held under the 4th Avenue passage's floor, as [x, z, y]: secrets.gd lowers each that stands
+    higher than y to y. terrain_holes keeps its holes 2.9 m in from the glass wall, so from A 19.6 to the door the passage
+    stands on the terrain, and Level 1 stands under the hill: where the ground there is over the floor, its snow comes up
+    through it (task E3). A hole can't reach the door. It takes every cell touching its vertex from the collision, a 4 m
+    square turned 32 degrees to the passage, so a hole within 2.8 m of the wall opens the street outside it too. So every
+    vertex of a cell that reaches into the passage goes no higher than the bare earth at the door, the floor less 0.1 m: the
+    terrain is a mesh of those cells, so nothing in them stands higher than their vertices. The street just outside the
+    door, which shares those cells, goes down by as much, under the step of snow."""
+    a0, a1, b0, b1 = passage["a0"], passage["a1"], passage["b0"], passage["b1"]
+    corners = f.xyz(np.array([a0, a1, a1, a0]), np.array([b0, b0, b1, b1]), np.zeros(4))[:, [0, 2]]
+    (x0, z0), (x1, z1) = corners.min(0), corners.max(0)
+    keep = set()
+    for x in np.arange(math.floor(x0 / 2) * 2, x1, 2.0):    # each cell overlaps the passage along x and z
+        for z in np.arange(math.floor(z0 / 2) * 2, z1, 2.0):
+            ca, cb = f.ab(np.array([x, x + 2, x, x + 2]), np.array([z, z, z + 2, z + 2]))
+            if ca.max() > a0 and ca.min() < a1 and cb.max() > b0 and cb.min() < b1:   # and along A and B
+                keep |= {(float(x + dx), float(z + dz)) for dx in (0, 2) for dz in (0, 2)}
+    y = round(lv.y1 - 0.1, 3)
+    return [[x, z, y] for x, z in sorted(keep)]
 
 
 # ------------------------------------------------------------------ checks ----
