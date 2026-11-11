@@ -142,7 +142,7 @@ func _cross() -> bool:
 	ok = _check("course: J1's Admiral Way cross, %.0f m" % ride.course.length,
 			built != null and built.kind == "event" and ride.course == built) and ok
 	ok = _check("ground strip under the line for the riders away from the camera (%d heightmaps)"
-			% ride._ground.get_child_count(), ride._ground != null and ride._ground.get_child_count() > 100) and ok
+			% ride.race_ride._ground.get_child_count(), ride.race_ride._ground != null and ride.race_ride._ground.get_child_count() > 100) and ok
 	# Qualification: the rider alone on the HUD, the three caps unseen alongside for the field's times.
 	var rivals := 0
 	var unseen := true
@@ -158,7 +158,7 @@ func _cross() -> bool:
 	var qual_times: Array = ride.others.map(func(o): return "%s %.1f (%s)" % [o.name, o.finish, ", ".join(PackedStringArray(o.rider.crashes.map(func(c): return "%s at %.0f m" % [c.why, ride.course.locate(c.pos).s])))])
 	ok = _check("every rival finishes it with no wall hit: %s %s" % [", ".join(PackedStringArray(qual_times)), hit],
 			ride.others.all(func(o): return o.finish < INF) and hit.is_empty()) and ok
-	var b = ride.bracket
+	var b = ride.race_ride.bracket
 	var qual: float = ride.career.best.get("admiral_cross", {}).get("qualification_s", INF)
 	var seed: int = b.seeds.find(Events.PLAYER) + 1
 	var faster := 0
@@ -180,10 +180,10 @@ func _cross() -> bool:
 			and first.slice(2, 4).any(func(h): return b.seeds[1] in h.riders)) and ok
 	# Heats until the finals are run.
 	var heats := 0
-	while ride._result != ride.Result.OVER and heats < 4:
-		ride._next()
+	while ride.result_state != ride.Result.OVER and heats < 4:
+		ride.next_run()
 		heats += 1
-		var h: Dictionary = ride.heat
+		var h: Dictionary = ride.race_ride.heat
 		var lanes := [ride.rider.global_position]
 		for o in ride.others:
 			lanes.append(o.rider.global_position)
@@ -236,12 +236,12 @@ func _cross() -> bool:
 	var plain: bool = cross_best.has("qualification_s") and not cross_best.has(assisted_q)
 	var clean_q: float = cross_best.qualification_s
 	ride.scoring.boost.used = true
-	ride._keep_qualification(clean_q - 1.0)
+	ride.race_ride._keep_qualification(clean_q - 1.0)
 	var beside: bool = cross_best[assisted_q] == clean_q - 1.0 and cross_best.qualification_s == clean_q
-	ride._keep_qualification(clean_q + 5.0)
+	ride.race_ride._keep_qualification(clean_q + 5.0)
 	var stands: bool = cross_best[assisted_q] == clean_q - 1.0
 	ride.scoring.boost.used = false
-	ride._keep_qualification(clean_q - 2.0)
+	ride.race_ride._keep_qualification(clean_q - 2.0)
 	ok = _check("the qualification's two bests: clean under the autopilot, assisted beside it, each kept against its own",
 			plain and beside and stands and cross_best.qualification_s == clean_q - 2.0 and cross_best[assisted_q] == clean_q - 1.0) and ok
 	ok = _career_categories() and ok
@@ -461,7 +461,7 @@ class TrickDriver:
 func _big_air_judged(ride: Node) -> bool:
 	print("Lumen Field big air, judged")
 	var ok := true
-	ride.score_hook = ride._judge
+	ride.score_hook = ride.judged_ride.judge
 	ride.judge_seed = 2026
 	var tricks := [[360.0, 0.0, 0.7], [360.0, 0.0, 0.7], [0.0, -360.0, 0.0]]
 	ride.start_event(_event(ride, "lumen_big_air"))
@@ -469,24 +469,24 @@ func _big_air_judged(ride: Node) -> bool:
 	var panels := []
 	for k in 3:
 		if k > 0:
-			ride._next()
+			ride.next_run()
 		while ride.state == ride.State.COUNT:
 			await physics_frame
 		ride.rider.driver = TrickDriver.new(ride.course, tricks[k][0], tricks[k][1], tricks[k][2])
 		var t := 0.0
-		while ride._result not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < 120.0:
+		while ride.result_state not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < 120.0:
 			await physics_frame
 			t += 1.0 / Engine.physics_ticks_per_second
 		var a: Array = ride.scoring.watch.airs.filter(func(x): return not x.tricks.is_empty())
 		airs.append(a)
-		panels.append(ride.panel.last)
+		panels.append(ride.judged_ride.panel.last)
 		print("    jump %d in %.1f s: %s" % [k + 1, t, a.map(func(x): return "%s, %.2f m up (of %.2f), EFH %.2f, %s%s" % [Judging.trick_of(x), x.height_m, x.top_m, x.efh, x.result, ", sweet" if x.sweet else ""])])
-		print("      %s -> %s, %.2f; %s" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score, ride.hud.middle.text.replace("
+		print("      %s -> %s, %.2f; %s" % [ride.judged_ride.panel.last.criteria, ride.judged_ride.panel.last.judges, ride.judged_ride.panel.last.score, ride.hud.middle.text.replace("
 ", " | ")])
-	var j = ride.judged
+	var j = ride.judged_ride.judged
 	var scores: Array = j.runs.map(func(r): return r.score)
 	var names: Array = j.runs.map(func(r): return r.trick)
-	ok = _check("3 jumps judged, landed with their tricks: %s" % [names], j.done() and ride._result == ride.Result.OVER and names[0] == names[1] and names[0] != names[2] and names[2] == "Backflip"
+	ok = _check("3 jumps judged, landed with their tricks: %s" % [names], j.done() and ride.result_state == ride.Result.OVER and names[0] == names[1] and names[0] != names[2] and names[2] == "Backflip"
 			and names[0].contains("360")) and ok
 	ok = _check("off J1's lip they go up, against its top (%.2f m): %.2f, %.2f, %.2f m" % [airs[0][0].top_m, airs[0][0].height_m, airs[1][0].height_m, airs[2][0].height_m],
 			airs.all(func(a): return a.size() == 1 and a[0].height_m > 1.0 and a[0].height_m < 2.0 * a[0].top_m)) and ok
@@ -510,7 +510,7 @@ func _stand_at(ride: Node, at: float) -> void:
 func _slopestyle_going_back(ride: Node) -> bool:
 	print("Kinnear Park slopestyle, going back")
 	var ok := true
-	ride.score_hook = ride._judge
+	ride.score_hook = ride.judged_ride.judge
 	ride.judge_seed = 2026
 	ride.start_event(_event(ride, "kinnear_slopestyle"))
 	ride.count = 0.0
@@ -545,12 +545,12 @@ func _slopestyle_going_back(ride: Node) -> bool:
 	r.crashed.emit({"t": 0.0, "pos": r.global_position, "why": "tilted", "efh": 1.2})
 	ok = _check("a crash on ground ridden already still counts, so going back costs", w.crashes.size() == 2) and ok
 	ride.finish()
-	var d: float = ride.panel.last.criteria.difficulty
+	var d: float = ride.judged_ride.panel.last.criteria.difficulty
 	ok = _check("the run's difficulty counts the 1080 once: %.2f, not %.2f" % [d, (48.0 + 48.0 + 16.0) / 6.0], is_equal_approx(d, (48.0 + 16.0) / 6.0)) and ok
 	# The rule mustn't cost a run that only goes forward: ridden down the real line with a 360 off each air,
 	# the line never reads as going back and no hit is lost.
 	ride.hold_rider(ride.Hold.PAUSE, false)
-	ride._next()
+	ride.next_run()
 	ride.count = 0.0
 	while ride.state == ride.State.COUNT:
 		await physics_frame
@@ -566,9 +566,9 @@ func _slopestyle_going_back(ride: Node) -> bool:
 		stale += int(not w.fresh)
 	var hits: Array = w.airs.filter(func(x): return not x.tricks.is_empty())
 	print("    ridden in %.1f s: %s" % [t, hits.map(func(x): return "%s, %.2f m up (of %.2f), EFH %.2f, %s%s" % [Judging.trick_of(x), x.height_m, x.top_m, x.efh, x.result, ", sweet" if x.sweet else ""])])
-	print("    %s -> %s, %.2f" % [ride.panel.last.criteria, ride.panel.last.judges, ride.panel.last.score])
+	print("    %s -> %s, %.2f" % [ride.judged_ride.panel.last.criteria, ride.judged_ride.panel.last.judges, ride.judged_ride.panel.last.score])
 	ok = _check("ridden forward: at most %.2f m back on the line, %d frames off new ground, %d hits void, %d counted" % [back, stale, w.replayed, hits.size()],
-			ride._result == ride.Result.OVER and stale == 0 and w.replayed == 0 and hits.size() >= 1 and back <= Judging.BACK_M) and ok
+			ride.result_state == ride.Result.OVER and stale == 0 and w.replayed == 0 and hits.size() >= 1 and back <= Judging.BACK_M) and ok
 	return ok
 
 
@@ -590,14 +590,14 @@ func _big_air(ride: Node) -> bool:
 			ride.course.kind == "event" and _flat(ride.rider.global_position - start).length() < 1.0) and ok
 	for k in 3:
 		if k > 0:
-			ride._next()
+			ride.next_run()
 		ok = await _ride_stage(ride) and ok
-	var j = ride.judged
+	var j = ride.judged_ride.judged
 	var medal: String = ride.career.medals.get("lumen_big_air", "")
 	var tricks: Array = j.runs.map(func(r): return "'%s'" % r.trick)
 	var falls: Array = seen.map(func(r): return r.crashes.map(func(c): return "%s %.1f m EFH" % [c.why, c.get("efh", 0.0)]))
 	ok = _check("3 jumps through the hook (tricks %s, falls %s): %.0f counts, %s" % [tricks, falls, j.result(), medal],
-			seen.size() == 3 and j.done() and ride._result == ride.Result.OVER and j.result() == 95.0 and medal == "bronze"
+			seen.size() == 3 and j.done() and ride.result_state == ride.Result.OVER and j.result() == 95.0 and medal == "bronze"
 			and seen.all(func(r): return r.time_s < INF and r.has("landings"))) and ok
 	return ok
 
@@ -635,7 +635,7 @@ func _picker_folds(ride: Node) -> bool:
 	ok = _check("pressing %s's button starts it: %s, stage %s, %d rivals" % [e.name, ride.active_event.get("id", ""), ride.stage, ride.others.size()],
 			ride.active_event.get("id", "") == e.id and ride.stage == "race" and ride.course == ride.course_named(e.course)
 			and ride.others.size() == ride.events_data.race_rivals.size()) and ok
-	ride._show_menu()
+	ride.show_menu()
 	await process_frame  # its deferred focus lands before the refills below free the row it picked
 	fold = ride.picker.event_list.get_node("Fold_races_seattle")
 	ok = _check("back at the picker the races' fold is still open", fold.get_node("Items").visible and fold.get_node("Toggle").button_pressed) and ok
@@ -735,7 +735,7 @@ func _freeride() -> bool:
 	ok = _check("no poles along the line, a start gate and a finish arch", ride.markers.get_child_count() == 2) and ok
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var t := 0.0
 	var far := 0.0
 	var limit: float = ride.course.length / 2.0 + 120.0
@@ -744,14 +744,14 @@ func _freeride() -> bool:
 		t += 1.0 / Engine.physics_ticks_per_second
 		far = maxf(far, ride.course.locate(ride.rider.global_position, ride.s).dist)
 	var p: Vector3 = ride.rider.global_position
-	var through := _flat(p - ride.arch).dot(ride.arch_dir.cross(Vector3.UP))
+	var through := _flat(p - ride.freeride_ride.arch).dot(ride.freeride_ride.arch_dir.cross(Vector3.UP))
 	ok = _check("finishes at its arch: %.1f s, %.1f m across it, %.1f m from the line at most, put back %d times"
 			% [ride.clock, through, far, ride.respawns],
-			ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.FINISH_HALF_W
+			ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.freeride_ride.FINISH_HALF_W
 			and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
 	ok = _check("freeride time in the career file (%s)" % ride.career.best.get("cowboy_freeride", {}),
 			ride.career.best.get("cowboy_freeride", {}).has("time_s")) and ok
-	var marks: Dictionary = ride.panel.last
+	var marks: Dictionary = ride.judged_ride.panel.last
 	print("    %s -> %s, %.2f off %s; %s" % [marks.criteria, marks.judges, marks.deductions.total, marks.deductions, ride.scoring.watch.stats()])
 	ok = _check("the judges score the ride: %.2f, kept in the career file; '%s'" % [marks.score, ride.hud.middle.text.replace("\n", " | ")],
 			marks.judges.size() == 6 and marks.score >= 0.0 and marks.score <= 100.0
@@ -759,7 +759,7 @@ func _freeride() -> bool:
 	ok = _check("a freeride has no line to go back along: nothing it does is on ground ridden already",
 			ride.scoring.watch.furthest_s == 0.0 and ride.scoring.watch.replayed == 0) and ok
 	# Off the line: 100 m across the face from it, the rider rides on where it is.
-	ride._next()
+	ride.next_run()
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	for i in 120:
@@ -791,12 +791,12 @@ func _ride_stage(ride: Node, heat := false) -> bool:
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	if not ride.autopilot_on:
-		ride._toggle_autopilot()
+		ride.toggle_autopilot()
 	var t := 0.0
 	var hud := not heat
 	var looked := false
 	var limit: float = ride.course.length / 2.0 + 300.0
-	while ride._result not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < limit:
+	while ride.result_state not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if heat and t >= 20.0 and not looked:
@@ -807,7 +807,7 @@ func _ride_stage(ride: Node, heat := false) -> bool:
 			hud = _check("the heat's places on the HUD at 20 s: %s (%s)" % [ride.hud.positions.text.replace("\n", " | "),
 					", ".join(PackedStringArray(along))], ride.hud.positions.text.split("\n").size() == 4)
 	print("    %.1f s ridden: %s" % [t, ride.hud.middle.text.replace("\n", " | ")])
-	return ride._result in [ride.Result.READY_NEXT, ride.Result.OVER] and hud
+	return ride.result_state in [ride.Result.READY_NEXT, ride.Result.OVER] and hud
 
 
 ## Each wall hit by the riders on the course before it finished, the rider among them: past the line it brakes

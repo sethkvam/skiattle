@@ -72,7 +72,7 @@ func _brennans(ride: Node) -> bool:
 			ride.profile.kind == "ski" and ride.course == ride.course_named("Brennan's Trail")) and ok
 	ok = await _strip(ride) and ok
 	ok = await _bracket(ride, e, true) and ok
-	var b = ride.bracket
+	var b = ride.race_ride.bracket
 	ok = _check("the rider rode the big final", b.rounds[-1].heats[0].name == "Big final" and Events.PLAYER in b.rounds[-1].heats[0].riders) and ok
 	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
@@ -81,7 +81,7 @@ func _brennans(ride: Node) -> bool:
 	var place: int = b.place_of(Events.PLAYER)
 	ok = _check("in the career file: %s, medal '%s'" % [best, medal], best.get("qualification_s", INF) < INF
 			and int(best.get("place", 0)) == place and medal == Events.medal_for_place(place)) and ok
-	ride._show_menu()
+	ride.show_menu()
 	var after: Button = ride.picker.event_list.get_node_or_null("Event_brennans_cross")
 	ok = _check("and on the menu: %s" % _text(after), after and after.text.contains("best %s" % Events.ordinal(place))) and ok
 	return ok
@@ -147,7 +147,7 @@ func _button_names(ride: Node, events: Array) -> Array:
 ## Heights from a resort's Terrain3D, as Seattle's: near the camera the strip against Terrain3D's own collision, by
 ## ray at any point (the two split their cells along one diagonal, or they would differ); far from it the strip alone.
 func _strip(ride: Node) -> bool:
-	var g: StaticBody3D = ride._ground
+	var g: StaticBody3D = ride.race_ride._ground
 	var ok := _check("ground strip under the line (%d heightmaps)" % (g.get_child_count() if g else 0), g != null and g.get_child_count() > 100)
 	if not ok:
 		return false
@@ -206,20 +206,20 @@ func _bracket(ride: Node, e: Dictionary, clean: bool) -> bool:
 	var ok := _check("qualification %s: %s" % [_stage_line(run), ride.others.map(func(o): return "%s %.1f s" % [o.id, o.finish])],
 			run.done and run.time < INF and ride.others.all(func(o): return o.finish < INF))
 	ok = _clean(run, clean) and ok
-	var b = ride.bracket
+	var b = ride.race_ride.bracket
 	ok = _check("seeded %d of %d" % [b.seeds.find(Events.PLAYER) + 1, b.seeds.size()], b.seeds.size() == 16
 			and b.seeds.all(func(id): return b.times[id] < INF)) and ok
 	var heats := 0
-	while ride._result != ride.Result.OVER and heats < 4:
-		ride._next()
+	while ride.result_state != ride.Result.OVER and heats < 4:
+		ride.next_run()
 		heats += 1
-		var name: String = ride.heat.name
+		var name: String = ride.race_ride.heat.name
 		run = await _ride_stage(ride)
 		ok = _check("%s %s: %s" % [name, _stage_line(run), ride.hud.middle.text.get_slice("\n", 0)], run.done) and ok
 		ok = _clean(run, clean) and ok
 	var names: Array = b.rounds.map(func(r): return r.name)
 	ok = _check("rounds: %s; the rider %s of %d" % [", ".join(PackedStringArray(names)), Events.ordinal(b.place_of(Events.PLAYER)), b.places.size()],
-			ride._result == ride.Result.OVER and names == ["Quarterfinal", "Semifinal", "Finals"] and b.places.size() == 16) and ok
+			ride.result_state == ride.Result.OVER and names == ["Quarterfinal", "Semifinal", "Finals"] and b.places.size() == 16) and ok
 	return ok
 
 
@@ -241,11 +241,11 @@ func _queens(ride: Node, kind: String) -> bool:
 	ride.start_event(e)
 	var whole = ride.course_named("Queens")
 	var ok := _check("%s: its first %.0f m of %.0f, %.1f m down, %d heightmaps under it" % [ride.profile.kind, ride.course.length, whole.length,
-			_drop(ride.course), ride._ground.get_child_count()], ride.profile.kind == kind and absf(ride.course.length - e.s1_m) < 0.5
-			and whole.length > e.s1_m and ride._ground.get_child_count() > 100)
+			_drop(ride.course), ride.race_ride._ground.get_child_count()], ride.profile.kind == kind and absf(ride.course.length - e.s1_m) < 0.5
+			and whole.length > e.s1_m and ride.race_ride._ground.get_child_count() > 100)
 	ok = await _bracket(ride, e, false) and ok
 	ride.autopilot_limits = {}  # the Exterminator's limits are the plain autopilot's
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -261,9 +261,9 @@ func _exterminator(ride: Node) -> bool:
 		var run := await _ride_stage(ride)
 		times[kind] = ride.player_finish
 		ok = _check("%s %s: %s, %s by its limits" % [ride.profile.kind, _stage_line(run), ride.hud.middle.text.replace("\n", " | "),
-				Events.medal_for_time(ride.player_finish, limits)], run.done and ride._result == ride.Result.OVER and ride.judged.best() == ride.player_finish
-				and ride.judged.runs.size() == 1) and ok
-		ride._show_menu()
+				Events.medal_for_time(ride.player_finish, limits)], run.done and ride.result_state == ride.Result.OVER and ride.judged_ride.judged.best() == ride.player_finish
+				and ride.judged_ride.judged.runs.size() == 1) and ok
+		ride.show_menu()
 	var t: float = times.ski
 	# The limits are the skis' time at the biathlon's ratios, kept in events.json; if the autopilot moves past the
 	# slack they are set again (README, Events at Stevens and Crystal).
@@ -295,7 +295,7 @@ func _bear_pits(ride: Node) -> bool:
 		while ride.state == ride.State.COUNT:
 			await physics_frame
 		if not ride.autopilot_on:
-			ride._toggle_autopilot()
+			ride.toggle_autopilot()
 		var t := 0.0
 		var far := 0.0
 		var limit: float = ride.course.length / 2.0 + 120.0
@@ -304,21 +304,21 @@ func _bear_pits(ride: Node) -> bool:
 			t += 1.0 / Engine.physics_ticks_per_second
 			far = maxf(far, ride.course.locate(ride.rider.global_position, ride.s).dist)
 		var p: Vector3 = ride.rider.global_position
-		var through := _flat(p - ride.arch).dot(ride.arch_dir.cross(Vector3.UP))
+		var through := _flat(p - ride.freeride_ride.arch).dot(ride.freeride_ride.arch_dir.cross(Vector3.UP))
 		ok = _check("finishes through its arch: %.1f s, %.1f m across it, %.1f m from the line at most, put back %d times, falls %s"
 				% [ride.clock, through, far, ride.respawns, ride.rider.crashes.map(func(c): return "%s at %.0f m" % [c.why, ride.course.locate(c.pos).s])],
-				ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.FINISH_HALF_W
+				ride.state == ride.State.DONE and ride.player_finish < INF and absf(through) <= ride.freeride_ride.FINISH_HALF_W
 				and _flat(p - arch).length() < 30.0 and ride.respawns == 0) and ok
-		var score: float = ride.judged.result()
+		var score: float = ride.judged_ride.judged.result()
 		ok = _check("  the judges' %.2f of 100 against medals of %s: %s" % [score, e.medals, Events.medal_for_score(score, e.medals)],
 				score > 0.0 and score <= 100.0 and e.medals.gold <= 100.0) and ok
-		ride._show_menu()
+		ride.show_menu()
 	# Off the line: 100 m across the face from it, the rider rides on where it is.
 	ride._use_profile("ski")
 	ride.start_event(e)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	for i in 120:
 		await physics_frame
 	var at: float = ride.s
@@ -337,7 +337,7 @@ func _bear_pits(ride: Node) -> bool:
 	ok = _check("100 m off the line, 3 s later: still riding, %.0f m from it, put back %d times" % [dist, ride.respawns],
 			ride.state == ride.State.RIDE and dist > ride.OFF_RESET_M and ride.respawns == 0
 			and not ride.hud.middle.text.contains("Off the course")) and ok
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -347,12 +347,12 @@ func _ride_stage(ride: Node) -> Dictionary:
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	if not ride.autopilot_on:
-		ride._toggle_autopilot()
+		ride.toggle_autopilot()
 	var t := 0.0
 	var limit: float = ride.course.length / 2.0 + 300.0
 	var hits := []
 	var falls := []
-	while ride._result not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < limit:
+	while ride.result_state not in [ride.Result.READY_NEXT, ride.Result.OVER] and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if ride.state == ride.State.RIDE:
@@ -362,7 +362,7 @@ func _ride_stage(ride: Node) -> Dictionary:
 		print("    hit: %.1f m/s lost into %s at %.0f m" % [h.loss, h.collider, ride.course.locate(h.pos).s])
 	for c in falls:
 		print("    fall: %s" % c.why)
-	return {"done": ride._result in [ride.Result.READY_NEXT, ride.Result.OVER], "time": ride.player_finish, "hits": hits, "falls": falls.size(),
+	return {"done": ride.result_state in [ride.Result.READY_NEXT, ride.Result.OVER], "time": ride.player_finish, "hits": hits, "falls": falls.size(),
 			"walls": falls.filter(func(c): return c.why == "wall").size()}
 
 
@@ -402,10 +402,10 @@ func _lines_kept(ride: Node, id: String, starts: int) -> bool:
 		ride.start_event(e)
 		await physics_frame
 		await physics_frame
-		sets.append(ride._lines.size())
+		sets.append(ride.race_ride._lines.size())
 		var bot = ride.others[0].bot
-		var lines = ride._lines.values().filter(func(l): return l._lines.values().has(bot.course))[0]  # as the start left them
-		var g: StaticBody3D = ride._ground
+		var lines = ride.race_ride._lines.values().filter(func(l): return l._lines.values().has(bot.course))[0]  # as the start left them
+		var g: StaticBody3D = ride.race_ride._ground
 		g.collision_layer = STRIP_LAYER
 		await physics_frame
 		await physics_frame
@@ -425,8 +425,8 @@ func _lines_kept(ride: Node, id: String, starts: int) -> bool:
 		through.append(met)
 		plain.append(bare)
 	var name: String = ride.course.name
-	var kept: int = ride._lines.values().filter(func(l): return l.course.name == name).size()
-	ride._show_menu()
+	var kept: int = ride.race_ride._lines.values().filter(func(l): return l.course.name == name).size()
+	ride.show_menu()
 	await physics_frame
 	return _check("%d starts of the %s cross: %d set of its lines (sets in all after each: %s); its rays meet the start's strip %s times of 3, a plain ray %s times"
 			% [starts, name, kept, sets, through, plain], kept == 1 and sets.all(func(n): return n == sets[0])

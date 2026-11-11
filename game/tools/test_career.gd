@@ -299,7 +299,7 @@ func _on_the_map() -> bool:
 	ok = _check("the map again: the career read back, nothing to say", ride.career.grudge("rival") == 3 and ride.picker.find_child("CareerNote", true, false) == null) and ok
 	ride.pick_rider("snowboard")
 	ride.best["a run"] = 60.0
-	ride._save_best()
+	ride.timed_ride.save_best()
 	var rider := _dir.path_join(Ride.RIDER_FILE)
 	var times := _dir.path_join(Ride.BEST_FILE)
 	ok = _check("the rider and the best times by the same road: both parse, no temp left", _parses(rider) and _parses(times)
@@ -319,7 +319,7 @@ func _quit_paused(folder: String) -> void:
 		await physics_frame
 	for i in 30:
 		await physics_frame
-	ride._open_pause()
+	ride.pause.open()
 	await physics_frame
 	print("paused %s, state %d: asking for a save and quitting" % [paused, ride.state])
 	if not paused:

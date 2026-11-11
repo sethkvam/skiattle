@@ -180,7 +180,7 @@ func _after_restart() -> void:
 	ride.start_run(run)
 	for i in int(ride.COUNT_S * 60.0) + 5:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var spiral: float = float(b.s.spiral_head) + ON_SPIRAL_M
 	var frames := 0
 	var waited := 0
@@ -195,7 +195,7 @@ func _after_restart() -> void:
 	_check("under the game's ride: %.0f m along in %.0f s, on the Spiral at y %.1f" % [ride.s, frames / 60.0, ride.rider.global_position.y],
 			ride.s >= spiral and ride.rider.global_position.y > float(b.levels.foot_y))
 	_check("under the game's ride: no reset, no wall hit", ride.respawns == 0 and ride.rider.impacts.is_empty())
-	ride._show_menu()
+	ride.show_menu()
 	await physics_frame
 
 
@@ -203,7 +203,7 @@ func _after_restart() -> void:
 ## on the screen takes the run there and then.
 func _find_from_the_menu(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	secrets.finds.clear()
-	ride._list_secrets()
+	ride.RideSetup.list_secrets(ride)
 	_check("not found: the picker doesn't list it", not _menu_has(ride, b.run))
 	ride.free_cam.global_position = Secrets._v(b.doors[0].find)
 	await physics_frame
@@ -224,7 +224,7 @@ func _menu_has(ride: Node, run: String) -> bool:
 func _pause_in_the_elevator(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	for i in 120:
 		await physics_frame
-	ride._toggle_free()
+	ride.toggle_free()
 	var y: float = ride.rider.global_position.y
 	var p0: Vector3 = ride.rider.global_position
 	for i in int(PAUSE_S * 60.0):
@@ -234,7 +234,7 @@ func _pause_in_the_elevator(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 			drift < 0.01 and secrets.lifting() and not ride.rider.is_physics_processing())
 	_check("  held by the lift's hold and the free camera's, nothing else", ride._held.size() == 2 and ride.is_held(ride.Hold.LIFT)
 			and ride.is_held(ride.Hold.FREE_CAM))
-	ride._toggle_free()
+	ride.toggle_free()
 	_check("  back from it: the lift's hold alone, physics still off", ride._held.keys() == [ride.Hold.LIFT] and not ride.rider.is_physics_processing())
 	var n := 0
 	while secrets.lifting() and n < 60 * 30:
@@ -255,7 +255,7 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	var lift_s := float(b.s.lift)
 	var from: Vector3 = course.point_at(lift_s - 5.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the floor
 	var into: Vector3 = (l.at - from) * Vector3(1.0, 0.0, 1.0)
-	ride.start_free_ride(from, into)
+	ride.free_ride_mode.start_free_ride(from, into)
 	while ride.state != ride.State.RIDE:
 		await physics_frame
 	var waited := 0
@@ -311,7 +311,7 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 			down += 1
 		_check("free-ride %d: the empty car back at the lobby in %.1f s, in no longer than its %.1f s up" % [ride_i + 1, down / 60.0, up / 60.0],
 				l.car.position.y <= 0.001 and down <= up)
-	ride._show_menu()
+	ride.show_menu()
 	await physics_frame
 
 

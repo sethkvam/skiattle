@@ -257,7 +257,7 @@ func _screen_checks(scene: Node3D) -> void:
 	for i in 3:
 		await process_frame
 	_check("and there 1 starts the first run (%s)" % ride.State.keys()[ride.state], ride.state == ride.State.COUNT)
-	ride._show_menu()
+	ride.show_menu()
 
 
 func _key(k: Key) -> void:

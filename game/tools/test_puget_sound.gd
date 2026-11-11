@@ -142,9 +142,9 @@ func _skims(ride: Node) -> bool:
 		ok = _check("%s, (%.0f, %.0f), %.0f m from the origin, is open water" % [spot[0], spot[1].x, spot[1].z, Vector2(spot[1].x, spot[1].z).length()],
 				_open(spot[1], spot[2])) and ok
 		await _free(ride)
-		var resets0: int = ride.free_ride.resets.size()
-		var m := await _skim(ride, spot[1], spot[2], func(): return ride.free_ride.resets.size() > resets0)
-		var why: String = ride.free_ride.resets[-1].why if ride.free_ride.resets.size() > resets0 else ""
+		var resets0: int = ride.free_ride_mode.session.resets.size()
+		var m := await _skim(ride, spot[1], spot[2], func(): return ride.free_ride_mode.session.resets.size() > resets0)
+		var why: String = ride.free_ride_mode.session.resets[-1].why if ride.free_ride_mode.session.resets.size() > resets0 else ""
 		ok = _report(spot[0], m, "put back for \"%s\"" % why, why == "sunk", FreeRide.SUNK_S) and ok
 		if ref.is_empty():
 			ref = m
@@ -173,7 +173,7 @@ func _checkpoint(ride: Node) -> bool:
 			break
 	if found.is_empty():
 		return _check("open water within 40 m of the line in its last 300 m", false)
-	ride._show_menu()  # out of the free-ride, as Esc goes
+	ride.show_menu()  # out of the free-ride, as Esc goes
 	ride.start_run(c)
 	ride.count = 0.0
 	while ride.state != ride.State.RIDE:
@@ -189,7 +189,7 @@ func _checkpoint(ride: Node) -> bool:
 	# The checkpoint is the last 100 m the skim passed, ahead of where it was set down or the one before.
 	var passed: bool = ride.checkpoint >= floorf(found.s / 100.0) * 100.0 and ride.checkpoint <= found.s + m.skim
 	var ok := _report("on the run", m, what, ride.state == ride.State.RIDE and passed and from_it < 0.5, ride.SUNK_S)
-	ride._show_menu()
+	ride.show_menu()
 	return ok
 
 
@@ -197,7 +197,7 @@ func _checkpoint(ride: Node) -> bool:
 ## shore the Sound's plane under the ground is ground; at Green Lake the lake's mesh under the ground is water.
 func _readers(ride: Node) -> bool:
 	print("Water under the ground")
-	var places = ride.free_places()
+	var places = ride.free_ride_mode.free_places()
 	var finder = Heli.Finder.new(ride)
 	var none: Array[RID] = []
 	var reader = Rivals._Reader.new(_terrain, _space, none, _level)
@@ -287,7 +287,7 @@ func _report(what: String, m: Dictionary, back: String, back_ok: bool, sunk_s: f
 
 ## A free-ride under way, the rider on its feet and riding.
 func _free(ride: Node) -> void:
-	ride.start_free_ride()
+	ride.free_ride_mode.start_free_ride()
 	while not (ride.state == ride.State.RIDE and ride.rider.is_physics_processing()):
 		await physics_frame
 	await physics_frame

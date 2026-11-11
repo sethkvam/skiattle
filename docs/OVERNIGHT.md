@@ -141,7 +141,9 @@ When the diff touches a file that can move a ride, the brief is the body of
 `.claude/agents/ride-reviewer.md` (everything below its front matter), followed by the
 four questions, the PR number, the branch, the worker's worktree path and the task file.
 Those files are `rider.gd`, `autopilot.gd`, `ride.gd` and the formats' files it hands a
-ride to (`ride_mode.gd`, `biathlon_ride.gd`, `survival_ride.gd`, task P3), `rider_profile.gd`,
+ride to (`ride_mode.gd`, `biathlon_ride.gd`, `survival_ride.gd`, task P3; `race_ride.gd`, `judged_ride.gd`,
+`freeride_ride.gd`, `free_ride_mode.gd`, `timed_ride.gd`, task P4), `ride_keys.gd` (input dispatch and the keys as the
+ rider's driver), `ride_pause.gd` (pause transitions), `ride_setup.gd` (node insertion and signal order), `rider_profile.gd`,
 `game/riders/*.tres`, `test_runs.gd`, `pipeline/r20_lidar.py`, `r30_trees.py`,
 `r40_runs.py`, `r50_export.py`, and a baseline in `tools/validate.sh`; the agent's
 `description` line is the list to keep in step with. The HUD (`hud.gd`), the run picker
