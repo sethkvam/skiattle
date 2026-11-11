@@ -98,7 +98,7 @@ func _load() -> Node3D:
 
 ## The map loaded anew, as after a restart.
 func _swap(scene: Node3D) -> Node3D:
-	scene.get_node("Ride")._show_menu()
+	scene.get_node("Ride").show_menu()
 	scene.queue_free()
 	await process_frame
 	return await _load()
