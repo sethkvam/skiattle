@@ -124,7 +124,7 @@ func _other_maps(ride: Node) -> bool:
 	var wrong := away.filter(func(e):
 		for n in _button_names(ride, [e]):
 			var b: Button = fold.find_child(n, true, false)
-			if under.get(n, "") != names[e.venue] or not (b.disabled and b.text.ends_with("   (by bus)")):
+			if under.get(n, "") != names[e.venue] or not (b.disabled and b.text.get_slice("\n", 0).ends_with("   (by bus)")):
 				return true
 		return false)
 	ok = _check("behind the bus to Seattle, closed ('%s'): the other maps' %d events, each under its venue's name, greyed by bus%s"

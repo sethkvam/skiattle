@@ -46,6 +46,7 @@ static func first_screen(tree: SceneTree, ride: Node, check: Callable) -> bool:
 static func widest(tree: SceneTree, ride: Node, check: Callable) -> bool:
 	var picker: Control = ride.picker
 	var root := tree.get_root()
+	var focused := root.gui_get_focus_owner() != null and picker.is_ancestor_of(root.gui_get_focus_owner())
 	var was := {"size": root.size, "best": ride.best.duplicate(true), "medals": ride.career.medals.duplicate(true),
 			"career_best": ride.career.best.duplicate(true), "folds": picker._folds_open.duplicate()}
 	var longest = ride.courses.reduce(func(a, c): return c if c.name.length() > a.name.length() else a)
@@ -66,6 +67,8 @@ static func widest(tree: SceneTree, ride: Node, check: Callable) -> bool:
 		pair[0].clear()  # in place: the ride's parts hold these dictionaries
 		pair[0].merge(pair[1])
 	picker.fill_runs()
+	if focused:
+		picker.focus_first()  # the refill freed the button that had it
 	root.size = was.size
 	await _settle(tree)
 	return ok
@@ -124,17 +127,19 @@ static func _inside(ride: Node, size: Vector2i, longest, check: Callable) -> boo
 			if not fit.ok:
 				cut.append("%s '%s': %s" % [c.name, _first(c.text), fit.why])
 	var row: Node = ride.picker.menu_list.get_child(ride.courses.find(longest))
-	var ok: bool = check.call("%d x %d: the scroll %.0f px wide at x %.0f on a %.0f x %.0f screen, sideways scroll %s"
-			% [size.x, size.y, view.size.x, view.position.x, screen.size.x, screen.size.y,
+	# With sideways scroll off the scroll widens to its widest row, so a row that doesn't wrap shows here, not as one past it.
+	var ok: bool = check.call("%d x %d: the scroll %.0f px wide (%.0f wanted) at x %.0f on a %.0f x %.0f screen, sideways scroll %s"
+			% [size.x, size.y, scroll.size.x, scroll.custom_minimum_size.x, view.position.x, screen.size.x, screen.size.y,
 			"off" if scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED else "on"],
-			screen.encloses(scroll.get_global_rect()) and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED)
+			screen.encloses(scroll.get_global_rect()) and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+			and scroll.size.x <= scroll.custom_minimum_size.x + 0.5)
 	var past := PackedStringArray()
 	for kind: String in outside:
 		var o: Array = outside[kind]
 		if o[0] > 0:
 			past.append("%s %d of %d, the widest '%s' to x %.0f" % [kind, o[0], o[1], _first(o[2].text), o[2].get_global_rect().end.x])
 	ok = check.call("%d x %d: %d buttons in %d lines, every best and medal held, every fold open: inside the scroll's x %.0f-%.0f (past it: %s)"
-			% [size.x, size.y, buttons, lines, view.position.x, view.end.x, "; ".join(past) if not past.is_empty() else "none"], past.is_empty()) and ok
+			% [size.x, size.y, buttons, lines, view.position.x, view.end.x, "; ".join(past) if not past.is_empty() else "none"], buttons > 0 and past.is_empty()) and ok
 	ok = check.call("%d x %d: every button's text fits it (cut: %s)" % [size.x, size.y, ", ".join(cut.slice(0, 6)) + (" and %d more" % (cut.size() - 6) if cut.size() > 6 else "")],
 			cut.is_empty()) and ok
 	var run: Button = row.get_child(0)

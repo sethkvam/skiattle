@@ -630,7 +630,7 @@ func _picker_folds(ride: Node) -> bool:
 	toggle.button_pressed = true
 	var as_before := races.filter(func(e):
 		var b: Button = fold.find_child("Event_" + e.id, true, false)
-		return (b and not b.disabled and b.text == "    %s   %s%s" % [e.name, ride.picker.event_line(e), ride.career.medal_line(e.id)]
+		return (b and not b.disabled and b.text == "    %s   %s%s" % [e.name, ride.picker.event_line(e), ride.picker.event_results(e)]
 				and b.text.contains("race, %d rivals, %.2f km" % [ride.events_data.race_rivals.size(), ride.picker.event_m(e) / 1000.0])))
 	ok = _check("open, the %d races shown (%s), each open and reading as before ('%s')" % [races.size(), _shown_events(fold).size(),
 			fold.find_child("Event_" + races[0].id, true, false).text.strip_edges()],
@@ -659,7 +659,7 @@ func _picker_folds(ride: Node) -> bool:
 		var greyed := at.filter(func(x):
 			for kind in x.get("riders", [""]):
 				var b: Button = f.find_child("Event_" + ride.career_id(x, kind), true, false)
-				if not (b and b.disabled and b.text == "    %s   %s%s   (by bus)" % [x.name, ride.picker.event_line(x, kind), ride.career.medal_line(ride.career_id(x, kind))]
+				if not (b and b.disabled and b.text == "    %s   %s   (by bus)%s" % [x.name, ride.picker.event_line(x, kind), ride.picker.event_results(x, kind)]
 						and (not x.has("length_m") or b.text.contains("%.2f km" % (x.length_m / 1000.0)))):
 					return false
 			return true)
