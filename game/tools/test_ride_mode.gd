@@ -25,7 +25,6 @@ extends SceneTree
 const Scratch = preload("res://tools/scratch.gd")
 const Ride = preload("res://scripts/ride.gd")
 const Hud = preload("res://scripts/hud.gd")
-const Events = preload("res://scripts/events.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Ghost = preload("res://scripts/ghost.gd")
@@ -540,7 +539,7 @@ const LAYOUT_MODES := ["timed run", "Trick run", "free-ride", "survival"]
 ## The ride HUD's lines and bars apart (U1): on each rider, in each mode, at three window sizes (the project
 ## stretches canvas_items with aspect expand, so 1280 x 720 lays out as 1920 x 1080 and 2560 x 1080 is wider),
 ## with the trick line, the pointer, the level-up and the spot line at their longest (_fill_hud). Each part
-## shown must lie on the screen and clear of every other, and the trick keys must read _trick_keys_text().
+## shown must lie on the screen and clear of every other, and the trick keys must read hud.gd's trick_keys_text().
 ## Headless lays Controls out with the same default font and text server as a display.
 func _hud_layout(ride: Node) -> bool:
 	print("The HUD's layout (text server %s)" % TextServerManager.get_primary_interface().get_name())

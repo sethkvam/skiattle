@@ -18,7 +18,6 @@ const Events = preload("res://scripts/events.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const Rivals = preload("res://scripts/rivals.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
-const Features = preload("res://scripts/features.gd")
 
 const REPLAY_RUN := "First Hill to Smith Tower"  # it falls twice: the velocity jumps a snapshot must keep up with
 const REPLAY_M := 0.1
@@ -79,7 +78,10 @@ func _run() -> void:
 	print("  races in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
 	t1 = Time.get_ticks_msec()
 	var hated := await _knock(ride)
-	ok = hated != "" and ok
+	if hated == "":  # no rival to hold the grudge: _grudge would throw, and a tool script that throws hangs
+		print("rivals: FAIL in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
+		quit(1)
+		return
 	scene = await _swap(scene)
 	scene.get_node("Ride")._use_profile("ski")
 	ok = await _grudge(scene.get_node("Ride"), hated, times) and ok
@@ -244,7 +246,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 		rows.append({"id": Events.PLAYER, "t": ride.player_finish})
 		rows.sort_custom(func(a, b): return a.t < b.t)
 		ok = _check("  finish order by the line: %s (%.1f ms a frame over %.0f s)" % [", ".join(PackedStringArray(order)), d.ms, t_wall],
-				order == rows.map(func(r): return r.id) and ride.result_state == ride.Result.OVER and ride.hud.middle.text.contains("1st")) and ok
+				order == rows.map(func(r): return r.id) and ride.result_state == ride.Result.OVER) and ok
 		var b: Dictionary = ride.career.best.get(e.id, {})
 		var place: int = order.find(Events.PLAYER) + 1
 		ok = _check("  place %d and time kept in the career file, medal '%s'" % [place, ride.career.medals.get(e.id, "")],

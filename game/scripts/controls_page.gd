@@ -3,7 +3,7 @@ extends PanelContainer
 ## InputMap that starts with ride_ has a row, with the keys and the pad controls the InputMap holds for it
 ## at the moment the page opens, so the page can't drift from what the keys do; an action added later
 ## has a row before anyone names it here. NAMES only says what each action does, in the order to show them.
-## Under the rows go the trick keys of the profile the rider is on (ride.gd's _trick_keys_text()).
+## Under the rows go the trick keys of the profile the rider is on (hud.gd's trick_keys_text()).
 
 signal closed
 

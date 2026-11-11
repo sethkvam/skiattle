@@ -206,21 +206,6 @@ def box_parts(poly, z0, z1, y, wall_rgb, roof_rgb=SNOW):
     return parts
 
 
-def recess_parts(poly, z_floor, z_roof, y, wall_rgb, floor_rgb):
-    """A light court cut into a roof: walls facing into the court and its floor."""
-    parts = []
-    for p in polys(poly):
-        V = np.asarray(orient(Polygon(p.exterior), 1.0).exterior.coords)
-        c = np.asarray(p.centroid.coords[0])
-        for (e0, n0), (e1, n1) in zip(V[:-1], V[1:]):
-            Q = eng([[e0, n0, z_floor], [e1, n1, z_floor], [e1, n1, z_roof], [e0, n0, z_roof]], y)
-            mid = Q.mean(0)
-            inward = np.array([gx(c[0]), mid[1], gz(c[1])]) - mid
-            parts.append(planar(Q, wall_rgb, inward))
-        parts.append(flat(p, y, z_floor, floor_rgb))
-    return parts
-
-
 # ---------------------------------------------------------- lidar levels ----
 
 def level_polys(P, Z, thr, clip, up=4, tol=0.3, min_area=6.0):

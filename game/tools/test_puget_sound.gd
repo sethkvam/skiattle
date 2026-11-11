@@ -183,7 +183,7 @@ func _checkpoint(ride: Node) -> bool:
 	await physics_frame
 	var respawns0: int = ride.respawns
 	var m := await _skim(ride, found.p, found.dir, func(): return ride.respawns > respawns0)
-	var at: Vector3 = c.point_at(ride.checkpoint) + Vector3.DOWN * 0.85  # where ride.gd's _respawn puts it
+	var at: Vector3 = c.point_at(ride.checkpoint) + Vector3.DOWN * 0.85  # where ride.gd's respawn() puts it
 	var from_it: float = ride.rider.global_position.distance_to(at)
 	var what := "at s %.0f, %.0f m off the line: put back at the checkpoint at %.0f m, %.2f m from its place" % [found.s, found.off, ride.checkpoint, from_it]
 	# The checkpoint is the last 100 m the skim passed, ahead of where it was set down or the one before.
