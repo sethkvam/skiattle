@@ -72,8 +72,8 @@ the passage, so it reaches 2.76 m either way of the vertex across the passage. O
 within 0.44 m of the centre line keep their cells inside the walls, which is what `terrain_holes` already cuts, and any
 hole nearer the door opens the street outside the glass wall. `terrain_lowered` lists every corner of a 2 m cell that
 reaches into the passage (27). `secrets.gd` holds each of them no higher than the bare earth at the door, the floor less
-0.1 m, when the map loads, and 14 go down. Two of those stand outside the wall, on the door's Spring Street side, and go
-down 0.35 and 0.18 m (README, known limits).
+0.1 m, when the map loads, and 14 go down. One of those stands in the doorway under the step of snow (0.14 m), and two
+stand outside the wall on the door's Spring Street side and go down 0.35 and 0.18 m (README, known limits).
 
 Checks: `test_secrets.gd`'s new passage check casts 48 rays down, 0.89 m apart and 0.1 m in from the walls, and 48 up.
 On `main`'s terrain (this branch's `secrets.json` with `lowered` emptied), 39 meet the floor (worst 0.250 m) and 42 the
