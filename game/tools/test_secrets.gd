@@ -409,6 +409,47 @@ func _figures(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terrain3D)
 				lobby_ok = false
 	_check("the hill is out of the lobby: rays down stop on its floor", lobby_ok)
 	_check("the terrain has its hole there", is_nan(terrain.data.get_height(door)))
+	_passage(space, b)
+
+
+## The 4th Avenue passage, from the lobby to the door, is clear of the hill (task E3): rays down on a grid at most 1 m
+## apart each meet Level 1's floor, and rays up from 0.1 m over it each meet the passage's ceiling. The grid keeps 0.1 m
+## in from the walls, where a ray along a wall's face would meet it edge-on. The step of snow starts at the passage's
+## end at the floor's height, so the floor is all a ray down meets.
+func _passage(space: PhysicsDirectSpaceState3D, b: Dictionary) -> void:
+	var p: Dictionary = b.probes.passage
+	var o: Vector3 = Secrets._v(p.from)
+	var ua: Vector3 = Secrets._v(p.a)
+	var ub: Vector3 = Secrets._v(p.b)
+	var l1: float = b.levels.l1_y
+	var top: float = p.ceiling_y
+	var inset := 0.1
+	var n_a := ceili(float(p.m[0]) - 2.0 * inset) + 1
+	var n_b := ceili(float(p.m[1]) - 2.0 * inset) + 1
+	var floors := 0
+	var ceilings := 0
+	var worst_floor := 0.0
+	var worst_ceiling := 0.0
+	var least := INF
+	for i in n_a:
+		for j in n_b:
+			var at := o + ua * lerpf(inset, float(p.m[0]) - inset, i / float(n_a - 1)) \
+					+ ub * lerpf(inset, float(p.m[1]) - inset, j / float(n_b - 1))
+			var down := _down(space, Vector3(at.x, top - 0.1, at.z), top - l1 + 0.4)
+			var up: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, l1 + 0.1, at.z),
+					Vector3(at.x, top + 1.0, at.z), 1))
+			var fy: float = -INF if down.is_empty() else down.position.y
+			var cy: float = INF if up.is_empty() else up.position.y
+			floors += int(absf(fy - l1) <= 0.02)
+			ceilings += int(absf(cy - top) <= 0.05)
+			worst_floor = maxf(worst_floor, absf(fy - l1))
+			worst_ceiling = maxf(worst_ceiling, absf(cy - top))
+			least = minf(least, cy - fy)
+	var n := n_a * n_b
+	_check("the hill is out of the 4th Avenue passage: %d of %d rays down %.2f m apart meet its floor within 0.02 m (worst %.3f m)" % [
+			floors, n, maxf((float(p.m[0]) - 2.0 * inset) / (n_a - 1), (float(p.m[1]) - 2.0 * inset) / (n_b - 1)), worst_floor], floors == n)
+	_check("  and %d of %d rays up meet its ceiling at %.2f m within 0.05 m (worst %.3f m); the least clearance %.3f m" % [
+			ceilings, n, top - l1, worst_ceiling, least], ceilings == n)
 
 
 func _figure(f: Dictionary, what: String, built: float) -> void:
@@ -425,7 +466,7 @@ func _down(space: PhysicsDirectSpaceState3D, from: Vector3, reach: float) -> Dic
 ## The holes stay indoors: the ground just outside every street-level wall still has its terrain and its collision.
 func _outside_whole(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terrain3D, cam: Camera3D) -> void:
 	var t0 := Time.get_ticks_usec()
-	secrets._cut_terrain(terrain, b.holes)
+	secrets._cut_terrain(terrain, b.holes, b.get("lowered", []))
 	print("  %d terrain holes cut and the collision rebuilt in %.1f ms" % [b.holes.size(), (Time.get_ticks_usec() - t0) / 1000.0])
 	var keep: Vector3 = cam.global_position
 	cam.global_position = Secrets._v(b.lift.at)  # the block's within the terrain's collision radius of here
