@@ -1,7 +1,7 @@
 # Q2: Progression: goals that open the next map
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Game mode
 Needs: S4
 Branch: -
@@ -12,7 +12,7 @@ Branch: -
 not stats" (section 3), each map is a peak opened SSX 3's way, "any one of its goals opens the next map's
 bus" (the "Ten hours" table), and "Medals open venues and profiles: the snowboard (D1), then the
 snowskate (D3) and splitboard (D2)" (Rewards). Nothing in the game reads a medal to open anything: the
-run picker lists every run, every profile and every bus (`ride.gd` `_fill_runs`, `_build_picker`,
+run picker lists every run, every profile and every bus (`run_picker.gd` `fill_runs`, `build`,
 `maps.departures()`), and `_fill_events` greys an event only for being on another map or missing its
 course. L1 built the medals and the career file the goals need; no task takes the goals.
 
@@ -35,7 +35,7 @@ Build the career's goals, with the doc's table as data:
 
 ## Touches
 
-`scripts/ride.gd` (the picker's Career/Free switch, the goal lines, the gating of buses and profiles),
+`scripts/run_picker.gd` and `scripts/ride.gd` (the picker's Career/Free switch, the goal lines, the gating of buses and profiles),
 `scripts/events.gd` (goals in the career file, from a `goals` block in `events.json`),
 `game/events.json`, `scripts/maps.gd` (a route closed by a goal), the README's Events section and
 `docs/GAME_LOOP.md`'s table if a figure moves. `ride.gd` means a ride review (`AGENTS.md`).
