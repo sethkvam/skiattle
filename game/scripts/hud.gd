@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## The ride's HUD (task P3, out of scripts/ride.gd): the riding layer's labels and its two stacks, the trick line and its
-## toasts, the heat's places, a free-ride's, a survival's and a biathlon's lines, and the biathlon's sight. It writes labels
-## from what the ride exposes (scripts/ride.gd) and what a format hands it (scripts/ride_mode.gd's hud()), and moves
+## toasts, the heat's places (scripts/race_ride.gd writes them), a free-ride's, a survival's and a biathlon's lines, and the
+## biathlon's sight. It writes labels from what the ride exposes (scripts/ride.gd) and what a format hands it
+## (scripts/ride_mode.gd's hud()), and moves
 ## nothing, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
 
 const Rider = preload("res://scripts/rider.gd")
@@ -45,7 +46,7 @@ func _init(the_ride) -> void:
 
 
 ## The riding layer: the clock top left, the speed top right, the count in the middle, and the two stacks with the
-## distance and its bar in the bars' column. The run picker and the pause go over it (ride.gd's _setup()).
+## distance and its bar in the bars' column. The run picker and the pause go over it (ride_setup.gd's setup()).
 func build() -> void:
 	riding = Control.new()
 	riding.name = "Riding"
@@ -165,7 +166,7 @@ func trick_keys_text() -> String:
 		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
 	if profile.skins_path != "":
 		keys += "\nT skins on or off: W walks uphill"
-	if ride.free_ride:
+	if ride.free_ride_mode.session:
 		keys += "\nFree-ride: G map   H heli   F out of the bindings: W/S walk, A/D turn, Space mantle or take a wall"
 	return keys
 
@@ -192,7 +193,7 @@ func update_trick() -> void:
 			trick.text = "Changing over"
 		Rider.Mode.SKINS:
 			trick.text = trick_text if Engine.get_physics_frames() < trick_until \
-					else "On skins   %d m/h up%s" % [roundi(maxf(rider.velocity.y, 0.0) * 3600.0), "   x%d" % ride.lapse if ride.lapse > 1 else ""]
+					else "On skins   %d m/h up%s" % [roundi(maxf(rider.velocity.y, 0.0) * 3600.0), "   x%d" % ride.free_ride_mode.lapse if ride.free_ride_mode.lapse > 1 else ""]
 		Rider.Mode.WALL:
 			trick.text = "Wallride"
 		Rider.Mode.GRIND:
@@ -214,7 +215,7 @@ func update_trick() -> void:
 ## W held up a rise in a free-ride with the step-up's budget spent: it only holds the rider there.
 func _climbed_out() -> bool:
 	var rider: CharacterBody3D = ride.rider
-	return ride.free_ride != null and not ride.on_foot and rider.on_snow and rider.tuck and rider.climb_left <= 0.0 \
+	return ride.free_ride_mode.session != null and not ride.on_foot and rider.on_snow and rider.tuck and rider.climb_left <= 0.0 \
 			and rider.heading.dot(rider.ground_normal) < -0.05 and rider.velocity.length() < Rider.WALK_V
 
 
@@ -259,20 +260,11 @@ func run_line(title: String) -> void:
 	speed.text = "%d km/h" % roundi(ride.rider.velocity.length() * 3.6)
 
 
-## The run's name, or the event's and its stage's.
-func line_title() -> String:
-	return ride.course.name if ride.active_event.is_empty() else "%s: %s" % [ride.active_event.name, ride.stage_name()]
-
-
-## How far: down a freeride's face, through a slalom's gates, or along the line.
+## How far: through a slalom's gates, or along the line (a freeride's face writes its own, scripts/freeride_ride.gd).
 func progress_line() -> void:
 	var auto := "   autopilot" if ride.autopilot else ""
 	var course = ride.course
-	if ride.active_event.get("format", "") == "freeride":  # how far down the face, not along a line
-		var down := clampf(ride.gate_y - ride.rider.global_position.y, 0.0, ride.gate_y - ride.arch.y)
-		progress.value = 100.0 * down / maxf(ride.gate_y - ride.arch.y, 1.0)
-		distance.text = "%.0f / %.0f m down%s" % [down, ride.gate_y - ride.arch.y, auto]
-	elif not course.gates.is_empty():
+	if not course.gates.is_empty():
 		progress.value = 100.0 * ride.s / course.length
 		distance.text = "gate %d of %d%s%s" % [mini(ride.next_gate + 1, course.gates.size()), course.gates.size(),
 				"   missed %d: this run won't count" % ride.missed if ride.missed > 0 else "", auto]
@@ -314,10 +306,10 @@ static func results_line(t: float, prev: float, missed: int, assists := []) -> S
 
 ## A free-ride's lines: the clock, the effort on the bar, how far it has gone or the walker's state, and the heart.
 func update_free_ride() -> void:
-	var free_ride = ride.free_ride
+	var free_ride = ride.free_ride_mode.session
 	var rider: CharacterBody3D = ride.rider
 	top.text = "Free-ride   %s" % time(ride.clock)
-	speed.text = "%d km/h" % roundi(ride.free_body().velocity.length() * 3.6)
+	speed.text = "%d km/h" % roundi(ride.free_ride_mode.free_body().velocity.length() * 3.6)
 	progress.value = 100.0 * inverse_lerp(Biathlon.HR_REST, Biathlon.HR_MAX, free_ride.heart.bpm)  # the bar is the effort
 	distance.text = "%s   G: map" % ride.walker.status() if ride.on_foot else "%.1f km ridden%s%s   F: step out   G: map%s" % [free_ride.ridden_m / 1000.0,
 			"   step-up %.0f m" % maxf(rider.climb_left, 0.0) if rider.climb_left < rider.climb_budget else "",

@@ -98,7 +98,7 @@ func _load() -> Node3D:
 
 ## The map loaded anew, as after a restart.
 func _swap(scene: Node3D) -> Node3D:
-	scene.get_node("Ride")._show_menu()
+	scene.get_node("Ride").show_menu()
 	scene.queue_free()
 	await process_frame
 	return await _load()
@@ -106,8 +106,8 @@ func _swap(scene: Node3D) -> Node3D:
 
 ## Rides the course on the keys of the tape; returns the rider's position per frame of the clock.
 func _ride_taped(ride: Node, tape, c) -> Dictionary:
-	var keys_were = ride._keys
-	ride._keys = tape
+	var keys_were = ride.keys
+	ride.keys = tape
 	ride.start_run(c)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
@@ -126,7 +126,7 @@ func _ride_taped(ride: Node, tape, c) -> Dictionary:
 		ghost.append(ride.ghosts.figure.global_position if ride.ghosts.figure else Vector3.INF)
 		facing.append(-ride.rider.figure.global_basis.z)
 		ghost_facing.append(-ride.ghosts.figure.figure.global_basis.z if ride.ghosts.figure else Vector3.ZERO)
-	ride._keys = keys_were
+	ride.keys = keys_were
 	return {"path": path, "times": times, "ghost": ghost, "facing": facing, "ghost_facing": ghost_facing, "time": ride.clock,
 			"finished": ride.state == ride.State.DONE}
 
@@ -135,7 +135,7 @@ func _replay(ride: Node, first: Dictionary, tape) -> bool:
 	print("ghost")
 	var ok := true
 	var c = ride.course_named(REPLAY_RUN)
-	var path: String = ride.ghosts.path_of(ride.best_key(c))
+	var path: String = ride.ghosts.path_of(ride.timed_ride.best_key(c))
 	var track = Ghost.Track.read(path)
 	ok = _check("a ride of %.1f s keeps a ghost: %d snapshots, %.0f kB" % [first.time, track.size() if track else 0,
 			FileAccess.get_file_as_bytes(path).size() / 1000.0], first.finished and track != null and absf(track.time_s - first.time) < 0.02) and ok
@@ -182,16 +182,16 @@ func _replay(ride: Node, first: Dictionary, tape) -> bool:
 			% [REPLAY_M, through, second.time, first.time], through <= REPLAY_M) and ok
 	# A slower run keeps the ghost; an unfinished one doesn't; a faster one replaces it.
 	var kept := Ghost.Keeper.new(ride.get_parent(), ride.ghosts.folder)
-	kept.begin(ride.best_key(c), "ski", c)
+	kept.begin(ride.timed_ride.best_key(c), "ski", c)
 	kept.tick(ride.rider, 1.0, 1.0 / 60.0)
 	var slower: bool = kept.finish(track.time_s + 1.0, true)
-	kept.begin(ride.best_key(c), "ski", c)
+	kept.begin(ride.timed_ride.best_key(c), "ski", c)
 	kept.tick(ride.rider, 1.0, 1.0 / 60.0)
 	var not_in: bool = kept.finish(1.0, false)
 	var still = Ghost.Track.read(path)
 	ok = _check("a slower run and one that didn't cross the line leave the ghost as it was",
 			not slower and not not_in and still.time_s == track.time_s) and ok
-	kept.begin(ride.best_key(c), "ski", c)
+	kept.begin(ride.timed_ride.best_key(c), "ski", c)
 	var gap: float = kept.gap(c.locate(track.position_at(20.0)).s, 22.0)
 	ok = _check("2 s after the ghost at the same place reads %+.2f s on it" % gap, absf(gap - 2.0) < 0.5) and ok
 	kept.tick(ride.rider, 1.0, 1.0 / 60.0)
@@ -204,7 +204,7 @@ func _replay(ride: Node, first: Dictionary, tape) -> bool:
 	bad.close()
 	ok = _check("a file that isn't a ghost reads as none", Ghost.Track.read(ride.ghosts.path_of("not a ghost")) == null
 			and Ghost.Track.read(ride.ghosts.path_of("nothing here")) == null) and ok
-	ride._show_menu()
+	ride.show_menu()
 	await physics_frame
 	return ok
 
@@ -239,12 +239,12 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 			for h in o.rider.impacts:
 				print("    %s hit at %.0f m (%.1f s): -%.1f m/s on %s" % [o.name, ride.course.locate(h.pos).s, h.t, h.loss, h.collider])
 		ok = _check("%s in %s (falls %d): %s" % [e.course, ride.hud.time(ride.player_finish), ride.rider.crashes.size(), ", ".join(PackedStringArray(lines))], clean) and ok
-		var order: Array = ride._heat_order()
+		var order: Array = ride.race_ride._heat_order()
 		var rows: Array = ride.others.map(func(o): return {"id": o.id, "t": o.finish})
 		rows.append({"id": Events.PLAYER, "t": ride.player_finish})
 		rows.sort_custom(func(a, b): return a.t < b.t)
 		ok = _check("  finish order by the line: %s (%.1f ms a frame over %.0f s)" % [", ".join(PackedStringArray(order)), d.ms, t_wall],
-				order == rows.map(func(r): return r.id) and ride._result == ride.Result.OVER and ride.hud.middle.text.contains("1st")) and ok
+				order == rows.map(func(r): return r.id) and ride.result_state == ride.Result.OVER and ride.hud.middle.text.contains("1st")) and ok
 		var b: Dictionary = ride.career.best.get(e.id, {})
 		var place: int = order.find(Events.PLAYER) + 1
 		ok = _check("  place %d and time kept in the career file, medal '%s'" % [place, ride.career.medals.get(e.id, "")],
@@ -253,7 +253,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 		for o in ride.others:
 			if ride.career.grudge(o.id) == 0:  # with --grudge these are no measure of riding without one
 				times["%s %s" % [e.id, o.id]] = o.finish
-		ride._show_menu()
+		ride.show_menu()
 		await physics_frame
 	print("    slowest race: %.1f ms a physics frame" % slowest)
 	return ok
@@ -264,7 +264,7 @@ func _race(ride: Node) -> Dictionary:
 	while ride.state == ride.State.COUNT:
 		await physics_frame
 	if not ride.autopilot_on:
-		ride._toggle_autopilot()
+		ride.toggle_autopilot()
 	var far := {}
 	for o in ride.others:
 		far[o.id] = 0.0
@@ -272,7 +272,7 @@ func _race(ride: Node) -> Dictionary:
 	var f_start := Engine.get_physics_frames()
 	var t := 0.0
 	var limit: float = ride.course.length / 2.0 + 300.0
-	while ride._result != ride.Result.OVER and t < limit:
+	while ride.result_state != ride.Result.OVER and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		for o in ride.others:
@@ -304,17 +304,17 @@ func _knock(ride: Node) -> String:
 	o.rider.fallen = false
 	ride.rider.global_position = here - dir * 0.6
 	ride.rider.velocity = dir * 11.0
-	ride._touch(o)
+	ride.race_ride._touch(o)
 	ok = _check("a brush at 1 m/s closing knocks nobody down", not o.rider.fallen and not ride.rider.fallen and ride.career.grudge(o.id) == 0) and ok
 	ride.rider.velocity = dir * 15.0
-	ride._touch(o)
+	ride.race_ride._touch(o)
 	ok = _check("the rider into a rival at 5 m/s closing: it goes down (%s), both at 12.5 m/s (%.1f, %.1f), and holds a grudge (%d)"
 			% [o.rider.crashes.back().why if not o.rider.crashes.is_empty() else "", ride.rider.velocity.length(), o.rider.velocity.length(), ride.career.grudge(o.id)],
 			o.rider.fallen and not ride.rider.fallen and absf(ride.rider.velocity.length() - 12.5) < 0.01
 			and absf(o.rider.velocity.length() - 12.5) < 0.01 and ride.career.grudge(o.id) == 1) and ok
 	ride.rider.velocity = dir * 15.0
 	o.rider.fallen = false
-	ride._touch(o)
+	ride.race_ride._touch(o)
 	ok = _check("the same two can't knock again within %.0f s" % Rivals.KNOCK_AGAIN_S, not o.rider.fallen and ride.career.grudge(o.id) == 1) and ok
 	var other: Dictionary = ride.others[1]
 	other.rider.set_physics_process(false)
@@ -322,7 +322,7 @@ func _knock(ride: Node) -> String:
 	other.rider.velocity = dir * 5.0
 	ride.rider.global_position = here + dir * 1.2
 	ride.rider.velocity = dir * 1.0
-	ride._touch(other)
+	ride.race_ride._touch(other)
 	ok = _check("a rival with no grudge going into the rider passes through it", not ride.rider.fallen and not other.rider.fallen) and ok
 	ride.rider.set_physics_process(true)
 	return o.id if ok else ""
@@ -366,11 +366,11 @@ func _grudge(ride: Node, hated: String, times: Dictionary) -> bool:
 	foe.rider.global_position = ride.rider.global_position - dir * 0.6
 	foe.rider.velocity = dir * 12.0
 	foe.touched = -INF
-	ride._touch(foe)
+	ride.race_ride._touch(foe)
 	ok = _check("into the rider at 8 m/s closing it knocks it down (by %s), with no new grudge for that"
 			% (ride.rider.crashes.back().get("by", "") if not ride.rider.crashes.is_empty() else ""),
 			ride.rider.fallen and not foe.rider.fallen and ride.career.grudge(hated) == 1) and ok
-	ride._show_menu()
+	ride.show_menu()
 	await physics_frame
 	# The most it can hold, all three: faster than without, and still no wall hit.
 	var e := _event(ride, GRUDGE_RACE)

@@ -1094,7 +1094,7 @@ func _rider_untouched() -> bool:
 		if c is CollisionObject3D:
 			hits += 1
 	ok = _check("no zombie is a body: no node added under the rider, and its mask is still %d" % ride.rider.collision_mask, ride.rider.collision_mask == 5 and hits == 0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	scene.queue_free()
 	await process_frame
 	# The trace: the same run ridden with no zombies and with them, each on a new scene.
@@ -1129,7 +1129,7 @@ func _trace(with_zombies: bool) -> Array:
 		ride.start_run(ride.course_named(e.course))
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var out := []
 	var most := 0
 	if with_zombies:
@@ -1145,7 +1145,7 @@ func _trace(with_zombies: bool) -> Array:
 	if with_zombies:
 		_last_stats = {"kills": ride.survival.kills, "alive": most}
 		print("    among zombies: %d kills, %d alive at most, %d shots, %.0f health of touching, level %d" % [ride.survival.kills, most, ride.survival.stats.shots, ride.survival.damage_taken, ride.survival.level])
-	ride._show_menu()
+	ride.show_menu()
 	scene.queue_free()
 	await process_frame
 	return out
@@ -1179,7 +1179,7 @@ func _course_in_event() -> bool:
 	ok = _check("the gate's line is under way, paid to %d00 m" % fall.paid, fall.started and fall.paid == floori(Survival.join_s(e, line_c) / 100.0)) and ok
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	_tough(r)
 	var cross = ride.course_named("Admiral Way cross")
 	ride.set_line(cross, 60.0)
@@ -1263,8 +1263,8 @@ func _course_in_event() -> bool:
 			not is_nan(sank_at) and sank_at < 0.5 and r.backs == backs0 + 1 and health0 - r.health >= Survival.BACK_COST
 			and ride.rider.global_position.distance_to(ground) < 3.0) and ok
 	# A level-up on the keys, on the map: time slows and the rider rides on.
-	ride._toggle_autopilot()
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
+	ride.toggle_autopilot()
 	r.add_xp(r.xp_needed())
 	while r.offer.is_empty():
 		await physics_frame
@@ -1296,12 +1296,12 @@ func _course_in_event() -> bool:
 	ok = _check("back from the free camera in a shuttle's wait: the rider waits it out, its hold held, then rides with none",
 			shuttle_held and waited and ride.rider.is_physics_processing() and ride._held.is_empty()) and ok
 	await _tap(KEY_ESCAPE)
-	(ride._pause.find_child("Restart", true, false) as Button).pressed.emit()
+	(ride.pause.panel.find_child("Restart", true, false) as Button).pressed.emit()
 	await physics_frame
 	ok = _check("Restart in a survival: a new run from the top, the old one's HUD cleared", ride.state == ride.State.COUNT and ride.survival != r
 			and ride.survival.t == 0.0 and ride.survival.kills == 0 and not paused and Engine.time_scale == 1.0) and ok
 	var view: Node = ride.survival_ride.view
-	ride._show_menu()
+	ride.show_menu()
 	ok = _check("Back to the runs: the menu up, time at full, the view gone", ride.state == ride.State.MENU and Engine.time_scale == 1.0 and ride.survival == null
 			and ride.survival_ride.view == null and view.is_queued_for_deletion()) and ok
 	scene.queue_free()
@@ -1326,7 +1326,7 @@ func _whole_event(kind: String) -> bool:
 	var r = ride.survival
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	ride._toggle_autopilot()
+	ride.toggle_autopilot()
 	var minute := 0
 	var drops := 0
 	var was = ride.course
@@ -1335,7 +1335,7 @@ func _whole_event(kind: String) -> bool:
 	var level_at := {}
 	var off_max := 0.0
 	var wall_t := Time.get_ticks_msec()
-	while ride._result != ride.Result.OVER and ticks < limit:
+	while ride.result_state != ride.Result.OVER and ticks < limit:
 		await physics_frame
 		ticks += 1
 		if ride.course != was:
@@ -1350,7 +1350,7 @@ func _whole_event(kind: String) -> bool:
 	print("    %s" % ride.hud.middle.text.replace("\n", " | "))
 	print("    weapons %s, passives %s, %d hits from %d shots, %d spawned, %d recycled, %d rejected on water, %d on roofs" % [r.weapons, r.passives, r.stats.hits, r.stats.shots, r.stats.spawned, r.stats.recycled, r.stats.water, r.stats.roof])
 	ok = _check("survived %s, %d kills (%d bowled over), level %d, %d courses finished, %d shuttle drops, %d chests" % [_clock(r.t), r.kills, r.bowled, r.level, r.courses_done, drops, r.chests],
-			ride._result == ride.Result.OVER and r.dead) and ok
+			ride.result_state == ride.Result.OVER and r.dead) and ok
 	ok = _check("it ended inside the swarm or past the 2:00 gold", r.t > Survival.TIMER_S) and ok
 	print("    the pace: level %d at 5:00, level %d at 10:00 (a Megabonk guide: 10 and 20)" % [level_at.get(5, 0), level_at.get(10, 0)])
 	ok = _check("the shuttle was taken, and the kills paid", drops >= 1 and r.kills > 100 and r.level > 5) and ok
@@ -1364,9 +1364,9 @@ func _whole_event(kind: String) -> bool:
 	await physics_frame
 	ok = _check("the result stands alone on the screen, with no choice over it", ride.hud.choices.text == "" and ride.hud.middle.text.contains("Survived")) and ok
 	var again: bool = ride.hud.middle.text.contains("Enter: again")
-	ride._next()
+	ride.next_run()
 	ok = _check("Enter rides it again, from the gate", again and ride.state == ride.State.COUNT and ride.survival != r and ride.survival.t == 0.0) and ok
-	ride._show_menu()
+	ride.show_menu()
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -1429,15 +1429,15 @@ func _pause_in_slow_time(ride: Node, r) -> bool:
 	ok = _check("Tab from there: the free camera at full speed, the run still stopped", ride.state == ride.State.FREE and not paused
 			and Engine.time_scale == 1.0 and r.t == t) and ok
 	await _tap(KEY_TAB)
-	ok = _check("Tab again: back in the pause", paused and ride.state == ride.State.RIDE and ride._pause.visible) and ok
-	(ride._pause.find_child("Controls", true, false) as Button).pressed.emit()
+	ok = _check("Tab again: back in the pause", paused and ride.state == ride.State.RIDE and ride.pause.panel.visible) and ok
+	(ride.pause.panel.find_child("Controls", true, false) as Button).pressed.emit()
 	var page: Control = ride.hud.find_child("ControlsPage", true, false)
 	for i in 30:
 		await physics_frame
 	ok = _check("the controls page from there: still stopped (%.2f s), the project's time" % r.t,
 			page.visible and paused and r.t == t and Engine.time_scale == 1.0 and not ride.rider.is_physics_processing()) and ok
 	await _tap(KEY_ESCAPE)
-	ok = _check("Esc on the page: back in the pause", paused and ride._pause.visible and not page.visible) and ok
+	ok = _check("Esc on the page: back in the pause", paused and ride.pause.panel.visible and not page.visible) and ok
 	await _tap(KEY_ESCAPE)
 	ok = _check("Esc: the slow time back as it was (%.0f %%), the offer still up" % [Engine.time_scale * 100.0],
 			not paused and is_equal_approx(Engine.time_scale, slow) and is_equal_approx(slow, Survival.SLOW) and absf(r.offer_left - left) < 0.5 and not r.offer.is_empty()) and ok
