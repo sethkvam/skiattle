@@ -8,7 +8,8 @@
 #   2. the picker on Seattle (L4): over the first run only its events that aren't races and one closed fold of the
 #      races, which opens to all of them as they read before and starts one from its button; each other map's events
 #      in a closed fold beside its bus, greyed by bus as before; a medal shown on a closed fold, folds kept through a
-#      rider pick, and with no Maps autoload the other maps' events over the runs as before;
+#      rider pick, and with no Maps autoload the other maps' events over the runs as before; its layout (U2,
+#      tools/picker_layout.gd): run 1 on a fresh career's first screen, and at its widest every row inside the scroll;
 #      then the Admiral Way cross ridden end to end under the autopilot on J1's course, against 15 rivals: a
 #      qualification time and a bracket of 16 seeded from it, heats of 4 whose first 2 go through, a big
 #      and a small final, no wall hit by any rider, and the medal kept in the career file and read back
@@ -27,6 +28,7 @@ const Scratch = preload("res://tools/scratch.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Judging = preload("res://scripts/judging.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
+const PickerLayout = preload("res://tools/picker_layout.gd")
 
 
 func _initialize() -> void:
@@ -122,6 +124,9 @@ func _cross() -> bool:
 	var ok := true
 	var scene := await _load("res://seattle.tscn")
 	var ride: Node = scene.get_node("Ride")
+	ok = _check("a fresh career: no best and no medal", ride.best.is_empty() and ride.career.best.is_empty() and ride.career.medals.is_empty()) and ok
+	ok = await PickerLayout.first_screen(self, ride, _check) and ok
+	ok = await PickerLayout.widest(self, ride, _check) and ok
 	var e := _event(ride, "admiral_cross")
 	# Rivals ride faster than the plain autopilot, so to ride every round the test's rider takes the best line, at the
 	# most a rival can ride at.
