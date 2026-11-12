@@ -129,6 +129,12 @@ check "--margins names each" says "$work/cmp" '^  Near, landing 2.90'
 rc=0
 python3 -I tools/ride_compare.py --margins "$work/a/city_ski.json" >"$work/cmp" || rc=$?
 check "--margins on a file without margins exits 2" test "$rc" -eq 2
+mkdir "$work/map"
+cp "$work/margins_b.json" "$work/map/ride_test_out.json"
+printf '{"courses": []}' >"$work/map/manifest.json"
+printf '[{"kind": "kicker"}]' >"$work/map/features.json"
+python3 -I tools/ride_compare.py --margins "$work/map" >"$work/cmp" 2>&1 || check "--margins on a map's folder exits 0" false
+check "--margins reads a folder's results and skips its other JSON" says "$work/cmp" 'ride_test_out.json: 1 of 4 runs'
 
 row() { printf '[[1.0,2.0,%s],[0,0,0],[0,0,0],[0,1,0],true,false,false,0.0,0.0,1.0,false,0.0,false,[0,0,0],false,0.0,0.0,0.0,false,0.0,false,false,false,0.0,0.0,false,false,0,0,0.0,0.0,[0,1,0],0.0,[0,0,1],0.0,0.0,0.0,0.0,false,%s,0,0,0,0,0,0,0]' "$1" "$2"; }
 { echo "run Parts"; echo "60 $(row 3.0 0.0)"; echo "120 $(row 3.0 0.0)"; echo "sha256 aa"; echo "run Alike"; echo "60 $(row 1.0 0.0)"; echo "sha256 bb"; echo "done 2 runs"; } >"$work/a.trace"
