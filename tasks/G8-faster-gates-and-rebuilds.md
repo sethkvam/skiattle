@@ -43,4 +43,5 @@ down to what G3, G5, G6 and S9 don't cover.
 
 The ride steps' part of the first bullet is G10 now: `make rides`, which every change that can move a ride runs
 since #118, spends 829 of its 985 s on eight `test_runs.gd` steps that could run at once. This task keeps the rest
-of the gate and the tile fetches.
+of the gate and the tile fetches. G10 has since put the eight side by side: the whole gate went from 1,987 s to
+1,482 s, and `make rides` from 1,017 s to 390 s.

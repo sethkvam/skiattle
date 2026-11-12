@@ -1,7 +1,6 @@
 # G10: Run the ride steps side by side
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Tools
 Needs: -
 Branch: night/G10-run-the-ride-steps-side-by-side
@@ -39,13 +38,25 @@ gate's time changes, the README ("Running it"), `tasks/G8-faster-gates-and-rebui
 
 ## Done when
 
-- [ ] `make rides` runs the eight `test_runs.gd` steps at once; each still reports its own `PASS`/`FAIL` lines, its count against its baseline, and its own failure, and `--keep-going` and `--only` still work for each.
-- [ ] Before and after on the same commit: `make rides`'s elapsed time, in the README, with the load.
-- [ ] Each step's results file (`ride_test_out*.json`) is the same, run alone and run with the other seven, compared with `tools/ride_compare.py`, and `tools/ride_trace.sh diff` reads one map's traces the same both ways.
-- [ ] `tools/validate.sh` passes, and `tools/test_tools.sh` covers the new way of starting steps.
+- [x] `make rides` runs the eight `test_runs.gd` steps at once; each still reports its own `PASS`/`FAIL` lines, its count against its baseline, and its own failure, and `--keep-going` and `--only` still work for each.
+- [x] Before and after on the same commit: `make rides`'s elapsed time, in the README, with the load.
+- [x] Each step's results file (`ride_test_out*.json`) is the same, run alone and run with the other seven, compared with `tools/ride_compare.py`, and `tools/ride_trace.sh diff` reads one map's traces the same both ways.
+- [x] `tools/validate.sh` passes, and `tools/test_tools.sh` covers the new way of starting steps.
 
 ## Comments
 
 ### 2026-11-11
 
 Filed from the coupling investigation at the owner's request, first of four, with I9, I10 and I11.
+
+Closed by its PR. The first ride step a run reaches starts every ride step the run takes, `RIDE_JOBS` at once
+(default 8), and waits for them all; each step reports in its place from its own log, and `--list`, `--only`,
+`--from` and `--keep-going` are as they were (`--list` prints the same steps in every mode). Checks, all on this branch:
+- `make rides`' eleven steps on the same commit: 1,017 s one after another (the rides 873 s, loads 9 to 21), 390 s
+  side by side (the rides about 250 s, loads 13 to 18).
+- `tools/ride_compare.py` on the eight results files, alone against together: every run the same, 0 moved; the
+  only field that differs is `wall_s`.
+- `tools/ride_trace.sh diff` on the city's traces, ridden alone and with all eight together: same, 21 runs on each plank.
+- `tools/test_tools.sh` gains cases for the side-by-side start (two 2 s rides finish in under 4 s; with
+  `RIDE_JOBS=1` the case fails), serial `RIDE_JOBS=1`, a failing ride step, and `--from`. All pass.
+- `tools/validate.sh`: `validate: ok (all)` in 1,482 s.
