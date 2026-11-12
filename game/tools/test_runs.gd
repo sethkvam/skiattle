@@ -389,9 +389,11 @@ func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool)
 ## (_time_limit), the distance off the line (MAX_OFFSET), the longest stuck spell (STUCK_S) and the worst hit (CRASH_MS),
 ## each of which fails a run past it; the worst landing against Rider.EFH_CRASH, a fall past it; and with check
 ## (_checks_start), the first START_M m's hardest landing against Rider.EFH_CLEAN, which fails a city run. The closest is
-## the least margin as a share of its limit. It reads _report_start's touchdowns, so it runs after it, and like it adds
-## to the results after the trace's result line, so a trace stays as it was and no pass moves. tools/ride_compare.py
-## lists the runs within 10 % of a limit and those whose margin halved between two rides.
+## the least margin as a share of its limit among those not past it: one past its limit has failed the run or is a fall,
+## which the run's line already says, so the closest names the next limit it could cross. It reads _report_start's
+## touchdowns, so it runs after it, and like it adds to the results after the trace's result line, so a trace stays as
+## it was and no pass moves. tools/ride_compare.py lists the runs within 10 % of a limit and those whose margin halved
+## between two rides.
 func _report_margins(res: Dictionary, check: bool) -> void:
 	var hit_at := -1.0
 	for h in res.hits:
@@ -414,9 +416,13 @@ func _report_margins(res: Dictionary, check: bool) -> void:
 		margins["start_efh_m"] = _margin(res.start_efh_m, Rider.EFH_CLEAN,
 				_start_efh_at if res.start_efh_m > 0.0 else -1.0)
 	var closest := ""
-	for k: String in margins:
-		if closest == "" or margins[k].margin / margins[k].limit < margins[closest].margin / margins[closest].limit:
-			closest = k
+	for past_too in [false, true]:  # a margin past its limit only when every one is
+		for k: String in margins:
+			var share: float = margins[k].margin / margins[k].limit
+			if (past_too or share >= 0.0) and (closest == "" or share < margins[closest].margin / margins[closest].limit):
+				closest = k
+		if closest != "":
+			break
 	res["margins"] = margins
 	res["closest"] = closest
 

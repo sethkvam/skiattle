@@ -81,7 +81,8 @@ def halved_margins(a, b):
 
 
 def limits_moved(old, new):
-    """Each limit both runs carry a margin to that differs between them: a check that moved, not the ride."""
+    """Each limit both runs carry a margin to that differs between them: a check that moved, or for the time, which is
+    half a second a metre and two minutes (test_runs.gd's _time_limit), a line whose length moved."""
     a, b = old.get("margins", {}), new.get("margins", {})
     return [f"{margin_name(k)[0]} limit {a[k]['limit']:.2f} -> {b[k]['limit']:.2f}"
             for k in a if k in b and a[k]["limit"] != b[k]["limit"]]
@@ -122,10 +123,21 @@ def compare_results(label, path_a, path_b):
     return len(moved)
 
 
+def is_results(path):
+    """Whether a .json is a ride's results, a list of named runs, and not a map's manifest or features beside it."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, list) and all(isinstance(r, dict) and "name" in r for r in data)
+
+
 def list_margins(paths):
-    """--margins: each file's runs within CLOSE of a limit; a directory stands for every .json in it."""
+    """--margins: each file's runs within CLOSE of a limit; a directory stands for the results files in it."""
+    missing = [p for p in paths if not Path(p).exists()]
     files = [f for p in map(Path, paths) for f in (sorted(p.glob("*.json")) if p.is_dir() else [p])]
-    missing = [f for f in files if not f.exists()]
+    files = [f for f in files if is_results(f)]
     if missing or not files:
         print(f"ride_compare: no {missing[0] if missing else 'results files in ' + ' '.join(paths)}", file=sys.stderr)
         return 2
