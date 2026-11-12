@@ -38,3 +38,9 @@ retries a failed read of the lidar tiles. This task is what's left, the raw time
 The owner marked this one to consider. `needs-triage` keeps it off the dispatcher's list until they choose.
 Filed as G3 in #75, which collided with the G3 that merged the same evening, so it is renumbered here and cut
 down to what G3, G5, G6 and S9 don't cover.
+
+### 2026-11-11
+
+The ride steps' part of the first bullet is G10 now: `make rides`, which every change that can move a ride runs
+since #118, spends 829 of its 985 s on eight `test_runs.gd` steps that could run at once. This task keeps the rest
+of the gate and the tile fetches.
