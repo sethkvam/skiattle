@@ -293,11 +293,13 @@ class Career:
 		writes += 1
 		return true
 
-	## Keeps t as the fastest the keys drove the run under key ("<map>/<best_key>"), if it is. Returns whether it was.
+	## Keeps t as the fastest the keys drove the run under key ("<map>/<best_key>"), if it is, and saves it: a run that
+	## meets no goal still counts toward every run's. Returns whether it was.
 	func drove(key: String, t: float) -> bool:
 		if t >= float(driven.get(key, INF)):
 			return false
 		driven[key] = t
+		save()
 		return true
 
 	## The knocks rival id holds against the rider.
