@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: City map
 Needs: E1, R2
-Branch: -
+Branch: night/E2-more-secret-buildings
 
 ## Task
 
