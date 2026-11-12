@@ -4299,6 +4299,18 @@ step's line gives the load average, to tell a real failure from a busy machine. 
 A PR runs `tools/validate.sh quick` and the steps for what it touched, `make rides` too when it can move a ride, and
 the whole gate runs once a night on `main` (AGENTS.md, "The gate").
 
+The eight ride steps (`city_runs_ski`, `city_runs_snowboard` and the six `runs_<area>_<rider>`) ride side by side
+(task G10). Each is a Godot of its own writing its own `ride_test_out*.json`, so the first one a run reaches starts
+every ride step the run takes, `RIDE_JOBS` at once (default 8; `RIDE_JOBS=1` rides them one after another), and
+waits for them all before anything else runs. Each then reports in its place. On the same commit (`5a829b5`,
+2026-11-11), `make rides`' eleven steps took 1,017 s one after another, the eight rides 873 s of it, at loads of
+9 to 21; side by side they took 390 s, the rides about 250 s together (the slowest, the city's snowboard, 249 s), at
+loads of 13 to 18. Each ride takes longer beside the others (the city's 146 s alone, 245 s together), and the
+results are the same: in all eight `ride_test_out*.json` every field of every run matches, bar `wall_s`, the
+seconds it took, and `tools/ride_trace.sh diff` reads the city's traces on both planks byte for byte the same,
+ridden alone and beside the other seven. The whole gate on the same commit took 1,482 s, against 1,987 s for
+the last whole gate before (on the audit's branch, merged as #114, 2026-11-10).
+
 `tools/board.py build` writes the tasks as a board (`$TMPDIR/skiattle-board/board.html`, one page): a
 column for each place in the workflow, taken from the task files at `HEAD`, `tools/tracker.sh ready` and
 `taken`, GitHub's PRs, and this machine's branches and worktrees; a roadmap of `queue.md`'s order and of

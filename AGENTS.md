@@ -16,11 +16,11 @@ are working from (`tasks/`) before anything else.
 - **A change that can move a ride:** `rider.gd`, `autopilot.gd`, `rider_profile.gd` or `game/riders/*.tres`,
   `test_runs.gd`, the ski areas' `pipeline/r20_lidar.py`, `r30_trees.py`, `r40_runs.py` and
   `r50_export.py`, or the city's `pipeline/51_runs.py` (its lines and `groom`). Add the full ride runs, `make rides` (the city's and the ski areas' runs on skis and the
-  board, with the start and order checks, about 20 min), and the ride review (Known issues, below).
+  board, side by side, with the start and order checks, about 7 min), and the ride review (Known issues, below).
 - **Docs, task files and comment-only changes** run nothing.
 - **After merging `main` into a branch,** run nothing again.
 
-The full gate (`tools/validate.sh`, about 35 min) runs once a night on `main` (`docs/OVERNIGHT.md`, "The
+The full gate (`tools/validate.sh`, about 25 min) runs once a night on `main` (`docs/OVERNIGHT.md`, "The
 nightly gate"), and a failure files a task naming that day's merges. Run it yourself only when asked.
 
 Every Godot step runs under a timeout and fails on any Godot script error in its log. The ski areas pass
