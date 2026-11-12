@@ -2499,7 +2499,10 @@ https://doi.org/10.3389/fspor.2022.834474.
 ### Secret buildings
 
 Every building is solid and the lidar sees only roofs, but a few can be got into, with nothing to say so until
-a skier does. The first is the Central Library (`pipeline/secret_library.py`, `scripts/secrets.gd`).
+a skier does: the Central Library (`pipeline/secret_library.py`, task E1) and Suzzallo's Reading Room
+(`pipeline/secret_suzzallo.py`, task E2, below), both read by `scripts/secrets.gd`. What they share, the block
+frame, the mesh pieces, the cut that opens a door in a shell, a ramp's vertical curve and the checks against the
+shell, is `pipeline/secretkit.py`; each building writes its own entry in `game/secrets.json`.
 
 **Finding it.** Its two doors stand where OSM's entrance nodes put them, on 4th Avenue and on 5th Avenue, and each
 is a pane of the wall's own glass and lattice with no collision behind it. Nothing marks one until you are within
@@ -2589,7 +2592,8 @@ Known limits:
   who waits at the door for the car stands 2.2 m from the car's middle, inside its 6 by 5 m floor, so the car comes down round
   it; nobody has seen that rendered.
 - **Nobody has looked at it.** It is all checked by rays and rides; the views need a display (see Verification).
-- **More buildings.** Suzzallo's reading room, the Seattle Underground and the Space Needle's elevator are task E2.
+- **More buildings.** Suzzallo's Reading Room is below; the Seattle Underground is task E4 and the Space Needle's
+  elevator task E5.
 
 Sources: The Seattle Public Library, Central Library Architecture,
 https://www.spl.org/hours-and-locations/central-library/central-library-highlights/central-library-architecture, and
@@ -2599,6 +2603,95 @@ Seattle Times, Book Spiral, https://special.seattletimes.com/o/news/local/librar
 https://homepages.bluffton.edu/~SULLIVANM/washington/seattle/library/mixing.html; Wikipedia, Seattle Central Library,
 https://en.wikipedia.org/wiki/Seattle_Central_Library; OMA, project text, https://world-architects.com/de/projects/view/seattle-central-library-2;
 OSM nodes 4361877548, 4361877546 and 4839184529.
+
+#### Suzzallo's Reading Room
+
+The 1926 hall that "spans the entire third floor of the west front" (Wikipedia), 250 ft long, 52 ft wide and 65 ft high
+(UW Libraries), up from Red Square (`pipeline/secret_suzzallo.py`).
+
+**Finding it.** Two of the three portals on Red Square open, the south one and the middle one, each a pane of the
+shell's own stone and dark door, 3.6 m wide and 2.85 m tall, which is as tall as a door gets under the corbels of the
+portals' figures. Nothing marks them until you are within 9 m. Ride through either and **Suzzallo Library: the Reading
+Room** joins the run picker after the library's run. The Red Square run passes 32 m from the steps, and a rider on a
+free-ride walks or skins up them, or up the snow chute in front of the middle portal (22°). The free camera, flown in
+through a portal from the run picker, counts too.
+
+**The run** is 263 m and takes 44.4 s on the autopilot on skis and 44.6 s on the board, from the landing at the top of
+the steps. In by the south portal and along the entrance to the elevator, which carries you 7.62 m up to the Reading
+Room in 2.1 s (0.6 s to stand in the car's middle, 1.5 s up at 5 m/s, the library's car and code). Out of the car at the
+room's south half, down its east side to the south end, round, up its west side the whole length to the north end, round
+and back down to a door in the east wall 12 m north of the middle portal (the elevator at 7.2 s, the south end at 14.4 s,
+the north end at 26.2 s, the door at 29.8 s): the room's length both ways, 66.5 m between the turns' far points of its
+76.2 m, pushing at the skate's 6 m/s, as in the library.
+Then round the stair hall east of the room and down a ramp of travertine at 10.8°, 43 m long, straight west under the
+room and out of the middle portal at 42.1 s, then down a snow chute over the steps into Red Square, to the finish 30 m
+out; the top speed is 13.0 m/s.
+
+A real visitor climbs the Grand Staircase, which "leads from the first to the third floors", to the Grand Stair Hall,
+"formerly a rotunda", with the stair "on either side" (UW Libraries; Wikipedia); its treads are travertine. Here the
+elevator goes up and the ramp stands in for the stair on the way down, as the stair runs from the room down to the
+entrance. Its drop is the stair's, the third floor to the first.
+
+| Figure | Cited | Built | Source |
+|---|---|---|---|
+| The Reading Room's length | 250 ft (76.20 m) | 76.20 m on its middle line | UW Libraries, Suzzallo and Allen Libraries History: "65 feet high, 52 feet wide, and 250 feet long"; Wikipedia gives the same |
+| Its width | 52 ft (15.85 m) | 15.85 m | the same |
+| Its height | 65 ft (19.81 m) | 19.81 m, floor to the vault's crown | the same |
+| Its floor over the entrance | 7.62 m, read from the facade | 7.62 m | No source gives it. `campus.py` puts the facade's string course 8.6 m over the front's ground (48.50 m, the median bare earth along it), from photographs; that is taken as the floor, 57.10 m, and the landing at the portals is 49.48 m (`campus.suzzallo_step_levels`). Two storeys of 3.81 m under it: the 1961-63 addition "added a floor between the first and second floors of the original building" (UW Libraries) |
+| The stair's drop, the third floor to the first | 7.62 m | 7.61 m | the floor's height, as above |
+
+`test_secrets.gd` reads each back from the collision with rays. The floor and the drop are the build's own reading, so
+their 5 % check can't fail; the room's three are measured against the source.
+
+**The tower stretch.** The floors keep their true height from the landing, so the room is 7.62 m over the entrance
+in the engine as in life. The shell is 1.45 times as tall, and the extra goes over the vault: the shell's roof stands
+16.5 m over the crown in the engine, read by a ray, and the lidar's ridge (82.87 m, the median of 34 sections across
+the wing) 6.0 m over it in life. `secret_suzzallo.py --verify` checks with rays that all 10,610 of the inside's vertices
+are inside the shell (the chute outside and the 124 at the doors aside), and that the shell with its doors cut gets
+the same ray check as before them: 2,368 hits, median 0.092 m, 88.0 % within 2 m (`64_verify_models.py`).
+
+**The ground.** The entrance and the ramp's foot are at the landing's height, where the bare earth inside stands about
+0.3 m over the floor near the wall. Nothing is cut: `secrets.gd` holds 81 terrain vertices, the corners of every cell
+under the entrance, the car and the ramp's last 14 m, no higher than the floor less 0.1 m, as E3 does for the library's
+passage. The cells reach out under the landing's stone, which hides them. The test finds the ground outside the
+portals whole at 18 points.
+
+**Colours and details.** Oak bookcases of 3 ft along both walls, 138 of them, with a carved frieze over each ("Oak
+bookcases along the walls are topped with hand-carved friezes", UW Libraries); eleven windows of leaded amber glass on the
+west wall at the facade's bays, each a 35 ft panel ("Tall leaded windows feature 35 foot stained glass panels",
+Wikipedia), over the bookcases; a timber vault with red and gilt ribs ("vibrantly colored and gilded details", UW
+Libraries; "a painted and stenciled timber-vaulted ceiling", Wikipedia); a globe at each end ("a hand-painted world
+globe", UW Libraries); 19 reading tables down the middle with green lamps, and chandeliers.
+
+Known limits:
+
+- **The floor is a reading.** The string course in `campus.py` comes from photographs, and the floor is taken to be at
+  it. A section drawing would settle it.
+- **Off the ridge.** The room's middle is 3.4 m west of the lidar's ridge, its west wall 2.15 m inside
+  the front. Over the light court east of the wing, between B -31 and -10 in the block frame, the shell's roof ends 18.2 m
+  in from the front, where the lidar's courtyard returns cut it; under the ridge the room would stand 3.2 m out of it.
+- **The ends follow the shell.** The north end takes the shape of the shell's oriel and the south end its angled corner,
+  so the room is 250 ft on its middle line only. The vault's south end is hipped down to its springing over its last
+  4 m, under the shell's roof where it meets the south wing's. The vault's 20 ft rise has no source.
+- **A skier's room.** Lanes 5.8 m wide down each side, the tables in a row between them, the car 5.8 by 4.8 m at 5 m/s
+  and the doors 3.6 by 2.85 m are game values. The stair hall and its ramp aren't the real stair, which is two curving
+  flights; the ramp turns off the room 12 m north of the middle portal, where its turns need it.
+- **The chute shows.** In front of the middle portal it stands up to 3.2 m over Red Square at the steps' foot, 11.5 m
+  out, and meets the square 25 m out: the one thing anyone on the square can see.
+- **The manifest's count.** `make suzzallo` leaves `game/manifest.json` as it is, so Seattle's scene needs no rebuild;
+  its face count for the shell stays 14,679 until a full city build writes the 14,835 with the doors cut.
+  `tools/tick.sh built` looks only for the library's inside, so after a merge it doesn't say that `make suzzallo` is
+  needed; the gate's `suzzallo_built` step does.
+- **Nobody has looked at it.** Rays and rides only; the views need a display.
+
+`make suzzallo` rebuilds Suzzallo's shell, doors and inside alone and runs `--verify` (1 min, with the import);
+`make city` writes them too, from `campus.build`. `test_secrets.gd -- --only suzzallo <save file>` checks and rides
+Suzzallo alone (23 s).
+
+Sources: UW Libraries, Suzzallo and Allen Libraries History, https://lib.uw.edu/suzzallo/visit/tour; Wikipedia,
+Suzzallo Library, https://en.wikipedia.org/wiki/Suzzallo_Library; PCAD, Suzzallo Library,
+https://pcad.lib.washington.edu/building/5137; King County 2021 lidar (USGS WA_KingCo_1_2021), `data/out/dsm_1m.tif`;
+OSM relation 2955450 (the outline).
 
 ### Phone a heli
 
