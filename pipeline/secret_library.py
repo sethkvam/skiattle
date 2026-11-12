@@ -54,16 +54,15 @@ import math
 import sys
 
 import numpy as np
-import rasterio
 
-from config import ORIGIN_E, ORIGIN_N, OUT, ROOT, engine_y
+import secretkit
+from config import OUT, ROOT, engine_y
 from lidarkit import SNOW
 from meshkit import export_glb, merge, oriented, triangulate
+from secretkit import (ASSETS, FT, Frame, Ground, along_wall, arc, arclen, bookcases, chaikin, cut, face, panel,
+                       ribbon, room, tangents)
 
-ASSETS = ROOT / "game" / "assets"
-DATA = ROOT / "game" / "secrets.json"
 GLB = "res://assets/central_library_interior.glb"
-FT = 0.3048
 
 # ---------------------------------------------------------------- figures ----
 Z_L3 = 58.3
@@ -97,14 +96,12 @@ LOBBY = dict(a0=LIFT_A[0], a1=18.0, b0=LIFT_B[1], b1=8.5, h=4.6)
 HALL = dict(a0=-31.5, a1=-19.0, b0=-27.5, b1=8.0)
 RAMP_H = 6.0                  # the ramp's headroom, which keeps it inside the Madison Street skirt lower down
 RAMP_R = (14.0, 18.0)         # radii of the ramp's curve over at the top and out at the bottom (lip rule: autopilot.gd)
-BAY_M = 3 * FT                # a bookcase's width
 STREET_4TH_A = 48.0           # the run's start, in 4th Avenue's lanes (OSM centre line at A 51.5)
 STREET_5TH_A = -50.0          # its end, in 5th Avenue's lanes (OSM centre line at A -45.5)
 
 # ---------------------------------------------------------------- colours ----
 WALKWAY = (38, 38, 40)
 NUMBERS = (235, 235, 230)
-SHELF = (128, 132, 136)
 WALL_RGB = (196, 198, 196)
 CHARTREUSE = (190, 214, 40)
 LOBBY_FLOOR = (170, 132, 92)
@@ -112,169 +109,17 @@ HALL_FLOOR = (196, 190, 178)
 HALL_WALL = (178, 186, 190)
 CEILING = (222, 224, 222)
 CAR = (232, 214, 48)
-BOOKS = np.array([(120, 44, 40), (44, 66, 110), (58, 92, 66), (150, 118, 62), (92, 60, 96), (176, 170, 150), (60, 60, 64)])
 
 
-class Frame:
-    """Block frame (A, B, y) to Godot (x, y, z)."""
-
-    def __init__(self, origin, ua, ub):
-        self.o, self.ua, self.ub = np.asarray(origin, float), np.asarray(ua, float), np.asarray(ub, float)
-
-    def en(self, a, b):
-        return self.o[0] + np.asarray(a) * self.ua[0] + np.asarray(b) * self.ub[0], \
-            self.o[1] + np.asarray(a) * self.ua[1] + np.asarray(b) * self.ub[1]
-
-    def xyz(self, a, b, y):
-        e, n = self.en(a, b)
-        return np.column_stack([np.ravel(e) - ORIGIN_E, np.ravel(y), ORIGIN_N - np.ravel(n)])
-
-    def ab(self, x, z):
-        d = np.column_stack([np.asarray(x) + ORIGIN_E - self.o[0], ORIGIN_N - np.asarray(z) - self.o[1]])
-        return d @ self.ua, d @ self.ub
-
-    def vec(self, da, db, dy):
-        e = np.asarray(da) * self.ua[0] + np.asarray(db) * self.ub[0]
-        n = np.asarray(da) * self.ua[1] + np.asarray(db) * self.ub[1]
-        return np.column_stack([np.ravel(e), np.ravel(dy), -np.ravel(n)])
-
-
-class Levels:
+class Levels(Ground):
     """The floors' Godot heights, from the bare earth at the doors (the terrain's own ground)."""
 
     def __init__(self, f, k):
-        self.f, self.k = f, k
-        self.src = rasterio.open(OUT / "dem_1m.tif")
+        super().__init__(f, k)
         self.y1 = float(self.ground(*DOOR_4TH)[0]) + 0.1
         self.y3 = float(self.ground(*DOOR_5TH)[0]) + 0.15
         self.foot = self.y3 + (Z_FOOT - Z_L3)
         self.head = self.y3 + (Z_HEAD - Z_L3)
-
-    def ground(self, a, b):
-        """The engine's bare earth at block points, bilinear on the 1 m DEM."""
-        e, n = self.f.en(np.atleast_1d(a), np.atleast_1d(b))
-        col, row = ~self.src.transform * (e, n)
-        col, row = np.asarray(col) - 0.5, np.asarray(row) - 0.5
-        c0, r0 = np.floor(col).astype(int), np.floor(row).astype(int)
-        win = rasterio.windows.Window(c0.min(), r0.min(), c0.max() - c0.min() + 2, r0.max() - r0.min() + 2)
-        z = self.src.read(1, window=win, boundless=True)
-        i, j = r0 - r0.min(), c0 - c0.min()
-        fx, fy = col - c0, row - r0
-        h = z[i, j] * (1 - fx) * (1 - fy) + z[i, j + 1] * fx * (1 - fy) + z[i + 1, j] * (1 - fx) * fy + z[i + 1, j + 1] * fx * fy
-        return engine_y(h, self.k)
-
-
-# ------------------------------------------------------------ mesh helpers ----
-
-def quads(f, P, want, rgb):
-    """Quads P (m, 4, 3) of (A, B, y) corners, facing the (A, B, y) directions want, as one mesh part."""
-    P, want = np.asarray(P, float), np.asarray(want, float)
-    m = len(P)
-    if want.ndim == 1:
-        want = np.tile(want, (m, 1))
-    V = f.xyz(P[..., 0], P[..., 1], P[..., 2])
-    idx = np.arange(m)[:, None] * 4
-    F = np.vstack([np.hstack([idx, idx + 1, idx + 2]), np.hstack([idx, idx + 2, idx + 3])])
-    w = f.vec(want[:, 0], want[:, 1], want[:, 2])
-    F = oriented(V, F, np.vstack([w, w]))
-    rgb = np.asarray(rgb, float)
-    C = np.repeat(rgb, 4, axis=0) if rgb.ndim == 2 else np.tile(rgb, (len(V), 1))
-    return V, F, C
-
-
-def flat_quad(a0, a1, b0, b1, y):
-    return [(a0, b0, y), (a1, b0, y), (a1, b1, y), (a0, b1, y)]
-
-
-def face(f, a0, a1, b0, b1, y, rgb, up=True):
-    """A level rectangle facing up or down."""
-    return quads(f, [flat_quad(a0, a1, b0, b1, y)], (0, 0, 1 if up else -1), rgb)
-
-
-def panel(f, axis, c, u0, u1, y0, y1, sign, rgb):
-    """A vertical rectangle at A = c (axis "a") or B = c (axis "b"), facing along that axis by sign."""
-    if axis == "a":
-        P = [(c, u0, y0), (c, u1, y0), (c, u1, y1), (c, u0, y1)]
-        want = (sign, 0, 0)
-    else:
-        P = [(u0, c, y0), (u1, c, y0), (u1, c, y1), (u0, c, y1)]
-        want = (0, sign, 0)
-    return quads(f, [P], want, rgb)
-
-
-def room(f, a0, a1, b0, b1, y0, y1, wall, floor=None, ceiling=None, gaps=None, skip=()):
-    """A box seen from inside. gaps: {"a0"|"a1"|"b0"|"b1": [(u0, u1, height), ...]} are the openings in
-    each wall, from the floor up; skip: the walls left out."""
-    gaps = gaps or {}
-    parts = []
-    if floor is not None:
-        parts.append(face(f, a0, a1, b0, b1, y0, floor))
-    if ceiling is not None:
-        parts.append(face(f, a0, a1, b0, b1, y1, ceiling, up=False))
-    for name, axis, c, sign, u0, u1 in (("a0", "a", a0, 1, b0, b1), ("a1", "a", a1, -1, b0, b1),
-                                        ("b0", "b", b0, 1, a0, a1), ("b1", "b", b1, -1, a0, a1)):
-        if name in skip:
-            continue
-        at = u0
-        for g0, g1, h in sorted(gaps.get(name, [])):
-            if g0 > at:
-                parts.append(panel(f, axis, c, at, g0, y0, y1, sign, wall))
-            if y0 + h < y1:
-                parts.append(panel(f, axis, c, g0, g1, y0 + h, y1, sign, wall))
-            at = g1
-        if at < u1:
-            parts.append(panel(f, axis, c, at, u1, y0, y1, sign, wall))
-    return parts
-
-
-def tangents(p):
-    """Unit plan tangents at the vertices of a polyline (n, 2+), and each one's mitre scale."""
-    d = np.diff(p[:, :2], axis=0)
-    ln = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)
-    u = d / ln[:, None]
-    t = np.vstack([u[0], u[:-1] + u[1:], u[-1]])
-    t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]
-    both = np.vstack([u[0], u, u[-1]])
-    scale = 1.0 / np.maximum(np.einsum("ij,ij->i", t, both[1:]), 0.5)
-    return t, scale
-
-
-def edge(p, off):
-    """The polyline offset by off to the right of its travel, keeping its heights: (A, B) at each vertex."""
-    t, s = tangents(p)
-    return p[:, :2] + np.column_stack([-t[:, 1], t[:, 0]]) * (off * s)[:, None]
-
-
-def ribbon(f, p, half, rgb, up=True, y_off=0.0):
-    """A floor (or, up False, a ceiling) of half-width `half` along the polyline p (A, B, y)."""
-    a, b = edge(p, -half), edge(p, half)
-    y = p[:, 2] + y_off
-    P = np.stack([np.column_stack([a[:-1], y[:-1]]), np.column_stack([b[:-1], y[:-1]]),
-                  np.column_stack([b[1:], y[1:]]), np.column_stack([a[1:], y[1:]])], axis=1)
-    return quads(f, P, (0, 0, 1 if up else -1), rgb)
-
-
-def along_wall(f, p, off, y_lo, y_hi, rgb, mask=None):
-    """A wall at offset off (+ right of travel) along p, facing the line, from y_lo to y_hi at each vertex."""
-    e = edge(p, off)
-    n = len(p) - 1
-    keep = np.ones(n, bool) if mask is None else mask
-    t, _ = tangents(p)
-    nrm = np.column_stack([-t[:, 1], t[:, 0]]) * -np.sign(off)
-    P = np.stack([np.column_stack([e[:-1], y_lo[:-1]]), np.column_stack([e[1:], y_lo[1:]]),
-                  np.column_stack([e[1:], y_hi[1:]]), np.column_stack([e[:-1], y_hi[:-1]])], axis=1)[keep]
-    want = np.column_stack([nrm[:-1], np.zeros(n)])[keep]
-    return quads(f, P, want, rgb)
-
-
-def arc(c, r, a0, a1, n=8):
-    """Plan points on a circle from angle a0 to a1 (degrees), both ends included."""
-    t = np.radians(np.linspace(a0, a1, n + 1))
-    return np.column_stack([c[0] + r * np.cos(t), c[1] + r * np.sin(t)])
-
-
-def arclen(p):
-    return np.r_[0.0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]
 
 
 # -------------------------------------------------------------- the Spiral ----
@@ -323,13 +168,7 @@ def ramp_path(lv):
     """From the last tier to Level 3: a plan bend to the 5th Avenue door's line and a vertical curve, a straight
     pitch between two arcs of RAMP_R, solved for the pitch that drops the height in the plan's length."""
     ctrl = np.array([(FOOT_A, RING_B[0]), (12.0, RING_B[0]), (-13.0, DOOR_5TH[1]), (HALL["a1"], DOOR_5TH[1])])
-    plan = ctrl
-    for _ in range(4):                                  # Chaikin, keeping the ends
-        q = 0.75 * plan[:-1] + 0.25 * plan[1:]
-        w = 0.25 * plan[:-1] + 0.75 * plan[1:]
-        mid = np.empty((2 * len(q), 2))
-        mid[0::2], mid[1::2] = q, w
-        plan = np.vstack([plan[0], mid, plan[-1]])
+    plan = chaikin(ctrl)
     s = arclen(plan)
     h, drop = s[-1], lv.foot - lv.y3
     r0, r1 = RAMP_R
@@ -385,48 +224,6 @@ def numbers(f, p, s, spiral_m):
     return parts
 
 
-def bookcases(f, p, off, y_of, keep_from=None):
-    """A bookcase every BAY_M along the wall at offset off of p: four shelves part filled, a little proud of the
-    wall. The real shelves opened 54 % full, 780,000 books of 1,450,000 (M. Sullivan), so a shelf's books fill 28
-    to 80 % of it. Returns mesh parts and the count."""
-    e = edge(p, off)
-    s = arclen(np.column_stack([e, y_of]))
-    t, _ = tangents(p)
-    inward = np.column_stack([-t[:, 1], t[:, 0]]) * -np.sign(off) * 0.03
-    rng = np.random.default_rng(2004)
-    P, C, n = [], [], 0
-    start = 0.0 if keep_from is None else keep_from
-    for at in np.arange(start, s[-1] - BAY_M, BAY_M):
-        i = min(int(np.searchsorted(s, at, side="right")) - 1, len(p) - 2)
-        j = min(int(np.searchsorted(s, at + BAY_M, side="right")) - 1, len(p) - 2)
-        ds = max(s[i + 1] - s[i], 1e-6)
-        fr = (at - s[i]) / ds
-        q0 = e[i] + (e[i + 1] - e[i]) * fr + inward[i]
-        y0 = y_of[i] + (y_of[i + 1] - y_of[i]) * fr
-        ds = max(s[j + 1] - s[j], 1e-6)
-        fr = (at + BAY_M - s[j]) / ds
-        q1 = e[j] + (e[j + 1] - e[j]) * fr + inward[j]
-        y1 = y_of[j] + (y_of[j + 1] - y_of[j]) * fr
-        n += 1
-        P.append([(*q0, y0 + 0.05), (*q1, y1 + 0.05), (*q1, y1 + 2.45), (*q0, y0 + 2.45)])
-        C.append(SHELF)
-        for shelf in range(4):
-            full = rng.uniform(0.28, 0.8)
-            q2 = q0 + (q1 - q0) * full + inward[i] * 0.3
-            q3 = q0 + inward[i] * 0.3
-            lo, hi = 0.12 + shelf * 0.58, 0.12 + shelf * 0.58 + 0.46
-            y2 = y0 + (y1 - y0) * full
-            P.append([(*q3, y0 + lo), (*q2, y2 + lo), (*q2, y2 + hi), (*q3, y0 + hi)])
-            C.append(BOOKS[rng.integers(len(BOOKS))])
-    if not P:
-        return [], 0
-    wants = []
-    for q in P:                                          # towards the aisle, from the bay's own run
-        seg = np.array(q[1][:2]) - np.array(q[0][:2])
-        wants.append((seg[1] * np.sign(off), -seg[0] * np.sign(off), 0.0))
-    return [quads(f, P, wants, np.array(C, float))], n
-
-
 # --------------------------------------------------------------- the shell ----
 
 def door_boxes(lv):
@@ -435,62 +232,6 @@ def door_boxes(lv):
         "door_4th": (DOOR_4TH[0], 0.4, DOOR_4TH[1] - DOOR_W / 2, DOOR_4TH[1] + DOOR_W / 2, lv.y1 - 0.6, lv.y1 + DOOR_H),
         "door_5th": (DOOR_5TH[0], 0.4, DOOR_5TH[1] - DOOR_W / 2, DOOR_5TH[1] + DOOR_W / 2, lv.y3 - 0.6, lv.y3 + DOOR_H),
     }
-
-
-def _clip(poly, n, d):
-    """Split a polygon (m, 3+k) by n.p[:3] <= d: (inside part, outside part)."""
-    p = poly[:, :3] @ n - d
-    ins, out = [], []
-    for i in range(len(poly)):
-        a, b, pa, pb = poly[i], poly[(i + 1) % len(poly)], p[i], p[(i + 1) % len(poly)]
-        (ins if pa <= 0 else out).append(a)
-        if (pa < 0 < pb) or (pb < 0 < pa):
-            c = a + (b - a) * (pa / (pa - pb))
-            ins.append(c)
-            out.append(c)
-    return np.array(ins), np.array(out)
-
-
-def _fan(poly):
-    return [poly[[0, i, i + 1]] for i in range(1, len(poly) - 1)]
-
-
-def cut(mesh, f, box):
-    """The mesh with the door's prism cut out, and what was cut, each as a (vertices, faces, colours) part. The
-    pane keeps the wall's own paint and lattice, so a shut door shows nothing."""
-    a_wall, thick, b0, b1, y0, y1 = box
-    V, F = np.asarray(mesh.vertices), np.asarray(mesh.faces)
-    C = np.asarray(mesh.visual.vertex_colors, float)
-    A, B = f.ab(V[:, 0], V[:, 2])
-    # In Godot space each plane is n.p <= d. A and B are affine in x and z.
-    ea = f.vec([1.0], [0.0], [0.0])[0]
-    eb = f.vec([0.0], [1.0], [0.0])[0]
-    oa = f.xyz([0.0], [0.0], [0.0])[0]
-    planes = [(ea, ea @ oa + a_wall + thick), (-ea, -(ea @ oa) - (a_wall - thick)),
-              (eb, eb @ oa + b1), (-eb, -(eb @ oa) - b0),
-              (np.array([0, 1.0, 0]), y1), (np.array([0, -1.0, 0]), -y0)]
-    W = np.hstack([V, C])
-    tri = W[F]
-    near = np.ones(len(F), bool)
-    for n, d in planes:
-        near &= (tri[..., :3] @ n - d).min(axis=1) < 0
-    kept, pane = [tri[~near]], []
-    for t in tri[near]:
-        poly = t
-        for n, d in planes:
-            ins, out = _clip(poly, n, d)
-            if len(out) >= 3:
-                kept.append(np.array(_fan(out)))
-            poly = ins
-            if len(poly) < 3:
-                break
-        if len(poly) >= 3:
-            pane += _fan(poly)
-
-    def part(ts):
-        ts = np.asarray(ts).reshape(-1, 7)
-        return ts[:, :3], np.arange(len(ts)).reshape(-1, 3), ts[:, 3:]
-    return part(np.vstack(kept)), part(pane) if pane else None
 
 
 def cut_doors(mesh, origin, ua, ub, k):
@@ -645,10 +386,7 @@ def build(origin, ua, ub, k, panes):
         {"what": "The Spiral's length, m", "true": SPIRAL_M, "source": "M. Fairs, Icon: 800 m"},
         {"what": "The Spiral's pitch on its aisles, degrees", "true": PITCH_DEG, "source": "Seattle Times, Book Spiral: about 2 degrees"},
     ]
-    data = {
-        "about": "Written by pipeline/secret_library.py (task E1). The doors, elevator, line and terrain holes of each secret "
-                 "building; scripts/secrets.gd reads them, and README 'Secret buildings' gives the figures' sources.",
-        "buildings": [{
+    entry = {
             "id": "central_library",
             "name": "Central Library",
             "glb": GLB,
@@ -687,9 +425,8 @@ def build(origin, ua, ub, k, panes):
                                      ("the Living Room's wall", -25.0, 0.0, y3 + 0.2, 0.0, 1.0, HALL["b1"]),
                                  )]},
             "figures": figures,
-        }],
     }
-    DATA.write_text(json.dumps(data, indent=1) + "\n")
+    secretkit.write_building(entry)
     faces = {k_: int(len(m.faces)) for k_, m in meshes.items() if m is not None}
     return {
         "glb": GLB, "faces": faces, "bookcases": n_o + n_i, "spiral_m": round(spiral_m, 1), "lap_m": round(lap_m, 1),
@@ -733,69 +470,23 @@ def terrain_lowered(f, lv, passage):
     vertex of a cell that reaches into the passage goes no higher than the bare earth at the door, the floor less 0.1 m: the
     terrain is a mesh of those cells, so nothing in them stands higher than their vertices. The street just outside the
     door, which shares those cells, goes down by as much, under the step of snow."""
-    a0, a1, b0, b1 = passage["a0"], passage["a1"], passage["b0"], passage["b1"]
-    corners = f.xyz(np.array([a0, a1, a1, a0]), np.array([b0, b0, b1, b1]), np.zeros(4))[:, [0, 2]]
-    (x0, z0), (x1, z1) = corners.min(0), corners.max(0)
-    keep = set()
-    for x in np.arange(math.floor(x0 / 2) * 2, x1, 2.0):    # each cell overlaps the passage along x and z
-        for z in np.arange(math.floor(z0 / 2) * 2, z1, 2.0):
-            ca, cb = f.ab(np.array([x, x + 2, x, x + 2]), np.array([z, z, z + 2, z + 2]))
-            if ca.max() > a0 and ca.min() < a1 and cb.max() > b0 and cb.min() < b1:   # and along A and B
-                keep |= {(float(x + dx), float(z + dz)) for dx in (0, 2) for dz in (0, 2)}
+    keep = secretkit.cells_over(f, [(passage["a0"], passage["a1"], passage["b0"], passage["b1"])])
     y = round(lv.y1 - 0.1, 3)
-    return [[x, z, y] for x, z in sorted(keep)]
+    return [[x, z, y] for x, z in keep]
 
 
 # ------------------------------------------------------------------ checks ----
 
 def verify():
-    """Every vertex of the inside lies inside the shell: a ray from it each way along A and B and up meets the shell,
-    but where a door lets it out. Prints the count and exits 1 if any stray."""
-    import open3d as o3d
-    import trimesh
+    """Every vertex of the inside lies inside the shell (secretkit.inside_shell), and the shell with its doors cut still
+    passes 64_verify_models' ray check. Exits 1 if not."""
     from downtown import LIB_BEARING, LIB_ORIGIN, axes
     m = json.loads((ROOT / "game" / "manifest.json").read_text())
     f = Frame(LIB_ORIGIN, *axes(LIB_BEARING))
-    lv = Levels(f, m["exaggeration"])
-    shell = trimesh.load(ASSETS / "central_library.glb", force="mesh")
-    scene = o3d.t.geometry.RaycastingScene()
-    scene.add_triangles(o3d.core.Tensor(np.asarray(shell.vertices, np.float32)), o3d.core.Tensor(np.asarray(shell.faces, np.uint32)))
-    glb = trimesh.load(ASSETS / "central_library_interior.glb")
-    V = np.vstack([g.vertices for name, g in glb.geometry.items() if not name.startswith("door_")])
-    A, B = f.ab(V[:, 0], V[:, 2])
-    boxes = door_boxes(lv)
-    outside = np.zeros(len(V), bool)
-    for wall, _, b0, b1, y0, y1 in boxes.values():      # the door's threshold and mat stand in or past the wall
-        pad = 7.0
-        outside |= (np.abs(A - wall) < pad) & (B > b0 - pad) & (B < b1 + pad) & (V[:, 1] < y1 + 0.5)
-    dirs = np.vstack([f.vec([1.0], [0.0], [0.0]), f.vec([-1.0], [0.0], [0.0]), f.vec([0.0], [1.0], [0.0]),
-                      f.vec([0.0], [-1.0], [0.0]), [[0.0, 1.0, 0.0]]])
-    stray = np.zeros(len(V), bool)
-    through = np.zeros((len(dirs), len(V)), bool)        # a ray that a door's hole lets out is no stray
-    for i, (wall, _, b0, b1, y0, y1) in zip((0, 1), boxes.values()):
-        through[i] = (B >= b0 - 0.1) & (B <= b1 + 0.1) & (V[:, 1] >= y0 - 0.1) & (V[:, 1] <= y1 + 0.1)
-    for i, d in enumerate(dirs):
-        rays = np.column_stack([V, np.tile(d, (len(V), 1))]).astype(np.float32)
-        hit = np.isfinite(scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy())
-        stray |= ~hit & ~through[i]
-    stray &= ~outside
-    print(f"inside the shell: {int((~stray).sum())} of {len(V)} vertices; {int(outside.sum())} at the doors not checked")
-    if stray.any():
-        print("  strays (A, B, y):", [(round(float(a), 1), round(float(b), 1), round(float(y), 1)) for a, b, y in
-                                      zip(A[stray][:20], B[stray][:20], V[stray][:20, 1])])
-    return not stray.any() and shell_rays(m)
-
-
-def shell_rays(m):
-    """64_verify_models' ray check, on the library alone."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("verify_models", ROOT / "pipeline" / "64_verify_models.py")
-    vm = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(vm)
-    v = m["landmarks"]["central_library"]
-    res = vm.check("central_library", v["glb"], v, m["exaggeration"])
-    print("the shell's ray check:", json.dumps(res))
-    return res["pass"]
+    boxes = list(door_boxes(Levels(f, m["exaggeration"])).values())
+    ok = secretkit.inside_shell(ASSETS / "central_library.glb", ASSETS / "central_library_interior.glb", f, boxes,
+                                [1 if b[0] > 0 else -1 for b in boxes])
+    return ok and secretkit.shell_rays("central_library", m)
 
 
 def main():
