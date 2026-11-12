@@ -4,6 +4,11 @@ extends PanelContainer
 ## at the moment the page opens, so the page can't drift from what the keys do; an action added later
 ## has a row before anyone names it here. NAMES only says what each action does, in the order to show them.
 ## Under the rows go the trick keys of the profile the rider is on (hud.gd's trick_keys_text()).
+## The list is as tall as the screen allows to a whole number of rows (task U3), so its bottom edge falls between two
+## rows, and a line beside Back says while there is more below. Up and Down scroll a row at a time, which keeps the
+## edge between rows. The trick keys keep the HUD's lines, unwrapped: the HUD parts its pairs (a key and what it does)
+## with runs of spaces and its lines between them, so a line never parts a key from its action, and the page widens
+## to the longest line. The HUD shows the same lines unwrapped at 16 px, so its own layout check bounds them.
 
 signal closed
 
@@ -52,12 +57,17 @@ const PAD_AXES := {
 	JOY_AXIS_RIGHT_X: ["Right stick left", "Right stick right"], JOY_AXIS_RIGHT_Y: ["Right stick up", "Right stick down"],
 	JOY_AXIS_TRIGGER_LEFT: ["Left trigger", "Left trigger"], JOY_AXIS_TRIGGER_RIGHT: ["Right trigger", "Right trigger"],
 }
-const SCROLL_PX := 60
+## The room left above and below the page, px.
+const MARGIN := 48
+const MORE := "More below: Down, the D-pad or the wheel"
 
 var _grid: GridContainer
 var _scroll: ScrollContainer
 var _tricks: Label
 var _back: Button
+var _more: Label
+## One row and the gap under it, px: what Up and Down scroll.
+var _pitch := 30
 
 
 func _ready() -> void:
@@ -73,7 +83,8 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 34)
 	box.add_child(title)
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(800, 800)
+	_scroll.custom_minimum_size.x = 800  # and its height from _fit()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED  # wide enough for the longest line instead
 	box.add_child(_scroll)
 	var inner := VBoxContainer.new()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -86,13 +97,26 @@ func _ready() -> void:
 	_tricks = Label.new()
 	_tricks.name = "TrickKeys"
 	_tricks.add_theme_font_size_override("font_size", 18)
-	_tricks.autowrap_mode = TextServer.AUTOWRAP_WORD
 	inner.add_child(_tricks)
+	var foot := HBoxContainer.new()
+	box.add_child(foot)
 	_back = Button.new()
 	_back.name = "ControlsBack"
 	_back.text = "Back (Esc)"
 	_back.pressed.connect(close)
-	box.add_child(_back)
+	foot.add_child(_back)
+	_more = Label.new()
+	_more.name = "MoreBelow"
+	_more.add_theme_font_size_override("font_size", 18)
+	_more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	foot.add_child(_more)
+	var bar := _scroll.get_v_scroll_bar()
+	bar.value_changed.connect(func(_v: float) -> void: _show_more())
+	bar.changed.connect(_show_more)
+	get_viewport().size_changed.connect(func() -> void:
+		if visible:
+			_fit())
 
 
 ## Shows the page, its rows read from the InputMap now.
@@ -107,6 +131,7 @@ func open(trick_keys: String) -> void:
 		_add_cell("Keys_%s" % r.action, ", ".join(r.keys), 18)
 		_add_cell("Pad_%s" % r.action, ", ".join(r.pad), 18)
 	_tricks.text = trick_keys
+	_fit()
 	_scroll.scroll_vertical = 0
 	visible = true
 	_back.grab_focus()
@@ -115,6 +140,37 @@ func open(trick_keys: String) -> void:
 func close() -> void:
 	visible = false
 	closed.emit()
+
+
+## Every row one height, the tallest cell's, and the list as tall as the screen allows to a whole number of rows: its
+## bottom edge in the gap under the last row it shows, or under the trick keys when all of it fits. The screen is the
+## project's 1080 px at most: aspect expand never shows less, so a taller window leaves more room around the page.
+func _fit() -> void:
+	var cells := _grid.get_children()
+	var row := 0.0
+	for c: Control in cells:
+		c.custom_minimum_size.y = 0.0
+		row = maxf(row, c.get_combined_minimum_size().y)
+	for c: Control in cells:
+		c.custom_minimum_size.y = ceilf(row)
+	var gap := _grid.get_theme_constant("v_separation")
+	_pitch = int(ceilf(row)) + gap
+	var n_rows := cells.size() / _grid.columns
+	var whole := float(n_rows * _pitch - gap + _scroll.get_child(0).get_theme_constant("separation")) + _tricks.get_combined_minimum_size().y
+	_scroll.custom_minimum_size.y = 0.0
+	var screen := minf(get_viewport_rect().size.y, ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var room := screen - 2.0 * MARGIN - get_combined_minimum_size().y
+	if whole <= room:
+		_scroll.custom_minimum_size.y = whole
+	else:
+		var n := clampi(floori((room + gap / 2) / _pitch), 1, n_rows)
+		_scroll.custom_minimum_size.y = n * _pitch - gap / 2
+
+
+## The line beside Back: what is below the fold, until the list is at its end.
+func _show_more() -> void:
+	var bar := _scroll.get_v_scroll_bar()
+	_more.text = MORE if bar.value < bar.max_value - bar.page - 1.0 else ""
 
 
 func _add_cell(id: String, text: String, size: int) -> void:
@@ -164,16 +220,16 @@ static func pad_name(e: InputEvent) -> String:
 
 
 ## While open the keys are this page's, not the run picker's under it (1-9 would start a run): Esc or
-## Start goes back, the up and down keys and the D-pad scroll.
+## Start goes back, the up and down keys and the D-pad scroll a row, to the next row's top.
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event.is_action_pressed("ride_menu"):
 		close()
 	elif event.is_action_pressed("ui_down", true):
-		_scroll.scroll_vertical += SCROLL_PX
+		_scroll.scroll_vertical = (_scroll.scroll_vertical / _pitch + 1) * _pitch
 	elif event.is_action_pressed("ui_up", true):
-		_scroll.scroll_vertical -= SCROLL_PX
+		_scroll.scroll_vertical = maxi(0, ((_scroll.scroll_vertical + _pitch - 1) / _pitch - 1) * _pitch)
 	elif event.is_action("ui_accept"):
 		return  # the Back button's
 	elif not event is InputEventKey and not event is InputEventJoypadButton:
