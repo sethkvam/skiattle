@@ -1,6 +1,6 @@
 extends Node3D
-## The secret buildings (res://secrets.json, written by pipeline/secret_library.py): each one's inside, its
-## doors, the hole its lowest floor needs in the terrain, an elevator, and the run that opens once it is found.
+## The secret buildings (res://secrets.json, written by pipeline/secret_library.py and secret_suzzallo.py): each one's
+## inside, its doors, the hole its lowest floor needs in the terrain, an elevator, and the run that opens once it is found.
 ##
 ## Attached by the map's root when it loads (seattle.gd, attach()), so a built scene needs no rebuild: the glb
 ## and the json are all there is. A map without the glb, built before them, has no secrets.
@@ -9,7 +9,8 @@ extends Node3D
 ## saved like a best time (save_path), and found_courses() then offers the building's run.
 ## The elevator takes whoever rides into its car, up the shaft, and lets them out at the top; the empty car then goes
 ## back down to the lobby.
-## A rider reaches the library on a free-ride, 420 m from any run's line; the free camera can find it too.
+## A rider reaches the library on a free-ride, 420 m from any run's line, and Suzzallo's portals up the steps from the Red
+## Square run; the free camera can find either too.
 
 signal found(id: String)
 
@@ -84,7 +85,8 @@ func _ready() -> void:
 		_inside[b.id] = inside
 		for mi: MeshInstance3D in inside.find_children("*", "MeshInstance3D", true, false):
 			mi.material_override = painted
-			if not mi.name.begins_with("door_"):  # a door is part of the wall from anywhere
+			# A door is part of the wall from anywhere, and what stands outside (Suzzallo's chute) is part of the street.
+			if not (mi.name.begins_with("door_") or mi.name.begins_with("outside_")):
 				mi.visibility_range_end = INSIDE_M
 		for door in b.doors:
 			var pane: Node = inside.find_child(door.node, true, false)

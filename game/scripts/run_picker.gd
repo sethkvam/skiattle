@@ -29,6 +29,7 @@ var scroll: ScrollContainer   # the events over the runs and the buses
 var event_list: VBoxContainer
 var menu_list: VBoxContainer
 var _riders: HBoxContainer    # one toggle per profile
+var _closed_riders: Label     # in Career, the profiles still closed and the medal that opens each (task Q2)
 var _skins_entry: Button      # the free-ride's start on skins
 ## Each fold's state by key ("races_seattle", "bus_stevens"): true once the player opens it. Kept through a refill
 ## of the list (a rider pick, back from a run); a new map starts with every fold closed.
@@ -43,17 +44,24 @@ func _init(the_ride) -> void:
 	offset_bottom = 380
 
 
-## The panel's rows, under the HUD it was added to: the title, the career's note, the free-ride's start, the rider picker,
-## the events over the runs (scrolled together), the help line and the settings. ride.gd adds the controls page's button
-## after these (ride_pause.gd's build(), add_controls()). The scroll goes up and down only: every row in it wraps its text
-## to the scroll's width (_wraps()), so none is wider than the panel, and nothing sits past its edge (task U2).
+## The panel's rows, under the HUD it was added to: the title with the Career and Free switch, the career's note, the
+## free-ride's start, the rider picker, the events over the runs (scrolled together), the help line and the settings.
+## ride.gd adds the controls page's button after these (ride_pause.gd's build(), add_controls()). The scroll goes up and
+## down only: every row in it wraps its text to the scroll's width (_wraps()), so none is wider than the panel, and nothing
+## sits past its edge (task U2).
 func build() -> void:
 	box = VBoxContainer.new()
 	add_child(box)
+	var top := HBoxContainer.new()
+	top.name = "TitleRow"
+	box.add_child(top)
 	title = Label.new()
 	title.text = "Skiattle: pick a run"
 	title.add_theme_font_size_override("font_size", 34)
-	box.add_child(title)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a long map's name wraps beside the switch, not past the panel
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	_add_mode_switch(top)
 	if ride.career.note != "":
 		var note := Label.new()
 		note.name = "CareerNote"
@@ -80,6 +88,25 @@ func build() -> void:
 	help.text = "1-9, 0 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
 	_add_settings_entry()
+
+
+## The switch at the end of the title row (task Q2): Career, where the buses and the profiles open by the goals
+## (scripts/goals.gd), and Free, where everything is open, as SSX Tricky's World Circuit and Single Event [MAN-T]. Kept
+## with the rider pick (ride.gd's set_career_mode()).
+func _add_mode_switch(row: HBoxContainer) -> void:
+	var group := ButtonGroup.new()
+	for career in [true, false]:
+		var b := Button.new()
+		b.name = "Mode_%s" % ("career" if career else "free")
+		b.text = "Career" if career else "Free"
+		b.tooltip_text = "Goals open the buses and the riders" if career else "Every bus and rider open"
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = ride.progression.career_mode == career
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(ride.set_career_mode.bind(career))
+		row.add_child(b)
 
 
 ## A button over the rider picker: pick a start on the map, then ride; and beside it the same, on skins, for a plank
@@ -123,7 +150,7 @@ func _free_ride_not_picked() -> void:
 
 
 ## The rider picker over the runs: one toggle per profile (Rider_ski, Rider_snowboard), the one the
-## rider is on pressed.
+## rider is on pressed; under it, in Career, the profiles still closed and the medal that opens each (shown_rider()).
 func _build_riders() -> void:
 	_riders = HBoxContainer.new()
 	_riders.name = "RiderPicker"
@@ -143,14 +170,33 @@ func _build_riders() -> void:
 		b.pressed.connect(ride.pick_rider.bind(p.kind))
 		_riders.add_child(b)
 	box.add_child(_riders)
+	_closed_riders = Label.new()
+	_closed_riders.name = "ClosedRiders"
+	_closed_riders.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_closed_riders.custom_minimum_size.x = 760.0  # the runs' width, as the career's note
+	_closed_riders.add_theme_font_size_override("font_size", 18)
+	box.add_child(_closed_riders)
+	shown_rider()
 
 
-## The profile ride.gd's pick_rider() just put the rider on: its toggle pressed, and the start on skins for a plank with
-## them.
+## The profile ride.gd's pick_rider() just put the rider on: its toggle pressed, a closed profile's greyed, and the start on
+## skins for a plank with them. In Career the line under them names each closed profile and the medal that opens it.
 func shown_rider() -> void:
+	var closed := []  # [medals it needs, what the line says], the first to open first
 	for b in _riders.get_children():
 		if b is Button:
-			b.set_pressed_no_signal(b.name == "Rider_%s" % ride.profile.kind)
+			var kind := String(b.name).trim_prefix("Rider_")
+			b.set_pressed_no_signal(kind == ride.profile.kind)
+			b.disabled = not ride.progression.profile_open(kind)
+			if b.disabled:
+				closed.append([ride.progression.medals_for(kind), "the %s: %s" % [b.text.to_lower(), ride.progression.profile_goal(kind)]])
+	closed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	_closed_riders.text = "Closed in Career: %s." % "; ".join(PackedStringArray(closed.map(func(c: Array) -> String: return c[1]))) \
+			if not closed.is_empty() else ""
+	_closed_riders.visible = not closed.is_empty()
+	for b in box.get_node("TitleRow").get_children():
+		if b is Button:
+			b.set_pressed_no_signal(b.name == "Mode_%s" % ("career" if ride.progression.career_mode else "free"))
 	_skins_entry.disabled = ride.profile.skins_path == ""
 
 
@@ -206,11 +252,13 @@ func focus_first() -> void:
 
 
 ## The run buttons, with the best time on the rider picked, then the buses, each with the fold of the events it
-## goes to (Fold_bus_<key>) under it.
+## goes to (Fold_bus_<key>) under it. The rider picker over them is brought up to date too: a medal since it was last
+## shown may have opened a profile (scripts/goals.gd).
 func fill_runs() -> void:
 	for b in menu_list.get_children():
 		menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
 		b.queue_free()
+	shown_rider()
 	fill_events()
 	var courses: Array = ride.courses
 	for i in courses.size():
@@ -235,7 +283,10 @@ func fill_runs() -> void:
 		for r in maps.departures():
 			var b := _wraps(Button.new())
 			b.name = "Bus_%s" % r.key
-			b.text = "Bus to %s\n    %s" % [r.title, maps.describe(r)]
+			var closed: String = ride.route_closed(r)  # in Career, the goals that open it (scripts/goals.gd)
+			b.text = "Bus to %s%s\n    %s%s" % [r.title, "   (closed)" if closed != "" else "", maps.describe(r),
+					"\n    " + closed.replace("\n", "\n    ") if closed != "" else ""]
+			b.disabled = closed != ""
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.add_theme_font_size_override("font_size", 18)
 			b.pressed.connect(maps.board.bind(r))
@@ -350,10 +401,12 @@ func _event_buttons(e: Dictionary, v: String) -> Array:
 		var id: String = ride.career_id(e, kind)
 		var b := _wraps(Button.new())
 		b.name = "Event_%s" % id
-		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % why if why != "" else "", event_results(e, kind)]
+		var held := why if why != "" or kind == "" or ride.progression.profile_open(kind) else \
+				"the %s: %s" % [kind, ride.progression.profile_goal(kind)]  # an event's own rider the goals keep closed
+		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % held if held != "" else "", event_results(e, kind)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 20)
-		b.disabled = why != ""
+		b.disabled = held != ""
 		b.pressed.connect(ride.start_event.bind(e, kind))
 		b.set_meta("career_id", id)
 		out.append(b)

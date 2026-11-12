@@ -262,6 +262,9 @@ run_step returnkit .tools/env/bin/python -I pipeline/test_returnkit.py
 run_step scenes sh -c 'python3 -I tools/test_check_scenes.py && python3 -I tools/check_scenes.py'
 
 run_godot physics 300 --script res://tools/test_rider_physics.gd
+# The models of the rider (the autopilot's lips, braking and turns, its hop, the rivals' table, the pipeline's climb
+# costs) against the rider on made-up ground (task I9): 10 s alone, 15 s at a load of 15.
+run_godot contracts 120 --script res://tools/test_contracts.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 
@@ -282,11 +285,15 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot career 300 --script res://tools/test_career.gd
 	run_godot career_quit 300 --script res://tools/test_career.gd -- --quit "$logdir/career_quit"
 	run_godot career_after_quit 60 --script res://tools/test_career.gd -- --after-quit "$logdir/career_quit"
+	# The goals (task Q2) on a new career, then a new process on the files it left: about 10 s each, most of it the load.
+	run_godot progression 300 --script res://tools/test_progression.gd -- "$logdir/progression"
+	run_godot progression_restart 120 --script res://tools/test_progression.gd -- --after-restart "$logdir/progression"
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	# 165 to 245 s alone, 621 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
 	# catches a script that throws and hangs, so it has room for that load and reports a hang in 15 minutes.
 	run_godot survival 900 --script res://tools/test_survival.gd
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
+	run_step suzzallo_built sh -c '[ -f game/assets/suzzallo_interior.glb ] || { echo "validate: Suzzallo'"'"'s Reading Room is not built (make suzzallo)"; exit 1; }'
 	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
 	run_godot rivals 1500 --script res://tools/test_rivals.gd

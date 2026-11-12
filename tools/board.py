@@ -50,6 +50,12 @@ BUGS = {
     "I4": "faults where the rider hands over between its modes",
     "I5": "a long fall lands with the edges already dug in",
     "I8": "the walker's, the skins' and the spot book's entries and exits drift apart",
+    "I12": "the autopilot brakes for lips the rider rides down, and misses one it crashes off",
+    "I13": "a ledge's corner turns the rider's speed down its face",
+    "I14": "the rivals' plan and the autopilot's part on a pitch the brake can't hold",
+    "I15": "the autopilot's hop lands back below the step",
+    "I16": "the pipeline's climb costs don't match how the rider climbs",
+    "I17": "the snowskate's turns are planned at all of its edge",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",
@@ -75,7 +81,7 @@ BUGS = {
     "U6": "the bus prompt prints over the trick line",
     "W2": "a trunk and a wall block the web's views",
 }
-NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 F2 G1 G3 G4 G6 G8 G10 H1 I2 I3 I6 I7 I9 I10 I11 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 P4 "
+NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 E4 E5 F2 G1 G3 G4 G6 G8 G10 H1 I2 I3 I6 I7 I9 I10 I11 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 P4 "
                "Q1 Q2 R2 R3 R4 S1 S2 S3 S4 S5 S6 S8 V1 V2 V3 V4 V5 V6 V7 V8 W1 X1 X2 Z1".split())
 
 COLUMNS = [("triage", "Triage"), ("blocked", "Blocked"), ("ready", "Ready"), ("progress", "In progress"),

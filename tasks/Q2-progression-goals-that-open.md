@@ -1,10 +1,9 @@
 # Q2: Progression: goals that open the next map
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: S4
-Branch: -
+Branch: night/Q2-progression-goals-that-open
 
 ## Task
 
@@ -42,10 +41,10 @@ Build the career's goals, with the doc's table as data:
 
 ## Done when
 
-- [ ] A headless test on a scratch career file starts in Career mode with the buses and the board closed; a scripted gold in the cross opens the board; a scripted peak race under the bar opens Stevens' bus; the state reads back after a restart; Free mode opens everything and switching back closes it again.
-- [ ] `test_bus.gd` and `test_events.gd` pass as they are, in Free mode or with their career files meeting the goals.
-- [ ] The spot book's goal is a stated share of the spots a stated rule calls reachable. The count comes from the map's data and isn't typed in, the README gives the rule and the numbers, and a headless test fails if the goal asks for more spots than the rule finds.
-- [ ] `tools/validate.sh` passes with the ride traces unchanged.
+- [x] A headless test on a scratch career file starts in Career mode with the buses and the board closed; a scripted gold in the cross opens the board; a scripted peak race under the bar opens Stevens' bus; the state reads back after a restart; Free mode opens everything and switching back closes it again.
+- [x] `test_bus.gd` and `test_events.gd` pass as they are, in Free mode or with their career files meeting the goals.
+- [x] The spot book's goal is a stated share of the spots a stated rule calls reachable. The count comes from the map's data and isn't typed in, the README gives the rule and the numbers, and a headless test fails if the goal asks for more spots than the rule finds.
+- [x] `tools/validate.sh` passes with the ride traces unchanged.
 
 ## Comments
 
@@ -63,3 +62,36 @@ this task's to set from the city's goal (R3); a find in `career.found` is keyed 
 Half the book is out of reach from the courses, so "half the spot book" can't stand. From #62's review and the integration's figures (README, the spot book's known limits): of 1,319 rideable spots, 87 lie within the 60 m that puts a rider back on a line, 165 within 150 m and 397 within 500 m of any of the 21 courses. Half is 660, more than all 397.
 
 R2's free ride has landed, so the rest can be ridden: `test_free_ride.gd`'s sessions go up to 4,465 m from any run's line. **Define the goal after free-ride, as a share of reachable spots.** Defining "reachable" is this task's job: the review offers a distance from the lines or a share per district, and it suggests SSX 3's 30 % in place of half, a figure I haven't checked against a source. `how` lets the goal count ridden spots apart from passed ones, which is the owner's call. Change `docs/GAME_LOOP.md`'s "half" with it, as **Touches** allows.
+
+### 2026-11-12: closed
+
+Closed on `night/Q2-progression-goals-that-open`: `a9b612d` takes it, `4c27098` builds the goals (`scripts/goals.gd`, `events.json`'s
+`goals` block, the picker's Career and Free switch, `test_progression.gd`), `d58d175` answers the ride review, and `aeeedb1` saves a
+time the keys drove that meets no goal (the review's re-check). Each box above ran on `aeeedb1`:
+
+- **Box 1:** `test_progression.gd` (`progression`, 9.4 s) and its new process on the same files (`progression_restart`, 8.9 s).
+- **Box 2:** `bus` and `events` pass unchanged: `tools/scratch.gd` now starts a test's folder in Free mode, as every test from
+  before Q2 rides.
+- **Box 3:** the reach rule (`spot_book.gd`'s `reachable_count()`) finds 1,310 of the 1,319 spots from the map. The goal is more
+  than 30 % of them, 394, after the SSX 3 Xbox manual's "collect more than 30% of the Crystals" (checked in its OCR text on the
+  Internet Archive; Wikipedia gives no figure). The README's Goals section gives the rule and the numbers, and
+  `test_progression.gd` fails if the goal asks for more than the rule finds.
+- **Box 4:** `tools/validate.sh quick` (ok, 65 s) and 18 steps for what it touched (`partial: 18 steps passed in 890 s`).
+  `trace_game_mode.gd` is byte-identical to `main`'s at 71b3e3b, 87,358 lines on skis, the board and the snowskate; the reviewer
+  got the same in Career mode. `make rides` isn't needed: `test_runs.gd` frees the Ride node before it runs.
+
+The peak race's bar is 616.27 s, the autopilot's time on skis in today's `city_runs_ski` ride. GAME_LOOP's 612 s and its "half"
+moved with it.
+
+The ride review found no ride moving. It did find that P met the peak race on its own: the game's autopilot rides High Point in
+616.02 s. So the time and every-run goals count only runs P was never on for (`Career.driven`).
+
+For the owner to decide:
+
+- **Medals and finds won with P on still count**, as they have since L1 and Q1. P can win the biathlon's gold, so it can open the
+  board.
+- **`how`** in the spot goal counts all three ways today. It can count only grinds and wall rides.
+- **One career serves both modes**, so a medal won in Free counts in Career.
+
+`capture_ride.gd`'s `race` view now also shoots `ride_picker_career.png` and `ride_picker_career_buses.png`, for a look on a
+display. No **Done when** box needs one.

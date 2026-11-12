@@ -7,11 +7,13 @@
 #   pause     the pause panel, the controls page and the question an event asks (P1)
 #   race      a clean run on the autopilot and an assisted one, so a run has both bests (S4), the HUD with a spot just
 #             found (Q1), the ghost of the first (X1), a race against the three rivals, its result, and then the run
-#             picker with all of that on it
+#             picker with all of that on it, in Free mode and then in Career, its closed riders and buses (Q2)
 #   map       a gate's banner and the free-ride's map, here and at Baker, and the map to pick on (R2)
 #   heli      a flight from the pick to the drop and the landing (R3)
 #   web       swings from test_web.gd's sites, from the chase camera and from beside (W1)
 #   library   the doors from the street, the inside from a camera, then the found run ridden, with the elevator (E1)
+#   suzzallo  the portals from Red Square, the Reading Room, the stair and the chute from a camera, then the found run
+#             ridden (E2)
 #   skins     the change-over and the walk uphill, on skis and on a splitboard (D2)
 #   walk      on foot on a street, up the Blaine Street Stairs and up Smith Tower's facade, the plank on the back (C1)
 # Needs a real display (it cannot run headless), as tools/capture.gd:
@@ -40,7 +42,7 @@ const SURVIVAL := "west_seattle_survival"
 const SURVIVAL_SHOTS_S := [15.0, 45.0, 90.0, 150.0]
 const SURVIVAL_LIMIT_S := 200.0
 const RIDE_LIMIT_S := 150.0
-const VIEWS := ["rail", "slalom", "survival", "pause", "race", "heli", "web", "library", "skins", "walk", "map"]
+const VIEWS := ["rail", "slalom", "survival", "pause", "race", "heli", "web", "library", "suzzallo", "skins", "walk", "map"]
 const RUN := "First Hill to Smith Tower"
 const RACE := "race_first_hill"
 const RACE_SHOTS_S := [2.0, 5.0, 10.0, 20.0, 40.0]
@@ -51,6 +53,7 @@ const WEB_SITES := [["First Hill to Smith Tower", 10.0, 24.0, 0.0], ["Pike Stree
 const WEB_SHOTS_S := [0.2, 0.6, 1.2, 2.0, 3.0, 4.0]
 const WEB_LET_GO_S := 4.5
 const LIBRARY_RIDE_SHOTS := [30.0, 120.0, 300.0, 500.0, 700.0, 860.0]  # m along the found run, under the game's own ride
+const SUZZALLO_RIDE_SHOTS := [10.0, 60.0, 100.0, 150.0, 200.0, 240.0, 255.0]  # m along Suzzallo's run, the same
 const STREET_A := Vector3(-64.0, 0.0, 5738.0)  # South Michigan Street, test_free_ride.gd's flat street
 const STREET_B := Vector3(742.0, 0.0, 5415.0)
 const BLAINE := "East Blaine Street"
@@ -99,6 +102,8 @@ func _run() -> void:
 		await _web()
 	if "library" in todo:
 		await _library()
+	if "suzzallo" in todo:
+		await _suzzallo()
 	if "skins" in todo:
 		await _skins()
 	if "walk" in todo:
@@ -460,6 +465,14 @@ func _race() -> void:
 	print("picker: %s" % _report["picker"])
 	_check("the first run's row carries both bests (%s)" % row.text, row.text.contains("clean best") and row.text.contains("assisted best"))
 	scroll.scroll_vertical = 0
+	ride.set_career_mode(true)  # the same picker in Career (Q2): the switch, the riders still closed, the buses greyed with their goals
+	await _frames(10)
+	await _shoot("ride_picker_career.png")
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await _frames(10)
+	await _shoot("ride_picker_career_buses.png")
+	scroll.scroll_vertical = 0
+	ride.set_career_mode(false)
 
 
 ## A gate's banner, the map over the ride here and at Baker, and the map to pick on.
@@ -661,6 +674,75 @@ func _library() -> void:
 	await _shoot("ride_library_ride_end.png")
 	_report["library"] = {"run": b.run, "time_s": t, "lifted": lifted, "shots": shot, "respawns": ride.respawns, "impacts": ride.rider.impacts.size()}
 	_check("the found run is ridden: %s" % _report["library"], lifted and shot == LIBRARY_RIDE_SHOTS.size())
+	ride.show_menu()
+	await _frames(5)
+
+
+## Suzzallo's portals from Red Square, its inside from a camera along the line, then the run a find opens, ridden (E2).
+func _suzzallo() -> void:
+	var ride: Node = await _city()
+	var scene: Node = current_scene
+	var secrets: Node3D = scene.get_node_or_null(Secrets.NODE)
+	var found: Array = [] if secrets == null else secrets.buildings.filter(func(x): return x.id == "suzzallo")
+	if not _check("Suzzallo's inside is on the map", not found.is_empty()):
+		return
+	var b: Dictionary = found[0]
+	var c = secrets.course_of(b)
+	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	ride.hud.visible = false
+	var cam := _camera(scene, terrain)
+	var door: Vector3 = Secrets._v(b.doors[0].at)
+	var start: Vector3 = c.point_at(0.0)
+	var out: Vector3 = Vector3(start.x - door.x, 0.0, start.z - door.z).normalized()
+	_look(cam, _over(terrain, door + out * 30.0, door.y, 1.5), door + Vector3.UP * 1.5, 70.0)
+	await _settle()
+	await _shoot("ride_suzzallo_portals_shut.png")
+	_look(cam, door + out * 6.0 + Vector3.UP * 1.0, door + Vector3.UP * 1.0, 70.0)
+	await _settle()
+	await _shoot("ride_suzzallo_portal_open.png")
+	var s: Dictionary = b.s
+	var stops := {"entrance": 6.0, "room_south": float(s.room_south) - 10.0, "room_west": (float(s.room_south) + float(s.room_north)) / 2.0,
+			"room_north": float(s.room_north) - 6.0, "stair_door": float(s.stair) - 6.0, "stair_hall": float(s.stair) + 20.0,
+			"ramp": float(s.door_out) - 30.0, "chute": float(s.door_out) + 2.0}
+	for name: String in stops:
+		var at: float = stops[name]
+		_look(cam, c.point_at(at) + Vector3.UP * 0.7, c.point_at(minf(at + 12.0, c.length)) + Vector3.UP * 0.7, 80.0)
+		await _settle()
+		await _shoot("ride_suzzallo_%s.png" % name)
+	# The room from high in its south end, looking up it to the vault.
+	var mid: Vector3 = Secrets._v(b.probes.room)
+	var along: Vector3 = Secrets._v(b.probes.b)
+	_look(cam, mid - along * 30.0 + Vector3.UP * 6.0, mid + along * 10.0 + Vector3.UP * 8.0, 80.0)
+	await _settle()
+	await _shoot("ride_suzzallo_hall.png")
+	cam.queue_free()
+	ride.hud.visible = true
+	secrets._find(b.id)
+	await _frames(20)
+	await _shoot("ride_suzzallo_found.png")
+	var run = ride.course_named(b.run)
+	if not _check("the find opens the run", run != null):
+		return
+	ride.start_run(run)
+	await _until_riding(ride)
+	ride.toggle_autopilot()
+	var shot := 0
+	var t := 0.0
+	var lifted := false
+	while ride.state == ride.State.RIDE and t < RIDE_LIMIT_S:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		if secrets.lifting() and not lifted:
+			lifted = true
+			await _seconds(1.0)
+			await _shoot("ride_suzzallo_ride_elevator.png")
+		if shot < SUZZALLO_RIDE_SHOTS.size() and ride.s >= SUZZALLO_RIDE_SHOTS[shot]:
+			await _shoot("ride_suzzallo_ride_%03dm.png" % roundi(SUZZALLO_RIDE_SHOTS[shot]))
+			shot += 1
+	await _frames(30)
+	await _shoot("ride_suzzallo_ride_end.png")
+	_report["suzzallo"] = {"run": b.run, "time_s": t, "lifted": lifted, "shots": shot, "respawns": ride.respawns, "impacts": ride.rider.impacts.size()}
+	_check("the found run is ridden: %s" % _report["suzzallo"], lifted and shot == SUZZALLO_RIDE_SHOTS.size())
 	ride.show_menu()
 	await _frames(5)
 
