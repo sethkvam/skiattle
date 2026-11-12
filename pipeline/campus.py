@@ -1260,6 +1260,11 @@ def build(b, k, tower_scale):
     info, paths = {}, []
     for name, spec in BUILDINGS.items():
         mesh, S, bi = building(name, spec, b, k, tower_scale)
+        if name == "suzzallo_library":                  # its Reading Room, in by the portals (task E2)
+            import secret_suzzallo
+            mesh, panes = secret_suzzallo.cut_doors(mesh, k, S)
+            bi["faces"] = int(len(mesh.faces))
+            bi["interior"] = secret_suzzallo.build(k, panes, S)
         export_glb({f"{name}-col": mesh}, ASSETS / f"{name}.glb")
         drop |= S.hit
         bi["sources"] = [LIDAR, OSM, NAIP] + PHOTOS.get(name, QUAD_SOURCES) + (
@@ -1356,11 +1361,10 @@ SUZZALLO_FRONT = ((551915.6, 5278315.9), (551904.8, 5278250.6))   # OSM: Suzzall
 SUZZALLO_STAIR_N = (5278275.0, 5278293.0)    # where the lidar's ground climbs to the portals (between, terraces)
 
 
-def suzzallo_steps(P, k):
-    """The granite flight up to Suzzallo's three portals and the balustraded terraces either side,
-    on the exaggerated ground: the lidar's bare earth climbs 1.7 m over about 11 m in front of the
-    portals (ten 0.17 m risers here, each k times taller in the game), and stands 2-3 m above the
-    square beside them (the terraces, which the bare earth leaves out)."""
+def suzzallo_step_levels(P):
+    """The flight's true heights and plan from the lidar's bare earth: the landing's and the square's heights, how far out
+    the foot is, the risers and their run, and the flight's ends along the front (s0, s1, from its north end). Also what
+    secret_suzzallo.py builds the portals' floors and its chute over the steps from."""
     p, q = (np.array(v, float) for v in SUZZALLO_FRONT)
     d = q - p
     L = float(np.linalg.norm(d))
@@ -1377,10 +1381,25 @@ def suzzallo_steps(P, k):
     z_top = float(prof[prof[:, 0] <= 1.5, 1].mean())
     z_bot = float(prof[-4:, 1].mean())
     foot = float(prof[np.nonzero(prof[:, 1] < z_bot + 0.08)[0][0], 0])
-    rise_true = z_top - z_bot
-    n = max(3, int(round(rise_true / 0.17)))
+    n = max(3, int(round((z_top - z_bot) / 0.17)))
     land = 2.0
-    run = (foot - land) / n
+    return dict(z_top=z_top, z_bot=z_bot, z_min=float(prof[:, 1].min()), foot=foot, risers=n, land=land,
+                run=(foot - land) / n, s0=s0, s1=s1, length=L)
+
+
+def suzzallo_steps(P, k):
+    """The granite flight up to Suzzallo's three portals and the balustraded terraces either side,
+    on the exaggerated ground: the lidar's bare earth climbs 1.7 m over about 11 m in front of the
+    portals (ten 0.17 m risers here, each k times taller in the game), and stands 2-3 m above the
+    square beside them (the terraces, which the bare earth leaves out)."""
+    p, q = (np.array(v, float) for v in SUZZALLO_FRONT)
+    d = q - p
+    L = float(np.linalg.norm(d))
+    d /= L
+    nrm = np.array([d[1], -d[0]])                       # outward, into the square
+    lv = suzzallo_step_levels(P)
+    s0, s1, z_top, z_bot, foot, n, run = lv["s0"], lv["s1"], lv["z_top"], lv["z_bot"], lv["foot"], lv["risers"], lv["run"]
+    rise_true = z_top - z_bot
 
     def quad_box(sa, sb, ta, tb, y0, y1, rgb):
         pts = []
@@ -1390,7 +1409,7 @@ def suzzallo_steps(P, k):
                 pts += [(en[0], en[1], y0), (en[0], en[1], y1)]
         pts = np.array(pts)
         return convex(godot(pts[:, 0], pts[:, 1], pts[:, 2]), rgb)
-    base = engine_y(min(z_bot, float(prof[:, 1].min())), k) - 1.5
+    base = engine_y(min(z_bot, lv["z_min"]), k) - 1.5
     parts = []
     for i in range(n):                                   # nested boxes, highest nearest the doors
         t_front = foot - i * run

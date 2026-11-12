@@ -29,7 +29,7 @@ RUNS ?=
 
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
-.PHONY: help build import scenes city-scene resort-scenes rebuild city library resorts resort-runs osm fetch-crystal \
+.PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo resorts resort-runs osm fetch-crystal \
 	quick rides gate gate-city physics runs verify previews play editor captures resort-captures bench \
 	tasks env data
 
@@ -68,6 +68,11 @@ city: ## the city's pipeline, then its scene (~35 min on a Mac with its sources 
 library: ## the Central Library's shell, inside and doors alone, on a built city (2 min; no scene to rebuild)
 	cd pipeline && $(PY) secret_library.py
 	cd pipeline && $(PY) secret_library.py --verify
+	$(IMPORT)
+
+suzzallo: ## Suzzallo's shell, doors and Reading Room alone, on a built city (1 min; leaves the manifest, so no scene to rebuild)
+	cd pipeline && $(PY) secret_suzzallo.py
+	cd pipeline && $(PY) secret_suzzallo.py --verify
 	$(IMPORT)
 
 # r20_lidar.py keeps each 1 km tile already gridded under data/resorts/<key>/work/ and grids only what
@@ -121,6 +126,7 @@ verify: ## the pipeline's checks against its sources, and the engine's (reports 
 	cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match \
 		82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do $(PY) $$s.py || exit 1; done
 	cd pipeline && $(PY) secret_library.py --verify
+	cd pipeline && $(PY) secret_suzzallo.py --verify
 	cd pipeline && $(PY) r60_verify.py
 	cd pipeline && $(PY) -I r62_verify_lodges.py baker
 
