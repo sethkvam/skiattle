@@ -512,10 +512,10 @@ The street spots are the city's collectibles, as SSX 3's crystals are its peaks'
 the snow within 3 m of its line in plan (the autopilot keeps within 2.4 m of a line), between 3 m over its top and
 3 m under its foot, so a deck overhead doesn't count. The first find shows a line on the HUD: `Spot found: rail,
 Howe Street Stairs   13 of 1,319`. The set goes in the career file as `found` straight after the physics step (Saved files), each spot under a key with the Unix
-time of its find and how it was found (`grind`, `wall` or `pass`), which task Q2 will want. The key is the spot's kind and its
+time of its find and how it was found (`grind`, `wall` or `pass`), which the city's goal can count apart (Goals that open the next map). The key is the spot's kind and its
 smallest OSM id, as `rail:311211010`, since a spot's id is only its place in a list sorted by height and S8 moves 947 of them;
 a spot with no OSM id, or a plaza's ledge, which shares its plaza's id, adds its end rounded to 2 m (`Spots.key_of`). Finds under
-the autopilot count, as its best times do, until Q2 says otherwise. The picker shows `Spots found 13 of 1,319` under its title and, on a run's line, `spots 1 of 5`: how many of
+the autopilot count, as its best times do, and Q2's goal counts them too. The picker shows `Spots found 13 of 1,319` under its title and, on a run's line, `spots 1 of 5`: how many of
 the spots within 25 m of that line in plan are found. It writes nothing to the rider, and it watches only the rider
 you ride, not a heat's others.
 
@@ -546,8 +546,8 @@ both are found.
 Known limits:
 
 - **Half the book is out of reach of the runs.** Of the 1,319, 32 lie within 25 m of any of the 21 courses, 87 within the
-  60 m that puts a rider back on the line, 165 within 150 m and 397 within 500 m. `docs/GAME_LOOP.md`'s goal of half
-  the spots (660) needs a way to ride off the lines: R2's free ride, which the book counts with no change.
+  60 m that puts a rider back on the line, 165 within 150 m and 397 within 500 m. So `docs/GAME_LOOP.md`'s goal of half
+  the spots (660) gave way to more than 30 % of the 1,310 the free ride can reach, 394 (Goals that open the next map).
 - **A run rarely finds one on its own.** S1 clears spots from a hand-picked run's line out to 3 m, the same as the
   book's reach. The autopilot finds none on the Admiral Way cross (no rideable spot within 3 m of its line), Admiral to
   Alki Beach or Queen Anne to the Needle. On those a player has to leave the line to find one.
@@ -556,7 +556,7 @@ Known limits:
   be out of reach.
 - **A key follows its OSM way.** A rebuild that drops a spot leaves its key in the file, not counted, and a key with a place
   in it moves if the finder moves that end across a 2 m line.
-- **Nothing reads it yet.** Task Q2's goals will. Ski areas have no spots, so their picker shows no count.
+- **The city's goal reads it** (task Q2). Ski areas have no spots, so their picker shows no count and their goals ask for none.
 
 ### Built features
 
@@ -705,7 +705,9 @@ Open `game/` in Godot and press Play, or run
 hand-picked runs, then the three event courses (Built features), then the six fall lines: press 1–9 or 0,
 or click one. Over the runs, **Ride on** puts the rider on skis, a snowboard, a splitboard or a snowskate (Rider profiles, below);
 the pick is kept in `rider.json` beside the best times, and each rider's best times are kept apart from
-the skis'. After a three-second count the clock
+the skis'. The title row's **Career** and **Free** switch, kept with the pick, says whether the goals close the ski areas'
+buses and the other riders (Goals that open the next map, below); a new player starts in Career, on skis, in Seattle.
+After a three-second count the clock
 runs until you cross the finish banner. Every run starts on the snow, so the count ends with the rider standing on
 it, and none falls or lands over 1.5 m EFH in its first 50 m (`test_runs.gd` fails a course that does). Pairs of red and blue poles every 25 m mark the line, and
 every 100 m you pass is a checkpoint. Straying more than 60 m from the line or falling off the map puts
@@ -890,7 +892,8 @@ the heats' places and the biathlon's lines aren't in the check.
 
 **Saved files.** `best_times.json`, `rider.json` and `career.json` are found through one static `Ride.save_dir`, `user://` in the
 game. A test that keeps the Ride node points it at a folder of its own process (`tools/scratch.gd`), since picking a rider and
-finishing a run both write. Until task P1 every gate run in the owner's Terminal left the owner's rider on the snowboard, the last pick
+finishing a run both write. The folder starts with a `rider.json` in Free mode, where the goals close nothing, as every test
+from before task Q2 rides; `test_progression.gd` asks for an empty one, a new player's. Until task P1 every gate run in the owner's Terminal left the owner's rider on the snowboard, the last pick
 `test_ride_mode.gd` makes (the sandbox can't write `user://`, so an agent's gate didn't). `test_ride_mode.gd` now fails if any file
 in `game/tools` names the user folder or keeps the Ride node without a scratch folder, and if `ride.gd` names the folder anywhere
 but `save_dir`'s default.
@@ -1828,7 +1831,8 @@ arch, out of the map, does that by itself.
 **The career file.** `career.json`, beside `best_times.json` (a save is always whole: Saved files, above), keeps each event's best medal and its best
 results: a cross's best place and qualification time, with a mark if boost set that time, a judged event's
 best score, a freeride's or a timed event's best time, and the tricks landed in judged events, which the judges' progression reads. The picker shows the results
-beside the event. It also keeps the street spots found (The spot book, above).
+beside the event. It also keeps the street spots found (The spot book, above), and the goals met and the riders they opened, each
+with when (`goals`: Goals that open the next map, below).
 
 Known limits:
 
@@ -1838,6 +1842,86 @@ Known limits:
   it. The rivals' lines keep clear of trunks by reading the trunk tiles (Ghosts and rivals), and not of boughs.
 - **Most heats aren't ridden.** Only the rider's heats are ridden on the map. Every rival rides the qualification, but
   the other heats go by qualification time and form, so a rival's fall or its line can't lose them one.
+
+### Goals that open the next map
+
+`docs/GAME_LOOP.md` opens each map SSX 3's way: any one of a map's goals opens the next map's bus (its "Ten hours"
+table), as any one of SSX 3's Peak Goals opens the next peak [MAN-3]; and medals open the riders (its "Rewards"). Task Q2
+builds them. The goals are data, the `goals` block of `game/events.json`, and `scripts/goals.gd` reads them against the
+career file, the best times, the spot book and the secret buildings found.
+
+**Career and Free.** The picker's title row has a switch. In **Career** the buses and the riders open by the goals; in
+**Free** everything is open, as SSX Tricky's Single Event stands beside its World Circuit, the one mode that unlocks tracks
+[MAN-T]. The switch is kept in `rider.json` with the rider pick and starts in Career, so a new player's first ten minutes
+are Seattle on skis. In Career a closed bus is greyed with the goals that open it and how far the career has got on each:
+
+```
+Bus to Stevens Pass   (closed)
+    Seattle Ski Shuttle, 6:30 to 9:00, from Executive Hotel Pacific, 400 Spring Street, via I-5, SR 522 through Monroe, US 2
+    Opens with any one of Seattle's goals:
+      · a medal in each of Admiral Way cross, Kinnear Park slopestyle, Lumen Field big air and Hiawatha Playfield biathlon (1 of 4)
+      · more than 30 % of the 1,310 reachable street spots (394, 0 found) and a secret building (0 found)
+      · High Point to the Fauntleroy ferry under 10:16.27, the autopilot's time, with P off (best 10:17.27)
+```
+
+At its stop B boards nothing and the prompt says the bus opens with a goal. A closed rider is greyed, and a line under the
+riders names the medal that opens each. A goal met is written on the results line of the run that met it, over the keys:
+`Goal met: High Point to the Fauntleroy ferry under 10:16.27, the autopilot's time, with P off. The bus to Stevens Pass is
+open. The heli is open: H in a free-ride.` A medal that opens a rider adds `The snowboard is open: pick it over the runs.`
+A find in the spot book or a secret building found that meets a goal says so on the HUD, as a free-ride has no results line,
+and over the menu the picker opens what it opened at once. In either mode a goal met goes into the career file with its
+time and stays met, but only Career says so: Free closed nothing. A career from before Q2 opens what its medals, scores and
+finds had earned on its first load, and a rebuilt spot book closes nothing again.
+
+| Map | Opens with any one of | The figure, and where it comes from |
+|---|---|---|
+| Seattle | A medal, clean or assisted, in each of the Admiral Way cross, the Kinnear Park slopestyle, the Lumen Field big air and the Hiawatha Playfield biathlon | The task's four events: GAME_LOOP's cross, slopestyle and big air, and the biathlon in place of the Showoff course, which has no event |
+| | More than 30 % of the spot book's reachable spots, found any way, and one secret building | 394 of 1,310 (below). SSX 3 asks you to "collect more than 30% of the Crystals" (its Xbox manual, "Conquer the Mountain"), the figure GAME_LOOP took and the owner hadn't checked |
+| | High Point to the Fauntleroy ferry under 616.27 s (10:16.27), on any rider, in either category, on a run P was never on for | The autopilot's time on skis in the gate's `city_runs_ski` ride on `main` at 71b3e3b, 2026-11-11; GAME_LOOP had 612 s |
+| Stevens Pass | A medal in Brennan's Trail cross and in the Cowboy Cliffs freeride; or a Cowboy Cliffs score of 80 or more; or all 75 runs timed with P off | 80 is the freeride's gold (Judged events), read from `events.json`, not copied |
+| Crystal Mountain | A medal in the Queens cross and in the Bear Pits freeride; or a Bear Pits score of 80 or more; or all 139 runs timed with P off | GAME_LOOP's "as at Stevens": the Exterminator, Crystal's third event, is in no goal |
+| Mt. Baker | Nothing: the finale, the Legendary Banked Slalom | |
+
+The peaks open in order: Crystal's bus opens with a goal of Stevens' only once Stevens' is open, so a goal met in Free mode
+at a ski area waits on the map before it. The snowboard opens with a medal in one event, the snowskate with medals in two and
+the splitboard with three, in the order of GAME_LOOP's Rewards list (D1, then D3 and D2). A medal counts once an event,
+clean or assisted, and an event's own rider counts as its own event (the banked slalom on skis and on the board are two).
+Switching to Career on a closed rider puts the rider on skis but keeps the pick in `rider.json`, so Free puts it back, as
+does the next load after the medal that opens it, and a pick from before Q2 isn't lost; an event's own rider the goals keep closed is greyed with its medal, and riding into that
+event's gate in a free-ride puts the rider on the first of its riders that is open.
+The heli (Phone a heli, below) opens with any of Seattle's goals.
+
+**The spot book's goal.** Half the book couldn't stand: only 397 of the 1,319 lie within 500 m of a course (The spot book),
+and R2's free ride put the rest in reach. So the goal is a share of what the free ride can reach, by a rule that reads the
+map. A spot is reachable if at some point of its line, every 2 m along it and 2.5 m either side of it (inside the book's
+3 m), the free ride could set a rider down there: the ground has a height, a ray from above meets neither water nor a
+roof (the test `free_ride.gd`'s `drop_at()` puts a start through), and that ground lies in the band the book finds the spot
+in, from 3 m over its line to 3 m under its foot. `spot_book.gd`'s `reachable_count()` counts them once a map, from the
+map's own `Spots` node, in 11–16 ms. On the current `street_spots.json` it finds 1,310 of the 1,319; of the 9 it turns
+away, as each line's first point reads, 6 lie over the Sound's water (piers and sea walls), 2 under a roof, and 1 stair set's
+line lies 4.6 m under the ground. More than 30 % of 1,310 is 394, counted in whole numbers, since 393 is exactly 30 %. The
+rule's count is the same read at the menu as after 30 physics frames, and `test_progression.gd` fails if the goal asks for
+more spots than the rule finds.
+
+Known limits:
+
+- **The rule is generous.** It asks whether the free ride can set a rider down beside a spot, not whether one can ride
+  there from a run or a street, so 1,310 of 1,319 pass. It reads the map as the free ride does, so it shares its gaps: the
+  middle of Green Lake, where the lake's mesh lies more than 1 m under the ground, reads as ground (`test_puget_sound.gd`).
+- **Every find counts.** A pass under the autopilot counts as a grind does, as the book has counted them since Q1. The
+  goal's `how` can count only grinds and wall rides, which is the owner's call (the task's comment of 2026-11-03).
+- **P counts toward no time.** The peak race and every run's time count only runs P was never on for (the career's
+  `driven`, written by `timed_ride.gd`), since the ride review measured the game's own autopilot down High Point in
+  616.02 s, under the gate's 616.27 s: P alone would have met the goal. A best time P helped with is still kept as one, as
+  before, and where a goal would have counted it the results line says `P was on: no goal counts this time`. Bests from
+  before Q2 don't say who drove them, so they count toward neither goal. Medals and finds won with P on
+  still count, as they have since L1 and Q1; whether they should is the owner's call.
+- **Every run's time can only be met on that map,** where its runs are. `driven` keys each run by its map, since the best
+  times key it by name alone and Stevens and Crystal share Broadway, Easy Street and I-5.
+- **One career holds both modes.** A medal won in Free mode counts in Career, so Free isn't a sandbox for the goals, as
+  SSX Tricky's Single Event is. Keeping them apart would be a design call.
+- **Nobody has looked at it on a display.** The switch, the greyed buses and riders and the lines under them were measured
+  headless only: at 1920 × 1080 a new career in Career mode still shows run 1 unscrolled, 368–407 px down the scroll.
 
 ### Trick runs, combos and boost
 
@@ -2796,9 +2880,10 @@ bump into the rotor's height between the eight places the ring reads.
 **The tops of the lifts** are marks on a ski area's map in purple, read from its manifest. The highest is named, as
 `r50_export.py`'s summit view has it, and a free-ride's start can pick them too.
 
-**The seam for Q2.** The heli is the reward for meeting the city's goal (`docs/GAME_LOOP.md`, "Rewards"). That goal is task
-Q2, so `ride.gd`'s `heli_open` starts true. Q2 sets it from the goal, and when it's false H says "The heli opens with the
-city's goal" and the ride goes on. The test runs it both ways.
+**The city's goal opens it.** The heli is the reward for meeting the city's goal (`docs/GAME_LOOP.md`, "Rewards"). In Career
+mode `ride.gd`'s `heli_open` is false until any of Seattle's goals is met (Goals that open the next map, above), and in Free
+mode it is true. When it's false H says "The heli opens with the city's goal" and the ride goes on. `test_heli.gd` runs it
+both ways, and `test_progression.gd` checks a new career's heli shut and the peak race opening it.
 
 | Drops (`test_heli.gd`, 24 s at a load of 4–8) | Where they landed | At worst |
 |---|---|---|
@@ -3215,6 +3300,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, the higher anchor, a wall met with no key, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 13.5 m over the ground and rides 81 m and off its edge, on skis, and 83 and 84 m on the board and the deck. A shot from the ground sticks to every landmark tried, T-Mobile Park's roof 63 of 600 and Husky Stadium's 8 of 1,020. A web's higher anchor stands up the wall from the nearest hit, and a wall met on a web at a wall ride's angle is ridden with no key, where the same run with no web isn't. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (822 rides, 42,709 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
 | The career file (`test_career.gd`): a file cut at half, at one byte and at nothing, a second cut file, and JSON that isn't a career; a cut file that can't move and a whole one that won't open; a partial and a whole temp, beside a career and with none; five saves in a row and a reader holding the old file; a temp that can't be written and a rename that can't land; two finds in a physics step; a career dropped with a save due; on the map, the menu's message and leaving the map; then a quit, paused in a run, on the frame of a save, read back in a new process (`career_quit`, `career_after_quit`). A real grind's find in `test_spot_book.gd` | Each cut reads empty and stays byte for byte as `.bad`; no save writes over a held file; each save leaves no temp and a whole file; the reader still reads the old file; two finds write once, after the step, and the grind's find comes with `Engine.is_in_physics_frame()` true and nothing yet in the file; the quit's save is in the file. Breaking each of these in turn fails its check. The read-back has no gate check: it ran once by hand under `ulimit -f 40`, where a 214 kB save returned false and left the career as it was, and without the read-back cut it | ✅ on macOS; not run on Windows |
+| Goals (`test_progression.gd`, task Q2, then `progression_restart`, a new process on the files it left): the rules on made careers (the spot goal's count in whole numbers, medals counted once an event, a freeride at 79.90 and at an assisted 80, a peak race on the board and the same run at another map, every run at a ski area with one only at the other, the peaks in order, a medal in Free mode); Seattle on a new career; the spot book's reach rule on the map, at the menu and after 30 physics frames, and on made rails in Elliott Bay, inside the Executive Hotel Pacific and on High Point's start; the Admiral Way cross's 4 stages ridden to their results with the rivals taken off; the spot goal one find short, then its last find over the menu; High Point to the Fauntleroy ferry finished 2 s under the bar with P on for some of it, 1 s over and 1 s under; Free mode and back, twice; Admiral to Alki Beach on the keys, meeting nothing | A new career starts in Career: the three buses greyed with their goals, the snowboard, snowskate and splitboard greyed with the medal each needs, the heli shut, run 1 still on the first screen (368–407 px down the scroll), and at Crystal's stop B offers nothing. The rule finds 1,310 of 1,319 both times (11–16 ms); the goal asks 394; the bay's rail and the hotel's are out of reach and the run's in. The cross's gold opens the board alone and says so on its results line. 393 spots and the library meet nothing; the 394th find says so on the HUD and the picker opens Stevens' bus and the heli at once. 614.27 s with P meets nothing, though it is kept as the best time, and its results line says why; 617.27 s meets nothing; 615.27 s meets the goal and says so; Crystal's and Baker's buses stay closed. Free opens all and says nothing of a goal met in it; the snowskate picked there is skis in Career and the snowskate again in Free, kept in `rider.json` throughout. Admiral's 300 s goes in the career file and asks for a save. The new process reads back Career, the board, the gold, both goals, Admiral's time and the same buses | ✅ each closed thing greyed with its goal; each goal opens only what it opens; read back after a restart |
 | The rider's figure (`test_rider_figure.gd`), on all three profiles, on a made flat and 30° slope with the rider's own physics: a tuck, a carve each way, a skid, a jump's crouch and extension, each grab, a crash, getting up, switch, a manual and a flick; a grind and a wall ride handed to the figure; prone with the rider paused | Segment lengths within 1 mm of Drillis and Contini's; the head 1.575 and 1.534 m over the soles standing; each pose differs from standing in the joint it names; a grab's hand within 3 cm of the part it names, the feet within 3 cm of the plank; a pose 95 % of the way in 0.15 s in steps under 30 % of the move; no collision in the figure, and no field of the rider changed by 2,000 poses. Every ride trace matches main's rider to the bit on all 272 runs and all three profiles, 816 rides and 42,046 simulated seconds, and a change of one part in ten million to the air's density shows in the trace (`tools/ride_trace.sh`) | ✅ all but the look, which needs a person |
 | Blind recognition, round 1 (10 testers, 21 Oct 2026) | 0/10 named | ❌ see below |
 | Blind recognition, round 2 (21 Oct 2026) | 9/10 named: 7 by vantage point, 2 by landmark only; the Volunteer Park water tower was taken for a hospital | ✅ ≥ 8/10 |

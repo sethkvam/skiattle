@@ -22,6 +22,8 @@ const NEAR_CELL_M := 40.0 # m, the cell for the picker's counts: at least NEAR_R
 const NEAR_SAMPLE_M := 12.5  # m between the points of a spot's line kept in those cells
 const RUN_STEP_M := 5.0   # m along a run between lookups: 25.12 m at worst between two of them
 const LINE_S := 4.0       # s the HUD line stays
+const REACH_STEP_M := 2.0 # m between the points of a spot's line the reach rule tries: the terrain's grid
+const REACH_IN_M := 2.5   # m either side of the line it also tries, inside FIND_M
 
 var spots: Array = []     # the rideable ones: {id, key, kind, name, lines: [PackedVector3Array], depth (m)}
 var career                # Events.Career
@@ -32,6 +34,7 @@ var _near := {}           # course -> [spot], every course the menu lists
 var _line: Label          # the HUD's line
 var _line_until := 0      # physics frame it shows until
 var _menu_line: Label     # "Spots found 12 of 1,319", over the runs
+var _reachable := -1      # how many spots the reach rule finds (reachable_count()), once it has looked
 
 
 ## spots_node: the map's Spots node, or null. courses: what the menu lists. hud: the HUD's top column (hud.gd's
@@ -69,18 +72,51 @@ func total() -> int:
 	return spots.size()
 
 
-## How many spots of this map's book are found. A found key the map no longer has (a spot a rebuilt
+## How many spots of this map's book are found; with hows, only those found one of those ways ("grind", "wall",
+## "pass"), as a goal may count them (scripts/goals.gd). A found key the map no longer has (a spot a rebuilt
 ## street_spots.json drops) isn't counted, and stays in the career file.
-func count() -> int:
+func count(hows: Array = []) -> int:
 	var n := 0
 	for spot: Dictionary in spots:
-		if is_found(spot):
+		if is_found(spot) and (hows.is_empty() or String(career.found[spot.key].get("how", "")) in hows):
 			n += 1
 	return n
 
 
 func is_found(spot: Dictionary) -> bool:
 	return career.found.has(spot.key)
+
+
+## How many of the book's spots the reach rule finds (task Q2, the city's goal): a spot is reachable where the free ride
+## can set a rider down on the snow close enough to find it. world: Survival.CityWorld, the free ride's own reading of the
+## map (free_ride.gd's Places.drop_at()). Looked for once, then kept.
+func reachable_count(world) -> int:
+	if _reachable < 0:
+		_reachable = spots.filter(func(spot: Dictionary) -> bool: return reachable(spot, world)).size()
+	return _reachable
+
+
+## Whether the free ride can put a rider where it finds this spot: at some point of the spot's line, every
+## REACH_STEP_M along it, or REACH_IN_M either side of it, the ground has a height, a ray from above meets neither water
+## nor a roof there (the test drop_at() puts a start through), and the ground lies inside the height band within() reads.
+## So a rail over the Sound's water, or one under a deck or an overhang the rider can't get beneath, isn't reachable.
+static func reachable(spot: Dictionary, world) -> bool:
+	for line: PackedVector3Array in spot.lines:
+		for i in maxi(line.size() - 1, 1):
+			var a := line[i]
+			var b := line[mini(i + 1, line.size() - 1)]
+			var along := Vector2(b.x - a.x, b.z - a.z)
+			var across := along.normalized().orthogonal() * REACH_IN_M if along.length() > 0.01 else Vector2(REACH_IN_M, 0.0)
+			var n := maxi(ceili(along.length() / REACH_STEP_M), 1)
+			for k in n + 1:
+				var p := a.lerp(b, float(k) / n)
+				for off: Vector2 in [Vector2.ZERO, across, -across]:
+					var x := p.x + off.x
+					var z := p.z + off.y
+					var h: float = world.height(x, z)
+					if not is_nan(h) and h <= p.y + FIND_M and h >= p.y - spot.depth - FIND_M and world.spot(x, h, z) == 0:
+						return true
+	return false
 
 
 ## The spots within NEAR_RUN_M of course c's line.
