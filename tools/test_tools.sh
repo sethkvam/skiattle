@@ -26,7 +26,7 @@ cat >"$stub" <<EOF
 echo "\$*" >>"$work/calls"
 [ "\$1" != --version ] || { echo stub; exit 0; }
 case "\$*" in *"\${STUB_FAIL:-no such script}"*) echo failing; exit 1 ;; esac
-case "\$*" in *test_runs*) i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
+case "\$*" in *test_runs*) sleep "\${STUB_RIDE_S:-0}"; i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
 EOF
 chmod +x "$stub"
 
@@ -70,6 +70,28 @@ gate mode --from survival quick
 check "a step outside the mode exits 2" test "$rc" -eq 2
 gate word quik
 check "an unknown mode exits 2" test "$rc" -eq 2
+
+# The ride steps ride side by side (task G10): two that take 2 s each finish together, each still reports its own
+# result at its own place, and RIDE_JOBS=1 rides them one after another.
+: >"$work/calls"
+t0=$(date +%s)
+STUB_RIDE_S=2 gate rides --only city_runs_ski,runs_baker_ski
+t_both=$(($(date +%s) - t0))
+check "two ride steps pass together" test "$rc" -eq 0
+check "two ride steps ride at once ($t_both s for 2 s each)" test "$t_both" -lt 4
+check "each ride step reports its own count" says "$work/rides" '200/200 ride (baseline 45)'
+check "the city's ride step reports in its place" says "$work/rides" '==> city_runs_ski'
+check "no other step rides" sh -c "! grep -q 'snowboard' '$work/calls'"
+t0=$(date +%s)
+RIDE_JOBS=1 STUB_RIDE_S=2 gate serial --only city_runs_ski,runs_baker_ski
+check "RIDE_JOBS=1 rides them one after another" test "$(($(date +%s) - t0))" -ge 4
+STUB_FAIL=resorts/stevens gate ridefail --keep-going --only runs_baker_ski,runs_stevens_ski,runs_crystal_ski
+check "a ride step that fails exits 1" test "$rc" -eq 1
+check "a ride step that fails is named" says "$work/ridefail" 'FAILED: runs_stevens_ski'
+check "the ride steps beside it still pass" says "$work/ridefail" '200/200 ride (baseline 139)'
+: >"$work/calls"
+gate ridefrom --from runs_crystal_snowboard
+check "--from starts no ride step before it" sh -c "! grep -q 'resorts/baker' '$work/calls' && grep -q 'resorts/crystal' '$work/calls'"
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"

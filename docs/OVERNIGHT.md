@@ -125,7 +125,7 @@ next tick is 40 minutes away; nothing is lost.
 
 A PR runs `tools/validate.sh quick` and the tests for what it touched, and the full ride runs only when it
 can move a ride (AGENTS.md, "The gate"); since 2026-11-11 nobody runs the whole gate on a PR, or again after
-merging `main`. The whole gate (about 35 min) runs once a night on `main` instead. The first tick inside
+merging `main`. The whole gate (about 25 min since G10) runs once a night on `main` instead. The first tick inside
 `hours` whose `tools/tick.sh built` passes launches it (step 5): title `Night: gate <date>`, a new worktree from
 `main` on the branch `night/gate-<date>`, `modelSelection` from `worker_model`, and this message:
 
