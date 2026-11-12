@@ -210,6 +210,17 @@ class Progression:
 		var at = g.at_least
 		return float(events.get(g.event, {}).get("medals", {}).get(at, INF)) if at is String else float(at)
 
+	## Whether a goal not yet met, in Career, would count a time on this map's run of that name: the results line says when
+	## P kept it from counting (timed_ride.gd).
+	func times_count(run: String) -> bool:
+		if not career_mode:
+			return false
+		for r in rows():
+			for g: Dictionary in r.goals:
+				if not met(g) and g.map == map and (g.kind == "every_run" or g.kind == "time" and g.course == run):
+					return true
+		return false
+
 	## How many of this map's runs the keys have driven.
 	func runs_timed() -> int:
 		return courses.filter(func(c) -> bool: return best_time(map, c.name) < INF).size()

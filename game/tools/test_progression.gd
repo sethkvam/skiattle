@@ -16,8 +16,10 @@
 #      over the bar, open nothing; 1 s under it the results line says the goal is met, and Crystal's and Baker's buses stay
 #      closed;
 #   7. Free mode opens every bus and rider and the heli; a rider picked there that Career keeps closed goes back to skis in
-#      Career and comes back in Free, kept in rider.json all along, and Career closes them again.
-# With -- --after-restart <dir>, a new process reads it back: Career, Stevens open, Crystal and Baker closed, the board open.
+#      Career and comes back in Free, kept in rider.json all along, and Career closes them again;
+#   8. a run on the keys that meets no goal: its time kept for every run's goal, and the career saved.
+# With -- --after-restart <dir>, a new process reads it back: Career, Stevens open, Crystal and Baker closed, the board open,
+# and that run's time.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_progression.gd [-- <dir>]
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_progression.gd -- --after-restart <dir>
 # Without a folder its files go in a scratch folder (tools/scratch.gd), never the player's.
@@ -33,6 +35,7 @@ const Survival = preload("res://scripts/survival.gd")
 const PickerLayout = preload("res://tools/picker_layout.gd")
 
 const PEAK := "High Point to the Fauntleroy ferry"
+const DRIVEN := "Admiral to Alki Beach"
 const BAY_DEG := 10.0  # Elliott Bay lies 10 deg north of west of the origin, 900 m to 4 km out (test_puget_sound.gd)
 const SKI_AREAS := ["stevens", "crystal", "baker"]
 const CLOSED_RIDERS := ["snowboard", "snowskate", "splitboard"]
@@ -141,6 +144,7 @@ func _career() -> bool:
 	ok = await _spot_find(ride) and ok
 	ok = await _peak_race(ride) and ok
 	ok = await _free_and_back(ride) and ok
+	ok = await _driven(ride) and ok
 	ride.career.flush()
 	scene.queue_free()
 	await process_frame
@@ -303,7 +307,7 @@ func _peak_race(ride: Node) -> bool:
 		var met: bool = run[0] < bar and not run[1]
 		ok = _check("%s in %.2f s against the bar's %.2f%s: '%s'" % [PEAK, run[0], bar, ", P on for some of it" if run[1] else "",
 				text.replace("\n", " / ")], text.contains("Goal met") == met and text.contains("The bus to Stevens Pass is open") == met
-				and ride.career.goals.has("seattle_peak_race") == met) and ok
+				and ride.career.goals.has("seattle_peak_race") == met and text.contains("P was on: no goal counts this time") == run[1]) and ok
 	ok = _check("  the best time kept is the one P helped with (%.2f s), as best times have always been" % ride.best.get(PEAK, INF),
 			absf(ride.best.get(PEAK, INF) - (bar - 2.0)) < 0.01) and ok
 	ride.show_menu()
@@ -335,6 +339,27 @@ func _free_and_back(ride: Node) -> bool:
 	return _check("  the snowboard picked, open in Career", ride.profile.kind == "snowboard") and ok
 
 
+## A run on the keys that meets no goal still goes in the career file, for every run's goal: asked to be saved, read back by
+## the new process.
+func _driven(ride: Node) -> bool:
+	print("a run on the keys that meets no goal")
+	ride.career.flush()
+	ride.start_run(ride.course_named(DRIVEN))
+	while ride.state != ride.State.RIDE:
+		ride.count = 0.0
+		await physics_frame
+	await physics_frame
+	ride.clock = 300.0
+	ride.finish()
+	var key := "seattle/%s [%s]" % [DRIVEN, ride.profile.name]
+	var ok := _check("%s on the %s in 300 s: kept as %s and the career saved (%s)" % [DRIVEN, ride.profile.name.to_lower(), key,
+			ride.career.driven.get(key, INF)], ride.career.driven.get(key, INF) == 300.0 and ride.career.dirty
+			and not ride.hud.middle.text.contains("Goal met"))
+	ride.show_menu()
+	await process_frame
+	return ok
+
+
 ## A new process on the same files: everything read back from disk.
 func _after_restart() -> bool:
 	print("after a restart, in %s" % Ride.save_dir)
@@ -344,6 +369,8 @@ func _after_restart() -> bool:
 			ride.progression.career_mode and ride.profile.kind == "snowboard" and ride.career.best_medal("admiral_cross") == "gold"
 			and ride.career.goals.has("seattle_peak_race") and ride.career.goals.has("profile_snowboard"))
 	ok = _closed(ride, ["crystal", "baker"], ["snowskate", "splitboard"], true) and ok
+	var key := "seattle/%s [Snowboard]" % DRIVEN
+	ok = _check("  the run on the keys that met no goal read back (%s)" % ride.career.driven.get(key, INF), ride.career.driven.get(key, INF) == 300.0) and ok
 	scene.queue_free()
 	await process_frame
 	return ok
