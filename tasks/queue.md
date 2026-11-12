@@ -50,7 +50,8 @@ that part on a trunk-and-ground contact with no pass or fail changed, so it wait
 the gate's skim from flipping, and H2, which a player sees.
 
 On 2026-11-11 the tasks that had closed (T5, G7, T6, D4, R5, F2, P3) or merged to wait on a person (H2,
-U1, U2, R6, E3) left the list; the rest keep their order.
+U1, U2, R6, E3) left the list; the rest keep their order. The same day the owner filed G10, I9, I10 and I11 from
+the coupling investigation and asked for them in that order, after the rest.
 
 1. U3 The controls page's fold and its trick keys
 2. Q2 Progression: goals that open the next map
@@ -59,3 +60,7 @@ U1, U2, R6, E3) left the list; the rest keep their order.
 5. W2 The web's views: a trunk in the capture, a wall in the chase camera
 6. M1 Multiplayer: race a cross heat together
 7. E2 More secret buildings
+8. G10 Run the ride steps side by side
+9. I9 Contract tests between the autopilot and the rider
+10. I10 One home for each number the rider's files copy
+11. I11 Report each run's margin to its limits, not only pass or fail
