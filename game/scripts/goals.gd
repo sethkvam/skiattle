@@ -2,22 +2,24 @@ extends RefCounted
 ## The career's goals (task Q2, docs/GAME_LOOP.md section 3): each map is a peak opened SSX 3's way, any one of its goals
 ## opening the next map's bus ("Ten hours"); medals open the rider profiles, the snowboard first; and the city's goal opens
 ## the heli ("Rewards"). The goals are data, events.json's goals block. This file reads them against the career file
-## (Events.Career), the best times, the spot book and the secret buildings found, and needs no map of its own: ride.gd keeps
+## (Events.Career), the runs the keys drove, the spot book and the secret buildings found, and needs no map of its own: ride.gd keeps
 ## a Progression for the map it is on, and the run picker (run_picker.gd) shows what it closes and the goals that open it.
 ##
 ## Career mode closes what a goal opens; Free mode opens everything, as SSX Tricky's Single Event stands beside its World
 ## Circuit, the one mode that unlocks tracks [MAN-T]. The switch is kept with the rider pick (ride.gd's rider.json) and
 ## starts in Career. In either mode a goal met goes in the career file (Career.goals) with the time it was met, and stays
-## met: a rebuilt spot book, or a run's bests moving, closes nothing again.
+## met: a rebuilt spot book, or a run's bests moving, closes nothing again. Only Career says so, on the results line.
 ##
 ## The goal kinds, each a row of a map's "goals" in events.json:
 ##   - medals: a medal, clean or assisted (Career.best_medal()), in each of its events.
 ##   - spots: more than share_pct % of the spot book's reachable spots found (spot_book.gd's reachable_count(), whose
 ##     count comes from the map), by the ways listed in "how", and secrets secret buildings found (scripts/secrets.gd).
-##   - time: a best time on its course, on any rider and in either category, under under_s.
+##   - time: a time on its course under under_s, on any rider and in either category, on a run the keys drove all of
+##     (Career.driven): beating the autopilot's time with P on would be the autopilot's.
 ##   - score: a best score in its event, in either category, of at least at_least: a number, or a medal's name for that
 ##     medal's threshold in the event.
-##   - every_run: a best time on every run of its map, on any rider; it can only be met there, where the runs are.
+##   - every_run: a time on every run of its map, on any rider, each on a run the keys drove all of; it can only be met
+##     there, where the runs are. Career.driven keys a run by its map, as two maps share run names.
 
 const Bests = preload("res://scripts/bests.gd")
 const Hud = preload("res://scripts/hud.gd")
@@ -36,7 +38,6 @@ class Progression:
 	var events := {}             # event id -> its events.json entry
 	var venues := {}             # map key -> its name (events.json's venues)
 	var career                   # Events.Career
-	var best_of: Callable        # gives the best times (ride.gd's best, which a load replaces): {run key: s}
 	var profiles: Array = []     # the rider profiles in the menu's order (ride.gd's profiles), the first always open
 	var map := "seattle"         # the map the ride is on
 	var courses: Array = []      # its runs, for every_run
@@ -64,14 +65,12 @@ class Progression:
 		var d = WholeFile.read_json(path)
 		return d.get("found", {}).size() if d is Dictionary and d.get("found") is Dictionary else 0
 
-	## Every key a run's best time can sit under in the best times (timed_ride.gd's best_key()), on each rider and in each
-	## category: the run's name on the first profile, its name and the rider's after it on the others.
-	static func time_keys(run: String, riders: Array) -> Array:
+	## Every key a run on map can sit under in Career.driven, one for each rider: the map, then the run's best_key()
+	## (timed_ride.gd), its name on the first profile, its name and the rider's after it on the others.
+	static func driven_keys(on_map: String, run: String, riders: Array) -> Array:
 		var out := []
 		for i in riders.size():
-			var key := run if i == 0 else "%s [%s]" % [run, riders[i].name]
-			for cat in Bests.CATEGORIES:
-				out.append(Bests.key_in(key, cat))
+			out.append("%s/%s" % [on_map, run if i == 0 else "%s [%s]" % [run, riders[i].name]])
 		return out
 
 	## Each goal also knows its row's map, as "map", which every_run reads.
@@ -175,7 +174,7 @@ class Progression:
 				said.append("The %s is open: pick it over the runs." % String(p.name).to_lower())
 		if not said.is_empty():
 			career.save()
-		return said
+		return said if career_mode else []  # Free closed nothing, so opens nothing
 
 	## Whether goal g is met now, by what the career, the bests, the spot book and the secrets hold.
 	func now_met(g: Dictionary) -> bool:
@@ -188,19 +187,18 @@ class Progression:
 				return book.count(g.get("how", [])) >= spots_needed(book.reachable_count(world), int(g.share_pct)) \
 						and secrets_found(secrets_path) >= int(g.get("secrets", 0))
 			"time":
-				return best_time(g.course) < float(g.under_s)
+				return best_time(g.map, g.course) < float(g.under_s)
 			"score":
 				return best_score(g.event) >= score_needed(g)
 			"every_run":
 				return map == g.map and not courses.is_empty() and runs_timed() == courses.size()
 		return false
 
-	## The best time on a run, any rider, either category, or INF.
-	func best_time(run: String) -> float:
+	## The fastest the keys drove a run on map, any rider, either category, or INF.
+	func best_time(on_map: String, run: String) -> float:
 		var top := INF
-		var best: Dictionary = best_of.call() if best_of.is_valid() else {}
-		for k in time_keys(run, profiles):
-			top = minf(top, float(best.get(k, INF)))
+		for k in driven_keys(on_map, run, profiles):
+			top = minf(top, float(career.driven.get(k, INF)))
 		return top
 
 	## The best score in an event, either category, or -INF.
@@ -212,9 +210,9 @@ class Progression:
 		var at = g.at_least
 		return float(events.get(g.event, {}).get("medals", {}).get(at, INF)) if at is String else float(at)
 
-	## How many of this map's runs have a best time.
+	## How many of this map's runs the keys have driven.
 	func runs_timed() -> int:
-		return courses.filter(func(c) -> bool: return best_time(c.name) < INF).size()
+		return courses.filter(func(c) -> bool: return best_time(map, c.name) < INF).size()
 
 	## Goal g as a line: what it asks, and with progress how far the career has got.
 	func goal_text(g: Dictionary, progress := true) -> String:
@@ -237,8 +235,8 @@ class Progression:
 						said += " (%d found)" % secrets_found(secrets_path)
 				return said
 			"time":
-				var t := best_time(g.course)
-				return "%s under %s, the autopilot's time%s" % [g.course, Hud.time(float(g.under_s)),
+				var t := best_time(g.map, g.course)
+				return "%s under %s, the autopilot's time, with P off%s" % [g.course, Hud.time(float(g.under_s)),
 						" (best %s)" % Hud.time(t) if progress and t < INF else ""]
 			"score":
 				var s := best_score(g.event)
@@ -246,7 +244,7 @@ class Progression:
 						" (best %.2f)" % s if progress and s > -INF else ""]
 			"every_run":
 				var here: bool = map == g.map and not courses.is_empty()
-				return "a best time on every run at %s%s" % [venue(g.map),
+				return "every run at %s timed with P off%s" % [venue(g.map),
 						" (%d of %d)" % [runs_timed(), courses.size()] if progress and here else ""]
 		return String(g.get("id", "?"))
 

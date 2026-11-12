@@ -22,6 +22,8 @@ func result() -> bool:
 	if ride.new_best:
 		Bests.keep(ride.best, key, assists, ride.clock)
 		save_best()
+	if ride.missed == 0 and not ride.piloted:  # a run the keys drove all of, for the goals that ask for a time (task Q2)
+		ride.career.drove(ride.progression.map + "/" + key, ride.clock)
 	ride.hud.middle.text = "%s\n%s\nEnter: again   Esc: runs" % [ride.course.name, Hud.results_line(ride.clock, prev, ride.missed, assists)]
 	return true
 

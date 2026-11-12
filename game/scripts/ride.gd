@@ -162,6 +162,7 @@ var survival:
 var profiles: Array = []   # the loaded PROFILE_PATHS
 var profile: Resource      # the one the rider is on
 var _picked_kind := ""     # what the picker holds; an event's own rider lasts only as long as the event
+var wanted_kind := ""      # the pick asked for and kept in rider.json, which the goals may keep closed: then the first is ridden
 var scoring := Scoring.Session.new()  # this run's tricks, chain, boost and what the judges watch
 var trick_run := false     # the run being ridden is its Trick variant
 var new_best := false      # the run just finished set a best of its category
@@ -188,6 +189,7 @@ var respawns := 0              # times the rider has been put back on the line t
 var score_hook: Callable
 var _event_course = null
 var autopilot_on := false     # P's choice: an event keeps it from stage to stage (set_driver())
+var piloted := false          # P drove some of the run being ridden, so no goal counts its time (task Q2); start_run() clears it
 var player_finish := INF
 var result_state := Result.RIDING   # the stage's result (Result): set by start_stage(), finish() and _stage_result()
 var next_gate := 0            # the next of a slalom's gates (course.gates)
@@ -318,6 +320,7 @@ func start_run(c) -> void:
 	_locate_m = 60.0
 	_build_markers()
 	rider.visible = true
+	piloted = false
 	set_driver(Driver.NONE)
 	checkpoint = 0.0
 	clock = 0.0
@@ -414,9 +417,11 @@ func show_menu() -> void:
 
 
 ## Put the rider on the profile of that kind ("ski", "snowboard", ...), remember it, and show that
-## rider's best times and grab names. An unknown kind picks the first profile, and so does one the goals keep closed.
+## rider's best times and grab names. An unknown kind picks the first profile, and so does one the goals keep closed, which
+## stays the pick kept in rider.json, for Free mode or the medal that opens it (set_career_mode()).
 func pick_rider(kind: String) -> void:
 	_use_profile(kind if progression == null or progression.profile_open(kind) else profiles[0].kind)
+	wanted_kind = kind if profiles.any(func(p) -> bool: return p.kind == kind) else profile.kind
 	_picked_kind = profile.kind
 	RideSetup.save_rider_pick(self)
 	if picker:
@@ -565,6 +570,7 @@ func set_driver(kind: Driver) -> void:
 		Driver.AUTO:
 			autopilot = mode.pilot() if mode else new_autopilot()
 			autopilot_on = true
+			piloted = true
 			rider.driver = autopilot
 		Driver.IN:
 			rider.driver = null
@@ -777,19 +783,26 @@ func goals_on_find() -> void:
 		return
 	heli_open = progression.heli_open()
 	hud.say("\n".join(PackedStringArray(said)), 8.0)
+	if state == State.MENU and picker:  # the free camera found it over the menu: its buses and riders as they now stand
+		picker.fill_runs()
 
 
 ## The run picker's switch (task Q2): Career closes what the goals haven't opened, Free opens everything. Kept with the
-## rider pick; a profile it closes puts the rider back on the first.
+## rider pick; a profile it closes puts the rider on the first, and Free puts it back on the pick.
 func set_career_mode(on: bool) -> void:
 	progression.career_mode = on
 	heli_open = progression.heli_open()
-	pick_rider(profile.kind)
+	pick_rider(wanted_kind)
 
 
-## Why the bus on route r doesn't board, or "" when it does (scripts/maps.gd asks): its goals, in Career.
+## Why the bus on route r doesn't board, or "" when it does (the run picker's line): its goals, in Career.
 func route_closed(r: Dictionary) -> String:
 	return progression.closed_why(String(r.key)) if progression else ""
+
+
+## Whether the bus on route r boards (scripts/maps.gd asks, every frame near a stop): in Career, once the goals open it.
+func route_open(r: Dictionary) -> bool:
+	return progression == null or progression.map_open(String(r.key))
 
 
 ## Whether B may board a bus here (scripts/maps.gd asks), the owner's call of 2026-11-06: from the run menu, or a free-ride

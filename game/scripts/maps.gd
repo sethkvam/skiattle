@@ -11,7 +11,7 @@ extends Node
 ## Esc backs out. The run menu (run_picker.gd) lists the same buses.
 ## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
 ## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
-## In Career mode a bus the goals haven't opened doesn't board (ride.gd's route_closed(), scripts/goals.gd): at its stop
+## In Career mode a bus the goals haven't opened doesn't board (ride.gd's route_open(), scripts/goals.gd): at its stop
 ## the prompt says so, and the run menu greys its button with the goals that open it.
 
 signal travelled(key: String)
@@ -169,7 +169,7 @@ func _process(_delta: float) -> void:
 		for s in _stops:
 			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS \
 					and not nearby_all.has(s[1]) and not nearby_closed.has(s[1]):
-				(nearby_closed if closed_why(s[1]) != "" else nearby_all).append(s[1])
+				(nearby_all if boards(s[1]) else nearby_closed).append(s[1])
 	nearby = nearby_all[0] if not nearby_all.is_empty() else {}
 	_prompt.visible = not nearby.is_empty() or not nearby_closed.is_empty()
 	if not nearby.is_empty():
@@ -255,10 +255,10 @@ func _ride() -> Node:
 	return scene.get_node_or_null("Ride") if scene else null
 
 
-## Why route r doesn't board, or "" when it does: in Career mode, the goals that open it (ride.gd's route_closed()).
-func closed_why(r: Dictionary) -> String:
+## Whether route r boards: in Career mode once the goals open it (ride.gd's route_open()).
+func boards(r: Dictionary) -> bool:
 	var ride := _ride()
-	return ride.route_closed(r) if ride and ride.has_method("route_closed") else ""
+	return ride == null or not ride.has_method("route_open") or ride.route_open(r)
 
 
 ## Whether B boards here and now: not on the heli (held), and where the ride allows it (ride.gd's can_take_bus()).
@@ -270,7 +270,7 @@ func _can_board() -> bool:
 ## Take the bus: hold the ride, show the trip, load the other map on a thread, then swap to it. B checks
 ## _can_board() first; the menu's buttons and the tests call this as they are. A route the goals keep closed doesn't go.
 func board(route: Dictionary) -> void:
-	if _loading != "" or closed_why(route) != "":
+	if _loading != "" or not boards(route):
 		return
 	var ride := _ride()
 	if ride:

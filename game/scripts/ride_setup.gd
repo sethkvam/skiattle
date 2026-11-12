@@ -55,7 +55,6 @@ static func setup(ride) -> void:
 	ride.career = Events.Career.new(Events.career_path)
 	ride.progression = Goals.Progression.new(ride.events_data)
 	ride.progression.career = ride.career
-	ride.progression.best_of = func() -> Dictionary: return ride.best
 	ride.progression.profiles = ride.profiles
 	ride.progression.map = String(root.get_meta("map_key", "seattle"))
 	ride.progression.secrets_path = Secrets.save_path
@@ -137,6 +136,8 @@ static func load_rider_pick(ride) -> String:
 	return ride.profiles[0].kind
 
 
+## The pick asked for, which a profile the goals keep closed doesn't overwrite: Free mode, or the medal that opens it,
+## finds it there (ride.gd's pick_rider()).
 static func save_rider_pick(ride) -> void:
-	WholeFile.write(ride.save_dir.path_join(ride.RIDER_FILE), JSON.stringify({"kind": ride.profile.kind,
+	WholeFile.write(ride.save_dir.path_join(ride.RIDER_FILE), JSON.stringify({"kind": ride.wanted_kind,
 			"mode": Goals.CAREER if ride.progression.career_mode else Goals.FREE}))

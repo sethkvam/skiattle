@@ -1,7 +1,7 @@
 # Headless check of the career's goals (task Q2, scripts/goals.gd, events.json's goals block) on a scratch career file:
 #   1. the goals' rules with no map: the spot goal in whole numbers ("more than 30 %"), the medals that open the profiles
-#      counted once an event whichever way they were won, a freeride score at its gold, every run's best time, and the
-#      peaks opening in order;
+#      counted once an event whichever way they were won, a freeride score at its gold, a run's time counted on its own map
+#      only, every run driven, the peaks opening in order, and Free mode keeping a goal and saying nothing;
 #   2. Seattle on a new career: it starts in Career mode, the buses to the three ski areas greyed with the goals that open
 #      them, the snowboard, the snowskate and the splitboard greyed with the medal that opens each, the heli shut, and at
 #      a closed bus's stop B offers nothing;
@@ -10,10 +10,13 @@
 #      taking one on the High Point run;
 #   4. a scripted gold in the Admiral Way cross, every stage ridden to its result with the rivals taken off the course: the
 #      results line says the snowboard is open, and the board opens alone;
-#   5. a scripted peak race: High Point to the Fauntleroy ferry finished 1 s over the bar opens nothing, 1 s under it the
-#      results line says Stevens Pass's bus and the heli are open, and Crystal's and Baker's stay closed;
-#   6. Free mode opens every bus and rider and the heli; a closed rider picked there goes back to skis in Career, and
-#      Career closes them again.
+#   5. the spot book's goal met over the menu: a secret building found and one spot short, then the last spot's find: the
+#      HUD says so, and the picker opens Stevens Pass's bus and the heli at once;
+#   6. a scripted peak race: High Point to the Fauntleroy ferry finished 2 s under the bar with P on for part of it, then 1 s
+#      over the bar, open nothing; 1 s under it the results line says the goal is met, and Crystal's and Baker's buses stay
+#      closed;
+#   7. Free mode opens every bus and rider and the heli; a rider picked there that Career keeps closed goes back to skis in
+#      Career and comes back in Free, kept in rider.json all along, and Career closes them again.
 # With -- --after-restart <dir>, a new process reads it back: Career, Stevens open, Crystal and Baker closed, the board open.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_progression.gd [-- <dir>]
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_progression.gd -- --after-restart <dir>
@@ -24,6 +27,7 @@ const Scratch = preload("res://tools/scratch.gd")
 const Ride = preload("res://scripts/ride.gd")
 const Events = preload("res://scripts/events.gd")
 const Goals = preload("res://scripts/goals.gd")
+const Secrets = preload("res://scripts/secrets.gd")
 const SpotBook = preload("res://scripts/spot_book.gd")
 const Survival = preload("res://scripts/survival.gd")
 const PickerLayout = preload("res://tools/picker_layout.gd")
@@ -81,8 +85,6 @@ func _rules() -> bool:
 	var p = Goals.Progression.new(data)
 	p.career = c
 	p.profiles = [{"name": "Skis", "kind": "ski"}, {"name": "Snowboard", "kind": "snowboard"}]
-	var times := {}
-	p.best_of = func() -> Dictionary: return times
 	ok = _check("a new career: every map but Seattle closed, the heli shut, the board closed (%s)" % _opened(p),
 			p.opened("seattle") and SKI_AREAS.all(func(k: String) -> bool: return not p.opened(k)) and not p.heli_open()
 			and not p.profile_open("snowboard") and p.profile_open("ski")) and ok
@@ -92,21 +94,28 @@ func _rules() -> bool:
 	var said: Array = p.check()
 	ok = _check("an assisted 80 meets Stevens' goal, and Crystal's bus waits on Stevens' (%s; %s)" % [", ".join(PackedStringArray(said)), _opened(p)],
 			c.goals.has("stevens_freeride") and not p.opened("crystal") and said.size() == 1 and said[0].contains("opens once")) and ok
-	times[PEAK + " [Snowboard]"] = 600.0
+	c.driven["stevens/" + PEAK + " [Snowboard]"] = 600.0
+	ok = _check("the peak race's run under the bar, but at Stevens, meets nothing", p.check().is_empty()) and ok
+	c.driven["seattle/" + PEAK + " [Snowboard]"] = 600.0
 	said = p.check()
 	ok = _check("a peak race on the board under the bar meets Seattle's goal, and Stevens' already met opens Crystal (%s)" % _opened(p),
 			c.goals.has("seattle_peak_race") and p.opened("stevens") and p.opened("crystal") and not p.opened("baker") and p.heli_open()) and ok
 	var runs := [{"name": "A"}, {"name": "B"}]
 	p.map = "crystal"
 	p.courses = runs
-	times["A"] = 50.0
-	ok = _check("at Crystal one run of two with a best meets nothing", p.check().is_empty()) and ok
-	times["assisted: B [Snowboard]"] = 70.0
+	c.driven["crystal/A"] = 50.0
+	c.driven["stevens/B"] = 50.0  # the same name on another map, as Stevens and Crystal share Broadway
+	ok = _check("at Crystal one run of two driven, and the other only at Stevens, meets nothing", p.check().is_empty()) and ok
+	c.driven["crystal/B [Snowboard]"] = 70.0
 	said = p.check()
-	ok = _check("a best on both, one assisted on the board, meets Crystal's goal and opens Baker (%s)" % ", ".join(PackedStringArray(said)),
+	ok = _check("both driven, one on the board, meets Crystal's goal and opens Baker (%s)" % ", ".join(PackedStringArray(said)),
 			c.goals.has("crystal_runs") and p.opened("baker")) and ok
 	p.career_mode = false
 	ok = _check("Free mode: a closed rider open", p.profile_open("snowboard") and p.map_open("baker") and p.closed_why("baker") == "") and ok
+	c.medals["admiral_cross"] = "gold"
+	said = p.check()
+	ok = _check("Free mode: a medal opens the board in the career file and says nothing (%s)" % ", ".join(PackedStringArray(said)),
+			said.is_empty() and c.goals.has("profile_snowboard")) and ok
 	c.dirty = false  # a scratch career: never written
 	return ok
 
@@ -129,6 +138,7 @@ func _career() -> bool:
 	ok = await _closed_stop(ride, maps) and ok
 	ok = await _spot_goal(ride) and ok
 	ok = await _gold(ride) and ok
+	ok = await _spot_find(ride) and ok
 	ok = await _peak_race(ride) and ok
 	ok = await _free_and_back(ride) and ok
 	ride.career.flush()
@@ -248,25 +258,54 @@ func _gold(ride: Node) -> bool:
 	return ok
 
 
-## The peak race's run finished over the bar, then under it.
+## The spot book's goal met by a find over the menu, as the free camera can make: a secret building found, in the file
+## scripts/secrets.gd keeps them in, and all but one of the spots the goal asks for, then the last one's find.
+func _spot_find(ride: Node) -> bool:
+	print("the spot book's goal met over the menu")
+	var book = ride.spot_book
+	var g: Dictionary = ride.progression.rows()[0].goals.filter(func(x: Dictionary) -> bool: return x.kind == "spots")[0]
+	var need: int = Goals.Progression.spots_needed(book.reachable_count(ride.progression.world), int(g.share_pct))
+	var f := FileAccess.open(Secrets.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"found": {"central_library": {"unix": 1}}}))
+	f.close()
+	for spot: Dictionary in book.spots.slice(0, need - 1):
+		ride.career.found[spot.key] = {"t": 1, "how": "pass"}
+	ride.goals_on_find()
+	var ok := _check("%d of %d spots and a secret building: not yet" % [need - 1, need], not ride.career.goals.has("seattle_spots")
+			and ride.picker.menu_list.get_node("Bus_stevens").disabled)
+	book._find(book.spots[need - 1], "pass")
+	await process_frame
+	ok = _check("the %dth found over the menu: the HUD says '%s'" % [need, ride.hud.trick_text.replace("\n", " / ")],
+			ride.career.goals.has("seattle_spots") and ride.hud.trick_text.contains("Goal met") and ride.hud.trick_text.contains("Stevens Pass")) and ok
+	ok = _closed(ride, ["crystal", "baker"], ["snowskate", "splitboard"], true) and ok
+	return ok
+
+
+## The peak race's run finished under the bar with P on for some of it, then over the bar and under it on the keys.
 func _peak_race(ride: Node) -> bool:
 	print("a scripted peak race")
 	var g: Dictionary = ride.progression.rows()[0].goals.filter(func(x: Dictionary) -> bool: return x.kind == "time")[0]
 	var bar := float(g.under_s)
 	var ok := true
-	for t in [bar + 1.0, bar - 1.0]:
+	for run in [[bar - 2.0, true], [bar + 1.0, false], [bar - 1.0, false]]:
 		ride.start_run(ride.course_named(PEAK))
 		while ride.state != ride.State.RIDE:
 			ride.count = 0.0
 			await physics_frame
 		await physics_frame
-		ride.clock = t
+		if run[1]:  # P on, and off again
+			ride.toggle_autopilot()
+			await physics_frame
+			ride.toggle_autopilot()
+		ride.clock = run[0]
 		ride.finish()
 		var text: String = ride.hud.middle.text
-		var met: bool = t < bar
-		ok = _check("%s in %.2f s against the bar's %.2f: '%s'" % [PEAK, t, bar, text.replace("\n", " / ")],
-				text.contains("Goal met") == met and text.contains("The bus to Stevens Pass is open") == met and text.contains("The heli is open") == met
+		var met: bool = run[0] < bar and not run[1]
+		ok = _check("%s in %.2f s against the bar's %.2f%s: '%s'" % [PEAK, run[0], bar, ", P on for some of it" if run[1] else "",
+				text.replace("\n", " / ")], text.contains("Goal met") == met and text.contains("The bus to Stevens Pass is open") == met
 				and ride.career.goals.has("seattle_peak_race") == met) and ok
+	ok = _check("  the best time kept is the one P helped with (%.2f s), as best times have always been" % ride.best.get(PEAK, INF),
+			absf(ride.best.get(PEAK, INF) - (bar - 2.0)) < 0.01) and ok
 	ride.show_menu()
 	await process_frame
 	ok = _closed(ride, ["crystal", "baker"], ["snowskate", "splitboard"], true) and ok
@@ -284,9 +323,14 @@ func _free_and_back(ride: Node) -> bool:
 	ok = _check("  the snowskate picked", ride.profile.kind == "snowskate") and ok
 	ride.picker.box.get_node("TitleRow/Mode_career").pressed.emit()
 	await process_frame
-	ok = _check("Career again: the rider back on skis, saved (%s)" % _rider_file(), ride.progression.career_mode and ride.profile.kind == "ski"
-			and _rider_file().get("mode") == Goals.CAREER and _rider_file().get("kind") == "ski") and ok
+	ok = _check("Career again: the rider on skis, the snowskate kept as the pick (%s)" % _rider_file(), ride.progression.career_mode
+			and ride.profile.kind == "ski" and _rider_file().get("mode") == Goals.CAREER and _rider_file().get("kind") == "snowskate") and ok
 	ok = _closed(ride, ["crystal", "baker"], ["snowskate", "splitboard"], true) and ok
+	ride.picker.box.get_node("TitleRow/Mode_free").pressed.emit()
+	await process_frame
+	ok = _check("  Free again: back on the snowskate", ride.profile.kind == "snowskate") and ok
+	ride.picker.box.get_node("TitleRow/Mode_career").pressed.emit()
+	await process_frame
 	ride.pick_rider("snowboard")
 	return _check("  the snowboard picked, open in Career", ride.profile.kind == "snowboard") and ok
 
