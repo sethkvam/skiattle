@@ -59,9 +59,10 @@ func _run() -> void:
 	ok = _one_owner() and ok
 	var scene := await _load()
 	var ride: Node = scene.get_node("Ride")
-	if "--layout" in OS.get_cmdline_user_args():  # the HUD's layout alone (U1)
+	if "--layout" in OS.get_cmdline_user_args():  # the HUD's layout (U1) and the controls page's (U3) alone
 		ok = await _hud_layout(ride) and ok
-		print("ride mode, the HUD's layout: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
+		ok = await _controls_fold(ride) and ok
+		print("ride mode, the HUD's layout and the controls page's: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 		quit(0 if ok else 1)
 		return
 	var n_bus: int = ride.picker.menu_list.find_children("Bus_*", "Button", false, false).size()  # then the buses (maps.gd)
@@ -164,6 +165,7 @@ func _run() -> void:
 	ok = await _skins(ride) and ok
 	ride.show_menu()
 	ok = await _hud_layout(ride) and ok
+	ok = await _controls_fold(ride) and ok
 	scene.queue_free()
 	await process_frame
 	print("ride mode: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
@@ -529,6 +531,122 @@ func _rows_match(page: Control) -> bool:
 		if (n_pad > 0) != (pad.text != ""):
 			bad.append(a)
 	return _check("the page names all %d ride_ actions, each with a key and the pad's control where mapped (wrong: %s)" % [n, bad], n >= 20 and bad.is_empty())
+
+
+const CONTROLS_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
+
+
+## The controls page's fold and its trick keys (U3), from the pause of a free-ride on each rider (the longest trick keys
+## each has), at two window sizes. Opened, the list's bottom edge falls between two rows: each row wholly above it or
+## wholly below, and a line says there is more below. Down three times keeps the edge between rows. Scrolled to the
+## end, the last row and the trick keys show whole, and the line has gone. And each pair of the trick keys lies on one
+## line (_parted_keys()).
+func _controls_fold(ride: Node) -> bool:
+	var page: Control = ride.hud.find_child("ControlsPage", true, false)
+	var scroll: ScrollContainer = page.find_children("*", "ScrollContainer", true, false)[0]
+	var grid: GridContainer = page.find_child("Rows", true, false)
+	var tricks: Label = page.find_child("TrickKeys", true, false)
+	var more: Label = page.find_child("MoreBelow", true, false)
+	var controls: Button = ride.pause.panel.find_child("Controls", true, false)
+	var was := get_root().size
+	var picked: String = ride.profile.kind
+	var ok := true
+	for kind: String in LAYOUT_RIDERS:
+		ride.pick_rider(kind)
+		ride.free_ride_mode.start_free_ride()
+		while ride.state == ride.State.COUNT:
+			await physics_frame
+		for i in 5:
+			await physics_frame
+		ride.pause.open()
+		var cut := []
+		var shown := []
+		var parted := []
+		for size in CONTROLS_SIZES:
+			get_root().size = size
+			controls.pressed.emit()
+			for i in 3:
+				await process_frame
+			var at := "%d x %d" % [size.x, size.y]
+			var rows := _grid_rows(grid)
+			var whole := rows.filter(func(r): return scroll.get_global_rect().encloses(r)).size()
+			shown.append("%s %d of %d rows on a page %d x %d" % [at, whole, rows.size(), page.size.x, page.size.y])
+			cut.append_array(_across_fold(scroll, grid, at + ", at the top"))
+			if more == null or more.text == "":
+				cut.append("%s, at the top: nothing says there is more below" % at)
+			for i in 3:
+				await _tap(KEY_DOWN)
+			shown.append("Down three times to %d px" % scroll.scroll_vertical)
+			if scroll.scroll_vertical == 0:
+				cut.append("%s: Down didn't scroll" % at)
+			cut.append_array(_across_fold(scroll, grid, at + ", Down three times"))
+			scroll.scroll_vertical = int(scroll.get_child(0).size.y)
+			for i in 3:
+				await process_frame
+			var fold := scroll.get_global_rect()
+			rows = _grid_rows(grid)
+			if more and more.text != "":
+				cut.append("%s, at the end: still \"%s\"" % [at, more.text])
+			if not fold.encloses(rows[-1]):
+				cut.append("%s, at the end: the last row %s not wholly in %s" % [at, _px(rows[-1]), _px(fold)])
+			if not fold.encloses(tricks.get_global_rect()):
+				cut.append("%s, at the end: the trick keys %s not wholly in %s" % [at, _px(tricks.get_global_rect()), _px(fold)])
+			for p in _parted_keys(tricks, ride.hud.trick_keys_text()):
+				parted.append("%s: %s" % [at, p])
+			await _tap(KEY_ESCAPE)
+		ok = _check("on the %s in a free-ride, the controls page's fold between two rows at the top and after Down three times, with a line saying more below (%s), and the last row and the trick keys whole at the end%s"
+				% [ride.rider.profile.name, ", ".join(shown), "" if cut.is_empty() else ":\n      " + "\n      ".join(cut)], cut.is_empty()) and ok
+		ok = _check("on the %s in a free-ride, each trick key on one line with its action at %s%s" % [ride.rider.profile.name,
+				", ".join(CONTROLS_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if parted.is_empty() else ":\n      " + "\n      ".join(parted)],
+				parted.is_empty()) and ok
+		ride.pause.panel.close()
+		ride.show_menu()
+		await physics_frame
+	get_root().size = was
+	ride.pick_rider(picked)
+	return ok
+
+
+## Each row of the grid across an edge of the scroll: partly in it and partly out.
+func _across_fold(scroll: ScrollContainer, grid: GridContainer, when: String) -> Array:
+	var fold := scroll.get_global_rect()
+	var rows := _grid_rows(grid)
+	var out := []
+	for i in rows.size():
+		if fold.intersects(rows[i]) and not fold.encloses(rows[i]):
+			out.append("%s: row %d %s across the fold %s" % [when, i, _px(rows[i]), _px(fold)])
+	return out
+
+
+## The grid's rows top to bottom, the header first, each as the rect its cells cover on the screen.
+static func _grid_rows(grid: GridContainer) -> Array[Rect2]:
+	var cells := grid.get_children()
+	var out: Array[Rect2] = []
+	for i in range(0, cells.size(), grid.columns):
+		var r: Rect2 = cells[i].get_global_rect()
+		for c in cells.slice(i + 1, i + grid.columns):
+			r = r.merge(c.get_global_rect())
+		out.append(r)
+	return out
+
+
+## Each pair of the trick keys that the label shows across two lines, or not at all. A pair is what text parts with a run of
+## spaces or a new line: a key and what it does ("E ride a wall"), with what heads it on the HUD ("In the air: J/L spin").
+## The label may show non-breaking spaces where text has spaces.
+static func _parted_keys(l: Label, text: String) -> Array:
+	var shown := l.text.replace(" ", " ")
+	var runs := RegEx.create_from_string(" {2,}|\n")
+	var out := []
+	var from := 0
+	for pair in runs.sub(text, "\n", true).split("\n", false):
+		var at := shown.find(pair, from)
+		if at < 0:
+			out.append("\"%s\" not shown" % pair)
+			continue
+		from = at + pair.length()
+		if l.get_character_bounds(at).position.y != l.get_character_bounds(from - 1).position.y:
+			out.append("\"%s\" across two lines" % pair)
+	return out
 
 
 const LAYOUT_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080)]
