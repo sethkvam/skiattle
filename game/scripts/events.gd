@@ -224,8 +224,12 @@ static func ordinal(n: int) -> String:
 ## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
 ## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}, each of them, and each medal,
 ## clean or assisted by scripts/bests.gd, "tricks":
-## {name: true} landed in a judged event, which the judges' progression reads, "grudges": {rival id: times the rider has knocked it down}}.
+## {name: true} landed in a judged event, which the judges' progression reads, "grudges": {rival id: times the rider has knocked it down},
+## "goals": {goal id, or profile_<kind>: {t: when it was met (Unix s)}}, which scripts/goals.gd keeps (task Q2), "driven":
+## {map/run key: the fastest time on the run the keys drove all of, with no missed gate}, which the timed goals read}.
 class Career:
+	var goals := {}   # the goals met and the profiles opened (scripts/goals.gd): id -> {t}
+	var driven := {}  # "<map>/<best_key>" -> s: a timed run's fastest with no autopilot (timed_ride.gd), for the goals
 	var found := {}  # the spot book (scripts/spot_book.gd): Spots.key_of -> {t: when it was found (Unix s), how: "grind", "wall" or "pass"}
 	var path := ""
 	var medals := {}
@@ -252,6 +256,8 @@ class Career:
 				Bests.migrate_qualification(b)
 			tricks = d.get("tricks", {})
 			grudges = d.get("grudges", {})
+			goals = d.get("goals", {})
+			driven = d.get("driven", {})
 		elif FileAccess.file_exists(path):
 			var kept := WholeFile.move_aside(path) if WholeFile.readable(path) else ""
 			_held = kept == ""
@@ -280,11 +286,20 @@ class Career:
 			return true
 		if _held:
 			return false
-		if not WholeFile.write(path, JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found, "grudges": grudges}, " ")):
+		if not WholeFile.write(path, JSON.stringify({"medals": medals, "best": best, "tricks": tricks, "found": found, "grudges": grudges, "goals": goals, "driven": driven}, " ")):
 			push_warning("career: can't write %s" % path)
 			return false
 		dirty = false
 		writes += 1
+		return true
+
+	## Keeps t as the fastest the keys drove the run under key ("<map>/<best_key>"), if it is, and saves it: a run that
+	## meets no goal still counts toward every run's. Returns whether it was.
+	func drove(key: String, t: float) -> bool:
+		if t >= float(driven.get(key, INF)):
+			return false
+		driven[key] = t
+		save()
 		return true
 
 	## The knocks rival id holds against the rider.
