@@ -1,17 +1,19 @@
-# The secret buildings (scripts/secrets.gd, task E1), headless, against the Central Library's cited figures.
+# The secret buildings (scripts/secrets.gd, tasks E1 and E2), headless, against each one's cited figures: the Central
+# Library and Suzzallo's Reading Room.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_secrets.gd -- <save file>
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_secrets.gd -- --after-restart <save file>
-# First run: reads the built floors with rays and holds them to the figures within 5 %; checks the doors are
-# hidden and the run not offered; rides the autopilot in the 4th Avenue door, up the elevator, down the Books
-# Spiral and out of the 5th Avenue door on skis and on the snowboard, with no wall hit and no fall; and leaves
-# the find in the save file. The second run is a new process: the find is still there, the door still open, and
-# the menu offers the run, which goes on up the elevator under the game's own ride (scripts/ride.gd). On a free-ride
-# the empty car goes back down to the lobby once the rider is off at the top, in no longer than its ride up, the next
-# ride starts from it standing there, F is refused all the way up, and a rider in before the car is down waits for it at
-# the door (task I6). The elevator holds the rider by ride.gd's lift hold; the first run's bare rider has a stand-in
-# for it (LiftHolds).
+# First run, for each building: reads the built floors with rays and holds them to the figures within 5 %; checks the
+# doors are hidden and the run not offered; rides the autopilot in at a door, up the elevator, along the way through and
+# out of the other door on skis and on the snowboard, with no wall hit and no fall (the library: in from 4th Avenue, down
+# the Books Spiral and out on 5th; Suzzallo: in by the south portal, the Reading Room's length and back, down the stair
+# and out of the middle portal into Red Square); and leaves the finds in the save file. The second run is a new process:
+# the finds are still there, the doors still open, and the menu offers the runs, after the hand-picked ones; the library's
+# goes on up the elevator under the game's own ride (scripts/ride.gd). On a free-ride the empty car goes back down to the
+# lobby once the rider is off at the top, in no longer than its ride up, the next ride starts from it standing there, F is
+# refused all the way up, and a rider in before the car is down waits for it at the door (task I6). The elevator holds the
+# rider by ride.gd's lift hold; the first run's bare rider has a stand-in for it (LiftHolds).
 # The save file stands in for the player's, which neither run touches, and the rest go to a scratch folder
-# (tools/scratch.gd). A map with no library inside fails: `make library` builds it.
+# (tools/scratch.gd). A map without a building's inside fails: `make library` and `make suzzallo` build them.
 extends SceneTree
 
 const Secrets = preload("res://scripts/secrets.gd")
@@ -27,6 +29,7 @@ const PAUSE_S := 15.0       # s of free camera in the elevator: past the time it
 
 var _ok := true
 var _no_library := false
+var _only := ""             # --only <id>: the first run checks and rides that building alone, while working on it
 
 
 ## Stands in for ride.gd's holds on the first run's bare rider, which has no Ride: the lift's hold switches the rider's
@@ -56,8 +59,13 @@ func _run() -> void:
 	var args := Array(OS.get_cmdline_user_args())
 	var restart := args.has("--after-restart")
 	args.erase("--after-restart")
+	var at_only := args.find("--only")
+	if at_only >= 0 and at_only + 1 < args.size():
+		_only = args[at_only + 1]
+		args.remove_at(at_only + 1)
+		args.remove_at(at_only)
 	if args.is_empty():
-		print("usage: test_secrets.gd -- [--after-restart] <save file>")
+		print("usage: test_secrets.gd -- [--after-restart] [--only <building id>] <save file>")
 		quit(2)
 		return
 	Scratch.saves()
@@ -93,14 +101,13 @@ func _first_run() -> void:
 	if secrets == null:
 		_no_library = true
 		return
-	var b: Dictionary = secrets.buildings[0]
+	_all_built(secrets)
 	var terrain: Terrain3D = scene.get_node("Terrain3D")
 	var cam := Camera3D.new()
 	scene.add_child(cam)
 	cam.current = true
 	terrain.set_camera(cam)
-	var start: Vector3 = secrets.course_of(b).point_at(0.0)
-	cam.global_position = start + Vector3.UP * 2.0
+	cam.global_position = secrets.course_of(secrets.buildings[0]).point_at(0.0) + Vector3.UP * 2.0
 	var rider: CharacterBody3D = Rider.new()
 	rider.profile = load("res://riders/ski.tres")
 	scene.add_child(rider)
@@ -113,31 +120,62 @@ func _first_run() -> void:
 	for i in 30:
 		await physics_frame
 	print("scene loaded in %.1fs" % [(Time.get_ticks_msec() - t0) / 1000.0])
-	_check("not found yet: no save, no run on offer, door shut", not secrets.is_found(b.id)
-			and secrets.found_courses().is_empty() and _pane(secrets, b, 0).visible)
-	var door: Vector3 = Secrets._v(b.doors[0].at)
-	var street: Vector3 = cam.global_position
-	cam.global_position = door + (street - door).normalized() * 5.0
-	await physics_frame
-	await physics_frame
-	var opened: bool = not _pane(secrets, b, 0).visible
-	cam.global_position = street
-	await physics_frame
-	await physics_frame
-	_check("the door slides open for someone 5 m off and shuts again", opened and _pane(secrets, b, 0).visible)
-	_figures(scene, secrets, b, terrain)
-	await _outside_whole(scene, secrets, b, terrain, cam)
-	await _walls_hold(b, rider)
-	var saw_find := [0]
-	secrets.found.connect(func(_id): saw_find[0] += 1)
-	for name in RIDERS:
-		rider.profile = load("res://riders/%s.tres" % name)
-		await _ride(scene, secrets, b, rider, cam, trees, name)
-	_check("the find fired once (%d)" % saw_find[0], saw_find[0] == 1)
-	_check("found: in the save file (%s)" % Secrets.save_path, FileAccess.file_exists(Secrets.save_path)
-			and FileAccess.get_file_as_string(Secrets.save_path).contains(b.id))
-	_check("found: the run is on offer and the door stands open, named", secrets.found_courses().size() == 1
-			and not _pane(secrets, b, 0).visible and _sign(secrets, b).visible)
+	var shut := true
+	for b in secrets.buildings:
+		for i in b.doors.size():
+			shut = shut and not secrets.is_found(b.id) and _pane(secrets, b, i).visible
+	_check("not found yet: no save, no run on offer, every door shut", shut and secrets.found_courses().is_empty())
+	var saw_find := {}
+	secrets.found.connect(func(id): saw_find[id] = saw_find.get(id, 0) + 1)
+	for b in secrets.buildings:
+		if _only != "" and b.id != _only:
+			continue
+		print("%s:" % b.name)
+		var street: Vector3 = secrets.course_of(b).point_at(0.0) + Vector3.UP * 2.0
+		cam.global_position = street
+		for i in 30:  # the terrain's collision round it
+			await physics_frame
+		var door: Vector3 = Secrets._v(b.doors[0].at)
+		var away: Vector3 = (street - door).normalized()  # out the way the run comes in
+		cam.global_position = door + away * 5.0
+		await physics_frame
+		await physics_frame
+		var opened: bool = not _pane(secrets, b, 0).visible
+		cam.global_position = door + away * 20.0
+		await physics_frame
+		await physics_frame
+		_check("the door slides open for someone 5 m off and shuts again", opened and _pane(secrets, b, 0).visible)
+		if b.id == "central_library":
+			_figures(scene, secrets, b, terrain)
+		elif b.id == "suzzallo":
+			_figures_suzzallo(scene, b)
+		await _outside_whole(scene, secrets, b, terrain, cam)
+		await _walls_hold(b, rider)
+		for name in RIDERS:
+			rider.profile = load("res://riders/%s.tres" % name)
+			await _ride(scene, secrets, b, rider, cam, trees, name)
+	var saved := FileAccess.get_file_as_string(Secrets.save_path) if FileAccess.file_exists(Secrets.save_path) else ""
+	var open := true
+	if _only != "":
+		print("(--only %s: not every building ridden, so no check of them all)" % _only)
+		return
+	for b in secrets.buildings:
+		_check("%s: the find fired once (%d), and is in the save file (%s)" % [b.name, saw_find.get(b.id, 0), Secrets.save_path],
+				saw_find.get(b.id, 0) == 1 and saved.contains(b.id))
+		for i in b.doors.size():
+			open = open and not _pane(secrets, b, i).visible
+		open = open and _sign(secrets, b).visible
+	_check("found: every run on offer (%d) and every door open, named" % secrets.found_courses().size(),
+			secrets.found_courses().size() == secrets.buildings.size() and open)
+
+
+## Every building game/secrets.json lists has its inside built: Secrets.attach() leaves out one whose glb is missing, so a
+## map that lost one would otherwise pass with it unchecked.
+func _all_built(secrets: Node3D) -> void:
+	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string(Secrets.DATA)).buildings
+	var have: Array = secrets.buildings.map(func(b): return b.id)
+	for b in listed:
+		_check("%s's inside is built (%s)" % [b.name, b.glb], have.has(b.id))
 
 
 func _after_restart() -> void:
@@ -147,32 +185,42 @@ func _after_restart() -> void:
 	if secrets == null:
 		_no_library = true
 		return
+	_all_built(secrets)
 	for i in 10:
 		await physics_frame
-	var b: Dictionary = secrets.buildings[0]
-	_check("after a restart: still found", secrets.is_found(b.id))
-	_check("after a restart: the door stands open, named", not _pane(secrets, b, 0).visible and _sign(secrets, b).visible)
 	var ride: Node = scene.get_node("Ride")
-	var run = null
-	for c in ride.courses:
-		if c.name == b.run:
-			run = c
-	_check("after a restart: the run is in the menu's courses", run != null and run.kind == "secret")
-	if run == null:
-		return
-	var listed := false
-	for child in ride.picker.menu_list.get_children():
-		if _run_button_of(child) and _run_button_of(child).text.contains(b.run):
-			listed = true
-	_check("after a restart: the menu has its button", listed)
+	var runs := []
+	var lib := {}
+	for b in secrets.buildings:
+		if b.id == "central_library":
+			lib = b
+		_check("after a restart: %s still found, its doors open and named" % b.name, secrets.is_found(b.id)
+				and not _pane(secrets, b, 0).visible and not _pane(secrets, b, 1).visible and _sign(secrets, b).visible)
+		var run = null
+		for c in ride.courses:
+			if c.name == b.run:
+				run = c
+		_check("after a restart: its run is in the menu's courses, with a button", run != null and run.kind == "secret"
+				and _menu_has(ride, b.run))
+		if run == null:
+			return
+		runs.append(run)
 	var n_picked := 0
 	for c in ride.courses:
 		if c.kind == "hand-picked":
 			n_picked += 1
-	_check("after a restart: it comes after the %d hand-picked runs" % n_picked, ride.courses[n_picked] == run)
-	_check("a survival leaves it out", not ride.open_courses().has(run) and ride.open_courses().size() == ride.courses.size() - 1)
-	await _find_from_the_menu(ride, secrets, b)
+	_check("after a restart: they come after the %d hand-picked runs, in order" % n_picked,
+			ride.courses.slice(n_picked, n_picked + runs.size()) == runs)
+	_check("a survival leaves them out", runs.all(func(r): return not ride.open_courses().has(r))
+			and ride.open_courses().size() == ride.courses.size() - runs.size())
+	for b in secrets.buildings:
+		await _find_from_the_menu(ride, secrets, b)
+	if lib.is_empty():
+		_check("the Central Library is on the map", false)
+		return
+	var b: Dictionary = lib
 	await _free_ride_up(ride, secrets, b)
+	var run = null
 	for c in ride.courses:
 		if c.name == b.run:
 			run = c
@@ -202,14 +250,14 @@ func _after_restart() -> void:
 ## The way to the library until R2's free-ride: fly the camera from the run picker in through a door. The list
 ## on the screen takes the run there and then.
 func _find_from_the_menu(ride: Node, secrets: Node3D, b: Dictionary) -> void:
-	secrets.finds.clear()
+	secrets.finds.erase(b.id)
 	ride.RideSetup.list_secrets(ride)
-	_check("not found: the picker doesn't list it", not _menu_has(ride, b.run))
+	_check("%s not found: the picker doesn't list it" % b.name, not _menu_has(ride, b.run))
 	ride.free_cam.global_position = Secrets._v(b.doors[0].find)
 	await physics_frame
 	await physics_frame
-	_check("the camera through the door finds it", secrets.is_found(b.id))
-	_check("the picker on the screen lists it at once", _menu_has(ride, b.run))
+	_check("  the camera through the door finds it", secrets.is_found(b.id))
+	_check("  the picker on the screen lists it at once", _menu_has(ride, b.run))
 
 
 func _menu_has(ride: Node, run: String) -> bool:
@@ -250,7 +298,7 @@ func _pause_in_the_elevator(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 ## comes in 3 s after the second is off, with the car part way down: the rider waits at the door, held, till the car
 ## stands at the lobby, and only then goes up, rather than riding on into the open shaft.
 func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
-	var l: Dictionary = secrets._lifts[0]
+	var l: Dictionary = secrets._lifts.filter(func(x): return x.id == b.id)[0]
 	var course = secrets.course_of(b)
 	var lift_s := float(b.s.lift)
 	var from: Vector3 = course.point_at(lift_s - 5.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the floor
@@ -452,6 +500,55 @@ func _passage(space: PhysicsDirectSpaceState3D, b: Dictionary) -> void:
 			ceilings, n, top - l1, worst_ceiling, least], ceilings == n)
 
 
+## Suzzallo's Reading Room against UW Libraries' figures, read back from the collision with rays: its length and width
+## across its middle, its height from the floor to the vault's crown, its floor over the entrance's, and the stair's drop
+## from the stair hall to the middle portal, which the Grand Staircase makes from the third floor to the first. The floor's
+## height is the build's own reading of the facade, so its check can't fail; the room's three are measured against a source.
+func _figures_suzzallo(scene: Node3D, b: Dictionary) -> void:
+	var space := scene.get_world_3d().direct_space_state
+	var f := {}
+	for x in b.figures:
+		f[x.what] = x
+	var p: Dictionary = b.probes
+	var mid: Vector3 = Secrets._v(p.room)
+	var ua: Vector3 = Secrets._v(p.a)
+	var ub: Vector3 = Secrets._v(p.b)
+	var n := _ray(space, mid, ub, 80.0)
+	var s := _ray(space, mid, -ub, 80.0)
+	var w := _ray(space, mid, ua, 30.0)
+	var e := _ray(space, mid, -ua, 30.0)
+	var floor_hit := _down(space, mid, 3.0)
+	var crown := _ray(space, mid, Vector3.UP, 40.0)
+	var entrance := _down(space, Secrets._v(p.entrance), 3.0)
+	var top := _down(space, Secrets._v(p.ramp[0]), 3.0)
+	var foot := _down(space, Secrets._v(p.ramp[1]), 3.0)
+	var all := [n, s, w, e, floor_hit, crown, entrance, top, foot]
+	_check("the rays find the Reading Room's walls, floor and vault, the entrance and the stair", all.all(func(h): return not h.is_empty()))
+	if all.any(func(h): return h.is_empty()):
+		return
+	_figure(f, "The Reading Room's length, m", _flat(n.position - s.position))
+	_figure(f, "The Reading Room's width, m", _flat(w.position - e.position))
+	_figure(f, "The Reading Room's height, m", crown.position.y - floor_hit.position.y)
+	_figure(f, "The Reading Room's floor over the entrance, m", floor_hit.position.y - entrance.position.y)
+	_figure(f, "The stair's drop, the third floor to the first, m", top.position.y - foot.position.y)
+	# The stretch: the floors keep their true height, and the shell, 1.45 times as tall, stands that much higher over the vault.
+	# The shell's collision faces out, so it is read from above; the vault faces in, so a ray from above passes it.
+	var shell := _ray(space, crown.position + Vector3.UP * 80.0, Vector3.DOWN, 79.7)
+	var lv: Dictionary = b.levels
+	var life: float = float(lv.ridge_z) - (float(lv.floor_z) + crown.position.y - floor_hit.position.y)
+	print("  the stretch: the shell's roof stands %.1f m over the vault's crown in the engine, the lidar's ridge %.1f m over it in life (the shell %.2f times as tall)" % [
+			(shell.position.y - crown.position.y) if not shell.is_empty() else -1.0, life, float(lv.shell_scale)])
+	_check("  the shell's roof stands over the vault", not shell.is_empty())
+
+
+func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1))
+
+
+static func _flat(v: Vector3) -> float:
+	return Vector2(v.x, v.z).length()
+
+
 func _figure(f: Dictionary, what: String, built: float) -> void:
 	var fig: Dictionary = f[what]
 	var want: float = fig["true"]
@@ -494,6 +591,7 @@ func _outside_whole(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terr
 ## or a gap, would let the rider through into the shell.
 func _walls_hold(b: Dictionary, rider: CharacterBody3D) -> void:
 	rider.visible = true
+	rider.set_physics_process(true)  # the last building's ride left it off
 	for w in b.probes.walls:
 		var at: Vector3 = Secrets._v(w.at)
 		var to: Vector3 = Secrets._v(w.to)
@@ -540,6 +638,14 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	var still := 0.0
 	var max_off := 0.0
 	var marks := {}
+	var keys := []  # the run's marks, in order: the elevator, the way through, the door out
+	for key in b.s:
+		if key != "length":
+			keys.append(key)
+	keys.sort_custom(func(x, y): return float(b.s[x]) < float(b.s[y]))
+	var low := INF
+	for q in course.points:
+		low = minf(low, q.y)
 	var last := rider.global_position
 	var result := "timeout"
 	while t < course.length / 2.0 + 180.0:
@@ -557,7 +663,7 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 		still = still + dt if rider.global_position.distance_to(last) < 0.6 * dt else 0.0
 		longest_still = maxf(longest_still, still)
 		last = rider.global_position
-		for key in ["lift", "spiral_head", "spiral_foot", "door_out"]:
+		for key in keys:
 			if not marks.has(key) and s >= float(b.s[key]) - 0.5:
 				marks[key] = t
 		if s >= course.length - 3.0:
@@ -566,7 +672,7 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 		if still > 10.0:
 			result = "stuck at %.0f m" % s
 			break
-		if at.dist > 40.0 or rider.global_position.y < float(b.levels.l1_y) - 30.0:
+		if at.dist > 40.0 or rider.global_position.y < low - 30.0:
 			result = "off the line at %.0f m" % s
 			break
 	rider.set_physics_process(false)
@@ -575,15 +681,16 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 		print("    hit at %.0f m: -%.1f m/s on %s, normal %s, at %s" % [course.locate(h.pos).s, h.loss, h.collider, h.normal, h.pos])
 	for c in rider.crashes:
 		print("    fell at %.0f m: %s" % [course.locate(c.pos).s, c.why])
-	print("  %s: %s in %.1f s (%.1f km, elevator at %.1f s, Spiral's head at %.1f s, foot at %.1f s, door at %.1f s), top %.1f m/s, off the line %.1f m, still %.1f s [%.1f s]" % [
-			who, result, t, course.length / 1000.0, marks.get("lift", -1.0), marks.get("spiral_head", -1.0), marks.get("spiral_foot", -1.0),
-			marks.get("door_out", -1.0), top, max_off, longest_still, (Time.get_ticks_msec() - t_wall) / 1000.0])
-	_check("%s: in the door, up the elevator, down the Spiral and out" % who, result == "finished" and went_up
-			and marks.has("spiral_foot") and marks.has("door_out"))
+	var passed := ", ".join(keys.map(func(k): return "%s at %.1f s" % [k, marks.get(k, -1.0)]))
+	print("  %s: %s in %.1f s (%.2f km; %s), top %.1f m/s, off the line %.1f m, still %.1f s [%.1f s]" % [
+			who, result, t, course.length / 1000.0, passed, top, max_off, longest_still, (Time.get_ticks_msec() - t_wall) / 1000.0])
+	_check("%s: in the door, up the elevator, past every mark (%d of %d) and out" % [who, marks.size(), keys.size()],
+			result == "finished" and went_up and marks.size() == keys.size())
 	_check("%s: no wall hit (%d) and no fall (%d)" % [who, rider.impacts.size(), rider.crashes.size()],
 			rider.impacts.is_empty() and rider.crashes.is_empty())
 	var fy: float = rider.global_position.y
-	_check("%s: out on 5th Avenue, on the street (y %.1f)" % [who, fy], absf(fy - float(b.levels.l3_y)) < 3.0)
+	var end_y: float = course.point_at(course.length).y - 1.0  # line points sit 1 m over the floor
+	_check("%s: out on the street (y %.1f, the line's end %.1f)" % [who, fy, end_y], absf(fy - end_y) < 3.0)
 	rider.visible = false
 
 

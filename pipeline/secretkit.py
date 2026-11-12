@@ -4,7 +4,7 @@ Central Library) and secret_suzzallo.py (Suzzallo's Reading Room) build on it, a
 game/secrets.json with write_building().
 
 Everything is laid out in a building's block frame: A and B in the plan, heights in Godot metres. (A, y, B) has the
-handedness of Godot's (x, y, z) when B is A turned 90 degrees anticlockwise seen from above.
+handedness of Godot's (x, y, z) when B is A turned 90 degrees clockwise seen from above, as Godot's z is its x.
 """
 import json
 import math
@@ -379,18 +379,18 @@ def write_building(entry):
 
 # ------------------------------------------------------------------ checks ----
 
-def inside_shell(shell_glb, interior_glb, f, boxes, outs, pad=7.0):
-    """Every vertex of the inside (but its doors' panes) lies inside the shell: a ray from it each way along A and B and up
-    meets the shell, but where a door's hole lets it out. boxes: the doors' prisms (cut()'s box), each in a wall along B,
-    and outs each one's way out along A, +1 or -1; vertices within pad of a door, low enough to be its threshold or mat,
-    aren't checked. Prints the count and returns whether none stray."""
+def inside_shell(shell_glb, interior_glb, f, boxes, outs, pad=7.0, skip=("door_",)):
+    """Every vertex of the inside (but its doors' panes, and any node named with a prefix in skip) lies inside the shell: a
+    ray from it each way along A and B and up meets the shell, but where a door's hole lets it out. boxes: the doors' prisms
+    (cut()'s box), each in a wall along B, and outs each one's way out along A, +1 or -1; vertices within pad of a door, low
+    enough to be its threshold or mat, aren't checked. Prints the count and returns whether none stray."""
     import open3d as o3d
     import trimesh
     shell = trimesh.load(shell_glb, force="mesh")
     scene = o3d.t.geometry.RaycastingScene()
     scene.add_triangles(o3d.core.Tensor(np.asarray(shell.vertices, np.float32)), o3d.core.Tensor(np.asarray(shell.faces, np.uint32)))
     glb = trimesh.load(interior_glb)
-    V = np.vstack([g.vertices for name, g in glb.geometry.items() if not name.startswith("door_")])
+    V = np.vstack([g.vertices for name, g in glb.geometry.items() if not name.startswith(tuple(skip))])
     A, B = f.ab(V[:, 0], V[:, 2])
     outside = np.zeros(len(V), bool)
     for wall, _, b0, b1, y0, y1 in boxes:
