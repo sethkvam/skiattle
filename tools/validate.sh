@@ -287,6 +287,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# catches a script that throws and hangs, so it has room for that load and reports a hang in 15 minutes.
 	run_godot survival 900 --script res://tools/test_survival.gd
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
+	run_step suzzallo_built sh -c '[ -f game/assets/suzzallo_interior.glb ] || { echo "validate: Suzzallo'"'"'s Reading Room is not built (make suzzallo)"; exit 1; }'
 	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
 	run_godot rivals 1500 --script res://tools/test_rivals.gd
