@@ -839,8 +839,28 @@ added later has its row, under its own name, before anyone describes it. What ea
 page's `NAMES`. Known limits: keys are named by their US-layout position (`physical_keycode`), so on another layout W is still
 called W; Enter after a run and the free camera's WASD aren't actions, so they have no row (they are in the table above); the two
 key lines on the HUD and `hud.gd`'s `trick_keys_text()` are written by hand and don't follow the InputMap; Tab, P, Enter and B have no pad
-control, so a pad alone can't reach the free camera. Nobody has seen the panel or the page rendered yet: headless has no pictures,
-so `test_ride_mode.gd` checks only that each is laid out on a 1920 x 1080 screen, centred.
+control, so a pad alone can't reach the free camera. The first renders on a display (#72, 1920 x 1080) showed the two faults
+task U3 fixed, below; headless, `test_ride_mode.gd` checks that the panel and the page are laid out on a 1920 x 1080 screen, centred.
+The list is as tall as the screen allows to a whole number of rows (U3). Every row takes the tallest cell's height, 28 px (the
+headings' 20 px font), and with the grid's 4 px gap a row is 32 px; the list ends 2 px into the gap under the last row it shows,
+so its bottom edge falls between rows where it used to cut "Autopilot on or off" in half. At 1920 x 1080, and at 1280 x 720, which
+the project's `canvas_items` stretch lays out the same, that is 28 of the 30 rows (the headings and 29 actions) on a 980 px page with
+50 px above and below. The screen counts as 1,080 px at most, the project's height, so a taller window leaves more room around
+the page instead of a page taller than the layout checks allow. A line beside Back reads "More below: Down, the D-pad or the wheel"
+until the list is at its end, and Up, Down and the D-pad scroll a row at a time, to the next row's top, which keeps the edge
+between rows. The trick keys keep the HUD's lines and no longer wrap: `trick_keys_text()` parts a key and what it does from the
+next pair with a run of spaces, and word wrap broke inside a pair ("E ride a wall C" over "web"). Of the two ways the task offered,
+rows like the grid's would repeat most of the grid (spin, flip, grab, wall and web have rows already) and need the HUD's prose
+parsed into keys and actions, and non-breaking spaces would change the text the existing checks compare (the page's against
+`trick_keys_text()`, and `"T skins"` in the skins check). Unwrapped, the page breaks lines where the HUD does, always between
+pairs, and widens to the longest line: 836 to 838 px in a free-ride on skis and the boards, and 937 px on the snowskate, whose
+deck line is the longest, from 800 before. The HUD shows the same lines unwrapped at 16 px, so its own layout check
+(U1) keeps them short enough for the page. `test_ride_mode.gd` checks both on skis, the snowboard, the splitboard and the
+snowskate in a free-ride (the longest trick keys each has) at 1920 x 1080 and 1280 x 720: each row wholly in the list or wholly
+out of it at the top and after three Downs, the last row and the trick keys whole at the end, and each pair of the trick keys on
+one line, read with `Label.get_character_bounds()`; on `main` before U3 both failed. Known limits: the mouse wheel and the scroll
+bar scroll by their own amounts and can stop with a row across the edge; the line saying more below is words, since the
+default font has no arrow (U+2193 and U+25BC are missing); nobody has looked at the new page on a display yet.
 The page and the Settings screen over the run picker park the free camera, which went on flying behind either on WASD and QE,
 since a page takes only key events (task I6); it flies again when the picker comes back.
 
@@ -4521,7 +4541,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd --
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd        # webs in the city, about a minute; -- --search finds roof swings, ~5 min
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
-godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter, skins, the HUD's layout (-- --layout alone)
+godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter, skins, the HUD's layout, the controls page's fold and trick keys (-- --layout, those two alone)
 godot --headless --fixed-fps 60 --path game --script res://tools/test_events.gd    # scores and judges, the 16-rider Admiral Way cross, the big air, the slopestyle going back, the Cowboy Cliffs freeride, ~120 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd    # a ghost replayed, ten races against rivals, a knock and its grudge, ~4 min
 godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd  # the crosses, the Exterminator and the Bear Pits freeride, 4-7 min under load
