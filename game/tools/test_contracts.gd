@@ -1,0 +1,655 @@
+# Contract tests between the rider and the models of it (task I9), headless, on made-up ground, once on each rider
+# profile (riders/ski.tres, snowboard.tres, snowskate.tres; the splitboard only if its riding numbers part from the
+# board's, which test_rider_physics.gd checks they don't):
+#   godot --headless --fixed-fps 60 --path game --script res://tools/test_contracts.gd
+# The autopilot (autopilot.gd), the rivals' table (rivals.gd's Bot.plan) and the pipeline's line planning
+# (pipeline/r40_runs.py, 51_runs.py) each carry a model of what the rider can do, typed apart from rider.gd and the
+# profiles. Each claim is ridden where the model makes it, with the rider's own physics, and printed with its margin:
+# how far the rider is on the right side of it, negative where it doesn't hold.
+#   1. lip: off a built kicker, a rollover on the terrain and a ledge's drop, at three speeds, the EFH the autopilot
+#      predicts (_flight_efh(), at the speed the rider really left at) against the rider's landing, within LIP_TOL;
+#   2. brake: down 30° and 40° fall lines and a line pitched 30° across 40°, the rider braking from allowed()'s speed is no
+#      faster than allowed()'s limit when it gets there;
+#   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or edge_hold of the load), the rider keeps within
+#      TURN_OUT_M outside the line with no slide;
+#   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out;
+#   5. climb: at the pipeline's grades, read from its files (which must agree): the push holds speed up SKATE_DEG, the
+#      costs per metre climbed match the height the rider gains a second, and a free climb across steep ground holds;
+#   6. rivals: Bot.plan's table equals allowed() every metre on each course above.
+# The test moves no ride: it reads the scripts and rides its own ground. A claim that fails on main is a finding, kept in
+# KNOWN with the task that answers it: it prints KNOWN and doesn't fail the run. Any other claim that fails, or a KNOWN
+# one that holds, fails it, so the list stays true. 10 s alone, 15 s at a load of 15.
+extends SceneTree
+
+const Rider = preload("res://scripts/rider.gd")
+const Autopilot = preload("res://scripts/autopilot.gd")
+const Rivals = preload("res://scripts/rivals.gd")
+const Course = preload("res://scripts/course.gd")
+const Runs = preload("res://tools/test_runs.gd")
+
+const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres",
+		"res://riders/splitboard.tres"]
+## A profile's numbers that don't ride: its name and look. Two profiles alike in the rest ride alike.
+const NOT_RIDING := ["kind", "name", "skins_path", "ride_path", "plank_color", "jacket_color", "plank_size",
+		"grab_tuck", "grab_brake", "grab_plain"]
+const PIPELINE := ["r40_runs.py", "51_runs.py"]  # the line planning, each with its own copy of the climb costs
+const CLIMB_NAMES := ["SKATE_DEG", "CLIMB_COST_M", "STEEP_CLIMB_DEG", "STEEP_CLIMB_X"]
+
+const LIP_SPEEDS := [8.0, 14.0, 20.0]  # m/s, nominal, off each lip
+const LIP_TOL := Rider.EFH_CRASH - Autopilot.LIP_EFH  # m of EFH the prediction may be off: the autopilot's own margin
+const LIP_RUN_M := 3.0  # m before a lip the rider is set going
+const BRAKE_CASES := [[30.0, 0.0], [40.0, 0.0], [30.0, 40.0]]  # [° the line falls, ° the slope falls across it (0: the fall line)]
+const BRAKE_FROM_M := 10.0  # m down the slope the braking starts ...
+const BRAKE_M := 40.0  # ... and m on from there that the plan's limit stands
+const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
+const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
+const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for
+const CLIMB_S := 10.0  # s each climb is timed over
+
+## Claims that don't hold on main, each with the task that answers it: {"claim case": {task, kinds}}. Such a claim prints
+## KNOWN and passes; one that holds again fails until it is taken out, so the list stays true. Found on 2026-11-11 (I9).
+const ALL := ["ski", "snowboard", "snowskate"]
+const KNOWN := {
+	"lip kicker 14 m/s": {"task": "I12", "kinds": ALL},  # no air drag in the flight: 0.73 m harder than it lands
+	"lip kicker 20 m/s": {"task": "I12", "kinds": ALL},  # a flight past FLIGHT_M reads EFH 0: no cap, a 9.3 m landing
+	"lip rollover 8 m/s": {"task": "I12", "kinds": ALL},  # the terrain's snap holds the rider on: it never flies
+	"lip rollover 14 m/s": {"task": "I12", "kinds": ALL},
+	"lip rollover 20 m/s": {"task": "I12", "kinds": ALL},
+	"lip drop 14 m/s": {"task": "I13", "kinds": ALL},  # the ledge's corner turns the speed down its face
+	"lip drop 20 m/s": {"task": "I12", "kinds": ALL},  # no air drag: 0.80 m harder than it lands
+	"rivals 40° fall line": {"task": "I14", "kinds": ALL},  # Bot.plan carries v_cap back up a pitch the brake can't hold
+	"rivals rollover": {"task": "I14", "kinds": ["snowskate"]},
+	"rivals 30° fall line": {"task": "I14", "kinds": ["snowskate"]},
+	"rivals 30° across 40°": {"task": "I14", "kinds": ["snowskate"]},
+	"turn R 60 m": {"task": "I17", "kinds": ["snowskate"]},  # planned at all of its edge hold: 1.45 m outside the line
+	"stuck 0.6 m step": {"task": "I15", "kinds": ["ski", "snowboard"]},  # the hop goes straight up and lands back
+	"stuck 1.0 m step": {"task": "I15", "kinds": ALL},
+	"climb skate 10°": {"task": "I16", "kinds": ALL},  # the push holds speed up 9.4-9.6°
+	"climb steep 37.5°": {"task": "I16", "kinds": ALL},  # steps up at 0.40 m/s, as on the costed grades: 10x is no measure
+	"climb traverse 5° on 37.5°": {"task": "I16", "kinds": ["snowskate"]},  # its edges hold 19°: slides off the line
+}
+
+
+## The autopilot's steering with the brake held all the way: the plan's braking rider.
+class Braking:
+	var ap
+
+	func _init(a) -> void:
+		ap = a
+
+	func drive(r, delta: float) -> void:
+		ap.drive(r, delta)
+		r.brake = true
+		r.tuck = false
+		r.jump = false
+
+
+## The autopilot's steering, held at speed v by the boost (scoring.gd's thrust along the plank), so that a turn is
+## ridden at the plan's speed all the way round rather than slowing through it.
+class AtSpeed:
+	var ap
+	var v := 0.0
+
+	func _init(a, speed: float) -> void:
+		ap = a
+		v = speed
+
+	func drive(r, delta: float) -> void:
+		ap.drive(r, delta)
+		r.brake = false
+		r.tuck = true
+		r.jump = false
+		r.boost = clampf((v - r.velocity.length()) * 4.0 + 1.0, 0.0, 10.0)
+
+
+var _world: Node3D
+var _climb := {}  # the pipeline's climb costs, read from its files
+var _wall_deg := 0.0
+var _rows := 0
+var _known := 0
+var _failed: Array[String] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var t0 := Time.get_ticks_msec()
+	_world = Node3D.new()
+	get_root().add_child(_world)
+	_read_pipeline()
+	var ridden: Array[Resource] = []
+	for path in PROFILES:
+		var prof: Resource = load(path)
+		var same := _rides_as(prof, ridden)
+		if same != null:
+			print("== %s (%s): rides on the numbers of the %s, so its claims are those" % [prof.name, path, same.name])
+			continue
+		ridden.append(prof)
+		print("== %s (%s)" % [prof.name, path])
+		await _lips(prof)
+		await _braking(prof)
+		await _turns(prof)
+		await _steps(prof)
+		await _climbs(prof)
+	var secs := (Time.get_ticks_msec() - t0) / 1000.0
+	print("contracts: %d claims, %d hold, %d known (KNOWN), %d fail%s, in %.1f s  -> %s" % [_rows,
+			_rows - _known - _failed.size(), _known, _failed.size(), (": " + ", ".join(_failed)) if not _failed.is_empty() else "",
+			secs, "PASS" if _failed.is_empty() else "FAIL"])
+	quit(0 if _failed.is_empty() else 1)
+
+
+## The profile among those ridden whose riding numbers are prof's, or null.
+func _rides_as(prof: Resource, ridden: Array[Resource]) -> Resource:
+	for other in ridden:
+		var same := true
+		for p in prof.get_property_list():
+			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name in NOT_RIDING and prof.get(p.name) != other.get(p.name):
+				same = false
+				break
+		if same:
+			return other
+	return null
+
+
+## One claim's verdict, against KNOWN.
+func _report(claim: String, case: String, prof: Resource, holds: bool, margin: float, unit: String, text: String) -> void:
+	var known: Dictionary = KNOWN.get("%s %s" % [claim, case], {})
+	var expected: bool = prof.kind in known.get("kinds", [])
+	var verdict := "PASS"
+	if expected and not holds:
+		verdict = "KNOWN (%s)" % known.task
+		_known += 1
+	elif expected:
+		verdict = "FAIL (it holds: take it out of KNOWN, and answer %s)" % known.task
+	elif not holds:
+		verdict = "FAIL"
+	if verdict.begins_with("FAIL"):
+		_failed.append("%s %s %s" % [prof.kind, claim, case])
+	_rows += 1
+	print("  %-8s %-24s margin %+7.2f %-4s %s  -> %s" % [claim, case, margin, unit, text, verdict])
+
+
+# --- Made-up ground ---------------------------------------------------------------------------------------------------
+
+## Heightmap ground, the shape Terrain3D's collision has: y(x, d) at d m along the line, which runs from z = 0 towards -z,
+## and x m right of it, every `cell` m.
+func _ground(y: Callable, length: float, wide := 40.0, cell := 1.0) -> StaticBody3D:
+	var hm := HeightMapShape3D.new()
+	var n := int(length / cell) + 1
+	var w := int(wide / cell) + 1
+	hm.map_width = w
+	hm.map_depth = n
+	var data := PackedFloat32Array()
+	data.resize(w * n)
+	for j in n:
+		for i in w:
+			data[j * w + i] = y.call((i - (w - 1) / 2.0) * cell, (n - 1 - j) * cell)
+	hm.map_data = data
+	var cs := CollisionShape3D.new()
+	cs.shape = hm
+	cs.scale = Vector3(cell, 1.0, cell)
+	var body := StaticBody3D.new()
+	body.add_child(cs)
+	body.position.z = -(n - 1) * cell / 2.0
+	_world.add_child(body)
+	return body
+
+
+## A box from d0 to d1 along the line, `wide` across, its top at y = top, `deep` deep, on `layer`.
+func _block(d0: float, d1: float, top: float, layer := 1, wide := 40.0, deep := 10.0) -> StaticBody3D:
+	var box := BoxShape3D.new()
+	box.size = Vector3(wide, deep, d1 - d0)
+	var cs := CollisionShape3D.new()
+	cs.shape = box
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.add_child(cs)
+	body.position = Vector3(0.0, top - deep / 2.0, -(d0 + d1) / 2.0)
+	_world.add_child(body)
+	return body
+
+
+## A course along plan points (x, -d), each 1 m over what a ray down meets, as course points sit over the snow.
+func _course(plan: PackedVector2Array) -> RefCounted:
+	await physics_frame
+	var space := _world.get_world_3d().direct_space_state
+	var c = Course.new()
+	for p in plan:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 300.0, p.y), Vector3(p.x, -300.0, p.y), 1))
+		c.points.append(Vector3(p.x, (hit.position.y if not hit.is_empty() else 0.0) + 1.0, p.y))
+	c._measure()
+	return c
+
+
+## A straight course from d0 to d1 along the line, a point every 0.5 m, a quarter of the way between whole metres so
+## that no reading falls on an edge.
+func _straight(d0: float, d1: float, x := 0.0) -> RefCounted:
+	var plan := PackedVector2Array()
+	var d := d0 + 0.25
+	while d < d1:
+		plan.append(Vector2(x, -d))
+		d += 0.5
+	return await _course(plan)
+
+
+func _rider(prof: Resource) -> CharacterBody3D:
+	var r: CharacterBody3D = Rider.new()
+	r.profile = prof
+	r.position = Vector3(0.0, 1000.0, 0.0)
+	_world.add_child(r)
+	await physics_frame
+	return r
+
+
+## The rider on the snow at arc length t of course c, its skis along the line, going v m/s along the snow.
+func _set_going(r: CharacterBody3D, c, t: float, v: float) -> void:
+	var at: Vector3 = c.point_at(t) - Vector3.UP
+	var way: Vector3 = (c.point_at(t + 0.5) - c.point_at(t - 0.5)).normalized()
+	r.set_physics_process(false)
+	r.place(at + Vector3.UP * 0.02, way)
+	await physics_frame
+	await physics_frame
+	r.velocity = way * v
+	r.set_physics_process(true)
+
+
+## An autopilot on course c planning for the rider r, its snow read.
+func _autopilot(c, r: CharacterBody3D):
+	var ap = Autopilot.new(c)
+	ap._profile = r.profile
+	ap._read_snow(r)
+	return ap
+
+
+func _clear(bodies: Array) -> void:
+	for b in bodies:
+		b.queue_free()
+	await physics_frame
+
+
+# --- 1. Lips ----------------------------------------------------------------------------------------------------------
+
+## Three lips the autopilot reads (a steepening of more than LIP_STEEPENS within RES): a built kicker's, which the
+## rider leaves past SNAP_OFF; a rollover on the terrain from 5° to 30°; and a 2 m drop off a ledge onto a 20° slope.
+## Off each at three speeds, the autopilot's predicted EFH (_flight_efh(), at the speed the rider really left at, from
+## the reading that predicts the hardest) against the rider's own landing: 0 where it never leaves the snow, as the
+## autopilot counts an air of under 0.15 s.
+func _lips(prof: Resource) -> void:
+	for lip in ["kicker", "rollover", "drop"]:
+		var bodies := []
+		var lip_d := 40.0
+		match lip:
+			"kicker":  # 2 m high at 25°, its back straight down, on flat snow that falls away at 30° from 50 m
+				var rise := deg_to_rad(25.0)
+				var run := 2.0 / tan(rise)
+				bodies.append(_ground(func(_x, d): return 0.0 if d < 50.0 else -(d - 50.0) * tan(deg_to_rad(30.0)), 260.0))
+				var wedge := ConvexPolygonShape3D.new()
+				var pts := PackedVector3Array()
+				for x in [-3.0, 3.0]:
+					pts.append(Vector3(x, -0.5, -(40.0 - 0.5 / tan(rise))))
+					pts.append(Vector3(x, 2.0, -(40.0 + run)))
+					pts.append(Vector3(x, -0.5, -(40.0 + run)))
+				wedge.points = pts
+				var cs := CollisionShape3D.new()
+				cs.shape = wedge
+				var kicker := StaticBody3D.new()
+				kicker.collision_layer = 1 | Rider.FEATURE_LAYER
+				kicker.set_meta("type", "kicker")
+				kicker.add_child(cs)
+				_world.add_child(kicker)
+				bodies.append(kicker)
+				lip_d = 40.0 + run
+			"rollover":
+				var five := tan(deg_to_rad(5.0))
+				var thirty := tan(deg_to_rad(30.0))
+				bodies.append(_ground(func(_x, d): return -d * five if d < 40.0 else -40.0 * five - (d - 40.0) * thirty, 200.0))
+			"drop":
+				bodies.append(_block(-10.0, 40.0, 0.0))
+				bodies.append(_ground(func(_x, d): return -2.0 if d < 40.0 else -2.0 - (d - 40.0) * tan(deg_to_rad(20.0)), 200.0))
+		var c = await _straight(0.0, 190.0)
+		var r := await _rider(prof)
+		var ap = _autopilot(c, r)
+		var t_lip: float = c.locate(Vector3(0.0, 0.0, -lip_d)).s
+		var reads := _lip_readings(ap, t_lip - 2.0, t_lip + 2.0)
+		var face := tan(r.floor_max_angle) * Autopilot.RES
+		var cap := INF
+		for m in range(int(t_lip) - 2, int(t_lip) + 3):
+			cap = minf(cap, ap._lip[m])
+		if reads.is_empty():
+			_report("lip", lip, prof, false, -INF, "m", "the autopilot reads no lip at %.1f m" % t_lip)
+		for v in LIP_SPEEDS:
+			if reads.is_empty():
+				break
+			var flight := await _fly(r, c, t_lip, v)
+			var pred := 0.0
+			for read in reads:
+				pred = maxf(pred, ap._flight_efh(read[0], read[1], flight.v, face))
+			var off := absf(flight.efh - pred)
+			_report("lip", "%s %.0f m/s" % [lip, v], prof, off <= LIP_TOL, LIP_TOL - off, "m",
+					"off at %.1f m/s: predicted %.2f m EFH, rode %s (the autopilot's speed there %s)" % [flight.v, pred,
+					("%.2f m EFH, %.2f s in the air" % [flight.efh, flight.air]) if flight.flew else "down it on the snow",
+					("%.0f m/s" % cap) if cap < INF else "unlimited"])
+		_rivals(ap, prof, lip)
+		bodies.append(r)
+		await _clear(bodies)
+
+
+## The readings round arc lengths t0..t1 that _read_snow() takes for a lip, as [i, the pitch before (+ down)].
+func _lip_readings(ap, t0: float, t1: float) -> Array:
+	var out := []
+	for i in range(maxi(4, int(t0 / Autopilot.RES)), mini(ap._snow.size() - 1, int(t1 / Autopilot.RES) + 1)):
+		var before := atan((ap._snow[i - 4] - ap._snow[i]) / (4.0 * Autopilot.RES))
+		if atan((ap._snow[i] - ap._snow[i + 1]) / Autopilot.RES) - before > Autopilot.LIP_STEEPENS:
+			out.append([i, before])
+	return out
+
+
+## The rider set going at v LIP_RUN_M before the lip at arc length t_lip, nobody driving: {v (m/s as it left the snow, or
+## passed the lip on it), flew, efh (of its landing, 0 if none), air (s)}.
+func _fly(r: CharacterBody3D, c, t_lip: float, v: float) -> Dictionary:
+	r.driver = null
+	await _set_going(r, c, t_lip - LIP_RUN_M, v)
+	var out := {"v": 0.0, "flew": false, "efh": 0.0, "air": 0.0}
+	var last := r.velocity.length()
+	var was_snow := false
+	var left := false
+	for i in 6 * Engine.physics_ticks_per_second:
+		await physics_frame
+		var s: float = c.locate(r.global_position).s
+		if not left and was_snow and not r.on_snow and absf(s - t_lip) < 3.0:
+			out.v = last
+			left = true
+		if out.v == 0.0 and s >= t_lip:
+			out.v = r.velocity.length()
+		if not r.landings.is_empty():
+			out.flew = true
+			out.efh = r.landings[0].efh
+			out.air = r.landings[0].air_s
+			break
+		if s > t_lip + 3.0 and r.on_snow:  # on past the lip with no landing: it rode down, or wasn't 0.15 s in the air
+			break
+		was_snow = r.on_snow
+		last = r.velocity.length()
+	return out
+
+
+# --- 2. Braking -------------------------------------------------------------------------------------------------------
+
+## Down the fall line of a 30° and a 40° slope, and down a line pitched 30° across a 40° slope, where the brake's letting
+## go of the edges (rider.gd: no hold and no carve while braking) lets the slope pull the rider across: the plan's
+## braking, the autopilot's allowed() with a limit put BRAKE_M ahead of the rider (the least of 1 m/s steps from 6 m/s
+## whose speed allowed() carries back to the rider over its pushing pace), the rider set going at allowed()'s speed
+## there, the autopilot steering and the brake held all the way. It holds if the rider is no faster than the limit when
+## it gets there.
+func _braking(prof: Resource) -> void:
+	for pitch in BRAKE_CASES:
+		var slope := deg_to_rad(pitch[0])
+		var side := sqrt(maxf(tan(deg_to_rad(pitch[1])) ** 2 - tan(slope) ** 2, 0.0))
+		var case := ("%.0f° fall line" % pitch[0]) if pitch[1] == 0.0 else "%.0f° across %.0f°" % pitch
+		var g := _ground(func(x, d): return -x * side + (0.0 if d < 10.0 else -(minf(d, 130.0) - 10.0) * tan(slope)), 200.0, 80.0)
+		var c = await _straight(0.0, 190.0)
+		var r := await _rider(prof)
+		var ap = _autopilot(c, r)
+		var t0: float = c.locate(Vector3(0.0, 0.0, -(10.0 + BRAKE_FROM_M))).s
+		var m := int(t0 + BRAKE_M)
+		var limit := 6.0
+		var entry := 0.0
+		while limit < 40.0:
+			ap._lip[m] = limit
+			entry = ap.allowed(t0)
+			if entry > prof.skate_max + 1.0:
+				break
+			limit += 1.0
+		var t_lim := float(m)
+		r.driver = Braking.new(ap)
+		await _set_going(r, c, t0, entry)
+		var at := INF
+		var slow_at := INF
+		var was_s := t0
+		var was_v := entry
+		var off := 0.0
+		for i in 8 * Engine.physics_ticks_per_second:
+			await physics_frame
+			var where: Dictionary = c.locate(r.global_position, was_s)
+			var s: float = where.s
+			var spd := r.velocity.length()
+			off = maxf(off, where.dist)
+			if slow_at == INF and spd <= limit:
+				slow_at = s
+			if s >= t_lim:
+				at = lerpf(was_v, spd, (t_lim - was_s) / maxf(s - was_s, 1e-6))
+				break
+			was_s = s
+			was_v = spd
+		var plan_m := t_lim - t0
+		var text := "from %.1f m/s, allowed %.0f m/s %.0f m on: there at %.1f m/s" % [entry, limit, plan_m, at]
+		if at == INF and r.velocity.length() < 0.6 and r.crashes.is_empty():  # braked to a stop short of it: slower than allowed
+			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: stopped %.1f m short of it, braking (%.2f m/s)" % [
+					entry, limit, plan_m, t_lim - was_s, r.velocity.length()]
+			at = 0.0
+		elif at == INF:
+			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: never there in 8 s, %.1f m short at %.1f m/s, %d falls" % [
+					entry, limit, plan_m, t_lim - was_s, r.velocity.length(), r.crashes.size()]
+		if entry > limit:
+			text += ", down to it in %s of the plan's %.0f m" % [("%.1f m" % (slow_at - t0)) if slow_at < INF else "never", plan_m]
+		_report("brake", case, prof, at <= limit, limit - at, "m/s", text + ", at most %.1f m off the line" % off)
+		_rivals(ap, prof, case)
+		await _clear([g, r])
+
+
+# --- 3. Turns ---------------------------------------------------------------------------------------------------------
+
+## On flat snow, a right turn of radius R, 90° round, between straights: the autopilot steering at allowed()'s speed in
+## the turn (the edge's a_lat, or edge_hold of the load if less), held there by the boost. It holds if the rider runs no
+## more than TURN_OUT_M outside the line in the turn and its edges don't let go (no slide recorded).
+func _turns(prof: Resource) -> void:
+	for radius in TURN_R:
+		var g := _block(-50.0, 250.0, 0.0, 1, 400.0)
+		var plan := PackedVector2Array()
+		var d := 0.25
+		while d < 40.0:
+			plan.append(Vector2(0.0, -d))
+			d += 0.5
+		var arc0 := plan.size()
+		var steps := int(PI / 2.0 * radius / 0.5)
+		for k in range(1, steps + 1):
+			var a := PI / 2.0 * k / steps
+			plan.append(Vector2(radius * (1.0 - cos(a)), -40.0 - radius * sin(a)))
+		for k in range(1, 80):
+			plan.append(Vector2(radius + k * 0.5, -40.0 - radius))
+		var c = await _course(plan)
+		var r := await _rider(prof)
+		var ap = _autopilot(c, r)
+		var t_in: float = c.s[arc0 - 1]
+		var t_out: float = c.s[arc0 + steps - 1]
+		var v: float = ap.allowed((t_in + t_out) / 2.0)
+		r.driver = AtSpeed.new(ap, v)
+		await _set_going(r, c, t_in - 15.0, v)
+		var out := -INF
+		var slides := 0
+		var v_sum := 0.0
+		var n := 0
+		var was_s := t_in - 15.0
+		for i in 12 * Engine.physics_ticks_per_second:
+			await physics_frame
+			var at: Dictionary = c.locate(r.global_position, was_s)
+			was_s = at.s
+			if at.s >= t_in and at.s <= t_out:
+				out = maxf(out, -at.offset)  # outside a right turn is left of the line
+				v_sum += r.velocity.length()
+				n += 1
+			if at.s > t_out:
+				break
+		slides = r.slides.size()
+		var held: bool = n > 0 and out <= TURN_OUT_M and slides == 0
+		_report("turn", "R %.0f m" % radius, prof, held, TURN_OUT_M - out, "m",
+				"at %.1f m/s planned (%.1f m/s² on the edge), rode %.1f: its widest %+.2f m off the line (+ outside), %d slides" % [
+				v, v * v / radius, v_sum / maxi(n, 1), out, slides])
+		_rivals(ap, prof, "R %.0f m" % radius)
+		await _clear([g, r])
+
+
+# --- 4. Stuck ---------------------------------------------------------------------------------------------------------
+
+## On flat snow, a step up across the line just over what the rider steps up unaided (Rider.STEP_UP) and higher: the
+## autopilot from a standstill 6 m before it pushes into it, stalls, and hops (_stuck). It holds if the rider is up on the
+## step before the ride test's stall limit (test_runs.gd's STUCK_S under 0.6 m/s).
+func _steps(prof: Resource) -> void:
+	for over in STEP_OVER:
+		var h: float = Rider.STEP_UP + over
+		var low := _block(-10.0, 20.0, 0.0)
+		var high := _block(20.0, 120.0, h)
+		var c = await _straight(0.0, 110.0)
+		var r := await _rider(prof)
+		var ap = _autopilot(c, r)
+		r.driver = ap
+		await _set_going(r, c, 14.0, 0.0)
+		var slow := 0.0
+		var hopped := 0
+		var top := 0.0
+		var up_at := INF
+		for i in 8 * Engine.physics_ticks_per_second:
+			await physics_frame
+			if r.velocity.length() < 0.6 and up_at == INF:
+				slow += 1.0 / Engine.physics_ticks_per_second
+			if r.jump:
+				hopped += 1
+			top = maxf(top, r.global_position.y)
+			if -r.global_position.z > 20.0 + Rider.RADIUS and r.global_position.y > h - 0.05 and r.on_snow:
+				up_at = r.clock
+				break
+		var hops := int(ceil(hopped / (0.5 * Engine.physics_ticks_per_second)))
+		var text := ("up after %.1f s, %.1f s of it under 0.6 m/s" % [up_at, slow]) if up_at < INF \
+				else "not up in 8 s: %.1f s under 0.6 m/s, %d hops, the soles up to %.2f m over the step, back %.2f m short of its edge" % [
+				slow, hops, top - h, 20.0 - (-r.global_position.z)]
+		_report("stuck", "%.1f m step" % h, prof, up_at < INF and slow < Runs.STUCK_S, Runs.STUCK_S - slow, "s", text)
+		await _clear([low, high, r])
+
+
+# --- 5. Climbing ------------------------------------------------------------------------------------------------------
+
+## The pipeline's numbers: the climb costs from each file (they must agree), and r40_runs.py's WALL_DEG, the steepest
+## ground a line may cross.
+func _read_pipeline() -> void:
+	var re := RegEx.create_from_string("(?m)^([A-Z_]+)\\s*=\\s*([0-9.]+)")
+	var dir := ProjectSettings.globalize_path("res://").path_join("../pipeline")
+	var each := []
+	for file in PIPELINE:
+		var text := FileAccess.get_file_as_string(dir.path_join(file))
+		var got := {}
+		for m in re.search_all(text):
+			got[m.get_string(1)] = float(m.get_string(2))
+		each.append(got)
+	for name in CLIMB_NAMES:
+		var vals := []
+		for got in each:
+			vals.append(got.get(name, NAN))
+		_climb[name] = vals[0]
+		_rows += 1
+		if vals[0] != vals[1] or is_nan(vals[0]):
+			_failed.append("pipeline %s" % name)
+			print("pipeline: %s is %s in %s: the files disagree  -> FAIL" % [name, vals, PIPELINE])
+	_wall_deg = each[0].get("WALL_DEG", NAN)
+	print("pipeline: %s in both of %s, and WALL_DEG %.0f" % [_climb, PIPELINE, _wall_deg])
+
+
+## Up planes at the pipeline's grades, the autopilot driving straight up a course, as rides climb:
+##   skate: up SKATE_DEG from just under the push's top speed (skate_max): a step there costs nothing, as the push holds
+##          speed. The margin is the grade it holds speed up, from what it gains or loses there, less SKATE_DEG.
+##   step: from a standstill up the middle of the costed grades (SKATE_DEG to STEEP_CLIMB_DEG), and steep: up the middle
+##          of those past it (to WALL_DEG). A metre climbed costs CLIMB_COST_M m of open snow (STEEP_CLIMB_X times that
+##          on steep ground), which at the height it gains a second is open snow ridden at that many m/s: it holds if
+##          that is a speed the autopilot rides open snow at, from skate_max to v_cap.
+##   traverse: along a line climbing at half SKATE_DEG across the steep grade, which costs nothing however steep the
+##          ground is: it holds if the rider keeps within the autopilot's REJOIN_M of the line and doesn't slow.
+func _climbs(prof: Resource) -> void:
+	var skate: float = _climb.SKATE_DEG
+	var steep: float = _climb.STEEP_CLIMB_DEG
+	var mid := (skate + steep) / 2.0
+	var past := (steep + _wall_deg) / 2.0
+	var probe = Autopilot.new(null)
+	# skate
+	var res := await _up(prof, skate, 0.0, prof.skate_max - 0.5)
+	var hold_deg := skate + rad_to_deg(res.gain / (Rider.G * cos(deg_to_rad(skate))))
+	_report("climb", "skate %.0f°" % skate, prof, hold_deg >= skate, hold_deg - skate, "°",
+			"from %.1f m/s, %+.3f m/s² up it: the push holds speed up %.1f°" % [prof.skate_max - 0.5, res.gain, hold_deg])
+	# step, steep
+	for band in [["step", mid, 1.0], ["steep", past, _climb.STEEP_CLIMB_X]]:
+		res = await _up(prof, band[1], 0.0, 0.0)
+		var cost: float = _climb.CLIMB_COST_M * band[2]
+		var as_v: float = cost * res.rate
+		var lo: float = prof.skate_max
+		var hi: float = probe.v_cap
+		_report("climb", "%s %.1f°" % [band[0], band[1]], prof, as_v >= lo and as_v <= hi, minf(as_v - lo, hi - as_v), "m/s",
+				"%.2f m/s of height, %.1f m in %.0f s: %.0f m of open snow a metre is open snow at %.1f m/s (%.1f to %.0f)" % [
+				res.rate, res.rate * CLIMB_S, CLIMB_S, cost, as_v, lo, hi])
+	# traverse
+	var v0: float = prof.skate_max - 0.5
+	res = await _up(prof, skate / 2.0, past, v0)
+	var kept: bool = res.off <= Autopilot.REJOIN_M and res.v >= v0
+	_report("climb", "traverse %.0f° on %.1f°" % [skate / 2.0, past], prof, kept, Autopilot.REJOIN_M - res.off, "m",
+			"at most %.2f m off the line, from %.1f m/s to %.1f" % [res.off, v0, res.v])
+
+
+## The autopilot up a straight course climbing at deg along it, on ground that also falls `across` degrees of steepest
+## slope (to the right), set going at v0: {gain (m/s² over the timed part), rate (m/s of height), off (m from the line),
+## v (m/s at the end)}.
+func _up(prof: Resource, deg: float, across: float, v0: float) -> Dictionary:
+	var along := tan(deg_to_rad(deg))
+	var side := sqrt(maxf(tan(deg_to_rad(maxf(across, deg))) ** 2 - along * along, 0.0)) if across > 0.0 else 0.0
+	var g := _ground(func(x, d): return d * along - x * side, 220.0, 80.0)
+	var c = await _straight(0.0, 210.0)
+	var r := await _rider(prof)
+	var ap = _autopilot(c, r)
+	r.driver = ap
+	await _set_going(r, c, 20.0, v0)
+	var settle := Engine.physics_ticks_per_second  # a second to settle, then CLIMB_S timed
+	var v_a := 0.0
+	var y_a := 0.0
+	var off := 0.0
+	for i in settle + int(CLIMB_S * Engine.physics_ticks_per_second):
+		await physics_frame
+		if i == settle - 1:
+			v_a = r.velocity.length()
+			y_a = r.global_position.y
+		if i >= settle:
+			off = maxf(off, c.locate(r.global_position).dist)
+	var out := {"gain": (r.velocity.length() - v_a) / CLIMB_S, "rate": (r.global_position.y - y_a) / CLIMB_S, "off": off,
+			"v": r.velocity.length()}
+	await _clear([g, r])
+	return out
+
+
+# --- 6. The rivals' plan ----------------------------------------------------------------------------------------------
+
+## Bot.plan()'s table against Autopilot.allowed() on the same course and snow, every metre. The table takes no lip under
+## Rivals.LIP_MIN_MS (off a run-in to water, and these have no water), so allowed() is read with the lips raised to that
+## too; how much that rule alone raises the plain plan is printed beside it.
+func _rivals(ap, prof: Resource, case: String) -> void:
+	var bot = Rivals.Bot.new(ap.course)
+	bot._snow = ap._snow
+	bot._lip = ap._lip
+	bot._profile = prof
+	bot.plan(bot.read_steps(), prof)
+	var floored = Autopilot.new(ap.course)
+	floored._profile = prof
+	floored._snow = ap._snow
+	floored._lip = ap._lip.duplicate()
+	for m in floored._lip.size():
+		floored._lip[m] = maxf(floored._lip[m], Rivals.LIP_MIN_MS)
+	var worst := 0.0
+	var where := 0
+	var raised := 0.0
+	for m in int(ap.course.length) + 1:
+		var want: float = floored.allowed(float(m))
+		var diff := absf(bot.allowed(float(m)) - want)
+		if diff > worst:
+			worst = diff
+			where = m
+		raised = maxf(raised, want - ap.allowed(float(m)))
+	var tol := 0.01
+	_report("rivals", case, prof, worst <= tol, tol - worst, "m/s",
+			"Bot.plan against allowed() every metre: at most %.3f m/s apart%s; LIP_MIN_MS raises the plan up to %.1f m/s" % [
+			worst, (" (at %d m)" % where) if worst > 0.0 else "", raised])
