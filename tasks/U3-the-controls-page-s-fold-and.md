@@ -1,7 +1,7 @@
 # U3: The controls page's fold and its trick keys
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/U3-the-controls-page-s-fold-and
@@ -33,14 +33,14 @@ keep the HUD's output the same or say how it changes), `tools/test_ride_mode.gd`
 
 ## Done when
 
-- [ ] Headless, at 1920 × 1080 and 1280 × 720 (`get_root().size`), with the page open and scrolled to the top, the scroll's
+- [x] Headless, at 1920 × 1080 and 1280 × 720 (`get_root().size`), with the page open and scrolled to the top, the scroll's
       visible rect ends between two rows, not inside one: every row's `get_global_rect()` is wholly in or wholly out of it.
       Scrolled to the end, the last row and the trick keys are wholly in it.
-- [ ] Headless, every line of `_tricks` (or each trick-key row) that holds a key holds that key's action too: for each
+- [x] Headless, every line of `_tricks` (or each trick-key row) that holds a key holds that key's action too: for each
       `<key> <action>` pair in `trick_keys_text()` on skis, a snowboard, a splitboard and a snowskate in a free-ride, the
       pair lies on one line.
-- [ ] Both checks fail on `main` as it stands, and the PR shows that output.
-- [ ] `test_ride_mode.gd`'s existing Controls checks (every `ride_` action named, the page on the screen and centred) pass
+- [x] Both checks fail on `main` as it stands, and the PR shows that output.
+- [x] `test_ride_mode.gd`'s existing Controls checks (every `ride_` action named, the page on the screen and centred) pass
       unchanged, and `tools/validate.sh` passes.
 - [ ] A person looks at `capture_ride.gd`'s Controls frames at 1920 × 1080 on a display: no row is cut at the fold, it reads
       as a page that scrolls, and no key is parted from its action.
@@ -50,3 +50,21 @@ keep the HUD's output the same or say how it changes), `tools/test_ride_mode.gd`
 ### 2026-11-06
 
 Filed from #72's renders.
+
+### 2026-11-11
+
+Fixed on `night/U3-the-controls-page-s-fold-and`. The list is as tall as the screen allows to a whole number of rows (every row
+the tallest cell's 28 px, 32 px with the gap; 28 of 30 rows at 1920 × 1080 and 1280 × 720, the screen counted as 1,080 px at
+most), a line beside Back reads "More below: Down, the D-pad or the wheel" until the end, and Up, Down and the D-pad scroll a
+row at a time. The trick keys keep the HUD's lines and don't wrap, so a line breaks only where `trick_keys_text()` breaks one,
+between pairs; the page widens to the longest line (836–838 px, 937 px on the snowskate). Not rows, which would repeat most of
+the grid and need the HUD's prose parsed into keys and actions; not non-breaking spaces, which would change the text that the
+existing check compares with `trick_keys_text()` (on the page) or the skins check's `"T skins"` (in `hud.gd`). `hud.gd` is
+unchanged. `test_ride_mode.gd`'s `_controls_fold()` checks both on each rider in a free-ride at both sizes, also after three
+Downs; on `main` both failed (output in the PR). `tools/validate.sh quick` and `survival` passed.
+
+For a person: run `capture_ride.gd` on a display at 1920 × 1080 and look at `pause/ride_controls.png` and
+`ride_controls_end.png`. At the top, the list's bottom edge should fall between two rows ("Take the bus at a stop" the last
+whole one) with the line saying more below beside Back, and read as a page that scrolls; at the end, the last row ("Pause; on
+this page, back") and the trick keys whole, the line gone. No key should be parted from its action, and the wider page on the
+snowskate (its deck line) should still sit well in the middle.
