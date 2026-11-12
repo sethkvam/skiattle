@@ -37,7 +37,7 @@ true scale at the ski areas. `pipeline/game_loop_courses.py` (~45 s) writes them
   to half an hour [MAN-3]: 10 minutes or more on Peak 1, half an hour on Peak 3 [GS-3].
 - **Opening a peak.** Any one Peak Goal opens the next peak [MAN-3, WP-3]:
   - medal in every race or freestyle event, then beat your rival in the backcountry;
-  - do 30 % of the Big Challenges and collect 30 % of the crystals;
+  - complete more than 30 % of the Big Challenges and collect more than 30 % of the crystals;
   - or earn enough cash.
 - **Event rounds.** Races have a qualifying round, a semifinal and a final. Slopestyle, superpipe and
   big air have a qualifying round and a final [MAN-3].
@@ -228,14 +228,15 @@ any one of its goals opens the next map's bus.
 
 | Hours | Map | Events | Goal that opens the next (any one) |
 |---|---|---|---|
-| 0–4 | Seattle | Cross (Admiral Way), slopestyle (Kinnear Park), big air (Lumen Field), Showoff (UW street line), the ten runs as time trials, biathlon (B1) | A medal in all four events. Or find half of the city's street spots (S1's spot book; SSX 3's crystals) and one secret building (E1). Or beat the peak race: High Point to the Fauntleroy ferry, 4.9 km, 612 s under the autopilot. That is about SSX 3's 10-minute Peak 1 race |
-| 4–7 | Stevens Pass (bus) | Cross (Brennan's Trail), freeride (Cowboy Cliffs), Showoff variants of its 75 runs | Medals in both, or a freeride score over a threshold, or every run's best time |
+| 0–4 | Seattle | Cross (Admiral Way), slopestyle (Kinnear Park), big air (Lumen Field), Showoff (UW street line), the ten runs as time trials, biathlon (B1) | A medal in the cross, the slopestyle, the big air and the biathlon. Or find more than 30 % of the street spots the free ride can reach, 394 of 1,310 (S1's spot book; SSX 3's crystals), and one secret building (E1). Or beat the peak race: High Point to the Fauntleroy ferry, 4.9 km, under the autopilot's 616 s. That is about SSX 3's 10-minute Peak 1 race |
+| 4–7 | Stevens Pass (bus) | Cross (Brennan's Trail), freeride (Cowboy Cliffs), Showoff variants of its 75 runs | Medals in both, or a freeride score at its gold (80) or more, or every run's best time |
 | 7–9 | Crystal Mountain (bus) | Cross (Queens), freeride (Crystal Peak's face once its ground is lidar, Bear Pits until then), the long Exterminator race (1098 m, 553 m drop) | As at Stevens |
 | 9–10 | Mt. Baker (the made-up bus) | The Legendary Banked Slalom (K3), on the snowboard (D1) | The finale: the best of your timed runs, as the event scores it |
 
 **Rewards.**
 
-- Medals open venues and profiles: the snowboard (D1), then the snowskate (D3) and splitboard (D2).
+- Medals open venues and profiles: the snowboard (D1) with a medal in a first event, then the snowskate (D3) with a
+  second and the splitboard (D2) with a third.
 - The city's goal unlocks the heli (R3) for fast travel.
 - Rivals (X1) remember who knocked them down, as in SSX Tricky.
 - Climbing (C1) and secret buildings (E1) are the exploration goals, as SSX 3's Big Challenges and
