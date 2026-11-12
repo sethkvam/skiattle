@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Game mode
 Needs: S4
-Branch: -
+Branch: night/Q2-progression-goals-that-open
 
 ## Task
 
