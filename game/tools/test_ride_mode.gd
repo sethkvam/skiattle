@@ -192,7 +192,7 @@ func _player_files_kept_out() -> bool:
 		var text := FileAccess.get_file_as_string("res://tools".path_join(f))
 		if text.contains(folder):
 			named.append(f)
-		if text.contains("get_node(\"Ride\")") and not text.contains("Scratch.saves()"):
+		if text.contains("get_node(\"Ride\")") and not text.contains("Scratch.saves("):  # saves(true) for a new player's career (Q2)
 			unscratched.append(f)
 	var ok := _check("no test names the user folder (%s)" % ", ".join(named), named.is_empty())
 	ok = _check("every test that keeps the Ride node has a scratch folder (%s)" % ", ".join(unscratched), unscratched.is_empty()) and ok

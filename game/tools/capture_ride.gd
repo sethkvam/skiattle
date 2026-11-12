@@ -7,7 +7,7 @@
 #   pause     the pause panel, the controls page and the question an event asks (P1)
 #   race      a clean run on the autopilot and an assisted one, so a run has both bests (S4), the HUD with a spot just
 #             found (Q1), the ghost of the first (X1), a race against the three rivals, its result, and then the run
-#             picker with all of that on it
+#             picker with all of that on it, in Free mode and then in Career, its closed riders and buses (Q2)
 #   map       a gate's banner and the free-ride's map, here and at Baker, and the map to pick on (R2)
 #   heli      a flight from the pick to the drop and the landing (R3)
 #   web       swings from test_web.gd's sites, from the chase camera and from beside (W1)
@@ -465,6 +465,14 @@ func _race() -> void:
 	print("picker: %s" % _report["picker"])
 	_check("the first run's row carries both bests (%s)" % row.text, row.text.contains("clean best") and row.text.contains("assisted best"))
 	scroll.scroll_vertical = 0
+	ride.set_career_mode(true)  # the same picker in Career (Q2): the switch, the riders still closed, the buses greyed with their goals
+	await _frames(10)
+	await _shoot("ride_picker_career.png")
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await _frames(10)
+	await _shoot("ride_picker_career_buses.png")
+	scroll.scroll_vertical = 0
+	ride.set_career_mode(false)
 
 
 ## A gate's banner, the map over the ride here and at Baker, and the map to pick on.
