@@ -75,7 +75,7 @@ BUGS = {
     "U6": "the bus prompt prints over the trick line",
     "W2": "a trunk and a wall block the web's views",
 }
-NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 F2 G1 G3 G4 G6 G8 H1 I2 I3 I6 I7 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 P4 "
+NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 F2 G1 G3 G4 G6 G8 G10 H1 I2 I3 I6 I7 I9 I10 I11 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 P4 "
                "Q1 Q2 R2 R3 R4 S1 S2 S3 S4 S5 S6 S8 V1 V2 V3 V4 V5 V6 V7 V8 W1 X1 X2 Z1".split())
 
 COLUMNS = [("triage", "Triage"), ("blocked", "Blocked"), ("ready", "Ready"), ("progress", "In progress"),
