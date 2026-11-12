@@ -18,7 +18,7 @@
 #   6. rivals: Bot.plan's table equals allowed() every metre on each course above.
 # The test moves no ride: it reads the scripts and rides its own ground. A claim that fails on main is a finding, kept in
 # KNOWN with the task that answers it: it prints KNOWN and doesn't fail the run. Any other claim that fails, or a KNOWN
-# one that holds, fails it, so the list stays true. About 10 s.
+# one that holds, fails it, so the list stays true. 10 s alone, 15 s at a load of 15.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -134,8 +134,9 @@ func _run() -> void:
 		await _steps(prof)
 		await _climbs(prof)
 	var secs := (Time.get_ticks_msec() - t0) / 1000.0
-	print("contracts: %d claims, %d hold, %d known (KNOWN), %d fail%s, in %.1f s" % [_rows, _rows - _known - _failed.size(),
-			_known, _failed.size(), (": " + ", ".join(_failed)) if not _failed.is_empty() else "", secs])
+	print("contracts: %d claims, %d hold, %d known (KNOWN), %d fail%s, in %.1f s  -> %s" % [_rows,
+			_rows - _known - _failed.size(), _known, _failed.size(), (": " + ", ".join(_failed)) if not _failed.is_empty() else "",
+			secs, "PASS" if _failed.is_empty() else "FAIL"])
 	quit(0 if _failed.is_empty() else 1)
 
 

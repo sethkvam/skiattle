@@ -263,7 +263,7 @@ run_step scenes sh -c 'python3 -I tools/test_check_scenes.py && python3 -I tools
 
 run_godot physics 300 --script res://tools/test_rider_physics.gd
 # The models of the rider (the autopilot's lips, braking and turns, its hop, the rivals' table, the pipeline's climb
-# costs) against the rider on made-up ground (task I9): about 10 s.
+# costs) against the rider on made-up ground (task I9): 10 s alone, 15 s at a load of 15.
 run_godot contracts 120 --script res://tools/test_contracts.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
