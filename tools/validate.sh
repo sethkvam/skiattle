@@ -7,6 +7,7 @@
 #   tools/validate.sh quick      the steps a worker runs often (about a minute)
 #   tools/validate.sh city       quick, plus the city's (about 25 min more)
 #   GODOT=/path/to/godot tools/validate.sh
+#   RIDE_JOBS=4 tools/validate.sh  ride steps at once (default 8, all of them; 1 rides them one after another)
 #
 #   --list                       the mode's steps in order, running nothing
 #   --keep-going                 go on past a failure and name every step that failed; exit 1 if any did
@@ -33,7 +34,7 @@ self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run fro
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
-usage() { sed -n 2,28p "$self" >&2; exit 2; }
+usage() { sed -n 2,29p "$self" >&2; exit 2; }
 while [ $# -gt 0 ]; do
 	case $1 in
 	quick | city | all) mode=$1 ;;
@@ -129,13 +130,18 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 	shift 2
 	begin "$name" || return 0
 	t0=$(date +%s)
-	log="$logdir/$name.log"
 	# perl alarm: portable timeout on macOS without coreutils.
-	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$log" 2>&1; then
+	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$logdir/$name.log" 2>&1; then
 		rc=0
 	else
 		rc=$?
 	fi
+	judge_godot "$name" "$limit" "$rc" $(($(date +%s) - t0))
+}
+
+judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot step's verdict, from its log
+	name=$1 limit=$2 rc=$3 secs=$4
+	log="$logdir/$name.log"
 	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
 		echo "validate: $name logged a script error" >&2
 		tail -60 "$log" >&2
@@ -155,17 +161,78 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 		return 0
 	fi
 	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /' || true
-	echo "    $name in $(elapsed "$t0")"
+	echo "    $name in $secs s$(load_now)"
 }
 
-run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on any failure, so count instead
-	key=$1 want=$2 rider=$3
-	name="runs_${key}_$rider"
+# The ride steps: test_runs.gd on each map and plank (task G10). Each is a Godot of its own with its own results file
+# (res://ride_test_out.json, res://ride_test_out_snowboard.json, res://resorts/<key>/ride_test_out*.json), so they ride
+# side by side: the first ride step the run reaches starts every ride step the run will take, RIDE_JOBS at once (default
+# 8; 1 rides them one after another, as before G10), and waits for them all, so that nothing else, survival's tick budget
+# above all, runs beside them. Each step then reports at its own place in the order, from its own log.
+rides() { # this mode's ride steps, in the gate's order
+	[ "$mode" != quick ] || return 0
+	echo city_runs_ski city_runs_snowboard
+	[ "$mode" = all ] || return 0
+	for rider in ski snowboard; do
+		for key in baker stevens crystal; do echo "runs_${key}_$rider"; done
+	done
+}
+
+ride_limit() { case $1 in city_runs_*) echo 1800 ;; *) echo 900 ;; esac; }
+
+ride_cmd() { # ride_cmd <name>: rides one ride step into its log
+	case $1 in
+	city_runs_*) set -- "$1" --rider "${1#city_runs_}" ;;
+	*) k=${1#runs_}; set -- "$1" --scene "res://resorts/${k%_*}/${k%_*}.tscn" --rider "${k##*_}" ;;
+	esac
+	n=$1
+	shift
+	perl -e 'alarm shift; exec @ARGV' "$(ride_limit "$n")" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
+		--script res://tools/test_runs.gd -- "$@" >"$logdir/$n.log" 2>&1
+}
+
+will_run() { # will_run <name>: whether this run takes the step, as selected() decides, without its side effect
+	if [ -n "$only" ]; then
+		case ",$only," in *",$1,"*) return 0 ;; *) return 1 ;; esac
+	fi
+	[ -n "$from" ] || return 0
+	printf '%s\n' "$steps" | awk -v f="$from" -v n="$1" '$0 == f { on = 1 } on && $0 == n { hit = 1 } END { exit !hit }'
+}
+
+rides_started=0
+ride_together() { # starts every ride step this run takes, RIDE_JOBS at once, and waits for them all
+	[ "$rides_started" = 0 ] || return 0
+	rides_started=1
+	jobs=${RIDE_JOBS:-8} launched=0 names= t_all=$(date +%s)
+	for r in $(rides); do
+		will_run "$r" || continue
+		names="$names $r"
+		(
+			s=$(date +%s) rc=0
+			ride_cmd "$r" || rc=$?
+			echo "$rc $(($(date +%s) - s))" >"$logdir/$r.rc"
+		) &
+		launched=$((launched + 1))
+		[ $((launched % jobs)) -ne 0 ] || wait
+	done
+	wait
+	echo "    side by side, $jobs at once:$names in $(elapsed "$t_all")"
+}
+
+run_ride() { # run_ride <name>: a ride step, from the ride it took beside the others
+	name=$1
 	begin "$name" || return 0
-	t0=$(date +%s)
+	ride_together
+	read -r rc secs <"$logdir/$name.rc"
+	case $name in
+	city_runs_*) judge_godot "$name" "$(ride_limit "$name")" "$rc" "$secs" ;;
+	*) k=${name#runs_}; eval "want=\$baseline_${k%_*}"; judge_resort "$name" "$want" "$secs" ;;
+	esac
+}
+
+judge_resort() { # judge_resort <name> <baseline> <seconds>: test_runs.gd exits 1 on any failure, so count instead
+	name=$1 want=$2 secs=$3
 	log="$logdir/$name.log"
-	perl -e 'alarm shift; exec @ARGV' 900 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
-		--script res://tools/test_runs.gd -- --scene "res://resorts/$key/$key.tscn" --rider "$rider" >"$log" 2>&1 || true
 	if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
 		echo "validate: $name logged a script error" >&2
 		tail -60 "$log" >&2
@@ -181,7 +248,7 @@ run_resort() { # run_resort <key> <baseline> <rider>: test_runs.gd exits 1 on an
 	fi
 	passed=$(grep -c ' PASS ' "$log" || true)
 	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /' || true
-	echo "    $passed/$total ride (baseline $want) in $(elapsed "$t0")"
+	echo "    $passed/$total ride (baseline $want) in $secs s$(load_now)"
 	if [ "$passed" -lt "$want" ]; then
 		echo "validate: $name rode $passed/$total, under the baseline of $want" >&2
 		fail "$name"
@@ -202,8 +269,8 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# Every city course must pass (test_runs.gd exits 1 on any failure): the 12 hand-picked runs, the 3 event courses
 	# and, since F2, the 6 fall lines. The 21 took 539 s a profile at a load of 30, two at once; the limit has room
 	# for twice that load.
-	run_godot city_runs_ski 1800 --script res://tools/test_runs.gd -- --rider ski
-	run_godot city_runs_snowboard 1800 --script res://tools/test_runs.gd -- --rider snowboard
+	run_ride city_runs_ski
+	run_ride city_runs_snowboard
 	run_godot start_check 300 --script res://tools/test_start_check.gd
 	run_step ride_order sh tools/ride_order.sh "$logdir/ride_order"
 	run_godot features 300 --script res://tools/test_features.gd
@@ -250,9 +317,7 @@ if [ "$mode" = all ]; then
 	run_godot resort_events 900 --script res://tools/test_resort_events.gd
 	run_godot heli 600 --script res://tools/test_heli.gd
 	for rider in ski snowboard; do
-		run_resort baker "$baseline_baker" "$rider"
-		run_resort stevens "$baseline_stevens" "$rider"
-		run_resort crystal "$baseline_crystal" "$rider"
+		for key in baker stevens crystal; do run_ride "runs_${key}_$rider"; done
 	done
 fi
 
