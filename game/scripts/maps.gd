@@ -11,6 +11,8 @@ extends Node
 ## Esc backs out. The run menu (run_picker.gd) lists the same buses.
 ## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
 ## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
+## In Career mode a bus the goals haven't opened doesn't board (ride.gd's route_closed(), scripts/goals.gd): at its stop
+## the prompt says so, and the run menu greys its button with the goals that open it.
 
 signal travelled(key: String)
 
@@ -24,8 +26,10 @@ var seattle_scene := "res://seattle.tscn"
 var current := "seattle"
 ## The route the player can board here and now (near a stop), or {}: the first of nearby_all.
 var nearby: Dictionary = {}
-## Every route that leaves from the stop the player is at, in buses.json's order; [] away from one.
+## Every route that leaves from the stop the player is at and boards, in buses.json's order; [] away from one.
 var nearby_all: Array = []
+## The routes that leave from that stop and that the goals keep closed.
+var nearby_closed: Array = []
 ## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
 var free_riding := false
 var came_from := ""
@@ -159,16 +163,19 @@ func _process(_delta: float) -> void:
 			_loading = ""
 		return
 	nearby_all = []
+	nearby_closed = []
 	var who := _who()
 	if who and _can_board() and _choosing.is_empty():
 		for s in _stops:
 			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS \
-					and not nearby_all.has(s[1]):
-				nearby_all.append(s[1])
+					and not nearby_all.has(s[1]) and not nearby_closed.has(s[1]):
+				(nearby_closed if closed_why(s[1]) != "" else nearby_all).append(s[1])
 	nearby = nearby_all[0] if not nearby_all.is_empty() else {}
-	_prompt.visible = not nearby.is_empty()
-	if _prompt.visible:
+	_prompt.visible = not nearby.is_empty() or not nearby_closed.is_empty()
+	if not nearby.is_empty():
 		_prompt.text = "B: take the bus to %s" % " or ".join(PackedStringArray(nearby_all.map(func(r): return r.title)))
+	elif _prompt.visible:
+		_prompt.text = "The bus to %s opens with a goal: the run menu lists them" % " or ".join(PackedStringArray(nearby_closed.map(func(r): return r.title)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -248,6 +255,12 @@ func _ride() -> Node:
 	return scene.get_node_or_null("Ride") if scene else null
 
 
+## Why route r doesn't board, or "" when it does: in Career mode, the goals that open it (ride.gd's route_closed()).
+func closed_why(r: Dictionary) -> String:
+	var ride := _ride()
+	return ride.route_closed(r) if ride and ride.has_method("route_closed") else ""
+
+
 ## Whether B boards here and now: not on the heli (held), and where the ride allows it (ride.gd's can_take_bus()).
 func _can_board() -> bool:
 	var ride := _ride()
@@ -255,9 +268,9 @@ func _can_board() -> bool:
 
 
 ## Take the bus: hold the ride, show the trip, load the other map on a thread, then swap to it. B checks
-## _can_board() first; the menu's buttons and the tests call this as they are.
+## _can_board() first; the menu's buttons and the tests call this as they are. A route the goals keep closed doesn't go.
 func board(route: Dictionary) -> void:
-	if _loading != "":
+	if _loading != "" or closed_why(route) != "":
 		return
 	var ride := _ride()
 	if ride:

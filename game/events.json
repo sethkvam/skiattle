@@ -24,6 +24,29 @@
   {"id": "wren", "name": "Wren", "a_lat": 6.5, "v_cap": 27, "line": 0.6, "side": -1}
  ],
  "race_rivals": ["kai", "ines", "wren"],
+ "goals": {
+  "about": "Task Q2 (docs/GAME_LOOP.md section 3, Ten hours and Rewards), read by scripts/goals.gd. In Career mode each map's bus opens with any one of the goals of the map before it, as any one of SSX 3's Peak Goals opens the next peak (its Xbox manual, Conquer the Mountain). Seattle's: a medal in each of its cross, slopestyle, big air and biathlon; more than share_pct % of the spot book's reachable spots, found any of the ways in how, and a secret building, as SSX 3 asks you to 'collect more than 30% of the Crystals' (the same page); or High Point to the Fauntleroy ferry under under_s, the autopilot's 616.27 s on skis in the gate's city_runs_ski ride on main at 71b3e3b (2026-11-11). Stevens Pass's and Crystal Mountain's: a medal in their cross and their freeride, a freeride score at the event's gold or more, or a best time on every run there. Mt. Baker is the finale. The profiles open with medals in as many events, in the order of GAME_LOOP's Rewards list: the snowboard with the first, the snowskate with the second, the splitboard with the third. The heli (R3) opens with any of Seattle's goals.",
+  "maps": [
+   {"map": "seattle", "opens": "stevens", "goals": [
+    {"id": "seattle_medals", "kind": "medals", "events": ["admiral_cross", "kinnear_slopestyle", "lumen_big_air", "hiawatha_biathlon"]},
+    {"id": "seattle_spots", "kind": "spots", "share_pct": 30, "how": ["grind", "wall", "pass"], "secrets": 1},
+    {"id": "seattle_peak_race", "kind": "time", "course": "High Point to the Fauntleroy ferry", "under_s": 616.27}
+   ]},
+   {"map": "stevens", "opens": "crystal", "goals": [
+    {"id": "stevens_medals", "kind": "medals", "events": ["brennans_cross", "cowboy_freeride"]},
+    {"id": "stevens_freeride", "kind": "score", "event": "cowboy_freeride", "at_least": "gold"},
+    {"id": "stevens_runs", "kind": "every_run"}
+   ]},
+   {"map": "crystal", "opens": "baker", "goals": [
+    {"id": "crystal_medals", "kind": "medals", "events": ["queens_cross", "bear_pits_freeride"]},
+    {"id": "crystal_freeride", "kind": "score", "event": "bear_pits_freeride", "at_least": "gold"},
+    {"id": "crystal_runs", "kind": "every_run"}
+   ]},
+   {"map": "baker", "finale": "legendary_banked_slalom"}
+  ],
+  "profiles": [{"kind": "snowboard", "medals": 1}, {"kind": "snowskate", "medals": 2}, {"kind": "splitboard", "medals": 3}],
+  "heli": "seattle"
+ },
  "events": [
   {
    "id": "admiral_cross",

@@ -12,7 +12,8 @@ extends Node
 ## The same game runs on Seattle and on each ski area (tools/build_resort_scene.gd), whose runs
 ## carry their trail-map rating. Below the runs the menu lists the buses to the other maps
 ## (scripts/maps.gd); B at a bus stop boards too. Above the runs the menu lists the events by venue (events.json,
-## scripts/events.gd). Medals and best results go in the career file (Events.career_path). Each run is recorded, and the
+## scripts/events.gd). Medals and best results go in the career file (Events.career_path), and in Career mode the goals they
+## meet open the next map's bus, the rider profiles and the heli (scripts/goals.gd, task Q2). Each run is recorded, and the
 ## fastest on each line and rider rides alongside the next as a ghost (scripts/ghost.gd).
 ##
 ## Each run has a Trick variant beside it, scored instead of timed, as SSX Tricky's Showoff is: tricks
@@ -177,6 +178,7 @@ var events_data := {}          # events.json (Events.load_file())
 var active_event: Dictionary = {}  # the event being ridden; {} on a timed run
 var stage := ""                # its stage: "qualification", "heat", "race", "run" or the format's name
 var career                     # Events.Career: medals and best results
+var progression                # Goals.Progression: what the goals have opened, and the Career or Free switch (scripts/goals.gd)
 ## The other riders on the course: [{id, name, cap, seen, rider, bot, s, t, still, done, finish, touched}], which
 ## race_ride.gd places and follows, and this file holds and starts with the rider.
 var others: Array = []
@@ -195,7 +197,7 @@ var free_ride_seed := -1       # a test sets it; otherwise each autopilot steers
 var hub_return := false        # the event being ridden was entered from a free-ride: leaving it goes back to it
 var walker                     # scripts/walker.gd, made the first time the rider steps out (free_ride_mode.gd)
 var on_foot := false           # the walker is out and the rider paused and hidden
-var heli_open := true          # Q2 sets this from the city's goal (docs/GAME_LOOP.md, "Rewards"); open until it lands
+var heli_open := true          # whether H phones the heli: in Career once a city goal is met (progression.heli_open())
 var heli                      # Heli.Flight, from the phone (its first Phase, the map up to pick on) to the drop
 ## Scripts the autopilot's shots, one bool per shot and an array per bout ([] shoots on its own);
 ## a test sets it, and the seed of the sway (biathlon_ride.gd reads them).
@@ -362,6 +364,7 @@ func finish(crossed := true) -> void:
 		_stage_result()
 		return
 	mode.result()
+	_say_goals()
 
 
 ## What the event has used, the stage under way with those ridden: its bests and medals go by this.
@@ -411,9 +414,9 @@ func show_menu() -> void:
 
 
 ## Put the rider on the profile of that kind ("ski", "snowboard", ...), remember it, and show that
-## rider's best times and grab names. An unknown kind picks the first profile.
+## rider's best times and grab names. An unknown kind picks the first profile, and so does one the goals keep closed.
 func pick_rider(kind: String) -> void:
-	_use_profile(kind)
+	_use_profile(kind if progression == null or progression.profile_open(kind) else profiles[0].kind)
 	_picked_kind = profile.kind
 	RideSetup.save_rider_pick(self)
 	if picker:
@@ -630,8 +633,9 @@ func course_named(n: String):
 	return null
 
 
-## Starts event e (events.json) at its first stage. kind: the rider of its own to ride it on, its default
-## if not given; an event without its own rides on the picker's. Its format's file is the mode (ride_mode.gd's start()).
+## Starts event e (events.json) at its first stage. kind: the rider of its own to ride it on, if not given its first that
+## the goals have opened (a free-ride's gate gives none), else its default; an event without its own rides on the
+## picker's. Its format's file is the mode (ride_mode.gd's start()).
 func start_event(e: Dictionary, kind := "") -> void:
 	var c = course_named(e.get("course", ""))
 	if c == null:
@@ -639,7 +643,8 @@ func start_event(e: Dictionary, kind := "") -> void:
 	end_event()
 	active_event = e
 	if e.has("riders"):
-		event_rider = kind if kind != "" else String(e.riders[0])
+		var open: Array = e.riders.filter(func(k: String) -> bool: return progression == null or progression.profile_open(k))
+		event_rider = kind if kind != "" else String(open[0] if not open.is_empty() else e.riders[0])
 		_use_profile(event_rider)
 	mode = {"biathlon": biathlon_ride, "survival": survival_ride, "cross": race_ride, "race": race_ride,
 			"freeride": freeride_ride}.get(e.format, judged_ride)
@@ -740,10 +745,51 @@ func _stage_result() -> void:
 	var over: bool = mode.result()
 	result_state = Result.OVER if over else Result.READY_NEXT
 	if over:
+		_say_goals()
 		career.save()
 		hud.middle.text += "\nEnter: again   Esc: events"
 	else:
 		hud.middle.text += "\nEnter: next   Esc: events"
+
+
+## The goals a result has just met (progression.check()), each a line on the results, over the line of keys under them if
+## there is one: what they opened is open from here on.
+func _say_goals() -> void:
+	var said: Array = progression.check()
+	if said.is_empty():
+		return
+	heli_open = progression.heli_open()
+	var lines: PackedStringArray = hud.middle.text.split("\n")
+	var keys := lines[-1] if lines[-1].begins_with("Enter:") else ""
+	if keys != "":
+		lines.remove_at(lines.size() - 1)
+	lines.append_array(PackedStringArray(said))
+	if keys != "":
+		lines.append(keys)
+	hud.middle.text = "\n".join(lines)
+
+
+## A find in the spot book or a secret building found (ride_setup.gd connects them): a goal it meets says so on the HUD,
+## as a free-ride has no results line.
+func goals_on_find() -> void:
+	var said: Array = progression.check()
+	if said.is_empty():
+		return
+	heli_open = progression.heli_open()
+	hud.say("\n".join(PackedStringArray(said)), 8.0)
+
+
+## The run picker's switch (task Q2): Career closes what the goals haven't opened, Free opens everything. Kept with the
+## rider pick; a profile it closes puts the rider back on the first.
+func set_career_mode(on: bool) -> void:
+	progression.career_mode = on
+	heli_open = progression.heli_open()
+	pick_rider(profile.kind)
+
+
+## Why the bus on route r doesn't board, or "" when it does (scripts/maps.gd asks): its goals, in Career.
+func route_closed(r: Dictionary) -> String:
+	return progression.closed_why(String(r.key)) if progression else ""
 
 
 ## Whether B may board a bus here (scripts/maps.gd asks), the owner's call of 2026-11-06: from the run menu, or a free-ride

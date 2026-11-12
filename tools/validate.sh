@@ -282,6 +282,9 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot career 300 --script res://tools/test_career.gd
 	run_godot career_quit 300 --script res://tools/test_career.gd -- --quit "$logdir/career_quit"
 	run_godot career_after_quit 60 --script res://tools/test_career.gd -- --after-quit "$logdir/career_quit"
+	# The goals (task Q2) on a new career, then a new process on the files it left: about 10 s each, most of it the load.
+	run_godot progression 300 --script res://tools/test_progression.gd -- "$logdir/progression"
+	run_godot progression_restart 120 --script res://tools/test_progression.gd -- --after-restart "$logdir/progression"
 	run_godot biathlon 600 --script res://tools/test_biathlon.gd
 	# 165 to 245 s alone, 621 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
 	# catches a script that throws and hangs, so it has room for that load and reports a hang in 15 minutes.
