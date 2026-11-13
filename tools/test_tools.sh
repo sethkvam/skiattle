@@ -220,6 +220,30 @@ check "an area under its baseline exits 1" test "$rc" -eq 1
 check "a missing area is named" says "$work/cc" 'stevens has 0 courses'
 check "an area at its baseline passes" says "$work/cc" 'baker: 2 courses, baseline 2'
 
+# --- tools/check_copies.py: this checkout, then a copy of what it reads with one side changed alone (task I10)
+python3 -I tools/check_copies.py >"$work/copies" || check "the pipeline's copies match the game on this checkout" false
+copies=$work/copies_tree
+mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies/game/riders"
+cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py "$copies/pipeline/"
+cp game/scripts/course.gd game/scripts/rider.gd "$copies/game/scripts/"
+cp game/tools/test_runs.gd "$copies/game/tools/"
+cp game/riders/*.tres "$copies/game/riders/"
+python3 -I tools/check_copies.py "$copies" >"$work/copies" || check "a copy of the files reads the same" false
+sed 's/^LINE_OVER_M = 1\.0 /LINE_OVER_M = 1.2 /' pipeline/r40_runs.py >"$copies/pipeline/r40_runs.py"
+rc=0
+python3 -I tools/check_copies.py "$copies" >"$work/copies" || rc=$?
+check "a Python copy changed alone exits 1" test "$rc" -eq 1
+check "it names the copy and the game's number" says "$work/copies" "r40_runs.py's LINE_OVER_M is 1.2 but game/scripts/course.gd's"
+cp pipeline/r40_runs.py "$copies/pipeline/"
+sed 's/^const EFH_CRASH := 3\.0 /const EFH_CRASH := 3.5 /' game/scripts/rider.gd >"$copies/game/scripts/rider.gd"
+sed 's/^skate = 2\.0$/skate = 2.5/' game/riders/snowboard.tres >"$copies/game/riders/snowboard.tres"
+rc=0
+python3 -I tools/check_copies.py "$copies" >"$work/copies" || rc=$?
+check "the game changed alone exits 1" test "$rc" -eq 1
+check "it names the game's side" says "$work/copies" "51_runs.py's EFH_CRASH is 3 but game/scripts/rider.gd's EFH_CRASH is 3.5"
+check "it reads each riding profile" says "$work/copies" "game/riders/snowboard.tres's skate is 2.5"
+check "it leaves the skins out" silent "$work/copies" "_skins.tres"
+
 [ "$failed" -eq 0 ] || { echo "test_tools: failed; files in $work" >&2; exit 1; }
 rm -rf "$work"
 echo "test_tools: all pass"

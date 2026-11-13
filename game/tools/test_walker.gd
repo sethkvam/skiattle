@@ -24,6 +24,7 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd
 extends SceneTree
 
+const Course = preload("res://scripts/course.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Walker = preload("res://scripts/walker.gd")
 const Heli = preload("res://scripts/heli.gd")
@@ -157,7 +158,7 @@ func _into_the_sound(ride: Node) -> bool:
 	var c = ride.course_named("High Point to the Fauntleroy ferry")
 	var west := Vector3.LEFT
 	var r: CharacterBody3D = await _riding_at(ride, STREET_A, west)
-	r.place(c.point_at(c.length) + Vector3.DOWN * 0.85, west)  # its finish: course points sit 1 m over the snow
+	r.place(c.start_at(c.length), west)  # its finish
 	var w: CharacterBody3D = await _step_out(ride)
 	var ok := _check("out of the bindings on the dock's deck, %.2f m up" % w.global_position.y, ride.on_foot)
 	await _seconds(Walker.BINDINGS_S + 0.2)
@@ -241,7 +242,7 @@ func _on_the_flat(ride: Node) -> bool:
 	ok = _check("R puts it back on the nearest street, still on foot (%s)" % ride.free_ride_mode.session.resets[-1].kind, ride.on_foot and ride.free_ride_mode.session.resets[-1].why == "asked") and ok
 	var places = ride.free_ride_mode.free_places()
 	var h: float = places.world.height(w.global_position.x, w.global_position.z)
-	w.global_position.y = h - FreeRide.OFF_MAP_M - 5.0
+	w.global_position.y = h - Course.OFF_MAP_M - 5.0
 	await _seconds(1.5)
 	ok = _check("under the ground: back up, on foot, on its feet", ride.on_foot and ride.free_ride_mode.session.resets[-1].why == "off the map" and w.is_on_floor()) and ok
 	# R while clicking in: put back, on foot, the click-in called off.

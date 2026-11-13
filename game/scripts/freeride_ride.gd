@@ -4,6 +4,8 @@ extends "res://scripts/ride_mode.gd"
 ## the map does, to the gate, and R starts the run again there. Its judges and its runs are scripts/judged_ride.gd's, which
 ## this file asks for them, so the ride has one panel and one set of runs whichever judged event it rides, as it did.
 
+const Course = preload("res://scripts/course.gd")
+
 const FINISH_HALF_W := 20.0 # m either side of a freeride's finish arch that counts as through it
 const ARCH_Y_M := 15.0      # m over or under the arch that counts as through it
 
@@ -25,8 +27,8 @@ func start_stage() -> void:
 	var arch_s: float = ride.active_event.get("arch_s_m", course.length)
 	ride.respawn(gate)
 	ride.respawns = 0
-	gate_y = course.point_at(gate).y - 1.0
-	arch = course.point_at(arch_s) + Vector3.DOWN * 1.0
+	gate_y = course.point_at(gate).y - Course.LINE_OVER_M
+	arch = course.snow_at(arch_s)
 	arch_dir = course.direction_at(arch_s)
 
 

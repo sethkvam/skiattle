@@ -113,7 +113,7 @@ func _ride_taped(ride: Node, tape, c) -> Dictionary:
 	ride.start_run(c)
 	while ride.state == ride.State.COUNT:
 		await physics_frame
-	var limit: float = c.length / 2.0 + 120.0
+	var limit: float = c.time_limit()
 	var path := PackedVector3Array()
 	var times := PackedFloat32Array()
 	var ghost := PackedVector3Array()
@@ -300,7 +300,7 @@ func _knock(ride: Node) -> String:
 	o.rider.set_physics_process(false)
 	var at: float = maxf(ride.s, 60.0)
 	var dir: Vector3 = ride.course.direction_at(at)
-	var here: Vector3 = ride.course.point_at(at) + Vector3.DOWN * 0.85
+	var here: Vector3 = ride.course.start_at(at)
 	o.rider.global_position = here
 	o.rider.velocity = dir * 10.0
 	o.rider.fallen = false
@@ -353,7 +353,7 @@ func _grudge(ride: Node, hated: String, times: Dictionary) -> bool:
 	var at := 300.0
 	var dir: Vector3 = ride.course.direction_at(at)
 	var side: Vector3 = dir.cross(Vector3.UP)
-	var p: Vector3 = ride.course.point_at(at) + Vector3.DOWN * 0.85
+	var p: Vector3 = ride.course.start_at(at)
 	ride.rider.global_position = p + dir * 6.0 + side * 2.0
 	ride.rider.velocity = dir * 4.0
 	for x in [foe, mate]:

@@ -245,7 +245,7 @@ func _rider(prof: Resource) -> CharacterBody3D:
 
 ## The rider on the snow at arc length t of course c, its skis along the line, going v m/s along the snow.
 func _set_going(r: CharacterBody3D, c, t: float, v: float) -> void:
-	var at: Vector3 = c.point_at(t) - Vector3.UP
+	var at: Vector3 = c.snow_at(t)
 	var way: Vector3 = (c.point_at(t + 0.5) - c.point_at(t - 0.5)).normalized()
 	r.set_physics_process(false)
 	r.place(at + Vector3.UP * 0.02, way)

@@ -26,6 +26,7 @@ extends Node
 ## it runs and answers what this file asks of it.
 
 const Autopilot = preload("res://scripts/autopilot.gd")
+const Course = preload("res://scripts/course.gd")
 const Events = preload("res://scripts/events.gd")
 const Features = preload("res://scripts/features.gd")
 const Scoring = preload("res://scripts/scoring.gd")
@@ -134,7 +135,7 @@ var trees: Node            # the trees' colliders round the rider (scripts/tree_
 var markers: Node3D        # scripts/markers.gd
 var hud: CanvasLayer       # scripts/hud.gd
 var picker: Control        # scripts/run_picker.gd
-var low_y := 0.0           # the line's lowest point: 30 m under it is off the map
+var low_y := 0.0           # the line's lowest point: Course.OFF_MAP_M under it is off the map
 var sunk_s := 0.0          # s the rider has been sunk in water too slowly skimmed
 var maps: Node            # the Maps autoload (scripts/maps.gd): buses between the maps
 var pause = RidePause.new(self)  # pause panel and controls wiring
@@ -277,7 +278,7 @@ func _follow(delta: float) -> void:
 			return
 		pass_checkpoints()
 		_pass_gates(at.offset)
-		if s >= course.length - 3.0 or timed_ride.finish_wait >= 0.0:
+		if course.finished(s) or timed_ride.finish_wait >= 0.0:
 			if not timed_ride.waits_for_trick(delta):
 				finish()
 			return
@@ -301,9 +302,10 @@ func pass_checkpoints() -> void:
 	checkpoint = maxf(checkpoint, floorf(s / CHECKPOINT_M) * CHECKPOINT_M)
 
 
-## Whether the rider is off the line far enough to go back (at: Course.locate()'s), or 30 m under its lowest point.
+## Whether the rider is off the line far enough to go back (at: Course.locate()'s), or Course.OFF_MAP_M under its lowest
+## point.
 func off_course(at: Dictionary) -> bool:
-	return at.dist > OFF_RESET_M or rider.global_position.y < low_y - 30.0
+	return at.dist > OFF_RESET_M or rider.global_position.y < low_y - Course.OFF_MAP_M
 
 
 ## Rides a timed run, or an event's stage (start_stage()), on course c: the count at its start.
@@ -336,8 +338,7 @@ func start_run(c) -> void:
 
 ## Put the rider on the line at arc length at, pointing along it, and the cameras and colliders with it.
 func respawn(at: float) -> void:
-	var p: Vector3 = course.point_at(at)
-	rider.place(p + Vector3.DOWN * 0.85, course.direction_at(at + 3.0))  # course points sit 1 m over the snow
+	rider.place(course.start_at(at), course.direction_at(at + 3.0))
 	scoring.score.lose()  # going back doesn't carry a chain over ground it can ride again
 	timed_ride.finish_wait = -1.0
 	s = at

@@ -1097,7 +1097,7 @@ func _finish_waits(ride: Node) -> bool:
 		ride.count = 0.0
 		await _riding_still(ride)
 		r.landed.emit(_landing(["360"], "clean", 360.0))
-		r.global_position = c.point_at(c.length - 1.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the snow
+		r.global_position = c.start_at(c.length - 1.0)
 		ride.s = c.length - 1.0
 		r.on_snow = on_snow
 		for i in 30:
