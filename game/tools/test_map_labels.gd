@@ -2,7 +2,8 @@
 # with the root at 1920 x 1080 and 1280 x 720 (canvas_items stretches both to the same 1920 x 1080 canvas) and at 3024 x 1898,
 # the Mac's captures, whose canvas is taller:
 #   1. each placed label's rect holds its lines in the theme's default font at LABEL_PX;
-#   2. no two placed labels' rects intersect, and none covers a named mark's symbol but its own marks';
+#   2. no two placed labels' rects intersect, none comes within NEAR_PX of another mark's symbol (all but an unnamed run's start), and
+#      a label on a leader has it clear of the other labels, those symbols and the other leaders;
 #   3. each lies inside the map's rect;
 #   4. no name is placed twice, and every named mark's name is in a placed label;
 #   5. the same map places the same labels a second time.
@@ -57,11 +58,14 @@ func _labels(ride: Node, root: Vector2i) -> bool:
 	var o = ride.free_ride_mode.map_overlay()
 	var places = o.places
 	var r: Rect2 = o.map_rect()
-	print("%s, the root at %s: the map %s px at %s in %s" % [places.key, root, r.size, r.position, o.size])
+	var t0 := Time.get_ticks_usec()
 	var all: Array = o.labels()
+	print("%s, the root at %s: the map %s px at %s in %s, its names placed in %.1f ms" % [places.key, root, r.size, r.position, o.size,
+			(Time.get_ticks_usec() - t0) / 1000.0])
 	var placed: Array = all.filter(func(l): return l.placed)
 	for l in all:
-		print("    %s %s: %s" % ["at" if l.placed else "left out,", _rect(l.rect), " / ".join(l.lines)])
+		print("    %s %s%s: %s" % ["at" if l.placed else "left out,", _rect(l.rect), " on a %.0f px leader" % (l.leader[1] - l.leader[0]).length()
+				if l.placed and l.leader.size() == 2 else "", " / ".join(l.lines)])
 	# 1. Each rect holds its text, so that rects that miss each other are names that miss each other.
 	var font: Font = o.get_theme_default_font()
 	var short := []
@@ -83,9 +87,24 @@ func _labels(ride: Node, root: Vector2i) -> bool:
 	var hides := []
 	for l in placed:
 		for m in places.marks:
-			if m.major and not l.marks.has(m) and l.rect.intersects(o.symbol_rect(m)):
-				hides.append("\"%s\" over %s %s" % [l.text, m.kind, m.name])
-	ok = _check("none covers another named mark's symbol%s" % _listed(hides), hides.is_empty()) and ok
+			if _drawn_large(m) and not l.marks.has(m) and l.rect.grow(o.NEAR_PX).intersects(o.symbol_rect(m)):
+				hides.append("\"%s\" by %s %s" % [l.text, m.kind, m.name])
+	ok = _check("none within %.0f px of another mark's symbol (all but an unnamed run's start), so that its own is the nearest%s" % [o.NEAR_PX, _listed(hides)],
+			hides.is_empty()) and ok
+	var through := []
+	var led: Array = placed.filter(func(l): return l.leader.size() == 2)
+	for l in led:
+		for k in placed:
+			if k != l and o.crosses(l.leader, k.rect):
+				through.append("\"%s\"'s through \"%s\"" % [l.text, k.text])
+		for m in places.marks:
+			if _drawn_large(m) and not l.marks.has(m) and o.crosses(l.leader, o.symbol_rect(m)):
+				through.append("\"%s\"'s through %s %s" % [l.text, m.kind, m.name])
+		for k in led:
+			if k != l and Geometry2D.segment_intersects_segment(l.leader[0], l.leader[1], k.leader[0], k.leader[1]) != null:
+				through.append("\"%s\"'s across \"%s\"'s" % [l.text, k.text])
+	ok = _check("%d on leaders, each clear of the other labels, the other marks' symbols and the other leaders%s" % [led.size(), _listed(through)],
+			through.is_empty()) and ok
 	# 3. On the map.
 	var off := placed.filter(func(l): return not r.encloses(l.rect)).map(func(l): return "\"%s\" %s" % [l.text, _rect(l.rect)])
 	ok = _check("each inside the map's rect%s" % _listed(off), off.is_empty()) and ok
@@ -101,13 +120,19 @@ func _labels(ride: Node, root: Vector2i) -> bool:
 	var named: Array = places.marks.filter(func(m): return m.major)
 	var unnamed: Array = named.filter(func(m): return not seen.has(m.name)).map(func(m): return "%s %s" % [m.kind, m.name])
 	ok = _check("each of the %d named marks named in a label%s" % [named.size(), _listed(unnamed)], unnamed.is_empty()) and ok
-	# 5. The same map draws the same.
+	# 5. The same map draws the same: placed afresh, not from what labels() keeps for this size.
+	o._labels_for = Vector2(-1.0, -1.0)
 	var again: Array = o.labels()
 	var same := again.size() == all.size()
 	for i in mini(again.size(), all.size()):
-		same = same and again[i].text == all[i].text and again[i].rect == all[i].rect
-	ok = _check("the same labels placed again", same) and ok
+		same = same and again[i].text == all[i].text and again[i].rect == all[i].rect and again[i].leader == all[i].leader
+	ok = _check("the same labels placed again, afresh", same) and ok
 	return ok
+
+
+## A mark a label mustn't hide: every one but an unnamed run's start, a 2.5 px dot among a ski area's hundred.
+static func _drawn_large(m: Dictionary) -> bool:
+	return m.major or m.kind != "run"
 
 
 static func _rect(r: Rect2) -> String:

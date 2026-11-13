@@ -2565,6 +2565,35 @@ pixels at 30 m each, and baking it took 1.2 s on the shared machine the gate run
 starts or its map first opens. `MapOverlay.pick(done, cancelled, prompt)` asks for a place and hands back `{x, z, mark}`,
 which the heli takes too. `Places.marks` is the seam for anything else a map should show.
 
+**Names on the map** (task U4). The map names the hand-picked runs, the event courses and gates, the bus stops and a ski
+area's highest lift, 14 px in the theme's default font with a 4 px black outline, whenever it is open to look at (G);
+picking on it shows only the name under the cursor. Each name used to go 11, 5 px from its mark whatever was there, and
+#72's first render on a display (1920 × 1080, `main` at 15f001e) showed them printed over each other: on Seattle 32
+overlapping pairs, and Admiral Way's cross, Kinnear Park's slopestyle and Lumen Field's big air each named twice, since an
+event's gate carries its course's name, at the course's start for the first two. `MapOverlay.labels()` now places them,
+and the map draws what it returns:
+
+- One label to a place. Named marks within 10 px of each other (a gate's diamond reaches 9) share a label that lists
+  them a line each, and no name is listed twice. Seattle's 22 named marks make 16 labels: Admiral Way's cross with
+  Admiral to Alki Beach, Kinnear Park's slopestyle with Kinnear Park to Elliott Avenue, the Hiawatha biathlon with the
+  West Seattle survival (whose gates are 1 px apart on the map), and Lumen Field's big air once for its gate and its
+  in-run's top. `Places` keeps every mark, so the heli and the menu's pick are as they were.
+- Eight places round its marks, the candidate set of Christensen, Marks and Shieber (1995), right first, where Imhof
+  (1975) puts a point's name; then the same eight 16 px further out, on a leader line to the mark. A place has to lie
+  inside the map, keep 6 px from every other mark's symbol (all but an unnamed run's 2.5 px start), so that the nearest
+  mark to a name is its own, and clear the labels and leaders placed before it.
+- A fixed order: the events, then the buses, the runs and the lifts' tops, as `Places` lists them. Each label takes the
+  first of its places that leaves every label after it at least one, and if some are still left out the labels go again
+  with those first, and the go that leaves the fewest out stands. Nothing is random, so a map always draws the same.
+
+At 1920 × 1080 every name is placed on every map: two of Seattle's 16 labels hang on 18 px leaders (Queen Anne to the
+Needle, and the bus to Mt. Baker and Stevens Pass) and one of Stevens Pass's 4 (Brennan's Trail cross). A label with
+nowhere to go would be left out, and its names would still show on hover while picking, as every mark's does. The
+window doesn't change this much: canvas_items stretching gives every 16:9 window the same 1920 × 1080 canvas, so
+1280 × 720 lays out exactly as 1920 × 1080 does, its 14 px drawn at 9.3, and the Mac's 3024 × 1898 captures get a
+1920 × 1205 canvas where only Queen Anne's name needs a leader. Placing Seattle's names takes 6 ms on the shared machine,
+once for each canvas size.
+
 **Streets and pistes.** The game knew only its runs' lines, so `pipeline/free_ride_streets.py` (about 3 s) walks
 6,504 km of OSM streets, less tunnels and bridges, every 10 m and keeps the point nearest the middle of each 100 m
 square: 30,282 places in `game/streets.json`, 334 kB, tracked like `game/features.json`. On top go the runs' lines
@@ -2581,8 +2610,13 @@ about 31 m from each sign in Seattle, and the map marks that one.
 Known limits:
 
 - **Nobody has seen it.** The map, its labels, the gates' banners and the street signs need a display. Start a
-  free-ride from the menu and press G: is the map readable, do the labels clear each other downtown, and does a
-  click land where it looks like it should? The test checks positions and the picture's pixels, not how it looks.
+  free-ride from the menu and press G: is the map readable, does each name read beside its own mark and no event appear
+  twice (`capture_ride.gd`'s `map` view), and does a click land where it looks like it should? The tests check
+  positions, the labels' rects and the picture's pixels, not how it looks.
+- **The names' placement is greedy.** A denser map could leave a name out where some arrangement fits it; then
+  `test_map_labels.gd` fails and names it. A short leader can look fussy where the place beside the mark nearly fit: left
+  of its stop, the bus to Mt. Baker and Stevens Pass's name would come within 3 px of the Crystal bus's stop, 20 px north,
+  so it sits 16 px further out.
 - **The whole map at once.** There's no zoom, so a pixel is 30 m in Seattle, too coarse to choose a street by eye.
 - **Nearest is straight-line.** From the Sound that can be a long way: 1.6 km from the middle of Elliott Bay.
 - **A ski area's gate is up its mountain.** A pick on the map, the heli (Phone a heli, below) or skins from the bus
@@ -2599,6 +2633,10 @@ Known limits:
 Source: Staunton, C. A., Colyer, S. L., Karlsson, Ø., Swarén, M., Ihalainen, S. and McGawley, K. (2022), Performance and
 Micro-Pacing Strategies in a Freestyle Cross-Country Skiing Distance Race, *Frontiers in Sports and Active Living* 4:834474,
 https://doi.org/10.3389/fspor.2022.834474.
+
+Sources for the names' places: Christensen, J., Marks, J. and Shieber, S. (1995), An Empirical Study of Algorithms for
+Point-Feature Label Placement, *ACM Transactions on Graphics* 14(3), 203–232; Imhof, E. (1975), Positioning Names on Maps,
+*The American Cartographer* 2(2), 128–144.
 
 ### Secret buildings
 
@@ -3289,6 +3327,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. With E held at a wall whose collider is not built, no ride; a trunk standing 6 cm proud of a wall's face ridden past and landed; a wall's end where something unbuilt turns 20° in, the ride ends; something unbuilt across the wall at 11 m/s, a crash. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 21 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.0, 0.9 and 2.0 km, up to 1,757, 1,305 and 4,464 m from any run's line, with no reset but one off the map at Stevens, the same with the step-up's budget as with none | ✅ within 10 %; resets only off the map or sunk |
+| The free-ride map's names (`test_map_labels.gd`, task U4): Seattle and each ski area with the root at 1920 × 1080, 1280 × 720 and 3024 × 1898, `labels()` measured in the theme's default font at 14 px | Seattle 16 labels for its 22 named marks, Baker 3 for 4, Stevens 4 and Crystal 5, none left out at any root; no two rects intersect, none within 6 px of another mark's symbol, each inside the map and holding its text, each name once, and the same placed afresh. Two hang on 18 px leaders on Seattle at 1920 × 1080 and one at Stevens. On `main` at 4f026a0, before U4, the same check finds 32 overlapping pairs and three names twice on Seattle, the Legendary Banked Slalom twice at Baker, and two overlaps at Crystal | ✅ every name placed, clear of the rest |
 | Skins in a free-ride (`test_free_ride.gd`, task D4): T on South Michigan Street; the menu's On skins picked at the Spring Street bus stop's mark, and a rider off the bus from Stevens Pass boarded on skins, each walking 20 s up the steepest clear way from there; W up a 20° plane put 2,000 m up over the map's origin until the step-up's budget is spent and 10 s after, then T, a kick turn on the keys and 100 m of height on skins; steering, the pause and W let go after it; R on skins and changing over; `tour_from()` in a gate; W up the plane in an event ridden into from the ride | T on skins in 2 s and back, on the free-ride's 6.8 m/s push. From the bus stop's mark, 20 s up ground pitched 3.0 to 8.0° along the plank: 11.59 m walked against Munter's 11.58, 193 m/h up; off the bus, 11.60 m against 11.59. Stepping up at 1,229 m/h against T1's 1,231 for 9.99 m, then 0.099 m more in 10 s, the HUD "No step-up left: T for skins". The kick turn at real time; 100 m up in 19:06.0 on the clock and of simulated time (Munter's 19:07.3), in 72.2 s of real time at up to 16 times, 314 m/h; real time again steering, paused and with W let go; R "Back on the street, on skins", and changing over "the change-over stopped"; the gate starts nothing; the event steps up 15.4 m in 45 s, with no budget, and the ride after it has its 10 m back | ✅ the walks and the climb within 5 % of Munter's, the step-up within 5 % of T1's; the clock within 10⁻⁶ s of the ticks; the real time under an eighth of the simulated |
 | The Sound (`test_puget_sound.gd`, task O1): the plane's square against the AOI and a ray at each corner; a skier dropped from 2 m 1 km and 4 km from the origin on one bearing; set down standing at 13 m/s heading out to sea in Elliott Bay 900 m from the origin, 300 m off Alki Beach and 300 m off the Fauntleroy dock, free-riding; then on the High Point run beside the dock; then the survival's, the heli's and the rivals' readings over Alki's shore and Green Lake | A 40 km square against an edge 16.4 km out; the water at 3.927 m at all four corners. Both drops meet it at 3.9270 m, 0.000000 m apart (under the old limit the 4 km one met the sea bed at −27.38 m). All three skims plane, slow every tick and sink after 38.24 m in 3.98 s, 239 ticks, and are put back 2.02 s later; beside the dock, back at the checkpoint at 4,700 m, 0.00 m from its place. On Alki's shore at 4.86 m, with the plane 0.93 m under it and no ground collider built, the survival, the heli and the rivals read ground; on Green Lake, its water 0.65 m under the ground, water | ✅ the same skim to the tick inside and outside the old square; the same height to 1 mm; lakes read as before |
 | Heli (`test_heli.gd`): shut until the city's goal opens it; H holds the rider while the steering keys move the map's cursor; one whole flight watched frame by frame, with the riding HUD, the line and the pickup's view of the heli, and a pickup in a street downtown (R6); a drop to each of Seattle's 21 run starts, its 2 bus stops and 5 gates, each ski area's top lift on all three planks, and 50 random points on each of the four maps | Every landing on a collider that is the first thing a ray from the sky meets, the body touching nothing, over the terrain, under no lift's ropes, clean, and still so 0.5 s later: fell at most 1.29 m from the door, at most 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a tower, half through its roof, 3 m over it, under the terrain and on Lake Union. On the watched flight the riding HUD is down from H to the drop and back as it lands; the line falls from 136 to 0 s, within 0.5 s of the distance left at 252 km/h; and the pickup's camera sees the heli in all 120 frames there and in the street downtown, 712 and 619 px across at the end against the 480 asked (before R6: the HUD up all flight, the line at 136 s throughout, the heli hidden in 51 and 59 frames) | ✅ no drop over the cap |
@@ -4644,6 +4683,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd 
 godot --headless --fixed-fps 60 --path game --script res://tools/test_resort_events.gd  # the crosses, the Exterminator and the Bear Pits freeride, 4-7 min under load
 godot --headless --fixed-fps 60 --path game --script res://tools/test_biathlon.gd  # shots, the heart and sway, the Hiawatha biathlon ridden twice, a bout on the keys, ~70 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd  # the push, the map, resets, gates, skins, 5-minute wanders, the bus, ~2 min
+godot --headless --fixed-fps 60 --path game --script res://tools/test_map_labels.gd  # the free-ride map's names on each map at three window sizes, ~20 s
 python3 tools/tree_probe.py probe.json crystal   # or city, baker, stevens: the trunk, gap and small conifer to probe
 godot --headless --fixed-fps 60 --path game --script res://tools/test_tree_collision.gd -- probe.json   # trunks and boughs, and the frame time with and without them, ~2 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd  # on foot: the pace, Blaine, walls, the switch, 5-minute walks, a ski area, ~3 min (names sections after --)
