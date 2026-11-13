@@ -218,7 +218,7 @@ func _course(plan: PackedVector2Array) -> RefCounted:
 	var c = Course.new()
 	for p in plan:
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 300.0, p.y), Vector3(p.x, -300.0, p.y), 1))
-		c.points.append(Vector3(p.x, (hit.position.y if not hit.is_empty() else 0.0) + 1.0, p.y))
+		c.points.append(Vector3(p.x, (hit.position.y if not hit.is_empty() else 0.0) + Course.LINE_OVER_M, p.y))
 	c._measure()
 	return c
 

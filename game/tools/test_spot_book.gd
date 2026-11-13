@@ -404,7 +404,7 @@ func _passing() -> bool:
 	var c = Course.new()
 	c.name = "test stairs %d" % stairs.id
 	for p in line:
-		c.points.append(p + Vector3.UP)
+		c.points.append(p + Vector3.UP * Course.LINE_OVER_M)
 	c._measure()
 	_ride.start_run(c)
 	ok = await _ride_and_compare("over stair set %d %s, %.0f m" % [stairs.id, stairs.name, c.length], SHORT_LINE_S) and ok

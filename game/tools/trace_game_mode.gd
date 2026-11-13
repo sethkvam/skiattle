@@ -89,6 +89,6 @@ func _over_stairs(scene: Node) -> Variant:
 	var c = Course.new()
 	c.name = "over %s" % at
 	for p in best:
-		c.points.append(p + Vector3.UP)  # course points sit 1 m over the snow
+		c.points.append(p + Vector3.UP * Course.LINE_OVER_M)
 	c._measure()
 	return c

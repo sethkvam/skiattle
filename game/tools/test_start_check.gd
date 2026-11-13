@@ -94,7 +94,7 @@ func _made(real, from: Vector3, join_m: float, on: String, terrain: Terrain3D, s
 		var top := _top(from.lerp(j, float(k) / n), terrain, space)
 		if k == 0:
 			c.set_meta("structure", top.structure)
-		c.points.append(top.pos + Vector3.UP)
+		c.points.append(top.pos + Vector3.UP * Course.LINE_OVER_M)
 	c.set_meta("over_m", c.points[0].y - j.y)
 	c.name = "%s from %s, %.0f m in and %.1f m over the line" % [real.name, on, Course._flat(j - from).length(),
 			c.get_meta("over_m")]

@@ -6,6 +6,7 @@
 # with the same place in a new scene; `bus` and `direct` write the rows to compare with cmp.
 extends SceneTree
 
+const Course = preload("res://scripts/course.gd")
 const Scratch = preload("res://tools/scratch.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 
@@ -137,7 +138,7 @@ func _putback(rider_name: String) -> void:
 		await physics_frame
 	print("free-ride before the put-back: %s, %.1f m/s, on_snow %s" % [ride.rider.global_position, ride.rider.velocity.length(), ride.rider.on_snow])
 	ride.free_ride_mode._free_ride_back("asked")
-	var d := {"pos": ride.rider.global_position + Vector3.DOWN * 0.15, "dir": ride.rider.heading, "kind": "put back"}
+	var d := {"pos": ride.rider.global_position + Vector3.DOWN * Course.START_OVER_M, "dir": ride.rider.heading, "kind": "put back"}
 	var again := await _rows(ride.rider)
 	# The same place as the first ride of a new scene.
 	ride.show_menu()

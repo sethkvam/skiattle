@@ -219,7 +219,7 @@ func _races(ride: Node, only: Array, times: Dictionary) -> bool:
 	for id in ride.events_data.race_rivals:
 		var lim: Dictionary = Rivals.limits(roster[id], ride.career.grudge(id))
 		ok = _check("%s rides over the plain autopilot's limits: %.1f m/s², %.1f m/s, line %.1f" % [roster[id].name, lim.a_lat, lim.v_cap, roster[id].line],
-				lim.a_lat > 6.0 and lim.v_cap > 26.0) and ok
+				lim.a_lat > Autopilot.A_LAT and lim.v_cap > Autopilot.V_CAP) and ok
 	var races: Array = ride.events_data.events.filter(func(e): return e.format == "race")
 	ok = _check("ten city runs have a race: %d" % races.size(), races.size() == 10) and ok
 	var slowest := 0.0

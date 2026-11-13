@@ -3,8 +3,8 @@
 
     python3 -I tools/check_copies.py [root]
 
-The pipeline's line planning (pipeline/51_runs.py for the city, r40_runs.py and r41_banked_slalom.py for the ski areas)
-lays its lines on a model of the rider: how far over the snow a course's points sit, the landings the rider rides away
+The pipeline's line planning (pipeline/51_runs.py for the city, r40_runs.py and r41_banked_slalom.py for the ski areas,
+secret_library.py and secret_suzzallo.py for the lines through two buildings) lays its lines on a model of the rider: how far over the snow a course's points sit, the landings the rider rides away
 from, the first metres the city's start check reads, the push and the step up its climb costs rest on. Python doesn't
 read GDScript, so each file names its copy as the game names it, and this holds every copy to the game's number: a
 change on either side fails the gate's tools step (tools/test_tools.sh) until the other follows. It reads both sides
@@ -23,6 +23,8 @@ COPIES = [
     ("pipeline/51_runs.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
     ("pipeline/r40_runs.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
     ("pipeline/r41_banked_slalom.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
+    ("pipeline/secret_library.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
+    ("pipeline/secret_suzzallo.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
     ("pipeline/51_runs.py", "EFH_CLEAN", "game/scripts/rider.gd", "EFH_CLEAN"),
     ("pipeline/51_runs.py", "EFH_CRASH", "game/scripts/rider.gd", "EFH_CRASH"),
     ("pipeline/51_runs.py", "CLIMB_V", "game/scripts/rider.gd", "CLIMB_V"),
@@ -52,11 +54,12 @@ def python_numbers(path):
 
 
 def game_numbers(path):
-    """A GDScript file's top-level `const X := 1.0`, or a resource's `x = 1.0`, by name."""
+    """A GDScript file's top-level `const X := 1.0`, or a resource's `x = 1.0`, by name: a bare number only, so that a
+    constant turned into an expression (`3.0 + 0.5`) reads as missing rather than as its first literal."""
     with open(path, encoding="utf-8") as f:
         text = f.read()
     pattern = r"(?m)^(\w+) = (-?[0-9.]+(?:e-?[0-9]+)?)$" if path.endswith(".tres") else \
-        r"(?m)^const (\w+)\s*(?::\s*\w+\s*)?:?=\s*(-?[0-9.]+(?:e-?[0-9]+)?)\b"
+        r"(?m)^const (\w+)\s*(?::\s*\w+\s*)?:?=\s*(-?[0-9.]+(?:e-?[0-9]+)?)\s*(?:#.*)?$"
     return {m.group(1): float(m.group(2)) for m in re.finditer(pattern, text)}
 
 

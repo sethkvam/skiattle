@@ -224,7 +224,8 @@ check "an area at its baseline passes" says "$work/cc" 'baker: 2 courses, baseli
 python3 -I tools/check_copies.py >"$work/copies" || check "the pipeline's copies match the game on this checkout" false
 copies=$work/copies_tree
 mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies/game/riders"
-cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py "$copies/pipeline/"
+cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py pipeline/secret_library.py pipeline/secret_suzzallo.py \
+	"$copies/pipeline/"
 cp game/scripts/course.gd game/scripts/rider.gd "$copies/game/scripts/"
 cp game/tools/test_runs.gd "$copies/game/tools/"
 cp game/riders/*.tres "$copies/game/riders/"
@@ -243,6 +244,13 @@ check "the game changed alone exits 1" test "$rc" -eq 1
 check "it names the game's side" says "$work/copies" "51_runs.py's EFH_CRASH is 3 but game/scripts/rider.gd's EFH_CRASH is 3.5"
 check "it reads each riding profile" says "$work/copies" "game/riders/snowboard.tres's skate is 2.5"
 check "it leaves the skins out" silent "$work/copies" "_skins.tres"
+cp game/scripts/rider.gd "$copies/game/scripts/"
+cp game/riders/snowboard.tres "$copies/game/riders/"
+sed 's/^const LINE_OVER_M := 1\.0$/const LINE_OVER_M := 1.0 + 0.2/' game/scripts/course.gd >"$copies/game/scripts/course.gd"
+rc=0
+python3 -I tools/check_copies.py "$copies" >"$work/copies" || rc=$?
+check "a game constant turned into an expression exits 1" test "$rc" -eq 1
+check "it reads as no number" says "$work/copies" "course.gd has no number LINE_OVER_M"
 
 [ "$failed" -eq 0 ] || { echo "test_tools: failed; files in $work" >&2; exit 1; }
 rm -rf "$work"
