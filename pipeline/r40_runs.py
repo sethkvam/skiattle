@@ -86,11 +86,19 @@ CLIMB_MORE_M = 5.0         # and does, when a fresh path from top to bottom woul
 CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: rider.gd steps up at most 0.4 m/s of height
                            # (CLIMB_V), the autopilot made 0.18 m/s up I-405's 32° pitch (13 m in 71 s), and it
                            # rides at about 10 m/s: 25 to 55 m
-SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing: a 2 m/s² push holds speed up
-                           # asin(2/9.81), 11.8°, less the glide's 2°; steeper, it steps up the whole rise
-STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much,
-STEEP_CLIMB_X = 10.0       # a factor chosen, not measured: test_rider_physics.gd steps up 30°, the skis took
-                           # I-405's 32° pitch at 0.18 m/s and the snowboard stalled on it
+SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing. Its 2 m/s² push, less the glide and
+                           # air drag, holds speed up 9.2-9.6° from just under skate_max, and up 10° loses at most
+                           # 0.104 m/s² (the board), so it still skates 24 m of height up it before slowing to the
+                           # step-up's 1 m/s (test_contracts.gd); steeper, it steps up the whole rise. 9° (I16)
+                           # priced a 9.5° step as stepped up, and laid Highland Park's fall line over a 7.8 m drop
+STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much: not
+STEEP_CLIMB_X = 10.0       # for the time (straight up a plane the rider steps up at CLIMB_V to 41°), but a factor
+                           # chosen against a stall. Up a face steeper than asin(CLIMB_V / 0.6 m/s), 41.8°, the
+                           # step-up makes good under 0.6 m/s, the ride test's stuck speed, and the autopilot's hop
+                           # throws the rider back down (test_contracts.gd). Ground over 25° by its slope over 5 m
+                           # holds such faces on the engine's 2 m grid: 1.3-2.4 % of it at 25-30°, 0.1-0.2 %
+                           # below 25° (README, "Rideable"). The skis took I-405's 32° pitch at 0.18 m/s and the
+                           # snowboard stalled on it
 OBSTACLE_CLEAR = 2.0       # m kept from a building or a tower
 TERMINAL_W = 9.0           # m between a terminal's posts (r50_export.py)
 START_DROP_M, START_STEP_M, START_MAX_M = 1.0, 0.6, 60.0   # over the next 20 m, the next 6 m; at most this far in
@@ -174,7 +182,8 @@ def least_cost(grid, cost_fn, a, b, area):
     STEEP_CLIMB_X times that where the ground is steeper than STEEP_CLIMB_DEG (its slope over 5 m, whichever
     way the step goes, so a zigzag up a steep face pays it too). The path is directed: down is cheaper than
     up. A step climbing under SKATE_DEG is free on any ground, so a path could gain height along a steep face
-    at 9°; none of the three areas' paths gains 5 m that way."""
+    just under it, which skis and the board ride but the snowskate, whose edges hold 19°, slides off; README,
+    "Rideable", says how much the lines gain that way."""
     x0, y0, x1, y1 = [int(v) for v in area.bounds]
     x0, y0 = max(x0, grid.x0), max(y0, grid.y0)
     x1, y1 = min(x1 + 1, grid.x1), min(y1 + 1, grid.y1)
