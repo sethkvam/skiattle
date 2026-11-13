@@ -631,7 +631,8 @@ func _down(space: PhysicsDirectSpaceState3D, from: Vector3, reach: float) -> Dic
 func _outside_whole(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terrain3D, cam: Camera3D) -> void:
 	var t0 := Time.get_ticks_usec()
 	secrets._cut_terrain(terrain, b.holes, b.get("lowered", []))
-	print("  %d terrain holes cut and the collision rebuilt in %.1f ms" % [b.holes.size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	print("  %d terrain holes cut, %d vertices held down and the collision rebuilt in %.1f ms" % [b.holes.size(),
+			b.get("lowered", []).size(), (Time.get_ticks_usec() - t0) / 1000.0])
 	var keep: Vector3 = cam.global_position
 	# The block's within the terrain's collision radius of here.
 	cam.global_position = Secrets._v(b.lift.at) if b.has("lift") else Secrets._v(b.probes.center)
