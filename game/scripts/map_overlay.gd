@@ -276,6 +276,42 @@ func _draw_mark(m: Dictionary, font: Font) -> void:
 		_label(font, at + Vector2(11.0, 5.0), m.name, 14)
 
 
+const LABEL_PX := 14        # the named marks' names, px
+const LABEL_OUTLINE_PX := 4 # their black outline, px across, half of it each side of the glyphs
+
+
+## Where _draw_mark() writes the named marks' names: [{text, lines, rect, align, marks, placed}], the rect in this
+## control's px with the outline in it, measured with the theme's default font at LABEL_PX.
+func labels() -> Array:
+	var font := get_theme_default_font()
+	var pad := LABEL_OUTLINE_PX / 2.0
+	var out := []
+	for runs in [true, false]:
+		for m in places.marks:
+			if m.major and (m.kind == "run") == runs:
+				var at := to_px(m.pos) + Vector2(11.0, 5.0)
+				var w := font.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LABEL_PX).x
+				var rect := Rect2(at.x, at.y - font.get_ascent(LABEL_PX), w, font.get_height(LABEL_PX)).grow(pad)
+				out.append({"text": m.name, "lines": PackedStringArray([m.name]), "rect": rect, "align": 0.0, "marks": [m], "placed": true})
+	return out
+
+
+## The px a mark's symbol covers, as _draw_mark() draws it.
+func symbol_rect(m: Dictionary) -> Rect2:
+	var at := to_px(m.pos)
+	match m.kind:
+		"run":
+			var h := 5.0 if m.major else 2.5
+			return Rect2(at - Vector2(h, h), Vector2(2.0 * h, 2.0 * h))
+		"stop":
+			return Rect2(at - Vector2(6.0, 6.0), Vector2(12.0, 12.0))
+		"gate":
+			return Rect2(at - Vector2(9.0, 9.0), Vector2(18.0, 18.0))
+		"lift":
+			return Rect2(at - Vector2(7.0, 8.0), Vector2(14.0, 13.0))
+	return Rect2(at, Vector2.ZERO)
+
+
 func _label(font: Font, at: Vector2, text: String, font_px: int) -> void:
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_px, 4, Color.BLACK)
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_px, Color.WHITE)
