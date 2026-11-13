@@ -41,6 +41,9 @@ Check `tools/` before writing a script for one of these; each is one agents kept
   order and `--trace-every 1` to find the tick two rides part at.
 - **Rebuilding from one step:** `make city FROM=51`, `make resorts AREAS=baker FROM=r48`.
 - **Whether a checkout's data meets the baselines:** `tools/count_courses.py`.
+- **Whether the pipeline's copies of the game's numbers still match it** (the 1 m course points sit over the snow, the
+  EFHs, the push): `tools/check_copies.py`, which the gate's tools step runs. On the game's side each such number has one
+  home (`course.gd`, `rider.gd`, `autopilot.gd`; task I10): read it there rather than typing it again.
 - **The tasks as a board, and where the files disagree with the branches and PRs:** `tools/board.py build`,
   then `tools/board.py verify`; it writes one page, `board.html`, to open or publish.
 
