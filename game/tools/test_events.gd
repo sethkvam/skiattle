@@ -743,7 +743,7 @@ func _freeride() -> bool:
 	ride.toggle_autopilot()
 	var t := 0.0
 	var far := 0.0
-	var limit: float = ride.course.length / 2.0 + 120.0
+	var limit: float = ride.course.time_limit()
 	while ride.state == ride.State.RIDE and t < limit:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second

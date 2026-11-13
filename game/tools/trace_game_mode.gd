@@ -52,7 +52,7 @@ func _run() -> void:
 			while ride.state == ride.State.COUNT:
 				await physics_frame
 			ride.toggle_autopilot()
-			var limit := int((ride.course.length / 2.0 + 120.0) * Engine.physics_ticks_per_second)
+			var limit := int(ride.course.time_limit() * Engine.physics_ticks_per_second)
 			var tick := 0
 			while ride.state == ride.State.RIDE and tick < limit:
 				await physics_frame

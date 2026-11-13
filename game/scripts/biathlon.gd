@@ -22,7 +22,6 @@ const PLATE_DIAMETER_M := 0.115  # the black plate is one size; prone counts onl
 const TARGET_SPACING_M := 0.33   # between centres: a game value, as the rules' Annex A was not read
 const TARGET_Y_M := 0.9          # centre over the mat (3.4.4.3: 0.8 to 1 m)
 const EYE_Y_M := {"prone": 0.35, "standing": 1.55}
-const COURSE_Y_M := 1.0          # course points sit 1 m over the snow
 const LINE_STEP_M := 4.0         # m between a line's points, each set on the terrain
 
 ## The heart. HR_REST and HR_MAX are round values for a fit skier, not measurements. Biathletes reach
@@ -321,8 +320,8 @@ class Race:
 			var n := maxi(ceili(a.distance_to(b) / LINE_STEP_M), 1)
 			for k in n:
 				var q := a.lerp(b, float(k) / n)
-				c.points.append(_ground([q.x, q.y]) + Vector3.UP * COURSE_Y_M)
-		c.points.append(_ground(xz[-1]) + Vector3.UP * COURSE_Y_M)
+				c.points.append(_ground([q.x, q.y]) + Vector3.UP * Course.LINE_OVER_M)
+		c.points.append(_ground(xz[-1]) + Vector3.UP * Course.LINE_OVER_M)
 		c._measure()
 		return c
 

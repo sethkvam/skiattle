@@ -56,7 +56,7 @@ func follow(delta: float, at: Dictionary) -> bool:
 		lap_off_s = 0.0
 		ride.hud.middle.text = ""
 		race.lap_at(ride.s)
-		if ride.s >= ride.course.length - 3.0:
+		if ride.course.finished(ride.s):
 			_next_loop()
 		return true
 	if ride.stopping:

@@ -54,6 +54,8 @@ STEP_M = 2.0                # m between the course's points (a turn's radius is 
 BED_STEP_M = 0.5            # m between the ribbon's profile points, as features.py's berms
 BED_SMOOTH_M = 5.0          # m, sigma of the bed along the line
 BED_OVER_M = 0.15           # m the bed keeps over the ground under the line
+LINE_OVER_M = 1.0           # course.gd's LINE_OVER_M: a course's points sit this far over the snow (a copy that
+                            # tools/check_copies.py holds to the game's, task I10)
 BED_FALL = 0.02             # the least it falls per metre along the line (1.1°; the glide takes about 2° to hold speed)
 DESIGN_MS = 8.9             # m/s the banks are cut for: the mean of this 616 m line in the 2025 winner's 69.19 s
 BANK_MAX_DEG = 35.0         # the steepest cut bank; real ones run steeper, near vertical (README)
@@ -193,9 +195,9 @@ def build(r):
     line, apex, swings = slalom(g, axis, spec["turns"])
     u, pts, ground, bed, bank, k = bed_and_bank(g, line)
     y = bed + INSIDE_M * np.tan(np.radians(np.abs(bank)))   # the line rides up the bank from where it meets the bed
-    # The course's points: on the ribbon, 1 m over the snow as every course's are.
+    # The course's points: on the ribbon, LINE_OVER_M over the snow as every course's are.
     s_line = arc(line)
-    yy = np.interp(s_line, u, y) + 1.0
+    yy = np.interp(s_line, u, y) + LINE_OVER_M
     # A gate at each apex. Between the first and the last, the line must turn once per gate: the axis's own bends could
     # add a turn or take one away.
     gates = [round(float(v), 2) for v in apex]
