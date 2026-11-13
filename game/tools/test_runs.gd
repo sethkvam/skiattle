@@ -21,6 +21,7 @@
 # `--trace-every <ticks>` writes a row that often instead of every second, to find the tick two rides part at.
 # `--order` rides the named runs in the order named, a run named twice twice, instead of the map's order
 # (tools/ride_order.sh). `--out <file>` writes the results there instead of the fixed path above.
+# Each run's results also carry its margin to every limit (_report_margins, task I11), and its line names the closest.
 extends SceneTree
 
 const Course = preload("res://scripts/course.gd")
@@ -47,6 +48,9 @@ var _trace_sha: HashingContext = null
 var _trace_every := 0  # ticks between a trace's rows; 0 is one row a second
 var _left_start := INF  # the rider's clock when its ride first passed START_M along the line (_ride)
 var _skims := []  # each stretch the ride planed on water (_ride), reported after the trace's result (_report_skims)
+var _off_at := 0.0  # m along the line where the ride was furthest off it (_ride), for _report_margins
+var _stuck_at := 0.0  # m along the line where its longest stuck spell ended (_ride), for _report_margins
+var _start_efh_at := 0.0  # m along the line of the first START_M m's hardest landing (_report_start)
 
 
 func _initialize() -> void:
@@ -114,13 +118,16 @@ func _run() -> void:
 		_trace_end(res)  # before the wall-clock time, the one field that differs between two rides
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
 		_report_start(res, course, rider, city)
+		_report_margins(res, city)
 		res["skims"] = _skims
 		results.append(res)
 		all_pass = all_pass and res.pass
-		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  [%.1fs]"
+		var near: Dictionary = res.margins[res.closest]
+		print("%-30s %s  %s  %6.1f s  top %4.1f m/s  mean %4.1f  off %4.1f m  stuck %4.1f s  hits %d (worst %.1f m/s)  air %.1f s  EFH %.1f m  falls %d  grinds %d  first %.0f m: EFH %.2f m, falls %d  closest %s %.2f of %.1f (%.0f %%)  [%.1fs]"
 				% [res.name, "PASS" if res.pass else "FAIL", res.result, res.time_s, res.top_ms, res.mean_ms,
 				res.max_offset_m, res.longest_stuck_s, res.hits.size(), res.worst_hit_ms, res.max_air_s,
-				res.worst_efh_m, res.falls.size(), rider.grinds.size(), START_M, res.start_efh_m, res.start_falls, res.wall_s])
+				res.worst_efh_m, res.falls.size(), rider.grinds.size(), START_M, res.start_efh_m, res.start_falls,
+				res.closest, near.value, near.limit, 100.0 * near.margin / near.limit, res.wall_s])
 		if res.has("start_fault"):
 			print("    start fails: %s" % res.start_fault)
 		for k in res.skims:
@@ -184,6 +191,11 @@ func _course_named(paths: Array, n: String) -> Path3D:
 	return null
 
 
+## The time a run on a course of length_m m has to finish in: half a second a metre, and two minutes.
+static func _time_limit(length_m: float) -> float:
+	return length_m / 2.0 + 120.0
+
+
 ## trace: print the rider and autopilot state every simulated second.
 func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := false) -> Dictionary:
 	var start: Vector3 = course.point_at(0.0)
@@ -200,7 +212,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	rider.driver = bot
 	rider.set_physics_process(true)
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var limit: float = course.length / 2.0 + 120.0
+	var limit: float = _time_limit(course.length)
 	var t := 0.0
 	var top := 0.0
 	var dist_sum := 0.0
@@ -217,6 +229,8 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	var tick := 0
 	_left_start = INF
 	_skims = []
+	_off_at = 0.0
+	_stuck_at = 0.0
 	var was_water := false
 	while t < limit:
 		await physics_frame
@@ -240,9 +254,13 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		var moved := rider.global_position.distance_to(last)
 		dist_sum += moved
 		last = rider.global_position
+		if at.dist > max_off:
+			_off_at = s
 		max_off = maxf(max_off, at.dist)
 		max_air = maxf(max_air, rider.air_s)
 		stuck = stuck + dt if moved < 0.6 * dt else 0.0  # by how far it moved, not by its velocity
+		if stuck > longest_stuck:
+			_stuck_at = s
 		longest_stuck = maxf(longest_stuck, stuck)
 		if trace and tick % Engine.physics_ticks_per_second == 0:
 			var touching := ""
@@ -350,6 +368,7 @@ func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool)
 			start_efh_s = at_s
 	res["touchdowns"] = touchdowns
 	res["start_efh_m"] = start_efh
+	_start_efh_at = start_efh_s
 	var falls: Array = res.falls.filter(func(c): return c.s <= START_M and c.t <= _left_start)
 	res["start_falls"] = falls.size()
 	if not check:
@@ -362,3 +381,55 @@ func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool)
 	if not why.is_empty():
 		res["start_fault"] = "; ".join(why) + " in the first %.0f m" % START_M
 		res["pass"] = false
+
+
+## The run's margin to each limit, in res.margins, and the closest one's key in res.closest (task I11). Each is
+## {value, limit, margin, at_m}: margin is limit - value, negative past the limit, and at_m is the metre along the line
+## the value was reached at, left out where there is none (the time, a run with no hit). The limits: the time
+## (_time_limit), the distance off the line (MAX_OFFSET), the longest stuck spell (STUCK_S) and the worst hit (CRASH_MS),
+## each of which fails a run past it; the worst landing against Rider.EFH_CRASH, a fall past it; and with check
+## (_checks_start), the first START_M m's hardest landing against Rider.EFH_CLEAN, which fails a city run. The closest is
+## the least margin as a share of its limit among those not past it: one past its limit has failed the run or is a fall,
+## which the run's line already says, so the closest names the next limit it could cross. It reads _report_start's
+## touchdowns, so it runs after it, and like it adds to the results after the trace's result line, so a trace stays as
+## it was and no pass moves. tools/ride_compare.py lists the runs within 10 % of a limit and those whose margin halved
+## between two rides.
+func _report_margins(res: Dictionary, check: bool) -> void:
+	var hit_at := -1.0
+	for h in res.hits:
+		if h.loss == res.worst_hit_ms:
+			hit_at = h.s
+			break
+	var efh_at := -1.0
+	for l in res.touchdowns:
+		if l.efh == res.worst_efh_m:
+			efh_at = l.s
+			break
+	var margins := {
+		"time_s": _margin(res.time_s, _time_limit(res.length_m)),
+		"offset_m": _margin(res.max_offset_m, MAX_OFFSET, _off_at),
+		"stuck_s": _margin(res.longest_stuck_s, STUCK_S, _stuck_at if res.longest_stuck_s > 0.0 else -1.0),
+		"hit_ms": _margin(res.worst_hit_ms, CRASH_MS, hit_at),
+		"efh_m": _margin(res.worst_efh_m, Rider.EFH_CRASH, efh_at),
+	}
+	if check:
+		margins["start_efh_m"] = _margin(res.start_efh_m, Rider.EFH_CLEAN,
+				_start_efh_at if res.start_efh_m > 0.0 else -1.0)
+	var closest := ""
+	for past_too in [false, true]:  # a margin past its limit only when every one is
+		for k: String in margins:
+			var share: float = margins[k].margin / margins[k].limit
+			if (past_too or share >= 0.0) and (closest == "" or share < margins[closest].margin / margins[closest].limit):
+				closest = k
+		if closest != "":
+			break
+	res["margins"] = margins
+	res["closest"] = closest
+
+
+## A margin of _report_margins: at_m is where along the line, or -1 for nowhere.
+static func _margin(value: float, limit: float, at_m := -1.0) -> Dictionary:
+	var m := {"value": value, "limit": limit, "margin": limit - value}
+	if at_m >= 0.0:
+		m["at_m"] = at_m
+	return m

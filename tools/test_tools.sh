@@ -107,6 +107,35 @@ check "the wall clock, and a field the older file predates, aren't moves" silent
 check "a run gone and a run new show" says "$work/cmp" 'Gone: gone'
 python3 -I tools/ride_compare.py "$work/a" "$work/a" >"$work/cmp" || check "the same rides exit 0" false
 
+# The margins (task I11): a run close to a limit is listed, one past it isn't (its pass or falls say so), a margin that
+# shrank by more than half is listed, and a limit that moved is a move even when the ride didn't.
+m() { printf '"%s":{"value":%s,"limit":%s,"margin":%s%s}' "$1" "$2" "$3" "$4" "${5:+,\"at_m\":$5}"; }
+near="{\"name\":\"Near\",\"pass\":true,\"margins\":{$(m efh_m 2.9 3.0 0.1 812),$(m offset_m 2.0 12.0 10.0 40)}}"
+fell="{\"name\":\"Fell\",\"pass\":true,\"margins\":{$(m efh_m 4.0 3.0 -1.0)}}"
+printf '[%s,%s,{"name":"Drifts","pass":true,"max_offset_m":6.0,"margins":{%s}},{"name":"Loosened","pass":true,"margins":{%s}}]\n' \
+	"$near" "$fell" "$(m offset_m 6.0 12.0 6.0 40)" "$(m stuck_s 1.0 3.0 2.0)" >"$work/margins_a.json"
+printf '[%s,%s,{"name":"Drifts","pass":true,"max_offset_m":9.5,"margins":{%s}},{"name":"Loosened","pass":true,"margins":{%s}}]\n' \
+	"$near" "$fell" "$(m offset_m 9.5 12.0 2.5 61)" "$(m stuck_s 1.0 4.0 3.0)" >"$work/margins_b.json"
+rc=0
+python3 -I tools/ride_compare.py "$work/margins_a.json" "$work/margins_b.json" >"$work/cmp" || rc=$?
+check "margins that moved exit 1" test "$rc" -eq 1
+check "a run within 10 % of a limit is listed" says "$work/cmp" 'within 10 % of a limit: Near, landing 2.90 of 3.0 m EFH at 812 m (0.10 left, 3 %)'
+check "a run past a limit isn't listed as close" silent "$work/cmp" 'limit: Fell'
+check "a margin that halved is listed" says "$work/cmp" 'margin halved: Drifts, off the line 6.00 -> 9.50 of 12.0 m at 61 m (6.00 -> 2.50 left)'
+check "a limit that moved is a move" says "$work/cmp" 'Loosened: stuck limit 3.00 -> 4.00'
+python3 -I tools/ride_compare.py --margins "$work/margins_b.json" >"$work/cmp" || check "--margins exits 0" false
+check "--margins lists the close runs of one ride" says "$work/cmp" '1 of 4 runs within 10 % of a limit'
+check "--margins names each" says "$work/cmp" '^  Near, landing 2.90'
+rc=0
+python3 -I tools/ride_compare.py --margins "$work/a/city_ski.json" >"$work/cmp" || rc=$?
+check "--margins on a file without margins exits 2" test "$rc" -eq 2
+mkdir "$work/map"
+cp "$work/margins_b.json" "$work/map/ride_test_out.json"
+printf '{"courses": []}' >"$work/map/manifest.json"
+printf '[{"kind": "kicker"}]' >"$work/map/features.json"
+python3 -I tools/ride_compare.py --margins "$work/map" >"$work/cmp" 2>&1 || check "--margins on a map's folder exits 0" false
+check "--margins reads a folder's results and skips its other JSON" says "$work/cmp" 'ride_test_out.json: 1 of 4 runs'
+
 row() { printf '[[1.0,2.0,%s],[0,0,0],[0,0,0],[0,1,0],true,false,false,0.0,0.0,1.0,false,0.0,false,[0,0,0],false,0.0,0.0,0.0,false,0.0,false,false,false,0.0,0.0,false,false,0,0,0.0,0.0,[0,1,0],0.0,[0,0,1],0.0,0.0,0.0,0.0,false,%s,0,0,0,0,0,0,0]' "$1" "$2"; }
 { echo "run Parts"; echo "60 $(row 3.0 0.0)"; echo "120 $(row 3.0 0.0)"; echo "sha256 aa"; echo "run Alike"; echo "60 $(row 1.0 0.0)"; echo "sha256 bb"; echo "done 2 runs"; } >"$work/a.trace"
 { echo "run Parts"; echo "60 $(row 3.0 0.0)"; echo "120 $(row 4.5 0.25)"; echo "sha256 cc"; echo "run Alike"; echo "60 $(row 1.0 0.0)"; echo "sha256 bb"; echo "done 2 runs"; } >"$work/b.trace"
