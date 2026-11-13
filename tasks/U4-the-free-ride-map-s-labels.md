@@ -1,7 +1,7 @@
 # U4: The free-ride map's labels print over each other
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/U4-the-free-ride-map-s-labels
@@ -43,14 +43,14 @@ menu's picks too, so `test_heli.gd` and `test_free_ride.gd` must keep passing.
 
 ## Done when
 
-- [ ] The label placement is a function a test can call without drawing, returning each label's text and `Rect2` (measured
+- [x] The label placement is a function a test can call without drawing, returning each label's text and `Rect2` (measured
       with the theme's default font at its size).
-- [ ] Headless, on Seattle and on each ski area, at the map's size in a 1920 × 1080 and a 1280 × 720 root, no two placed label
+- [x] Headless, on Seattle and on each ski area, at the map's size in a 1920 × 1080 and a 1280 × 720 root, no two placed label
       rects intersect, none crosses the map's rect, and no name is placed twice.
-- [ ] Headless, every major mark is either labelled or listed in a label it shares, or the PR lists the marks left unlabelled
+- [x] Headless, every major mark is either labelled or listed in a label it shares, or the PR lists the marks left unlabelled
       at 1920 × 1080 on Seattle and why.
-- [ ] The check fails on `main` as it stands for the overlaps above, and the PR shows that output.
-- [ ] `test_free_ride.gd` and `test_heli.gd` pass with no check dropped, and `tools/validate.sh` passes.
+- [x] The check fails on `main` as it stands for the overlaps above, and the PR shows that output.
+- [x] `test_free_ride.gd` and `test_heli.gd` pass with no check dropped, and `tools/validate.sh` passes.
 - [ ] A person looks at `capture_ride.gd`'s map frame at 1920 × 1080 on a display: every name reads, and no event is named twice.
 
 ## Comments
@@ -58,3 +58,36 @@ menu's picks too, so `test_heli.gd` and `test_free_ride.gd` must keep passing.
 ### 2026-11-06
 
 Filed from #72's renders.
+
+### 2026-11-12
+
+Done in `game/scripts/map_overlay.gd`'s `labels()`, checked by the new `game/tools/test_map_labels.gd` (gate step
+`map_labels`, city mode). `free_ride.gd` is untouched: the marks stay as they are for the heli and the menu's pick, and only
+the names group.
+
+**Which and why.** Both of the ways the task named, in turn:
+
+- One label to a place: named marks within 10 px of each other (a gate's diamond reaches 9) share one label, a name a line,
+  and a name already listed isn't listed again. That puts each event gate and its course's start under one name, and on
+  Seattle makes 16 labels of 22 named marks.
+- A placement pass: the 8 places round a point (Christensen, Marks and Shieber 1995), right first (Imhof 1975), then the
+  same 16 px further out on a leader. A place lies inside the map, keeps 6 px from every other mark's symbol so that the
+  nearest mark to a name is its own, and clears the labels and leaders placed before it. The fixed order is events,
+  buses, runs, lift tops. Each label takes the first place that leaves every later label one, and if some are still left
+  out they go first and the pass runs again, keeping the pass that leaves fewest out. Plain greedy left Queen Anne, then
+  Volunteer Park, then Interlaken out by turns; without the 6 px rule, Volunteer Park's name sat 1 px from Interlaken's
+  dot and read as its name.
+
+**What a player loses.** Nothing at 1920 × 1080: every name is placed on every map, two of Seattle's on 18 px leaders (Queen
+Anne to the Needle; the bus to Mt. Baker and Stevens Pass) and one of Stevens Pass's (Brennan's Trail cross). A label left
+out would still show its names on hover while picking. 1280 × 720 is the same 1920 × 1080 canvas under canvas_items
+stretching, drawn at two thirds.
+
+**Checks** (load 13 to 23): `tools/validate.sh quick` ok in 110 s; `--only free_ride,map_labels,heli` passed in 141 s:
+`free_ride` 141 checks ok in 100 s, `map_labels` 97 in 14 s, `heli` 132 in 27 s, none failing.
+
+**For a person** (the last box): run `capture_ride.gd -- map` on a display, or start a free-ride and press G. In
+`ride_map.png` at 1920 × 1080, does every name read, does each sit by its own mark (downtown, Kinnear Park and Queen Anne,
+Admiral and Hiawatha above all), does a leader read as pointing at its mark, and is no event named twice?
+`ride_map_baker.png` shows the Legendary Banked Slalom, named once now.
+
