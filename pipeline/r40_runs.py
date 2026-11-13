@@ -87,9 +87,10 @@ CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: rider.gd step
                            # (CLIMB_V), the autopilot made 0.18 m/s up I-405's 32° pitch (13 m in 71 s), and it
                            # rides at about 10 m/s: 25 to 55 m
 SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing. Its 2 m/s² push, less the glide and
-                           # air drag, holds speed up 9.2-9.6° from just under skate_max, and up 10° loses at most
-                           # 0.104 m/s² (the board), so it still skates 24 m of height up it before slowing to the
-                           # step-up's 1 m/s (test_contracts.gd); steeper, it steps up the whole rise. 9° (I16)
+                           # air drag, holds speed up 9.4-9.6° from just under skate_max, and up 10° loses at most
+                           # 0.104 m/s², so it still skates 14-30 m of height up it before slowing to the step-up's
+                           # 1 m/s (test_contracts.gd), where the longest free climb on a line gains 4.3 m; from a
+                           # standstill it steps up 10° at 1 m/s. Steeper, it steps up the whole rise. 9° (I16)
                            # priced a 9.5° step as stepped up, and laid Highland Park's fall line over a 7.8 m drop
 STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much: not
 STEEP_CLIMB_X = 10.0       # for the time (straight up a plane the rider steps up at CLIMB_V to 41°), but a factor
