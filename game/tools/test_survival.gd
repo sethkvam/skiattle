@@ -1198,7 +1198,7 @@ func _course_in_event() -> bool:
 	var back0: int = ride.respawns
 	var off: Vector3 = cross.point_at(250.0) + cross.direction_at(250.0).cross(Vector3.UP) * 120.0
 	var terrain: Node = scene.get_node("Terrain3D")
-	off.y = terrain.data.get_height(off) + 0.15
+	off.y = terrain.data.get_height(off) + Course.START_OVER_M
 	ride.rider.place(off, Vector3.FORWARD)
 	ride.rider.driver = null
 	for i in 120:

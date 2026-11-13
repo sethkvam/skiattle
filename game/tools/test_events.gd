@@ -153,7 +153,7 @@ func _cross() -> bool:
 	var unseen := true
 	for o in ride.others:
 		rivals += 1
-		unseen = unseen and not o.rider.visible and o.bot.a_lat > 6.0 and o.bot.v_cap > 26.0
+		unseen = unseen and not o.rider.visible and o.bot.a_lat > Autopilot.A_LAT and o.bot.v_cap > Autopilot.V_CAP
 	ok = _check("qualification: %d rivals ride it unseen, all over the plain autopilot's limits" % rivals, rivals == 15 and unseen) and ok
 	var t_stage := Time.get_ticks_msec()
 	var frames := Engine.get_physics_frames()

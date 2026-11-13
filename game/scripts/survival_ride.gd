@@ -138,7 +138,7 @@ func _keep_ground() -> void:
 func reset() -> void:
 	run.put_back()
 	ride.sunk_s = 0.0
-	ride.rider.place(ground_at + Vector3.UP * 0.15, ground_dir)
+	ride.rider.place(ground_at + Vector3.UP * Course.START_OVER_M, ground_dir)
 	ride.respawns += 1
 	ride.chase.snap()
 	if ride.trees:
