@@ -35,9 +35,10 @@ Figures and where they come from:
                        the Pioneer Building is "sandstone at the basement and first floor" (Wikipedia)
 
 The stretch. The ground is tripled above the shore band (config.engine_y), so a depth true in life is not true under the
-engine's street: the street here is 13.6 m up in the engine and 9.1 m in life, and the old sidewalk 4.78 m under it in
-life would go through engine_y to 6.5 m under the engine's. The passage keeps the storey: its floor is 4.78 m under the
-engine's street, so the storefronts stand their own height and the stretch stays in the ground over the street.
+engine's street: at Doc Maynard's the street is 13.4 m up in the engine and 9.0 m in life, and the old sidewalk 4.78 m
+under it in life would go through engine_y to 6.5 m under the engine's. The passage keeps the storey: its floor is 4.78 m
+under the engine's street, so the storefronts stand their own height and the stretch stays in the ground over the
+street.
 
 Choices with no source, because a skier needs them: a ramp down from the sidewalk north of Cherry Street and one up to
 James Street, where the tour has stairs; the passage 5.8 m wide, as the library's aisle, where an areaway is the
@@ -60,7 +61,7 @@ import secretkit  # noqa: E402
 from config import OUT, ROOT, engine_y, true_z  # noqa: E402
 from lidarkit import SNOW  # noqa: E402
 from meshkit import export_glb, merge, oriented, triangulate  # noqa: E402
-from secretkit import ASSETS, FT, Frame, along_wall, arclen, crest_and_sag, panel, quads, ribbon  # noqa: E402
+from secretkit import ASSETS, FT, Frame, along_wall, crest_and_sag, panel, quads, ribbon  # noqa: E402
 
 GLB = "res://assets/underground_interior.glb"
 ID = "underground"
