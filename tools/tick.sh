@@ -7,8 +7,9 @@
 #   tools/tick.sh fresh    exit 0 while the tick is under 10 minutes old; otherwise print its
 #                          age and exit 1, and the tick stops without acting
 #   tools/tick.sh built    exit 0 when this checkout's scenes match the files beside them and the
-#                          Central Library's inside is built; otherwise print one line, what is
-#                          out of date and the command that fixes it, and exit 1: the tick launches nothing
+#                          insides of the Central Library, Suzzallo and the Underground are built;
+#                          otherwise print one line, what is out of date and the command that fixes
+#                          it, and exit 1: the tick launches nothing
 #
 # A tick that waits (on an approval, a rate limit, a sleeping Mac) wakes up holding a
 # thread list and a ready list from when it started. On 2026-10-24 about ten such ticks
@@ -94,11 +95,24 @@ built)
 		*) fix="make library${fix:+ && $fix}" ;;      # first: it rewrites game/manifest.json, which a scene hashes
 		esac
 	fi
+	# Suzzallo's Reading Room (E2) and the Underground (E4) leave the manifest as it is, so they go last.
+	# Suzzallo's missing failed the nightly gate's suzzallo_built and secrets steps on 2026-11-12 and 13
+	# (G11, G12). make city builds the Underground but not Suzzallo, so make rebuild still needs this.
+	for pair in "suzzallo_interior.glb suzzallo" "underground_interior.glb underground"; do
+		set -- $pair
+		if [ ! -f "$root/game/assets/$1" ]; then
+			stale="${stale:+$stale; }game/assets/$1 is missing, so the gate's ${2}_built step fails"
+			case "$fix" in
+			tools/link_main_data.sh) ;; # no data here; linking brings what the main checkout has
+			*) fix="${fix:+$fix && }make $2" ;;
+			esac
+		fi
+	done
 	if [ -n "$fix" ]; then
 		printf 'tick: needs a rebuild, so launch nothing: %s. Fix it in this checkout with: %s\n' "$stale" "$fix" >&2
 		exit 1
 	fi
 	printf '%s\n' "$out"
 	;;
-*) sed -n '2,12p' "$0" >&2; exit 2 ;;
+*) sed -n '2,13p' "$0" >&2; exit 2 ;;
 esac
