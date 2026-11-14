@@ -16,6 +16,7 @@
 # (tools/scratch.gd). A map without a building's inside fails: `make library` and `make suzzallo` build them.
 extends SceneTree
 
+const Course = preload("res://scripts/course.gd")
 const Secrets = preload("res://scripts/secrets.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
@@ -301,7 +302,7 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	var l: Dictionary = secrets._lifts.filter(func(x): return x.id == b.id)[0]
 	var course = secrets.course_of(b)
 	var lift_s := float(b.s.lift)
-	var from: Vector3 = course.point_at(lift_s - 5.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the floor
+	var from: Vector3 = course.start_at(lift_s - 5.0)  # over the floor, as a course's points are over the snow
 	var into: Vector3 = (l.at - from) * Vector3(1.0, 0.0, 1.0)
 	ride.free_ride_mode.start_free_ride(from, into)
 	while ride.state != ride.State.RIDE:
@@ -619,7 +620,7 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	Features.set_course(scene, course.name)
 	rider.visible = true
 	rider.set_physics_process(false)
-	rider.place(start + Vector3.DOWN * 0.85, course.direction_at(3.0))
+	rider.place(course.start_at(0.0), course.direction_at(3.0))
 	cam.global_position = start + Vector3.UP * 2.0
 	if trees:
 		trees.fill_now()
@@ -666,13 +667,13 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 		for key in keys:
 			if not marks.has(key) and s >= float(b.s[key]) - 0.5:
 				marks[key] = t
-		if s >= course.length - 3.0:
+		if course.finished(s):
 			result = "finished"
 			break
 		if still > 10.0:
 			result = "stuck at %.0f m" % s
 			break
-		if at.dist > 40.0 or rider.global_position.y < low - 30.0:
+		if at.dist > 40.0 or rider.global_position.y < low - Course.OFF_MAP_M:
 			result = "off the line at %.0f m" % s
 			break
 	rider.set_physics_process(false)
@@ -689,7 +690,7 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	_check("%s: no wall hit (%d) and no fall (%d)" % [who, rider.impacts.size(), rider.crashes.size()],
 			rider.impacts.is_empty() and rider.crashes.is_empty())
 	var fy: float = rider.global_position.y
-	var end_y: float = course.point_at(course.length).y - 1.0  # line points sit 1 m over the floor
+	var end_y: float = course.point_at(course.length).y - Course.LINE_OVER_M  # line points sit LINE_OVER_M over the floor
 	_check("%s: out on the street (y %.1f, the line's end %.1f)" % [who, fy, end_y], absf(fy - end_y) < 3.0)
 	rider.visible = false
 

@@ -45,8 +45,8 @@ the map on the lidar, centred in its open lane (TRACE_M either side, lane_cost).
 Trees whose trunk stands within CLEAR_M of a kept line are cleared (their ids go in runs.json; the
 export leaves them out), as Seattle's runs clear the street trees on their line.
 
-Each kept run becomes a course for the game: points every STEP_M on the engine terrain plus 1 m
-(as Seattle's courses), from top to bottom.
+Each kept run becomes a course for the game: points every STEP_M on the engine terrain plus LINE_OVER_M
+(1 m, as Seattle's courses), from top to bottom.
 """
 import json
 import math
@@ -83,11 +83,12 @@ MIN_LEN = 60.0
 WALL_DEG = 50.0
 SPLICE_M = 40.0            # a reroute can replace the line just this far either side of what it crosses
 CLIMB_MORE_M = 5.0         # and does, when a fresh path from top to bottom would climb this much more
-CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: rider.gd steps up at most 0.4 m/s of height
-                           # (CLIMB_V), the autopilot made 0.18 m/s up I-405's 32° pitch (13 m in 71 s), and it
+CLIMB_COST_M = 50.0        # m of open snow a metre climbed costs: rider.gd steps up at most CLIMB_V of height,
+                           # the autopilot made 0.18 m/s up I-405's 32° pitch (13 m in 71 s), and it
                            # rides at about 10 m/s: 25 to 55 m
-SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing: a 2 m/s² push holds speed up
-                           # asin(2/9.81), 11.8°, less the glide's 2°; steeper, it steps up the whole rise
+SKATE_DEG = 10.0           # a step up a grade the rider skates costs nothing: a PUSH_MS2 push holds speed up
+                           # asin(PUSH_MS2 / g), 11.8°, less the glide's atan(MU_GLIDE), 2°; steeper, it steps up
+                           # the whole rise
 STEEP_CLIMB_DEG = 25.0     # and a metre climbed on ground steeper than this costs STEEP_CLIMB_X times as much,
 STEEP_CLIMB_X = 10.0       # a factor chosen, not measured: test_rider_physics.gd steps up 30°, the skis took
                            # I-405's 32° pitch at 0.18 m/s and the snowboard stalled on it
@@ -100,6 +101,12 @@ START_SLOPE_DEG = 6.0      # on ground at least this steep (not a flat summit)
 TRACE_M = 20.0             # a traced line is centred in its lane this far either side of the tracing
 LANE_EDGE_M = 5.0          # and costs more this close to the canopy, so the path keeps to the lane's middle
 HANGING = {"roof", "carport"}   # slabs overhead (r50_export.py); a rider passes under
+# The game's numbers the lines assume, each a copy of the game's own that tools/check_copies.py holds to it (task I10),
+# so that a change on either side fails the gate's tools step until the other follows.
+LINE_OVER_M = 1.0          # course.gd's LINE_OVER_M: a course's points sit this far over the snow
+CLIMB_V = 0.4              # rider.gd's CLIMB_V, m/s: the most height a step up gains a second (CLIMB_COST_M)
+PUSH_MS2 = 2.0             # the riding profiles' skate, m/s²: the push below skate_max (SKATE_DEG)
+MU_GLIDE = 0.035           # the riding profiles' mu_glide: the glide's 2° (SKATE_DEG)
 SPEC = json.loads((ROOT / "pipeline" / "resort_spec.json").read_text())
 OSM_RATING = {"novice": "green", "easy": "green", "intermediate": "blue", "advanced": "black", "expert": "double",
               "freeride": "double", "extreme": "double"}
@@ -533,7 +540,7 @@ def build(r):
             rec["trees_cleared"] = int(len(hit))
             cleared.update(int(i) for i in hit)
         pts = resample(line, STEP_M)
-        y = grid.ground(pts[:, 0], pts[:, 1]) + 1.0
+        y = grid.ground(pts[:, 0], pts[:, 1]) + LINE_OVER_M
         rec["points_utm"] = [[round(float(e), 2), round(float(n), 2), round(float(h), 2)] for (e, n), h in zip(pts, y)]
         out.append(rec)
         log.append({k: v for k, v in rec.items() if k != "points_utm"})
