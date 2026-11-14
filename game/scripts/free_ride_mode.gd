@@ -11,6 +11,7 @@ extends "res://scripts/ride_mode.gd"
 ## ride.gd keeps what its states and holds switch: the walker and on_foot (the walker's physics is switched in its
 ## _apply_holds()), the heli's flight (State.HELI ticks it), and the time scale, which reads the lapse here.
 
+const Course = preload("res://scripts/course.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const MapOverlay = preload("res://scripts/map_overlay.gd")
 const Heli = preload("res://scripts/heli.gd")
@@ -142,7 +143,7 @@ func start_free_ride(at := Vector3.INF, dir := Vector3.ZERO, skins := false) -> 
 
 ## Puts the rider at a place Places gave, and the cameras and colliders with it.
 func _place_free_ride(d: Dictionary) -> void:
-	free_body().place(d.pos + Vector3.UP * 0.15, d.dir)
+	free_body().place(d.pos + Vector3.UP * Course.START_OVER_M, d.dir)
 	ride.sunk_s = 0.0
 	ride.hud.middle.text = ""
 	ride.use_camera(ride.chase, true)
@@ -315,7 +316,7 @@ func heli_dropped(f) -> void:
 		_end_foot()
 	heli_drops.append(f.drop.merged({"flight_m": f.flight_m, "moved_m": f.moved_m}))
 	rider.visible = true
-	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - 0.15), "dir": f.drop.dir})
+	_place_free_ride({"pos": f.drop.pos + Vector3.UP * (Heli.DROP_M - Course.START_OVER_M), "dir": f.drop.dir})
 	rider.drop_for_real()
 	session.settle(f.drop.pos)
 	_heli_back()

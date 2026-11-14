@@ -52,7 +52,7 @@ func _run() -> void:
 			while ride.state == ride.State.COUNT:
 				await physics_frame
 			ride.toggle_autopilot()
-			var limit := int((ride.course.length / 2.0 + 120.0) * Engine.physics_ticks_per_second)
+			var limit := int(ride.course.time_limit() * Engine.physics_ticks_per_second)
 			var tick := 0
 			while ride.state == ride.State.RIDE and tick < limit:
 				await physics_frame
@@ -89,6 +89,6 @@ func _over_stairs(scene: Node) -> Variant:
 	var c = Course.new()
 	c.name = "over %s" % at
 	for p in best:
-		c.points.append(p + Vector3.UP)  # course points sit 1 m over the snow
+		c.points.append(p + Vector3.UP * Course.LINE_OVER_M)
 	c._measure()
 	return c

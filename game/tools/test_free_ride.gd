@@ -24,7 +24,9 @@
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
+const Autopilot = preload("res://scripts/autopilot.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
+const Course = preload("res://scripts/course.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Scoring = preload("res://scripts/scoring.gd")
@@ -70,7 +72,8 @@ class Pusher:
 	func drive(r, _delta: float) -> void:
 		var want: Vector3 = aim - r.global_position
 		want.y = 0.0
-		r.steer = clampf(-r.heading.signed_angle_to(want.normalized(), Vector3.UP) * 2.5, -1.0, 1.0) if want.length() > 1.0 else 0.0
+		r.steer = clampf(-r.heading.signed_angle_to(want.normalized(), Vector3.UP) * Autopilot.STEER_GAIN, -1.0, 1.0) \
+				if want.length() > 1.0 else 0.0
 		r.tuck = push
 		r.brake = not push
 		r.jump = false
@@ -332,11 +335,11 @@ func _put_back(ride: Node) -> bool:
 			far > OFF_RESET_M and ride.respawns == 0 and ride.free_ride_mode.session.resets.is_empty())
 	# Under the ground.
 	var h: float = places.world.height(FAR_OFF.x, FAR_OFF.z)
-	var under := Vector3(FAR_OFF.x, h - FreeRide.OFF_MAP_M - 5.0, FAR_OFF.z)
+	var under := Vector3(FAR_OFF.x, h - Course.OFF_MAP_M - 5.0, FAR_OFF.z)
 	ok = await _reset_to(ride, under, "off the map", "under the ground") and ok
 	# Past the map's edge.
 	var o = ride.free_ride_mode.map_overlay()
-	var past := Vector3(o.bounds.end.x + 500.0, places.low_y - FreeRide.OFF_MAP_M - 5.0, 0.0)
+	var past := Vector3(o.bounds.end.x + 500.0, places.low_y - Course.OFF_MAP_M - 5.0, 0.0)
 	ok = await _reset_to(ride, past, "off the map", "past the map's east edge") and ok
 	# In the Sound, too slow to skim, after its 2 s.
 	var bay := Vector3(ELLIOTT_BAY.x, places.sound_y + 0.2, ELLIOTT_BAY.z)
@@ -950,7 +953,7 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	await _until_riding(there)
 	var r: CharacterBody3D = there.rider
 	var h: float = places.world.height(r.global_position.x, r.global_position.z)
-	var under := Vector3(r.global_position.x, h - FreeRide.OFF_MAP_M - 5.0, r.global_position.z)
+	var under := Vector3(r.global_position.x, h - Course.OFF_MAP_M - 5.0, r.global_position.z)
 	r.place(under, Vector3.FORWARD)
 	for i in 3 * Engine.physics_ticks_per_second:
 		await physics_frame

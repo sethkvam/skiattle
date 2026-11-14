@@ -11,7 +11,7 @@ extends Node3D
 ##   - run: {"run": name, "s0": s}: u along a hand-picked run's line from its arc length s0, v to the
 ##     right of the line's direction over a 4 m chord (course.gd's direction_at).
 ## The top's height at (u, v) is the profile's at u plus v tan(bank at u).
-## The courses that ride over a feature are lifted onto it (lift()): course points sit 1 m over the snow,
+## The courses that ride over a feature are lifted onto it (lift()): course points sit Course.LINE_OVER_M over the snow,
 ## and the autopilot reads the snow from just over them.
 ## A ski area keeps its own res://resorts/<key>/features.json. A feature with "only_course" stands only while
 ## that course is ridden (set_course()): the Legendary Banked Slalom's banks, dug for the race (README).
@@ -20,7 +20,6 @@ const Course = preload("res://scripts/course.gd")
 
 const FEATURE_LAYER := 16
 const BURY := 0.3          # m, sides reach this far under the lowest ground beside them
-const LINE_OVER := 1.0     # m, course points over the snow (pipeline/51_runs.py)
 const LIFT_STEP := 0.5     # m between the points a course gets over a feature
 const DRAW_M := 900.0
 const BIG_DRAW_M := 4000.0
@@ -296,7 +295,7 @@ static func bounds(data: Dictionary, runs: Dictionary) -> Array:
 
 
 ## A course's points with the stretches over features lifted onto them: a point every LIFT_STEP m over a
-## feature, LINE_OVER over its top (or the course's own height, if higher). run: the hand-picked run the
+## feature, Course.LINE_OVER_M over its top (or the course's own height, if higher). run: the hand-picked run the
 ## course follows ("" for none) and s0 the run's arc length at the course's first point.
 static func lift(points: PackedVector3Array, data: Dictionary, runs: Dictionary, run := "", s0 := 0.0) -> PackedVector3Array:
 	var rects := bounds(data, runs)
@@ -314,13 +313,13 @@ static func lift(points: PackedVector3Array, data: Dictionary, runs: Dictionary,
 					var p := a.lerp(b, float(j) / k)
 					var y := top_under(data, runs, Vector2(p.x, p.z), run, s + seg * j / k)
 					if not is_nan(y):
-						out.append(Vector3(p.x, maxf(p.y, y + LINE_OVER), p.z))
+						out.append(Vector3(p.x, maxf(p.y, y + Course.LINE_OVER_M), p.z))
 			s += seg
 		var q := points[i]
 		var y := NAN
 		if rects.any(func(r: Rect2) -> bool: return r.has_point(Vector2(q.x, q.z))):
 			y = top_under(data, runs, Vector2(q.x, q.z), run, s)
-		out.append(q if is_nan(y) else Vector3(q.x, maxf(q.y, y + LINE_OVER), q.z))
+		out.append(q if is_nan(y) else Vector3(q.x, maxf(q.y, y + Course.LINE_OVER_M), q.z))
 	return out
 
 
@@ -366,5 +365,5 @@ static func course_points(c: Dictionary, data: Dictionary, runs: Dictionary) -> 
 			if ys.size() < 2:
 				ys = [top_y(f, w, 0.0)]
 			for y: float in ys:
-				pts.append(Vector3(p.x, y + LINE_OVER, p.y))
+				pts.append(Vector3(p.x, y + Course.LINE_OVER_M, p.y))
 	return pts

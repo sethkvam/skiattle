@@ -7,6 +7,7 @@ extends "res://scripts/ride_mode.gd"
 ## riders on the course (ride.others), which its holds switch and its count starts; this file fills it, follows it and reads
 ## the results from it.
 
+const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Rivals = preload("res://scripts/rivals.gd")
 const Hud = preload("res://scripts/hud.gd")
@@ -61,11 +62,11 @@ func _place(r: CharacterBody3D, at: float, off: float) -> void:
 	var course = ride.course
 	var d: Vector3 = course.direction_at(at + 3.0)
 	var q: Vector3 = course.point_at(at) + d.cross(Vector3.UP) * off
-	var y: float = q.y - 0.85  # course points sit 1 m over the snow
+	var y: float = q.y - (Course.LINE_OVER_M - Course.START_OVER_M)  # START_OVER_M over the snow, as Course.start_at()
 	var ray := PhysicsRayQueryParameters3D.create(q + Vector3.UP * 3.0, q + Vector3.DOWN * 10.0, 1)
 	var hit: Dictionary = ride.rider.get_world_3d().direct_space_state.intersect_ray(ray)
 	if not hit.is_empty():
-		y = hit.position.y + 0.15
+		y = hit.position.y + Course.START_OVER_M
 	r.place(Vector3(q.x, y, q.z), d)
 
 
@@ -154,7 +155,7 @@ func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 
 
 ## The others' progress: in at the finish, out of the heat after OUT_S standing still or past
-## test_runs.gd's time limit, and back on the line, as the rider is, after straying off it.
+## the course's time limit (Course.time_limit()), and back on the line, as the rider is, after straying off it.
 func follow_others(delta: float) -> void:
 	var course = ride.course
 	for o in ride.others:
@@ -167,12 +168,12 @@ func follow_others(delta: float) -> void:
 		var at: Dictionary = course.locate(r.global_position, o.s)
 		o.s = at.s
 		o.still = o.still + delta if r.velocity.length() < 0.6 else 0.0
-		if o.s >= course.length - 3.0:
+		if course.finished(o.s):
 			o.finish = o.t
 			_take_off(o)
-		elif o.still > OUT_S or o.t > course.length / 2.0 + 120.0:
+		elif o.still > OUT_S or o.t > course.time_limit():
 			_take_off(o)
-		elif at.dist > ride.OFF_RESET_M or r.global_position.y < ride.low_y - 30.0:
+		elif at.dist > ride.OFF_RESET_M or r.global_position.y < ride.low_y - Course.OFF_MAP_M:
 			var back: float = floorf(o.s / ride.CHECKPOINT_M) * ride.CHECKPOINT_M
 			_place(r, back, 0.0)
 			o.bot.s = o.bot.course.locate(r.global_position).s
