@@ -1,6 +1,7 @@
 extends Node3D
-## The secret buildings (res://secrets.json, written by pipeline/secret_library.py and secret_suzzallo.py): each one's
-## inside, its doors, the hole its lowest floor needs in the terrain, an elevator, and the run that opens once it is found.
+## The secret buildings (res://secrets.json, written by pipeline/secret_library.py, secret_suzzallo.py and
+## secret_underground.py): each one's inside, its doors, the hole its lowest floor needs in the terrain and the terrain
+## it holds down, an elevator if it has one, and the run that opens once it is found.
 ##
 ## Attached by the map's root when it loads (seattle.gd, attach()), so a built scene needs no rebuild: the glb
 ## and the json are all there is. A map without the glb, built before them, has no secrets.
@@ -10,7 +11,9 @@ extends Node3D
 ## The elevator takes whoever rides into its car, up the shaft, and lets them out at the top; the empty car then goes
 ## back down to the lobby.
 ## A rider reaches the library on a free-ride, 420 m from any run's line, and Suzzallo's portals up the steps from the Red
-## Square run; the free camera can find either too.
+## Square run; the free camera can find either too. The Seattle Underground's doors are two openings in First Avenue's
+## sidewalk, each under a pane of the street's own snow; the one on James Street is 29 m off the First Hill run's line, by
+## its finish, so a rider on that run can get to it.
 
 signal found(id: String)
 
@@ -91,8 +94,9 @@ func _ready() -> void:
 		for door in b.doors:
 			var pane: Node = inside.find_child(door.node, true, false)
 			_doors.append({"pane": pane, "at": _v(door.at), "find": _v(door.find), "id": b.id})
-		_lifts.append({"car": inside.find_child(b.lift.node, true, false), "at": _v(b.lift.at), "top": _v(b.lift.top),
-				"exit": _v(b.lift.exit), "speed": float(b.lift.speed_ms), "id": b.id, "y": _v(b.lift.at).y})
+		if b.has("lift"):  # the Seattle Underground has none: a ramp takes the rider down and one back up
+			_lifts.append({"car": inside.find_child(b.lift.node, true, false), "at": _v(b.lift.at), "top": _v(b.lift.top),
+					"exit": _v(b.lift.exit), "speed": float(b.lift.speed_ms), "id": b.id, "y": _v(b.lift.at).y})
 		_build_lamps(b)
 		_build_sign(b, inside)
 		if terrain:

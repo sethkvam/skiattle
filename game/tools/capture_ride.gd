@@ -14,6 +14,8 @@
 #   library   the doors from the street, the inside from a camera, then the found run ridden, with the elevator (E1)
 #   suzzallo  the portals from Red Square, the Reading Room, the stair and the chute from a camera, then the found run
 #             ridden (E2)
+#   underground  First Avenue's sidewalk with its openings shut and open, the street over the passage from the air, the
+#             old sidewalk and its storefronts from a camera, then the found run ridden (E4)
 #   skins     the change-over and the walk uphill, on skis and on a splitboard (D2)
 #   walk      on foot on a street, up the Blaine Street Stairs and up Smith Tower's facade, the plank on the back (C1)
 # Needs a real display (it cannot run headless), as tools/capture.gd:
@@ -42,7 +44,8 @@ const SURVIVAL := "west_seattle_survival"
 const SURVIVAL_SHOTS_S := [15.0, 45.0, 90.0, 150.0]
 const SURVIVAL_LIMIT_S := 200.0
 const RIDE_LIMIT_S := 150.0
-const VIEWS := ["rail", "slalom", "survival", "pause", "race", "heli", "web", "library", "suzzallo", "skins", "walk", "map"]
+const VIEWS := ["rail", "slalom", "survival", "pause", "race", "heli", "web", "library", "suzzallo", "underground", "skins", "walk",
+		"map"]
 const RUN := "First Hill to Smith Tower"
 const RACE := "race_first_hill"
 const RACE_SHOTS_S := [2.0, 5.0, 10.0, 20.0, 40.0]
@@ -54,6 +57,7 @@ const WEB_SHOTS_S := [0.2, 0.6, 1.2, 2.0, 3.0, 4.0]
 const WEB_LET_GO_S := 4.5
 const LIBRARY_RIDE_SHOTS := [30.0, 120.0, 300.0, 500.0, 700.0, 860.0]  # m along the found run, under the game's own ride
 const SUZZALLO_RIDE_SHOTS := [10.0, 60.0, 100.0, 150.0, 200.0, 240.0, 255.0]  # m along Suzzallo's run, the same
+const UNDERGROUND_RIDE_SHOTS := [20.0, 38.0, 60.0, 90.0, 120.0, 145.0, 155.0]  # m along the Underground's run, the same
 const STREET_A := Vector3(-64.0, 0.0, 5738.0)  # South Michigan Street, test_free_ride.gd's flat street
 const STREET_B := Vector3(742.0, 0.0, 5415.0)
 const BLAINE := "East Blaine Street"
@@ -104,6 +108,8 @@ func _run() -> void:
 		await _library()
 	if "suzzallo" in todo:
 		await _suzzallo()
+	if "underground" in todo:
+		await _underground()
 	if "skins" in todo:
 		await _skins()
 	if "walk" in todo:
@@ -743,6 +749,72 @@ func _suzzallo() -> void:
 	await _shoot("ride_suzzallo_ride_end.png")
 	_report["suzzallo"] = {"run": b.run, "time_s": t, "lifted": lifted, "shots": shot, "respawns": ride.respawns, "impacts": ride.rider.impacts.size()}
 	_check("the found run is ridden: %s" % _report["suzzallo"], lifted and shot == SUZZALLO_RIDE_SHOTS.size())
+	ride.show_menu()
+	await _frames(5)
+
+
+## The Seattle Underground: First Avenue's sidewalk with its openings shut and open, the street over the passage from the
+## air (it is a mesh in the snow's flat colour, where the terrain's snow is shaded: README, the Seattle Underground), the
+## old sidewalk from a camera along the line, then the run a find opens, ridden (E4).
+func _underground() -> void:
+	var ride: Node = await _city()
+	var scene: Node = current_scene
+	var secrets: Node3D = scene.get_node_or_null(Secrets.NODE)
+	var found: Array = [] if secrets == null else secrets.buildings.filter(func(x): return x.id == "underground")
+	if not _check("the Underground is on the map", not found.is_empty()):
+		return
+	var b: Dictionary = found[0]
+	var c = secrets.course_of(b)
+	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	ride.hud.visible = false
+	var cam := _camera(scene, terrain)
+	var door: Vector3 = Secrets._v(b.doors[0].at)
+	var back: Vector3 = -c.direction_at(float(b.s.under) - 20.0)
+	_look(cam, _over(terrain, door + back * 30.0, door.y, 1.5), door, 70.0)
+	await _settle()
+	await _shoot("ride_underground_sidewalk_shut.png")
+	_look(cam, door + back * 7.0 + Vector3.UP * 1.0, door + Vector3.DOWN * 1.0, 70.0)
+	await _settle()
+	await _shoot("ride_underground_opening_north.png")
+	var south: Vector3 = Secrets._v(b.doors[1].at)
+	_look(cam, south + c.direction_at(float(b.s.out)) * 8.0 + Vector3.UP * 1.5, south + Vector3.DOWN * 1.0, 70.0)
+	await _settle()
+	await _shoot("ride_underground_opening_south.png")
+	var mid: Vector3 = Secrets._v(b.probes.center)
+	_look(cam, mid + Vector3(40.0, 70.0, 40.0), mid, 60.0)
+	await _settle()
+	await _shoot("ride_underground_from_the_air.png")
+	var s: Dictionary = b.s
+	var stops := {"ramp_down": float(s.under) - 8.0, "under_cherry": float(s.cherry) - 10.0, "lowman": float(s.cherry) + 6.0,
+			"maynard": float(s.maynard) - 4.0, "pioneer": float(s.maynard) + 16.0, "ramp_up": float(s.james) - 8.0}
+	for name: String in stops:
+		var at: float = stops[name]
+		_look(cam, c.point_at(at) + Vector3.UP * 0.7, c.point_at(minf(at + 12.0, c.length)) + Vector3.UP * 0.4, 80.0)
+		await _settle()
+		await _shoot("ride_underground_%s.png" % name)
+	cam.queue_free()
+	ride.hud.visible = true
+	secrets._find(b.id)
+	await _frames(20)
+	await _shoot("ride_underground_found.png")
+	var run = ride.course_named(b.run)
+	if not _check("the find opens the run", run != null):
+		return
+	ride.start_run(run)
+	await _until_riding(ride)
+	ride.toggle_autopilot()
+	var shot := 0
+	var t := 0.0
+	while ride.state == ride.State.RIDE and t < RIDE_LIMIT_S:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		if shot < UNDERGROUND_RIDE_SHOTS.size() and ride.s >= UNDERGROUND_RIDE_SHOTS[shot]:
+			await _shoot("ride_underground_ride_%03dm.png" % roundi(UNDERGROUND_RIDE_SHOTS[shot]))
+			shot += 1
+	await _frames(30)
+	await _shoot("ride_underground_ride_end.png")
+	_report["underground"] = {"run": b.run, "time_s": t, "shots": shot, "respawns": ride.respawns, "impacts": ride.rider.impacts.size()}
+	_check("the found run is ridden: %s" % _report["underground"], shot == UNDERGROUND_RIDE_SHOTS.size())
 	ride.show_menu()
 	await _frames(5)
 
