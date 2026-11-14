@@ -3,6 +3,7 @@ extends "res://scripts/ride_mode.gd"
 ## the loops and the penalty laps skied, the stop on the mat, the bout shot down the scope, its HUD lines, its markers and
 ## its result. The race owns its order (task I7): this file calls its steps and writes none of its fields.
 
+const Course = preload("res://scripts/course.gd")
 const Hud = preload("res://scripts/hud.gd")
 
 const MAT_M := 4.0          # m from the mat's middle that counts as on it (a game value: the mat is 2 by 1.5 m)
@@ -56,7 +57,7 @@ func follow(delta: float, at: Dictionary) -> bool:
 		lap_off_s = 0.0
 		ride.hud.middle.text = ""
 		race.lap_at(ride.s)
-		if ride.s >= ride.course.length - 3.0:
+		if ride.course.finished(ride.s):
 			_next_loop()
 		return true
 	if ride.stopping:
@@ -91,7 +92,7 @@ func start_bout() -> void:
 	if ride.autopilot_on:
 		var plan: Array = ride.shot_script[race.bout] if race.bout < ride.shot_script.size() else []
 		shooter = Biathlon.AutoShooter.new(plan)
-	rider.place(race.mat + Vector3.UP * 0.15, race.lane)
+	rider.place(race.mat + Vector3.UP * Course.START_OVER_M, race.lane)
 	if race.stance() == "prone":
 		_lie_down(true)
 	Biathlon.shoulder(rifle, race)

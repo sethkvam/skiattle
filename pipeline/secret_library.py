@@ -66,6 +66,7 @@ GLB = "res://assets/central_library_interior.glb"
 
 # ---------------------------------------------------------------- figures ----
 Z_L3 = 58.3
+LINE_OVER_M = 1.0   # course.gd's LINE_OVER_M: the line's points sit this far over the floor (tools/check_copies.py)
 LIVING_ROOM_M = 50 * FT
 Z_FOOT, Z_HEAD = 74.5, 86.5
 LEVELS = 4
@@ -335,7 +336,7 @@ def build(origin, ua, ub, k, panes):
         meshes[name] = merge([pane]) if pane is not None else None
     export_glb(meshes, ASSETS / "central_library_interior.glb")
 
-    # The line, each point 1 m over its floor (pipeline/51_runs.py).
+    # The line, each point LINE_OVER_M over its floor (pipeline/51_runs.py).
     def on_street(a0, a1, b):
         a = np.arange(a0, a1, 3.0 if a1 > a0 else -3.0)
         return [(u, b, street(lv, u, b)) for u in a]
@@ -353,7 +354,7 @@ def build(origin, ua, ub, k, panes):
     start = on_street(STREET_4TH_A, door_a + 1.0, door_b)
     pts = start + lobby + up + tail + hall_in + out_pts
     pts = np.array(pts)
-    line = f.xyz(pts[:, 0], pts[:, 1], pts[:, 2] + 1.0)
+    line = f.xyz(pts[:, 0], pts[:, 1], pts[:, 2] + LINE_OVER_M)
     s_line = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line[:, [0, 2]], axis=0).T))]
 
     n_start, n_lobby, n_up = len(start), len(lobby), len(up)

@@ -1198,7 +1198,7 @@ func _course_in_event() -> bool:
 	var back0: int = ride.respawns
 	var off: Vector3 = cross.point_at(250.0) + cross.direction_at(250.0).cross(Vector3.UP) * 120.0
 	var terrain: Node = scene.get_node("Terrain3D")
-	off.y = terrain.data.get_height(off) + 0.15
+	off.y = terrain.data.get_height(off) + Course.START_OVER_M
 	ride.rider.place(off, Vector3.FORWARD)
 	ride.rider.driver = null
 	for i in 120:
@@ -1207,7 +1207,7 @@ func _course_in_event() -> bool:
 	ok = _check("120 m off the line for 2 s: no reset, the rider %.1f m from there, the course still under way" % stayed, ride.respawns == back0 and stayed < 30.0 and tr.started) and ok
 	# Picked up again at a later one.
 	var k: int = tr.paid + 3
-	ride.rider.place(cross.point_at(k * 100.0) + Vector3.DOWN * 0.85, cross.direction_at(k * 100.0))
+	ride.rider.place(cross.start_at(k * 100.0), cross.direction_at(k * 100.0))
 	await physics_frame
 	await physics_frame
 	# Admiral to Alki Beach starts at the same banner and shares this line, so a checkpoint here pays for both.
