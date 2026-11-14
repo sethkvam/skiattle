@@ -118,7 +118,7 @@ func _run() -> void:
 		_trace_end(res)  # before the wall-clock time, the one field that differs between two rides
 		res["wall_s"] = (Time.get_ticks_msec() - t_run) / 1000.0
 		_report_start(res, course, rider, city)
-		_report_margins(res, city)
+		_report_margins(res, course, city)
 		res["skims"] = _skims
 		results.append(res)
 		all_pass = all_pass and res.pass
@@ -191,11 +191,6 @@ func _course_named(paths: Array, n: String) -> Path3D:
 	return null
 
 
-## The time a run on a course of length_m m has to finish in: half a second a metre, and two minutes.
-static func _time_limit(length_m: float) -> float:
-	return length_m / 2.0 + 120.0
-
-
 ## trace: print the rider and autopilot state every simulated second.
 func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := false) -> Dictionary:
 	var start: Vector3 = course.point_at(0.0)
@@ -212,7 +207,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	rider.driver = bot
 	rider.set_physics_process(true)
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var limit: float = _time_limit(course.length)
+	var limit: float = course.time_limit()
 	var t := 0.0
 	var top := 0.0
 	var dist_sum := 0.0
@@ -272,7 +267,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 			print("  t %5.0f s %6.0f y %6.1f v %5.1f vmax %5.1f snow %s ny %.2f brake %s tuck %s steer %+.2f off %.1f |%s"
 					% [t, s, rider.global_position.y, spd, bot.v_max, rider.on_snow, rider.ground_normal.y,
 					rider.brake, rider.tuck, rider.steer, at.dist, touching])
-		if s >= course.length - 3.0:
+		if course.finished(s):
 			result = "finished"
 			break
 		if rider.sunk:
@@ -284,7 +279,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 		if at.dist > 40.0:
 			result = "off course at %.0f m" % s
 			break
-		if rider.global_position.y < low_y - 30.0:
+		if rider.global_position.y < low_y - Course.OFF_MAP_M:
 			result = "fell through at %.0f m" % s
 			break
 	rider.set_physics_process(false)
@@ -386,15 +381,15 @@ func _report_start(res: Dictionary, course, rider: CharacterBody3D, check: bool)
 ## The run's margin to each limit, in res.margins, and the closest one's key in res.closest (task I11). Each is
 ## {value, limit, margin, at_m}: margin is limit - value, negative past the limit, and at_m is the metre along the line
 ## the value was reached at, left out where there is none (the time, a run with no hit). The limits: the time
-## (_time_limit), the distance off the line (MAX_OFFSET), the longest stuck spell (STUCK_S) and the worst hit (CRASH_MS),
-## each of which fails a run past it; the worst landing against Rider.EFH_CRASH, a fall past it; and with check
+## (Course.time_limit()), the distance off the line (MAX_OFFSET), the longest stuck spell (STUCK_S) and the worst hit
+## (CRASH_MS), each of which fails a run past it; the worst landing against Rider.EFH_CRASH, a fall past it; and with check
 ## (_checks_start), the first START_M m's hardest landing against Rider.EFH_CLEAN, which fails a city run. The closest is
 ## the least margin as a share of its limit among those not past it: one past its limit has failed the run or is a fall,
 ## which the run's line already says, so the closest names the next limit it could cross. It reads _report_start's
 ## touchdowns, so it runs after it, and like it adds to the results after the trace's result line, so a trace stays as
 ## it was and no pass moves. tools/ride_compare.py lists the runs within 10 % of a limit and those whose margin halved
 ## between two rides.
-func _report_margins(res: Dictionary, check: bool) -> void:
+func _report_margins(res: Dictionary, course, check: bool) -> void:
 	var hit_at := -1.0
 	for h in res.hits:
 		if h.loss == res.worst_hit_ms:
@@ -406,7 +401,7 @@ func _report_margins(res: Dictionary, check: bool) -> void:
 			efh_at = l.s
 			break
 	var margins := {
-		"time_s": _margin(res.time_s, _time_limit(res.length_m)),
+		"time_s": _margin(res.time_s, course.time_limit()),
 		"offset_m": _margin(res.max_offset_m, MAX_OFFSET, _off_at),
 		"stuck_s": _margin(res.longest_stuck_s, STUCK_S, _stuck_at if res.longest_stuck_s > 0.0 else -1.0),
 		"hit_ms": _margin(res.worst_hit_ms, CRASH_MS, hit_at),

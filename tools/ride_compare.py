@@ -82,7 +82,7 @@ def halved_margins(a, b):
 
 def limits_moved(old, new):
     """Each limit both runs carry a margin to that differs between them: a check that moved, or for the time, which is
-    half a second a metre and two minutes (test_runs.gd's _time_limit), a line whose length moved."""
+    half a second a metre and two minutes (course.gd's time_limit()), a line whose length moved."""
     a, b = old.get("margins", {}), new.get("margins", {})
     return [f"{margin_name(k)[0]} limit {a[k]['limit']:.2f} -> {b[k]['limit']:.2f}"
             for k in a if k in b and a[k]["limit"] != b[k]["limit"]]

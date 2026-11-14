@@ -4,6 +4,7 @@ extends Node3D
 ## builds a run's, a free-ride's gates or a format's own (scripts/ride_mode.gd's markers()). They are only seen: nothing
 ## rides into them, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
 
+const Course = preload("res://scripts/course.gd")
 const Events = preload("res://scripts/events.gd")
 const Features = preload("res://scripts/features.gd")
 
@@ -52,7 +53,7 @@ func slalom_gates(c, terrain: Node) -> void:
 		for k in 2:
 			var v: float = Events.SLALOM_HALF_W * (1.0 if k == 0 else -1.0)
 			var q: Vector3 = c.point_at(t) + side * v
-			var y: float = q.y - 1.0  # course points sit 1 m over the snow
+			var y: float = q.y - Course.LINE_OVER_M
 			if terrain:
 				var h: float = terrain.data.get_height(q)
 				y = h if not is_nan(h) else y
@@ -83,7 +84,7 @@ func gates(c, step := GATE_M, half_w := GATE_HALF_W, first := 0.5) -> void:
 	mm.instance_count = 2 * n
 	for i in n:
 		var t := (i + first) * step
-		var p: Vector3 = c.point_at(t) + Vector3.DOWN * 1.0  # on the snow
+		var p: Vector3 = c.snow_at(t)
 		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
 		var col := Color(0.85, 0.1, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.85)
 		for k in 2:
@@ -100,7 +101,7 @@ func gates(c, step := GATE_M, half_w := GATE_HALF_W, first := 0.5) -> void:
 
 ## A banner over course c at arc length at, square to the line there.
 func banner(c, at: float, text: String, col: Color, half_w := GATE_HALF_W) -> void:
-	banner_at(c.point_at(at) + Vector3.DOWN * 1.0, c.direction_at(clampf(at, 3.0, c.length - 3.0)), text, col, half_w)
+	banner_at(c.snow_at(at), c.direction_at(clampf(at, 3.0, c.length - 3.0)), text, col, half_w)
 
 
 func banner_at(p: Vector3, d: Vector3, text: String, col: Color, half_w := GATE_HALF_W) -> void:

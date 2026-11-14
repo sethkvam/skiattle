@@ -1,21 +1,25 @@
-# The secret buildings (scripts/secrets.gd, tasks E1 and E2), headless, against each one's cited figures: the Central
-# Library and Suzzallo's Reading Room.
+# The secret buildings (scripts/secrets.gd, tasks E1, E2 and E4), headless, against each one's cited figures: the Central
+# Library, Suzzallo's Reading Room and the Seattle Underground.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_secrets.gd -- <save file>
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_secrets.gd -- --after-restart <save file>
 # First run, for each building: reads the built floors with rays and holds them to the figures within 5 %; checks the
 # doors are hidden and the run not offered; rides the autopilot in at a door, up the elevator, along the way through and
 # out of the other door on skis and on the snowboard, with no wall hit and no fall (the library: in from 4th Avenue, down
 # the Books Spiral and out on 5th; Suzzallo: in by the south portal, the Reading Room's length and back, down the stair
-# and out of the middle portal into Red Square); and leaves the finds in the save file. The second run is a new process:
+# and out of the middle portal into Red Square; the Underground, which has no elevator: down a ramp in First Avenue's
+# sidewalk, along the old sidewalk one storey under it from Cherry Street to James Street and up a ramp back to the
+# street); and leaves the finds in the save file. The second run is a new process:
 # the finds are still there, the doors still open, and the menu offers the runs, after the hand-picked ones; the library's
 # goes on up the elevator under the game's own ride (scripts/ride.gd). On a free-ride the empty car goes back down to the
 # lobby once the rider is off at the top, in no longer than its ride up, the next ride starts from it standing there, F is
 # refused all the way up, and a rider in before the car is down waits for it at the door (task I6). The elevator holds the
 # rider by ride.gd's lift hold; the first run's bare rider has a stand-in for it (LiftHolds).
 # The save file stands in for the player's, which neither run touches, and the rest go to a scratch folder
-# (tools/scratch.gd). A map without a building's inside fails: `make library` and `make suzzallo` build them.
+# (tools/scratch.gd). A map without a building's inside fails: `make library`, `make suzzallo` and `make underground`
+# build them.
 extends SceneTree
 
+const Course = preload("res://scripts/course.gd")
 const Secrets = preload("res://scripts/secrets.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
@@ -150,6 +154,8 @@ func _first_run() -> void:
 		elif b.id == "suzzallo":
 			_figures_suzzallo(scene, b)
 		await _outside_whole(scene, secrets, b, terrain, cam)
+		if b.id == "underground":  # after _outside_whole: the camera there loaded the terrain's collision round it
+			await _figures_underground(scene, secrets, b, terrain, cam)
 		await _walls_hold(b, rider)
 		for name in RIDERS:
 			rider.profile = load("res://riders/%s.tres" % name)
@@ -301,7 +307,7 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 	var l: Dictionary = secrets._lifts.filter(func(x): return x.id == b.id)[0]
 	var course = secrets.course_of(b)
 	var lift_s := float(b.s.lift)
-	var from: Vector3 = course.point_at(lift_s - 5.0) + Vector3.DOWN * 0.85  # course points sit 1 m over the floor
+	var from: Vector3 = course.start_at(lift_s - 5.0)  # over the floor, as a course's points are over the snow
 	var into: Vector3 = (l.at - from) * Vector3(1.0, 0.0, 1.0)
 	ride.free_ride_mode.start_free_ride(from, into)
 	while ride.state != ride.State.RIDE:
@@ -541,6 +547,68 @@ func _figures_suzzallo(scene: Node3D, b: Dictionary) -> void:
 	_check("  the shell's roof stands over the vault", not shell.is_empty())
 
 
+## The Seattle Underground against its figures, read back from the collision with rays. At three points under the fronts,
+## the street over the passage (from above) and its floor (from inside) stand one storey apart, the Pioneer Building's;
+## and the terrain there is held under the floor, so the autopilot reads the floor as the snow (autopilot.gd). Its route
+## runs the block between Cherry Street and James Street, with a floor under every metre of it; the route's length is
+## OSM's own, so that check can't fail. The street over it stands on the terrain's own heights, the ground it replaces.
+func _figures_underground(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terrain3D, cam: Camera3D) -> void:
+	var keep: Vector3 = cam.global_position
+	cam.global_position = Secrets._v(b.probes.center)
+	for i in 30:
+		await physics_frame
+	var space := scene.get_world_3d().direct_space_state
+	var f := {}
+	for x in b.figures:
+		f[x.what] = x
+	var found := 0
+	var held := 0
+	for p in b.probes.depth:
+		var at: Vector3 = Secrets._v(p.at)
+		var floor_hit := _down(space, at, 3.0)
+		var slab := _ray(space, at, Vector3.UP, 6.0)
+		var street := _down(space, Vector3(at.x, float(p.street_y) + 3.0, at.z), 3.5)
+		if floor_hit.is_empty() or slab.is_empty() or street.is_empty():
+			continue
+		found += 1
+		_figure(f, "The passage's depth under the street, m", street.position.y - floor_hit.position.y)
+		var ground: float = terrain.data.get_height(at)
+		held += int(ground < floor_hit.position.y - 0.3)
+		print("    headroom %.2f m, under a slab %.2f m thick; the terrain held at y %.2f, the floor at %.2f" % [
+				slab.position.y - floor_hit.position.y, street.position.y - slab.position.y, ground, floor_hit.position.y])
+	_check("the rays find the street, the slab and the floor at all %d points" % b.probes.depth.size(), found == b.probes.depth.size())
+	_check("  the terrain is held under the floor at each (%d)" % held, held == b.probes.depth.size())
+	var course = secrets.course_of(b)
+	var s0: float = b.s.cherry
+	var s1: float = b.s.james
+	var gaps := 0
+	var t := s0
+	while t <= s1:
+		var q: Vector3 = course.point_at(t)
+		var hit := _down(space, q + Vector3.UP * 0.5, 2.0)
+		gaps += int(hit.is_empty() or absf(hit.position.y - (q.y - 1.0)) > 0.1)
+		t += 1.0
+	_check("its route: a floor under every metre from Cherry Street to James Street (%d gaps)" % gaps, gaps == 0)
+	_figure(f, "Its route along First Avenue, Cherry Street to James Street, m", s1 - s0)
+	var lv: Dictionary = b.levels
+	print("  the stretch: at Doc Maynard's the street is %.2f m up in the engine and %.2f m in life; the floor is %.2f m under the engine's street, and the old sidewalk through engine_y would be %.2f m under it" % [
+			float(lv.maynard_street_y), float(lv.maynard_street_z), float(lv.maynard_street_y) - float(lv.maynard_floor_y),
+			float(lv.maynard_street_y) - float(lv.stretched_floor_y)])
+	var off := 0
+	var worst := 0.0
+	for q in b.probes.street:
+		var p: Vector3 = Secrets._v(q)
+		var hit := _down(space, p + Vector3.UP * 3.0, 4.0)
+		var d: float = INF if hit.is_empty() else absf(hit.position.y - p.y)
+		worst = maxf(worst, d)
+		off += int(d > 0.03)
+	_check("the street over it stands on the terrain's own heights: %d of %d rays down meet it within 0.03 m (worst %.3f m)" % [
+			b.probes.street.size() - off, b.probes.street.size(), worst], off == 0)
+	cam.global_position = keep
+	for i in 30:
+		await physics_frame
+
+
 func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1))
 
@@ -564,9 +632,11 @@ func _down(space: PhysicsDirectSpaceState3D, from: Vector3, reach: float) -> Dic
 func _outside_whole(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terrain3D, cam: Camera3D) -> void:
 	var t0 := Time.get_ticks_usec()
 	secrets._cut_terrain(terrain, b.holes, b.get("lowered", []))
-	print("  %d terrain holes cut and the collision rebuilt in %.1f ms" % [b.holes.size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	print("  %d terrain holes cut, %d vertices held down and the collision rebuilt in %.1f ms" % [b.holes.size(),
+			b.get("lowered", []).size(), (Time.get_ticks_usec() - t0) / 1000.0])
 	var keep: Vector3 = cam.global_position
-	cam.global_position = Secrets._v(b.lift.at)  # the block's within the terrain's collision radius of here
+	# The block's within the terrain's collision radius of here.
+	cam.global_position = Secrets._v(b.lift.at) if b.has("lift") else Secrets._v(b.probes.center)
 	for i in 30:
 		await physics_frame
 	var space := scene.get_world_3d().direct_space_state
@@ -619,7 +689,7 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	Features.set_course(scene, course.name)
 	rider.visible = true
 	rider.set_physics_process(false)
-	rider.place(start + Vector3.DOWN * 0.85, course.direction_at(3.0))
+	rider.place(course.start_at(0.0), course.direction_at(3.0))
 	cam.global_position = start + Vector3.UP * 2.0
 	if trees:
 		trees.fill_now()
@@ -666,13 +736,13 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 		for key in keys:
 			if not marks.has(key) and s >= float(b.s[key]) - 0.5:
 				marks[key] = t
-		if s >= course.length - 3.0:
+		if course.finished(s):
 			result = "finished"
 			break
 		if still > 10.0:
 			result = "stuck at %.0f m" % s
 			break
-		if at.dist > 40.0 or rider.global_position.y < low - 30.0:
+		if at.dist > 40.0 or rider.global_position.y < low - Course.OFF_MAP_M:
 			result = "off the line at %.0f m" % s
 			break
 	rider.set_physics_process(false)
@@ -684,12 +754,13 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	var passed := ", ".join(keys.map(func(k): return "%s at %.1f s" % [k, marks.get(k, -1.0)]))
 	print("  %s: %s in %.1f s (%.2f km; %s), top %.1f m/s, off the line %.1f m, still %.1f s [%.1f s]" % [
 			who, result, t, course.length / 1000.0, passed, top, max_off, longest_still, (Time.get_ticks_msec() - t_wall) / 1000.0])
-	_check("%s: in the door, up the elevator, past every mark (%d of %d) and out" % [who, marks.size(), keys.size()],
-			result == "finished" and went_up and marks.size() == keys.size())
+	var lifted: bool = went_up or not b.has("lift")  # the Underground has no elevator
+	_check("%s: in the door, %spast every mark (%d of %d) and out" % [who, "up the elevator, " if b.has("lift") else "",
+			marks.size(), keys.size()], result == "finished" and lifted and marks.size() == keys.size())
 	_check("%s: no wall hit (%d) and no fall (%d)" % [who, rider.impacts.size(), rider.crashes.size()],
 			rider.impacts.is_empty() and rider.crashes.is_empty())
 	var fy: float = rider.global_position.y
-	var end_y: float = course.point_at(course.length).y - 1.0  # line points sit 1 m over the floor
+	var end_y: float = course.point_at(course.length).y - Course.LINE_OVER_M  # line points sit LINE_OVER_M over the floor
 	_check("%s: out on the street (y %.1f, the line's end %.1f)" % [who, fy, end_y], absf(fy - end_y) < 3.0)
 	rider.visible = false
 

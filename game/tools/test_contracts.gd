@@ -218,7 +218,7 @@ func _course(plan: PackedVector2Array) -> RefCounted:
 	var c = Course.new()
 	for p in plan:
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 300.0, p.y), Vector3(p.x, -300.0, p.y), 1))
-		c.points.append(Vector3(p.x, (hit.position.y if not hit.is_empty() else 0.0) + 1.0, p.y))
+		c.points.append(Vector3(p.x, (hit.position.y if not hit.is_empty() else 0.0) + Course.LINE_OVER_M, p.y))
 	c._measure()
 	return c
 
@@ -245,7 +245,7 @@ func _rider(prof: Resource) -> CharacterBody3D:
 
 ## The rider on the snow at arc length t of course c, its skis along the line, going v m/s along the snow.
 func _set_going(r: CharacterBody3D, c, t: float, v: float) -> void:
-	var at: Vector3 = c.point_at(t) - Vector3.UP
+	var at: Vector3 = c.snow_at(t)
 	var way: Vector3 = (c.point_at(t + 0.5) - c.point_at(t - 0.5)).normalized()
 	r.set_physics_process(false)
 	r.place(at + Vector3.UP * 0.02, way)

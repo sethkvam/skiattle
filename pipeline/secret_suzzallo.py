@@ -66,6 +66,7 @@ PATCH = (551850, 5278200, 552050, 5278400)
 
 # ---------------------------------------------------------------- figures ----
 ROOM_L, ROOM_W, ROOM_H = 250 * FT, 52 * FT, 65 * FT
+LINE_OVER_M = 1.0   # course.gd's LINE_OVER_M: the line's points sit this far over the floor (tools/check_copies.py)
 GLASS_M = 35 * FT
 STRING_M = campus.BUILDINGS[SHELL]["dress"]["strings"][0]    # 8.6 m: the facade's string course, the room's floor
 VAULT_RISE = 20 * FT          # the vault's crown over its springing: no source
@@ -542,8 +543,8 @@ def build(k, panes, S=None):
         meshes[name] = merge([pane]) if pane is not None else None
     export_glb(meshes, ASSETS / "suzzallo_interior.glb")
 
-    # The line, each point 1 m over its floor (pipeline/51_runs.py).
-    xyz = f.xyz(line[:, 0], line[:, 1], line[:, 2] + 1.0)
+    # The line, each point LINE_OVER_M over its floor (pipeline/51_runs.py).
+    xyz = f.xyz(line[:, 0], line[:, 1], line[:, 2] + LINE_OVER_M)
     s_line = np.r_[0.0, np.cumsum(np.hypot(*np.diff(xyz[:, [0, 2]], axis=0).T))]
 
     def g(a, b, y):

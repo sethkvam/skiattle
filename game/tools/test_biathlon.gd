@@ -266,13 +266,12 @@ func _race() -> bool:
 	await physics_frame
 	var keep: float = ride.s
 	ride.rider.set_physics_process(false)
-	ride.rider.place(ride.course.point_at(ride.course.length - 1.0) + Vector3.DOWN * 0.85, Vector3.FORWARD)
+	ride.rider.place(ride.course.start_at(ride.course.length - 1.0), Vector3.FORWARD)
 	for i in 10:
 		await physics_frame
 	ok = _check("skipping to the end of the laps from %.1f m: still owed, %.1f m counted" % [keep, ride.s],
 			r.phase == Biathlon.Race.Phase.PENALTY and r.penalty_done == 0 and ride.s < 20.0 and ride.state == ride.State.RIDE) and ok
-	var across: Vector3 = ride.course.point_at(0.5 * r.lap.length)
-	ride.rider.place(across + Vector3.DOWN * 0.85, Vector3.FORWARD)
+	ride.rider.place(ride.course.start_at(0.5 * r.lap.length), Vector3.FORWARD)
 	for i in 10:
 		await physics_frame
 	ok = _check("cutting across the oval: still owed, %.1f m counted, told to go back (%s)" % [ride.s, ride.hud.middle.text],
@@ -480,7 +479,7 @@ func _falls(ride: Node, e: Dictionary) -> bool:
 		await physics_frame
 	# Off the oval, down, and put back on it where it left.
 	ride.rider.set_physics_process(false)
-	ride.rider.place(ride.course.point_at(0.5 * r.lap.length) + Vector3.DOWN * 0.85, Vector3.FORWARD)
+	ride.rider.place(ride.course.start_at(0.5 * r.lap.length), Vector3.FORWARD)
 	ride.rider.knock_down("test", Vector3.ZERO)
 	was = ride.respawns
 	for i in int((ride.biathlon_ride.LAP_OFF_S + 0.5) * 60.0):

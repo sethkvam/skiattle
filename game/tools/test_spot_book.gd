@@ -376,7 +376,7 @@ func _passing() -> bool:
 	_ride.start_event(e)
 	var on_line := PackedVector3Array()
 	for t in range(0, int(_ride.course.length) + 1):
-		on_line.append(_ride.course.point_at(float(t)) + Vector3.DOWN)  # course points sit 1 m over the snow
+		on_line.append(_ride.course.snow_at(float(t)))
 	print("  %d rideable spots within 3 m of the cross's line" % _scan(on_line).size())
 	ok = await _ride_and_compare("Admiral Way cross, qualification") and ok
 	_ride.show_menu()
@@ -404,7 +404,7 @@ func _passing() -> bool:
 	var c = Course.new()
 	c.name = "test stairs %d" % stairs.id
 	for p in line:
-		c.points.append(p + Vector3.UP)
+		c.points.append(p + Vector3.UP * Course.LINE_OVER_M)
 	c._measure()
 	_ride.start_run(c)
 	ok = await _ride_and_compare("over stair set %d %s, %.0f m" % [stairs.id, stairs.name, c.length], SHORT_LINE_S) and ok
@@ -466,7 +466,7 @@ func _ride_and_compare(what: String, short_s := 0.0) -> bool:
 	var before: Dictionary = _book.career.found.duplicate()
 	var rider: CharacterBody3D = _ride.rider
 	var trace := PackedVector3Array()
-	var limit := int((short_s if short_s > 0.0 else _ride.course.length / 2.0 + 120.0) * Engine.physics_ticks_per_second)
+	var limit := int((short_s if short_s > 0.0 else _ride.course.time_limit()) * Engine.physics_ticks_per_second)
 	var tick := 0
 	while _ride.state == _ride.State.RIDE and tick < limit:
 		# This runs before the tick's nodes (physics_frame comes first), so it sees what the book is about to.
