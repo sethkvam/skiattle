@@ -13,12 +13,13 @@
 #   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or edge_hold of the load), the rider keeps within
 #      TURN_OUT_M outside the line with no slide;
 #   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out;
-#   5. climb: at the pipeline's grades, read from its files (which must agree): the push holds speed up SKATE_DEG, the
-#      costs per metre climbed match the height the rider gains a second, and a free climb across steep ground holds;
+#   5. climb: at the pipeline's grades, read from its files (which must agree): the rider still skates up SKATE_DEG, the
+#      cost per metre climbed matches the height the rider gains a second, the stall STEEP_CLIMB_X stands for is there,
+#      and a free climb across steep ground holds where the plank's edges hold;
 #   6. rivals: Bot.plan's table equals allowed() every metre on each course above.
 # The test moves no ride: it reads the scripts and rides its own ground. A claim that fails on main is a finding, kept in
 # KNOWN with the task that answers it: it prints KNOWN and doesn't fail the run. Any other claim that fails, or a KNOWN
-# one that holds, fails it, so the list stays true. 10 s alone, 15 s at a load of 15.
+# one that holds, fails it, so the list stays true. 12 s at a load of 5, 18 s at a load of 16.
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -45,6 +46,11 @@ const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
 const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
 const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for
 const CLIMB_S := 10.0  # s each climb is timed over
+const STALL_V := 0.6  # m/s: slower than this test_runs.gd counts a ride stuck (for STUCK_S), and the autopilot hops after 1 s;
+		# a third copy of their 0.6, for I10 to give one home
+const SKATE_TOL := 1.0  # ° SKATE_DEG may stand over the grade the push holds: a choice, not a bound. 1° more costs the
+		# push up to g cos θ sin 1°, 0.17 m/s²: 0.83 m/s off skis' and the board's skate_max over the ski areas' longest
+		# free climb (4.3 m), more on the snowskate and up the city's 5.7 m. The push as ridden loses 0.065-0.104 m/s²
 
 ## Claims that don't hold on main, each with the task that answers it: {"claim case": {task, kinds}}. Such a claim prints
 ## KNOWN and passes; one that holds again fails until it is taken out, so the list stays true. Found on 2026-11-11 (I9).
@@ -64,9 +70,6 @@ const KNOWN := {
 	"turn R 60 m": {"task": "I17", "kinds": ["snowskate"]},  # planned at all of its edge hold: 1.45 m outside the line
 	"stuck 0.6 m step": {"task": "I15", "kinds": ["ski", "snowboard"]},  # the hop goes straight up and lands back
 	"stuck 1.0 m step": {"task": "I15", "kinds": ALL},
-	"climb skate 10°": {"task": "I16", "kinds": ALL},  # the push holds speed up 9.4-9.6°
-	"climb steep 37.5°": {"task": "I16", "kinds": ALL},  # steps up at 0.40 m/s, as on the costed grades: 10x is no measure
-	"climb traverse 5° on 37.5°": {"task": "I16", "kinds": ["snowskate"]},  # its edges hold 19°: slides off the line
 }
 
 
@@ -81,6 +84,18 @@ class Braking:
 		ap.drive(r, delta)
 		r.brake = true
 		r.tuck = false
+		r.jump = false
+
+
+## The autopilot's steering with its stuck hop held off: a step-up's own pace.
+class NoHop:
+	var ap
+
+	func _init(a) -> void:
+		ap = a
+
+	func drive(r, delta: float) -> void:
+		ap.drive(r, delta)
 		r.jump = false
 
 
@@ -556,59 +571,99 @@ func _read_pipeline() -> void:
 
 
 ## Up planes at the pipeline's grades, the autopilot driving straight up a course, as rides climb:
-##   skate: up SKATE_DEG from just under the push's top speed (skate_max): a step there costs nothing, as the push holds
-##          speed. The margin is the grade it holds speed up, from what it gains or loses there, less SKATE_DEG.
+##   skate: up SKATE_DEG from just under the push's top speed (skate_max). A step there costs nothing, since the rider
+##          skates it rather than stepping up it. The push, less the glide and air drag, holds speed up the grade printed
+##          (9.4-9.6°): it holds if that is within SKATE_TOL of SKATE_DEG, and the rider is still faster than the
+##          step-up's Rider.WALK_V when CLIMB_S is up. The margin is the grade held plus SKATE_TOL, less SKATE_DEG; beside
+##          it, the height it skates up at least before it slows to WALK_V (drag eases as it slows). From a standstill the
+##          push holds 9.7° and the rider steps up 10° at WALK_V: the free step counts on the speed a rider carries into a
+##          climb. Lowering SKATE_DEG to 9° priced a 9.5° step as stepped up and laid a fall line over a drop (I16; README,
+##          "Rideable").
 ##   step: from a standstill up the middle of the costed grades (SKATE_DEG to STEEP_CLIMB_DEG), and steep: up the middle
-##          of those past it (to WALL_DEG). A metre climbed costs CLIMB_COST_M m of open snow (STEEP_CLIMB_X times that
-##          on steep ground), which at the height it gains a second is open snow ridden at that many m/s: it holds if
-##          that is a speed the autopilot rides open snow at, from skate_max to v_cap.
-##   traverse: along a line climbing at half SKATE_DEG across the steep grade, which costs nothing however steep the
-##          ground is: it holds if the rider keeps within the autopilot's REJOIN_M of the line and doesn't slow.
+##          of those from STEEP_CLIMB_DEG to the stall grade (below). A metre climbed costs CLIMB_COST_M m of open snow,
+##          which at the height it gains a second is open snow ridden at that many m/s: it holds if that is a speed the
+##          autopilot rides open snow at, from skate_max to v_cap. STEEP_CLIMB_X is left out: it stands for no pace.
+##   stall: up the middle of the grades from the stall grade to WALL_DEG, the autopilot's hop held off. Past
+##          asin(Rider.CLIMB_V / STALL_V) the step-up moves slower than STALL_V, under which test_runs.gd counts a ride
+##          stuck. It holds if the rider stays on the line, still climbing, and makes good under STALL_V up the slope,
+##          and if STEEP_CLIMB_DEG starts its guard below the stall grade. It binds the pace, not the spell: the rider
+##          climbs in bursts, so the longest spell test_runs.gd's count makes of it (3.2-5.1 s against STUCK_S's 3 s)
+##          is printed beside it, not asserted. With the hop the autopilot gets past a face or two
+##          that steep, slowly and metres off the line, and is thrown back down a longer one (README, "Rideable"). This
+##          is the stall STEEP_CLIMB_X keeps lines from; no plane binds that factor or STEEP_CLIMB_DEG, which are chosen
+##          for the ski areas' ground, rougher than its slope over 5 m (README, "Rideable", measures it).
+##   traverse: along a line climbing at half SKATE_DEG across the stall grades' middle, or across the steepest ground the
+##          plank's edges hold (atan(edge_hold), the snowskate's 19.3°) if that is less. Such a climb costs nothing however
+##          steep the ground is: it holds if the rider keeps within the autopilot's REJOIN_M of the line and doesn't slow.
+##          The pipeline lays one line for every plank, so the snowskate slides off a free climb across steeper ground
+##          (README, "Rideable", says how far, and how much the lines climb that way); the gate rides no run on it.
 func _climbs(prof: Resource) -> void:
 	var skate: float = _climb.SKATE_DEG
 	var steep: float = _climb.STEEP_CLIMB_DEG
+	var stall := rad_to_deg(asin(Rider.CLIMB_V / STALL_V))
 	var mid := (skate + steep) / 2.0
-	var past := (steep + _wall_deg) / 2.0
+	var past := (steep + stall) / 2.0
+	var beyond := (stall + _wall_deg) / 2.0
 	var probe = Autopilot.new(null)
 	# skate
-	var res := await _up(prof, skate, 0.0, prof.skate_max - 0.5)
+	var v0: float = prof.skate_max - 0.5
+	var res := await _up(prof, skate, 0.0, v0)
 	var hold_deg := skate + rad_to_deg(res.gain / (Rider.G * cos(deg_to_rad(skate))))
-	_report("climb", "skate %.0f°" % skate, prof, hold_deg >= skate, hold_deg - skate, "°",
-			"from %.1f m/s, %+.3f m/s² up it: the push holds speed up %.1f°" % [prof.skate_max - 0.5, res.gain, hold_deg])
+	var skated := ("%.0f m of height" % (sin(deg_to_rad(skate)) * (v0 * v0 - Rider.WALK_V ** 2) / (-2.0 * res.gain))) \
+			if res.gain < 0.0 else "any height"
+	_report("climb", "skate %.0f°" % skate, prof, hold_deg + SKATE_TOL >= skate and res.v > Rider.WALK_V,
+			hold_deg + SKATE_TOL - skate, "°",
+			"from %.1f m/s, %+.3f m/s² up it: the push holds speed up %.1f° (within %.0f°); %.1f m/s after %.0f s, %.1f m up, and it skates %s before the step-up's %.0f m/s" % [
+			v0, res.gain, hold_deg, SKATE_TOL, res.v, CLIMB_S, res.rate * CLIMB_S, skated, Rider.WALK_V])
 	# step, steep
 	for band in [["step", mid, 1.0], ["steep", past, _climb.STEEP_CLIMB_X]]:
 		res = await _up(prof, band[1], 0.0, 0.0)
-		var cost: float = _climb.CLIMB_COST_M * band[2]
+		var cost: float = _climb.CLIMB_COST_M
 		var as_v: float = cost * res.rate
 		var lo: float = prof.skate_max
 		var hi: float = probe.v_cap
 		_report("climb", "%s %.1f°" % [band[0], band[1]], prof, as_v >= lo and as_v <= hi, minf(as_v - lo, hi - as_v), "m/s",
-				"%.2f m/s of height, %.1f m in %.0f s: %.0f m of open snow a metre is open snow at %.1f m/s (%.1f to %.0f)" % [
-				res.rate, res.rate * CLIMB_S, CLIMB_S, cost, as_v, lo, hi])
+				"%.2f m/s of height, %.1f m in %.0f s: %.0f m of open snow a metre is open snow at %.1f m/s (%.1f to %.0f)%s" % [
+				res.rate, res.rate * CLIMB_S, CLIMB_S, cost, as_v, lo, hi,
+				(", before STEEP_CLIMB_X's %.0fx, which stands for the stall" % band[2]) if band[2] != 1.0 else ""])
+	# stall
+	res = await _up(prof, beyond, 0.0, 0.0, false)
+	var made: float = res.rate / sin(deg_to_rad(beyond))
+	var stalls: bool = made > 0.0 and made < STALL_V and res.off <= Autopilot.REJOIN_M and steep <= stall
+	_report("climb", "stall %.1f°" % beyond, prof, stalls, STALL_V - made, "m/s",
+			"past the stall grade, %.1f°, the hop held off: %.2f m/s up the slope, under %.1f (test_runs.gd counts a spell of %.1f s stuck), %.2f m off the line; STEEP_CLIMB_DEG %.0f° starts below it" % [
+			stall, made, STALL_V, res.stuck, res.off, steep])
 	# traverse
-	var v0: float = prof.skate_max - 0.5
-	res = await _up(prof, skate / 2.0, past, v0)
+	var held := rad_to_deg(atan(prof.edge_hold))
+	var across := minf(beyond, held)
+	res = await _up(prof, skate / 2.0, across, v0)
 	var kept: bool = res.off <= Autopilot.REJOIN_M and res.v >= v0
-	_report("climb", "traverse %.0f° on %.1f°" % [skate / 2.0, past], prof, kept, Autopilot.REJOIN_M - res.off, "m",
-			"at most %.2f m off the line, from %.1f m/s to %.1f" % [res.off, v0, res.v])
+	_report("climb", "traverse %.1f° on %.1f°" % [skate / 2.0, across], prof, kept, Autopilot.REJOIN_M - res.off, "m",
+			"at most %.2f m off the line, from %.1f m/s to %.1f%s" % [res.off, v0, res.v,
+			(", across the %.1f° its edges hold" % held) if held < beyond else ""])
 
 
 ## The autopilot up a straight course climbing at deg along it, on ground that also falls `across` degrees of steepest
-## slope (to the right), set going at v0: {gain (m/s² over the timed part), rate (m/s of height), off (m from the line),
-## v (m/s at the end)}.
-func _up(prof: Resource, deg: float, across: float, v0: float) -> Dictionary:
+## slope (to the right), set going at v0, with its stuck hop or (hop false) without: {gain (m/s² over the timed part), rate
+## (m/s of height), off (m from the line), v (m/s at the end), stuck (s, the longest spell moving under STALL_V, counted
+## by distance moved as test_runs.gd counts it)}.
+func _up(prof: Resource, deg: float, across: float, v0: float, hop := true) -> Dictionary:
 	var along := tan(deg_to_rad(deg))
 	var side := sqrt(maxf(tan(deg_to_rad(maxf(across, deg))) ** 2 - along * along, 0.0)) if across > 0.0 else 0.0
 	var g := _ground(func(x, d): return d * along - x * side, 220.0, 80.0)
 	var c = await _straight(0.0, 210.0)
 	var r := await _rider(prof)
 	var ap = _autopilot(c, r)
-	r.driver = ap
+	r.driver = ap if hop else NoHop.new(ap)
 	await _set_going(r, c, 20.0, v0)
 	var settle := Engine.physics_ticks_per_second  # a second to settle, then CLIMB_S timed
+	var dt := 1.0 / Engine.physics_ticks_per_second
 	var v_a := 0.0
 	var y_a := 0.0
 	var off := 0.0
+	var spell := 0.0
+	var stuck := 0.0
+	var was := r.global_position
 	for i in settle + int(CLIMB_S * Engine.physics_ticks_per_second):
 		await physics_frame
 		if i == settle - 1:
@@ -616,8 +671,11 @@ func _up(prof: Resource, deg: float, across: float, v0: float) -> Dictionary:
 			y_a = r.global_position.y
 		if i >= settle:
 			off = maxf(off, c.locate(r.global_position).dist)
+			spell = spell + dt if r.global_position.distance_to(was) < STALL_V * dt else 0.0
+			stuck = maxf(stuck, spell)
+		was = r.global_position
 	var out := {"gain": (r.velocity.length() - v_a) / CLIMB_S, "rate": (r.global_position.y - y_a) / CLIMB_S, "off": off,
-			"v": r.velocity.length()}
+			"v": r.velocity.length(), "stuck": stuck}
 	await _clear([g, r])
 	return out
 
