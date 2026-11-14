@@ -1,7 +1,7 @@
 # G11: The nightly gate failed on 2026-11-12
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Tools
 Needs: -
 Branch: -
@@ -68,3 +68,16 @@ Whatever makes the gate pass on `main`: the main checkout's built data (`make su
 ## Comments
 
 - 2026-11-12: filed by the nightly gate (`night/gate-2026-11-12`) for its run on `4f026a0`, 22:40 to 23:11 local.
+- 2026-11-13: the gate failed the same way on the same commit (`validate: FAILED: suzzallo_built secrets secrets_restart,
+  in 1492 s, load 5.65`). It was filed as G12 (#134), which was closed as this task's duplicate.
+- 2026-11-14: `tools/tick.sh built` now checks for Suzzallo's and the Underground's insides as well as the Central
+  Library's, and names `make suzzallo` and `make underground`. So a tick launches nothing, the nightly gate included,
+  until they are built. In a worktree linked from main, it printed `... suzzallo_interior.glb is missing ...;
+  ... underground_interior.glb is missing .... Fix it in this checkout with: make suzzallo && make underground`.
+  Running that took 75 s. After it, `tick.sh built` passed, and so did
+  `tools/validate.sh --only tools,suzzallo_built,underground_built,secrets,secrets_restart`
+  (`validate: partial: 5 steps passed in 49 s`). Main's scenes are also stale since I10 (#131) changed `course.gd` and
+  `features.gd`, so tonight's gate would fail at `scenes` too. **For the owner, in the main checkout:**
+  `tools/tick.sh built`, then the command it names, expected to be
+  `make city-scene resort-scenes AREAS="baker stevens crystal" && make suzzallo && make underground` (about 2 min).
+  The box stays open until the next nightly gate passes on `main`.
