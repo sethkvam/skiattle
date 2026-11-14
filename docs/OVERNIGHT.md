@@ -45,7 +45,8 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    cause, unconfirmed, is another process fetching in this checkout and leaving two merge
    candidates in `FETCH_HEAD`, which the merge never reads.
    Then run `tools/tick.sh built` in the same checkout (0.07 s). It fails when a scene
-   doesn't match the files it was built from or the Central Library's inside is missing,
+   doesn't match the files it was built from or the inside of the Central Library, Suzzallo or
+   the Underground is missing,
    which is what a merge that moves a hashed input leaves until someone rebuilds (see "The
    merge step"). Every gate on `main` fails in that state, and a worker launched from it
    clones the stale files and fails its first gate. On a failure, log the one line it
@@ -237,11 +238,11 @@ covers the day's merges. After a merge, in the main checkout:
    writes them only when it runs `50_export_engine.py`, so not with `FROM=55`. It rewrites
    `game/manifest.json`, which Seattle's scene hashes, so it goes ahead of the last
    `make build`, as in #73's list. `make suzzallo` (1 min) does the same for Suzzallo's
-   Reading Room (E2) and leaves the manifest as it is, so it can go anywhere in the list;
-   `tools/tick.sh built` doesn't look for its inside, but the gate's `suzzallo_built` step does.
+   Reading Room (E2) and leaves the manifest as it is, so it can go anywhere in the list.
+   `tools/tick.sh built` looks for its inside, as does the gate's `suzzallo_built` step.
    `make underground` (40 s) does the same for the Seattle Underground (E4); `make city` builds it
    too, after the city's last export, since its street stands on `heights.exr` and
-   `buildings.gpkg`. The gate's `underground_built` step looks for it.
+   `buildings.gpkg`. The gate's `underground_built` step looks for it, and so does `tools/tick.sh built`.
 4. A PR that moves a pipeline input names its rebuild in its description, as #73 does under
    "The rebuild, for the main checkout after merging": the steps in order, with their time
    and disk. Run that list. Nothing else asks for it. The check sees only what the builders read
