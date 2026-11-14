@@ -230,7 +230,7 @@ func _fly(rider: CharacterBody3D, vel: Vector3, lip: Vector3, dir: Vector3) -> D
 		await physics_frame
 		# The touchdown: the step that met the snow left the body on the floor, and rider.gd takes the
 		# landing at the next step (on_snow is still false here).
-		if rider.is_on_floor() and not rider.on_snow and air > 0.15:
+		if rider.is_on_floor() and not rider.on_snow and air > Rider.LAND_AIR_S:
 			var n := Vector3.ZERO
 			for i in rider.get_slide_collision_count():
 				var c := rider.get_slide_collision(i)

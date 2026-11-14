@@ -55,7 +55,7 @@ extends CharacterBody3D
 ## grab. A driver sets them first through drive(rider, delta): the keys and pad (ride.gd) or the
 ## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
 
-## A landing after more than 0.15 s in the air: {t, pos, air_s, efh (m), v_perp (m/s into the
+## A landing after more than LAND_AIR_S in the air: {t, pos, air_s, efh (m), v_perp (m/s into the
 ## snow), speed (m/s along it, after the landing), result ("clean", "hard", "stumble" or "crash"), why ("",
 ## "tilted", "sideways", "deck", "efh" or, for a stumble, "edge"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
 ## (+ forward), deck_roll_deg (+ kickflip), deck_yaw_deg (+ shove-it), deck_off_deg (how far the deck
@@ -107,6 +107,7 @@ const FLIP_RATE := 2.0 * PI # rad/s (360°/s) on the flip input
 const SPOT_RATE := 8.0      # 1/s, how fast the body lines up with the snow under it in the air
 const GRAB_MIN_S := 0.2     # s a grab is held to count
 const LAND_TOL_DEG := 30.0  # skis off the travel, or body off the slope's normal, for a landing
+const LAND_AIR_S := 0.15    # s in the air a touchdown takes to count as a landing (the autopilot's lips read it too)
 const EFH_CLEAN := 1.5      # m, the most absorbed with control (McNeil et al. 2012; US TPC)
 const EFH_CRASH := 3.0      # m, "probably still too large" (McNeil et al.); a trauma call (Moore)
 const POP_LIP := 1.2        # m/s, the most pop off a takeoff McNeil et al. measured
@@ -129,7 +130,7 @@ const WALL_RIDE_DEG := 45.0 # most the travel may be off the wall; steeper, it i
 const WALL_RIDE_NY := 0.26  # a normal with less height than this (within 15° of level) can be ridden
 const WALL_PRESS := 1.0     # m/s into the wall each frame, to keep the contact; it does no work
 const WALL_RIDE_INTO := 1.5 # m/s into the wall, the least to ride it: a brush along it (7° at 12 m/s) is not
-const WALL_RIDE_MIN_S := 0.15 # s on the wall to count as a ride, as for a landing's air
+const WALL_RIDE_MIN_S := LAND_AIR_S # s on the wall to count as a ride, as for a landing's air
 const WALL_FOLLOW := 0.25   # m, the furthest a wall that bends away is followed in a frame
 const WALL_EDGE_M := 0.5    # m off the height it left a wall's top at, for a touchdown on that wall's edge
 const STUMBLE_KEEP := 0.7   # share of the speed kept through a stumble on a wall's edge; a choice
@@ -506,9 +507,9 @@ func drop_for_real() -> void:
 	_real_drop = true
 
 
-## A start is 0.15 m of air, too short for any trick, and a flip held through it crashes the rider at the gate. So until the rider has
-## come down, what a driver reads for a trick counts for nothing, and a key held across that moment stays dead until it is let go: a
-## player presses again. A web taken in the drop is the one real air a start can lead to (README, Tricks, landings and crashes). This
+## A start is 0.15 m of air (course.gd's START_OVER_M), too short for any trick, and a flip held through it crashes the rider at
+## the gate. So until the rider has come down, what a driver reads for a trick counts for nothing, and a key held across that moment
+## stays dead until it is let go: a player presses again. A web taken in the drop is the one real air a start can lead to (README, Tricks, landings and crashes). This
 ## sits between a driver and the rider: a test that sets these fields by hand, with no driver, flies as it asks.
 func _gate_tricks() -> void:
 	_come_down = _come_down or on_snow or rope != null
@@ -917,7 +918,7 @@ func _try_grind(v0: Vector3) -> void:
 			or rad_to_deg(asin(clampf(absf(heading.cross(travel.normalized()).y), 0.0, 1.0))) > GRIND_ALIGN_DEG:
 		return
 	var v := v0
-	if airborne and air_s > 0.15:
+	if airborne and air_s > LAND_AIR_S:
 		_touch_v = v
 		_touch_vn = vn
 		v = _land(v, square)
@@ -1178,7 +1179,7 @@ func _along_floor(v: Vector3, n: Vector3, was_on_snow: bool, hit_wall: bool) -> 
 
 func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if not on_snow:
-		if (air_s > 0.15 or _deck_off_deg() > CATCH_TOL_DEG) and not fallen:
+		if (air_s > LAND_AIR_S or _deck_off_deg() > CATCH_TOL_DEG) and not fallen:
 			v = _land(v, n)
 		_topped = false
 		_air_pitch = 0.0

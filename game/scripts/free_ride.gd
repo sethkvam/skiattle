@@ -7,7 +7,9 @@ extends RefCounted
 ## pistes, run starts, bus stops and event gates; Session is one ride on it; RandomPilot is the autopilot
 ## with no line to follow. ride.gd runs the mode and map_overlay.gd draws Places.
 
+const Autopilot = preload("res://scripts/autopilot.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
+const Course = preload("res://scripts/course.gd")
 const Survival = preload("res://scripts/survival.gd")
 
 const STREETS_FILE := "res://streets.json"  # pipeline/free_ride_streets.py
@@ -16,7 +18,6 @@ const LINE_STEP_M := 40.0    # m between the points of a run's line on the map
 const TRIES := 64            # the nearest places tried before giving up on finding one clear
 const DOWNHILL_M := 8.0      # m out the ground is read for which way is down
 const DOWNHILL_DROP_M := 0.2 # m less than this over DOWNHILL_M is flat, with no way down to face
-const OFF_MAP_M := 30.0      # m under the ground that counts as off the map (survival_ride.gd's is the same)
 const SUNK_S := 2.0          # s in the water before the rider is put back
 const STOP_SAME_M := 1.0     # m between two buses' stops that makes them one stop (maps.gd)
 const GATE_R_M := 8.0        # m from a gate's middle that counts as riding into it: its banner's 5 m and a margin
@@ -73,7 +74,7 @@ class Places:
 
 	func _add_run(c) -> void:
 		var major: bool = c.kind == "hand-picked" or c.kind == "event"  # a ski area's 139 pistes can't all be named
-		marks.append({"kind": "run", "name": c.name, "pos": c.point_at(0.0) + Vector3.DOWN,
+		marks.append({"kind": "run", "name": c.name, "pos": c.snow_at(0.0),
 				"dir": c.direction_at(3.0), "major": major})
 		for p in c.points:
 			low_y = minf(low_y, p.y)
@@ -129,7 +130,7 @@ class Places:
 			var along: Dictionary = c.locate(q)
 			return {"pos": q, "dir": c.direction_at(along.s + 3.0)}
 		var s: float = e.get("gate_s_m", e.get("s0_m", 0.0))
-		return {"pos": c.point_at(s) + Vector3.DOWN, "dir": c.direction_at(s + 3.0)}  # course points sit 1 m over the snow
+		return {"pos": c.snow_at(s), "dir": c.direction_at(s + 3.0)}
 
 	## The gates of the events built on this map, on the ground where a rider can reach them.
 	func _add_gates(courses: Array, events: Array) -> void:
@@ -234,7 +235,7 @@ class Session:
 	func why_back(r, delta: float) -> String:
 		var p: Vector3 = r.global_position
 		var h: float = places.world.height(p.x, p.z)
-		if p.y < (places.low_y if is_nan(h) else h) - OFF_MAP_M:
+		if p.y < (places.low_y if is_nan(h) else h) - Course.OFF_MAP_M:
 			return "off the map"
 		if r.sunk:
 			_sunk_s += delta
@@ -306,7 +307,8 @@ class RandomPilot:
 			_turn(_way)
 		# In the air it keeps its skis on the way it flies, to land on them, as the autopilot does.
 		var want: Vector3 = _way if r.on_snow else Vector3(r.velocity.x, 0.0, r.velocity.z)
-		r.steer = clampf(-r.heading.signed_angle_to(want.normalized(), Vector3.UP) * 2.5, -1.0, 1.0) if want.length() > 0.01 else 0.0
+		r.steer = clampf(-r.heading.signed_angle_to(want.normalized(), Vector3.UP) * Autopilot.STEER_GAIN, -1.0, 1.0) \
+				if want.length() > 0.01 else 0.0
 		r.brake = spd > TOP_MS and not r.on_water
 		r.tuck = not r.brake
 		r.jump = _stuck > STUCK_S and _stuck < STUCK_S + JUMP_S

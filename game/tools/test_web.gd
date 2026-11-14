@@ -341,7 +341,7 @@ func _trial(rider: CharacterBody3D, c, s: float, yaw: float, shoot := true) -> D
 	var from: Vector3 = rider.global_position
 	count = rider.landings.size()
 	# Rides it with no input, until it has gone off the edge.
-	var off := await _until(rider, func(): return (not rider.on_snow and rider.air_s > 0.15) or rider.fallen or rider.velocity.length() < 0.5, 20.0)
+	var off := await _until(rider, func(): return (not rider.on_snow and rider.air_s > Rider.LAND_AIR_S) or rider.fallen or rider.velocity.length() < 0.5, 20.0)
 	r.rode = Vector2(rider.global_position.x - from.x, rider.global_position.z - from.z).length()
 	r.v_edge = rider.velocity.length()
 	if not off or rider.fallen or rider.velocity.length() < 0.5:

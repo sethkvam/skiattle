@@ -58,6 +58,12 @@ HEAD = 2.2          # m above the last point a ray starts (a skier's height): st
 WALL = 1.5          # a rise bigger than this between neighbouring points is a wall in the way
 CLIMB_COST = 30.0   # m of route a metre of climb costs when routing
 CLEAR = 0.6         # m a run keeps from a trunk; trees closer are cleared
+# The game's numbers the runs assume, each a copy of the game's own that tools/check_copies.py holds to it (task I10), so
+# that a change on either side fails the gate's tools step until the other follows. START_M below is one too.
+LINE_OVER_M = 1.0   # course.gd's LINE_OVER_M: a course's points sit this far over the snow
+EFH_CLEAN = 1.5     # rider.gd's EFH_CLEAN, m: the hardest landing ridden away clean
+EFH_CRASH = 3.0     # rider.gd's EFH_CRASH, m: past it a landing is a crash
+CLIMB_V = 0.4       # rider.gd's CLIMB_V, m/s: the most height a step up gains a second
 ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "service",
             "pedestrian", "footway", "path", "steps", "cycleway", "primary_link", "secondary_link"}
 
@@ -434,7 +440,7 @@ HANGING = {"roof": 1.0, "carport": 1.0, "bridge": 5.0}  # 50_export_engine.HANGI
 NEAR_M = 8.0              # closer than this to a footprint a step costs up to NEAR_X times more, rising to the wall:
 NEAR_X = 2.0              # the autopilot strays up to 5 m off a fall line on its steep pitches
 SKATE_DEG = 10.0          # r40_runs.py (K4, I16): a step climbing steeper than this costs CLIMB_COST_M a metre climbed,
-CLIMB_COST_M = 50.0       # since the rider's push still skates up 10° and it steps up steeper ground at most 0.4 m/s
+CLIMB_COST_M = 50.0       # since the rider's push still skates up 10° and it steps up steeper ground at most CLIMB_V
 STEEP_CLIMB_DEG = 25.0    # of height, and STEEP_CLIMB_X times that where the ground is steeper than this, which on the
 STEEP_CLIMB_X = 10.0      # ski areas' ground holds faces the step-up stalls on (measured there, not here)
 FACE_DEG = 35.0           # a step on ground steeper than this, or within FACE_EDGE_M of it, costs FACE_X times its
@@ -442,9 +448,9 @@ FACE_X = 10.0             # length, and on it FACE_M a metre it falls or climbs:
 FACE_M = 50.0             # are 10-32° on the engine's ground (runs.json), and a 3x face of 60° throws the rider off
 FACE_EDGE_M = 4.0         # it; a rider who strays off the line falls into a notch beside it
 CLIFF_DEG = 45.0          # a stretch of a laid line over FACE_DEG with a step steeper than this, that drops more
-CLIFF_M = 3.0             # than this (Rider.EFH_CRASH: a straight drop lands about its height), is a cliff;
-START_M = 50.0            # in its first START_M (test_runs.gd's start check, task G4) any such stretch dropping
-START_DROP_M = 1.0        # more than START_DROP_M is, as the check fails a landing over 1.5 m EFH there
+CLIFF_M = EFH_CRASH       # than this (EFH_CRASH: a straight drop lands about its height), is a cliff;
+START_M = 50.0            # in its first START_M (test_runs.gd's START_M, its start check, task G4) any stretch dropping
+START_DROP_M = 1.0        # more than START_DROP_M is, as the check fails a landing over EFH_CLEAN there
 WIDEN_MAX = 200.0         # m, the largest circle a corridor takes in round a block or a cliff
 END_CLIMB_M = 2.0         # a line ends at the bottom of a climb higher than this, at a 4 m pitch over SKATE_DEG,
 APPROACH_M = 50.0         # when the ground in the APPROACH_M before it drops less than it rises (High Point's last)
@@ -667,7 +673,7 @@ def fall_lines(m):
                "end_trimmed_m": round(laid - float(s[-1])), "corridor_widened": widened,
                "cliffs": [[round(float(s[i])), round(d, 1)] for i, j, d in cliffs(xy, h, m)],
                "skim_m": spans(course_s(xy), surf.on_water[:len(xy)]),
-               "points": [[float(gx(xy[i, 0])), float(y[i]) + 1.0, float(gz(xy[i, 1]))]   # every third, and the last
+               "points": [[float(gx(xy[i, 0])), float(y[i]) + LINE_OVER_M, float(gz(xy[i, 1]))]   # every third, and the last
                           for i in np.unique(np.append(np.arange(0, len(xy), 3), len(xy) - 1))]}
         out.append(run)
         print(f"{name}: {run['length_m']} m of a {run['trace_m']} m trace (starts {run['start_moved_m']} m in, "
@@ -726,8 +732,8 @@ def main():
                "climb_m": round(float(up[up > 0].sum()), 1), "walls": len(walls),
                "skim_m": spans(course_s(xy), surf.on_water),
                "waypoints_en": [[round(p.x, 1), round(p.y, 1)] for p in via],
-               "points": [[float(gx(x)), float(yy) + 1.0, float(gz(n_))] for (x, n_), yy in
-                          zip(xy[::3], y[::3])] + [[float(gx(xy[-1, 0])), float(y[-1]) + 1.0, float(gz(xy[-1, 1]))]]}
+               "points": [[float(gx(x)), float(yy) + LINE_OVER_M, float(gz(n_))] for (x, n_), yy in
+                          zip(xy[::3], y[::3])] + [[float(gx(xy[-1, 0])), float(y[-1]) + LINE_OVER_M, float(gz(xy[-1, 1]))]]}
         out.append(run)
         print(f"{name}: {run['length_m']} m, drop {run['drop_m']} m true / {run['engine_drop_m']} m engine, "
               f"steepest 100 m {run['max_100m_slope_deg']} deg, climbs {run['climb_m']} m, {len(walls)} walls "

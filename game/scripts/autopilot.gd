@@ -10,12 +10,17 @@ extends RefCounted
 ## does no tricks (it holds every trick key at nothing) and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
 ## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
-## (_read_snow()).
+## (_read_snow()). Its plan carries each step back with carry_back(), which the rivals' table (rivals.gd's Bot) shares.
 
+const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 
 const PLAN_M := 160.0  # m of the course ahead it plans its speed over ...
 const PLAN_STEP := 5.0  # ... in steps of
+const TURN_M := 10.0  # m ahead a turn is read over (_turn())
+const A_LAT := 6.0  # m/s² it holds in a turn, as a_lat starts (a rival's line holds its own) ...
+const V_CAP := 26.0  # ... and m/s it goes at most, as v_cap starts
+const STEER_GAIN := 2.5  # steer per radian the way it wants to go is off its heading, up to full steer
 const RUN_IN_M := 100.0  # m before water it brakes only for lips, to land short of a crash (Rider.EFH_CRASH)
 const BRAKE_SLACK := 1.5  # m/s over the speed it allows before it brakes ...
 const RUN_IN_SLACK := 1.0  # ... and on the run-in, where a lip's speed lands up to the crash: the 1 m/s over it _lip_speed() counts
@@ -23,15 +28,15 @@ const RES := 0.5  # m between readings of the snow under the line
 const LIP_STEEPENS := 0.14  # rad (8°) the snow steepens by within RES at a lip: less lands clean at 27 m/s
 const LIP_V_MIN := 3  # m/s, the speeds it flies off a lip at ...
 const LIP_V_MAX := 27  # ... in 1 m/s steps
-const LIP_EFH := 2.5  # m it lands off a lip at most: hard, but 0.5 m short of a crash (Rider.EFH_CRASH)
+const LIP_EFH := Rider.EFH_CRASH - 0.5  # m it lands off a lip at most: hard, but 0.5 m short of a crash
 const FLIGHT_M := 60.0  # m past a lip it looks for the landing in
 const REJOIN_M := 3.0  # m off the line it counts as back on it after a fall
 const REJOIN_AHEAD_M := 80.0  # m ahead it looks for the line below it
 const LOOK_S := 0.7  # s ahead it looks for a trunk or a lift tower to steer round
 
 var course
-var a_lat := 6.0     # m/s² it holds in a turn
-var v_cap := 26.0    # m/s
+var a_lat := A_LAT   # m/s² it holds in a turn
+var v_cap := V_CAP   # m/s
 var s := 0.0         # arc length reached
 var v_max := 0.0     # the speed it allows now
 ## Bodies its reading of the snow looks through: a race's ground strip, whose triangles read a few cm off the
@@ -88,7 +93,7 @@ func drive(r, delta: float) -> void:
 	if want.length() < 0.01:
 		return
 	var ang: float = r.heading.signed_angle_to(want.normalized(), Vector3.UP)
-	r.steer = clampf(-ang * 2.5, -1.0, 1.0)
+	r.steer = clampf(-ang * STEER_GAIN, -1.0, 1.0)
 	var dodge := _dodge(r, spd)
 	if dodge != 0.0:
 		r.steer = dodge
@@ -105,11 +110,8 @@ func drive(r, delta: float) -> void:
 
 
 ## The speed allowed at arc length t: the turn speeds ahead (a_lat at each turn's radius) and the
-## lip speeds (_lip_speed()), carried back along the snow with what braking takes off on the way,
-## g (mu cos θ - sin θ) on a slope θ. Downhill steeper than the brake can hold that is negative, so
-## the slowing has to start above it; but never below skating pace, at which a drop or such a pitch
-## is taken as it comes. Without turns (a skim's run-in) only the lips and the brake count, not
-## v_cap.
+## lip speeds (_lip_speed()), carried back over the PLAN_M ahead a PLAN_STEP at a time (carry_back()).
+## Without turns (a skim's run-in) only the lips and the brake count, not v_cap.
 func allowed(t: float, turns := true) -> float:
 	var n := int(PLAN_M / PLAN_STEP)
 	var v := v_cap if turns else 1000.0
@@ -117,16 +119,36 @@ func allowed(t: float, turns := true) -> float:
 		var u := t + k * PLAN_STEP
 		if u > course.length - PLAN_STEP:
 			continue
-		var sin_t := _drop(u, u + PLAN_STEP)
-		var cos_t := sqrt(maxf(1.0 - sin_t * sin_t, 0.0))
-		var decel: float = Rider.G * ((_profile.mu_brake + _profile.mu_glide) * cos_t - sin_t)
-		v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, _profile.skate_max * _profile.skate_max))
-		var turn := acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
-		if turns and turn > 1e-3:
-			v = minf(v, sqrt(minf(a_lat, _profile.edge_hold * Rider.G * cos_t) * 10.0 / turn))
-		for m in range(int(u), mini(int(u + PLAN_STEP), _lip.size())):
-			v = minf(v, _lip[m])
+		v = carry_back(v, _drop(u, u + PLAN_STEP), _turn(u) if turns else 0.0, a_lat, _lips(u), _profile)
 	return minf(v, v_cap) if turns else v
+
+
+## The speed allowed at the near end of a PLAN_STEP from v at its far end: v carried back up the step with what braking
+## takes off on the way, g (mu cos θ - sin θ) on a pitch θ (pitch: its sine, + down). Downhill steeper than the brake can
+## hold that is negative, so the slowing has to start above it; but never below skating pace, at which a drop or such a
+## pitch is taken as it comes. Then no faster than holds `a` (or what the plank's edge holds) through a turn of `turn` rad
+## over TURN_M (none under 1e-3), nor than `lip`. allowed() carries its look ahead back with it, and the rivals' table
+## (rivals.gd's Bot.plan()) the whole line.
+static func carry_back(v: float, pitch: float, turn: float, a: float, lip: float, plank: Resource) -> float:
+	var cos_t := sqrt(maxf(1.0 - pitch * pitch, 0.0))
+	var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitch)
+	v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, plank.skate_max * plank.skate_max))
+	if turn > 1e-3:
+		v = minf(v, sqrt(minf(a, plank.edge_hold * Rider.G * cos_t) * TURN_M / turn))
+	return minf(v, lip)
+
+
+## The turn at arc length u: the angle (rad) the line's direction turns through over the TURN_M ahead.
+func _turn(u: float) -> float:
+	return acos(clampf(course.direction_at(u).dot(course.direction_at(u + TURN_M)), -1.0, 1.0))
+
+
+## The slowest lip speed (_lip) in the PLAN_STEP from arc length u, or INF.
+func _lips(u: float) -> float:
+	var lip := INF
+	for m in range(int(u), mini(int(u + PLAN_STEP), _lip.size())):
+		lip = minf(lip, _lip[m])
+	return lip
 
 
 ## Full steer away (-1 left, 1 right) from a tree trunk or a lift tower the rider would meet in
@@ -208,7 +230,7 @@ func _read_snow(r) -> void:
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			y = maxf(y, hit.position.y)
-		_snow[i] = y if y > -INF else p.y - 1.0  # course points sit 1 m over the snow
+		_snow[i] = y if y > -INF else p.y - Course.LINE_OVER_M
 	_lip.resize(int(course.length) + 2)
 	_lip.fill(INF)
 	var face := tan(r.floor_max_angle) * RES  # a drop this steep is no floor to land on
@@ -257,7 +279,7 @@ func _lip_speed(efh: Array, target: float) -> float:
 
 
 ## The EFH of the landing flown off reading i at speed v along the pitch before it (+ down); 0 for an
-## air too short (0.15 s) to count as a landing or one that comes down past the line's end.
+## air too short (Rider.LAND_AIR_S) to count as a landing or one that comes down past the line's end.
 func _flight_efh(i: int, before: float, v: float, face: float) -> float:
 	var vx := v * cos(before)
 	var vy0 := -v * sin(before)
@@ -270,7 +292,7 @@ func _flight_efh(i: int, before: float, v: float, face: float) -> float:
 			continue
 		if _snow[i + j - 1] - _snow[i + j] > face:  # down the face, not on floor yet
 			continue
-		if t < 0.15:
+		if t < Rider.LAND_AIR_S:
 			return 0.0
 		var a := atan((_snow[i + j - 2] - _snow[i + j]) / (2.0 * RES))  # the landing's pitch, + down
 		var vperp := -(vx * sin(a) + (vy0 - Rider.G * t) * cos(a))
