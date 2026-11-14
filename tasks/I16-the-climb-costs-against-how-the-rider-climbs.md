@@ -54,7 +54,7 @@ Each number decided, ridden on made-up planes in `test_contracts.gd` on skis, th
 
 - **`SKATE_DEG` stays 10°, its reason corrected.** The push holds speed up 9.4–9.6° (the old reason left out air drag),
   and up 10° loses 0.065–0.104 m/s², so it still skates 14–30 m of height before the step-up's 1 m/s; the longest
-  unbroken free climb on a line gains 4.3 m. 9° was tried: it moved 50 lines and laid Highland Park's fall line over a
+  unbroken free climb on a ski area's line gains 4.3 m, and on the city's 5.7 m. 9° was tried: it moved 50 lines and laid Highland Park's fall line over a
   7.8 m drop that failed `city_runs_ski` (8.06 m/s hit), so it was dropped and the data rebuilt at 10°. The claim is
   now that the push holds speed within 1° of `SKATE_DEG` (a choice) and the rider still skates up it after 10 s.
 - **`STEEP_CLIMB_X` stands for a stall, named.** Past asin(`CLIMB_V` / 0.6 m/s) = 41.8° the step-up is slower than the

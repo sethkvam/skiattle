@@ -48,8 +48,9 @@ const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is fo
 const CLIMB_S := 10.0  # s each climb is timed over
 const STALL_V := 0.6  # m/s: slower than this test_runs.gd counts a ride stuck (for STUCK_S), and the autopilot hops after 1 s;
 		# a third copy of their 0.6, for I10 to give one home
-const SKATE_TOL := 1.0  # ° SKATE_DEG may stand over the grade the push holds: a choice. The push then loses at most
-		# g cos θ sin 1°, 0.17 m/s², under 1 m/s off skate_max over the 4.3 m the longest free climb on a line gains
+const SKATE_TOL := 1.0  # ° SKATE_DEG may stand over the grade the push holds: a choice, not a bound. 1° more costs the
+		# push up to g cos θ sin 1°, 0.17 m/s²: 0.83 m/s off skis' and the board's skate_max over the ski areas' longest
+		# free climb (4.3 m), more on the snowskate and up the city's 5.7 m. The push as ridden loses 0.065-0.104 m/s²
 
 ## Claims that don't hold on main, each with the task that answers it: {"claim case": {task, kinds}}. Such a claim prints
 ## KNOWN and passes; one that holds again fails until it is taken out, so the list stays true. Found on 2026-11-11 (I9).
@@ -585,8 +586,9 @@ func _read_pipeline() -> void:
 ##   stall: up the middle of the grades from the stall grade to WALL_DEG, the autopilot's hop held off. Past
 ##          asin(Rider.CLIMB_V / STALL_V) the step-up moves slower than STALL_V, under which test_runs.gd counts a ride
 ##          stuck. It holds if the rider stays on the line, still climbing, and makes good under STALL_V up the slope,
-##          and if STEEP_CLIMB_DEG starts its guard below the stall grade; the longest spell test_runs.gd's count makes of
-##          it is printed beside it. With the hop the autopilot gets past a face or two
+##          and if STEEP_CLIMB_DEG starts its guard below the stall grade. It binds the pace, not the spell: the rider
+##          climbs in bursts, so the longest spell test_runs.gd's count makes of it (3.2-5.1 s against STUCK_S's 3 s)
+##          is printed beside it, not asserted. With the hop the autopilot gets past a face or two
 ##          that steep, slowly and metres off the line, and is thrown back down a longer one (README, "Rideable"). This
 ##          is the stall STEEP_CLIMB_X keeps lines from; no plane binds that factor or STEEP_CLIMB_DEG, which are chosen
 ##          for the ski areas' ground, rougher than its slope over 5 m (README, "Rideable", measures it).
