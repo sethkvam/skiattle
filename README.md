@@ -2644,10 +2644,11 @@ Point-Feature Label Placement, *ACM Transactions on Graphics* 14(3), 203–232; 
 ### Secret buildings
 
 Every building is solid and the lidar sees only roofs, but a few can be got into, with nothing to say so until
-a skier does: the Central Library (`pipeline/secret_library.py`, task E1) and Suzzallo's Reading Room
-(`pipeline/secret_suzzallo.py`, task E2, below), both read by `scripts/secrets.gd`. What they share, the block
-frame, the mesh pieces, the cut that opens a door in a shell, a ramp's vertical curve and the checks against the
-shell, is `pipeline/secretkit.py`; each building writes its own entry in `game/secrets.json`.
+a skier does: the Central Library (`pipeline/secret_library.py`, task E1), Suzzallo's Reading Room
+(`pipeline/secret_suzzallo.py`, task E2, below) and, under the street rather than in a building, the Seattle
+Underground (`pipeline/secret_underground.py`, task E4, below), all read by `scripts/secrets.gd`. What they share,
+the block frame, the mesh pieces, the cut that opens a door in a shell, a ramp's vertical curve and the checks against
+the shell, is `pipeline/secretkit.py`; each writes its own entry in `game/secrets.json`.
 
 **Finding it.** Its two doors stand where OSM's entrance nodes put them, on 4th Avenue and on 5th Avenue, and each
 is a pane of the wall's own glass and lattice with no collision behind it. Nothing marks one until you are within
@@ -2737,8 +2738,8 @@ Known limits:
   who waits at the door for the car stands 2.2 m from the car's middle, inside its 6 by 5 m floor, so the car comes down round
   it; nobody has seen that rendered.
 - **Nobody has looked at it.** It is all checked by rays and rides; the views need a display (see Verification).
-- **More buildings.** Suzzallo's Reading Room is below; the Seattle Underground is task E4 and the Space Needle's
-  elevator task E5.
+- **More buildings.** Suzzallo's Reading Room and the Seattle Underground are below; the Space Needle's elevator is
+  task E5.
 
 Sources: The Seattle Public Library, Central Library Architecture,
 https://www.spl.org/hours-and-locations/central-library/central-library-highlights/central-library-architecture, and
@@ -2837,6 +2838,99 @@ Sources: UW Libraries, Suzzallo and Allen Libraries History, https://lib.uw.edu/
 Suzzallo Library, https://en.wikipedia.org/wiki/Suzzallo_Library; PCAD, Suzzallo Library,
 https://pcad.lib.washington.edu/building/5137; King County 2021 lidar (USGS WA_KingCo_1_2021), `data/out/dsm_1m.tif`;
 OSM relation 2955450 (the outline).
+
+#### The Seattle Underground
+
+The buried storefronts under Pioneer Square (`pipeline/secret_underground.py`): after the fire of 1889 the streets
+were raised, "making them one story higher than the old sidewalks that still ran alongside them" (the Underground Tour,
+History), and the old ground floors became basements under hollow sidewalks, the areaways, "a space under a sidewalk,
+between the street and a building that fronts on it" (SDOT). Here it is the old sidewalk under First Avenue's east
+sidewalk "between Cherry and James Street", where the Underground Tour "begins beneath Doc Maynard's Public House".
+
+**Finding it.** Its two doors are openings in First Avenue's sidewalk, each under a pane of the street's own snow
+that slides away within 9 m: one north of Cherry Street and one at the Pioneer Building's corner on James Street,
+which stands 29 m off the First Hill run's line by its finish, inside the 60 m a rider strays before it is put back.
+Ride down into either and **Seattle Underground: First Avenue** joins the run picker after Suzzallo's. The free camera,
+flown in from the run picker, counts too.
+
+**The run** is 163 m and takes 23.2 s on the autopilot on skis and 24.0 s on the board, from First Avenue's sidewalk
+at Columbia Street. Down a ramp in the sidewalk at 11.4° and under the street at 7.8 s; under Cherry Street and along
+the buried fronts of the Lowman, the Lowman & Hanford, the Howard and the Pioneer buildings (Cherry Street at 11.4 s,
+under Doc Maynard's at 15.4 s, James Street at 21.3 s); up a ramp at 9.5° to the street at the Pioneer Building's
+corner at 22.0 s and on along James Street to the finish; the top speed is 10.2 m/s. Up the last ramp the rider pushes:
+9.5° is about what the skate's push holds against the slope and the glide (2.0 m/s², Rider profiles). It ends 2.2 m
+lower than it starts.
+
+| Figure | Cited | Built | Source |
+|---|---|---|---|
+| The passage's depth under the street | one storey, 94 ft over six (4.78 m) | 4.80, 4.82 and 4.78 m under the Lowman, Doc Maynard's and the Pioneer Building | No source measures it here. The tour: the streets went "one story higher than the old sidewalks"; Wikipedia: "In different locations, the change in grade varied from several feet to one story". The storey is the Pioneer Building's, whose basement "had a street entrance" (HistoryLink 8912): 94 ft over its six storeys (Wikipedia, Pioneer Building; the National Register nomination: "The six-story building") |
+| Its route, Cherry Street to James Street | 73.65 m | 73.66 m along the line, with a floor under every metre | The tour: "between Cherry and James Street"; OSM's outlines of the four fronts (ways 184253480, 184253615, 184253774 and 52782046), on one building line; SDOT's map of the areaways under assessment in 2019 marks both curbs of First Avenue there |
+
+`test_secrets.gd` reads the depth back with rays, from above onto the street over the passage and from inside onto its
+floor. The depth is measured against the storey; the route's length is OSM's own, the build's input, so its 5 % check
+can't fail.
+
+**The stretch.** The ground is tripled above the shore band (`config.engine_y`), and Pioneer Square stands inside the
+band, 9 m up, where the ground stretches 1.66 times (`config.engine_slope`). At Doc Maynard's the street is 13.43 m up
+in the engine and 8.98 m in life. The old sidewalk, 4.78 m under it in life, would go through `engine_y` to 6.49 m under the engine's street. The
+passage keeps the storey: its floor is 4.80 m under the engine's street, so the storefronts stand their own height
+under a sidewalk slab 0.3 m thick, with 4.48 m of headroom, and the stretch stays in the ground over the street.
+
+**The street over it.** Nothing goes under the ground in the city but this, and the terrain can't be left over the
+passage: the autopilot reads the snow under its line from the terrain's height where there is terrain
+(`autopilot.gd`, `_read_snow()`), so it would read the street over the old sidewalk as the snow there, and the ramp up
+as a 4 m lip to brake for. So `secrets.gd` holds 397 of the terrain's vertices under the passage when the map loads,
+every corner of a cell that reaches into its plan, at least 0.5 m under the floor near it, as E3 does for the
+library's passage; and a street of 1,444 m² stands over them on the terrain's own heights from `heights.exr`, a
+centimetre up, with the two openings left out. Its edge with the terrain runs along cell edges through vertices that
+keep their height, so the two meet: 36 rays down onto it meet it within 0.014 m. No hole is cut. The test finds the
+ground just outside it whole at 40 points, and `secret_underground.py --verify` finds no run's line within 3 m of it,
+no street spot, feature or stair on it, no building in the passage's plan, and no tree over an opening; eight street
+trees stand on it over the slab, as they stood on the terrain.
+
+**Colours and details.** The storefronts behind the old sidewalk, a bay every 4.6 m: piers, a bulkhead, a display
+window with a transom over it, a door every third bay ("their first floor display windows and lobbies soon would become
+basements", the tour), in sandstone under the Pioneer Building ("sandstone at the basement and first floor",
+Wikipedia) and brick under the others; the street wall along the curb in brick (SDOT's "brick street wall"); patches
+of amethyst vault lights in the slab by the fronts ("small panes of clear glass which later became amethyst-colored",
+Wikipedia); an arch where each building's areaway meets the next; snow down the ramps, where they are open to the sky.
+
+Known limits:
+
+- **The depth is a reading.** One storey, taken as the Pioneer Building's; the real regrade varied "from several feet
+  to one story" (Wikipedia), and "from one to 35 feet" from Yesler Way south (HistoryLink 8912). A section through an
+  areaway on First Avenue would settle it; SDOT's fact sheets draw one with no dimensions.
+- **OSM's Pioneer Building is long.** Its First Avenue front is 37.42 m to the corner on James Street in OSM, against
+  Wikipedia's 115 ft (35.05 m), 6.8 % long; its James Street side, 33.8 m, matches the other figure, 111 ft (33.83 m).
+  The passage follows OSM, as the map's buildings do.
+- **A skier's areaway.** An areaway is the sidewalk's width; this one is 5.8 m wide, as the library's aisle, and runs
+  under the parking lane too. Its inner wall stands 1.1 m off the fronts, clear of the Pioneer Building's corner bay,
+  which stands 0.77 m out. The ramps stand in for the tour's stairs, the slab is 0.3 m thick, and a ramp is open to
+  the sky where it is less than 3 m under the street: game values, with no source. It crosses under Cherry Street,
+  which an areaway doesn't.
+- **A pale street.** The street over the passage is a mesh in the snow's flat colour (`lidarkit.SNOW`), where the
+  terrain's snow is shaded and textured, so it may show from the air as a band along First Avenue, about 12 m wide.
+  Under it `get_height()` reads the terrain held down, 5 m lower: anything set on the terrain there by its height
+  would sink, and `--verify` finds nothing that is.
+- **The openings show.** Within 9 m of one, the pane slides away and leaves a hole 5.8 m wide in the sidewalk, and once
+  found both stand open for good.
+- **Nobody has looked at it.** Rays and rides only; the views need a display.
+
+`make underground` builds it alone on a built city and runs `--verify` (40 s, with the import); `tools/pipeline.sh
+city` builds it after the city's last export, since it reads `heights.exr` and `buildings.gpkg`. Nothing in the scene
+or the manifest changes, so no scene needs building again, but a city build that moves the ground under First Avenue
+needs it again. `tools/tick.sh built` looks only for the library's inside, so it doesn't say that `make underground`
+is needed; the gate's `underground_built` step does. `test_secrets.gd -- --only underground <save file>` checks and
+rides it alone (12 s).
+
+Sources: the Underground Tour, https://undergroundtour.com/ and History, https://undergroundtour.com/history/;
+Wikipedia, Seattle Underground, https://en.wikipedia.org/wiki/Seattle_Underground, and Pioneer Building,
+https://en.wikipedia.org/wiki/Pioneer_Building_(Seattle); National Register of Historic Places, Pioneer Building,
+Pergola and Totem Pole, nomination (C. Pitts, NPS, 1977), https://npgallery.nps.gov/AssetDetail/NRIS/77001340;
+D. DeCoster, HistoryLink essay 8912, https://www.historylink.org/File/8912; SDOT, Pioneer Square Areaway Assessment and
+Repair, fact sheet (December 2019), and Pioneer Square Areaways, Phase 2 (May 2020),
+https://www.seattle.gov/transportation/projects-and-programs/programs/areaways-program; OSM ways 184253177, 184253480,
+184253615, 184253774 and 52782046 (the fronts) and node 2351695651 (Doc Maynard's Public House).
 
 ### Phone a heli
 
