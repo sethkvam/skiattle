@@ -294,11 +294,14 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot survival 900 --script res://tools/test_survival.gd
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
 	run_step suzzallo_built sh -c '[ -f game/assets/suzzallo_interior.glb ] || { echo "validate: Suzzallo'"'"'s Reading Room is not built (make suzzallo)"; exit 1; }'
+	run_step underground_built sh -c '[ -f game/assets/underground_interior.glb ] || { echo "validate: the Seattle Underground is not built (make underground)"; exit 1; }'
 	run_godot secrets 600 --script res://tools/test_secrets.gd -- "$logdir/secrets_save.json"
 	run_godot secrets_restart 300 --script res://tools/test_secrets.gd -- --after-restart "$logdir/secrets_save.json"
 	run_godot rivals 1500 --script res://tools/test_rivals.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
 	run_godot free_ride 600 --script res://tools/test_free_ride.gd
+	# The free-ride map's names on Seattle and each ski area at three roots (task U4): about 20 s, most of it Seattle's load.
+	run_godot map_labels 300 --script res://tools/test_map_labels.gd
 	run_godot puget_sound 300 --script res://tools/test_puget_sound.gd
 	run_godot walker 600 --script res://tools/test_walker.gd
 fi

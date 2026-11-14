@@ -2,6 +2,22 @@ extends RefCounted
 ## A course as a polyline on the riding surface (a Path3D under Courses, from the manifest), with
 ## the arc-length lookups the ride and the autopilot need: progress along it, a point some metres
 ## ahead, the direction of travel and the water coming up. Lengths are horizontal metres.
+##
+## It is also the one home of what every ride and test reads off a line (task I10): how far over the snow its points sit,
+## where a ride puts the rider on it, where it finishes, how long a run of it may take and how far under it is off the map.
+
+## m a course's points sit over the snow. The pipeline lays every line so (pipeline/51_runs.py, r40_runs.py,
+## r41_banked_slalom.py, each with a copy that tools/check_copies.py holds to this one), and what reads the snow under a
+## line takes it off (snow_at()).
+const LINE_OVER_M := 1.0
+## m over the snow a ride puts the rider at a start or a put-back (start_at()): 0.15 m of air, too short for a trick
+## (rider.gd's _gate_tricks()).
+const START_OVER_M := 0.15
+## m short of its end that a course is finished (finished()).
+const FINISH_M := 3.0
+## m under a line's lowest point that is off the map; with no line under the rider (a free-ride, a survival), m under the
+## ground.
+const OFF_MAP_M := 30.0
 
 var name := ""
 var kind := ""
@@ -61,6 +77,27 @@ func point_at(t: float) -> Vector3:
 	var i := _segment(t)
 	var seg := s[i + 1] - s[i]
 	return points[i].lerp(points[i + 1], 0.0 if seg <= 0.0 else (t - s[i]) / seg)
+
+
+## The snow under the line at arc length t: LINE_OVER_M under its point.
+func snow_at(t: float) -> Vector3:
+	return point_at(t) + Vector3.DOWN * LINE_OVER_M
+
+
+## Where a ride puts the rider at arc length t: START_OVER_M over the snow under the line.
+func start_at(t: float) -> Vector3:
+	return point_at(t) + Vector3.DOWN * (LINE_OVER_M - START_OVER_M)
+
+
+## Whether arc length t has reached the finish, FINISH_M short of the end.
+func finished(t: float) -> bool:
+	return t >= length - FINISH_M
+
+
+## s a run of this course has to finish in: half a second a metre, and two minutes. test_runs.gd fails a run past it, a
+## race takes a rival out past it, and the tests that ride a course whole wait that long.
+func time_limit() -> float:
+	return length / 2.0 + 120.0
 
 
 ## Horizontal unit direction of travel at arc length t, over a 4 m chord.

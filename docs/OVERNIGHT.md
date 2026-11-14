@@ -239,6 +239,9 @@ covers the day's merges. After a merge, in the main checkout:
    `make build`, as in #73's list. `make suzzallo` (1 min) does the same for Suzzallo's
    Reading Room (E2) and leaves the manifest as it is, so it can go anywhere in the list;
    `tools/tick.sh built` doesn't look for its inside, but the gate's `suzzallo_built` step does.
+   `make underground` (40 s) does the same for the Seattle Underground (E4); `make city` builds it
+   too, after the city's last export, since its street stands on `heights.exr` and
+   `buildings.gpkg`. The gate's `underground_built` step looks for it.
 4. A PR that moves a pipeline input names its rebuild in its description, as #73 does under
    "The rebuild, for the main checkout after merging": the steps in order, with their time
    and disk. Run that list. Nothing else asks for it. The check sees only what the builders read

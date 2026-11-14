@@ -4,12 +4,12 @@ extends "res://scripts/ride_mode.gd"
 ## HUD and markers, and its result. The run reads the rider and hands back only what the ride does anyway on any event:
 ## a drop at a course's start, a put-back, the brake at the finish line.
 
+const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Hud = preload("res://scripts/hud.gd")
 
 const GROUND_EVERY_S := 1.0 # s between keeping the place to go back to
-const OFF_MAP_M := 30.0     # m under the ground that counts as off the map
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
 var run                        # Survival.Run of the survival being ridden; ride.gd's `survival` reads it
@@ -79,7 +79,7 @@ func follow(delta: float, _at: Dictionary) -> bool:
 			reset()
 		return true
 	var h: float = ride.terrain.data.get_height(rider.global_position) if ride.terrain else NAN
-	if rider.global_position.y < (ride.low_y if is_nan(h) else h) - OFF_MAP_M:  # a hole may have a deck over it
+	if rider.global_position.y < (ride.low_y if is_nan(h) else h) - Course.OFF_MAP_M:  # a hole may have a deck over it
 		reset()
 		return true
 	ground_s += delta
@@ -138,7 +138,7 @@ func _keep_ground() -> void:
 func reset() -> void:
 	run.put_back()
 	ride.sunk_s = 0.0
-	ride.rider.place(ground_at + Vector3.UP * 0.15, ground_dir)
+	ride.rider.place(ground_at + Vector3.UP * Course.START_OVER_M, ground_dir)
 	ride.respawns += 1
 	ride.chase.snap()
 	if ride.trees:

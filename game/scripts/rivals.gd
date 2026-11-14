@@ -1,6 +1,6 @@
 extends RefCounted
-## Rivals (task X1): autopilot riders on racing lines, faster than the plain autopilot's limits (6 m/s²
-## and 26 m/s), who remember being knocked down.
+## Rivals (task X1): autopilot riders on racing lines, faster than the plain autopilot's limits (Autopilot.A_LAT
+## and V_CAP), who remember being knocked down.
 ##
 ## A racing line keeps the course's order but not its middle: it bends away from the centre line,
 ## inside what the ground and the walls leave free, to take its turns wider. Lines reads the corridor
@@ -26,7 +26,6 @@ const OFF_MAX_M := 6.0      # m a line may leave the centre line, either side
 const CLEAR_M := 2.0        # m a line keeps from whatever ends the corridor
 const STEP_MAX_M := 0.3     # m of height between readings across that ends the corridor (a curb is less)
 const CROSS_MAX := 0.36     # the most the snow may rise or fall per m out from the centre line (20°)
-const LINE_OVER_M := 1.0    # m course points sit over the snow
 const LOOK_UP_M := 2.5      # m over the centre line's snow a reading looks down from, under any roof
 const SWEEPS := 80          # sweeps of the bend's relaxation at each scale
 const PIN_M := 24.0         # m after water, and before the finish, that it holds the centre line
@@ -139,7 +138,7 @@ class Lines:
 			var t := i * step
 			base[i] = c.point_at(t)
 			right[i] = c.direction_at(t).cross(Vector3.UP)
-			floor_y[i] = base[i].y - LINE_OVER_M
+			floor_y[i] = base[i].y - Course.LINE_OVER_M
 		var trunks := _trunks_along(scene.get_node_or_null("TreeCollision"))
 		for i in n:
 			if not _pinned(i * step):
@@ -203,13 +202,13 @@ class Lines:
 				continue
 			var q: Vector3 = base[i] + right[i] * off[i]
 			var h: float = _reader.height(q, floor_y[i])
-			var p := Vector3(q.x, (h if not is_nan(h) else floor_y[i]) + LINE_OVER_M, q.z)
+			var p := Vector3(q.x, (h if not is_nan(h) else floor_y[i]) + Course.LINE_OVER_M, q.z)
 			if i > 0:  # where the snow bends between two readings (a kicker, a deck's edge), read it closer
 				for f in [0.25, 0.5, 0.75]:
 					var m: Vector3 = prev.lerp(p, f)
 					var hm: float = _reader.height(m, lerpf(floor_y[i - 1], floor_y[i], f))
-					if not is_nan(hm) and absf(hm + LINE_OVER_M - m.y) > SAG_M:
-						pts.append(Vector3(m.x, hm + LINE_OVER_M, m.z))
+					if not is_nan(hm) and absf(hm + Course.LINE_OVER_M - m.y) > SAG_M:
+						pts.append(Vector3(m.x, hm + Course.LINE_OVER_M, m.z))
 			at.append(pts.size())
 			pts.append(p)
 			prev = p
@@ -263,7 +262,7 @@ class Lines:
 		var t := minf(3.0, course.length)
 		var p: Vector3 = course.point_at(t)
 		var r: Vector3 = course.direction_at(t).cross(Vector3.UP)
-		var y: float = p.y - LINE_OVER_M
+		var y: float = p.y - Course.LINE_OVER_M
 		var left: float = _reader.free_out(p, r, y, -1.0)
 		var right_free: float = _reader.free_out(p, r, y, 1.0)
 		var span := maxf(left + right_free - 2.0 * LANE_CLEAR_M, 0.0)
@@ -340,20 +339,19 @@ class Lines:
 
 ## An autopilot with its own line and limits. With a grudge it comes for `target`, the rider. Its speed plan is
 ## read off a table made once (plan()), since a heat's or a qualification's riders would each spend most of a
-## physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. The rules are that function's, step for
-## step: what braking takes off on the way, each turn at a_lat, each lip's speed; the table carries them back from
-## the finish, for every metre. A rival takes no lip below LIP_MIN_MS. On the run-in to water it rides the plain
-## autopilot's own plan, which is known to get there fast enough to skim.
+## physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. Each step is that function's own
+## (Autopilot.carry_back()): what braking takes off on the way, each turn at a_lat, each lip's speed; the table carries
+## them back from the finish, for every metre. A rival takes no lip below LIP_MIN_MS. On the run-in to water it rides
+## the plain autopilot's own plan (A_LAT), which is known to get there fast enough to skim.
 class Bot extends "res://scripts/autopilot.gd":
-	const PLAIN_A := 6.0  # m/s², Autopilot's a_lat
 	var grudge := 0
 	var target: Node3D = null
 	var hunting := false  # steering at the target this frame
 	var _plan := PackedFloat32Array()      # m/s allowed from each metre along the line ...
 	var _plan_skim := PackedFloat32Array() # ... and on a skim's run-in, where only the lips and the brake count
 
-	## What this line's plan reads from each metre on: [turn (rad over the 10 m ahead), pitch (sine, + down, over
-	## the PLAN_STEP ahead), lip (m/s, the least of the PLAN_STEP ahead)].
+	## What this line's plan reads from each metre on: [turn (rad over the TURN_M ahead, _turn()), pitch (sine, + down,
+	## over the PLAN_STEP ahead), lip (m/s, the least of the PLAN_STEP ahead, _lips())].
 	func read_steps() -> Array:
 		var n: int = int(course.length) + 1
 		var turns := PackedFloat32Array()
@@ -368,9 +366,8 @@ class Bot extends "res://scripts/autopilot.gd":
 			if u > course.length - PLAN_STEP:
 				continue
 			pitches[m] = _drop(u, u + PLAN_STEP)
-			turns[m] = acos(clampf(course.direction_at(u).dot(course.direction_at(u + 10.0)), -1.0, 1.0))
-			for k in range(m, mini(m + int(PLAN_STEP), _lip.size())):
-				lips[m] = minf(lips[m], _lip[k])
+			turns[m] = _turn(u)
+			lips[m] = _lips(u)
 		return [turns, pitches, lips]
 
 	## The table of speeds for these limits, from the finish back.
@@ -382,22 +379,15 @@ class Bot extends "res://scripts/autopilot.gd":
 		var step := int(PLAN_STEP)
 		_plan.resize(n)
 		_plan_skim.resize(n)
-		var slowest: float = plank.skate_max * plank.skate_max
 		for m in range(n - 1, -1, -1):
 			var u := float(m)
 			var v: float = _plan[m + step] if m + step < n else v_cap
 			var skim: float = _plan_skim[m + step] if m + step < n else 1000.0
 			if u <= course.length - PLAN_STEP:
-				var cos_t := sqrt(maxf(1.0 - pitches[m] * pitches[m], 0.0))
-				var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitches[m])
 				var run_in := _on_run_in(u)
-				v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, slowest))
-				skim = sqrt(maxf(skim * skim + 2.0 * decel * PLAN_STEP, slowest))
-				if turns[m] > 1e-3:
-					v = minf(v, sqrt(minf(PLAIN_A if run_in else a_lat, plank.edge_hold * Rider.G * cos_t) * 10.0 / turns[m]))
 				var lip: float = lips[m] if run_in else maxf(lips[m], LIP_MIN_MS)
-				v = minf(v, lip)
-				skim = minf(skim, lip)
+				v = carry_back(v, pitches[m], turns[m], A_LAT if run_in else a_lat, lip, plank)
+				skim = carry_back(skim, pitches[m], 0.0, a_lat, lip, plank)
 			_plan[m] = minf(v, v_cap)
 			_plan_skim[m] = skim
 
@@ -433,7 +423,7 @@ class Bot extends "res://scripts/autopilot.gd":
 		if not r.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			return
 		hunting = true
-		r.steer = clampf(-r.heading.signed_angle_to(to.normalized(), Vector3.UP) * 2.5, -1.0, 1.0)
+		r.steer = clampf(-r.heading.signed_angle_to(to.normalized(), Vector3.UP) * STEER_GAIN, -1.0, 1.0)
 
 
 ## Reads what lies beside a line: the snow's height, and the rays that end its corridor.
@@ -497,7 +487,7 @@ class _Reader:
 				return true
 		return false
 
-	## How far out on side way (-1 left, +1 right) of b (a course point, 1 m over the snow at height y) a
+	## How far out on side way (-1 left, +1 right) of b (a course point, Course.LINE_OVER_M over the snow at height y) a
 	## rider can go before a wall, a step, a slope or water.
 	func free_out(b: Vector3, right: Vector3, y: float, way: float) -> float:
 		var prev := Vector3(b.x, 0.0, b.z)
