@@ -69,7 +69,7 @@ Whatever makes the gate pass on `main`: the main checkout's built data (`make su
 
 - 2026-11-12: filed by the nightly gate (`night/gate-2026-11-12`) for its run on `4f026a0`, 22:40 to 23:11 local.
 - 2026-11-13: the gate failed the same way on the same commit (`validate: FAILED: suzzallo_built secrets secrets_restart,
-  in 1492 s, load 5.65`). It was filed as G12 (#134), which was closed as this task's duplicate.
+  in 1492 s, load 5.65`). It was filed as G12 (#134), a duplicate of this task, to close unmerged.
 - 2026-11-14: `tools/tick.sh built` now checks for Suzzallo's and the Underground's insides as well as the Central
   Library's, and names `make suzzallo` and `make underground`. So a tick launches nothing, the nightly gate included,
   until they are built. In a worktree linked from main, it printed `... suzzallo_interior.glb is missing ...;
