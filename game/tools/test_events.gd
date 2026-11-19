@@ -305,11 +305,9 @@ func _big_air_panel() -> bool:
 	ok = _check("the same seed scores the same", marks.call(a) == marks.call(b) and a.scores == b.scores and a.result == b.result) and ok
 	ok = _check("another seed marks differently", marks.call(a) != marks.call(other)) and ok
 	var dropped := true
-	for p in a.panels:
-		var s: Array = p.judges.duplicate()
-		s.sort()
-		dropped = dropped and p.judges.size() == 6 and p.dropped == [s[0], s[5]] and is_equal_approx(p.score, (s[1] + s[2] + s[3] + s[4]) / 4.0)
-	ok = _check("each jump: six judges, the high and low dropped", dropped) and ok
+	for p in a.panels:  # the rule itself is checked on fixed marks above
+		dropped = dropped and p.judges.size() == 6 and is_equal_approx(p.score, Judging.panel_score(p.judges).score)
+	ok = _check("each jump: six judges, scored by the panel rule", dropped) and ok
 	ok = _check("a repeat's variety and progression drop: %.0f, %.0f; %.0f, %.0f" % [a.panels[0].criteria.variety, a.panels[0].criteria.progression,
 			a.panels[1].criteria.variety, a.panels[1].criteria.progression], a.panels[1].criteria.variety < a.panels[0].criteria.variety
 			and a.panels[1].criteria.progression < a.panels[0].criteria.progression) and ok

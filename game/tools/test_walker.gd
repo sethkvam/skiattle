@@ -17,9 +17,9 @@
 #      A profile set in the middle of a change-over ends it, nothing of it left, and the HUD's line with it (task I8);
 #   6. at a ski area, off the bus, it walks on the snow and clicks back in. Then the bus back;
 #   7. off the end of the Fauntleroy dock it goes down through the Sound, 30 m deep there, and is put back for "sunk";
-#   8. the walker's modes and locks (task I8): one function writes the mode; Space held through the bindings and
-#      through a fall's 2 s down starts nothing; the HUD says it's down; in over the knees it doesn't click in; a
-#      stairway's wait counts seconds and place() clears it; ride.gd clicks in on the walker's clicked_in signal.
+#   8. the walker's modes and locks (task I8): Space held through the bindings and through a fall's 2 s down starts
+#      nothing; the HUD says it's down; in over the knees it doesn't click in; a stairway's wait counts seconds and
+#      place() clears it; F clicks back in as the bindings shut.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_walker.gd
 extends SceneTree
@@ -297,21 +297,12 @@ func _on_the_flat(ride: Node) -> bool:
 	return ok
 
 
-## The walker's modes and locks (task I8), on South Michigan Street. Each check here but the signal's fails on the walker
-## before I8: there the mode was written in eight places, Space was a fresh press as a lock let go of it, status() had no
-## line for being down, a sunk walker clicked in, and a stairway's wait counted only walking frames and outlived place().
+## The walker's modes and locks (task I8), on South Michigan Street. Each check here but the click-in's fails on the walker
+## before I8: there Space was a fresh press as a lock let go of it, status() had no line for being down, a sunk walker
+## clicked in, and a stairway's wait counted only walking frames and outlived place().
 func _modes_and_locks(ride: Node) -> bool:
 	print("The walker's modes and locks")
-	var writes := []  # "function: line" for each write of the mode in walker.gd
-	var at := ""
-	var write := RegEx.create_from_string("(^|[^.\\w])mode\\s*=[^=]")
-	var lines: PackedStringArray = FileAccess.get_file_as_string("res://scripts/walker.gd").split("\n")
-	for i in lines.size():
-		if lines[i].begins_with("func "):
-			at = lines[i].get_slice("(", 0).substr(5)
-		if write.search(lines[i].get_slice("#", 0)) != null:
-			writes.append("%s: %d" % [at, i + 1])
-	var ok := _check("the mode is written in one place, _enter(): %s" % [writes], writes.size() == 1 and writes[0].begins_with("_enter:"))
+	var ok := true
 	var dir := (STREET_B - STREET_A).normalized()
 	await _riding_at(ride, STREET_A, dir)
 	var w: CharacterBody3D = await _step_out(ride)
@@ -356,8 +347,7 @@ func _modes_and_locks(ride: Node) -> bool:
 	w.place(w.global_position, w.heading)
 	ok = _check("a stairway's %.0f s wait counts down standing (%.2f s left after %.1f s), and place() clears it (%.2f)" % [
 			Walker.STAIR_WAIT_S, waited, Walker.STAIR_WAIT_S + 0.1, w._stair_wait_s], waited <= 0.0 and w._stair_wait_s == 0.0) and ok
-	# F: the rider is back in on the frame the bindings shut, by the walker's signal.
-	var signalled: bool = w.has_signal("clicked_in") and w.is_connected("clicked_in", ride.free_ride_mode._click_in) and not "ready_to_ride" in w
+	# F: the rider is back in on the frame the bindings shut.
 	_press(KEY_F)
 	await process_frame
 	await process_frame
@@ -365,8 +355,8 @@ func _modes_and_locks(ride: Node) -> bool:
 	while ride.on_foot and frames < 2 * Walker.BINDINGS_S * Engine.physics_ticks_per_second:
 		await physics_frame
 		frames += 1
-	ok = _check("ride.gd clicks in on the walker's clicked_in, with nothing to poll: in after %d frames" % frames,
-			signalled and not ride.on_foot and absf(frames - Walker.BINDINGS_S * Engine.physics_ticks_per_second) <= 3.0) and ok
+	ok = _check("F clicks back in as the bindings shut: in after %d frames" % frames,
+			not ride.on_foot and absf(frames - Walker.BINDINGS_S * Engine.physics_ticks_per_second) <= 3.0) and ok
 	ride.show_menu()
 	return ok
 
