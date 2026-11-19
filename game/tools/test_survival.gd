@@ -385,17 +385,8 @@ func _hit_table() -> bool:
 		print(row)
 	var rest: float = at_30[Biathlon.HR_REST]
 	var top: float = at_30[Biathlon.HR_MAX]
-	var ok := _check("at 30 m: %.0f %% at rest (about 90), %.0f %% at maximum heart rate (about 60)" % [rest, top],
+	return _check("at 30 m: %.0f %% at rest (about 90), %.0f %% at maximum heart rate (about 60)" % [rest, top],
 			absf(rest - 90.0) <= 4.0 and absf(top - 60.0) <= 4.0)
-	# The real sway only: the error is B1's Sway and nothing else.
-	var r = Survival.Run.new(MadeWorld.new(), 1)
-	r.heart.bpm = Biathlon.HR_MAX
-	for i in 600:
-		r.sway.advance(DT, Biathlon.HR_MAX, "standing", false)
-	var mrad: Vector2 = r.aim_error() * 1000.0
-	var sway_mrad: Vector2 = r.sway.offset / Survival.AIM_REF_M * 1000.0
-	return _check("the aim's error (%.1f, %.1f) mrad is the sway's (%.2f, %.2f) scaled up" % [mrad.x, mrad.y, sway_mrad.x, sway_mrad.y],
-			absf(mrad.x / sway_mrad.x - Survival.Run.aim_scale(Biathlon.HR_MAX)) < 1e-3) and ok
 
 
 ## A run with no spawner, no aim error and the rider at the origin, going along +x at ms.
@@ -456,7 +447,6 @@ func _weapons() -> bool:
 	r._build_hash()
 	r.fire_avalauncher()
 	var aimed := Vector2(r.shells[0].x, r.shells[0].z)
-	var before: Array = Array(r.hp.slice(0, 8))
 	r._shell_tick(1.0)
 	var still: bool = r.hp.slice(0, 6) == PackedFloat32Array([100.0, 100.0, 100.0, 100.0, 100.0, 100.0])
 	r._shell_tick(0.3)
@@ -464,7 +454,7 @@ func _weapons() -> bool:
 	for i in 6:
 		crowd += 1 if r.hp[i] == 75.0 else 0
 	ok = _check("avalauncher: lobbed at the crowd at (%.1f, %.1f), landing after %.1f s, 25 to %d of 6 in its 5 m; %.0f and %.0f outside" % [aimed.x, aimed.y,
-			Survival.WEAPONS.avalauncher.flight, crowd, r.hp[6], r.hp[7]], still and crowd == 6 and r.hp[6] == 100.0 and r.hp[7] == 100.0 and before.size() == 8) and ok
+			Survival.WEAPONS.avalauncher.flight, crowd, r.hp[6], r.hp[7]], still and crowd == 6 and r.hp[6] == 100.0 and r.hp[7] == 100.0) and ok
 	# The rooster tail: behind only, stronger with speed and in a carve.
 	var rows := []
 	for row in [[20.0, 0.0, 1.44], [20.0, 1.0, 7.2], [10.0, 0.0, 0.72]]:

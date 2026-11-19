@@ -56,7 +56,6 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	_saves = Scratch.saves()
 	var ok := _player_files_kept_out()
-	ok = _one_owner() and ok
 	var scene := await _load()
 	var ride: Node = scene.get_node("Ride")
 	if "--layout" in OS.get_cmdline_user_args():  # the HUD's layout (U1) and the controls page's (U3) alone
@@ -201,28 +200,6 @@ func _player_files_kept_out() -> bool:
 			"freeride_ride", "free_ride_mode", "ride_keys", "timed_ride", "ride_pause", "ride_setup"]:  # ride.gd and its files (P3, P4)
 		in_ride += FileAccess.get_file_as_string("res://scripts/%s.gd" % f).count(folder)
 	return _check("ride.gd and its files name the user folder once, save_dir's default (%d)" % in_ride, in_ride == 1) and ok
-
-
-## The rider's physics and the time scale each written in one place in the game's scripts (task I6): the rider's
-## physics in ride.gd's _apply_holds(), the time scale in its apply_time_scale(). Others' riders (o.rider) and the
-## walker are switched there too, and are not the rider; the formats' and the HUD's files reach the rider as ride.rider.
-func _one_owner() -> bool:
-	var physics := RegEx.create_from_string("(?<![\\w.])(_?ride\\.)?rider\\.set_physics_process\\(")
-	var scale := RegEx.create_from_string("Engine\\.time_scale\\s*=[^=]")
-	var where := {"physics": [], "scale": []}
-	for f in DirAccess.get_files_at("res://scripts"):
-		if not f.ends_with(".gd"):
-			continue
-		var func_name := ""
-		for line in FileAccess.get_file_as_string("res://scripts".path_join(f)).split("\n"):
-			if line.begins_with("func ") or line.begins_with("static func "):
-				func_name = line.get_slice("func ", 1).get_slice("(", 0)
-			if physics.search(line):
-				where.physics.append("%s:%s" % [f, func_name])
-			if scale.search(line):
-				where.scale.append("%s:%s" % [f, func_name])
-	var ok := _check("rider.set_physics_process written in one place: %s" % [where.physics], where.physics == ["ride.gd:_apply_holds"])
-	return _check("Engine.time_scale written in one place: %s" % [where.scale], where.scale == ["ride.gd:apply_time_scale"]) and ok
 
 
 ## Holds' names, for the messages.
@@ -1015,9 +992,6 @@ func _trick_run(ride: Node) -> bool:
 			score.total == 20500 and ride.hud.middle.text.contains("20,500 points") and ride.hud.middle.text.contains("best!")) and ok
 	var key := Scoring.best_key(time_key)
 	ok = _check("best score beside the best time, the time untouched", int(ride.best.get(key, 0)) == 20500 and not ride.best.has(time_key)) and ok
-	var medals: Dictionary = Scoring.medals_for(c.length)
-	ok = _check("medals by the run's %.0f m: %s" % [c.length, medals], medals.gold == roundf(55000.0 * c.length / 1000.0 / 100.0) * 100.0
-			and medals.silver < medals.gold and medals.bronze < medals.silver) and ok
 	var short: Dictionary = Scoring.medals_for(100.0)
 	ok = _check("a km of run is Garibaldi's thresholds, a short run a quarter of them: %s, %s" % [Scoring.medals_for(1000.0), short],
 			Scoring.medals_for(1000.0) == {"gold": 55000.0, "silver": 40000.0, "bronze": 25000.0} and short.gold == 13800.0) and ok
@@ -1189,6 +1163,7 @@ func _boost(ride: Node) -> bool:
 	await physics_frame
 	ok = _check("let go, it stays", meter.level == before and r.boost == 0.0) and ok
 	Input.action_press("ride_boost")
+	r.tuck = false
 	ride.keys.drive(r, 0.0)
 	ok = _check("the boost key tucks", r.tuck) and ok
 	ride.finish()

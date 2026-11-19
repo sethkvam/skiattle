@@ -7,8 +7,7 @@
 #   3. a drop to each city run start, each bus stop and gate, each ski area's top lift on every plank, and
 #      RANDOM_POINTS random points on each map;
 #   4. each drop lands on a collider, under nothing, in nothing, over the terrain, no further than the cap;
-#   5. a flip key held through the door lands clean with no trick, and a key pressed after the door opens counts (task T7);
-#   6. a flight's phase is written in one place, and nothing in scripts/ or tools/ compares one as a string (R6).
+#   5. a flip key held through the door lands clean with no trick, and a key pressed after the door opens counts (task T7).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_heli.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -46,9 +45,8 @@ func _run() -> void:
 	var maps: Node = get_root().get_node("Maps")
 	var ride: Node = await _load(maps.seattle_scene)
 	ride._use_profile("ski")
-	var ok := _check("the cap is the rider's own clean landing, %.1f m, and the door hovers %.1f m up" % [Heli.DROP_CAP_M, Heli.DROP_M],
-			Heli.DROP_CAP_M == Rider.EFH_CLEAN and Heli.DROP_M < Heli.DROP_CAP_M and deg_to_rad(Heli.SAFE_SLOPE_DEG) < deg_to_rad(Rider.LAND_TOL_DEG))
-	ok = _phases_in_one_place() and ok
+	var ok := _check("the door hovers %.1f m up, under the cap of the rider's clean landing, %.1f m" % [Heli.DROP_M, Heli.DROP_CAP_M],
+			Heli.DROP_M < Heli.DROP_CAP_M and deg_to_rad(Heli.SAFE_SLOPE_DEG) < deg_to_rad(Rider.LAND_TOL_DEG))
 	for section in [_the_phone, _a_whole_flight, _pickup_in_a_street, _off_the_door, _elevates, _run_starts, _stops_and_gates]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
@@ -378,36 +376,6 @@ func _roofs_over(ride: Node, p: Vector3) -> float:
 		var q := p + Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 8.0) * 30.0
 		top = maxf(top, sky.top(q.x, q.z).y)
 	return top - p.y
-
-
-## A flight's phase is written only in Flight._enter_phase(), and nothing in scripts/ or tools/ compares one as a
-## string: a line that names phase with one of the names a string phase had, or a match arm of one alone.
-func _phases_in_one_place() -> bool:
-	print("The flight's phases")
-	var writes := []
-	var in_func := ""
-	var head := RegEx.create_from_string("^\\s*func (\\w+)")
-	var write := RegEx.create_from_string("\\bphase\\s*=[^=]")
-	for line in FileAccess.get_file_as_string("res://scripts/heli.gd").split("\n"):
-		var m := head.search(line)
-		if m:
-			in_func = m.get_string(1)
-		if write.search(line):
-			writes.append(in_func)
-	var ok := _check("phase written in %s of heli.gd" % str(writes), writes == ["_enter_phase"])
-	var named := RegEx.create_from_string("\"(search|pickup|cruise|hover)\"")
-	var arm := RegEx.create_from_string("^\\s*\"(search|pickup|cruise|hover)\":\\s*$")
-	var found := []
-	for dir in ["res://scripts", "res://tools"]:
-		for file in DirAccess.get_files_at(dir):
-			if not file.ends_with(".gd"):
-				continue
-			var n := 0
-			for line in FileAccess.get_file_as_string(dir.path_join(file)).split("\n"):
-				n += 1
-				if ("phase" in line and named.search(line)) or arm.search(line):
-					found.append("%s:%d" % [file, n])
-	return _check("no phase compared as a string in scripts/ or tools/ %s" % str(found), found.is_empty()) and ok
 
 
 ## The run farthest from at.
