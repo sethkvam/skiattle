@@ -110,9 +110,10 @@ func _run() -> void:
 	print("the %d of the %d rideable rails over the water end: %s" % [rails.size() - drowned.size(), rails.size(), ends])
 	print("%d under the Sound's water (its level %.2f m), dropped over from 1 m above it: %s" % [drowned.size(), _level, "; ".join(drowned)])
 	var first: PackedVector3Array = rails[0].line
-	for deg in [25.0, 45.0]:
+	for case in [[25.0, true], [45.0, false]]:  # the lock takes a rail met within 30° of its line
+		var deg: float = case[0]
 		var g := await _drop(first, deg, 0.6, true)
-		var want: bool = deg < Rider.GRIND_ALIGN_DEG
+		var want: bool = case[1]
 		var pass_it: bool = bool(g.get("locked", false)) == want
 		print("%.0f° off the line: locks %s  -> %s" % [deg, g.get("locked", false), "PASS" if pass_it else "FAIL"])
 		ok = ok and pass_it

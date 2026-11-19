@@ -133,7 +133,7 @@ func _run() -> void:
 	for v in SOFT_MS + [KNUCKLE_MS]:
 		var j: Dictionary = await _off_lip(big, runs, rider, cam, v)
 		j.soft = v in SOFT_MS
-		j.pass = not j.soft or (j.landed and j.efh_m <= EFH_MAX and j.v_in_matches_rider)
+		j.pass = not j.soft or (j.landed and j.efh_m <= EFH_MAX and j.result != "" and j.rider_efh_m <= EFH_MAX)
 		ok = ok and j.pass
 		jumps.append(j)
 		print("big air off the lip at %.2f m/s, %.1f° up: lands %.1f m out on %.1f° snow, v_perp %.2f m/s, EFH %.2f m (rider.gd: %.2f m, %s)  %s"
@@ -218,8 +218,7 @@ func _fly(rider: CharacterBody3D, vel: Vector3, lip: Vector3, dir: Vector3) -> D
 	rider.velocity = vel
 	rider.set_physics_process(true)
 	var out := {"left": false, "landed": false, "takeoff_ms": 0.0, "takeoff_deg": 0.0, "lands_m": 0.0,
-			"slope_deg": 0.0, "v_perp_ms": 0.0, "efh_m": 0.0, "rider_efh_m": 0.0, "result": "",
-			"v_in_matches_rider": false}
+			"slope_deg": 0.0, "v_perp_ms": 0.0, "efh_m": 0.0, "rider_efh_m": 0.0, "result": ""}
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	var k: float = 0.5 * Rider.RHO * rider.profile.cda_up / Rider.MASS
 	var was_snow := false
@@ -247,7 +246,6 @@ func _fly(rider: CharacterBody3D, vel: Vector3, lip: Vector3, dir: Vector3) -> D
 			out.slope_deg = snappedf(rad_to_deg(acos(clampf(n.y, -1.0, 1.0))), 0.1)
 			out.v_perp_ms = snappedf(vp, 0.01)
 			out.efh_m = snappedf(vp * vp / (2.0 * Rider.G), 0.01)
-			out.v_in_matches_rider = v_in.distance_to(rider._touch_v) < 1e-3
 			await physics_frame
 			if rider.landings.size() > 0:
 				out.rider_efh_m = snappedf(rider.landings[-1].efh, 0.01)

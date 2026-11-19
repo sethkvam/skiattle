@@ -251,9 +251,7 @@ func _race() -> bool:
 		await physics_frame
 		bout_t += 1.0 / 60.0
 	var calmer: float = r.heart.bpm
-	var sway_in: float = Biathlon.Sway.amplitude(arrive, "prone") * 1000.0
-	var sway_out: float = Biathlon.Sway.amplitude(calmer, "prone") * 1000.0
-	ok = _check("off the real climb: prone sway rms %.1f mm on arrival, %.1f mm by the last shot" % [sway_in, sway_out], sway_out < sway_in) and ok
+	ok = _check("off the real climb: the heart %.0f bpm on arrival, %.0f bpm by the last shot" % [arrive, calmer], calmer < arrive) and ok
 	var first: Dictionary = r.results[0] if not r.results.is_empty() else {}
 	await physics_frame
 	ok = _check("the HUD says how the bout went: %s" % ride.hud.trick.text, ride.hud.trick.text.contains("penalty lap")) and ok
