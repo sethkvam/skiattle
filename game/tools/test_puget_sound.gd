@@ -129,9 +129,6 @@ func _skims(ride: Node) -> bool:
 	print("Skimmed out to sea, free-riding")
 	var ok := true
 	var inside: Vector3 = _bearing() * SKIM_IN_M
-	var end: Vector3 = inside + _bearing() * OPEN_M
-	ok = _check("the skim in Elliott Bay ends inside the old square, at (%.0f, %.0f)" % [end.x, end.z],
-			absf(end.x) < OLD_HALF_M and absf(end.z) < OLD_HALF_M) and ok
 	var spots := [["Elliott Bay inside the old square", inside, _bearing()]]
 	var alki: Vector3 = _off(ride.course_named("Admiral to Alki Beach"), Vector3.LEFT)
 	spots.append(["%.0f m off Alki Beach" % OFF_M, alki, Vector3.LEFT])

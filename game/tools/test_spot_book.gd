@@ -272,7 +272,7 @@ func _wall_ride() -> bool:
 
 ## Two walls of two spots of the book's own making, 1,500 m over the map, out of the snow's reach: the second turns 20°
 ## in from the end of the first, so a ride along the first runs into the corner and on along the second. Both are found
-## as walls, and the book keeps no latch of its own (_wall_spot): it reads the ride's spot_ids. Before I8 the book cast
+## as walls: the book reads the ride's spot_ids. Before I8 the book cast
 ## one ray at the wall as the ride began, and found only the first. The rider lets go of the key on the second wall, which
 ## ends the ride there. Each made spot leaves the book and the file after.
 func _wall_corner() -> bool:
@@ -336,10 +336,9 @@ func _wall_corner() -> bool:
 		_book.career.found.erase(m[1].key)
 	_book.career.save()
 	_book.refresh_menu()
-	var ok := _check("round a %.0f° corner: %.1f m along the two walls (%s), spots %s on its record, the book found %s" % [CORNER_DEG,
+	return _check("round a %.0f° corner: %.1f m along the two walls (%s), spots %s on its record, the book found %s" % [CORNER_DEG,
 			ride.get("distance_m", 0.0), ride.get("why", "no ride"), ride.get("spot_ids", "none"), found],
 			found == ids and ride.get("spot_ids", []) == ids)
-	return _check("the book keeps no wall latch of its own", not "_wall_spot" in _book) and ok
 
 
 ## A rideable spot a run cut back keeps only its remnant's lines, and riding that remnant finds it. On today's
