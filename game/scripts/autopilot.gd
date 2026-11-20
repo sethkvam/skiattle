@@ -2,12 +2,13 @@ extends RefCounted
 ## Rides a course the way a careful skier would, for the headless ride test (tools/test_runs.gd)
 ## and a demo: it steers at a point ahead on the line (pure pursuit, looking further ahead the
 ## faster it goes), brakes so that it reaches every turn ahead slow enough to hold at most a_lat of
-## sideways acceleration and every lip ahead (where the rider would leave the snow: _leaves()) slow enough
-## to land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step: a second
+## sideways acceleration and every lip ahead (where the snow steepens or drops away) slow enough to
+## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step: a second
 ## under 0.6 m/s, counted only while the rider is up and since its last put-back. Before
 ## water it lets the speed run instead, as a pond skim needs it, braking only for lips, and for those
-## only to land short of a crash. In the air it does no tricks (it holds every trick key at nothing),
-## tucks, as its lips' flights are planned (_flight_efh()), and keeps its skis on the way it flies. After a fall it rejoins the line ahead,
+## only to land short of a crash. In the air it does no tricks (it holds every trick key at nothing), stands up out of
+## its tuck but on that run-in, as its lips' flights are planned (_flight_efh()), and keeps its skis on the way it
+## flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
 ## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
 ## (_read_snow()). Its plan carries each step back with carry_back(), which the rivals' table (rivals.gd's Bot) shares.
@@ -25,16 +26,15 @@ const RUN_IN_M := 100.0  # m before water it brakes only for lips, to land short
 const BRAKE_SLACK := 1.5  # m/s over the speed it allows before it brakes ...
 const RUN_IN_SLACK := 1.0  # ... and on the run-in, where a lip's speed lands up to the crash: the 1 m/s over it _lip_speed() counts
 const RES := 0.5  # m between readings of the snow under the line
+## rad (8°) the snow steepens by within RES at a lip: less lands clean at 27 m/s. On the terrain the floor snap holds
+## the rider down some of these (Rider.SNAP_OFF lets go only of a takeoff), but metres beside the line it can fly off
+## them: reading only where it leaves the snow under the line moved two runs to fail and added falls (task I18).
+const LIP_STEEPENS := 0.14
 const LIP_V_MIN := 3  # m/s, the speeds it flies off a lip at ...
 const LIP_V_MAX := 27  # ... in 1 m/s steps
 const LIP_EFH := Rider.EFH_CRASH - 0.5  # m it lands off a lip at most: hard, but 0.5 m short of a crash
 const FLIGHT_M := 60.0  # m past a lip it looks for the landing in, and s: a flight past either is unknown, not
 const FLIGHT_S := 10.0  # ... soft (task I12)
-## rad (10°) steeper than under the line the snow can be where the rider rides, up to 4 m beside it: off Cowboy Cliffs'
-## line (Stevens) it left a 50.6° floor at 468 m where the line reads 37-40°, and off Lower Canuck's (Baker) and High
-## Point's bluff path, where the line reads 47-51°, both short of the snap's 55° (task I12). Snow steeper than the floor
-## less this may throw it (_leaves()).
-const BESIDE_STEEPER := 0.17
 const REJOIN_M := 3.0  # m off the line it counts as back on it after a fall
 const REJOIN_AHEAD_M := 80.0  # m ahead it looks for the line below it
 const LOOK_S := 0.7  # s ahead it looks for a trunk or a lift tower to steer round
@@ -45,18 +45,15 @@ var v_cap := V_CAP   # m/s
 var s := 0.0         # arc length reached
 var v_max := 0.0     # the speed it allows now
 ## Bodies its reading of the snow looks through: a race's ground strip, whose triangles read a few cm off the
-## terrain's own heights at 0.5 m apart: pitches that aren't there.
+## terrain's own heights at 0.5 m apart, enough to pass LIP_STEEPENS and brake for lips that aren't there.
 var through: Array[RID] = []
 var _stuck := 0.0
 var _clock := 0.0  # the rider's clock on its last frame: place() starts it again, so a smaller one is a put-back
 var _rejoin := false
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every metre (INF: no lip)
-var _takeoff := PackedByteArray()  # 1 where the snow read every RES is a takeoff's (Rider.is_takeoff())
-var _tilt := PackedFloat32Array()  # m the snow read every RES falls over RES down its own fall line, across the line too
-var _cda := 0.0  # m², the drag area its flights fly with: the rider's tucked one (rider_profile.gd's cda_tuck)
-var _face := 0.0  # m a drop over RES steeper than the rider's floor_max_angle: no floor, to land on or to ride
-var _steep := 0.0  # m a drop over RES steeper than that less BESIDE_STEEPER: it may leave the snow there
+var _cda_up := 0.0  # m², the drag area its flights fly with, standing (rider_profile.gd's cda_up) ...
+var _cda_tuck := 0.0  # ... and tucked, on a skim's run-in
 var _profile: Resource = null  # the rider's plank (rider_profile.gd): its brake and push set the plan
 
 
@@ -108,11 +105,12 @@ func drive(r, delta: float) -> void:
 	if dodge != 0.0:
 		r.steer = dodge
 	# A pond skim takes all the speed there is: no braking on the water (it would only sink the
-	# rider) and on the run-in only for a lip, tucked. In the air it tucks, as _flight_efh() flies.
+	# rider) and on the run-in only for a lip, tucked, in the air too. Elsewhere in the air it stands up out of its tuck,
+	# as _flight_efh() flies.
 	var skim: bool = r.on_water or course.water_ahead(s, RUN_IN_M) < INF
 	v_max = allowed(s, not skim)
 	r.brake = spd > v_max + (RUN_IN_SLACK if skim else BRAKE_SLACK) and not r.on_water
-	r.tuck = skim or not r.on_snow or (not r.brake and spd < v_max - 2.0)
+	r.tuck = skim or (r.on_snow and not r.brake and spd < v_max - 2.0)
 	if counting:
 		_stuck = _stuck + delta if spd < 0.6 else 0.0
 	r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
@@ -219,8 +217,7 @@ func _drop(u: float, w: float) -> float:
 
 ## The snow under the line, every RES, read once: the higher of the terrain's height and what a ray
 ## from just over the line meets (a deck, a roof, a bridge, water). The line's own points can be 6 m
-## apart, too far to show a bank or a ledge between them. Then the speed for every lip on it, flown with the rider's
-## tucked drag.
+## apart, too far to show a bank or a ledge between them. Then the speed for every lip on it.
 func _read_snow(r) -> void:
 	var terrain: Node = r.get_parent().get_node_or_null("Terrain3D")
 	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
@@ -228,45 +225,36 @@ func _read_snow(r) -> void:
 	var skip: Array[RID] = [r.get_rid()]
 	skip.append_array(through)
 	_snow.resize(n)
-	_takeoff.resize(n)
-	_tilt.resize(n)
 	for i in n:
 		var p: Vector3 = course.point_at(i * RES)
 		var y := -INF
-		var up := Vector3.UP  # the snow's normal
 		if terrain:
 			var h: float = terrain.data.get_height(p)
 			if not is_nan(h):
 				y = h
-				var tn: Vector3 = terrain.data.get_normal(p)
-				if not is_nan(tn.y):
-					up = tn
 		# From just over the snow, so as not to read a roof the line runs under.
 		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40.0,
 				r.collision_mask, skip)
 		var hit := space.intersect_ray(q)
-		_takeoff[i] = 0
-		if not hit.is_empty() and hit.position.y >= y:
-			y = hit.position.y
-			up = hit.normal
-			_takeoff[i] = 1 if Rider.is_takeoff(hit.collider) else 0
+		if not hit.is_empty():
+			y = maxf(y, hit.position.y)
 		_snow[i] = y if y > -INF else p.y - Course.LINE_OVER_M
-		_tilt[i] = RES * sqrt(maxf(1.0 - up.y * up.y, 0.0)) / maxf(up.y, 0.01)
 	_lip.resize(int(course.length) + 2)
 	_lip.fill(INF)
-	_cda = r.profile.cda_tuck
-	_face = tan(r.floor_max_angle) * RES
-	_steep = tan(r.floor_max_angle - BESIDE_STEEPER) * RES
+	_cda_up = r.profile.cda_up
+	_cda_tuck = r.profile.cda_tuck
+	var face := tan(r.floor_max_angle) * RES  # a drop this steep is no floor to land on
 	for i in range(4, n - 1):
-		var before := _launch(i)
-		if not is_nan(before):
+		var before := atan((_snow[i - 4] - _snow[i]) / (4.0 * RES))  # pitch over the 2 m before, + down
+		if atan((_snow[i] - _snow[i + 1]) / RES) - before > LIP_STEEPENS:
 			var m := int(i * RES)
+			var run_in: bool = course.water_ahead(m, RUN_IN_M) < INF
 			var efh := []
 			for v in range(LIP_V_MIN, LIP_V_MAX + 1):
-				efh.append(_flight_efh(i, before, float(v)))
+				efh.append(_flight_efh(i, before, float(v), face, run_in))
 			# On the run-in to water a brake costs the skim, and sinking ends the ride where a hard landing doesn't, so there
 			# it takes a lip as fast as lands short of a crash, not half a metre short (task T5).
-			var target: float = Rider.EFH_CRASH if course.water_ahead(m, RUN_IN_M) < INF else LIP_EFH
+			var target: float = Rider.EFH_CRASH if run_in else LIP_EFH
 			_lip[m] = minf(_lip[m], _lip_speed(efh, target))
 
 
@@ -278,7 +266,7 @@ func _read_snow(r) -> void:
 ## which more speed carries onto steeper snow), the top of the fastest good range. A cap that lands
 ## less than 0.5 m softer than riding on through (a drop onto flat, as hard at any speed) is none, but
 ## at a target of the crash itself (the run-in to water's), not where riding through would crash. A flight
-## past the look-ahead (INF) is never good: unknown, not soft.
+## past the look-ahead (INF) is never good: unknown, not soft (task I12).
 func _lip_speed(efh: Array, target: float) -> float:
 	var n := efh.size()
 	var worst := []
@@ -305,41 +293,13 @@ func _lip_speed(efh: Array, target: float) -> float:
 	return float(LIP_V_MIN + top)
 
 
-## The pitch (+ down) over the 2 m before reading i, along which the rider leaves the snow there if it leaves it there
-## at LIP_V_MAX (_leaves()); NAN where it rides on at every speed, or isn't on the snow (it came down a face to it).
-func _launch(i: int) -> float:
-	if _snow[i - 1] - _snow[i] > _face:
-		return NAN
-	var before := atan((_snow[i - 4] - _snow[i]) / (4.0 * RES))
-	return before if _leaves(i, before, LIP_V_MAX) else NAN
-
-
-## Whether the rider going v m/s along the pitch `before` (+ down) leaves the snow at reading i, as rider.gd does. Its
-## floor snap (Rider.FLOOR_SNAP) holds it on the terrain, a model, a roller or a berm wherever there is a floor within
-## reach under it (_snap_holds()), so there it leaves only where the snow past i is no floor (steeper than
-## floor_max_angle: a face), or may be none beside the line (at the top of snow within BESIDE_STEEPER of that), or falls
-## further from its way in a physics frame than the snap reaches. Riding up a takeoff (Rider.is_takeoff()), where
-## Godot's own snap lets go as the velocity points up, it leaves where the snow past the lip turns down from its way by
-## more than Rider.SNAP_OFF.
-func _leaves(i: int, before: float, v: float) -> bool:
-	var drop := _snow[i] - _snow[i + 1]
-	if drop > _face or (maxf(drop, _tilt[i + 1]) > _steep and maxf(_snow[i - 1] - _snow[i], _tilt[i]) <= _steep):
-		return true
-	if _takeoff[i] == 1 and before < 0.0 and atan(drop / RES) - before > Rider.SNAP_OFF:
-		return true
-	var frame := v * cos(before) / Engine.physics_ticks_per_second  # m along the line in a frame
-	return frame * (drop / RES - tan(before)) > Rider.FLOOR_SNAP
-
-
-## The EFH of the landing when the rider leaves reading i at v m/s along the pitch before it (+ down): 0 where it rides
-## on (_leaves()), for an air too short (Rider.LAND_AIR_S) to count as a landing, or for one that comes down past the
-## line's end; INF, unknown, for one that comes down past FLIGHT_M or FLIGHT_S. It flies as rider.gd's _in_air() does,
-## a physics frame at a time: gravity, then the drag of a tuck (_cda; drive() tucks in the air), then the move.
-func _flight_efh(i: int, before: float, v: float) -> float:
-	if not _leaves(i, before, v):
-		return 0.0
+## The EFH of the landing flown off reading i at speed v along the pitch before it (+ down): 0 for an air too short
+## (Rider.LAND_AIR_S) to count as a landing or one that comes down past the line's end; INF, unknown, for one that
+## comes down past FLIGHT_M or FLIGHT_S. It flies as rider.gd's _in_air() does, a physics frame at a time: gravity,
+## then the drag of the rider standing, or tucked as drive() holds it in the air on a skim's run-in, then the move.
+func _flight_efh(i: int, before: float, v: float, face: float, tucked := false) -> float:
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var k := 0.5 * Rider.RHO * _cda / Rider.MASS
+	var k := 0.5 * Rider.RHO * (_cda_tuck if tucked else _cda_up) / Rider.MASS
 	var vx := v * cos(before)
 	var vy := -v * sin(before)
 	var x := 0.0
@@ -359,7 +319,7 @@ func _flight_efh(i: int, before: float, v: float) -> float:
 			return 0.0
 		if y > lerpf(_snow[i + j - 1], _snow[i + j], x / RES - (j - 1)):
 			continue
-		if _snow[i + j - 1] - _snow[i + j] > _face:  # down the face, not on floor yet
+		if _snow[i + j - 1] - _snow[i + j] > face:  # down the face, not on floor yet
 			continue
 		if t < Rider.LAND_AIR_S:
 			return 0.0
