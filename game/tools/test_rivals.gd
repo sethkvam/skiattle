@@ -9,8 +9,9 @@
 #   4. a rival knocked down holds the grudge across a restart, rides faster for it, and comes for the rider;
 #      a rival with no grudge doesn't;
 #   5. the name tags (task U5): in a race with part 1's ghost out, at 1920 x 1080 and 1280 x 720, at the count and 2, 5
-#      and 10 s into the race on the chase camera, no two shown tags cover each other on the screen, a hidden one is
-#      hidden by the rule, and the nearest rival's is shown.
+#      and 10 s into the race on the chase camera, no two shown tags cover each other on the screen or are cut off by
+#      its edge, a hidden one is hidden by the rule, and the nearest rival's is shown; and the same with the field
+#      moved onto one spot near the top of the screen, so that the top hides some of them.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd [-- [--grudge n] <run> ...]
 # With the names of runs, part 3 races only those; with --grudge, with that many knocks held by each rival. The
 # files and the ghosts go in a scratch folder (tools/scratch.gd), never the player's. Each race of part 3 prints a hash of
@@ -32,6 +33,8 @@ const TAG_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
 const TAG_SHOTS_S := [2.0, 5.0, 10.0]   # s of the race clock, as capture_ride.gd's race frames
 const TAG_DELAY_S := 1.0                # s the rider waits after the count, as capture_ride.gd's race: the field gets ahead
 const TAG_COUNT_FRAMES := 30            # into the count, as capture_ride.gd's ride_race_count.png
+const TAG_CROWD_PX := 150.0             # px from the top the crowded field's feet stand: room over them for a tag or two
+const TAG_CROWD_M := 25.0               # m from the camera the nearest of them stands
 const TAG_PX := 2.0                     # px a shown tag may sit off the point over its rider, and the clearance _room() asks: the layout's whole pixels
 
 var _first_ghost = null  # part 1's ride, read back from its file: part 5's ghost
@@ -454,14 +457,24 @@ func _tags(ride: Node) -> bool:
 			while ride.clock < when and ride.state == ride.State.RIDE:
 				await physics_frame
 			ok = _tag_check(ride, "%s, %.0f s in" % [at, when]) and ok
+		# Then the field moved onto one spot near the top of the screen, the ghost nearest and the rivals a metre apart behind
+		# it, between two physics frames: the tags stack up from there until the top hides the rest, and the nearest rival's
+		# is shown though the ghost is nearer. The next start puts them back.
+		var cam: Camera3D = get_root().get_camera_3d()
+		var spot := Vector2(get_root().get_visible_rect().size.x / 2.0, TAG_CROWD_PX)
+		var crowd: Array = ([ride.ghosts.figure] if ride.ghosts.figure else []) + ride.others.map(func(o): return o.rider)
+		for i in crowd.size():
+			crowd[i].global_position = cam.project_position(spot, TAG_CROWD_M + i)
+		ok = _tag_check(ride, "%s, crowded %.0f px from the top" % [at, TAG_CROWD_PX]) and ok
 	ride.show_menu()
 	await physics_frame
 	get_root().size = was
 	return ok
 
 
-## The tags now, from the camera that looks. No two shown tags' screen rects cross. A shown tag holds its text's measured
-## size, and a HUD tag stands over the point unproject_position() gives for its rider. A tag hidden in front of the camera
+## The tags now, from the camera that looks. No two shown tags' screen rects cross. A shown tag lies wholly on the screen
+## and holds its text's measured size, and a HUD tag stands over the point unproject_position() gives for its rider,
+## centred on it unless held at an edge of the screen. A tag hidden in front of the camera
 ## has that point off the screen, or no room in the column over it (_room()). The nearest rival on the screen has its tag
 ## shown. Each rival's names it in white, or in one colour for a grudge, and the ghost's names it in a colour of its own.
 func _tag_check(ride: Node, when: String) -> bool:
@@ -481,15 +494,18 @@ func _tag_check(ride: Node, when: String) -> bool:
 			if shown[i].rect.intersects(shown[j].rect):
 				faults.append("%s %s and %s %s cross" % [shown[i].text, _px(shown[i].rect), shown[j].text, _px(shown[j].rect)])
 	for r in shown:
-		if r.hud and (absf(r.rect.get_center().x - r.at.x) > TAG_PX or r.rect.end.y > r.at.y + TAG_PX):
+		var x := clampf(r.at.x - r.rect.size.x / 2.0, 0.0, screen.size.x - r.rect.size.x)  # centred, or held at an edge
+		if r.hud and (absf(r.rect.position.x - x) > TAG_PX or (r.rect.end.y > r.at.y + TAG_PX and r.rect.position.y > TAG_PX)):
 			faults.append("%s %s isn't over its rider's point %.0f,%.0f" % [r.text, _px(r.rect), r.at.x, r.at.y])
+		if not screen.encloses(r.rect):
+			faults.append("%s %s is cut off by the screen's edge" % [r.text, _px(r.rect)])
 		if r.rect.size.x < r.measured.x or r.rect.size.y < r.measured.y:
 			faults.append("%s %s is smaller than its text, %.0fx%.0f" % [r.text, _px(r.rect), r.measured.x, r.measured.y])
 	for r in front:
 		if r.text == "":
 			faults.append("%s has no tag" % r.name)
 		elif not r.shown and screen.has_point(r.at):
-			var room = _room(r, shown)
+			var room = _room(r, shown, screen)
 			if room != null:
 				faults.append("%s is hidden with room for it at %s" % [r.text, _px(room)])
 	var seen: Array = front.filter(func(r): return r.rival and screen.has_point(r.at))
@@ -558,16 +574,17 @@ func _tag_rows(ride: Node, cam: Camera3D, layer: Node) -> Array:
 	return out
 
 
-## A place for hidden tag r in the column over its point, on the screen and TAG_PX clear of every shown tag: room it was
-## hidden from. The lowest such place has its foot on that point or TAG_PX over a shown tag's top, so those are tried.
-## null if there is none.
-static func _room(r: Dictionary, shown: Array):
+## A place for hidden tag r in the column over its point (held on the screen sideways), on the screen and TAG_PX clear of
+## every shown tag: room it was hidden from. The lowest such place has its foot on that point or TAG_PX over a shown tag's
+## top, so those are tried. null if there is none.
+static func _room(r: Dictionary, shown: Array, screen: Rect2):
 	var size: Vector2 = r.rect.size
+	var x := clampf(r.at.x - size.x / 2.0, 0.0, screen.size.x - size.x)
 	var feet := [r.at.y]
 	for s in shown:
 		feet.append(s.rect.position.y - TAG_PX)
 	for foot in feet:
-		var place := Rect2(r.at.x - size.x / 2.0, foot - size.y, size.x, size.y)
+		var place := Rect2(x, foot - size.y, size.x, size.y)
 		if foot > r.at.y or place.position.y < TAG_PX:
 			continue
 		if not shown.any(func(s): return s.rect.intersects(place.grow(TAG_PX))):

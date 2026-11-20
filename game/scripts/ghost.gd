@@ -76,8 +76,8 @@ static func draw(f, state: Dictionary, delta: float) -> void:
 
 
 ## A figure to draw snapshots with, on the plank of that kind: a Rider with its physics off and no
-## collider, see-through. Its Tag labels it.
-static func make_figure(root: Node, kind: String, label: String) -> CharacterBody3D:
+## collider, see-through. Its name tag is on the HUD (scripts/name_tags.gd), reading Keeper.tag().
+static func make_figure(root: Node, kind: String) -> CharacterBody3D:
 	var f: CharacterBody3D = Rider.new()
 	var path := "res://riders/%s.tres" % kind
 	if ResourceLoader.exists(path):
@@ -87,16 +87,6 @@ static func make_figure(root: Node, kind: String, label: String) -> CharacterBod
 	f.collision_layer = 0
 	f.collision_mask = 0
 	_see_through(f)
-	var tag := Label3D.new()
-	tag.name = "Tag"
-	tag.text = label
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0.0, 2.3, 0.0)
-	tag.font_size = 48
-	tag.pixel_size = 0.008
-	tag.outline_size = 10
-	tag.modulate = Color(0.75, 0.9, 1.0, 0.8)
-	f.add_child(tag)
 	return f
 
 
@@ -239,9 +229,13 @@ class Keeper:
 		best = Track.read(path_of(recording.key, category))
 		if best == null:
 			return
-		figure = _ghost.make_figure(root, best.kind, "Your best" if category == Bests.CLEAN else "Your assisted best")
+		figure = _ghost.make_figure(root, best.kind)
 		_read_gaps(_course)
 		_ghost.draw(figure, best.at(0.0), 1.0)
+
+	## What the ghost's name tag reads: whose best it is.
+	func tag() -> String:
+		return "Your best" if category == Bests.CLEAN else "Your assisted best"
 
 	## Each physics frame of the ride, at time t, before the rider moves: so the rider is where it was a frame
 	## ago, and the ghost goes where it is about to be, the two a frame's move on together.
