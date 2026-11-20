@@ -115,7 +115,8 @@ func _lay_ground(line) -> void:
 		ride.get_parent().add_child(_ground)
 
 
-## A rival on the course, off m right of the line at the start. seen: it rides with the rider, and can touch it.
+## A rival on the course, off m right of the line at the start. seen: it rides with the rider, and can touch it. Seen, its
+## name tag is on the HUD (scripts/name_tags.gd), in the grudge's colour if it starts the stage holding one.
 func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 	var others: Array = ride.others
 	if others.size() == _pool.size():
@@ -123,21 +124,10 @@ func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 		n.name = "Rider%d" % (_pool.size() + 2)
 		n.profile = ride.profiles[0]  # the others ride skis whatever the rider picked: their limits were measured on skis (README, Ghosts and rivals)
 		ride.get_parent().add_child(n)
-		var tag := Label3D.new()
-		tag.name = "Tag"
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.position = Vector3(0.0, 2.3, 0.0)
-		tag.font_size = 64
-		tag.pixel_size = 0.008
-		tag.outline_size = 12
-		n.add_child(tag)
 		n.set_physics_process(false)
 		_pool.append(n)
 	var r: CharacterBody3D = _pool[others.size()]
 	var grudge: int = ride.career.grudge(rival.id)
-	var tag: Label3D = r.get_node("Tag")
-	tag.text = rival.name
-	tag.modulate = Color(1.0, 0.45, 0.35) if grudge > 0 else Color.WHITE
 	r.visible = seen
 	_place(r, 0.0, off)
 	var lines = rival_lines()
@@ -151,7 +141,7 @@ func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 		bot.target = ride.rider
 	lines.prepare(bot, r, rival.line, rival.side)
 	others.append({"id": rival.id, "name": rival.name, "cap": limits.v_cap, "seen": seen, "rider": r, "bot": bot, "s": 0.0,
-			"t": 0.0, "still": 0.0, "done": false, "finish": INF, "touched": -INF})
+			"t": 0.0, "still": 0.0, "done": false, "finish": INF, "touched": -INF, "grudge": grudge})
 
 
 ## The others' progress: in at the finish, out of the heat after OUT_S standing still or past
