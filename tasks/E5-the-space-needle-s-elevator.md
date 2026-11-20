@@ -1,7 +1,6 @@
 # E5: The Space Needle's elevator to the top house
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: E2
 Branch: night/E5-the-space-needle-s-elevator
@@ -29,12 +28,36 @@ Makefile, the README's "Secret buildings".
 
 ## Done when
 
-- [ ] The deck's height and the elevator's ride match their cited figures within 5 %, or the stretch's effect is reported.
-- [ ] A headless test rides the autopilot in the door, up, along the deck and out with no wall hit, and the find survives a restart.
-- [ ] The Needle's outside still passes the `64_verify_models` ray checks, and the city rides every run.
+- [x] The deck's height and the elevator's ride match their cited figures within 5 %, or the stretch's effect is reported.
+- [x] A headless test rides the autopilot in the door, up, along the deck and out with no wall hit, and the find survives a restart.
+- [x] The Needle's outside still passes the `64_verify_models` ray checks, and the city rides every run.
 
 ## Comments
 
 ### 2026-11-11
 
 Filed from E2, which took Suzzallo's Reading Room (README, "Suzzallo's Reading Room").
+
+### 2026-11-20
+
+Closed by `7518d16` (the build, the elevators that go either way, the test, the gate step) and `1d87514` (README, "The
+Space Needle's deck").
+
+- The stretch: the deck stands 317.0 m over the engine's ground at the Needle's foot, 158.5 m in life (520 ft, cited:
+  Space Needle, Fact Sheet: The New Experiences). The deck's height and the ride's 41 s (Space Needle, FAQ) are kept,
+  and the stretch goes into the cars' speed, 7.84 m/s against the published 4.06 m/s (800 ft a minute) or 4.47 m/s
+  (10 mph). `test_secrets.gd` reads the deck at 158.50 m in life (+0.0 %) and times the rides at 40.98 s up and 41.00 s
+  down. The glass checks too (2.13 m by 3.35 m, 48 panels), and the top house is 43.75 m wide against 138 ft (+4.0 %).
+- The way down is the second elevator, on the core's next face. Its car, its speed and its face are game values (README).
+- The ride: 110.0 s on skis and on the board, every mark passed, no wall hit, no fall. The find fires once and is saved.
+  After a restart the Needle is still found, its door open and named, and its run comes after the hand-picked runs.
+- The outside: `secret_needle.py --verify` runs `64_verify_models`' ray check on the cut shell: 3,131 hits, median
+  0.321 m, 92.1 % within 2 m, the same as the uncut shell. It also finds all 2,732 deck vertices inside the top house,
+  nothing in the lanes on the snow, and no point within 2.5 m of the line that `course.locate()` would put on another
+  stretch. The city rides every run: `city_runs_ski` and `city_runs_snowboard`, 21 of 21 each.
+- The gate: `tools/validate.sh quick` (ok in 83 s); `needle_built`, `secrets`, `secrets_restart` (3 steps in 41 s);
+  `city_runs_ski`, `city_runs_snowboard` (262 s); `progression`, `progression_restart`, `free_ride`, `features`,
+  `walker` (5 steps in 155 s).
+
+Nobody has looked at it: `capture_ride.gd -- needle` leaves its views for a display. After the merge, the main checkout
+needs `make needle` (4 s and the import, 30 s), or the nightly gate's `needle_built` step fails.
