@@ -6,9 +6,8 @@ extends RefCounted
 ## land short of a crash, tucks or skates otherwise, and jumps when it is stuck at a step: a second
 ## under 0.6 m/s, counted only while the rider is up and since its last put-back. Before
 ## water it lets the speed run instead, as a pond skim needs it, braking only for lips, and for those
-## only to land short of a crash. In the air it does no tricks (it holds every trick key at nothing), stands up out of
-## its tuck but on that run-in, as its lips' flights are planned (_flight_efh()), and keeps its skis on the way it
-## flies. After a fall it rejoins the line ahead,
+## only to land short of a crash. In the air it does no tricks (it holds every trick key at nothing) and keeps its
+## skis on the way it flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
 ## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
 ## (_read_snow()). Its plan carries each step back with carry_back(), which the rivals' table (rivals.gd's Bot) shares.
@@ -52,8 +51,9 @@ var _clock := 0.0  # the rider's clock on its last frame: place() starts it agai
 var _rejoin := false
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every metre (INF: no lip)
-var _cda_up := 0.0  # m², the drag area its flights fly with, standing (rider_profile.gd's cda_up) ...
-var _cda_tuck := 0.0  # ... and tucked, on a skim's run-in
+## m², the drag area its flights fly with: the rider's tucked one (rider_profile.gd's cda_tuck), the least it can hold
+## in the air, so that a flight lands no softer than planned whether drive() has it tucked or standing there.
+var _cda := 0.0
 var _profile: Resource = null  # the rider's plank (rider_profile.gd): its brake and push set the plan
 
 
@@ -105,12 +105,11 @@ func drive(r, delta: float) -> void:
 	if dodge != 0.0:
 		r.steer = dodge
 	# A pond skim takes all the speed there is: no braking on the water (it would only sink the
-	# rider) and on the run-in only for a lip, tucked, in the air too. Elsewhere in the air it stands up out of its tuck,
-	# as _flight_efh() flies.
+	# rider) and on the run-in only for a lip, tucked.
 	var skim: bool = r.on_water or course.water_ahead(s, RUN_IN_M) < INF
 	v_max = allowed(s, not skim)
 	r.brake = spd > v_max + (RUN_IN_SLACK if skim else BRAKE_SLACK) and not r.on_water
-	r.tuck = skim or (r.on_snow and not r.brake and spd < v_max - 2.0)
+	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
 	if counting:
 		_stuck = _stuck + delta if spd < 0.6 else 0.0
 	r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
@@ -241,8 +240,7 @@ func _read_snow(r) -> void:
 		_snow[i] = y if y > -INF else p.y - Course.LINE_OVER_M
 	_lip.resize(int(course.length) + 2)
 	_lip.fill(INF)
-	_cda_up = r.profile.cda_up
-	_cda_tuck = r.profile.cda_tuck
+	_cda = r.profile.cda_tuck
 	var face := tan(r.floor_max_angle) * RES  # a drop this steep is no floor to land on
 	for i in range(4, n - 1):
 		var before := atan((_snow[i - 4] - _snow[i]) / (4.0 * RES))  # pitch over the 2 m before, + down
@@ -251,7 +249,7 @@ func _read_snow(r) -> void:
 			var run_in: bool = course.water_ahead(m, RUN_IN_M) < INF
 			var efh := []
 			for v in range(LIP_V_MIN, LIP_V_MAX + 1):
-				efh.append(_flight_efh(i, before, float(v), face, run_in))
+				efh.append(_flight_efh(i, before, float(v), face))
 			# On the run-in to water a brake costs the skim, and sinking ends the ride where a hard landing doesn't, so there
 			# it takes a lip as fast as lands short of a crash, not half a metre short (task T5).
 			var target: float = Rider.EFH_CRASH if run_in else LIP_EFH
@@ -296,10 +294,10 @@ func _lip_speed(efh: Array, target: float) -> float:
 ## The EFH of the landing flown off reading i at speed v along the pitch before it (+ down): 0 for an air too short
 ## (Rider.LAND_AIR_S) to count as a landing or one that comes down past the line's end; INF, unknown, for one that
 ## comes down past FLIGHT_M or FLIGHT_S. It flies as rider.gd's _in_air() does, a physics frame at a time: gravity,
-## then the drag of the rider standing, or tucked as drive() holds it in the air on a skim's run-in, then the move.
-func _flight_efh(i: int, before: float, v: float, face: float, tucked := false) -> float:
+## then the drag of a tuck (_cda), then the move.
+func _flight_efh(i: int, before: float, v: float, face: float) -> float:
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	var k := 0.5 * Rider.RHO * (_cda_tuck if tucked else _cda_up) / Rider.MASS
+	var k := 0.5 * Rider.RHO * _cda / Rider.MASS
 	var vx := v * cos(before)
 	var vy := -v * sin(before)
 	var x := 0.0

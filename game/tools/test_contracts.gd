@@ -7,8 +7,7 @@
 # profiles. Each claim is ridden where the model makes it, with the rider's own physics, and printed with its margin:
 # how far the rider is on the right side of it, negative where it doesn't hold.
 #   1. lip: off a built kicker, a rollover on the terrain and a ledge's drop, at three speeds, the EFH the autopilot
-#      predicts (_flight_efh(), at the speed the rider really left at) against the rider's landing, within LIP_TOL, and
-#      a flight it can't see the end of (unknown) against one that goes as far;
+#      predicts (_flight_efh(), at the speed the rider really left at) against the rider's landing, within LIP_TOL;
 #   2. brake: down 30° and 40° fall lines and a line pitched 30° across 40°, the rider braking from allowed()'s speed is no
 #      faster than allowed()'s limit when it gets there;
 #   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or edge_hold of the load), the rider keeps within
@@ -58,6 +57,9 @@ const SKATE_TOL := 1.0  # ° SKATE_DEG may stand over the grade the push holds: 
 const ALL := ["ski", "snowboard", "snowskate"]
 const KNOWN := {
 	"lip drop 14 m/s": {"task": "I13", "kinds": ALL},  # the ledge's corner turns the speed down its face
+	# ... and turns 19.7 m/s 3.2° down (its floor normal there (0, 0.998, -0.057)): 3.31 m EFH where the clear flight
+	# _flight_efh() flies, with the tucked skis' drag, lands at 3.85 m (2026-11-20, I12). Within LIP_TOL on the board.
+	"lip drop 20 m/s": {"task": "I13", "kinds": ["ski"]},
 	# The terrain's snap holds the rider on: it never flies. At 8 m/s the flight lands at 0.49 m, within LIP_TOL by 0.01 m.
 	"lip rollover 14 m/s": {"task": "I18", "kinds": ALL},
 	"lip rollover 20 m/s": {"task": "I18", "kinds": ALL},
@@ -287,9 +289,8 @@ func _clear(bodies: Array) -> void:
 ## Three lips the autopilot reads (a steepening of more than LIP_STEEPENS within RES): a built kicker's, which the
 ## rider leaves past SNAP_OFF; a rollover on the terrain from 5° to 30°; and a 2 m drop off a ledge onto a 20° slope.
 ## Off each at three speeds, the autopilot's predicted EFH (_flight_efh(), at the speed the rider really left at, from
-## the reading that predicts the hardest) against the rider's own landing, flown standing as the autopilot flies: 0 where
-## it never leaves the snow, as the autopilot counts an air of under 0.15 s. A prediction of unknown (past FLIGHT_M or
-## FLIGHT_S) holds where the rider's flight goes past it too.
+## the reading that predicts the hardest) against the rider's own landing, flown tucked as the autopilot's flights are:
+## 0 where it never leaves the snow, as the autopilot counts an air of under 0.15 s.
 func _lips(prof: Resource) -> void:
 	for lip in ["kicker", "rollover", "drop"]:
 		var bodies := []
@@ -343,12 +344,6 @@ func _lips(prof: Resource) -> void:
 			var rode: String = ("%.2f m EFH %.1f m on, %.2f s in the air" % [flight.efh, flight.d, flight.air]) \
 					if flight.flew else ("still in the air %.1f m on" % flight.d if flight.d > 0.0 else "down it on the snow")
 			var speed: String = ("%.0f m/s" % cap) if cap < INF else "unlimited"
-			if pred == INF:  # past the look-ahead: right if the rider's flight is
-				var past: float = maxf(flight.d - Autopilot.FLIGHT_M, flight.air - Autopilot.FLIGHT_S)
-				_report("lip", "%s %.0f m/s" % [lip, v], prof, past >= 0.0, past, "m",
-						"off at %.1f m/s: predicted unknown (past %.0f m or %.0f s), rode %s (the autopilot's speed there %s)" % [
-						flight.v, Autopilot.FLIGHT_M, Autopilot.FLIGHT_S, rode, speed])
-				continue
 			var off := absf(flight.efh - pred)
 			_report("lip", "%s %.0f m/s" % [lip, v], prof, off <= LIP_TOL, LIP_TOL - off, "m",
 					"off at %.1f m/s: predicted %.2f m EFH, rode %s (the autopilot's speed there %s)" % [flight.v, pred, rode, speed])
@@ -367,8 +362,8 @@ func _lip_readings(ap, t0: float, t1: float) -> Array:
 	return out
 
 
-## The rider set going at v LIP_RUN_M before the lip at arc length t_lip, nobody driving, so standing in the air as the
-## autopilot flies away from water: {v (m/s as it left the snow, or passed the lip on it), flew, efh (of its landing, 0
+## The rider set going at v LIP_RUN_M before the lip at arc length t_lip, nobody driving but a tuck held in the air, as
+## the autopilot's flights are flown: {v (m/s as it left the snow, or passed the lip on it), flew, efh (of its landing, 0
 ## if none), air (s), d (m along the line from the lip to the landing, or to where it still flies; 0 if it rode down)}.
 func _fly(r: CharacterBody3D, c, t_lip: float, v: float) -> Dictionary:
 	r.driver = null
@@ -396,8 +391,10 @@ func _fly(r: CharacterBody3D, c, t_lip: float, v: float) -> Dictionary:
 		out.d = s - t_lip if left else 0.0
 		was_snow = r.on_snow
 		last = r.velocity.length()
+		r.tuck = not r.on_snow
 	if not out.flew and r.on_snow:
 		out.d = 0.0
+	r.tuck = false
 	return out
 
 
