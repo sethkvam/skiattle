@@ -2954,8 +2954,9 @@ goes out of its far side and turns left out between the car and the next leg to 
 
 **The way down** is the second car, as a visitor comes down: a run has to end on the ground, and the cars are the way
 there. The cars are ridden straight through, in by one side and out by the other, because the autopilot looks 4 m and
-more ahead (`autopilot.gd`). The first try let the rider out of the up car's back, past which the line turned along
-the deck, and the rider steered off before the car could take it.
+more ahead (`autopilot.gd`). The first try came into the up car from outside and let the rider out of its side at the
+top, so past the car's middle the line turned along the deck, and the rider steered off at the door before the car could
+take it.
 
 | Figure | Cited | Built | Source |
 |---|---|---|---|
@@ -2988,8 +2989,9 @@ the halo first. The check also finds all 2,732 of the deck's vertices inside the
 0.20 m in.
 
 **The line passing over itself.** The deck's ring passes over the line on the snow at both cars' feet, and
-`course.locate()` finds a rider by plan alone, within 60 m along the run of where it was. On the first try the line
-into the up car came in across the ring, and the ring crossed it 60 m along the run on. A rider 0.75 m inside the ring
+`course.locate()` finds a rider by plan alone, within 60 m along the run of where it was. The second try rode each car
+straight through towards the axis, with the line into the up car coming in across the ring, and the ring crossed it
+60 m along the run on. A rider 0.75 m inside the ring
 was found on the snow 317 m below, and on the board the autopilot rode a lap more. So both lines on the snow stay inside
 the ring and run along the core's face, and the ring passes over them only where the two are more than 60 m apart along
 the run.
