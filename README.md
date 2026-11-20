@@ -2193,9 +2193,9 @@ knock the plain autopilot down once.
 Your best (or Your assisted best), smaller, slanted and pale blue, as see-through as its figure. Since task U5 they are
 drawn on the HUD (`name_tags.gd`) at 28 px, the ghost's at 24 px, whatever the distance, over the point
 `Camera3D.unproject_position()` gives 0.3 m over each rider's head (`rider_figure.gd`'s 1.75 m), and laid out every frame:
-the nearest rival on the screen first, then the rest nearest the camera first, each moving up until it clears the tags
-already placed. A tag is hidden when its rider is behind the camera or off the screen, or, the nearest rival's excepted,
-when it would have to go over the top of the screen. Before, each was a `Label3D` 0.5 m tall over its rider, and from the
+the rivals on the screen nearest the camera first, then the ghost, which isn't racing, each held on the screen sideways and
+moving up until it clears the tags already placed. A tag is hidden when its rider is behind the camera or off the screen,
+or, the first excepted, when it would have to go over the top of the screen. Before, each was a `Label3D` 0.5 m tall over its rider, and from the
 chase camera, riders abreast at the start or a field pulled ahead stand in a row on the screen: #72's renders at
 1920 × 1080 showed Wren, Kai and Ines on top of each other. `test_rivals.gd` measures every tag on the screen in First
 Hill's race with a ghost out, at 1920 × 1080 and 1280 × 720, at the count and 2, 5 and 10 s in, the rider waiting 1 s at
@@ -2203,9 +2203,9 @@ the start as `capture_ride.gd`'s race does. The `Label3D`s crossed at every one 
 and Ines's at the count, with Wren's 77 px past the screen's right edge, then three or four pairs crossing, the tags
 down to 19–29 px tall by 10 s. On the HUD none crosses another or the screen's edge at those moments, and none needs
 hiding: the rivals' tags are 43 px tall and the ghost's 38 px, at both sizes alike, since the HUD lays out in its
-1920 × 1080 canvas at either (`canvas_items` stretch). With the field moved onto one spot 150 px from the top of the
-screen, Kai's tag stands first though the ghost is nearer, the ghost's goes over it, and Ines's and Wren's are hidden,
-with no room left under the top. Each of part 3's ten races prints a hash of every rider's position and velocity at
+1920 × 1080 canvas at either (`canvas_items` stretch); at 2560 × 1080, which it lays out wider, the same tags stand 320 px further right, and Wren's needs no holding at the edge. With the
+field moved onto one spot 150 px from the top of the screen, Kai's tag stands first, Ines's goes over it, and Wren's and
+the ghost's are hidden, though the ghost is nearest, with no room left under the top. Each of part 3's ten races prints a hash of every rider's position and velocity at
 every physics frame, and all ten are the same with the tags on the HUD as with the `Label3D`s.
 
 Known limits:
@@ -2228,7 +2228,9 @@ Known limits:
 - **A rival vanishes at the line.** It leaves the course on finishing instead of riding on and stopping.
 - **A name tag shows through the scenery.** The tags are drawn over the scene, so a rival behind a building or over a
   crest still shows its name where it is, as a race game marks its rivals. Moved up out of each other's way, a tag can
-  stand a few tags' height over its rider; nothing links the two. Nobody has looked at them on a display yet.
+  stand a few tags' height over its rider; nothing links the two. A tag moves a whole row at once when the tag under it
+  comes or goes or two riders' distances swap, with no easing, which may read as a jump while the field carves. Nobody
+  has looked at them on a display yet.
 - **Nobody has played against them.** The rivals beat the plain autopilot, but a person's pace against them, the view of
   a ghost's see-through figure and the frame rate with 16 riders on a display need someone at the screen. The frame costs
   above are headless, on a shared machine.
