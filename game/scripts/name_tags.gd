@@ -57,7 +57,7 @@ func lay_out() -> void:
 		var l := _rival_label(n)
 		n += 1
 		l.text = o.name
-		l.modulate = GRUDGE if o.grudge > 0 else Color.WHITE
+		l.modulate = GRUDGE if o.get("grudge", 0) > 0 else Color.WHITE  # race_ride.gd's riders hold one; test_sound.gd's has none
 		rows.append({"rider": o.rider, "label": l, "rival": true})
 	for i in range(n, _rival_labels.size()):
 		_rival_labels[i].visible = false
