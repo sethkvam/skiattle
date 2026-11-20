@@ -8,11 +8,11 @@ Branch: -
 
 ## Task
 
-The rest of I12 (2026-11-20). I12 flew the autopilot's lips with the rider's drag, standing as it now flies, and read
-a flight past the look-ahead as unknown, but it still reads a lip wherever the snow under the line steepens by
-`LIP_STEEPENS` (8°) within `RES`. On made-up ground (`test_contracts.gd`, claim 1) a rollover on the terrain from 5° to
-30° reads as a lip that lands at 0.49, 1.57 and 3.03 m EFH at 8.1, 14.0 and 19.8 m/s, where the rider rides down it on
-the snow every time: off anything but a built takeoff the floor snap (`FLOOR_SNAP`, 0.6 m; `_snap_holds()`) holds it on. That is T2
+The rest of I12 (2026-11-20). I12 flew the autopilot's lips with the rider's tucked drag and read a flight past the
+look-ahead as unknown, but it still reads a lip wherever the snow under the line steepens by `LIP_STEEPENS` (8°) within
+`RES`. On made-up ground (`test_contracts.gd`, claim 1) a rollover on the terrain from 5° to 30° reads as a lip that
+lands at 0.49, 1.57–1.58 and 3.15–3.27 m EFH at 8.1, 14.0 and 19.8 m/s, where the rider rides down it on the snow every
+time: off anything but a built takeoff the floor snap (`FLOOR_SNAP`, 0.6 m; `_snap_holds()`) holds it on. That is T2
 and T5's "one 8° with two meanings", and it brakes the autopilot for steps the board rides down (High Point's 2 m step
 at 3,266 m, read at 33–40°, ridden down at 18 m/s; README, the autopilot's limits).
 
@@ -29,7 +29,8 @@ What the rides showed:
 
 - **The rider isn't on the line.** Down Cowboy Cliffs (Stevens) it runs 1.2–4.2 m beside the line and up to 3.8 m above
   the snow under it. It leaves the snow at 468.6 m from a floor tilted 50.6° (normal (0.372, 0.635, −0.677)), going 31°
-  down, where the line reads 37–40°; it flies 0.6 s and lands at 5.91 m EFH at 479 m. Down the bluff path on High Point
+  down, where the line reads 37–40°; it flies 0.6 s and lands at 5.91 m EFH at 479 m. With I12's drag alone it falls
+  there too, on both profiles (5.4 and 5.3 m at 478 m): the drag-free flights' caps had kept it slower. Down the bluff path on High Point
   the knee reads 9° to 50.5° under the line, all of it floor to the snap; the rider, 1.1 m beside it, is thrown.
 - **The phantom lips were holding the speed down on steep snow.** On O-Meadows (Crystal) main reads lips at 142.5–150 m,
   rolls from 7° into 18–39°, at 14 m/s. Carried back (`carry_back()`) up 35–44° snow that the brake can't hold (34.4°
@@ -37,14 +38,14 @@ What the rides showed:
   25 m/s by 100 m, leaves the snow at 111 m 2.2 m off the line, and lands at 17.4 m EFH on the board.
 - **Where the brake can't hold, the plan can't help.** Down pickhandle ridge at 1,180–1,213 m the plan wants 7–10 m/s
   and the rider goes 18–22, braking all the way, 6–7 m off the line, on snow tilted 40–50°.
-- **The bluff path's knee decides High Point's skim.** It throws the board at 9.3–9.5 m/s on every variant, and a few
-  centimetres at its edge decide whether the board lands on the 45° snow under it and keeps its speed or flies on to the
-  33° and loses 3.4 m/s: since I12 the board leaves Colman Pool at 5.89 m/s over its 5.3 stall, where it left at 8.43
-  (README, the board's skim). Reading the knee as the rider meets it should take that luck out.
+- **The bluff path's knee decides High Point's skim.** It throws the rider at 9.3–9.5 m/s on every variant, and a few
+  centimetres at its edge decide whether it lands on the 45° snow under it and keeps its speed or flies on to the 33° and
+  loses 3–4 m/s: across I12's variants the board left Colman Pool at 5.89–9.14 m/s over its 5.3 stall (8.58 as shipped;
+  README, the board's skim). Reading the knee as the rider meets it should take that luck out.
 - **Drag alone moves the falls too.** The old drag-free flights landed 0.3–0.8 m harder than the rider's, a margin that
-  covered the line's misses beside it. With the tucked rider's drag (and the autopilot tucking in the air) Northway
-  Bowl on skis strayed 22.9 m off the line; standing, as I12 shipped, every run passes with falls 15 / 19 against 15 / 14,
-  a different set of runs on each variant.
+  covered the line's misses beside it. Flown tucked with the autopilot tucking in all its airs, Northway Bowl on skis
+  strayed 22.9 m off the line; flown standing with the autopilot standing in the air, the board fell 19 times against 14
+  and its skim kept 0.59 m/s. I12 shipped tucked flights with `main`'s air tuck: falls 16 / 14 against 15 / 14.
 - **Flown along the line, a launch off steep snow lands soft.** Read where the snow under the line turns steep, those
   lips cap nothing (Cowboy Cliffs at 461.5 m, O-Meadows at 97.5 m, pickhandle ridge at 1,167–1,176 m): the rider beside
   the line launches flatter than the line's pitch and comes down harder.

@@ -1,7 +1,6 @@
 # I12: The autopilot's lips as the rider flies them
 
-State: open
-Status: blocked
+State: closed
 Lane: Rider
 Needs: I9
 Branch: night/I12-the-autopilot-s-lips-as-the-rider-flies-them
@@ -39,7 +38,7 @@ I12).
 ## Done when
 
 - [ ] `test_contracts.gd`'s lip claims that name I12 hold on every profile, and their `KNOWN` entries are gone.
-- [ ] `make rides` passes; `tools/ride_trace.sh compare` names each run that changed, and the ride review is answered.
+- [x] `make rides` passes; `tools/ride_trace.sh compare` names each run that changed, and the ride review is answered.
 
 ## Comments
 
@@ -47,3 +46,32 @@ I12).
 
 Filed by I9. The test's lip grounds are in `_lips()`; at each speed it prints the speed the rider left at, the EFH
 predicted at that speed, and the rider's own landing.
+
+### 2026-11-20: closed with its first slice; the rest is I18
+
+Closed by the PR from `night/I12-the-autopilot-s-lips-as-the-rider-flies-them`, as `tasks/README.md`'s step 2 says for a task
+too big for one PR. What shipped (48bd9cc, on main's lip readings): each lip's flight goes a physics frame at a time as
+`rider.gd`'s `_in_air()` does, with the rider's tucked drag (`cda_tuck`), the least it can hold in the air, so it lands no
+softer than planned whether `drive()` has it tucked or standing; and a flight past `FLIGHT_M` (60 m) or `FLIGHT_S` (10 s)
+reads as unknown, never good, so the 19 m/s kicker that landed at 9.29 m EFH unbraked is capped at 9 m/s. `rivals.gd`
+keys its shared lip readings by the plank's tucked drag. `test_contracts.gd` flies its rider tucked to match: the kicker's
+and the ledge's I12 claims hold on every profile but skis off the ledge at 19.7 m/s, where the ledge's corner turns the
+rider 3.2° down (its floor normal (0, 0.998, −0.057)) to 3.31 m against the clear flight's 3.85; that one is KNOWN under
+I13. The rollover at 8.1 m/s holds by 0.01 m.
+
+The first box stays unticked: the rollover at 14 and 20 m/s still reads as a lip, and is KNOWN under
+`tasks/I18-the-autopilot-s-lips-where-the-rider-leaves-the-snow.md` (Needs I12) with that box. Reading lips only where the
+rider leaves the snow was built and ridden three ways (889ab00, c49f74d): each failed two runs and added falls, since the
+rider runs metres beside the line on steep snow, where the lips the snap holds it down on had kept its speed down. I18 has
+the evidence. A standing flight with the autopilot standing in the air (9cefb93) passed every run, but the ride review
+showed it cost the board 5 falls and its skim at Colman Pool (5.89 m/s out, 0.59 over its stall); 48bd9cc replaced it.
+
+Checks on 48bd9cc: `tools/validate.sh quick --keep-going` passes every step but `scenes`, whose self-test's made-up
+checkouts lack the Suzzallo and Underground interiors (this branch doesn't touch `check_scenes.py` or its test, and PR #135
+lists it failing on untouched main). `make rides`' 11 steps, run past it, pass in 383 s: the city on skis and the board,
+Baker 45/45, Stevens 75/75 and Crystal 139/139 on both, `start_check` and `ride_order`; so do `features`, `grinds`,
+`events`, `spot_book`, `biathlon`, `survival`, `rivals`, `banked_slalom` and `resort_events`, which ride the autopilot too
+(20 steps in 1,072 s). `tools/ride_trace.sh compare` against `main` at cab5fca: every ride passes; falls 16 / 14 on skis and
+the board against 15 / 14; 234 of 560 rides moved, each named in the PR. The ride review (the `ride-reviewer` subagent, on
+9cefb93) found the standing rule's cost, README figures the rides had moved outside the diff (the rivals, the fall lines,
+the ski areas' counts, the step at 3,266 m), and test claims nothing checked; the PR answers each.
