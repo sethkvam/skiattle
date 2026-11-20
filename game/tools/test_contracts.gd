@@ -326,8 +326,7 @@ func _lips(prof: Resource) -> void:
 		var r := await _rider(prof)
 		var ap = _autopilot(c, r)
 		var t_lip: float = c.locate(Vector3(0.0, 0.0, -lip_d)).s
-		var face := tan(r.floor_max_angle) * Autopilot.RES
-		var reads := _lip_readings(ap, t_lip - 2.0, t_lip + 2.0, face)
+		var reads := _lip_readings(ap, t_lip - 2.0, t_lip + 2.0)
 		var cap := INF
 		for m in range(int(t_lip) - 2, int(t_lip) + 3):
 			cap = minf(cap, ap._lip[m])
@@ -335,7 +334,7 @@ func _lips(prof: Resource) -> void:
 			var flight := await _fly(r, c, t_lip, v)
 			var pred := 0.0
 			for read in reads:
-				pred = maxf(pred, ap._flight_efh(read[0], read[1], flight.v, face))
+				pred = maxf(pred, ap._flight_efh(read[0], read[1], flight.v))
 			var rode: String = ("%.2f m EFH %.1f m on, %.2f s in the air" % [flight.efh, flight.d, flight.air]) \
 					if flight.flew else ("still in the air %.1f m on" % flight.d if flight.d > 0.0 else "down it on the snow")
 			var speed: String = ("%.0f m/s" % cap) if cap < INF else "unlimited"
@@ -355,10 +354,10 @@ func _lips(prof: Resource) -> void:
 
 ## The readings round arc lengths t0..t1 that _read_snow() takes for a lip (_launch()), as [i, the pitch before (+ down)].
 ## None where the rider rides on at every speed: then the autopilot predicts no landing there.
-func _lip_readings(ap, t0: float, t1: float, face: float) -> Array:
+func _lip_readings(ap, t0: float, t1: float) -> Array:
 	var out := []
 	for i in range(maxi(4, int(t0 / Autopilot.RES)), mini(ap._snow.size() - 1, int(t1 / Autopilot.RES) + 1)):
-		var before: float = ap._launch(i, face)
+		var before: float = ap._launch(i)
 		if not is_nan(before):
 			out.append([i, before])
 	return out
