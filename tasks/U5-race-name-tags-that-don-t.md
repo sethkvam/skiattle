@@ -1,7 +1,7 @@
 # U5: Race name tags that don't pile up
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/U5-race-name-tags-that-don-t
@@ -35,14 +35,14 @@ at 3024 × 1898.
 
 ## Done when
 
-- [ ] Headless, in a race at 1920 × 1080 and 1280 × 720 (`get_root().size`) with a ghost, at the count and at 2, 5 and 10 s of
+- [x] Headless, in a race at 1920 × 1080 and 1280 × 720 (`get_root().size`) with a ghost, at the count and at 2, 5 and 10 s of
       the race on the chase camera, every tag in front of the camera is either shown with a screen rect (from
       `unproject_position` and the text's measured size) that intersects no other shown tag's, or hidden by the rule the PR
       states, and the nearest rival's tag is always shown.
-- [ ] The check fails on `main` as it stands at the count, and the PR shows that output.
+- [x] The check fails on `main` as it stands at the count, and the PR shows that output.
 - [ ] `test_rivals.gd` passes with no check dropped, `tools/ride_trace.sh diff` shows the race rides unchanged, and
       `tools/validate.sh` passes.
-- [ ] The `ride-reviewer` read it and the PR answers each finding.
+- [x] The `ride-reviewer` read it and the PR answers each finding.
 - [ ] A person looks at `capture_ride.gd`'s race frames at 1920 × 1080 on a display: every shown name reads, and the ghost's
       tag is told apart from the rivals'.
 
@@ -51,3 +51,28 @@ at 3024 × 1898.
 ### 2026-11-06
 
 Filed from #72's renders.
+
+### 2026-11-19
+
+The tags are drawn on the HUD now (`scripts/name_tags.gd`, built by `hud.gd`), laid out each frame: the rivals on the
+screen nearest the camera first, then the ghost, each held on the screen sideways and moving up until it clears the tags
+already placed; hidden behind the camera, off the screen, or, the first excepted, when it would go over the top. Commits
+84995ee (Branch:), 6476ec1 (the check and the race hashes), d2e938c (the layer), 6a79839, ea160e1 and 0f8adce (the README,
+the ride review's fixes).
+
+- Boxes 1 and 2: `test_rivals.gd`'s part 5, at 1920 × 1080, 1280 × 720 and 2560 × 1080, at the count, 2, 5 and 10 s and
+  with the field crowded near the top of the screen: all 15 pass on the branch and all 15 fail on `main`'s scripts (cab5fca),
+  the count included. The PR shows both.
+- Box 3, not ticked. `test_rivals.gd` passes with no check dropped (67 checks, against `main`'s 52 outside part 5, which
+  read the same), and the eleven races of parts 3 and 4 hash the same on `main`'s scripts and the branch's.
+  `tools/ride_trace.sh diff` of the city on skis is the same byte for byte (21 runs), though `test_runs.gd` takes the Ride
+  node out and so rides no race; the hashes are the evidence for the races. The steps picked for this change pass:
+  `rivals`, `events`, `resort_events`, `sound`, `progression` and `progression_restart`, and `quick`'s `tracker`, `tools`,
+  `returnkit`, `physics`, `contracts`, `rider_figure` and `ride_mode`. `quick`'s `scenes` step fails, as it does on `main`:
+  since dedb865 (G11) `tick.sh built` asks for Suzzallo's and the Underground's insides, but `tools/test_check_scenes.py`'s
+  made-up checkouts write only the library's (`:77`), so all five of its cases fail. `check_scenes.py` itself passes here.
+  Tick this box once that test is fixed and `tools/validate.sh quick` passes.
+- Box 4: the ride review found nothing that moves a ride; the PR answers its five findings.
+- Box 5, for a person: render `capture_ride.gd`'s `race` view at 1920 × 1080 (`ride_race_count.png`, `ride_race_02s.png`,
+  `_05s`, `_10s`) and check that every shown name reads and the ghost's slanted pale blue tag is told apart from the rivals'.
+  Watch too whether a tag jumping a whole row, when the one under it comes or goes while the field carves, reads badly.
