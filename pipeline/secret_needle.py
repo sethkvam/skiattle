@@ -51,7 +51,7 @@ the autopilot looks 4 m and more ahead of itself (autopilot.gd), so past a car's
 the rider comes in, or it steers off before the car takes it. Every stretch of the line on the snow stays inside the
 deck's ring in plan, and where the ring passes over it, the two are more than 60 m apart along the run, which is how far
 course.locate() looks either side of where the rider was; nearer, a rider a metre or two off the ring was found on the
-snow below and the autopilot turned back (the first try at this run).
+snow below and the autopilot turned back (the second try at this run).
 
 Choices with no source, because a skier needs them: which of the core's three faces each car runs on (the up car on the
 face nearest north, towards the Queen Anne run, and the down car on the next face round anticlockwise; the third car is
