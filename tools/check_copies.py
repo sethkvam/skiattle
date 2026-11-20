@@ -4,8 +4,10 @@
     python3 -I tools/check_copies.py [root]
 
 The pipeline's line planning (pipeline/51_runs.py for the city, r40_runs.py and r41_banked_slalom.py for the ski areas,
-secret_library.py and secret_suzzallo.py for the lines through two buildings) lays its lines on a model of the rider: how far over the snow a course's points sit, the landings the rider rides away
-from, the first metres the city's start check reads, the push and the step up its climb costs rest on. Python doesn't
+secret_library.py, secret_suzzallo.py and secret_needle.py for the lines through three buildings) lays its lines on a model
+of the rider: how far over the snow a course's points sit, the landings the rider rides away from, the first metres the
+city's start check reads, the push and the step up its climb costs rest on, and how long an elevator takes to stand the
+rider in its car, which the Needle's speed is set from (secrets.gd's LIFT_SETTLE_S). Python doesn't
 read GDScript, so each file names its copy as the game names it, and this holds every copy to the game's number: a
 change on either side fails the gate's tools step (tools/test_tools.sh) until the other follows. It reads both sides
 as text, with no Godot and no data. root is the checkout to read (default this one), so a test can point it at an
@@ -25,6 +27,8 @@ COPIES = [
     ("pipeline/r41_banked_slalom.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
     ("pipeline/secret_library.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
     ("pipeline/secret_suzzallo.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
+    ("pipeline/secret_needle.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
+    ("pipeline/secret_needle.py", "LIFT_SETTLE_S", "game/scripts/secrets.gd", "LIFT_SETTLE_S"),
     ("pipeline/51_runs.py", "EFH_CLEAN", "game/scripts/rider.gd", "EFH_CLEAN"),
     ("pipeline/51_runs.py", "EFH_CRASH", "game/scripts/rider.gd", "EFH_CRASH"),
     ("pipeline/51_runs.py", "CLIMB_V", "game/scripts/rider.gd", "CLIMB_V"),

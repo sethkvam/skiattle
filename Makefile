@@ -29,7 +29,7 @@ RUNS ?=
 
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
-.PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo underground resorts resort-runs osm fetch-crystal \
+.PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo underground needle resorts resort-runs osm fetch-crystal \
 	quick rides gate gate-city physics runs verify previews play editor captures resort-captures bench \
 	tasks env data
 
@@ -78,6 +78,11 @@ suzzallo: ## Suzzallo's shell, doors and Reading Room alone, on a built city (1 
 underground: ## the Seattle Underground under First Avenue, on a built city (under a minute; no scene to rebuild)
 	cd pipeline && $(PY) secret_underground.py
 	cd pipeline && $(PY) secret_underground.py --verify
+	$(IMPORT)
+
+needle: ## the Space Needle's shell, cut, and its elevators and deck, on a built city (under a minute; no scene to rebuild)
+	cd pipeline && $(PY) secret_needle.py
+	cd pipeline && $(PY) secret_needle.py --verify
 	$(IMPORT)
 
 # r20_lidar.py keeps each 1 km tile already gridded under data/resorts/<key>/work/ and grids only what
@@ -133,6 +138,7 @@ verify: ## the pipeline's checks against its sources, and the engine's (reports 
 	cd pipeline && $(PY) secret_library.py --verify
 	cd pipeline && $(PY) secret_suzzallo.py --verify
 	cd pipeline && $(PY) secret_underground.py --verify
+	cd pipeline && $(PY) secret_needle.py --verify
 	cd pipeline && $(PY) r60_verify.py
 	cd pipeline && $(PY) -I r62_verify_lodges.py baker
 

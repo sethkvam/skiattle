@@ -528,7 +528,40 @@ def levels_msl():
 
 
 def space_needle(k, tower_scale):
-    export_glb({"space_needle-col": space_needle_mesh(k, tower_scale)}, ASSETS / "space_needle.glb")
+    """The Needle's glb: the shell, with the observation deck's band and the elevators' shafts cut for its inside
+    (secret_needle.py, task E5)."""
+    import secret_needle
+    mesh = secret_needle.cut_shell(space_needle_mesh(k, tower_scale), space_needle_rows(k, tower_scale))
+    export_glb({"space_needle-col": mesh}, ASSETS / "space_needle.glb")
+
+
+def space_needle_rows(k, tower_scale=1.0):
+    """The Needle's shape from its lidar fit (45_space_needle.py), as space_needle_mesh() builds it: the axis, the
+    ground, the stretch, the core's and the waist's radii, the top house's underside, the rows of (Godot y, radius) the
+    top house and spire are lathed from, its apex, and the legs' radii (env, at heights zs). secret_needle.py reads the
+    same, so the inside it builds keeps within the shell."""
+    prof = json.loads((OUT / "space_needle_profile.json").read_text())
+    ground, top = prof["ground_m"], prof["top_m"]
+    s = float(structure_scale(float(top - ground), tower_scale))
+    zr = np.array(prof["profile"])
+    # Below ~28 m the 32 m search radius catches trees and the pavilion: use the
+    # leg spread instead.
+    low = zr[:, 0] < ground + 28
+    zr[low, 1] = np.minimum(zr[low, 1], 13.0)
+    waist = float(zr[(zr[:, 0] > ground + 60) & (zr[:, 0] < ground + 150), 1].min())
+    house = float(zr[(zr[:, 0] > ground + 120) & (zr[:, 1] > 1.6 * waist), 0].min() - 1.0)  # top-house underside
+    core = 0.6 * waist
+    y0 = float(engine_y(ground, k))
+
+    def y(z):
+        return y0 + s * (z - ground)  # stretched structure above the engine ground
+
+    zs = np.arange(ground - 1.0, house + 0.1, 4.0)
+    return {"axis_en": (prof["axis_e"], prof["axis_n"]), "ground_m": ground, "top_m": top, "s": s, "ground_y": y0,
+            "core": core, "waist": waist, "house_y": y(house), "base_y": y(ground - 1.0),
+            "rows": [(y(z), float(r)) for z, r in [(house, core)] + [(z, r) for z, r in zr if house <= z < top]],
+            "apex_y": y(top), "leg_bearings_deg": prof["leg_bearings_deg"],
+            "legs": [(y(z), float(r)) for z, r in zip(zs, np.maximum(np.interp(zs, zr[:, 0], zr[:, 1]) - 1.2, core + 1.0))]}
 
 
 def space_needle_mesh(k, tower_scale=1.0):
@@ -537,35 +570,20 @@ def space_needle_mesh(k, tower_scale=1.0):
     pairs on the fitted bearings follow the envelope down to the ground, around an
     elevator core of 60 % of the waist radius (an estimate; the lidar cannot
     separate core and legs at the waist)."""
-    prof = json.loads((OUT / "space_needle_profile.json").read_text())
-    ground, top = prof["ground_m"], prof["top_m"]
-    s = structure_scale(float(top - ground), tower_scale)
-    zr = np.array(prof["profile"])
-    # Below ~28 m the 32 m search radius catches trees and the pavilion: use the
-    # leg spread instead.
-    low = zr[:, 0] < ground + 28
-    zr[low, 1] = np.minimum(zr[low, 1], 13.0)
-    waist = zr[(zr[:, 0] > ground + 60) & (zr[:, 0] < ground + 150), 1].min()
-    house = zr[(zr[:, 0] > ground + 120) & (zr[:, 1] > 1.6 * waist), 0].min() - 1.0  # top-house underside
-    core = 0.6 * waist
-    ax_e, ax_n = prof["axis_e"], prof["axis_n"]
-
-    def y(z):
-        return engine_y(ground, k) + s * (z - ground)  # stretched structure above the engine ground
-
+    nd = space_needle_rows(k, tower_scale)
+    ax_e, ax_n = nd["axis_en"]
+    core = nd["core"]
     white = (232, 234, 236, 255)
     parts = []
-    V, F = lathe(ax_e, ax_n, [(y(z), r) for z, r in [(house, core)] + [(z, r) for z, r in zr if house <= z < top]],
-                 apex=y(top))
+    V, F = lathe(ax_e, ax_n, nd["rows"], apex=nd["apex_y"])
     parts.append((V, F, np.tile(white, (len(V), 1))))
-    V, F = lathe(ax_e, ax_n, [(y(ground - 1.0), core), (y(house), core)])
+    V, F = lathe(ax_e, ax_n, [(nd["base_y"], core), (nd["house_y"], core)])
     parts.append((V, F, np.tile(white, (len(V), 1))))
-    zs = np.arange(ground - 1.0, house + 0.1, 4.0)
-    env = np.interp(zs, zr[:, 0], zr[:, 1])
-    for bearing in prof["leg_bearings_deg"]:
+    legs = np.array(nd["legs"])
+    for bearing in nd["leg_bearings_deg"]:
         b = math.radians(bearing)
-        rr = np.maximum(env - 1.2, core + 1.0)
-        pts = np.column_stack([gx(ax_e + rr * math.sin(b)), [y(z) for z in zs], gz(ax_n + rr * math.cos(b))])
+        rr = legs[:, 1]
+        pts = np.column_stack([gx(ax_e + rr * math.sin(b)), legs[:, 0], gz(ax_n + rr * math.cos(b))])
         for p0, p1 in zip(pts[:-1], pts[1:]):
             V, F = beam(p0, p1, 2.2)
             parts.append((V, F, np.tile(white, (len(V), 1))))

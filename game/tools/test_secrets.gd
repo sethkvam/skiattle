@@ -1,5 +1,5 @@
-# The secret buildings (scripts/secrets.gd, tasks E1, E2 and E4), headless, against each one's cited figures: the Central
-# Library, Suzzallo's Reading Room and the Seattle Underground.
+# The secret buildings (scripts/secrets.gd, tasks E1, E2, E4 and E5), headless, against each one's cited figures: the
+# Central Library, Suzzallo's Reading Room, the Seattle Underground and the Space Needle.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_secrets.gd -- <save file>
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_secrets.gd -- --after-restart <save file>
 # First run, for each building: reads the built floors with rays and holds them to the figures within 5 %; checks the
@@ -8,15 +8,17 @@
 # the Books Spiral and out on 5th; Suzzallo: in by the south portal, the Reading Room's length and back, down the stair
 # and out of the middle portal into Red Square; the Underground, which has no elevator: down a ramp in First Avenue's
 # sidewalk, along the old sidewalk one storey under it from Cherry Street to James Street and up a ramp back to the
-# street); and leaves the finds in the save file. The second run is a new process:
+# street; the Space Needle: into the up car at the foot of the core, up it in 41 s, a lap and a fifth round the outer
+# observation deck, down the other car in 41 s and out onto the snow); and leaves the finds in the save file. The second
+# run is a new process:
 # the finds are still there, the doors still open, and the menu offers the runs, after the hand-picked ones; the library's
 # goes on up the elevator under the game's own ride (scripts/ride.gd). On a free-ride the empty car goes back down to the
 # lobby once the rider is off at the top, in no longer than its ride up, the next ride starts from it standing there, F is
 # refused all the way up, and a rider in before the car is down waits for it at the door (task I6). The elevator holds the
 # rider by ride.gd's lift hold; the first run's bare rider has a stand-in for it (LiftHolds).
 # The save file stands in for the player's, which neither run touches, and the rest go to a scratch folder
-# (tools/scratch.gd). A map without a building's inside fails: `make library`, `make suzzallo` and `make underground`
-# build them.
+# (tools/scratch.gd). A map without a building's inside fails: `make library`, `make suzzallo`, `make underground` and
+# `make needle` build them.
 extends SceneTree
 
 const Course = preload("res://scripts/course.gd")
@@ -153,6 +155,8 @@ func _first_run() -> void:
 			_figures(scene, secrets, b, terrain)
 		elif b.id == "suzzallo":
 			_figures_suzzallo(scene, b)
+		elif b.id == "space_needle":
+			_figures_needle(scene, b)
 		await _outside_whole(scene, secrets, b, terrain, cam)
 		if b.id == "underground":  # after _outside_whole: the camera there loaded the terrain's collision round it
 			await _figures_underground(scene, secrets, b, terrain, cam)
@@ -200,8 +204,11 @@ func _after_restart() -> void:
 	for b in secrets.buildings:
 		if b.id == "central_library":
 			lib = b
-		_check("after a restart: %s still found, its doors open and named" % b.name, secrets.is_found(b.id)
-				and not _pane(secrets, b, 0).visible and not _pane(secrets, b, 1).visible and _sign(secrets, b).visible)
+		var open := true
+		for i in b.doors.size():
+			open = open and not _pane(secrets, b, i).visible
+		_check("after a restart: %s still found, its doors open (%d) and named" % [b.name, b.doors.size()], secrets.is_found(b.id)
+				and open and _sign(secrets, b).visible)
 		var run = null
 		for c in ride.courses:
 			if c.name == b.run:
@@ -339,7 +346,7 @@ func _free_ride_up(ride: Node, secrets: Node3D, b: Dictionary) -> void:
 				strayed = maxf(strayed, ride.rider.global_position.distance_to(door))
 			_check("free-ride 3: in 3 s after ride 2 is off, the car %.1f m up and coming down: held at the door (moved %.3f m) for %.1f s till it stood at the lobby, %.1f s after the top, in no longer than ride 2's %.1f s up" % [
 					step_in_y, strayed, wait / 60.0, (180 + n + wait) / 60.0, up_was / 60.0], secrets.lifting() and step_in_y > 1.0
-					and step_in_y < float(l.top.y - l.at.y) - 1.0 and strayed < 0.01 and l.car.position.y <= 0.001 and 180 + n + wait <= up_was)
+					and step_in_y < float(l.to.y - l.at.y) - 1.0 and strayed < 0.01 and l.car.position.y <= 0.001 and 180 + n + wait <= up_was)
 		var up := 0
 		while secrets.lifting() and up < 60 * 30:
 			await physics_frame
@@ -609,6 +616,61 @@ func _figures_underground(scene: Node3D, secrets: Node3D, b: Dictionary, terrain
 		await physics_frame
 
 
+## The Space Needle against its figures, read back from the collision with rays: the deck's floor over the ground, with
+## the tower stretch undone (the shell stands twice as tall, and the deck where its top house is); the outer deck's glass,
+## its panels' width from the ring they close round, read where they stand on the deck from two heights (they lean out),
+## and their height, from the highest ray that meets them; and the top house's width, across the lidar's lathe. The deck's
+## height and the glass are the build's own figures, so those checks can't fail; the top house's width is the lidar's,
+## measured against the source. The rides' times are held to theirs as they are ridden (_ride()).
+func _figures_needle(scene: Node3D, b: Dictionary) -> void:
+	var space := scene.get_world_3d().direct_space_state
+	var f := {}
+	for x in b.figures:
+		f[x.what] = x
+	var p: Dictionary = b.probes
+	var lv: Dictionary = b.levels
+	var axis: Vector3 = Secrets._v(p.center)
+	var on_deck: Vector3 = Secrets._v(p.deck)
+	var deck := _down(space, on_deck, 3.0)
+	var ceiling := _ray(space, on_deck, Vector3.UP, 4.0)
+	var g: Dictionary = p.glass
+	var from: Vector3 = Secrets._v(g.from)
+	var out: Vector3 = Secrets._v(g.to)
+	var h0: float = g.heights[0]
+	var h1: float = g.heights[1]
+	var at0 := _ray(space, from + Vector3.UP * h0, out, 4.5)
+	var at1 := _ray(space, from + Vector3.UP * h1, out, 4.5)
+	var e0: Vector3 = Secrets._v(p.top_house.from[0])
+	var e1: Vector3 = Secrets._v(p.top_house.from[1])
+	var w0 := _ray(space, e0, (e1 - e0).normalized(), 25.0)
+	var w1 := _ray(space, e1, (e0 - e1).normalized(), 25.0)
+	var all := [deck, ceiling, at0, at1, w0, w1]
+	_check("the rays find the deck, its ceiling, the glass and the top house", all.all(func(h): return not h.is_empty()))
+	if all.any(func(h): return h.is_empty()):
+		return
+	var over: float = deck.position.y - float(lv.ground_y)
+	_figure(f, "The deck's height over the ground, in life, m", over / float(lv.shell_scale))
+	var r0 := _flat(at0.position - axis)
+	var r1 := _flat(at1.position - axis)
+	var foot := r0 - h0 * (r1 - r0) / (h1 - h0)
+	_figure(f, "A glass panel of the outer deck, wide, m", 2.0 * foot * tan(PI / float(g.panels)))
+	var top := 0.0
+	var h := 3.0
+	while h < 3.6:
+		if not _ray(space, from + Vector3.UP * h, out, 4.5).is_empty():
+			top = h
+		h += 0.005
+	_figure(f, "A glass panel of the outer deck, tall, m", top)
+	_figure(f, "The top house's width, m", _flat(w0.position - w1.position))
+	print("    the glass leans out %.1f degrees; the ceiling %.2f m over the deck" % [rad_to_deg(atan((r1 - r0) / (h1 - h0))),
+			ceiling.position.y - deck.position.y])
+	var up: Dictionary = Secrets.lifts_of(b)[0]
+	var shaft: float = Secrets._v(up.to).y - Secrets._v(up.at).y
+	print("  the stretch: the deck stands %.1f m over the engine's ground at the Needle's foot and %.1f m in life (the shell %.1f times as tall); the cars ride %.1f m in %.0f s at %.2f m/s, where 800 ft a minute is %.2f m/s and 10 mph %.2f m/s" % [
+			over, over / float(lv.shell_scale), float(lv.shell_scale), shaft, float(f["The ride up, s"]["true"]), float(up.speed_ms),
+			float(lv.lift_fpm_ms), float(lv.lift_mph_ms)])
+
+
 func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1))
 
@@ -636,7 +698,8 @@ func _outside_whole(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terr
 			b.get("lowered", []).size(), (Time.get_ticks_usec() - t0) / 1000.0])
 	var keep: Vector3 = cam.global_position
 	# The block's within the terrain's collision radius of here.
-	cam.global_position = Secrets._v(b.lift.at) if b.has("lift") else Secrets._v(b.probes.center)
+	var lifts: Array = Secrets.lifts_of(b)
+	cam.global_position = Secrets._v(lifts[0].at) if not lifts.is_empty() else Secrets._v(b.probes.center)
 	for i in 30:
 		await physics_frame
 	var space := scene.get_world_3d().direct_space_state
@@ -703,10 +766,13 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	var s := 0.0
 	var top := 0.0
 	var went_up := false
+	var rides := []         # s each elevator took, from stepping in to being let out
+	var in_lift := -1.0
 	var inside := false
 	var longest_still := 0.0
 	var still := 0.0
 	var max_off := 0.0
+	var off_at := 0.0       # s where it was furthest off
 	var marks := {}
 	var keys := []  # the run's marks, in order: the elevator, the way through, the door out
 	for key in b.s:
@@ -724,11 +790,18 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 		cam.global_position = rider.global_position + Vector3.UP * 2.0
 		if secrets.lifting():
 			went_up = true
+			if in_lift < 0.0:
+				in_lift = t
 			last = rider.global_position
 			continue
+		if in_lift >= 0.0:
+			rides.append(t - in_lift)
+			in_lift = -1.0
 		var at: Dictionary = course.locate(rider.global_position, s)
 		s = at.s
-		max_off = maxf(max_off, at.dist)
+		if at.dist > max_off:
+			max_off = at.dist
+			off_at = s
 		top = maxf(top, rider.velocity.length())
 		still = still + dt if rider.global_position.distance_to(last) < 0.6 * dt else 0.0
 		longest_still = maxf(longest_still, still)
@@ -752,11 +825,18 @@ func _ride(scene: Node3D, secrets: Node3D, b: Dictionary, rider: CharacterBody3D
 	for c in rider.crashes:
 		print("    fell at %.0f m: %s" % [course.locate(c.pos).s, c.why])
 	var passed := ", ".join(keys.map(func(k): return "%s at %.1f s" % [k, marks.get(k, -1.0)]))
-	print("  %s: %s in %.1f s (%.2f km; %s), top %.1f m/s, off the line %.1f m, still %.1f s [%.1f s]" % [
-			who, result, t, course.length / 1000.0, passed, top, max_off, longest_still, (Time.get_ticks_msec() - t_wall) / 1000.0])
-	var lifted: bool = went_up or not b.has("lift")  # the Underground has no elevator
-	_check("%s: in the door, %spast every mark (%d of %d) and out" % [who, "up the elevator, " if b.has("lift") else "",
-			marks.size(), keys.size()], result == "finished" and lifted and marks.size() == keys.size())
+	print("  %s: %s in %.1f s (%.2f km; %s), top %.1f m/s, off the line %.1f m at %.0f m, still %.1f s [%.1f s]" % [
+			who, result, t, course.length / 1000.0, passed, top, max_off, off_at, longest_still, (Time.get_ticks_msec() - t_wall) / 1000.0])
+	var n_lifts: int = Secrets.lifts_of(b).size()  # the Underground has no elevator, the Needle two
+	_check("%s: in the door, %spast every mark (%d of %d) and out" % [who, "by %d elevator ride(s), " % rides.size() if n_lifts > 0 else "",
+			marks.size(), keys.size()], result == "finished" and went_up == (n_lifts > 0) and rides.size() == n_lifts
+			and marks.size() == keys.size())
+	if b.id == "space_needle" and rides.size() == 2:
+		var f := {}
+		for x in b.figures:
+			f[x.what] = x
+		_figure(f, "The ride up, s", rides[0])
+		_figure(f, "The ride down, s", rides[1])
 	_check("%s: no wall hit (%d) and no fall (%d)" % [who, rider.impacts.size(), rider.crashes.size()],
 			rider.impacts.is_empty() and rider.crashes.is_empty())
 	var fy: float = rider.global_position.y
