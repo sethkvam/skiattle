@@ -225,11 +225,11 @@ class Lines:
 
 	## What a line's riders share, read once: the snow under its points and the speeds it comes off them at (the
 	## first bot's own _read_snow()), and what its plan reads from each metre. Then the bot's plan from them. The lips'
-	## speeds are flown with the rider's tucked drag, so riders on planks with another are read apart (P's bot on a
-	## rival's line can ride the board).
+	## speeds are flown with the rider's drag (task I12), so riders on planks with other drag are read apart (P's bot on
+	## a rival's line can ride the board).
 	func prepare(bot, r, mix: float, side: float) -> void:
 		var key := "%.2f %.2f" % [mix, side]
-		var read := "%s %.3f" % [key, r.profile.cda_tuck]
+		var read := "%s %s" % [key, _drag(r)]
 		if not _snow.has(read):
 			bot._read_snow(r)
 			_plain_run_in(bot, r, _along[key])
@@ -245,7 +245,7 @@ class Lines:
 	func _plain_run_in(bot, r, along: PackedFloat32Array) -> void:
 		if course.skim.is_empty():
 			return
-		var drag := "%.3f" % r.profile.cda_tuck
+		var drag := _drag(r)
 		if not _plain_lip.has(drag):
 			var plain = Autopilot.new(course)
 			plain.through = bot.through
@@ -260,6 +260,10 @@ class Lines:
 				var m := clampi(int(at), 0, bot._lip.size() - 1)
 				bot._lip[m] = plain_lip[clampi(int(t), 0, plain_lip.size() - 1)]
 				t += 1.0
+
+	## The drag areas a rider's lips are flown with (autopilot.gd's _flight_efh()), as a key.
+	static func _drag(r) -> String:
+		return "%.3f %.3f" % [r.profile.cda_up, r.profile.cda_tuck]
 
 	## Offsets (m, + right) for n riders side by side at the start: LANE_M apart where the start has room for
 	## them, closer where it hasn't, and all off the walls.

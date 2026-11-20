@@ -57,6 +57,7 @@ BUGS = {
     "I15": "the autopilot's hop lands back below the step",
     "I16": "the pipeline's climb costs don't match how the rider climbs",
     "I17": "the snowskate's turns are planned at all of its edge",
+    "I18": "the autopilot brakes for terrain rollovers the floor snap holds the rider down",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",

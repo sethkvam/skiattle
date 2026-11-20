@@ -112,7 +112,7 @@ const EFH_CLEAN := 1.5      # m, the most absorbed with control (McNeil et al. 2
 const EFH_CRASH := 3.0      # m, "probably still too large" (McNeil et al.); a trauma call (Moore)
 const POP_LIP := 1.2        # m/s, the most pop off a takeoff McNeil et al. measured
 const LIP_SIN := 0.1        # riding up the snow steeper than this (6°) at over the profile's skate_max is a lip
-const SNAP_OFF := 0.14      # rad (8°) off a takeoff's snow past which the rider leaves it (the autopilot's lips read it)
+const SNAP_OFF := 0.14      # rad (8°, autopilot.gd's LIP_STEEPENS) off a feature's snow past which the rider leaves it
 const WALL_CRASH_V := 7.67  # m/s into a wall: met like a landing, the speed of a fall from EFH_CRASH
 const MU_FALL := 0.3        # a body sliding on its ski clothes (0.19-0.48, Nachbauer et al. 2016)
 const TUMBLE_S := 0.5       # s on the clothes on the snow before the skis come round and the edges dig in; falling to it doesn't count (the owner, 2026-11-06)
@@ -1121,7 +1121,8 @@ func _snap_holds(delta: float) -> bool:
 	var under := KinematicCollision3D.new()
 	if not test_move(global_transform, Vector3.DOWN * floor_snap_length, under):
 		return true
-	if not is_takeoff(under.get_collider()):
+	var c := under.get_collider()
+	if not (c is CollisionObject3D and (c.collision_layer & FEATURE_LAYER) != 0 and c.get_meta("type", "") in TAKEOFFS):
 		return true
 	var ahead := global_position + velocity * delta
 	var q := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * RADIUS,
@@ -1130,12 +1131,6 @@ func _snap_holds(delta: float) -> bool:
 	if hit.is_empty():
 		return false
 	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
-
-
-## Whether `c` is a built feature with a lip (TAKEOFFS), the only snow the floor snap lets go of within its reach
-## (_snap_holds()). The autopilot's lips read it too (autopilot.gd's _leaves()).
-static func is_takeoff(c: Object) -> bool:
-	return c is CollisionObject3D and (c.collision_layer & FEATURE_LAYER) != 0 and c.get_meta("type", "") in TAKEOFFS
 
 
 ## Rides up a ledge of at most STEP_UP (a curb, a stair riser, the lip of a deck) that would stop
