@@ -8,10 +8,10 @@
 #      them here; the last race of part 4 and test_events.gd's cross have the touches on;
 #   4. a rival knocked down holds the grudge across a restart, rides faster for it, and comes for the rider;
 #      a rival with no grudge doesn't;
-#   5. the name tags (task U5): in a race with part 1's ghost out, at 1920 x 1080 and 1280 x 720, at the count and 2, 5
-#      and 10 s into the race on the chase camera, no two shown tags cover each other on the screen or are cut off by
-#      its edge, a hidden one is hidden by the rule, and the nearest rival's is shown; and the same with the field
-#      moved onto one spot near the top of the screen, so that the top hides some of them.
+#   5. the name tags (task U5): in a race with part 1's ghost out, at 1920 x 1080, 1280 x 720 and 2560 x 1080, at the
+#      count and 2, 5 and 10 s into the race on the chase camera, no two shown tags cover each other on the screen or are
+#      cut off by its edge, a hidden one is hidden by the rule, and the nearest rival's is shown; and the same with the
+#      field moved onto one spot near the top of the screen, so that the top hides some of them.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_rivals.gd [-- [--grudge n] <run> ...]
 # With the names of runs, part 3 races only those; with --grudge, with that many knocks held by each rival. The
 # files and the ghosts go in a scratch folder (tools/scratch.gd), never the player's. Each race of part 3 prints a hash of
@@ -29,7 +29,8 @@ const REPLAY_RUN := "First Hill to Smith Tower"  # it falls twice: the velocity 
 const REPLAY_M := 0.1
 const GRUDGE_RACE := "race_queen_anne"  # no falls on it, so its times show the limits
 const TAG_RACE := "race_first_hill"     # REPLAY_RUN's race, so part 1's ride comes out as its ghost
-const TAG_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
+## The task's two, which the project's canvas_items stretch lays out alike, and a wider one that it doesn't.
+const TAG_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080)]
 const TAG_SHOTS_S := [2.0, 5.0, 10.0]   # s of the race clock, as capture_ride.gd's race frames
 const TAG_DELAY_S := 1.0                # s the rider waits after the count, as capture_ride.gd's race: the field gets ahead
 const TAG_COUNT_FRAMES := 30            # into the count, as capture_ride.gd's ride_race_count.png
@@ -422,8 +423,8 @@ func _grudge(ride: Node, hated: String, times: Dictionary) -> bool:
 		lines.append("%s %.1f s, %.1f s without" % [o.name, o.finish, was])
 		faster = faster and (o.finish < was or was == INF)
 		clean = clean and o.finish < INF and o.rider.impacts.is_empty()
-	ok = _check("%s with every grudge at its most: %s, rider knocked down %d times" % [e.course, ", ".join(PackedStringArray(lines)),
-			ride.rider.crashes.filter(func(x): return x.why == "knock").size()], faster and clean) and ok
+	ok = _check("%s with every grudge at its most: %s, rider knocked down %d times (ridden %s)" % [e.course, ", ".join(PackedStringArray(lines)),
+			ride.rider.crashes.filter(func(x): return x.why == "knock").size(), d.sha], faster and clean) and ok
 	return ok
 
 
@@ -458,8 +459,8 @@ func _tags(ride: Node) -> bool:
 				await physics_frame
 			ok = _tag_check(ride, "%s, %.0f s in" % [at, when]) and ok
 		# Then the field moved onto one spot near the top of the screen, the ghost nearest and the rivals a metre apart behind
-		# it, between two physics frames: the tags stack up from there until the top hides the rest, and the nearest rival's
-		# is shown though the ghost is nearer. The next start puts them back.
+		# it, between two physics frames: the tags stack up from there until the top hides the rest, the rivals' first though
+		# the ghost is nearer. The next start puts them back.
 		var cam: Camera3D = get_root().get_camera_3d()
 		var spot := Vector2(get_root().get_visible_rect().size.x / 2.0, TAG_CROWD_PX)
 		var crowd: Array = ([ride.ghosts.figure] if ride.ghosts.figure else []) + ride.others.map(func(o): return o.rider)

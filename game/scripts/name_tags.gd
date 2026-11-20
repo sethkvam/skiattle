@@ -5,12 +5,13 @@ extends Control
 ## ahead, stand in a row on the screen. As Label3Ds over each rider (0.5 m tall in the world, until U5) their tags covered
 ## each other there, and shrank to a few pixels at 50 m (#72's renders).
 ##
-## lay_out(): the nearest rival on the screen first, then the rest nearest the camera first. Each tag starts centred over
-## its rider's point, its foot on it, or as near centred as keeps it on the screen sideways, and while it crosses a tag
-## already placed it moves up to stand GAP_PX over that one. A tag is hidden when its rider's point is behind the camera or
-## off the screen, or when moving up would take it over the top of the screen; the first is held under the top instead. A
-## rival in or out of the race, or one riding unseen (a qualification's), is hidden by race_ride.gd and has no tag.
-## Everything is in whole pixels, so two tags that touch never cross.
+## lay_out(): the rivals on the screen first, nearest the camera first, then the ghost, which isn't racing. Each tag starts
+## centred over its rider's point, its foot on it, or as near centred as keeps it on the screen sideways, and while it
+## crosses a tag already placed it moves up to stand GAP_PX over that one. A tag is hidden when its rider's point is behind
+## the camera or off the screen, or when moving up would take it over the top of the screen; the first is held under the
+## top instead. A rival in or out of the race, or one riding unseen (a qualification's), is hidden by race_ride.gd and has
+## no tag. Everything is in whole pixels, so two tags that touch never cross. A tag moves a whole row at once when the one
+## under it comes or goes, or when two riders' distances swap.
 ##
 ## It reads where the riders are and moves nothing, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
 
@@ -85,11 +86,7 @@ func lay_out() -> void:
 			continue
 		row.dist = cam.global_position.distance_to(row.at)
 		order.append(row)
-	order.sort_custom(func(a, b): return a.dist < b.dist)
-	for i in order.size():
-		if order[i].rival:
-			order.push_front(order.pop_at(i))
-			break
+	order.sort_custom(func(a, b): return a.rival and not b.rival or a.rival == b.rival and a.dist < b.dist)
 	var placed: Array[Rect2] = []
 	for row in order:
 		var size: Vector2 = row.label.size
