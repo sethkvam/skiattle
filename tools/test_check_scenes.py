@@ -16,6 +16,9 @@ CITY_FILES = ["game/features.json", "data/out/street_spots.json", "game/tools/bu
 RESORT_FILES = ["game/resorts/baker/features.json", "game/tools/build_resort_scene.gd"]
 SHARED = ["game/tools/built_from.gd", "game/scripts/features.gd", "game/scripts/course.gd"]
 LIBRARY = "game/assets/central_library_interior.glb"
+# The other insides tick.sh built looks for, each with the make target that builds it (G11, E5).
+INSIDES = {"game/assets/suzzallo_interior.glb": "suzzallo", "game/assets/underground_interior.glb": "underground",
+           "game/assets/needle_interior.glb": "needle"}
 failures = []
 
 
@@ -69,12 +72,16 @@ def expect(name, change, ok, *words, **kwargs):
         failures.append(f"{name}: exit {r.returncode}, wanted {'pass' if ok else 'fail'}, without {missing}:\n{out}")
 
 
-def expect_built(name, ok, *words, change=None, library=True, broken=False, **kwargs):
-    """tools/tick.sh built: the dispatcher logs what it prints, so it has to be exactly one line."""
+def expect_built(name, ok, *words, change=None, library=True, without=(), broken=False, **kwargs):
+    """tools/tick.sh built: the dispatcher logs what it prints, so it has to be exactly one line. without: the other
+    insides left unbuilt."""
     with tempfile.TemporaryDirectory() as root:
         checkout(root, **kwargs)
         if library:
             write(root, LIBRARY, "x\n")
+        for p in INSIDES:
+            if p not in without:
+                write(root, p, "x\n")
         if change:
             with open(os.path.join(root, change), "a") as f:
                 f.write(" ")
@@ -111,6 +118,10 @@ expect_built("no library", False, "launch nothing", LIBRARY + " is missing", "wi
 expect_built("a stale stamp and no library", False, "doesn't match game/features.json", LIBRARY + " is missing",
              "with: make library && make city-scene\n", change="game/features.json", library=False)
 expect_built("a check that crashes", False, "stopped with no command to run", broken=True)
+needle = "game/assets/needle_interior.glb"
+expect_built("no Needle deck", False, "launch nothing", needle + " is missing", "with: make needle\n", without=(needle,))
+expect_built("no library and no Needle deck", False, LIBRARY + " is missing", needle + " is missing",
+             "with: make library && make needle\n", library=False, without=(needle,))
 
 if failures:
     print("check_scenes: FAIL\n" + "\n".join(failures), file=sys.stderr)
