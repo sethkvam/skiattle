@@ -261,9 +261,9 @@ class Lines:
 				bot._lip[m] = plain_lip[clampi(int(t), 0, plain_lip.size() - 1)]
 				t += 1.0
 
-	## The drag areas a rider's lips are flown with (autopilot.gd's _flight_efh()), as a key.
+	## The drag area a rider's lips are flown with (autopilot.gd's _flight_efh()), as a key.
 	static func _drag(r) -> String:
-		return "%.3f %.3f" % [r.profile.cda_up, r.profile.cda_tuck]
+		return "%.3f" % r.profile.cda_tuck
 
 	## Offsets (m, + right) for n riders side by side at the start: LANE_M apart where the start has room for
 	## them, closer where it hasn't, and all off the walls.
