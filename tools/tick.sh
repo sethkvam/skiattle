@@ -7,7 +7,8 @@
 #   tools/tick.sh fresh    exit 0 while the tick is under 10 minutes old; otherwise print its
 #                          age and exit 1, and the tick stops without acting
 #   tools/tick.sh built    exit 0 when this checkout's scenes match the files beside them and the
-#                          insides of the Central Library, Suzzallo and the Underground are built;
+#                          insides of the Central Library, Suzzallo, the Underground and the Space
+#                          Needle are built;
 #                          otherwise print one line, what is out of date and the command that fixes
 #                          it, and exit 1: the tick launches nothing
 #
@@ -95,10 +96,11 @@ built)
 		*) fix="make library${fix:+ && $fix}" ;;      # first: it rewrites game/manifest.json, which a scene hashes
 		esac
 	fi
-	# Suzzallo's Reading Room (E2) and the Underground (E4) leave the manifest as it is, so they go last.
-	# Suzzallo's missing failed the nightly gate's suzzallo_built and secrets steps on 2026-11-12 and 13
-	# (G11, G12). make city builds the Underground but not Suzzallo, so make rebuild still needs this.
-	for pair in "suzzallo_interior.glb suzzallo" "underground_interior.glb underground"; do
+	# Suzzallo's Reading Room (E2), the Underground (E4) and the Space Needle's deck (E5) leave the manifest as it
+	# is, so they go last. Suzzallo's missing failed the nightly gate's suzzallo_built and secrets steps on
+	# 2026-11-12 and 13 (G11, G12). make city builds the Underground and the Needle but not Suzzallo, so make
+	# rebuild still needs this.
+	for pair in "suzzallo_interior.glb suzzallo" "underground_interior.glb underground" "needle_interior.glb needle"; do
 		set -- $pair
 		if [ ! -f "$root/game/assets/$1" ]; then
 			stale="${stale:+$stale; }game/assets/$1 is missing, so the gate's ${2}_built step fails"

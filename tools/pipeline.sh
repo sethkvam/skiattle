@@ -36,6 +36,7 @@ city_steps() {
 		free_ride_streets.py
 		walk_stairs.py
 		secret_underground.py
+		secret_needle.py
 		import
 		scene
 	EOF
