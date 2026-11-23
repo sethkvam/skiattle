@@ -119,7 +119,7 @@ class Lines:
 	var _lines := {}
 	var _snow := {}
 	var _along := {}        # line key -> the arc length on that line of each of base's points
-	var _plain_lip := PackedFloat32Array()  # the plain autopilot's lips on the centre line
+	var _plain_lip := {}  # the plain autopilot's lips on the centre line, by the drag they were flown with
 
 	## exclude: bodies the readings look through (a cross's ground, whose heights the terrain gives them).
 	func _init(c, map_root: Node, physics: PhysicsDirectSpaceState3D, exclude: Array[RID] = []) -> void:
@@ -224,14 +224,17 @@ class Lines:
 		return l
 
 	## What a line's riders share, read once: the snow under its points and the speeds it comes off them at (the
-	## first bot's own _read_snow()), and what its plan reads from each metre. Then the bot's plan from them.
+	## first bot's own _read_snow()), and what its plan reads from each metre. Then the bot's plan from them. The lips'
+	## speeds are flown with the rider's drag (task I12), so riders on planks with other drag are read apart (P's bot on
+	## a rival's line can ride the board).
 	func prepare(bot, r, mix: float, side: float) -> void:
 		var key := "%.2f %.2f" % [mix, side]
-		if not _snow.has(key):
+		var read := "%s %s" % [key, _drag(r)]
+		if not _snow.has(read):
 			bot._read_snow(r)
 			_plain_run_in(bot, r, _along[key])
-			_snow[key] = [bot._snow, bot._lip, bot.read_steps()]
-		var kept: Array = _snow[key]
+			_snow[read] = [bot._snow, bot._lip, bot.read_steps()]
+		var kept: Array = _snow[read]
 		bot._snow = kept[0]
 		bot._lip = kept[1]
 		bot.plan(kept[2], r.profile)
@@ -242,19 +245,25 @@ class Lines:
 	func _plain_run_in(bot, r, along: PackedFloat32Array) -> void:
 		if course.skim.is_empty():
 			return
-		if _plain_lip.is_empty():
+		var drag := _drag(r)
+		if not _plain_lip.has(drag):
 			var plain = Autopilot.new(course)
 			plain.through = bot.through
 			plain._read_snow(r)
-			_plain_lip = plain._lip
+			_plain_lip[drag] = plain._lip
+		var plain_lip: PackedFloat32Array = _plain_lip[drag]
 		for w in course.skim:
 			var t := maxf(w[0] - WATER_PIN_M, 0.0)
 			while t < w[1]:
 				var i := clampi(int(t / step), 0, along.size() - 2)
 				var at: float = lerpf(along[i], along[i + 1], t / step - i)
 				var m := clampi(int(at), 0, bot._lip.size() - 1)
-				bot._lip[m] = _plain_lip[clampi(int(t), 0, _plain_lip.size() - 1)]
+				bot._lip[m] = plain_lip[clampi(int(t), 0, plain_lip.size() - 1)]
 				t += 1.0
+
+	## The drag area a rider's lips are flown with (autopilot.gd's _flight_efh()), as a key.
+	static func _drag(r) -> String:
+		return "%.3f" % r.profile.cda_tuck
 
 	## Offsets (m, + right) for n riders side by side at the start: LANE_M apart where the start has room for
 	## them, closer where it hasn't, and all off the walls.
