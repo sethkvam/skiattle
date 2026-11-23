@@ -1,7 +1,6 @@
 # R6: The heli flight's view and its line
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Game mode
 Needs: -
 Branch: R6-heli-view-and-phases
@@ -48,7 +47,7 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 - [x] Each check fails on `main` as it stands, and the PR shows that output.
 - [x] `test_heli.gd` passes with no check dropped, and `tools/validate.sh` passes.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
-- [ ] A person looks at `capture_ride.gd`'s heli frames at 1920 × 1080 on a display: the first view shows the heli coming in,
+- [x] A person looks at `capture_ride.gd`'s heli frames at 1920 × 1080 on a display: the first view shows the heli coming in,
       no riding keys show in flight, and the line counts down.
 
 ## Comments
@@ -131,3 +130,10 @@ pass, survival on a rerun at load 12.7 (1.10 ms at the 99th percentile against i
 failed at load 108 (3.46 ms), as it fails on `main` at that load (the parent's note); `tools/ride_trace.sh diff` reads all 12 traces the
 same. The ride review found nothing that moves a ride; its one code note, setting the heli's camera through
 `_use_camera()`, is in 2426fbc.
+
+### 2026-11-23
+
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+request (`R6_*.png`): the first frame shows the red heli small in the sky between towers, coming in; in flight only
+"Space: skip the flight" shows; the line counts down, 9.5 km / 136 s at 10, 25 and 40 %, 3.4 km / 49 s, then 0.0 km / 0 s
+and "over a run's start, the door opens". The 0 s frame still shows the heli in the air. All boxes ticked, so this closes.

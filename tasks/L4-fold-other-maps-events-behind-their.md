@@ -1,7 +1,6 @@
 # L4: Fold the races, and other maps' events behind their bus entries
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/L4-fold-other-maps-events-behind-their
@@ -34,7 +33,7 @@ The count has grown since that review's 13. On `main` at `470f743`, by `game/eve
 - [x] A medal held in a folded event or race shows while its fold is closed, a fold stays open or closed through a rider pick, and pressing `Bus_<key>` still boards the bus.
 - [x] `test_events.gd`, `test_resort_events.gd`, `test_bus.gd` and `test_banked_slalom.gd` pass with no check dropped, and `tools/validate.sh` passes.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
-- [ ] A person looks at the picker on a display: the panel is fixed at 760 × 640 px (#63's review), and whether Seattle's first screen shows its 5 events and the first runs, and whether a fold reads as a fold, can't be seen headless.
+- [x] A person looks at the picker on a display: the panel is fixed at 760 × 640 px (#63's review), and whether Seattle's first screen shows its 5 events and the first runs, and whether a fold reads as a fold, can't be seen headless.
 
 ## Comments
 
@@ -57,3 +56,9 @@ For a person, on a display (`/Applications/Godot_mono.app/Contents/MacOS/Godot -
 - whether ▸ and ▾ render (the default Open Sans lacks them, as it lacks the runs' ● ■ ◆, so both rely on Godot's system-font fallback);
 - whether a fold under a bus reads as a fold;
 - how the open Seattle fold at Stevens looks with 20 buttons in it.
+
+### 2026-11-23
+
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop, in U2's frames (`U2_ride_picker_fresh.png`): in the 760 × 640 px panel
+Seattle's first screen shows its 5 events, the races fold closed as "▸ Races: 10" with its arrow, reading as a fold, and
+runs 1–6. All boxes ticked, so this closes.
