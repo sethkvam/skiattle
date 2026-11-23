@@ -46,6 +46,7 @@ BUGS = {
     "G7": "unstable test sorts and two unexplained drifts",
     "G9": "the sound check read the mixer before it ran",
     "G11": "the nightly gate failed on 2026-11-12",
+    "G12": "the nightly gate failed on 2026-11-19",
     "H2": "three poses hide the rider's figure",
     "I1": "mode hand-overs forget a side effect: a restart keeps a stage's assists",
     "I4": "faults where the rider hands over between its modes",
