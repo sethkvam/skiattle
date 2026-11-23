@@ -181,7 +181,7 @@ var active_event: Dictionary = {}  # the event being ridden; {} on a timed run
 var stage := ""                # its stage: "qualification", "heat", "race", "run" or the format's name
 var career                     # Events.Career: medals and best results
 var progression                # Goals.Progression: what the goals have opened, and the Career or Free switch (scripts/goals.gd)
-## The other riders on the course: [{id, name, cap, seen, rider, bot, s, t, still, done, finish, touched}], which
+## The other riders on the course: [{id, name, cap, seen, rider, bot, s, t, still, done, finish, touched, grudge}], which
 ## race_ride.gd places and follows, and this file holds and starts with the rider.
 var others: Array = []
 var respawns := 0              # times the rider has been put back on the line this stage

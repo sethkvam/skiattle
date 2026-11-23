@@ -180,8 +180,9 @@ ride to (`ride_mode.gd`, `biathlon_ride.gd`, `survival_ride.gd`, task P3; `race_
 `game/riders/*.tres`, `test_runs.gd`, `pipeline/r20_lidar.py`, `r30_trees.py`,
 `r40_runs.py`, `r50_export.py`, `51_runs.py`, and a baseline in `tools/validate.sh`; the agent's
 `description` line is the list to keep in step with. The HUD (`hud.gd`), the run picker
-(`run_picker.gd`) and the markers (`markers.gd`), which P3 took out of `ride.gd`, write
-labels, buttons and poles and move no rider, so a change to them alone needs no ride review. That brief traces the change through
+(`run_picker.gd`) and the markers (`markers.gd`), which P3 took out of `ride.gd`, and the riders'
+name tags (`name_tags.gd`, U5) write labels, buttons and poles and move no rider, so a change to them
+alone needs no ride review. That brief traces the change through
 the pipeline, rider, autopilot and ride test, and rides the changed runs in the worker's
 worktree. For any other diff the brief is the four questions alone.
 
