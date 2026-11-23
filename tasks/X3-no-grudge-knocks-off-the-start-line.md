@@ -1,0 +1,40 @@
+# X3: No grudge knocks off the start line
+
+State: open
+Status: ready-for-agent
+Lane: Game mode
+Needs: -
+Branch: -
+
+## Task
+
+Split from X2 by the owner on 2026-11-23. A rival with a grudge looks able to knock the player down at the gun, by
+reading the code on `main` at `0df0f55` (X2 has the line numbers at `470f743`; find them again in `scripts/rivals.gd`):
+at the gun every speed is zero, so the hunt's "ahead" test (`to.dot(r.velocity)`) is 0 and passes, a rival in the next
+lane, `LANE_M` 2.5 m off, steers at the player, and a knock needs only 2 m/s closing within 0.8 m. That is inferred:
+nobody has ridden it, and `test_rivals.gd`'s grudge race checks wall hits, not knocks at the start.
+
+Measure it first: race with a 3-knock grudge (`"grudges": {"<rival id>": 3}` in a scratch career, ids from
+`race_rivals` in `game/events.json`) in the next lane over at least ten starts, and count the knocks in the first
+seconds. Then give the hunt a grace after the gun, a time or a distance, chosen from what the measurement shows and
+cited in the README, so no rival hunts before it. Leave grudges themselves (how many, whether they fade) to X2.
+
+## Touches
+
+`scripts/rivals.gd` (the hunt), `tools/test_rivals.gd`, the README's rivals section. If the fix lands in `ride.gd` or a
+`*_ride.gd`, it needs a ride review (`AGENTS.md`).
+
+## Done when
+
+- [ ] Before the change, the knocks at the start over at least ten races with a 3-knock grudge in the next lane are in
+      the PR (none is a result too: then say so here and close this as wontfix).
+- [ ] `test_rivals.gd` races with a 3-knock grudge in the next lane and no knock lands inside the grace, on at least
+      ten races' starts, and a hunt still starts after it.
+- [ ] `tools/ride_trace.sh diff` shows every plain run's trace unchanged, and `tools/validate.sh` passes.
+
+## Comments
+
+### 2026-11-23
+
+Filed from X2 at the owner's call: the start line can be fixed and checked headlessly, apart from the question of how
+long grudges last.

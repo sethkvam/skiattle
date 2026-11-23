@@ -1,7 +1,7 @@
 # G8: Faster gates and rebuilds
 
-State: open
-Status: needs-triage
+State: closed
+Status: wontfix
 Lane: Tools
 Needs: -
 Branch: -
@@ -45,3 +45,11 @@ The ride steps' part of the first bullet is G10 now: `make rides`, which every c
 since #118, spends 829 of its 985 s on eight `test_runs.gd` steps that could run at once. This task keeps the rest
 of the gate and the tile fetches. G10 has since put the eight side by side: the whole gate went from 1,987 s to
 1,482 s, and `make rides` from 1,017 s to 390 s.
+
+### 2026-11-23
+
+Closed by the owner as wontfix. Since 2026-11-11 the whole gate runs once a night on `main` with nobody waiting on it,
+and a PR runs `tools/validate.sh quick` and its own steps, so the gate's raw time no longer holds anyone up. G10 took
+the large share (above). Running more steps side by side would put the steps with wall-clock budgets at risk to save
+minutes at night, and the tile fetches matter only on a clean rebuild of `56_street_spots.py`. File a new task if a
+rebuild's time starts to hurt.
