@@ -1,19 +1,21 @@
 extends Node3D
-## The secret buildings (res://secrets.json, written by pipeline/secret_library.py, secret_suzzallo.py and
-## secret_underground.py): each one's inside, its doors, the hole its lowest floor needs in the terrain and the terrain
-## it holds down, an elevator if it has one, and the run that opens once it is found.
+## The secret buildings (res://secrets.json, written by pipeline/secret_library.py, secret_suzzallo.py,
+## secret_underground.py and secret_needle.py): each one's inside, its doors, the hole its lowest floor needs in the terrain
+## and the terrain it holds down, its elevators if it has any, and the run that opens once it is found.
 ##
 ## Attached by the map's root when it loads (seattle.gd, attach()), so a built scene needs no rebuild: the glb
 ## and the json are all there is. A map without the glb, built before them, has no secrets.
 ## A door is a pane of the wall's own glass with no collision, so nothing shows it. It slides away (hides) as
 ## someone comes near, and stays open once it has been found. Riding in through either door is the find: it is
 ## saved like a best time (save_path), and found_courses() then offers the building's run.
-## The elevator takes whoever rides into its car, up the shaft, and lets them out at the top; the empty car then goes
-## back down to the lobby.
+## An elevator takes whoever rides into its car where it is boarded, along the shaft, and lets them out at its other end;
+## the empty car then goes back. The library's and Suzzallo's go up from a lobby; the Space Needle has two, one up its core
+## to the observation deck and one down from it.
 ## A rider reaches the library on a free-ride, 420 m from any run's line, and Suzzallo's portals up the steps from the Red
 ## Square run; the free camera can find either too. The Seattle Underground's doors are two openings in First Avenue's
 ## sidewalk, each under a pane of the street's own snow; the one on James Street is 29 m off the First Hill run's line, by
-## its finish, so a rider on that run can get to it.
+## its finish, so a rider on that run can get to it. The Space Needle's door is its up car's landing door at the foot of
+## the core, 124 m from the Queen Anne run's finish: a free-ride's.
 
 signal found(id: String)
 
@@ -40,9 +42,9 @@ static var save_path := "user://secrets.json"
 ## Set by the ride (ride.gd) or a test. Without one the camera can still find a door.
 var rider: CharacterBody3D
 ## What holds the rider still, set with it: ride.gd, or a test standing in for it. Its holds are the one switch for the
-## rider's physics, which is on only with none held (task I6). The elevator takes the lift's hold
-## (hold_rider(Hold.LIFT, true)) while it carries the rider up and lets it go at the top, and its ride up waits while
-## any other is held (held_besides(Hold.LIFT): the free camera, the count), or the top of the shaft would let the rider
+## rider's physics, which is on only with none held (task I6). An elevator takes the lift's hold
+## (hold_rider(Hold.LIFT, true)) while it carries the rider and lets it go at the shaft's end, and its ride waits while
+## any other is held (held_besides(Hold.LIFT): the free camera, the count), or the shaft's end would let the rider
 ## ride on with the clock stopped. A rider steps in only with none held: out and riding.
 var holds: Object
 var buildings: Array = []
@@ -50,8 +52,8 @@ var finds := {}            # id -> {"unix": seconds}
 var _inside := {}          # id -> the glb's node
 var _lamps := {}           # id -> Node3D of its lamps
 var _doors := []           # [{"pane", "at": Vector3, "find": Vector3, "id"}]
-var _lifts := []           # [{"car", "at", "top", "exit", "speed", "id", "y"}], y where its car stands
-var _carry := {}           # the ride up in progress: {lift, t, from, y, at}
+var _lifts := []           # [{"car", "at", "to", "exit", "speed", "id", "y"}]: boarded at, lets out at to, y where its car stands
+var _carry := {}           # the ride in progress: {lift, t, from, y, at}
 var _toast: Label
 var _toast_s := 0.0
 
@@ -94,9 +96,9 @@ func _ready() -> void:
 		for door in b.doors:
 			var pane: Node = inside.find_child(door.node, true, false)
 			_doors.append({"pane": pane, "at": _v(door.at), "find": _v(door.find), "id": b.id})
-		if b.has("lift"):  # the Seattle Underground has none: a ramp takes the rider down and one back up
-			_lifts.append({"car": inside.find_child(b.lift.node, true, false), "at": _v(b.lift.at), "top": _v(b.lift.top),
-					"exit": _v(b.lift.exit), "speed": float(b.lift.speed_ms), "id": b.id, "y": _v(b.lift.at).y})
+		for l in lifts_of(b):  # the Seattle Underground has none: a ramp takes the rider down and one back up
+			_lifts.append({"car": inside.find_child(l.node, true, false), "at": _v(l.at), "to": _v(l.get("to", l.get("top"))),
+					"exit": _v(l.exit), "speed": float(l.speed_ms), "id": b.id, "y": _v(l.at).y})
 		_build_lamps(b)
 		_build_sign(b, inside)
 		if terrain:
@@ -130,7 +132,13 @@ func course_of(b: Dictionary):
 	return c
 
 
-## Whether someone is on the way up.
+## A building's elevators, from the json: "lifts", each boarded at "at" and letting out at "to" (the Space Needle's two),
+## or one "lift" that goes up to "top" (the library's and Suzzallo's).
+static func lifts_of(b: Dictionary) -> Array:
+	return b.get("lifts", [b.lift] if b.has("lift") else [])
+
+
+## Whether someone is in an elevator, going up or down.
 func lifting() -> bool:
 	return not _carry.is_empty()
 
@@ -141,8 +149,8 @@ func _physics_process(delta: float) -> void:
 		_toast.visible = _toast_s > 0.0
 	var who := _who()
 	if not _carry.is_empty():
-		_ride_up(delta)
-	_send_down(delta)
+		_ride(delta)
+	_send_back(delta)
 	if who == null:
 		return
 	var at := who.global_position
@@ -160,7 +168,7 @@ func _physics_process(delta: float) -> void:
 				_step_in(l)
 
 
-## The rider if it is out and riding, or on the way up, else the camera (Maps does much the same for a bus stop).
+## The rider if it is out and riding, or in an elevator, else the camera (Maps does much the same for a bus stop).
 func _who() -> Node3D:
 	if (lifting() and rider.visible) or _riding():
 		return rider
@@ -204,49 +212,49 @@ func _step_in(l: Dictionary) -> void:
 	holds.hold_rider(holds.Hold.LIFT, true)
 
 
-## Stand the rider in the car, take it up, let it out. A rider that R or the menu has moved has gone from the car. The
-## lift's hold keeps the rider still the whole way, whatever else the ride holds and lets go meanwhile. A rider in
-## before the empty car is back down waits where it stepped in, at the door, till the car stands at the lobby, rather
-## than riding on into the open shaft.
-func _ride_up(delta: float) -> void:
+## Stand the rider in the car, take it along the shaft, up or down, and let it out at the end. A rider that R or the
+## menu has moved has gone from the car. The lift's hold keeps the rider still the whole way, whatever else the ride holds
+## and lets go meanwhile. A rider in before the empty car is back waits where it stepped in, at the door, till the car
+## stands where it is boarded, rather than riding on into the open shaft.
+func _ride(delta: float) -> void:
 	var l: Dictionary = _carry.lift
 	if not rider.visible or rider.global_position.distance_to(_carry.at) > 0.5:
 		_let_go()
 		return
 	if holds.held_besides(holds.Hold.LIFT):
 		return
-	if _carry.t == 0.0 and l.y > l.at.y:  # _send_down() brings the car first
+	if _carry.t == 0.0 and l.y != l.at.y:  # _send_back() brings the car first
 		return
 	_carry.t += delta
 	var settle: float = clampf(_carry.t / LIFT_SETTLE_S, 0.0, 1.0)
 	if _carry.t > LIFT_SETTLE_S:
-		_carry.y = minf(_carry.y + l.speed * delta, l.top.y)
+		_carry.y = move_toward(_carry.y, l.to.y, l.speed * delta)
 	var p: Vector3 = _carry.from.lerp(l.at, settle)
 	p.y = _carry.y + 0.02
 	rider.global_position = p
 	_carry.at = p
 	rider.velocity = Vector3.ZERO
 	_set_car(l, _carry.y)
-	if _carry.y >= l.top.y:
+	if _carry.y == l.to.y:
 		rider.heading = l.exit
 		rider.velocity = l.exit * LEAVE_MS
 		_let_go()
 
 
-## The rider off, at the top or moved out by R or the menu: the lift's hold let go, and the car free to go back down.
+## The rider off, at the shaft's end or moved out by R or the menu: the lift's hold let go, and the car free to go back.
 func _let_go() -> void:
 	_carry = {}
 	holds.hold_rider(holds.Hold.LIFT, false)
 
 
-## A car not taking anyone up goes back down to the lobby at its riding speed, so the next rider steps into it there
-## rather than into an empty shaft (the owner's call of 2026-11-08); one who comes sooner waits for it at the door
-## (_ride_up()). Nothing in it is held with the ride, so it goes down whatever holds the ride; only the tree's pause
-## stops it.
-func _send_down(delta: float) -> void:
+## A car not taking anyone goes back to where it is boarded at its riding speed (the library's down to its lobby, the
+## Needle's down car up to the deck), so the next rider steps into it there rather than into an empty shaft (the owner's
+## call of 2026-11-08); one who comes sooner waits for it at the door (_ride()). Nothing in it is held with the ride, so
+## it goes back whatever holds the ride; only the tree's pause stops it.
+func _send_back(delta: float) -> void:
 	for l in _lifts:
-		if l.y > l.at.y and not (lifting() and is_same(_carry.lift, l) and _carry.t > 0.0):
-			_set_car(l, maxf(l.y - l.speed * delta, l.at.y))
+		if l.y != l.at.y and not (lifting() and is_same(_carry.lift, l) and _carry.t > 0.0):
+			_set_car(l, move_toward(l.y, l.at.y, l.speed * delta))
 
 
 func _set_car(l: Dictionary, y: float) -> void:
@@ -260,6 +268,8 @@ func _set_car(l: Dictionary, y: float) -> void:
 ## Cuts a building's holes in the terrain and holds the vertices under its floors down ([x, z, y]: no higher than y,
 ## secret_library.terrain_lowered), then rebuilds the collision once.
 func _cut_terrain(terrain: Node, holes: Array, lowered: Array = []) -> void:
+	if holes.is_empty() and lowered.is_empty():  # the Space Needle's: its landings stand on the snow
+		return
 	for v in lowered:
 		var p := Vector3(v[0], 0.0, v[1])
 		if terrain.data.get_pixel(Terrain3DRegion.TYPE_HEIGHT, p).r > float(v[2]):

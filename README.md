@@ -2673,8 +2673,9 @@ Point-Feature Label Placement, *ACM Transactions on Graphics* 14(3), 203–232; 
 
 Every building is solid and the lidar sees only roofs, but a few can be got into, with nothing to say so until
 a skier does: the Central Library (`pipeline/secret_library.py`, task E1), Suzzallo's Reading Room
-(`pipeline/secret_suzzallo.py`, task E2, below) and, under the street rather than in a building, the Seattle
-Underground (`pipeline/secret_underground.py`, task E4, below), all read by `scripts/secrets.gd`. What they share,
+(`pipeline/secret_suzzallo.py`, task E2, below), under the street rather than in a building, the Seattle
+Underground (`pipeline/secret_underground.py`, task E4, below), and up an elevator outside the core, the Space Needle's
+observation deck (`pipeline/secret_needle.py`, task E5, below), all read by `scripts/secrets.gd`. What they share,
 the block frame, the mesh pieces, the cut that opens a door in a shell, a ramp's vertical curve and the checks against
 the shell, is `pipeline/secretkit.py`; each writes its own entry in `game/secrets.json`.
 
@@ -2766,8 +2767,7 @@ Known limits:
   who waits at the door for the car stands 2.2 m from the car's middle, inside its 6 by 5 m floor, so the car comes down round
   it; nobody has seen that rendered.
 - **Nobody has looked at it.** It is all checked by rays and rides; the views need a display (see Verification).
-- **More buildings.** Suzzallo's Reading Room and the Seattle Underground are below; the Space Needle's elevator is
-  task E5.
+- **More buildings.** Suzzallo's Reading Room, the Seattle Underground and the Space Needle's deck are below.
 
 Sources: The Seattle Public Library, Central Library Architecture,
 https://www.spl.org/hours-and-locations/central-library/central-library-highlights/central-library-architecture, and
@@ -2854,8 +2854,8 @@ Known limits:
   out, and meets the square 25 m out: the one thing anyone on the square can see.
 - **The manifest's count.** `make suzzallo` leaves `game/manifest.json` as it is, so Seattle's scene needs no rebuild;
   its face count for the shell stays 14,679 until a full city build writes the 14,835 with the doors cut.
-  `tools/tick.sh built` looks only for the library's inside, so after a merge it doesn't say that `make suzzallo` is
-  needed; the gate's `suzzallo_built` step does.
+  After a merge, `tools/tick.sh built` says when `make suzzallo` is needed, and the gate's `suzzallo_built` step fails
+  without it.
 - **Nobody has looked at it.** Rays and rides only; the views need a display.
 
 `make suzzallo` rebuilds Suzzallo's shell, doors and inside alone and runs `--verify` (1 min, with the import);
@@ -2947,9 +2947,8 @@ Known limits:
 `make underground` builds it alone on a built city and runs `--verify` (40 s, with the import); `tools/pipeline.sh
 city` builds it after the city's last export, since it reads `heights.exr` and `buildings.gpkg`. Nothing in the scene
 or the manifest changes, so no scene needs building again, but a city build that moves the ground under First Avenue
-needs it again. `tools/tick.sh built` looks only for the library's inside, so it doesn't say that `make underground`
-is needed; the gate's `underground_built` step does. `test_secrets.gd -- --only underground <save file>` checks and
-rides it alone (12 s).
+needs it again. `tools/tick.sh built` says when `make underground` is needed, and the gate's `underground_built` step
+fails without it. `test_secrets.gd -- --only underground <save file>` checks and rides it alone (12 s).
 
 Sources: the Underground Tour, https://undergroundtour.com/ and History, https://undergroundtour.com/history/;
 Wikipedia, Seattle Underground, https://en.wikipedia.org/wiki/Seattle_Underground, and Pioneer Building,
@@ -2959,6 +2958,123 @@ D. DeCoster, HistoryLink essay 8912, https://www.historylink.org/File/8912; SDOT
 Repair, fact sheet (December 2019), and Pioneer Square Areaways, Phase 2 (May 2020),
 https://www.seattle.gov/transportation/projects-and-programs/programs/areaways-program; OSM ways 184253177, 184253480,
 184253615, 184253774 and 52782046 (the fronts) and node 2351695651 (Doc Maynard's Public House).
+
+#### The Space Needle's deck
+
+Up one of the Needle's elevators, out onto the outer observation deck, "48 open-air, all-glass panels on the outer
+observation deck 520 feet above ground" (Space Needle, Fact Sheet: The New Experiences), and down another
+(`pipeline/secret_needle.py`). Its elevators are "double deck, all-glass, outdoor elevators" on "the tower's open-air
+core" (Space Needle, Elevator Fact Sheet), three of them ("the landmark's three elevators", Space Needle, Renovation
+Facts), and they climb the outside of the core here too, one in each gap between the lidar's three leg pairs.
+
+**Finding it.** The up car stands at the foot of the core on its north-north-west face, behind a bronze landing door
+on its side that slides away within 9 m. Ride in and **Space Needle: the Observation Deck** joins the run picker after
+the Underground's. The Queen Anne run ends 126 m north of the Needle, so a rider gets there on a free-ride; the free
+camera, flown in through the door from the run picker, counts too.
+
+**The run** is 155 m of line and takes 110.0 s on the autopilot on skis, and the same on the board. It starts 7 m along
+the core's face from the up car and rides into its side, which stands the rider in the car at 2.6 s. The car goes up
+317 m in 41.0 s and lets the rider out of its far side at 43.6 s. The line goes on along the core's face and turns onto
+the deck at 47.3 s, then goes a lap and a fifth round it, 13 m from the axis, pushing at the skate's 6 m/s. It turns
+off along the down car's face into its side at 64.9 s. The down car takes 41.0 s to the foot of the core, and the rider
+goes out of its far side and turns left out between the car and the next leg to the finish, 19 m from the axis.
+
+**The way down** is the second car, as a visitor comes down: a run has to end on the ground, and the cars are the way
+there. The cars are ridden straight through, in by one side and out by the other, because the autopilot looks 4 m and
+more ahead (`autopilot.gd`). The first try came into the up car from outside and let the rider out of its side at the
+top, so past the car's middle the line turned along the deck, and the rider steered off at the door before the car could
+take it.
+
+| Figure | Cited | Built | Source |
+|---|---|---|---|
+| The deck's height over the ground | 520 ft (158.50 m) | 158.50 m in life; 317.0 m in the engine | Space Needle, Fact Sheet: The New Experiences ("520 feet above ground"); Wikipedia: "an observation deck 520 ft (160 m) above ground" |
+| The ride up | 41 s | 40.98 s | Space Needle, FAQ: "from the ground to the Observation Level in about 41 seconds"; Wikipedia: "in 41 seconds". Space Needle, Facts, gives 43 s |
+| The ride down | 41 s | 41.00 s | the same elevators, the other way |
+| A panel of the outer deck's glass, wide | 7 ft (2.134 m) | 2.13 m: 48 of them round a ring 16.31 m from the axis to their corners | Space Needle, Renovation Facts: "48 Panels of glass around the outer observation deck", "7 Feet of glass in each panel, measured horizontally" |
+| A panel, tall | 11 ft (3.353 m) | 3.35 m | the same: "11 Feet of glass in each panel, measured vertically" |
+| The top house's width | 138 ft (42.06 m) | 43.75 m (+4.0 %), the lidar's lathe | Wikipedia: "The tower is 138 ft (42 m) wide" |
+
+`test_secrets.gd` reads each back: the deck and the glass with rays from the collision, the top house with rays across
+the shell, and the rides by timing them as the autopilot rides them. The deck's height and the glass are the build's
+own figures, so their checks can't fail, and the rides' speed is set from their time; the top house's width is the
+lidar's, measured against the source.
+
+**The tower stretch.** The Needle stands twice as tall in the engine as in life (the tower scale, 2), so its top house,
+and the deck with it, stand 317.0 m over the engine's ground at its foot, where the deck is 158.5 m up in life. The
+shaft, the ride's time at the published speed and the deck's height can't all be true. The deck's height and the ride's
+time are kept, and the stretch goes into the cars' speed: 316.7 m in 41 s is 7.84 m/s, 1.9 times 800 ft a minute
+(4.06 m/s, Space Needle, Facts) and 1.8 times "up to 10 miles per hour" (4.47 m/s, FAQ); at 800 ft a minute the ride
+would take 78 s. The deck's own heights are true: the glass 11 ft, the ceiling 0.1 m over it.
+
+**The shell.** `space_needle.glb` is cut twice for it, in the city build (`50_export_engine.space_needle()`) and by `make
+needle`. The top house's wall is cut away all round between the deck's slab and the halo's inner edge, 3.0 m in the
+engine, so that the deck shows from the city; and each car's shaft goes up through the top house's underside. The
+Needle isn't one of the manifest's landmarks, so `64_verify_models.py` never checked it; `secret_needle.py --verify`
+runs its ray check on the Needle alone, against the lidar fit's axis and ground and the stretch of 2. With the cuts the
+check gets 3,131 hits, median 0.321 m, 92.1 % within 2 m, the same as before them: a ray from above meets the roof and
+the halo first. The check also finds all 2,732 of the deck's vertices inside the lathe at their heights, the closest
+0.20 m in.
+
+**The line passing over itself.** The deck's ring passes over the line on the snow at both cars' feet, and
+`course.locate()` finds a rider by plan alone, within 60 m along the run of where it was. The second try rode each car
+straight through towards the axis, with the line into the up car coming in across the ring, and the ring crossed it
+60 m along the run on. A rider 0.75 m inside the ring
+was found on the snow 317 m below, and on the board the autopilot rode a lap more. So both lines on the snow stay inside
+the ring and run along the core's face, and the ring passes over them only where the two are more than 60 m apart along
+the run.
+`--verify` walks the line and checks that at every point, and 1.25 and 2.5 m to either side, the nearest stretch inside
+that window is the point's own. It finds none that isn't.
+
+**The ground.** Nothing is cut or held down. Each car's landing is a slab 0.05 m over the highest snow under it (105.57
+and 105.39 m), with a ramp of snow 3 m long onto it on the side it is ridden by. `secrets.gd` skips rebuilding the
+terrain's collision for a building with nothing to cut. `--verify` finds no tree within 3.2 m of the line on the snow,
+and no building, run's line or street spot in its lane.
+
+**The elevators** in `secrets.gd` take a building's `lifts`. Each is boarded at `at` and lets the rider out at `to`,
+going up or down, and the empty car goes back to where it is boarded, so the down car climbs back to the deck. The
+library's and Suzzallo's keep their one `lift` up to its `top`, and the library's three rides on a free-ride (task I6)
+pass as before.
+
+**Colours and details.** The panels are drawn only by their edges and the shoe they stand in, since the game's paint
+is opaque, and they lean out 14 degrees. There are 24 Skyrisers, one on every other panel ("24 glass benches called
+Skyrisers", "seven foot-long", Fact Sheet: The New Experiences). The core goes on up through the deck, rails climb its
+three faces, and the cars are gold frames over dark floors. It all comes to 2,008 faces, 96 of them the glass's
+collision alone. The deck's 1,276 are drawn from anywhere, so that the cut band never shows the sky through the top
+house.
+
+Known limits:
+
+- **The cars' speed.** 7.84 m/s, against the published 4.06 or 4.47 m/s: the tower stretch.
+- **Only the 520 ft level.** The Loupe and its revolving glass floor at 500 ft, the Ring Level at 510 ft (Fact Sheet:
+  The New Experiences), the Oculus Stairs, the SkyLine level at 100 ft and the Pavilion at the foot aren't built. The
+  indoor observation level's own glass wall is left out, so the deck is one floor from the core to the panels.
+- **A skier's deck.** No source gives the outer deck's width; its lane is the autopilot's 5.8 m. By the cars the line
+  passes 2.46 m from the core, inside half a lane, and the turns onto the ring and off it are 5 m round.
+- **The cars.** They are 4.8 by 5.0 m and 3.0 m tall, with no source. Each has one deck where the new cars have "two
+  stacked cabs" (Dezeen, 2026) and no glass, and each is ridden through sideways. Which face each runs on is a game
+  value. The third car isn't built, only its rails.
+- **82 s of the 110 s are in the cars,** held as the library's elevator holds you; F is refused all the way.
+- **What shows from outside.** The deck, its glass's edges and the cut band show from anywhere. The cars show within
+  150 m, as every inside does.
+- **The tilt.** The 14 degrees are as press reports give it; no Space Needle document does.
+- **Nobody has looked at it.** It is checked by rays and rides only. The views need a display: `capture_ride.gd --
+  needle` renders the up car's door shut and open, the top house from across Seattle Center, the deck and the view out
+  from it, and the found run ridden up and down the elevators.
+
+`make needle` rebuilds the shell, cut, and the inside alone on a built city and runs `--verify` (4 s, then the
+import, 30 s). `tools/pipeline.sh city` cuts the shell in its export and builds the inside after its last export,
+since it reads `heights.exr`. Nothing in the scene or the manifest changes, so no scene needs building again.
+`tools/tick.sh built` says when `make needle` is needed, and the gate's `needle_built` step fails without it.
+`test_secrets.gd -- --only space_needle <save file>` checks and rides it alone (16 s).
+
+Sources: Space Needle, Fact Sheet: The New Experiences (2018),
+https://www.spaceneedle.com/wp-content/uploads/2018/07/Fact-Sheet-New-Experiences.pdf; Space Needle Renovation Facts
+(2018), https://www.spaceneedle.com/wp-content/uploads/2018/08/Space-Needle-Renovation-Factsv3.pdf; Space Needle,
+FAQ, https://www.spaceneedle.com/faq; Space Needle, Facts, https://spaceneedle.com/facts-1; Space Needle, Elevator Fact
+Sheet, https://www.spaceneedle.com/elevator-fact-sheet; Wikipedia, Space Needle,
+https://en.wikipedia.org/wiki/Space_Needle; Dezeen, "Olson Kundig designs double-decker elevators at the Seattle Space
+Needle" (2026), https://www.dezeen.com/2026/05/05/olson-kundig-otis-elevators-double-decker-elevators-space-needle/;
+King County 2021 lidar (USGS WA_KingCo_1_2021), the Needle's own returns (`45_space_needle.py`).
 
 ### Phone a heli
 
@@ -3537,7 +3653,8 @@ Known limits:
 - Facade colours are tagged for 1,081 buildings and picked by building class for
   the rest; window grids are regular, not each building's real pattern.
 - The Space Needle's elevator core is an estimate (60 % of the 5.7 m waist
-  radius); the lidar cannot separate it from the legs.
+  radius); the lidar cannot separate it from the legs. Its cars ride up the outside of it (Secret buildings, "The Space
+  Needle's deck").
 - Lakes outside the lidar area (Sammamish and others) render as flat land.
 - The stands under the stadium roofs, which the lidar cannot see, are sections from
   published figures and photographs: Lumen Field's 56 ft cantilever and T-Mobile's
