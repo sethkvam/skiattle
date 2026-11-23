@@ -9,12 +9,14 @@ const Rider = preload("res://scripts/rider.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Bests = preload("res://scripts/bests.gd")
+const NameTags = preload("res://scripts/name_tags.gd")
 
 const BAR_W := 800.0    # px, the bars' column
 const TRICK_W := 1000.0 # px, the trick line, which a long landing wraps to
 
 var ride                          # scripts/ride.gd, whose state the labels show
 var riding: Control               # the riding layer, shown or hidden as each State enters (ride.gd's ENTER)
+var tags: Control                 # the riders' name tags (scripts/name_tags.gd), under the riding layer's lines
 var top: Label
 var speed: Label
 var middle: Label
@@ -45,14 +47,17 @@ func _init(the_ride) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause's buttons run while the tree is paused
 
 
-## The riding layer: the clock top left, the speed top right, the count in the middle, and the two stacks with the
-## distance and its bar in the bars' column. The run picker and the pause go over it (ride_setup.gd's setup()).
+## The riding layer: the riders' name tags under everything, the clock top left, the speed top right, the count in the
+## middle, and the two stacks with the distance and its bar in the bars' column. The run picker and the pause go over it
+## (ride_setup.gd's setup()).
 func build() -> void:
 	riding = Control.new()
 	riding.name = "Riding"
 	riding.set_anchors_preset(Control.PRESET_FULL_RECT)
 	riding.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(riding)
+	tags = NameTags.new(ride)
+	riding.add_child(tags)
 	top = label(riding, 30, Vector2(24, 16))
 	speed = label(riding, 44, Vector2(0, 12))
 	speed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
