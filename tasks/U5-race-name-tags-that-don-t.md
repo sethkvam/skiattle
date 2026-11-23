@@ -1,7 +1,6 @@
 # U5: Race name tags that don't pile up
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/U5-race-name-tags-that-don-t
@@ -40,10 +39,10 @@ at 3024 × 1898.
       `unproject_position` and the text's measured size) that intersects no other shown tag's, or hidden by the rule the PR
       states, and the nearest rival's tag is always shown.
 - [x] The check fails on `main` as it stands at the count, and the PR shows that output.
-- [ ] `test_rivals.gd` passes with no check dropped, `tools/ride_trace.sh diff` shows the race rides unchanged, and
+- [x] `test_rivals.gd` passes with no check dropped, `tools/ride_trace.sh diff` shows the race rides unchanged, and
       `tools/validate.sh` passes.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
-- [ ] A person looks at `capture_ride.gd`'s race frames at 1920 × 1080 on a display: every shown name reads, and the ghost's
+- [x] A person looks at `capture_ride.gd`'s race frames at 1920 × 1080 on a display: every shown name reads, and the ghost's
       tag is told apart from the rivals'.
 
 ## Comments
@@ -76,3 +75,16 @@ the ride review's fixes).
 - Box 5, for a person: render `capture_ride.gd`'s `race` view at 1920 × 1080 (`ride_race_count.png`, `ride_race_02s.png`,
   `_05s`, `_10s`) and check that every shown name reads and the ghost's slanted pale blue tag is told apart from the rivals'.
   Watch too whether a tag jumping a whole row, when the one under it comes or goes while the field carves, reads badly.
+
+### 2026-11-23
+
+- Box 3: G12's fix reached `main` in `7518d16` (E5, #138), and `tools/validate.sh quick` on `main` at `0df0f55` passed,
+  `scenes` included: `validate: ok (quick) in 102 s, load 17.19`. With the steps already run on the branch (above), the
+  box is ticked.
+- Box 5: rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data
+  rebuilt for that commit; `capture_ride.gd` exit 0, `capture_ride: PASS`. Judged by the desktop's agent and the owner's
+  agent on the Mac at the owner's request (`U5_ride_race_count.png`, `U5_ride_race_02s.png` on the orphan branch
+  `scratch/captures-0df0f55`, `f087764`): every shown tag reads, with no overlaps at the count, 2, 5 or 10 s; the ghost's
+  "Your best" is italic, pale blue and smaller, the rivals' upright and white. No tag was seen jumping a row in these frames.
+
+All boxes ticked, so this closes.

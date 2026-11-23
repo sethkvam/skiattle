@@ -82,6 +82,7 @@ BUGS = {
     "U4": "the free-ride map's labels print over each other",
     "U5": "race name tags pile up",
     "U6": "the bus prompt prints over the trick line",
+    "U7": "the HUD shows through the Controls page and under the map's key",
     "W2": "a trunk and a wall block the web's views",
 }
 NOT_BUGS = set("A1 B1 C1 D1 D2 D3 D4 E1 E2 E4 E5 F2 G1 G3 G4 G6 G8 G10 H1 I2 I3 I6 I7 I9 I10 I11 J1 K1 K2 K3 K4 K7 L1 L2 L4 M1 P1 P3 P4 "

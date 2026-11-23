@@ -1,7 +1,6 @@
 # U3: The controls page's fold and its trick keys
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/U3-the-controls-page-s-fold-and
@@ -42,7 +41,7 @@ keep the HUD's output the same or say how it changes), `tools/test_ride_mode.gd`
 - [x] Both checks fail on `main` as it stands, and the PR shows that output.
 - [x] `test_ride_mode.gd`'s existing Controls checks (every `ride_` action named, the page on the screen and centred) pass
       unchanged, and `tools/validate.sh` passes.
-- [ ] A person looks at `capture_ride.gd`'s Controls frames at 1920 × 1080 on a display: no row is cut at the fold, it reads
+- [x] A person looks at `capture_ride.gd`'s Controls frames at 1920 × 1080 on a display: no row is cut at the fold, it reads
       as a page that scrolls, and no key is parted from its action.
 
 ## Comments
@@ -68,3 +67,12 @@ For a person: run `capture_ride.gd` on a display at 1920 × 1080 and look at `pa
 whole one) with the line saying more below beside Back, and read as a page that scrolls; at the end, the last row ("Pause; on
 this page, back") and the trick keys whole, the line gone. No key should be parted from its action, and the wider page on the
 snowskate (its deck line) should still sit well in the middle.
+
+### 2026-11-23
+
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+request (`U3_*.png`): at the top the list stops between rows, "Take the bus at a stop" the last whole one, with "More
+below: Down, the D-pad or the wheel" beside Back; at the end "Pause; on this page, back" and the trick keys are whole, and
+no key is parted from its action. Seen as well, and filed as U7: the ride HUD shows through the translucent page, its
+"0.01 / 1.27 km autopilot" across the "Autopilot on or off" row and its legend behind Back. All boxes ticked, so this
+closes.

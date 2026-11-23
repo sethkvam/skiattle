@@ -1,7 +1,6 @@
 # H2: The figure seen: crashes on a board, on foot, and on skins
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Rider
 Needs: -
 Branch: night/H2-the-figure-seen-crashes-on-foot
@@ -59,7 +58,7 @@ figure section. `walker.gd` only if the carry changes with the walk. No change t
       `tools/validate.sh` passes, `capture_riders` reading 48 of 48.
 - [x] The PR includes `tools/figure_preview.py`'s sheets for the four profiles before and after, with the crash and the
       skinning poses.
-- [ ] A person looks at `capture.gd -- --riders`' crash views and `capture_ride.gd`'s walk and skins frames at 1920 × 1080 on
+- [x] A person looks at `capture.gd -- --riders`' crash views and `capture_ride.gd`'s walk and skins frames at 1920 × 1080 on
       a display: the crashed rider lies on the snow with the head out, the walker's head and torso show over or beside the
       plank, and the skins can be seen.
 
@@ -118,3 +117,12 @@ For the person (the last box): `capture.gd -- --riders`' crash views on the thre
 `walk` frames (`ride_walk_standing`, `ride_walk_climb`, `ride_walk_stairs`) and `skins` frames at 1920 × 1080. Look for
 the crashed boarder lying back on the snow with the head out and the board flat, the deck ahead of the snowskater, the
 walker's head and torso showing between the skis' A-frame or over the board, and the blue tail clips on the skins.
+
+### 2026-11-23
+
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. The frames were judged by the desktop's agent and by the owner's
+agent on the Mac at the owner's request (`H2_*.png`): the board's and the snowskate's crashes lie on the snow with the
+head clear; in the ski crash's side view the near ski crosses in front of the head and torso, but the head stays above
+the snow. Walking, the head and torso show between the two carried skis. The skins show as blue strips past each ski's
+tip and tail from the side, and blue tabs on the tails from the chase camera: seen, though small. All boxes ticked, so
+this closes.
