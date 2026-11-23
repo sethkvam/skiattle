@@ -1,7 +1,6 @@
 # G12: The nightly gate failed on 2026-11-19
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Tools
 Needs: -
 Branch: -
@@ -57,3 +56,7 @@ fix belongs there.
 ## Comments
 
 - 2026-11-19: filed by the nightly gate (`night/gate-2026-11-19`) for its run on `cab5fca`, 22:40 to 23:06 local.
+- 2026-11-23: closed by the owner. `7518d16` (E5, #138) gave `tools/test_check_scenes.py`'s made-up checkout
+  Suzzallo's and the Underground's insides (`INSIDES`), and on `main` at `0df0f55` `python3 -I tools/test_check_scenes.py`
+  prints `check_scenes: PASS`. The four gates that filed this (G12 here, G13 to G15 in #140 to #142, closed unmerged)
+  passed the other 53 steps. The box stays unticked: the whole gate hasn't run on `main` since, and tonight's does.
