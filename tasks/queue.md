@@ -25,8 +25,8 @@ model only when the owner asks for it. Subagents they start can use what suits t
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane holds no
 taken task is next; a taken task that has merged and waits on a person with
 `Status: ready-for-human` holds no lane (`tools/tracker.sh`). Each "after" names the tasks still
-open. A task waiting on a person is not listed, because it is never launched again: A1, E3, G6, H1, H2,
-K3, L4, R6, S8, U1, U2, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), N1,
+open. A task waiting on a person is not listed, because it is never launched again: A1, E3, G6, G11, H1, H2,
+K3, L4, R6, S8, U1, U2, U3, U4, U5, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), N1,
 which runs on the Windows desktop when the owner asks, or V2 and V4, which are the owner's to do
 (both `Status: ready-for-human`).
 
@@ -55,14 +55,14 @@ the coupling investigation and asked for them in that order, after the rest.
 Then they moved G10 to the top: it cuts the ride runs of every change that can move a ride, from about 14
 minutes to about 2½.
 
-1. G10 Run the ride steps side by side
-2. U3 The controls page's fold and its trick keys
-3. Q2 Progression: goals that open the next map
-4. U4 The free-ride map's labels print over each other
-5. U5 Race name tags that don't pile up
-6. W2 The web's views: a trunk in the capture, a wall in the chase camera
-7. M1 Multiplayer: race a cross heat together
-8. E2 More secret buildings
-9. I9 Contract tests between the autopilot and the rider
-10. I10 One home for each number the rider's files copy
-11. I11 Report each run's margin to its limits, not only pass or fail
+On 2026-11-23 the tasks that had closed since (G10, Q2, E2, I9, I10, I11) or merged to wait on a person (U3, U4,
+U5) left the list, and W2 and M1 keep their order. After them come I13, I14, I15, I17 and I18, the findings I9's
+contract tests filed, in id order, as `tools/tracker.sh ready` already launched them.
+
+1. W2 The web's views: a trunk in the capture, a wall in the chase camera
+2. M1 Multiplayer: race a cross heat together
+3. I13 A ledge's corner turns the speed down its face
+4. I14 The rivals' plan and allowed() on a pitch the brake can't hold
+5. I15 The autopilot's hop gets it up no step
+6. I17 The snowskate's turns planned at all of its edge
+7. I18 The autopilot's lips where the rider leaves the snow
