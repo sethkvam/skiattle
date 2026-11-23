@@ -197,7 +197,7 @@ func _ride(course, rider: CharacterBody3D, cam: Camera3D, trees: Node, trace := 
 	_trace_start(course.name)
 	Features.set_course(rider.get_parent(), course.name)
 	rider.set_physics_process(false)
-	rider.place(start + Vector3.UP * 0.15, course.direction_at(3.0))
+	rider.place(course.start_at(0.0), course.direction_at(3.0))  # where the game puts it (ride.gd), START_OVER_M over the snow
 	cam.global_position = start + Vector3.UP * 2.0
 	if trees:
 		trees.fill_now()
