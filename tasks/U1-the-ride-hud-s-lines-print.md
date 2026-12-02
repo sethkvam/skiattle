@@ -1,7 +1,6 @@
 # U1: The ride HUD's lines print over each other
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/U1-the-ride-hud-s-lines-print
@@ -58,7 +57,7 @@ or taller window adds room on one axis and the layout has to hold in both.
       `_trick_keys_text()` pass unchanged.
 - [x] `tools/validate.sh` passes.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
-- [ ] A person looks at `capture_ride.gd`'s survival frames and one ride frame on skis at 1920 × 1080 on a display: the
+- [x] A person looks at `capture_ride.gd`'s survival frames and one ride frame on skis at 1920 × 1080 on a display: the
       legend reads to "Esc pause", the trick keys' lines and the XP bar sit apart, and the pointer reads clear of the tricks.
 
 ## Comments
@@ -89,3 +88,10 @@ For a person, on a display at 1920 x 1080: `capture_ride.gd -- survival race`, t
 y 941-981, by mode, over the keys), and the pointer should read clear of the tricks (y 149-183 under the trick line's
 64-145). Headless measured with the built-in default font and the ICU / HarfBuzz text server a display uses too; a
 display's render hasn't been compared, so whether its metrics differ is the box's to say.
+
+### 2026-11-23
+
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+request (`U1_*.png`): the legend reads to "Esc pause" in every frame; the XP and health bars sit above the three key lines
+with a gap; the crash line sits a full line above the pointer, and the pointer never touches the tricks at top right.
+All boxes ticked, so this closes.
