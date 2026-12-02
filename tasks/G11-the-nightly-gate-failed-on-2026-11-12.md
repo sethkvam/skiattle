@@ -1,7 +1,6 @@
 # G11: The nightly gate failed on 2026-11-12
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Tools
 Needs: -
 Branch: -
@@ -81,3 +80,6 @@ Whatever makes the gate pass on `main`: the main checkout's built data (`make su
   `tools/tick.sh built`, then the command it names, expected to be
   `make city-scene resort-scenes AREAS="baker stevens crystal" && make suzzallo && make underground` (about 2 min).
   The box stays open until the next nightly gate passes on `main`.
+- 2026-11-23: closed by the owner. The nightly gates of 2026-11-19 to 2026-11-22 (G12 to G15) all passed
+  `suzzallo_built`, `underground_built`, `secrets` and `secrets_restart` on `main`; each failed only on `scenes`, which
+  is G12's, now fixed. The box is G12's too: unticked until a whole gate passes on `main`.

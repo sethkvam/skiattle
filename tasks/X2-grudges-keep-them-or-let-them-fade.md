@@ -36,7 +36,6 @@ If anything changes: `scripts/rivals.gd`, `scripts/ride.gd` (`_touch`), `scripts
 ## Done when
 
 - [ ] The owner has played it and written the decision under Comments, then set `Status: ready-for-agent`, or closed this as `wontfix` if grudges stay as they are.
-- [ ] If a start-line grace is chosen: `test_rivals.gd` races with a 3-knock grudge in the next lane and no knock lands inside the grace, on at least the ten races' starts.
 - [ ] If a fade or a reset is chosen: a headless test on a scratch career shows the count falling by the rule and reading back after a restart.
 - [ ] `tools/ride_trace.sh diff` shows every plain run's trace unchanged, and `tools/validate.sh` passes.
 
@@ -45,3 +44,9 @@ If anything changes: `scripts/rivals.gd`, `scripts/ride.gd` (`_touch`), `scripts
 ### 2026-11-03
 
 Filed from #69's review, and #73's list for the owner (item 7). The last three boxes apply only once the first is answered.
+
+### 2026-11-23
+
+The owner split the start line out as X3, ready for an agent: it reads as a bug from the code (at the gun every speed
+is zero, so "ahead" passes for any rival) and a headless race can check it. Keeping grudges, letting them fade or
+forgiving them still waits on the owner playing it.

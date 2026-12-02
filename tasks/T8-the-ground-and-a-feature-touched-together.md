@@ -1,7 +1,7 @@
 # T8: The ground and a feature touched together
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Lane: Rider
 Needs: T6
 Branch: -
@@ -61,3 +61,11 @@ What might work, unmeasured:
 ### 2026-11-08
 
 Filed from T6, whose records and probes are on its PR.
+
+### 2026-11-23
+
+Triaged by the owner: ready for an agent, at a low priority (after the Rider lane's I tasks) and time-boxed to one
+session. Try features as `AnimatableBody3D` first. If that doesn't keep the Legendary Banked Slalom's tick hash in
+Baker's order, write the cost and the reason into the README's Known limits and close this with the boxes that ran.
+The snowskate's 144.05 s to 184.10 s on the same run is out of scope: it rides that way alone, in order and in reverse,
+so it is a changed result, not a ride that depends on what rode before it.

@@ -1,9 +1,9 @@
 # U6: The bus prompt over the trick line
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Lane: Game mode
-Needs: U1
+Needs: -
 Branch: -
 
 ## Task
@@ -41,3 +41,11 @@ prompt, the README's Playing section ("The HUD").
 
 Filed by U1. The prompt was left out of U1 because it lives in an autoload on its own layer and the task named the ride
 HUD's nodes; see U1's closing note.
+
+### 2026-11-23
+
+Triaged by the owner: the Ride shows the prompt, as a line in its top column that reads `Maps.nearby`, and the Maps
+autoload's own label stays hidden while a Ride is up. That puts the prompt in the column `_hud_layout()` already checks,
+and `Maps` needs to know nothing of the HUD across a bus swap. Mind that the prompt is longer than when this was filed:
+since `32255fd` a stop two routes share reads "B: take the bus to <one> or <the other>", so fill the layout check with
+the longest pair. `Needs: U1` is dropped: U1's two stacks are on `main`, and U1 waits only on a display check.
