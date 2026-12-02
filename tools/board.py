@@ -82,6 +82,7 @@ BUGS = {
     "U4": "the free-ride map's labels print over each other",
     "U5": "race name tags pile up",
     "U6": "the bus prompt prints over the trick line",
+    "U7": "the HUD shows through the Controls page and under the map's key",
     "W2": "a trunk and a wall block the web's views",
     "X3": "a rival with a grudge can knock the player at the gun",
 }

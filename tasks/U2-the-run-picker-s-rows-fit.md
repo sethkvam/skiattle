@@ -1,7 +1,6 @@
 # U2: The run picker's rows fit its panel
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Game mode
 Needs: -
 Branch: night/U2-the-run-picker-s-rows-fit
@@ -56,7 +55,7 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 - [x] `test_events.gd`, `test_bus.gd`, `test_career.gd`, `test_resort_events.gd` and `test_ride_mode.gd` pass with no check
       dropped, and `tools/validate.sh` passes.
 - [x] The `ride-reviewer` read it and the PR answers each finding.
-- [ ] A person looks at `capture_ride.gd`'s picker frames at 1920 × 1080 on a display: no row is cut, every Trick button sits
+- [x] A person looks at `capture_ride.gd`'s picker frames at 1920 × 1080 on a display: no row is cut, every Trick button sits
       on the panel, and the first screen shows runs. This also answers L4's open box.
 
 ## Comments
@@ -91,3 +90,11 @@ For a person: run `capture_ride.gd`'s `pause` and `race` views on a display and 
 `ride_picker_buses.png`, which replaces the scrolled-right frame). Check that no row is cut, every Trick button sits on
 the panel, and the first screen shows runs. Also judge whether the four Seattle rows that wrap a word onto a second
 line read well at 760 px, or whether the panel should be 805 px.
+
+### 2026-11-23
+
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+request (`U2_*.png`): no row is cut sideways, every Trick button sits on the panel left of the scrollbar, and the first
+screen shows Seattle's 5 events, the closed "Races: 10" fold and runs 1–6. On the 760 or 805 px question: three wraps read
+poorly, splitting a count ("spots 0 of / 2" on run 9, "spots / 0 of 5" on run 0) and the biathlon's "prone and /
+standing"; that goes to U7. All boxes ticked, so this closes.

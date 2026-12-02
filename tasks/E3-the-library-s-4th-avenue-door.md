@@ -1,10 +1,10 @@
 # E3: The library's 4th Avenue door: snow to the ceiling
 
 State: open
-Status: ready-for-human
+Status: ready-for-agent
 Lane: City map
 Needs: -
-Branch: night/E3-the-library-s-4th-avenue-door
+Branch: -
 
 ## Task
 
@@ -87,3 +87,24 @@ For a person, at a display: run `capture_ride.gd`'s library view at 1920 × 1080
 stopping at the step in front of the door. A rough CPU ray-cast of that view on the Mac's data showed the sheet of snow
 on the passage's left side before the fix and a clear floor after.
 
+### 2026-11-23
+
+The display check fails. Rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop; the library's inside was rebuilt first, since the desktop's
+dated from 2026-11-03, before this task's fix. `E3_ride_library_door_open.png`: the ceiling and its light show, but snow
+covers the passage's left half and rises at the back almost to the ceiling; brown floor shows only in a patch at the right
+front. So the snow doesn't stop at the door, and the box stays open.
+
+The owner reopened this for an agent; `Branch:` is cleared so the dispatcher can launch it again (the first branch was
+`night/E3-the-library-s-4th-avenue-door`). Before changing anything, find which of these it is:
+
+- The desktop's data. It rebuilt on a newer OSM extract than the Mac's, and on that run `make underground` rewrote
+  `game/secrets.json` (the Underground's outside probes, 40 points to 39). The closing note's CPU ray-cast on the Mac's
+  data showed a clear floor. Check that `secrets.json`'s `lowered` points survive `make underground` and `make library`
+  in either order.
+- The lowering itself. The fix lowers terrain vertices when the map loads; check that `capture_ride.gd`'s library view
+  loads the map through that path, and read the heights under the passage in that view by rays, as `test_secrets.gd`'s
+  passage check does.
+- The eye. The capture's camera stands 6 m out; confirm by rays that the snow is inside the passage.
+
+`tools/tick.sh built` checks that the library's inside exists, not that it is current, so the Mac's main checkout may
+hold a stale one too.
