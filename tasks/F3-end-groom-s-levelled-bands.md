@@ -1,7 +1,7 @@
 # F3: End groom's levelled bands without a shelf
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Lane: City map
 Needs: R5
 Branch: -
@@ -55,3 +55,11 @@ falls table and Known limits, and `51_runs.py` if some of R5's Interlaken grades
 
 Filed from R5 (`night/R5-ease-the-interlaken-ravine`), which graded the Interlaken stretches and left the rest of
 the map's bands as they were.
+
+### 2026-11-23
+
+Triaged by the owner: ready for an agent. Still in the code on `main` at `0df0f55`: `groom` calls `level()` for the
+levelled bands with no `past` (`pipeline/50_export_engine.py`, the `moved = level(...)` line), so a vertex past a band's
+last kept point takes that point's height out to `GROOM_W`; only the grades pass `past`. The table above was measured
+before F2 (#110, 2026-11-09) laid the fall lines in `51_runs.py`, so measure it again on `main` before the change and
+give both tables in the PR.
