@@ -25,8 +25,9 @@ model only when the owner asks for it. Subagents they start can use what suits t
 The first task whose `Needs` have all closed, that nobody has taken, and whose lane holds no
 taken task is next; a taken task that has merged and waits on a person with
 `Status: ready-for-human` holds no lane (`tools/tracker.sh`). Each "after" names the tasks still
-open. A task waiting on a person is not listed, because it is never launched again: A1, E3, G6, G11, H1, H2,
-K3, L4, R6, S8, U1, U2, U3, U4, U5, W1 and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), N1,
+open. A task waiting on a person is not listed, because it is never launched again: A1, G6, H1, K3, S8, W1, W2
+and Z1 today. Nor is X2, which waits on the owner playing it (`Status: needs-info`), R7, which waits on the owner's
+triage (`Status: needs-triage`), N1,
 which runs on the Windows desktop when the owner asks, or V2 and V4, which are the owner's to do
 (both `Status: ready-for-human`).
 
@@ -59,10 +60,21 @@ On 2026-11-23 the tasks that had closed since (G10, Q2, E2, I9, I10, I11) or mer
 U5) left the list, and W2 and M1 keep their order. After them come I13, I14, I15, I17 and I18, the findings I9's
 contract tests filed, in id order, as `tools/tracker.sh ready` already launched them.
 
-1. W2 The web's views: a trunk in the capture, a wall in the chase camera
-2. M1 Multiplayer: race a cross heat together
-3. I13 A ledge's corner turns the speed down its face
+On 2026-12-04 I13 closed and W2 merged to wait on a person, and both left the list. In came the tasks the owner made
+ready on 2026-11-23 (#144, #146): E3, reopened after its display check, plus F3, T8, U6, U7 and X3. I19, which I13
+filed, came in with them. They follow M1 by id, the order `tools/tracker.sh ready` already launched them in. The
+owner hasn't ranked them, beyond T8 coming after the Rider lane's I tasks (its comment of 2026-11-23), which id order
+keeps.
+
+1. M1 Multiplayer: race a cross heat together
+2. E3 The library's 4th Avenue door: snow to the ceiling
+3. F3 End groom's levelled bands without a shelf
 4. I14 The rivals' plan and allowed() on a pitch the brake can't hold
 5. I15 The autopilot's hop gets it up no step
 6. I17 The snowskate's turns planned at all of its edge
 7. I18 The autopilot's lips where the rider leaves the snow
+8. I19 A flight of steps rides on its nosings
+9. T8 The ground and a feature touched together
+10. U6 The bus prompt over the trick line
+11. U7 The HUD under the pages and the map
+12. X3 No grudge knocks off the start line
