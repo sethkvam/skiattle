@@ -56,10 +56,6 @@ const SKATE_TOL := 1.0  # ° SKATE_DEG may stand over the grade the push holds: 
 ## KNOWN and passes; one that holds again fails until it is taken out, so the list stays true. Found on 2026-11-11 (I9).
 const ALL := ["ski", "snowboard", "snowskate"]
 const KNOWN := {
-	"lip drop 14 m/s": {"task": "I13", "kinds": ALL},  # the ledge's corner turns the speed down its face
-	# ... and turns 19.7 m/s 3.2° down (its floor normal there (0, 0.998, -0.057)): 3.31 m EFH where the clear flight
-	# _flight_efh() flies, with the tucked skis' drag, lands at 3.85 m (2026-11-20, I12). Within LIP_TOL on the board.
-	"lip drop 20 m/s": {"task": "I13", "kinds": ["ski"]},
 	# The terrain's snap holds the rider on: it never flies. At 8 m/s the flight lands at 0.49 m, within LIP_TOL by 0.01 m.
 	"lip rollover 14 m/s": {"task": "I18", "kinds": ALL},
 	"lip rollover 20 m/s": {"task": "I18", "kinds": ALL},
