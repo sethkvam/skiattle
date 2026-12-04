@@ -1233,7 +1233,8 @@ func _ledge_corner(world: Node3D) -> bool:
 ## 40° ramp, a model's trimesh on the terrain's layer, onto level snow (a heightmap) at 15, 20 and 25 m/s, the rider stays
 ## on the snow through the foot and keeps 90 % of its speed there (I13 at first let go at 25 m/s and lost 26 %); and off a
 ## 0.59 m riser onto level ground at 3 to 24 m/s it never lets go (the Salish Steps' are 0.5965 m, and the ball once
-## reached 2 cm short of them).
+## reached 2 cm short of them). Nor off the edge of a feature's top, a trimesh on the features' layer with nothing under it
+## for 2 m: every feature holds, and Jolt's overlap query, which meets no trimesh, once let it go at 6-24 m/s (c3bb99c).
 func _built_holds(world: Node3D) -> bool:
 	var bad := []
 	var deg := 40.0
@@ -1296,6 +1297,41 @@ func _built_holds(world: Node3D) -> bool:
 	var below := _flat(world, Vector3(40.0, 10.0, 200.0), 1)  # 0.59 m under it from the edge on
 	below.position = Vector3(0.0, -0.59, -120.0)
 	await physics_frame
+	var let_go: Array = await _let_go_speeds(rider)
+	if not let_go.is_empty():
+		bad.append("off the 0.59 m riser it let go at %s" % ", ".join(let_go))
+	riser.queue_free()
+	below.queue_free()
+	var top_faces := PackedVector3Array([Vector3(-20, 0, 10), Vector3(20, 0, 10), Vector3(20, 0, -20),
+			Vector3(-20, 0, 10), Vector3(20, 0, -20), Vector3(-20, 0, -20)])  # its edge at z = -20
+	var feature_top := ConcavePolygonShape3D.new()
+	feature_top.backface_collision = true
+	feature_top.set_faces(top_faces)
+	var feature := StaticBody3D.new()
+	feature.collision_layer = 1 | Rider.FEATURE_LAYER
+	var fcs := CollisionShape3D.new()
+	fcs.shape = feature_top
+	feature.add_child(fcs)
+	world.add_child(feature)
+	var ground := _flat(world, Vector3(40.0, 1.0, 200.0), 1)  # 2 m under it from the edge on
+	ground.position = Vector3(0.0, -2.0, -120.0)
+	await physics_frame
+	let_go = await _let_go_speeds(rider)
+	if not let_go.is_empty():
+		bad.append("off a feature's edge it let go at %s" % ", ".join(let_go))
+	rider.queue_free()
+	feature.queue_free()
+	ground.queue_free()
+	await physics_frame
+	var ok := bad.is_empty()
+	print("built     down a 40° model onto level snow at 15-25 m/s: on the snow, %.0f %% of the speed kept at worst; off a 0.59 m riser and a feature's edge at 3-24 m/s: no let-go  -> %s"
+			% [100.0 * worst, "PASS" if ok else "FAIL (%s)" % "; ".join(bad)])
+	return ok
+
+
+## The speeds, every 3 m/s from 3 to 24, at which the rider, set going along -z at (0, 0.02, -17) towards an edge at
+## z = -20, lets go of a corner (`_let_go`) within 1 s.
+func _let_go_speeds(rider: CharacterBody3D) -> Array:
 	var let_go := []
 	var v := 3.0
 	while v <= 24.01:
@@ -1311,16 +1347,7 @@ func _built_holds(world: Node3D) -> bool:
 				let_go.append("%.0f m/s" % v)
 				break
 		v += 3.0
-	if not let_go.is_empty():
-		bad.append("off the 0.59 m riser it let go at %s" % ", ".join(let_go))
-	rider.queue_free()
-	riser.queue_free()
-	below.queue_free()
-	await physics_frame
-	var ok := bad.is_empty()
-	print("built     down a 40° model onto level snow at 15-25 m/s: on the snow, %.0f %% of the speed kept at worst; off a 0.59 m riser at 3-24 m/s: no let-go  -> %s"
-			% [100.0 * worst, "PASS" if ok else "FAIL (%s)" % "; ".join(bad)])
-	return ok
+	return let_go
 
 
 ## A floor, and a wall along x with its face at z = -3, height tall and thick 4 m. Returns both.
