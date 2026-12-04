@@ -29,7 +29,7 @@ func _run() -> void:
 	scene.add_child(rider)
 	var start: Vector3 = course.point_at(0.0)
 	rider.set_physics_process(false)
-	rider.place(start + Vector3.UP * 0.15, course.direction_at(3.0))
+	rider.place(course.start_at(0.0), course.direction_at(3.0))  # as test_runs.gd and the game start a run
 	cam.global_position = start + Vector3.UP * 2.0
 	for i in 30:
 		await physics_frame
