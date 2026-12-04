@@ -1159,8 +1159,10 @@ func _snap_holds(delta: float) -> bool:
 ## 13.9 m/s the first turned 13.8 m/s level into 11.1 m/s down the face, and at 19.7 m/s the margin turned it 3° down. A
 ## touchdown sooner than LAND_AIR_S is no landing, and here it could only be on the corner. A curb or a stair with snow in
 ## reach past it holds; so do the terrain, whose snap _snap_holds() keeps (letting go there too threw riders off steps
-## on Capitol Hill, Pike Street and at Crystal that they had ridden down, and added five falls), and a takeoff, whose
-## lip _snap_holds() lets go by its own rule.
+## on Capitol Hill, Pike Street and at Crystal that they had ridden down, and added five falls), and every feature
+## (features.gd): a takeoff's lip _snap_holds() lets go by its own rule, and a berm, a roller or a race's bank is shaped
+## snow, whose top a rider who rides up its wall meets going up and away from it (letting go there threw the Admiral
+## Way cross's riders off its berms at up to 20 m/s upward, and one into a building).
 func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	if _launched:
 		return false
@@ -1169,8 +1171,9 @@ func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
 
 
-## Whether the floor under the soles is built, and not a takeoff: not the terrain, which is Terrain3D's own collider (no
-## CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests make it.
+## Whether the floor under the soles is built, and not shaped snow: not the terrain, which is Terrain3D's own collider
+## (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a race's ground strip make it;
+## nor a feature on FEATURE_LAYER.
 func _on_built() -> bool:
 	var under := KinematicCollision3D.new()
 	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under):
@@ -1181,7 +1184,7 @@ func _on_built() -> bool:
 	var shape = under.get_collider_shape()
 	if shape is CollisionShape3D and shape.shape is HeightMapShape3D:
 		return false
-	return not ((c.collision_layer & FEATURE_LAYER) != 0 and c.get_meta("type", "") in TAKEOFFS)
+	return (c.collision_layer & FEATURE_LAYER) == 0
 
 
 ## Whether there is snow under `at` within the snap's reach: a ball of SNOW_BALL dropped from RADIUS over it to
