@@ -304,6 +304,7 @@ var _left_grind := false    # is_on_floor() still reads the frame before the loc
 var _skip_body: Node = null  # the spot just left ...
 var _skip_until := 0.0      # ... and the clock it can be locked again at
 static var _grind_touch: CapsuleShape3D  # the body and GRIND_TOUCH, to find what it touches
+static var _under_box: BoxShape3D  # the snap's reach under the soles, a body wide (_on_built())
 static var _snow_ball: SphereShape3D  # SNOW_BALL, dropped to find the snow ahead (_snow_in_reach())
 var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
 var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
@@ -1173,20 +1174,26 @@ func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
 
 
-## Whether the floor under the soles is built, and not shaped snow: no contact under them is the terrain, which is
-## Terrain3D's own collider (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a
-## race's ground strip make it, nor a feature on FEATURE_LAYER. A rider on the snow beside a model touches both, and
-## the model's edge alone made a frame let go there (task I13's review: Volunteer Park on the board, 17 to 12 m/s).
+## Whether the floor under the soles is built, and not shaped snow: of what lies within the snap's reach under them, a
+## body wide, none is the terrain, which is Terrain3D's own collider (no CollisionObject3D) or the HeightMapShape3D that
+## collider is made of, as the tests and a race's ground strip make it, nor a feature on FEATURE_LAYER. On the snow
+## beside a model the model's edge can be the nearest contact, a millimetre under the body with the snow 2 cm under it
+## (task I13's review, Volunteer Park on the board), so it looks at everything there, not at where a move would stop.
 func _on_built() -> bool:
-	var under := KinematicCollision3D.new()
-	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under, 0.001, false, 4):
-		return true
-	for i in under.get_collision_count():
-		var c := under.get_collider(i)
+	if _under_box == null:
+		_under_box = BoxShape3D.new()
+		_under_box.size = Vector3(2.0 * RADIUS, FLOOR_SNAP + safe_margin, 2.0 * RADIUS)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _under_box
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.DOWN * _under_box.size.y * 0.5)
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var c = hit.collider
 		if not c is CollisionObject3D or (c.collision_layer & FEATURE_LAYER) != 0:
 			return false
-		var shape = under.get_collider_shape(i)
-		if shape is CollisionShape3D and shape.shape is HeightMapShape3D:
+		var owner = c.shape_owner_get_owner(c.shape_find_owner(hit.shape))
+		if owner is CollisionShape3D and owner.shape is HeightMapShape3D:
 			return false
 	return true
 
