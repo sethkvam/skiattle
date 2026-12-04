@@ -1,7 +1,7 @@
 # W2: The web's views: a trunk in the capture, a wall in the chase camera
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
 Branch: night/W2-the-web-s-views-a-trunk
@@ -40,15 +40,15 @@ camera check). The chase camera follows every ride, so `capture.gd -- --riders`,
 
 ## Done when
 
-- [ ] Headless, `capture_ride.gd`'s `_beside()` picks an eye from which a ray to the rider's chest meets nothing, at every
+- [x] Headless, `capture_ride.gd`'s `_beside()` picks an eye from which a ray to the rider's chest meets nothing, at every
       `_beside` shot of the ghost, web, skins and walk sections, or logs that none was found; the run prints which side and height
       each took.
-- [ ] Headless, at each of `test_web.gd`'s sites, for 3 s after letting go, every physics frame's chase camera has a clear ray
+- [x] Headless, at each of `test_web.gd`'s sites, for 3 s after letting go, every physics frame's chase camera has a clear ray
       to the rider's head and stands at least the PR's figure from the rider and from any surface (a sphere of the camera's
       near-plane half-diagonal at its position meets nothing).
-- [ ] The chase camera check fails on `main` as it stands at the second site, and the PR shows that output and the surface
+- [x] The chase camera check fails on `main` as it stands at the second site, and the PR shows that output and the surface
       the ray met.
-- [ ] `test_web.gd` and `capture_riders` pass with no check dropped, and `tools/validate.sh` passes.
+- [x] `test_web.gd` and `capture_riders` pass with no check dropped, and `tools/validate.sh` passes.
 - [ ] A person looks at `capture_ride.gd`'s web frames at 1920 × 1080 on a display: the views from beside show the rider on the
       web, and the chase camera's after the second swing shows the rider, not the wall.
 
@@ -58,3 +58,25 @@ camera check). The chase camera follows every ride, so `capture.gd -- --riders`,
 
 Filed from #72's renders. The judgement above, tool for one and game for the other, is from reading the code; the frames
 themselves weren't reachable from the Mac.
+
+### 2026-12-03
+
+Headless, both judgements hold. Replayed the capture's way in the full game, the first site's view from beside at 1.2 s
+had a trunk (`TreeCollision`) between its eye and the chest. The second site's swing crashes into the west wall of
+`tall_5_6/bldg_tall_5_6` on the rope, falls 20 m down it and stops at its foot. The chase camera's one ray then met that wall
+(facing −X) 2.35 m behind the head, which left the camera 0.4 m from it and 1.96 m from the head at the "after" frame.
+
+- **The game's camera:** a swept ball (`cast_motion`, 0.15 m, over the near plane's 0.126 m at 84° on 2560 × 1080) rather
+  than one ray. Under 3 m from the head (`closest`, half its usual 6.04 m) it rises 30° and 60°, then swings 45° and 90°
+  to either side, and takes the first spot clear all the way out, or else the furthest. Its easing is swept too and jumps
+  to the spot when cut short. Its 3 m look ahead shrinks to nothing between 60° and 90° round, since the check caught the
+  head out of view for 4 frames while the camera caught up after a reversal.
+- **The tool:** `_beside()` tries the other side, then 1.5, 3 and 6 m higher, and prints which it took. `capture_ride.gd`
+  now runs headless, drawing nothing, and its race goes by game time there.
+- `test_web.gd`'s camera check, on `main`'s camera with only `HEAD_M` and `closest` added: 7 of 12 swings fail, the held
+  second site in 138 of 180 frames. On this branch all 12 pass, the nearest frame 3.53 m from the head.
+
+For a person, at 1920 × 1080 on a display: `capture_ride.gd -- web`. `ride_web_0_1.2s_beside.png` now looks from the
+rider's right. Check that it and the other three views from beside show the rider on the web, and that `ride_web_1_after.png`
+shows the rider from 45° round with the wall to one side, not the wall itself. Riding past walls and trees, whether the
+look-round and its cut to a clear spot feel right.
