@@ -66,6 +66,7 @@ BUGS = {
     "O1": "riders fall through the Sound to the seabed",
     "R5": "the Interlaken ravine run ships with falls",
     "R6": "the heli flight's first view is mostly a wall",
+    "R7": "two city runs fall on unstable lips from the game's start",
     "S7": "the spot finder got 2 of 23 spots' sizes wrong and missed 1",
     "S9": "one failed lidar read stops the spot finder",
     "T1": "the ride test failed 12 of 252 ski-area runs",
