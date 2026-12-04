@@ -1149,20 +1149,39 @@ func _snap_holds(delta: float) -> bool:
 	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
 
 
-## Whether this frame lets go of the snow before its slide (task I13): on the snow, when no snow is in the snap's reach
-## where the velocity takes the soles next frame (where _snap_holds() looks from the end of this frame's move), past a
-## deck's, a roof's or a ledge's corner as past a lip; and on through the first LAND_AIR_S of the flight that starts,
-## while it stays so. Such a frame moves as a flight's, with no floor to find. Otherwise the body's contact with the
-## corner reads as a floor up to floor_max_angle round it, and the rider keeps its speed along that: Godot's own snap
-## in the slide, which pulls a body going level or down onto the corner, is one way; the safe margin, which reaches
-## the corner from a body a few centimetres short of it or past it (and still does with the snap's length at 0),
-## is the other. Off a 2 m ledge at 13.9 m/s the first turned 13.8 m/s level into 11.1 m/s down the face, and at
-## 19.7 m/s the margin turned it 3° down. A touchdown sooner than LAND_AIR_S is no landing, and here it could only
-## be on the corner. The terrain's crests (_snap_holds()) and a curb or a stair, with snow in reach past them, hold.
+## Whether this frame lets go of the snow before its slide (task I13): on something built, a deck, a roof, a stair or
+## a ledge, when no snow is in the snap's reach where the velocity takes the soles next frame (where _snap_holds() looks
+## from the end of this frame's move); and on through the first LAND_AIR_S of the flight that starts, while it stays so.
+## Such a frame moves as a flight's, with no floor to find. Otherwise the body's contact with the corner reads as a floor
+## up to floor_max_angle round it, and the rider keeps its speed along that: Godot's own snap in the slide, which pulls a
+## body going level or down onto the corner, is one way; the safe margin, which reaches the corner from a body a few
+## centimetres short of it or past it (and still does with the snap's length at 0), is the other. Off a 2 m ledge at
+## 13.9 m/s the first turned 13.8 m/s level into 11.1 m/s down the face, and at 19.7 m/s the margin turned it 3° down. A
+## touchdown sooner than LAND_AIR_S is no landing, and here it could only be on the corner. A curb or a stair with snow in
+## reach past it holds; so do the terrain, whose snap _snap_holds() keeps (letting go there too threw riders off steps
+## on Capitol Hill, Pike Street and at Crystal that they had ridden down, and added five falls), and a takeoff, whose
+## lip _snap_holds() lets go by its own rule.
 func _lets_go(was_on_snow: bool, delta: float) -> bool:
-	if _launched or not (was_on_snow or (_let_go and air_s < LAND_AIR_S)):
+	if _launched:
 		return false
-	return not _snow_in_reach(global_position + velocity * 2.0 * delta)
+	if not was_on_snow:
+		return _let_go and air_s < LAND_AIR_S and not _snow_in_reach(global_position + velocity * 2.0 * delta)
+	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
+
+
+## Whether the floor under the soles is built, and not a takeoff: not the terrain, which is Terrain3D's own collider (no
+## CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests make it.
+func _on_built() -> bool:
+	var under := KinematicCollision3D.new()
+	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under):
+		return true
+	var c := under.get_collider()
+	if not c is CollisionObject3D:
+		return false
+	var shape = under.get_collider_shape()
+	if shape is CollisionShape3D and shape.shape is HeightMapShape3D:
+		return false
+	return not ((c.collision_layer & FEATURE_LAYER) != 0 and c.get_meta("type", "") in TAKEOFFS)
 
 
 ## Whether there is snow under `at` within the snap's reach: a ball of SNOW_BALL dropped from RADIUS over it to
