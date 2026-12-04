@@ -13,7 +13,7 @@
 #   there end. If every saved site stops working (a map change), the test fails and says to search again.
 # - The chase camera after each saved site's swing, on skis (_camera_after(), task W2): for CAMERA_S after letting go,
 #   let go as the roof swing judges it and as capture_ride.gd does, every frame's camera has the rider's head in view
-#   along a clear ray, from its `closest` or further, with nothing as near its eye as its near plane's corners.
+#   along a clear ray, from CAMERA_CLOSEST_M or further, with nothing as near its eye as its near plane's corners.
 # Exits 1 if a check fails.
 extends SceneTree
 
@@ -39,6 +39,9 @@ const LANDMARKS := ["space_needle", "great_wheel", "lumen_field_roof", "t_mobile
 const LANDMARK_GRID_M := 20.0
 const CAMERA_S := 3.0  # s after letting go that the chase camera is looked at
 const CAMERA_SHAPE := Vector2i(1920, 1080)  # a display's; a headless window is 64 x 64 (capture.gd)
+## m from the head the chase camera must stand, or further: its `closest` when W2 set it, held here so that a change to
+## `closest` can't loosen the check unseen (task W3).
+const CAMERA_CLOSEST_M := 3.0
 
 ## [run, metres along it, m/s, ° off the line], from --search.
 const SITES := [
@@ -379,7 +382,7 @@ func _start(rider: CharacterBody3D, c, s: float, yaw: float, r: Dictionary) -> b
 ## The chase camera for CAMERA_S after letting go of each saved site's swing, on skis, let go two ways: as the roof
 ## swing above judges it (or when the rope lets go by itself), and after capture_ride.gd's WEB_LET_GO_S, as its frames
 ## are. In every physics frame, on a CAMERA_SHAPE display, the rider's head must be in its view along a clear ray, it
-## must stand ChaseCamera's `closest` or more from the head, and nothing may be as near its eye as its near plane's
+## must stand CAMERA_CLOSEST_M or more from the head, and nothing may be as near its eye as its near plane's
 ## corners (task W2). Before W2 the second site's held swing ended at the foot of a wall, the camera pressed to it.
 func _camera_after(rider: CharacterBody3D) -> bool:
 	rider.profile = load(PROFILES[0])
@@ -462,7 +465,7 @@ func _look(rider: CharacterBody3D, chase: Camera3D, r: Dictionary, after: float)
 	var near := space.intersect_shape(q, 1)
 	r.frames += 1
 	r.nearest = minf(r.nearest, m)
-	if seen and ray.is_empty() and near.is_empty() and m >= chase.closest:
+	if seen and ray.is_empty() and near.is_empty() and m >= CAMERA_CLOSEST_M:
 		return
 	r.bad += 1
 	if not r.first.is_empty():
