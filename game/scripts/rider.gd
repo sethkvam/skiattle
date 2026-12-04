@@ -304,7 +304,6 @@ var _left_grind := false    # is_on_floor() still reads the frame before the loc
 var _skip_body: Node = null  # the spot just left ...
 var _skip_until := 0.0      # ... and the clock it can be locked again at
 static var _grind_touch: CapsuleShape3D  # the body and GRIND_TOUCH, to find what it touches
-static var _under_box: BoxShape3D  # the snap's reach under the soles, a body wide (_on_built())
 static var _snow_ball: SphereShape3D  # SNOW_BALL, dropped to find the snow ahead (_snow_in_reach())
 var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
 var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
@@ -1174,28 +1173,51 @@ func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
 
 
-## Whether the floor under the soles is built, and not shaped snow: of what lies within the snap's reach under them, a
-## body wide, none is the terrain, which is Terrain3D's own collider (no CollisionObject3D) or the HeightMapShape3D that
-## collider is made of, as the tests and a race's ground strip make it, nor a feature on FEATURE_LAYER. On the snow
-## beside a model the model's edge can be the nearest contact, a millimetre under the body with the snow 2 cm under it
-## (task I13's review, Volunteer Park on the board), so it looks at everything there, not at where a move would stop.
+## Whether the floor under the soles is built, and not shaped snow: neither the body's nearest contact under it nor
+## what lies straight under the soles' centre within the snap's reach is the terrain, which is Terrain3D's own collider
+## (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a race's ground strip make it,
+## nor a feature on FEATURE_LAYER. On the snow beside a model the model's edge can be the nearest contact, a millimetre
+## under the body with the snow 2 cm under the soles (task I13's review, Volunteer Park on the board). Jolt's overlap
+## query meets no trimesh, so the centre's floor is found as the snow ahead is, with SNOW_BALL dropped through the reach.
 func _on_built() -> bool:
-	if _under_box == null:
-		_under_box = BoxShape3D.new()
-		_under_box.size = Vector3(2.0 * RADIUS, FLOOR_SNAP + safe_margin, 2.0 * RADIUS)
+	var under := KinematicCollision3D.new()
+	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under):
+		return true
+	if not _built(under.get_collider(), under.get_collider_shape()):
+		return false
+	var space := get_world_3d().direct_space_state
+	var q := _ball(global_position + Vector3.UP * RADIUS, global_position.y - FLOOR_SNAP - safe_margin)
+	var free := space.cast_motion(q)
+	if free.is_empty() or free[1] >= 1.0:
+		return true
+	q.transform.origin += q.motion * free[1]
+	q.motion = Vector3.ZERO
+	var rest := space.get_rest_info(q)
+	if rest.is_empty():
+		return true
+	var c = instance_from_id(rest.collider_id)
+	return _built(c, c.shape_owner_get_owner(c.shape_find_owner(rest.shape)) if c is CollisionObject3D else null)
+
+
+## Whether a collider (and the node owning the shape met) is built: not the terrain, nor a feature (_on_built()).
+func _built(c: Object, owner: Object) -> bool:
+	if not c is CollisionObject3D or (c.collision_layer & FEATURE_LAYER) != 0:
+		return false
+	return not (owner is CollisionShape3D and owner.shape is HeightMapShape3D)
+
+
+## SNOW_BALL's query, from `from` down until its bottom reaches height `bottom`.
+func _ball(from: Vector3, bottom: float) -> PhysicsShapeQueryParameters3D:
+	if _snow_ball == null:
+		_snow_ball = SphereShape3D.new()
+		_snow_ball.radius = SNOW_BALL
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _under_box
-	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.DOWN * _under_box.size.y * 0.5)
+	q.shape = _snow_ball
+	q.transform = Transform3D(Basis.IDENTITY, from)
+	q.motion = Vector3.DOWN * maxf(from.y - SNOW_BALL - bottom, 0.0)
 	q.collision_mask = collision_mask
 	q.exclude = [get_rid()]
-	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
-		var c = hit.collider
-		if not c is CollisionObject3D or (c.collision_layer & FEATURE_LAYER) != 0:
-			return false
-		var owner = c.shape_owner_get_owner(c.shape_find_owner(hit.shape))
-		if owner is CollisionShape3D and owner.shape is HeightMapShape3D:
-			return false
-	return true
+	return q
 
 
 ## Whether there is snow under `at` within the snap's reach: a ball of SNOW_BALL dropped to FLOOR_SNAP and the safe
@@ -1206,16 +1228,7 @@ func _on_built() -> bool:
 ## and `at` is in the snow when the velocity points into it, or in a riser the rider would step up. A ray won't do:
 ## Jolt's misses a heightmap within micrometres of its grid lines, where a course straight along a cell's edge runs.
 func _snow_in_reach(at: Vector3) -> bool:
-	if _snow_ball == null:
-		_snow_ball = SphereShape3D.new()
-		_snow_ball.radius = SNOW_BALL
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _snow_ball
-	var top := maxf(at.y, global_position.y) + STEP_UP + SNOW_BALL
-	q.transform = Transform3D(Basis.IDENTITY, Vector3(at.x, top, at.z))
-	q.motion = Vector3.DOWN * (top - SNOW_BALL - (at.y - FLOOR_SNAP - safe_margin))
-	q.collision_mask = collision_mask
-	q.exclude = [get_rid()]
+	var q := _ball(Vector3(at.x, maxf(at.y, global_position.y) + STEP_UP + SNOW_BALL, at.z), at.y - FLOOR_SNAP - safe_margin)
 	return get_world_3d().direct_space_state.cast_motion(q)[1] < 1.0
 
 

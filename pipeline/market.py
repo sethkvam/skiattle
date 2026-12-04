@@ -55,6 +55,7 @@ from meshkit import beam, export_glb, gx, gz, merge, oriented, polys, prism, tri
 
 ASSETS = ROOT / "game" / "assets"
 NODATA = -9999.0
+FLOOR_SNAP = 0.6  # m, rider.gd's: the tallest riser its floor snap holds the rider to; past a taller one it lets go (task I13)
 
 
 # ------------------------------------------------------------ the buildings --
@@ -1086,7 +1087,7 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_nort
         top_y = float(np.max(yd(np.array([x1]), np.array([steps.centroid.y]))))
         bot_y = float(np.min(terrain(*np.asarray(steps.exterior.coords if hasattr(steps, "exterior") else
                                                  max(polys(steps), key=lambda p: p.area).exterior.coords).T)))
-        n = max(2, int(math.ceil((top_y - bot_y) / 0.6)))
+        n = max(2, int(math.ceil((top_y - bot_y) / FLOOR_SNAP)))
         for i in range(n):
             xa = x0 + (x1 - x0) * i / n
             strip = steps.intersection(shapely.box(xa, steps.bounds[1] - 1, xa + (x1 - x0) / n + 0.01, steps.bounds[3] + 1))
