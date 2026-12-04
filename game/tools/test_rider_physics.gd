@@ -1235,6 +1235,9 @@ func _ledge_corner(world: Node3D) -> bool:
 ## 0.59 m riser onto level ground at 3 to 24 m/s it never lets go (the Salish Steps' are 0.5965 m, and the ball once
 ## reached 2 cm short of them). Nor off the edge of a feature's top, a trimesh on the features' layer with nothing under it
 ## for 2 m: every feature holds, and Jolt's overlap query, which meets no trimesh, once let it go at 6-24 m/s (c3bb99c).
+## Nor at a crest of the snow, falling away at 60°, with a model's edge beside the line as the body's nearest contact
+## (Volunteer Park's board brushes one): the terrain holds, and reading the nearest contact alone once let it go at
+## 12-24 m/s (38fad60).
 func _built_holds(world: Node3D) -> bool:
 	var bad := []
 	var deg := 40.0
@@ -1319,12 +1322,48 @@ func _built_holds(world: Node3D) -> bool:
 	let_go = await _let_go_speeds(rider)
 	if not let_go.is_empty():
 		bad.append("off a feature's edge it let go at %s" % ", ".join(let_go))
-	rider.queue_free()
 	feature.queue_free()
 	ground.queue_free()
+	# On the snow beside a model: a slab whose top edge runs along the line 0.15 m to the side and 5 cm over the snow, so
+	# that it, not the snow, is the body's nearest contact, up to a crest where the snow falls away at 60°.
+	var crest_data := PackedFloat32Array()
+	for j in 201:
+		for i in 41:
+			crest_data.append(minf(0.0, (float(j) - 100.0 + 20.0) * tan(deg_to_rad(60.0))))  # 1 m cells; the crest at z = -20
+	var crest_hm := HeightMapShape3D.new()
+	crest_hm.map_width = 41
+	crest_hm.map_depth = 201
+	crest_hm.map_data = crest_data
+	var crest_cs := CollisionShape3D.new()
+	crest_cs.shape = crest_hm
+	var snow := StaticBody3D.new()
+	snow.add_child(crest_cs)
+	world.add_child(snow)
+	var e := 0.15
+	var t := 0.05
+	var slab_faces := PackedVector3Array()
+	for p in [Vector3(e, t, 10), Vector3(10, t, 10), Vector3(10, t, -20), Vector3(e, t, 10), Vector3(10, t, -20), Vector3(e, t, -20),
+			Vector3(e, t, 10), Vector3(e, t, -20), Vector3(e, -3, -20), Vector3(e, t, 10), Vector3(e, -3, -20), Vector3(e, -3, 10),
+			Vector3(e, t, -20), Vector3(10, t, -20), Vector3(10, -3, -20), Vector3(e, t, -20), Vector3(10, -3, -20), Vector3(e, -3, -20)]:
+		slab_faces.append(p)  # its top, its side along the line and its end at the crest
+	var slab_shape := ConcavePolygonShape3D.new()
+	slab_shape.backface_collision = true
+	slab_shape.set_faces(slab_faces)
+	var slab := StaticBody3D.new()
+	var scs := CollisionShape3D.new()
+	scs.shape = slab_shape
+	slab.add_child(scs)
+	world.add_child(slab)
+	await physics_frame
+	let_go = await _let_go_speeds(rider)
+	if not let_go.is_empty():
+		bad.append("on the snow beside a model it let go at the crest at %s" % ", ".join(let_go))
+	rider.queue_free()
+	snow.queue_free()
+	slab.queue_free()
 	await physics_frame
 	var ok := bad.is_empty()
-	print("built     down a 40° model onto level snow at 15-25 m/s: on the snow, %.0f %% of the speed kept at worst; off a 0.59 m riser and a feature's edge at 3-24 m/s: no let-go  -> %s"
+	print("built     down a 40° model onto level snow at 15-25 m/s: on the snow, %.0f %% of the speed kept at worst; off a 0.59 m riser, a feature's edge and a crest beside a model at 3-24 m/s: no let-go  -> %s"
 			% [100.0 * worst, "PASS" if ok else "FAIL (%s)" % "; ".join(bad)])
 	return ok
 
