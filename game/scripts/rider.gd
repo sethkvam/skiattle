@@ -579,9 +579,11 @@ func _physics_process(delta: float) -> void:
 	if web or rope:
 		Web.frame(self, delta)
 	if wall_riding and _ride_wall(delta):
+		_let_go = false
 		_pose(delta)
 		return
 	if grinding:
+		_let_go = false
 		_grind(delta)
 		_pose(delta)
 		return
@@ -1171,33 +1173,40 @@ func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
 
 
-## Whether the floor under the soles is built, and not shaped snow: not the terrain, which is Terrain3D's own collider
-## (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a race's ground strip make it;
-## nor a feature on FEATURE_LAYER.
+## Whether the floor under the soles is built, and not shaped snow: no contact under them is the terrain, which is
+## Terrain3D's own collider (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a
+## race's ground strip make it, nor a feature on FEATURE_LAYER. A rider on the snow beside a model touches both, and
+## the model's edge alone made a frame let go there (task I13's review: Volunteer Park on the board, 17 to 12 m/s).
 func _on_built() -> bool:
 	var under := KinematicCollision3D.new()
-	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under):
+	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under, 0.001, false, 4):
 		return true
-	var c := under.get_collider()
-	if not c is CollisionObject3D:
-		return false
-	var shape = under.get_collider_shape()
-	if shape is CollisionShape3D and shape.shape is HeightMapShape3D:
-		return false
-	return (c.collision_layer & FEATURE_LAYER) == 0
+	for i in under.get_collision_count():
+		var c := under.get_collider(i)
+		if not c is CollisionObject3D or (c.collision_layer & FEATURE_LAYER) != 0:
+			return false
+		var shape = under.get_collider_shape(i)
+		if shape is CollisionShape3D and shape.shape is HeightMapShape3D:
+			return false
+	return true
 
 
-## Whether there is snow under `at` within the snap's reach: a ball of SNOW_BALL dropped from RADIUS over it to
-## FLOOR_SNAP under it meets something. A ray won't do: Jolt's misses a heightmap within micrometres of its grid lines,
-## where a course straight along a cell's edge runs. A ball that starts in the ground meets it.
+## Whether there is snow under `at` within the snap's reach: a ball of SNOW_BALL dropped to FLOOR_SNAP and the safe
+## margin under it meets something. That is the depth Godot's snap reaches, since it tests the body grown by the margin,
+## so a riser it rides down holds here too: the Salish Steps' 0.5965 m (pipeline/market.py builds them to at most
+## 0.6 m), with the soles 0.02 m over the tread. The ball starts STEP_UP over the higher of the soles and `at`: it must
+## start over the snow it looks for, since it meets nothing it starts under (a heightmap) or inside (a model's riser),
+## and `at` is in the snow when the velocity points into it, or in a riser the rider would step up. A ray won't do:
+## Jolt's misses a heightmap within micrometres of its grid lines, where a course straight along a cell's edge runs.
 func _snow_in_reach(at: Vector3) -> bool:
 	if _snow_ball == null:
 		_snow_ball = SphereShape3D.new()
 		_snow_ball.radius = SNOW_BALL
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _snow_ball
-	q.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * (RADIUS + SNOW_BALL))
-	q.motion = Vector3.DOWN * (RADIUS + FLOOR_SNAP)
+	var top := maxf(at.y, global_position.y) + STEP_UP + SNOW_BALL
+	q.transform = Transform3D(Basis.IDENTITY, Vector3(at.x, top, at.z))
+	q.motion = Vector3.DOWN * (top - SNOW_BALL - (at.y - FLOOR_SNAP - safe_margin))
 	q.collision_mask = collision_mask
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.cast_motion(q)[1] < 1.0

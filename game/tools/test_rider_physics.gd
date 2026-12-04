@@ -17,7 +17,9 @@
 # POP_LIP, and on flat snow the jump still gives JUMP_MAX. Ridden up a 25° kicker at 16 m/s without
 # the jump, the rider leaves the lip within 1° of 25°; over a feature's crest of SNAP_OFF or less, or a crest
 # of 15° on the terrain, it stays on the snow. Off a 2 m ledge on the terrain's layer onto 20°, at every 0.5 m/s from 3
-# to 24 m/s, it flies clear of the corner: it leaves within 1° of level and lands on the slope (task I13).
+# to 24 m/s, it flies clear of the corner: it leaves within 1° of level and lands on the slope (task I13). Where snow
+# is in the snap's reach past a built corner it holds: down a 40° model onto level snow it stays on the snow, and off a
+# 0.59 m riser it never lets go (I13's review).
 # Wall rides: at 12 m/s, 25° off a test wall with wall_ride held, the rider goes along it for the
 # distance its entry and flight predict (integrated here, within 5 %) and lands clean; without the
 # hold, too slow, or too square-on it doesn't ride. It tops out onto a low wall's roof, kicks off one
@@ -196,6 +198,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _ledge_corner(world) and ok
+	ok = await _built_holds(world) and ok
 	ok = await _wall_rides(world) and ok
 	ok = await _wall_and_grind(world) and ok
 	ok = await _boost(world) and ok
@@ -1146,7 +1149,7 @@ func _crest(world: Node3D, layer: int, rise_deg: float, what: String) -> bool:
 
 ## Off a 2 m ledge, a box on the terrain's layer as the city's decks, roofs and stairs are, onto a 20° slope (task I13),
 ## at each speed from LEDGE_V0 to LEDGE_V1, LEDGE_STEP apart, with nobody driving: each flies clear of the corner. It
-## leaves the snow no more than LEDGE_TURN_DEG down from level (gravity's share since it left taken out), touches
+## leaves the snow within LEDGE_TURN_DEG of level, down or up (gravity's share since it left taken out), touches
 ## nothing past the edge before it lands, and lands on the slope, 2 m or more down. Before I13 the corner turned the
 ## speed down its face at 42 of the 43 speeds, from 2.8° (at 18 m/s) to 55.5° (at 3.5 m/s); 53.8° at 14 m/s.
 func _ledge_corner(world: Node3D) -> bool:
@@ -1203,7 +1206,7 @@ func _ledge_corner(world: Node3D) -> bool:
 				break
 			was_snow = rider.on_snow
 		var land: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {}
-		var clear: bool = turn != -INF and turn <= LEDGE_TURN_DEG and touched == 0 and not land.is_empty() and land.pos.y < -2.0
+		var clear: bool = turn != -INF and absf(turn) <= LEDGE_TURN_DEG and touched == 0 and not land.is_empty() and land.pos.y < -2.0
 		if turn > worst:
 			worst = turn
 			worst_v = v0
@@ -1223,6 +1226,100 @@ func _ledge_corner(world: Node3D) -> bool:
 			% [LEDGE_V0, LEDGE_V1, LEDGE_STEP, count - bad.size(), count,
 			("at most %.1f° down (at %.1f m/s)" % [worst, worst_v]) if worst > 0.0 else "none of them down from level", efh_lo, efh_hi,
 			"PASS" if ok else "FAIL (the corner turned it: %s)" % ", ".join(bad)])
+	return ok
+
+
+## Where the snap reaches snow past a built corner it holds, as before task I13 (its review): with nobody driving, down a
+## 40° ramp, a model's trimesh on the terrain's layer, onto level snow (a heightmap) at 15, 20 and 25 m/s, the rider stays
+## on the snow through the foot and keeps 90 % of its speed there (I13 at first let go at 25 m/s and lost 26 %); and off a
+## 0.59 m riser onto level ground at 3 to 24 m/s it never lets go (the Salish Steps' are 0.5965 m, and the ball once
+## reached 2 cm short of them).
+func _built_holds(world: Node3D) -> bool:
+	var bad := []
+	var deg := 40.0
+	var top := Vector3(0.0, 30.0 * sin(deg_to_rad(deg)), 0.0)
+	var foot := Vector3(0.0, 0.0, -30.0 * cos(deg_to_rad(deg)))
+	var faces := PackedVector3Array()
+	for p in [top + Vector3(-20, 0, 0), top + Vector3(20, 0, 0), foot + Vector3(20, 0, 0), top + Vector3(-20, 0, 0),
+			foot + Vector3(20, 0, 0), foot + Vector3(-20, 0, 0)]:
+		faces.append(p)
+	var trimesh := ConcavePolygonShape3D.new()
+	trimesh.backface_collision = true
+	trimesh.set_faces(faces)
+	var ramp := StaticBody3D.new()
+	var rcs := CollisionShape3D.new()
+	rcs.shape = trimesh
+	ramp.add_child(rcs)
+	world.add_child(ramp)
+	var hm := HeightMapShape3D.new()
+	hm.map_width = 41
+	hm.map_depth = 201
+	var data := PackedFloat32Array()
+	data.resize(hm.map_width * hm.map_depth)
+	data.fill(0.0)
+	hm.map_data = data
+	var hcs := CollisionShape3D.new()
+	hcs.shape = hm
+	var level := StaticBody3D.new()
+	level.add_child(hcs)
+	level.position.z = -100.0
+	world.add_child(level)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var along := Vector3(0.0, -sin(deg_to_rad(deg)), -cos(deg_to_rad(deg)))
+	var n := Vector3(0.0, cos(deg_to_rad(deg)), -sin(deg_to_rad(deg)))
+	var worst := 1.0
+	for v0 in [15.0, 20.0, 25.0]:
+		rider.set_physics_process(false)
+		rider.place(foot - along * 4.0 + n * 0.03, Vector3.FORWARD)
+		await physics_frame
+		await physics_frame
+		rider.velocity = along * v0
+		rider.set_physics_process(true)
+		var v_in := 0.0
+		var off := 0
+		var past := 0
+		while past < 30:
+			await physics_frame
+			if rider.global_position.z > foot.z + 0.3:
+				v_in = rider.velocity.length()
+			else:
+				past += 1
+				off += 0 if rider.on_snow else 1
+		var kept: float = rider.velocity.length() / maxf(v_in, 0.01)
+		worst = minf(worst, kept)
+		if off > 0 or kept < 0.9:
+			bad.append("down the ramp at %.0f m/s: %d frames off the snow, %.0f %% of the speed kept" % [v0, off, 100.0 * kept])
+	ramp.queue_free()
+	level.queue_free()
+	var riser := _flat(world, Vector3(40.0, 10.0, 30.0), 1)  # its top at y = 0 from z = 10 to its edge at z = -20
+	riser.position = Vector3(0.0, 0.0, -5.0)
+	var below := _flat(world, Vector3(40.0, 10.0, 200.0), 1)  # 0.59 m under it from the edge on
+	below.position = Vector3(0.0, -0.59, -120.0)
+	await physics_frame
+	var let_go := []
+	var v := 3.0
+	while v <= 24.01:
+		rider.set_physics_process(false)
+		rider.place(Vector3(0.0, 0.02, -17.0), Vector3.FORWARD)
+		await physics_frame
+		await physics_frame
+		rider.velocity = Vector3.FORWARD * v
+		rider.set_physics_process(true)
+		for i in Engine.physics_ticks_per_second:
+			await physics_frame
+			if rider._let_go:
+				let_go.append("%.0f m/s" % v)
+				break
+		v += 3.0
+	if not let_go.is_empty():
+		bad.append("off the 0.59 m riser it let go at %s" % ", ".join(let_go))
+	rider.queue_free()
+	riser.queue_free()
+	below.queue_free()
+	await physics_frame
+	var ok := bad.is_empty()
+	print("built     down a 40° model onto level snow at 15-25 m/s: on the snow, %.0f %% of the speed kept at worst; off a 0.59 m riser at 3-24 m/s: no let-go  -> %s"
+			% [100.0 * worst, "PASS" if ok else "FAIL (%s)" % "; ".join(bad)])
 	return ok
 
 
