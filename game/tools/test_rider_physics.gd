@@ -16,7 +16,8 @@
 # and rides on. A wall met at 20 m/s crashes, at 3 m/s it doesn't. The pop off a lip is capped at
 # POP_LIP, and on flat snow the jump still gives JUMP_MAX. Ridden up a 25° kicker at 16 m/s without
 # the jump, the rider leaves the lip within 1° of 25°; over a feature's crest of SNAP_OFF or less, or a crest
-# of 15° on the terrain, it stays on the snow.
+# of 15° on the terrain, it stays on the snow. Off a 2 m ledge on the terrain's layer onto 20°, at every 0.5 m/s from 3
+# to 24 m/s, it flies clear of the corner: it leaves within 1° of level and lands on the slope (task I13).
 # Wall rides: at 12 m/s, 25° off a test wall with wall_ride held, the rider goes along it for the
 # distance its entry and flight predict (integrated here, within 5 %) and lands clean; without the
 # hold, too slow, or too square-on it doesn't ride. It tops out onto a low wall's roof, kicks off one
@@ -83,6 +84,14 @@ const Spots = preload("res://scripts/spots.gd")
 const Autopilot = preload("res://scripts/autopilot.gd")
 const Course = preload("res://scripts/course.gd")
 const PROFILES := ["res://riders/ski.tres", "res://riders/snowboard.tres", "res://riders/snowskate.tres"]
+## The speeds off the ledge's corner (task I13), m/s, to past the 20 m/s test_contracts.gd rides it at. Under 3 m/s two
+## frames' travel, which the rider looks ahead (rider.gd's _lets_go()), falls short of the 0.11 m round the corner that
+## the safe margin reaches (√(0.32² − 0.3²)), and under √(g r) = 1.7 m/s a 0.3 m body rolls over a sharp edge rather
+## than leaving it. And how far down from level it may leave.
+const LEDGE_V0 := 3.0
+const LEDGE_V1 := 24.0
+const LEDGE_STEP := 0.5
+const LEDGE_TURN_DEG := 1.0
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
 ## What place() leaves as it was, each with its reason; anything else in rider.gd must read as on a new rider.
 const PLACE_KEEPS := {
@@ -186,6 +195,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _kicker_lip(world) and ok
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
+	ok = await _ledge_corner(world) and ok
 	ok = await _wall_rides(world) and ok
 	ok = await _wall_and_grind(world) and ok
 	ok = await _boost(world) and ok
@@ -1131,6 +1141,88 @@ func _crest(world: Node3D, layer: int, rise_deg: float, what: String) -> bool:
 	var ok := on_at_start and passed and off == 0
 	print("crest     16 m/s over a %.0f° rise easing to 5° on %s: %d frames off the snow  -> %s" % [rise_deg, what, off,
 			"PASS" if ok else "FAIL (the crest launched it)"])
+	return ok
+
+
+## Off a 2 m ledge, a box on the terrain's layer as the city's decks, roofs and stairs are, onto a 20° slope (task I13),
+## at each speed from LEDGE_V0 to LEDGE_V1, LEDGE_STEP apart, with nobody driving: each flies clear of the corner. It
+## leaves the snow no more than LEDGE_TURN_DEG down from level (gravity's share since it left taken out), touches
+## nothing past the edge before it lands, and lands on the slope, 2 m or more down. Before I13 the corner turned the
+## speed down its face at 42 of the 43 speeds, from 2.8° (at 18 m/s) to 55.5° (at 3.5 m/s); 53.8° at 14 m/s.
+func _ledge_corner(world: Node3D) -> bool:
+	var ledge := StaticBody3D.new()  # its top at y = 0 from z = 10 to the edge at z = -20
+	var box := BoxShape3D.new()
+	box.size = Vector3(40.0, 10.0, 30.0)
+	var cs := CollisionShape3D.new()
+	cs.shape = box
+	ledge.add_child(cs)
+	ledge.position = Vector3(0.0, -5.0, -5.0)
+	world.add_child(ledge)
+	var hm := HeightMapShape3D.new()  # 2 m under the top to the edge, then falling at 20°, 1 m cells to z = -190
+	hm.map_width = 41
+	hm.map_depth = 201
+	var data := PackedFloat32Array()
+	for j in hm.map_depth:
+		var z := -190.0 + j
+		for i in hm.map_width:
+			data.append(-2.0 - maxf(-20.0 - z, 0.0) * tan(deg_to_rad(20.0)))
+	hm.map_data = data
+	var hcs := CollisionShape3D.new()
+	hcs.shape = hm
+	var slope := StaticBody3D.new()
+	slope.add_child(hcs)
+	slope.position.z = -90.0
+	world.add_child(slope)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var bad := []
+	var worst := -INF  # the most down from level any left at: under 0, up, where the top still bore it a frame into the air
+	var worst_v := 0.0
+	var efh_lo := INF
+	var efh_hi := 0.0
+	var count := 0
+	var v0 := LEDGE_V0
+	while v0 <= LEDGE_V1 + 0.01:
+		count += 1
+		rider.set_physics_process(false)
+		rider.place(Vector3(0.0, 0.02, -17.0), Vector3.FORWARD)
+		await physics_frame
+		await physics_frame
+		rider.velocity = Vector3.FORWARD * v0
+		rider.set_physics_process(true)
+		var turn := -INF  # ° down from level it left the snow at
+		var touched := 0  # frames on the snow past the edge before the landing
+		var was_snow := false
+		for i in 4 * Engine.physics_ticks_per_second:
+			await physics_frame
+			if was_snow and not rider.on_snow and turn == -INF:
+				var vy: float = rider.velocity.y + Rider.G * rider.air_s
+				turn = rad_to_deg(atan2(-vy, Vector2(rider.velocity.x, rider.velocity.z).length()))
+			elif rider.on_snow and turn != -INF and rider.landings.is_empty() and rider.global_position.z < -20.0:
+				touched += 1
+			if not rider.landings.is_empty():
+				break
+			was_snow = rider.on_snow
+		var land: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {}
+		var clear: bool = turn != -INF and turn <= LEDGE_TURN_DEG and touched == 0 and not land.is_empty() and land.pos.y < -2.0
+		if turn > worst:
+			worst = turn
+			worst_v = v0
+		if not land.is_empty():
+			efh_lo = minf(efh_lo, land.efh)
+			efh_hi = maxf(efh_hi, land.efh)
+		if not clear:
+			bad.append("%.1f m/s (%s)" % [v0, ("left %.1f° down, %d frames on the snow past the edge, landed %s" % [turn, touched,
+					("%.2f m down" % -land.pos.y) if not land.is_empty() else "nowhere in 4 s"]) if turn != -INF else "never left the snow"])
+		v0 += LEDGE_STEP
+	rider.queue_free()
+	ledge.queue_free()
+	slope.queue_free()
+	await physics_frame
+	var ok := bad.is_empty()
+	print("ledge     off a 2 m ledge onto 20° at %.1f to %.1f m/s, %.1f m/s apart: %d of %d fly clear, leaving %s, landing %.2f to %.2f m EFH  -> %s"
+			% [LEDGE_V0, LEDGE_V1, LEDGE_STEP, count - bad.size(), count,
+			("at most %.1f° down (at %.1f m/s)" % [worst, worst_v]) if worst > 0.0 else "none of them down from level", efh_lo, efh_hi,
+			"PASS" if ok else "FAIL (the corner turned it: %s)" % ", ".join(bad)])
 	return ok
 
 
