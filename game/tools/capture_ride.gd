@@ -21,8 +21,11 @@
 #             up and down the elevators (E5)
 #   skins     the change-over and the walk uphill, on skis and on a splitboard (D2)
 #   walk      on foot on a street, up the Blaine Street Stairs and up Smith Tower's facade, the plank on the back (C1)
-# Needs a real display (it cannot run headless), as tools/capture.gd:
+# Its pictures need a real display, as tools/capture.gd's:
 #   <godot> --path game --script res://tools/capture_ride.gd [-- <views>]
+# Headless it draws nothing, but rides each view and places each camera as it would, so its checks and the eyes the
+# views from beside pick (_beside(), task W2) can be read without one, for example:
+#   <godot> --headless --fixed-fps 60 --path game --script res://tools/capture_ride.gd -- race web skins walk
 # Writes res://captures/ride_*.png and res://captures/ride_report.json. SKIATTLE_PRESET picks the preset
 # for one run, as for any tool. It drives the game's own code and changes nothing in it; the best times,
 # the rider and the career it writes go to a scratch folder (tools/scratch.gd), never the player's. Exits 1 if a
@@ -65,6 +68,12 @@ const UNDERGROUND_RIDE_SHOTS := [20.0, 38.0, 60.0, 90.0, 120.0, 145.0, 155.0]  #
 ## The run stands still along itself while a car carries the rider, so 7 and 136 m come in the cars.
 const NEEDLE_RIDE_SHOTS := [3.0, 7.0, 15.0, 45.0, 85.0, 125.0, 136.0, 148.0]
 const NEEDLE_RIDE_LIMIT_S := 200.0  # its run takes 110 s, 82 s of them in the cars
+## m higher than asked that a view from beside tries, each on both sides, when something stands between its eye and
+## the chest (task W2): the first frames from beside a swing had a trunk filling them.
+const BESIDE_RISE_M := [0.0, 1.5, 3.0, 6.0]
+## m round a view's eye with nothing in it: its near plane (0.05 m away) reaches 0.06 m from it at 60° across a 16:9
+## frame, so this leaves room.
+const EYE_CLEAR_M := 0.15
 const STREET_A := Vector3(-64.0, 0.0, 5738.0)  # South Michigan Street, test_free_ride.gd's flat street
 const STREET_B := Vector3(742.0, 0.0, 5415.0)
 const BLAINE := "East Blaine Street"
@@ -446,7 +455,8 @@ func _race() -> void:
 		var now := Time.get_ticks_usec()
 		var ms := (now - last) / 1000.0
 		last = now
-		t += ms / 1000.0
+		# Headless runs faster than the clock, so there the views go by the game's own time (--fixed-fps).
+		t += get_root().get_process_delta_time() if DisplayServer.get_name() == "headless" else ms / 1000.0
 		if t > 2.0:
 			frames.append(ms)
 		if shot < RACE_SHOTS_S.size() and t >= RACE_SHOTS_S[shot]:
@@ -1085,9 +1095,7 @@ func _beside(ride: Node, body: Node3D, file: String, side_m := 4.0, up_m := 0.6,
 	cam.far = 300000.0
 	current_scene.add_child(cam)
 	var at: Vector3 = body.global_position + Vector3.UP * 0.9
-	var way: Vector3 = body.heading
-	var dir := Vector3(way.x, 0.0, way.z).normalized().rotated(Vector3.UP, around)
-	_look(cam, _over(ride.terrain, at + dir * side_m, at.y, up_m), at, hfov)
+	_look(cam, _beside_eye(ride, body, file, at, side_m, up_m, around), at, hfov)
 	cam.make_current()
 	ride.hud.visible = false
 	await _frames(3)
@@ -1095,6 +1103,61 @@ func _beside(ride: Node, body: Node3D, file: String, side_m := 4.0, up_m := 0.6,
 	ride.hud.visible = true
 	back.make_current()
 	cam.queue_free()
+
+
+## The eye for _beside(): side_m out, around radians round from the heading and up_m over the chest (at) or the ground
+## under it, from which a ray to the chest meets nothing and nothing is within EYE_CLEAR_M; else the other side, then
+## each of BESIDE_RISE_M higher on both, in that order. If none is clear, the first. It prints which it took, and adds it to
+## the report under "beside".
+func _beside_eye(ride: Node, body: Node3D, file: String, at: Vector3, side_m: float, up_m: float, around: float) -> Vector3:
+	var way: Vector3 = body.heading
+	var flat := Vector3(way.x, 0.0, way.z).normalized()
+	var sides := [around] if absf(sin(around)) < 0.01 else [around, -around]  # behind or ahead has no other side
+	var space := body.get_world_3d().direct_space_state
+	var tried := PackedStringArray()
+	var took := {"around_deg": rad_to_deg(around), "up_m": up_m, "clear": false}
+	var chosen := _over(ride.terrain, at + flat.rotated(Vector3.UP, around) * side_m, at.y, up_m)
+	for rise: float in BESIDE_RISE_M:
+		for a: float in sides:
+			var eye := _over(ride.terrain, at + flat.rotated(Vector3.UP, a) * side_m, at.y, up_m + rise)
+			var met := _between(space, eye, at)
+			if met.is_empty():
+				took = {"around_deg": rad_to_deg(a), "up_m": up_m + rise, "clear": true}
+				chosen = eye
+				break
+			tried.append("%s at %.1f m met %s" % [_side(a), up_m + rise, met])
+		if took.clear:
+			break
+	took["tried"] = tried
+	if not _report.has("beside"):
+		_report["beside"] = {}
+	_report["beside"][file] = took
+	print("  beside %s: %s" % [file, ("%s, %.1f m up%s" % [_side(deg_to_rad(took.around_deg)), took.up_m,
+			", the first try" if tried.is_empty() else "; before it %s" % "; ".join(tried)]) if took.clear else
+			"no clear eye found, so from the first (%s)" % "; ".join(tried)])
+	return chosen
+
+
+## What stands between an eye and the point it looks at, or within EYE_CLEAR_M of the eye: its name, or "".
+func _between(space: PhysicsDirectSpaceState3D, eye: Vector3, at: Vector3) -> String:
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, at, 1))
+	if not hit.is_empty():
+		return Rider.collider_name(hit.collider)
+	var ball := SphereShape3D.new()
+	ball.radius = EYE_CLEAR_M
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.transform = Transform3D(Basis(), eye)
+	q.collision_mask = 1
+	var near := space.intersect_shape(q, 1)
+	return "" if near.is_empty() else "%s, round the eye" % Rider.collider_name(near[0].collider)
+
+
+## A way round from the heading in words: its left (a quarter turn anticlockwise from above), its right, behind, ahead.
+func _side(a: float) -> String:
+	var deg := wrapf(rad_to_deg(a), -180.0, 180.0)
+	var name := "behind" if absf(deg) > 135.0 else "ahead" if absf(deg) < 45.0 else "its left" if deg > 0.0 else "its right"
+	return "%.0f° round (%s)" % [deg, name]
 
 
 ## The scene with its game: {scene, ride, event}, or {} when the event isn't on the map.
@@ -1150,6 +1213,9 @@ func _settle() -> void:
 
 
 func _shoot(file: String) -> void:
+	if DisplayServer.get_name() == "headless":  # nothing is drawn: the view is only placed
+		print("placed ", file)
+		return
 	await RenderingServer.frame_post_draw
 	get_root().get_viewport().get_texture().get_image().save_png(OUT + file)
 	print("saved ", file)
