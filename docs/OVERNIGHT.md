@@ -132,7 +132,11 @@ merging `main`. The whole gate (about 25 min since G10) runs once a night on `ma
 
 > You run tonight's full gate on `main` in this worktree. Run `tools/link_main_data.sh`, then
 > `tools/validate.sh --keep-going` in the background and wait for it with `t3_background_wait`. If it ends
-> `validate: ok (all)`, reply with that line and stop. If it fails, file a task for it: list the merges into
+> `validate: ok (all)`, reply with that line and stop. If it fails, look first for a task already filed for it:
+> an open `tasks/G*-the-nightly-gate-failed-on-*.md` on `main`, or one on an unmerged `origin/night/gate-*`
+> branch (`git branch -r --no-merged origin/main --list 'origin/night/gate-*'`), whose **Task** names the same
+> failed steps. If there is one, file nothing: reply with one line naming it, the commit and the failed steps,
+> and stop. Otherwise file a task for it: list the merges into
 > `main` in the 24 hours before this run (`git log --merges --since='24 hours ago' --format='%h %s'
 > origin/main`); take the next free `G` id (`ls tasks/G*`); write `tasks/G<n>-the-nightly-gate-failed-on-<date>.md`
 > by the template in `tasks/README.md` (`State: open`, `Status: ready-for-agent`, `Lane: Tools`, `Needs: -`,
@@ -142,7 +146,9 @@ merging `main`. The whole gate (about 25 min since G10) runs once a night on `ma
 > push it, and open a PR titled `File G<n>: the nightly gate failed on <date>` with the PR template's
 > sections. Link the PR to this thread and stop. Never fix the failure yourself, and never merge.
 
-The gate's PR gets no review: it adds a task file and changes no code. The owner merges it in the morning,
+From 2026-11-19 to 2026-11-22 the same failure on the same commit filed G12, G13, G14 and G15 (#136, #140 to #142),
+and the owner closed three by hand; the check above files a failure once. The gate's PR gets no review: it adds a
+task file and changes no code. The owner merges it in the morning,
 and the task goes through the queue like any other. The gate rides the scenes the main checkout last
 built, which is why it waits for `tools/tick.sh built` to pass.
 
