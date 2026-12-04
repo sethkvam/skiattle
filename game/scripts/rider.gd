@@ -124,6 +124,7 @@ const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const FLOOR_SNAP := 0.6     # m, how far under it the rider keeps to the snow
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
 const RADIUS := 0.3         # m, of the body's capsule
+const SNOW_BALL := 0.01     # m, the ball dropped to find the snow past a corner: catches a corner only that close to it
 const WALL_RIDE_V := 5.6    # m/s, the least a wall is ridden at: 20 km/h (docs/STREET_SPOT_REFERENCE.md)
 const WALL_RIDE_H := 2.0    # m of wall over the soles to ride, "a wall of 2 m or more" (the same)
 const WALL_RIDE_DEG := 45.0 # most the travel may be off the wall; steeper, it is met head on
@@ -286,6 +287,7 @@ var _touch_vn := 0.0        # ... and its part into the snow (m/s)
 var _down_s := 0.0
 var _was_jump := false
 var _launched := false
+var _let_go := false        # past a corner with no snow beyond it: the frame moves as a flight's (task I13)
 var _figure_pose := RiderFigure.Pose.new()
 var _ride: Dictionary = {}  # the wall ride under way
 var _topped := false        # gone over a wall's top, and not down yet ...
@@ -302,6 +304,7 @@ var _left_grind := false    # is_on_floor() still reads the frame before the loc
 var _skip_body: Node = null  # the spot just left ...
 var _skip_until := 0.0      # ... and the clock it can be locked again at
 static var _grind_touch: CapsuleShape3D  # the body and GRIND_TOUCH, to find what it touches
+static var _snow_ball: SphereShape3D  # SNOW_BALL, dropped to find the snow ahead (_snow_in_reach())
 var _deck_roll := 0.0       # this air's turn of the deck about its long axis (rad, + kickflip) ...
 var _deck_yaw := 0.0        # ... and under the feet (rad, + the way of a backside shove-it) ...
 var _deck_roll_to := 0.0    # ... and where the flicks so far take them
@@ -414,6 +417,7 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_touch_v = Vector3.ZERO
 	_touch_vn = 0.0
 	_launched = false
+	_let_go = false
 	steer = 0.0
 	tuck = false
 	boost = 0.0
@@ -575,9 +579,11 @@ func _physics_process(delta: float) -> void:
 	if web or rope:
 		Web.frame(self, delta)
 	if wall_riding and _ride_wall(delta):
+		_let_go = false
 		_pose(delta)
 		return
 	if grinding:
+		_let_go = false
 		_grind(delta)
 		_pose(delta)
 		return
@@ -599,13 +605,23 @@ func _physics_process(delta: float) -> void:
 	if was_on_snow and not _launched and _step_up(ahead):
 		_pose(delta)
 		return
+	_let_go = _lets_go(was_on_snow, delta)
+	if _let_go:
+		motion_mode = MOTION_MODE_FLOATING
 	move_and_slide()
+	if _let_go:
+		motion_mode = MOTION_MODE_GROUNDED
+		# Floating, Godot leaves the velocity as it was: a wall met still takes the speed into it, as the slide does.
+		for i in get_slide_collision_count():
+			var met := get_slide_collision(i).get_normal()
+			if velocity.dot(met) < 0.0:
+				velocity -= met * velocity.dot(met)
 	if rope:
 		rope.hold(self)
 	# Godot snaps to the floor only when the velocity points down; going up a slope, the rider
 	# would lift off by the safe margin and spend every other frame in the air. Past a kicker's lip
 	# the rider flies.
-	if was_on_snow and not is_on_floor() and not _launched and _snap_holds(delta):
+	if was_on_snow and not is_on_floor() and not _launched and not _let_go and _snap_holds(delta):
 		apply_floor_snap()
 	var wall: KinematicCollision3D = null
 	for i in get_slide_collision_count():
@@ -1116,7 +1132,9 @@ func balance_steer() -> float:
 ## takeoff it does while the snow the velocity reaches next frame runs with it, within SNAP_OFF.
 ## Past the lip there is no such snow. The capsule's contact with the
 ## lip's edge is no guide: its normal swings over as the body rolls past, so the snap would turn the
-## speed by whatever it reads, level and then down the far side.
+## speed by whatever it reads, level and then down the far side. Past any other corner the velocity
+## reaches no snow beyond, a deck's, a roof's or a ledge's, the frame lets go before the slide
+## (_lets_go()), for the same reason.
 func _snap_holds(delta: float) -> bool:
 	var under := KinematicCollision3D.new()
 	if not test_move(global_transform, Vector3.DOWN * floor_snap_length, under):
@@ -1131,6 +1149,87 @@ func _snap_holds(delta: float) -> bool:
 	if hit.is_empty():
 		return false
 	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
+
+
+## Whether this frame lets go of the snow before its slide (task I13): on something built, a deck, a roof, a stair or
+## a ledge, when no snow is in the snap's reach where the velocity takes the soles next frame (where _snap_holds() looks
+## from the end of this frame's move); and on through the first LAND_AIR_S of the flight that starts, while it stays so.
+## Such a frame moves as a flight's, with no floor to find. Otherwise the body's contact with the corner reads as a floor
+## up to floor_max_angle round it, and the rider keeps its speed along that: Godot's own snap in the slide, which pulls a
+## body going level or down onto the corner, is one way; the safe margin, which reaches the corner from a body a few
+## centimetres short of it or past it (and still does with the snap's length at 0), is the other. Off a 2 m ledge at
+## 13.9 m/s the first turned 13.8 m/s level into 11.1 m/s down the face, and at 19.7 m/s the margin turned it 3° down. A
+## touchdown sooner than LAND_AIR_S is no landing, and here it could only be on the corner. A curb or a stair with snow in
+## reach past it holds; so do the terrain, whose snap _snap_holds() keeps (letting go there too threw riders off steps
+## on Capitol Hill, Pike Street and at Crystal that they had ridden down, and added five falls), and every feature
+## (features.gd): a takeoff's lip _snap_holds() lets go by its own rule, and a berm, a roller or a race's bank is shaped
+## snow, whose top a rider who rides up its wall meets going up and away from it (letting go there threw the Admiral
+## Way cross's riders off its berms at up to 20 m/s upward, and one into a building).
+func _lets_go(was_on_snow: bool, delta: float) -> bool:
+	if _launched:
+		return false
+	if not was_on_snow:
+		return _let_go and air_s < LAND_AIR_S and not _snow_in_reach(global_position + velocity * 2.0 * delta)
+	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
+
+
+## Whether the floor under the soles is built, and not shaped snow: neither the body's nearest contact under it nor
+## what lies straight under the soles' centre within the snap's reach is the terrain, which is Terrain3D's own collider
+## (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a race's ground strip make it,
+## nor a feature on FEATURE_LAYER. On the snow beside a model the model's edge can be the nearest contact, a millimetre
+## under the body with the snow 2 cm under the soles (task I13's review, Volunteer Park on the board). Jolt's overlap
+## query meets no trimesh, so the centre's floor is found as the snow ahead is, with SNOW_BALL dropped through the reach.
+func _on_built() -> bool:
+	var under := KinematicCollision3D.new()
+	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under):
+		return true
+	if not _built(under.get_collider(), under.get_collider_shape()):
+		return false
+	var space := get_world_3d().direct_space_state
+	var q := _ball(global_position + Vector3.UP * RADIUS, global_position.y - FLOOR_SNAP - safe_margin)
+	var free := space.cast_motion(q)
+	if free.is_empty() or free[1] >= 1.0:
+		return true
+	q.transform.origin += q.motion * free[1]
+	q.motion = Vector3.ZERO
+	var rest := space.get_rest_info(q)
+	if rest.is_empty():
+		return true
+	var c = instance_from_id(rest.collider_id)
+	return _built(c, c.shape_owner_get_owner(c.shape_find_owner(rest.shape)) if c is CollisionObject3D else null)
+
+
+## Whether a collider (and the node owning the shape met) is built: not the terrain, nor a feature (_on_built()).
+func _built(c: Object, owner: Object) -> bool:
+	if not c is CollisionObject3D or (c.collision_layer & FEATURE_LAYER) != 0:
+		return false
+	return not (owner is CollisionShape3D and owner.shape is HeightMapShape3D)
+
+
+## SNOW_BALL's query, from `from` down until its bottom reaches height `bottom`.
+func _ball(from: Vector3, bottom: float) -> PhysicsShapeQueryParameters3D:
+	if _snow_ball == null:
+		_snow_ball = SphereShape3D.new()
+		_snow_ball.radius = SNOW_BALL
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _snow_ball
+	q.transform = Transform3D(Basis.IDENTITY, from)
+	q.motion = Vector3.DOWN * maxf(from.y - SNOW_BALL - bottom, 0.0)
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	return q
+
+
+## Whether there is snow under `at` within the snap's reach: a ball of SNOW_BALL dropped to FLOOR_SNAP and the safe
+## margin under it meets something. That is the depth Godot's snap reaches, since it tests the body grown by the margin,
+## so a riser it rides down holds here too: the Salish Steps' 0.5965 m (pipeline/market.py builds them to at most
+## 0.6 m), with the soles 0.02 m over the tread. The ball starts STEP_UP over the higher of the soles and `at`: it must
+## start over the snow it looks for, since it meets nothing it starts under (a heightmap) or inside (a model's riser),
+## and `at` is in the snow when the velocity points into it, or in a riser the rider would step up. A ray won't do:
+## Jolt's misses a heightmap within micrometres of its grid lines, where a course straight along a cell's edge runs.
+func _snow_in_reach(at: Vector3) -> bool:
+	var q := _ball(Vector3(at.x, maxf(at.y, global_position.y) + STEP_UP + SNOW_BALL, at.z), at.y - FLOOR_SNAP - safe_margin)
+	return get_world_3d().direct_space_state.cast_motion(q)[1] < 1.0
 
 
 ## Rides up a ledge of at most STEP_UP (a curb, a stair riser, the lip of a deck) that would stop
