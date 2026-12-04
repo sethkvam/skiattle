@@ -949,14 +949,26 @@ to its spot rather than one ray, more than the 0.105 m its near plane reaches at
 0.126 m on 2560 × 1080, so the near plane never stands in a wall. Where that leaves it under 3 m from the head, half the 6.04 m
 it keeps on open ground, it looks round: 30° and then 60° higher, then 45° and 90° to either side, then those sides 30° higher,
 and takes the first spot clear all the way out, or else the one that reaches furthest. Rising comes first because it keeps
-the view along the way the rider goes. Its easing towards the spot is swept too, and jumps straight to the spot when
-something cuts it short or it would pass within 3 m of the head. Within 60° of straight behind it looks 3 m ahead of the
+the view along the way the rider goes. Its easing towards the spot is swept too: the eased eye pulls in front of anything
+the same way, and jumps straight to the spot when that leaves it under 3 m from the head. Once it looks round, it stays
+round until the way straight back is clear all the way out (task W3). With the 3 m as its only line, down a pitch near 30°
+the way back crossed it several times a second: on Baker's Gabl's the camera swapped between behind and 30° higher 50 times
+in 75 s, 23 of them within 0.5 s of the last, and now 16 times, 1 of them that quickly. Within 60° of straight behind it looks 3 m ahead of the
 rider, as before; further round, the look ahead shrinks to nothing at 90°, so a camera on a side, or catching up after the
 way reversed, keeps the rider in view (task W2, Web slinging). The ball, the 3 m and the order are choices. Known limits: it
 sees only what collides on layer 1, so a tree's crown, water and other riders don't move it, and trunks collide only within
-192 m of the rider (`tree_collision.gd`). The jump to a clear spot is a cut, not a glide. A frame now takes two sweeps, two
-rays and two overlap tests, and the look-round up to ten sweeps more: downtown, 0.010 ms a frame in the open and 0.038 ms
-looking round at the foot of a wall, where the one ray took 0.001–0.002 ms (1,000 frames each, at a load of 10 on 12 cores).
+192 m of the rider (`tree_collision.gd`). The jump to a clear spot is a cut, not a glide, and pulling in front of something
+is instant. Down the six steepest runs at Baker and in the city, 343 s of riding (`tools/probe_chase_camera.gd`: Lower
+Canuck's, Gabl's, Blueberry Chutes, the Interlaken ravine, the Kinnear Park slopestyle and the Highland Park fall line),
+the eye moves over 1 m from the head in a frame 7 times. Three are cuts of 1.1 m, where the eased eye trailing 7 m out met
+the snow under 3 m from the head. Three are pull-ins of 1.1–1.6 m in front of a crest of snow, and one is a pull-in of 4.5 m
+in front of a trunk on the Interlaken ravine. Before W3 the eye moved over 1 m 51 times there, by up to 4.5 m: the sweep's
+ball, resting on the snow behind the rider, read as touching it, and the camera cut to its spot. Before W2 it never moved
+over 0.53 m, but the ray to the head was blocked in 9 to 71 frames a run. On these runs that ray is now never blocked, and
+the eye never comes under 3 m. A frame takes two sweeps and two overlap tests at the head, and the look-round up to ten
+sweeps more. A ray and an overlap test at the eye run only when the ball touches something at the head (W3). With W2's
+rays and tests at the eye in every frame, it took 0.010 ms a frame downtown in the open and 0.038 ms looking round at the
+foot of a wall, where the one ray took 0.001–0.002 ms (1,000 frames each, at a load of 10 on 12 cores).
 
 Water (the Sound, the lakes, Colman Pool, Drumheller Fountain) carries the skis while they plane on it, as in a spring pond
 skim. Planing lift goes with speed squared times the trim angle, so the skis trim up as they slow; below
@@ -5106,6 +5118,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd   
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd        # webs in the city and the chase camera after them, about a minute; -- --search finds roof swings, ~5 min
+godot --headless --fixed-fps 60 --path game --script res://tools/probe_chase_camera.gd -- res://resorts/baker/baker.tscn   # the chase camera down a map's three steepest runs: its moves over 1 m and its swaps, ~10 s (20 s for res://seattle.tscn)
 godot --headless --fixed-fps 60 --path game --script res://tools/capture_ride.gd -- race web skins walk   # no pictures: rides those views and prints the eye each view from beside took, ~30 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd  # menu, count, keys, pause, results, controls page, saved files, a Trick run's score, the boost meter, skins, the HUD's layout, the controls page's fold and trick keys (-- --layout, those two alone)
