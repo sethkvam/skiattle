@@ -225,7 +225,7 @@ python3 -I tools/check_copies.py >"$work/copies" || check "the pipeline's copies
 copies=$work/copies_tree
 mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies/game/riders"
 cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py pipeline/secret_library.py pipeline/secret_suzzallo.py \
-	pipeline/secret_needle.py \
+	pipeline/secret_needle.py pipeline/market.py \
 	"$copies/pipeline/"
 cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd "$copies/game/scripts/"
 cp game/tools/test_runs.gd "$copies/game/tools/"
