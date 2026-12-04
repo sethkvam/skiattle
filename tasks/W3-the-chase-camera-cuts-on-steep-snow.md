@@ -1,7 +1,6 @@
 # W3: The chase camera cuts on steep snow
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: -
 Branch: chase-camera-cut
@@ -26,11 +25,25 @@ README's paragraph on the chase camera.
 
 ## Done when
 
-- [ ] Down the review's six runs, each move over 1 m in a frame that is left is named, and the moves over 1 m are under
+- [x] Down the review's six runs, each move over 1 m in a frame that is left is named, and the moves over 1 m are under
   a fifth of the review's 51.
-- [ ] The swaps between behind and risen within 0.5 s of the last fall below 2 a run on all six.
-- [ ] The ray from the eye to the head stays blocked in no frame and the eye never comes under 3 m, on all six runs.
-- [ ] `test_web.gd`'s camera check holds its own 3 m and passes 12 of 12.
-- [ ] `tools/validate.sh quick` passes, and so do the steps that ride behind the chase camera or read it.
+- [x] The swaps between behind and risen within 0.5 s of the last fall below 2 a run on all six.
+- [x] The ray from the eye to the head stays blocked in no frame and the eye never comes under 3 m, on all six runs.
+- [x] `test_web.gd`'s camera check holds its own 3 m and passes 12 of 12.
+- [x] `tools/validate.sh quick` passes, and so do the steps that ride behind the chase camera or read it.
 
 ## Comments
+
+- 2026-12-04: closed by its PR (`chase-camera-cut`, `f86238e` and the README commit after it). Instrumented, the camera
+  showed why the review's 51 moves over 1 m fired. 45 were `_clear()`'s overlap test alone, at a point where the eased
+  eye's sweep had stopped against the snow. 3 were the eased eye coming under 3 m from the head, and 3 were moves with
+  no cut. `_clear()` now runs its ray and overlap test only when the ball touches something at the head, since a sweep
+  that starts clear has checked the way out. The look-round lasts until the way back is clear all the way out; a 1 m
+  band left 0–9 quick swaps a run, and a 2 m band 0–4. On the six runs, `tools/probe_chase_camera.gd` counts 7 moves
+  over 1 m (3, 1 and 2 in the city, 0, 1 and 0 at Baker): 3 cuts of 1.1 m, 3 pull-ins of 1.1–1.6 m in front of a crest
+  of snow, and one of 4.52 m in front of a trunk on the Interlaken ravine. Quick swaps are 0, 1, 0, 1, 1 and 0. The ray to
+  the head is blocked in no frame, and the eye is never under 3 m. `test_web.gd`: 12 of 12, the nearest 3.53 m. Gate:
+  `validate: ok (quick) in 91 s, load 4.25`, then `validate: partial: 11 steps passed in 894 s, load 5.72` (`web`,
+  `capture_riders`, `rivals`, `walker`, `biathlon`, `heli`, `events`, `resort_events`, `secrets`, `free_ride`,
+  `survival`). For a person on a display, with W2's check: ride Gabl's or Blueberry Chutes at Baker with the autopilot on
+  (`P`), and say whether the camera's rise over the pitch and its way back behind read as a fault.
