@@ -1,10 +1,10 @@
 # E3: The library's 4th Avenue door: snow to the ceiling
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: City map
 Needs: -
-Branch: -
+Branch: night/E3-the-library-s-4th-avenue-door
 
 ## Task
 
@@ -48,6 +48,9 @@ a figure moves. A rebuild of the library (`make library`), not the city.
 - [x] The check fails on the Mac's `main` data as it stands, or the PR says it passes there and the Windows build differs.
 - [x] `secret_library.py --verify` and `make library` pass, a skier still rides in on one surface (the ride in through the
       door, as `test_secrets.gd` rides it, finishes), and `tools/validate.sh` passes.
+- [x] Headless, `test_secrets.gd` checks that each building's cut reaches the drawn terrain and not only the collision:
+      cutting it again, Terrain3D sends each map it changes to the GPU for each region it changes it in
+      (`height_maps_changed`, `control_maps_changed`). The check fails on `main`'s `secrets.gd`.
 - [ ] A person looks at `capture_ride.gd`'s library door frame at 1920 × 1080 on a display: the passage shows its floor and
       ceiling, with the snow stopping at the door.
 
@@ -108,3 +111,44 @@ The owner reopened this for an agent; `Branch:` is cleared so the dispatcher can
 
 `tools/tick.sh built` checks that the library's inside exists, not that it is current, so the Mac's main checkout may
 hold a stale one too.
+
+### 2026-12-04
+
+Taken again on `night/E3-the-library-s-4th-avenue-door` (edf6ec9). Of the three candidates it is the second, and wider
+than the lowering: none of the cut reached the drawn terrain, the holes included. The rays read the collision, which
+`secrets.gd` rebuilds from Terrain3D's maps itself; a display draws Terrain3D's copies of those maps on the GPU. Terrain3D
+1.0.2 builds those texture arrays when its data loads (`load_directory`, `update_maps(TYPE_MAX, true)`), before
+`seattle.gd` attaches the secrets, and `update_maps(type, false, false)` then sends only the regions marked `edited`.
+`set_pixel`, under `set_height` and `set_control_hole`, marks a region `modified`, not `edited`
+(`src/terrain_3d_data.cpp` at `v1.0.2-stable`). On the Mac's data, cutting each building again with Terrain3D's
+`height_maps_changed` and `control_maps_changed` connected fired neither, for the library (200 holes and 27 lowered
+vertices in region (-1, -1)), Suzzallo (81, region (0, -4)) or the Underground (397, region (-1, -1)).
+
+- The data: replaying `make underground` then `make library`, and the other order, through `secretkit.write_building` on a
+  scratch copy of `secrets.json` leaves the library's 200 holes and 27 lowered points as they were; each build writes only
+  its own entry. `make library` here (48 s) leaves `secrets.json` and `manifest.json` identical to `main`'s, so the main
+  checkout's inside is current.
+- The eye: `capture_ride.gd`'s library view loads the city through `seattle.gd`, as the test does. A CPU ray-cast of its
+  door view from the same eye (6 m out, 1 m over the door's mark, 70° across) against the terrain as its region file holds
+  it draws the 2026-11-23 frame: snow over the passage's Spring Street half, the lobby's slope rising behind it almost to
+  the passage's ceiling, and the floor's patch at the right front in the same outline. 8,999 of its rays through the
+  door's opening meet terrain over the floor. Against the cut terrain none do, and the floor, walls and ceiling fill the
+  opening. So the snow is inside, and it is the uncut hill.
+
+Fixed in `secrets.gd`, not the pipeline: `_cut_terrain` marks each region it changes as edited for its `update_maps` calls
+and clears the mark after (one region a building, 2.0–2.2 ms headless). Neither cutting nor lowering needs to change: the
+collision was right all along, and the earlier choice to lower rather than cut stands. `test_secrets.gd`'s
+`_outside_whole` now counts those two signals while it cuts each building again, and checks each map a building changes is
+sent for each region it changes it in. On `main`'s `secrets.gd` it fails ("its height map sent for 0 of 1 regions, its
+control map for 0 of 1"), with the passage's 48 rays down passing in the same run; with the fix, 1 of 1 for each.
+
+Checks: `make library` and `--verify` pass (48,123 of 48,123 vertices inside the shell; the shell's ray check 2,346 hits,
+median 0.126 m, pass). `tools/validate.sh quick` ok in 88 s; `--only library_built,suzzallo_built,underground_built,
+needle_built,secrets,secrets_restart,progression,progression_restart` passed in 62 s. The passage's 48 rays down and 48 up
+still meet floor and ceiling within 0.000 m, the least clearance 3.600 m, and the ride in finishes on skis in 157.8 s and
+on the board in 158.3 s, as before.
+
+For a person, at a display: run `capture_ride.gd -- library` at 1920 × 1080 on a checkout with this merged (no data
+rebuild: the change is a script) and look at `ride_library_door_open.png`. The passage should show its brown floor from
+wall to wall, its ceiling and the lobby's grey wall beyond, with the snow stopping at the step in front of the door. The
+same fix should show in `capture_ride.gd -- suzzallo` and `-- underground`, whose held-down terrain was never drawn either.
