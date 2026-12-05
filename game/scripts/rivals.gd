@@ -346,59 +346,22 @@ class Lines:
 		return limit
 
 
-## An autopilot with its own line and limits. With a grudge it comes for `target`, the rider. Its speed plan is
-## read off a table made once (plan()), since a heat's or a qualification's riders would each spend most of a
-## physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. Each step is that function's own
-## (Autopilot.carry_back()): what braking takes off on the way, each turn at a_lat, each lip's speed; the table carries
-## them back from the finish, for every metre. A rival takes no lip below LIP_MIN_MS. On the run-in to water it rides
-## the plain autopilot's own plan (A_LAT), which is known to get there fast enough to skim.
+## An autopilot with its own line and limits. With a grudge it comes for `target`, the rider. Its speed plan is the
+## autopilot's own (Autopilot.plan()), read outright off the table that makes, since a heat's or a qualification's riders
+## would each spend most of a physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. Each step is
+## that function's own (Autopilot._plan_step()): what braking takes off on the way, each turn at a_lat, each lip's speed,
+## v_cap; the table carries them back from the finish, for every metre. A rival takes no lip below LIP_MIN_MS. On the
+## run-in to water it rides the plain autopilot's own plan (A_LAT), which is known to get there fast enough to skim.
 class Bot extends "res://scripts/autopilot.gd":
 	var grudge := 0
 	var target: Node3D = null
 	var hunting := false  # steering at the target this frame
-	var _plan := PackedFloat32Array()      # m/s allowed from each metre along the line ...
-	var _plan_skim := PackedFloat32Array() # ... and on a skim's run-in, where only the lips and the brake count
 
-	## What this line's plan reads from each metre on: [turn (rad over the TURN_M ahead, _turn()), pitch (sine, + down,
-	## over the PLAN_STEP ahead), lip (m/s, the least of the PLAN_STEP ahead, _lips())].
-	func read_steps() -> Array:
-		var n: int = int(course.length) + 1
-		var turns := PackedFloat32Array()
-		var pitches := PackedFloat32Array()
-		var lips := PackedFloat32Array()
-		turns.resize(n)
-		pitches.resize(n)
-		lips.resize(n)
-		for m in n:
-			var u := float(m)
-			lips[m] = INF
-			if u > course.length - PLAN_STEP:
-				continue
-			pitches[m] = _drop(u, u + PLAN_STEP)
-			turns[m] = _turn(u)
-			lips[m] = _lips(u)
-		return [turns, pitches, lips]
+	func _plan_a(u: float) -> float:
+		return A_LAT if _on_run_in(u) else a_lat
 
-	## The table of speeds for these limits, from the finish back.
-	func plan(steps: Array, plank: Resource) -> void:
-		var turns: PackedFloat32Array = steps[0]
-		var pitches: PackedFloat32Array = steps[1]
-		var lips: PackedFloat32Array = steps[2]
-		var n := turns.size()
-		var step := int(PLAN_STEP)
-		_plan.resize(n)
-		_plan_skim.resize(n)
-		for m in range(n - 1, -1, -1):
-			var u := float(m)
-			var v: float = _plan[m + step] if m + step < n else v_cap
-			var skim: float = _plan_skim[m + step] if m + step < n else 1000.0
-			if u <= course.length - PLAN_STEP:
-				var run_in := _on_run_in(u)
-				var lip: float = lips[m] if run_in else maxf(lips[m], LIP_MIN_MS)
-				v = carry_back(v, pitches[m], turns[m], A_LAT if run_in else a_lat, lip, plank)
-				skim = carry_back(skim, pitches[m], 0.0, a_lat, lip, plank)
-			_plan[m] = minf(v, v_cap)
-			_plan_skim[m] = skim
+	func _plan_lip(u: float, lip: float) -> float:
+		return lip if _on_run_in(u) else maxf(lip, LIP_MIN_MS)
 
 	func _on_run_in(u: float) -> bool:
 		for w in course.skim:
