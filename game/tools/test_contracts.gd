@@ -2,14 +2,14 @@
 # profile (riders/ski.tres, snowboard.tres, snowskate.tres; the splitboard only if its riding numbers part from the
 # board's, which test_rider_physics.gd checks they don't):
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_contracts.gd
-# The autopilot (autopilot.gd), the rivals' table (rivals.gd's Bot.plan) and the pipeline's line planning
-# (pipeline/r40_runs.py, 51_runs.py) each carry a model of what the rider can do, typed apart from rider.gd and the
-# profiles. Each claim is ridden where the model makes it, with the rider's own physics, and printed with its margin:
+# The autopilot (autopilot.gd), the rivals' table (rivals.gd's Bot, made by Autopilot.plan()) and the pipeline's line
+# planning (pipeline/r40_runs.py, 51_runs.py) each carry a model of what the rider can do, typed apart from rider.gd and
+# the profiles. Each claim is ridden where the model makes it, with the rider's own physics, and printed with its margin:
 # how far the rider is on the right side of it, negative where it doesn't hold.
 #   1. lip: off a built kicker, a rollover on the terrain and a ledge's drop, at three speeds, the EFH the autopilot
 #      predicts (_flight_efh(), at the speed the rider really left at) against the rider's landing, within LIP_TOL;
 #   2. brake: down 30° and 40° fall lines and a line pitched 30° across 40°, the rider braking from allowed()'s speed is no
-#      faster than allowed()'s limit when it gets there;
+#      faster than allowed()'s limit when it gets there, and with no limit but v_cap, never faster than v_cap down to the foot;
 #   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or edge_hold of the load), the rider keeps within
 #      TURN_OUT_M outside the line with no slide;
 #   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out;
@@ -42,6 +42,7 @@ const LIP_RUN_M := 3.0  # m before a lip the rider is set going
 const BRAKE_CASES := [[30.0, 0.0], [40.0, 0.0], [30.0, 40.0]]  # [° the line falls, ° the slope falls across it (0: the fall line)]
 const BRAKE_FROM_M := 10.0  # m down the slope the braking starts ...
 const BRAKE_M := 40.0  # ... and m on from there that the plan's limit stands
+const BRAKE_FOOT_M := 130.0  # m from the top of the course to the foot of the slope, 120 m of it
 const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
 const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
 const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for
@@ -59,10 +60,6 @@ const KNOWN := {
 	# The terrain's snap holds the rider on: it never flies. At 8 m/s the flight lands at 0.49 m, within LIP_TOL by 0.01 m.
 	"lip rollover 14 m/s": {"task": "I18", "kinds": ALL},
 	"lip rollover 20 m/s": {"task": "I18", "kinds": ALL},
-	"rivals 40° fall line": {"task": "I14", "kinds": ALL},  # Bot.plan carries v_cap back up a pitch the brake can't hold
-	"rivals rollover": {"task": "I14", "kinds": ["snowskate"]},
-	"rivals 30° fall line": {"task": "I14", "kinds": ["snowskate"]},
-	"rivals 30° across 40°": {"task": "I14", "kinds": ["snowskate"]},
 	"turn R 60 m": {"task": "I17", "kinds": ["snowskate"]},  # planned at all of its edge hold: 1.45 m outside the line
 	"stuck 0.6 m step": {"task": "I15", "kinds": ["ski", "snowboard"]},  # the hop goes straight up and lands back
 	"stuck 1.0 m step": {"task": "I15", "kinds": ALL},
@@ -401,61 +398,106 @@ func _fly(r: CharacterBody3D, c, t_lip: float, v: float) -> Dictionary:
 ## braking, the autopilot's allowed() with a limit put BRAKE_M ahead of the rider (the least of 1 m/s steps from 6 m/s
 ## whose speed allowed() carries back to the rider over its pushing pace), the rider set going at allowed()'s speed
 ## there, the autopilot steering and the brake held all the way. It holds if the rider is no faster than the limit when
-## it gets there.
+## it gets there. It plans with v_cap out of the way: down a pitch the brake can't hold, v_cap carried back from the foot
+## would set the speed at the rider instead (on the snowskate down 40°, its pushing pace whatever the limit).
+## Then v_cap itself, which the plan holds at every step (task I14): with no limit ahead but v_cap, the rider set going at
+## allowed()'s speed and braking all the way to the foot of the slope, it holds if the rider is never faster than v_cap and
+## the one physics frame of the slope's pull it takes before the brake bites (0.08 m/s down 30°, set going at v_cap).
+## Where allowed() is the rider's pushing pace (skate_max), carry_back() takes the pitch as it comes, and that is printed
+## instead: the snowskate down 40°.
 func _braking(prof: Resource) -> void:
 	for pitch in BRAKE_CASES:
 		var slope := deg_to_rad(pitch[0])
 		var side := sqrt(maxf(tan(deg_to_rad(pitch[1])) ** 2 - tan(slope) ** 2, 0.0))
 		var case := ("%.0f° fall line" % pitch[0]) if pitch[1] == 0.0 else "%.0f° across %.0f°" % pitch
-		var g := _ground(func(x, d): return -x * side + (0.0 if d < 10.0 else -(minf(d, 130.0) - 10.0) * tan(slope)), 200.0, 80.0)
+		var g := _ground(func(x, d): return -x * side + (0.0 if d < 10.0 else -(minf(d, BRAKE_FOOT_M) - 10.0) * tan(slope)), 200.0, 80.0)
 		var c = await _straight(0.0, 190.0)
 		var r := await _rider(prof)
 		var ap = _autopilot(c, r)
 		var t0: float = c.locate(Vector3(0.0, 0.0, -(10.0 + BRAKE_FROM_M))).s
 		var m := int(t0 + BRAKE_M)
+		var no_lip: float = ap._lip[m]
+		var cap: float = ap.v_cap
+		ap.v_cap = 1000.0
 		var limit := 6.0
 		var entry := 0.0
 		while limit < 40.0:
-			ap._lip[m] = limit
+			_set_lip(ap, m, limit)
 			entry = ap.allowed(t0)
 			if entry > prof.skate_max + 1.0:
 				break
 			limit += 1.0
 		var t_lim := float(m)
-		r.driver = Braking.new(ap)
-		await _set_going(r, c, t0, entry)
-		var at := INF
-		var slow_at := INF
-		var was_s := t0
-		var was_v := entry
-		var off := 0.0
-		for i in 8 * Engine.physics_ticks_per_second:
-			await physics_frame
-			var where: Dictionary = c.locate(r.global_position, was_s)
-			var s: float = where.s
-			var spd := r.velocity.length()
-			off = maxf(off, where.dist)
-			if slow_at == INF and spd <= limit:
-				slow_at = s
-			if s >= t_lim:
-				at = lerpf(was_v, spd, (t_lim - was_s) / maxf(s - was_s, 1e-6))
-				break
-			was_s = s
-			was_v = spd
+		var ride := await _brake_ride(r, c, ap, t0, entry, t_lim, limit, 8.0)
 		var plan_m := t_lim - t0
-		var text := "from %.1f m/s, allowed %.0f m/s %.0f m on: there at %.1f m/s" % [entry, limit, plan_m, at]
-		if at == INF and r.velocity.length() < 0.6 and r.crashes.is_empty():  # braked to a stop short of it: slower than allowed
+		var text := "from %.1f m/s, allowed %.0f m/s %.0f m on: there at %.1f m/s" % [entry, limit, plan_m, ride.at]
+		if ride.stopped:  # braked to a stop short of it: slower than allowed
 			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: stopped %.1f m short of it, braking (%.2f m/s)" % [
-					entry, limit, plan_m, t_lim - was_s, r.velocity.length()]
-			at = 0.0
-		elif at == INF:
+					entry, limit, plan_m, t_lim - ride.s, ride.v]
+		elif ride.at == INF:
 			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: never there in 8 s, %.1f m short at %.1f m/s, %d falls" % [
-					entry, limit, plan_m, t_lim - was_s, r.velocity.length(), r.crashes.size()]
+					entry, limit, plan_m, t_lim - ride.s, ride.v, ride.falls]
 		if entry > limit:
-			text += ", down to it in %s of the plan's %.0f m" % [("%.1f m" % (slow_at - t0)) if slow_at < INF else "never", plan_m]
-		_report("brake", case, prof, at <= limit, limit - at, "m/s", text + ", at most %.1f m off the line" % off)
+			text += ", down to it in %s of the plan's %.0f m" % [("%.1f m" % (ride.slow_at - t0)) if ride.slow_at < INF else "never", plan_m]
+		_report("brake", case, prof, ride.at <= limit, limit - ride.at, "m/s", text + ", at most %.1f m off the line" % ride.off)
+		ap.v_cap = cap
 		_rivals(ap, prof, case)
+		# v_cap
+		_set_lip(ap, m, no_lip)
+		var foot: float = c.locate(Vector3(0.0, 0.0, -BRAKE_FOOT_M)).s
+		var from: float = ap.allowed(t0)
+		if from <= prof.skate_max + 0.01:
+			print("  %-8s %-24s allowed() is the pushing pace %.0f m above the foot (%.1f m/s): such a pitch is taken as it comes" % [
+					"cap", case, foot - t0, from])
+		else:
+			ride = await _brake_ride(r, c, ap, t0, from, foot, cap, 12.0)
+			var end: String = ("there at %.1f m/s" % ride.at) if ride.at < INF else \
+					"not there in 12 s, %.1f m short at %.1f m/s, %d falls" % [foot - ride.s, ride.v, ride.falls]
+			var tol := Rider.G * sin(slope) / Engine.physics_ticks_per_second  # a frame of the slope's pull, before the brake bites
+			_report("cap", case, prof, ride.top <= cap + tol, cap + tol - ride.top, "m/s",
+					"from %.1f m/s %.0f m above the foot: at most %.2f m/s on the way, %s; v_cap %.0f m/s and a frame of the slope's pull, %.2f; at most %.1f m off the line" % [
+					from, foot - t0, ride.top, end, cap, tol, ride.off])
 		await _clear([g, r])
+
+
+## A lip speed put on the plan at metre m, and the plan made again for it.
+func _set_lip(ap, m: int, v: float) -> void:
+	ap._lip[m] = v
+	ap._planned = []
+
+
+## The rider set going at speed v at arc length t0 of course c, the autopilot ap steering and the brake held, until it
+## reaches t_end or secs run out: {at (its speed there; INF if never, 0 if it braked to a stop short of it upright, as
+## slower than any limit), stopped (that stop), top (its top speed on the way), slow_at (where it was first at limit or
+## slower), off (m it strayed from the line at most), s and v (where it ended and how fast), falls}.
+func _brake_ride(r: CharacterBody3D, c, ap, t0: float, v: float, t_end: float, limit: float, secs: float) -> Dictionary:
+	r.driver = Braking.new(ap)
+	var falls0: int = r.crashes.size()
+	await _set_going(r, c, t0, v)
+	var at := INF
+	var slow_at := INF
+	var was_s := t0
+	var was_v := v
+	var off := 0.0
+	var top := v
+	for i in int(secs * Engine.physics_ticks_per_second):
+		await physics_frame
+		var where: Dictionary = c.locate(r.global_position, was_s)
+		var s: float = where.s
+		var spd := r.velocity.length()
+		off = maxf(off, where.dist)
+		top = maxf(top, spd)
+		if slow_at == INF and spd <= limit:
+			slow_at = s
+		if s >= t_end:
+			at = lerpf(was_v, spd, (t_end - was_s) / maxf(s - was_s, 1e-6))
+			break
+		was_s = s
+		was_v = spd
+	var falls: int = r.crashes.size() - falls0
+	var stopped: bool = at == INF and r.velocity.length() < 0.6 and falls == 0
+	return {"at": 0.0 if stopped else at, "stopped": stopped, "top": top, "slow_at": slow_at, "off": off, "s": was_s,
+			"v": r.velocity.length(), "falls": falls}
 
 
 # --- 3. Turns ---------------------------------------------------------------------------------------------------------

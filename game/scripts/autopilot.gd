@@ -10,7 +10,8 @@ extends RefCounted
 ## skis on the way it flies. After a fall it rejoins the line ahead,
 ## where it runs no higher than the rider, rather than climbing back to it, and it steers round a
 ## tree trunk or a lift tower in its way. It plans on the snow under the line, read once per run
-## (_read_snow()). Its plan carries each step back with carry_back(), which the rivals' table (rivals.gd's Bot) shares.
+## (_read_snow()). Its plan (allowed(), plan()) is the one the rivals' table reads (rivals.gd's Bot): each step carried back
+## with carry_back(), v_cap a limit at every step, and from the line's end back (task I14).
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -55,6 +56,12 @@ var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every m
 ## in the air, so that a flight lands no softer than planned whether drive() has it tucked or standing there.
 var _cda := 0.0
 var _profile: Resource = null  # the rider's plank (rider_profile.gd): its brake and push set the plan
+## The plan carried back from the line's end (plan()): m/s allowed from each metre on ...
+var _plan := PackedFloat32Array()
+var _plan_skim := PackedFloat32Array()  # ... and on a skim's run-in, where only the lips and the brake count
+## What _plan was made for, [plank, a_lat, v_cap]: allowed() plans again when one of them moves. The lips are read into
+## it once, when it is made.
+var _planned := []
 
 
 func _init(c) -> void:
@@ -116,26 +123,101 @@ func drive(r, delta: float) -> void:
 	r.wall_ride = false  # it stays off walls; this lets go of one if the keys handed over on it
 
 
-## The speed allowed at arc length t: the turn speeds ahead (a_lat at each turn's radius) and the
-## lip speeds (_lip_speed()), carried back over the PLAN_M ahead a PLAN_STEP at a time (carry_back()).
-## Without turns (a skim's run-in) only the lips and the brake count, not v_cap.
+## The speed allowed at arc length t: the turn speeds ahead (a_lat at each turn's radius), the lip speeds (_lip_speed())
+## and v_cap, carried back over the PLAN_M ahead a PLAN_STEP at a time (_plan_step()), from what the plan carried back
+## from the line's end (plan()) allows PLAN_M ahead. Both are one rule (task I14): v_cap is a limit at every step, like a
+## turn's or a lip's, so down a pitch steeper than the brake holds (atan(mu_brake + mu_glide): 34.4° on skis and the
+## board, 21.1° on the snowskate) it enters slow enough to be no faster than v_cap at the foot; and a limit past PLAN_M
+## counts as far back as braking needs, as down a long pitch the brake barely holds or can't. Before, it started from
+## v_cap PLAN_M ahead and capped only its answer, so it came onto such a pitch at v_cap and passed it below, and a limit
+## past PLAN_M was v_cap. Without turns (a skim's run-in) only the lips and the brake count, not v_cap.
 func allowed(t: float, turns := true) -> float:
+	if _planned != [_profile, a_lat, v_cap]:
+		plan(read_steps(), _profile)
 	var n := int(PLAN_M / PLAN_STEP)
-	var v := v_cap if turns else 1000.0
+	var far := int(t + n * PLAN_STEP)  # the metre the plan starts from: at or before t + PLAN_M, so no lip falls between
+	var v: float
+	if far < _plan.size():
+		v = _plan[far] if turns else _plan_skim[far]
+	else:
+		v = v_cap if turns else 1000.0
 	for k in range(n - 1, -1, -1):
 		var u := t + k * PLAN_STEP
 		if u > course.length - PLAN_STEP:
 			continue
-		v = carry_back(v, _drop(u, u + PLAN_STEP), _turn(u) if turns else 0.0, a_lat, _lips(u), _profile)
-	return minf(v, v_cap) if turns else v
+		v = _plan_step(v, u, _drop(u, u + PLAN_STEP), _turn(u) if turns else 0.0, _lips(u), turns, _profile)
+	return v
+
+
+## What the plan reads from each metre of the line on: [turn (rad over the TURN_M ahead, _turn()), pitch (sine, + down,
+## over the PLAN_STEP ahead), lip (m/s, the least of the PLAN_STEP ahead, _lips())]. A rival's line reads them once for all
+## its riders (rivals.gd's Lines.prepare()).
+func read_steps() -> Array:
+	var n: int = int(course.length) + 1
+	var turns := PackedFloat32Array()
+	var pitches := PackedFloat32Array()
+	var lips := PackedFloat32Array()
+	turns.resize(n)
+	pitches.resize(n)
+	lips.resize(n)
+	for m in n:
+		var u := float(m)
+		lips[m] = INF
+		if u > course.length - PLAN_STEP:
+			continue
+		pitches[m] = _drop(u, u + PLAN_STEP)
+		turns[m] = _turn(u)
+		lips[m] = _lips(u)
+	return [turns, pitches, lips]
+
+
+## The plan for these limits on plank, every metre from the line's end back, from what read_steps() read: the step
+## allowed() carries its PLAN_M back with, the whole line. allowed() starts from it PLAN_M ahead; a rival reads it outright,
+## as its look ahead would cost a heat's riders most of a physics step (rivals.gd's Bot).
+func plan(steps: Array, plank: Resource) -> void:
+	var turns: PackedFloat32Array = steps[0]
+	var pitches: PackedFloat32Array = steps[1]
+	var lips: PackedFloat32Array = steps[2]
+	var n := turns.size()
+	var step := int(PLAN_STEP)
+	_plan.resize(n)
+	_plan_skim.resize(n)
+	for m in range(n - 1, -1, -1):
+		var u := float(m)
+		var v: float = _plan[m + step] if m + step < n else v_cap
+		var skim: float = _plan_skim[m + step] if m + step < n else 1000.0
+		if u <= course.length - PLAN_STEP:
+			v = _plan_step(v, u, pitches[m], turns[m], lips[m], true, plank)
+			skim = _plan_step(skim, u, pitches[m], 0.0, lips[m], false, plank)
+		_plan[m] = v
+		_plan_skim[m] = skim
+	_planned = [plank, a_lat, v_cap]
+
+
+## One PLAN_STEP of the plan, the one allowed() and plan() both take: from v at the far end of the step from u back to
+## u (carry_back()), with this pilot's turn limit and lip (_plan_a(), _plan_lip()), and with turns no faster than v_cap.
+func _plan_step(v: float, u: float, pitch: float, turn: float, lip: float, turns: bool, plank: Resource) -> float:
+	lip = _plan_lip(u, lip)
+	if not turns:
+		return carry_back(v, pitch, 0.0, a_lat, lip, plank)
+	return minf(carry_back(v, pitch, turn, _plan_a(u), lip, plank), v_cap)
+
+
+## The m/s² it plans a turn at arc length u at: a_lat. A rival has rules of its own (rivals.gd's Bot).
+func _plan_a(_u: float) -> float:
+	return a_lat
+
+
+## The lip speed it plans for at arc length u: the one read (_lips()). A rival has rules of its own (rivals.gd's Bot).
+func _plan_lip(_u: float, lip: float) -> float:
+	return lip
 
 
 ## The speed allowed at the near end of a PLAN_STEP from v at its far end: v carried back up the step with what braking
 ## takes off on the way, g (mu cos θ - sin θ) on a pitch θ (pitch: its sine, + down). Downhill steeper than the brake can
 ## hold that is negative, so the slowing has to start above it; but never below skating pace, at which a drop or such a
 ## pitch is taken as it comes. Then no faster than holds `a` (or what the plank's edge holds) through a turn of `turn` rad
-## over TURN_M (none under 1e-3), nor than `lip`. allowed() carries its look ahead back with it, and the rivals' table
-## (rivals.gd's Bot.plan()) the whole line.
+## over TURN_M (none under 1e-3), nor than `lip`. The plan's step (_plan_step()), for allowed() and plan().
 static func carry_back(v: float, pitch: float, turn: float, a: float, lip: float, plank: Resource) -> float:
 	var cos_t := sqrt(maxf(1.0 - pitch * pitch, 0.0))
 	var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitch)
@@ -254,6 +336,7 @@ func _read_snow(r) -> void:
 			# it takes a lip as fast as lands short of a crash, not half a metre short (task T5).
 			var target: float = Rider.EFH_CRASH if run_in else LIP_EFH
 			_lip[m] = minf(_lip[m], _lip_speed(efh, target))
+	_planned = []  # a plan made before the snow was read is made again from it
 
 
 ## The speed to come off a lip at, from the EFH it lands at from each speed (LIP_V_MIN up): the
