@@ -61,6 +61,7 @@ BUGS = {
     "I18": "the autopilot brakes for terrain rollovers the floor snap holds the rider down",
     "I19": "down a flight of steps, which frame meets each nosing decides the speed and a fall",
     "I20": "the plan's braking leaves out drag, so it brakes for steep pitches the rider holds",
+    "I21": "the autopilot reads a turn past each line's end that isn't there",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",

@@ -17,11 +17,16 @@ snowskate, at any speed. Braking, the rider settles where drag makes up the shor
 29.6 down 40°, over 26 past about 35.6°.
 
 Since I14 the plan holds `v_cap` at every step, so down a pitch it reckons the brake can't hold it comes on slow
-enough to be at `v_cap` at the foot. Without drag that slows skis and the board at the top of pitches from 34.4° to
-47° they would hold at 26 m/s: `test_contracts.gd`'s `cap 40° fall line` sets them going at 20.5 m/s 110 m above the
-foot, and they get there at 18.4. The same holds for every lip and turn below a steep pitch, as it did before I14:
-the brake claims' margins (skis 11.5 m/s at a 12 m/s limit 39 m down 40°) are the drag the plan leaves out at low
-speed.
+enough to be at `v_cap` at the foot: `test_contracts.gd`'s `cap 40° fall line` sets skis and the board going at 20.5 m/s
+110 m above the foot, and they get there at 18.4. And a limit past the 160 m look-ahead now counts as far back as
+braking needs, which down a long pitch near or past atan(μ) is a long way. That is most of what I14 moved on the
+ski areas' rides: the cap at every step alone moves five ski runs by 0.3 s or less, while on skis Crystal's Breakover
+went from 22.5 to 38.1 s for an 11 m/s lip at 288 m under 150 m of 35–43°, the peak face from 43.5 to 57.8 s, and at
+Stevens Double Diamond from 44.8 to 49.2 s and Andromeda Face from 69.4 to 73.2 s (I14's ride review, each run alone;
+part of Breakover's is the turn read past the line's end, I21). With drag in the plan's step as below, the review's
+probe rode Breakover in 26.35 s, the peak face in 40.80, Double Diamond in 39.93 and Andromeda Face in 65.95. The same
+holds for every lip and turn below a steep pitch, as it did before I14: the brake claims' margins (skis 11.5 m/s at a
+12 m/s limit 39 m down 40°) are the drag the plan leaves out at low speed.
 
 Put the drag in `carry_back()`. Over a step of length d with constant a = g (μ cos θ − sin θ) and drag k v², the
 speed carried back is exact: v_near² = (v_far² + a/k)·e^(2kd) − a/k, which comes to v_far² + 2ad as k goes to 0. A
@@ -42,4 +47,4 @@ test the drag too), the README's autopilot paragraph and Verification row.
 
 ### 2026-12-05
 
-Filed by I14 (its PR names the runs that I14's cap at every step slowed).
+Filed by I14, whose PR names the runs it slowed.
