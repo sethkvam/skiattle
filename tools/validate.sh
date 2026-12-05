@@ -281,6 +281,9 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot grinds 300 --script res://tools/test_grinds.gd
 	run_godot web 300 --script res://tools/test_web.gd
 	run_godot events 600 --script res://tools/test_events.gd
+	# Multiplayer (task M1): a host and two clients as three Godot processes on 127.0.0.1, each with Seattle loaded (3.3 GB
+	# each), racing two heats of the Admiral Way cross in real time: about 5 min, most of it the two heats' 2 min each.
+	run_godot net 900 --script res://tools/test_net.gd
 	run_godot spot_book 600 --script res://tools/test_spot_book.gd
 	run_godot career 300 --script res://tools/test_career.gd
 	run_godot career_quit 300 --script res://tools/test_career.gd -- --quit "$logdir/career_quit"

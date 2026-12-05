@@ -106,6 +106,8 @@ static func handle(ride, event: InputEvent) -> void:
 	if event.is_action_pressed("ride_menu"):
 		ride.pause.menu_key()
 	elif event.is_action_pressed("ride_free"):
+		if ride.mode and not ride.mode.holds_time():  # a multiplayer heat: the free camera would hold the rider as the others ride on
+			return
 		ride.toggle_free()
 		if ride.pause.panel.view == PauseMenu.View.FREE_CAM:  # opened from the panel: back to it
 			ride.pause.open()

@@ -14,12 +14,15 @@ func _init(the_ride) -> void:
 
 ## Esc or Start: a run under way pauses, and so does a free-ride, with the map closed. After a run it is
 ## back to the runs, with the question first in an event not yet over, which that forfeits. From the free
-## camera, to what it left and on from there.
+## camera, to what it left and on from there. A format whose time can't be held (a multiplayer heat) only asks the
+## question until it is over, its time running on.
 func menu_key() -> void:
 	if ride.state == ride.State.FREE:
 		ride.toggle_free()
 	ride.free_ride_mode.hide_map()
-	if ride.state != ride.State.DONE or ride.result_state == ride.Result.WAITING:
+	if ride.mode and not ride.mode.holds_time() and ride.result_state != ride.Result.OVER:
+		open(true)
+	elif ride.state != ride.State.DONE or ride.result_state == ride.Result.WAITING:
 		open()
 	elif ride.active_event.is_empty() or ride.result_state == ride.Result.OVER:
 		leave()
@@ -32,6 +35,8 @@ func open(only_ask := false) -> void:
 	if ride.free_ride_mode.lapse != 1:
 		ride.free_ride_mode.set_lapse(1)
 	panel.back_label = "Back to the free-ride" if ride.hub_return else "Back to the runs"
+	panel.holds = ride.mode == null or ride.mode.holds_time()
+	panel.ask_text = "" if panel.holds else "Leave the heat?\nYou are out of it, and back in the lobby; the others ride on."
 	panel.open(ride.active_event.get("name", ""), only_ask)
 
 
@@ -76,5 +81,5 @@ func build() -> void:
 ## The panel's view (pause_menu.gd): its pause hold while it holds the tree (the panel, the question, the controls page),
 ## and the time scale, which is the project's while it shows anything.
 func _on_view(view: PauseMenu.View) -> void:
-	ride.hold_rider(ride.Hold.PAUSE, not view in [PauseMenu.View.HIDDEN, PauseMenu.View.FREE_CAM])
+	ride.hold_rider(ride.Hold.PAUSE, panel.holds and not view in [PauseMenu.View.HIDDEN, PauseMenu.View.FREE_CAM])
 	ride.apply_time_scale()
