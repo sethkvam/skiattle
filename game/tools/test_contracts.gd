@@ -19,7 +19,7 @@
 #   6. rivals: Bot.plan's table equals allowed() every metre on each course above.
 # The test moves no ride: it reads the scripts and rides its own ground. A claim that fails on main is a finding, kept in
 # KNOWN with the task that answers it: it prints KNOWN and doesn't fail the run. Any other claim that fails, or a KNOWN
-# one that holds, fails it, so the list stays true. 12 s at a load of 5, 18 s at a load of 16.
+# one that holds, fails it, so the list stays true. 15 s at a load of 5, 16 s at a load of 8 (I14's cap rides add 3 s).
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
