@@ -266,19 +266,31 @@ func _set_car(l: Dictionary, y: float) -> void:
 # --- Building it ---
 
 ## Cuts a building's holes in the terrain and holds the vertices under its floors down ([x, z, y]: no higher than y,
-## secret_library.terrain_lowered), then rebuilds the collision once.
+## secret_library.terrain_lowered), sends the regions it changed to the renderer, then rebuilds the collision once.
+## Terrain3D (1.0.2) builds its texture arrays when its data loads, before this runs, and update_maps(type, false, false)
+## then re-sends only the regions marked edited, which set_height and set_control_hole don't mark: unmarked, the collision
+## had the cut and the drawn terrain didn't, so a display showed the hill's snow inside the library (task E3).
 func _cut_terrain(terrain: Node, holes: Array, lowered: Array = []) -> void:
 	if holes.is_empty() and lowered.is_empty():  # the Space Needle's: its landings stand on the snow
 		return
+	var regions := {}
 	for v in lowered:
 		var p := Vector3(v[0], 0.0, v[1])
+		regions[terrain.data.get_region_location(p)] = true
 		if terrain.data.get_pixel(Terrain3DRegion.TYPE_HEIGHT, p).r > float(v[2]):
 			terrain.data.set_height(p, float(v[2]))
 	for h in holes:
-		terrain.data.set_control_hole(Vector3(h[0], 0.0, h[1]), true)
+		var p := Vector3(h[0], 0.0, h[1])
+		regions[terrain.data.get_region_location(p)] = true
+		terrain.data.set_control_hole(p, true)
+	for loc: Vector2i in regions:
+		terrain.data.get_region(loc).edited = true
 	if not lowered.is_empty():
 		terrain.data.update_maps(Terrain3DRegion.TYPE_HEIGHT, false, false)
-	terrain.data.update_maps(Terrain3DRegion.TYPE_CONTROL, false, false)
+	if not holes.is_empty():
+		terrain.data.update_maps(Terrain3DRegion.TYPE_CONTROL, false, false)
+	for loc: Vector2i in regions:
+		terrain.data.get_region(loc).edited = false
 	terrain.collision.build()
 
 

@@ -691,11 +691,32 @@ func _down(space: PhysicsDirectSpaceState3D, from: Vector3, reach: float) -> Dic
 
 
 ## The holes stay indoors: the ground just outside every street-level wall still has its terrain and its collision.
+## And the cut reaches the drawn terrain, not only the collision (task E3): the rays read the collision, which secrets.gd
+## rebuilds from the height and control maps itself, while a display draws Terrain3D's copies of them on the GPU. Terrain3D
+## (1.0.2) signals each region it sends there, height_maps_changed or control_maps_changed, so each map the building
+## changes must go for every region it changes it in. Cutting again changes nothing: the holes are holes, the vertices low.
 func _outside_whole(scene: Node3D, secrets: Node3D, b: Dictionary, terrain: Terrain3D, cam: Camera3D) -> void:
+	var low: Array = b.get("lowered", [])
+	var want := {"height": {}, "control": {}}
+	for v in low:
+		want.height[terrain.data.get_region_location(Vector3(v[0], 0.0, v[1]))] = true
+	for h in b.holes:
+		want.control[terrain.data.get_region_location(Vector3(h[0], 0.0, h[1]))] = true
+	var sent := {"height": 0, "control": 0}
+	var on_height := func(): sent.height += 1
+	var on_control := func(): sent.control += 1
+	terrain.data.height_maps_changed.connect(on_height)
+	terrain.data.control_maps_changed.connect(on_control)
 	var t0 := Time.get_ticks_usec()
-	secrets._cut_terrain(terrain, b.holes, b.get("lowered", []))
+	secrets._cut_terrain(terrain, b.holes, low)
 	print("  %d terrain holes cut, %d vertices held down and the collision rebuilt in %.1f ms" % [b.holes.size(),
-			b.get("lowered", []).size(), (Time.get_ticks_usec() - t0) / 1000.0])
+			low.size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	terrain.data.height_maps_changed.disconnect(on_height)
+	terrain.data.control_maps_changed.disconnect(on_control)
+	if not (low.is_empty() and b.holes.is_empty()):
+		_check("the cut reaches the drawn terrain: its height map sent for %d of %d regions, its control map for %d of %d" % [
+				sent.height, want.height.size(), sent.control, want.control.size()],
+				sent.height >= want.height.size() and sent.control >= want.control.size())
 	var keep: Vector3 = cam.global_position
 	# The block's within the terrain's collision radius of here.
 	var lifts: Array = Secrets.lifts_of(b)
