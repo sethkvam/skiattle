@@ -57,25 +57,12 @@ func start_stage() -> void:
 			_add_lanes(field)
 
 
-## Puts rider r at arc length at, off m right of the line, on what is under it, facing along the line.
-func _place(r: CharacterBody3D, at: float, off: float) -> void:
-	var course = ride.course
-	var d: Vector3 = course.direction_at(at + 3.0)
-	var q: Vector3 = course.point_at(at) + d.cross(Vector3.UP) * off
-	var y: float = q.y - (Course.LINE_OVER_M - Course.START_OVER_M)  # START_OVER_M over the snow, as Course.start_at()
-	var ray := PhysicsRayQueryParameters3D.create(q + Vector3.UP * 3.0, q + Vector3.DOWN * 10.0, 1)
-	var hit: Dictionary = ride.rider.get_world_3d().direct_space_state.intersect_ray(ray)
-	if not hit.is_empty():
-		y = hit.position.y + Course.START_OVER_M
-	r.place(Vector3(q.x, y, q.z), d)
-
-
 ## The field side by side at the start, in lanes left to right: the rider where it's among them.
 func _add_lanes(field: Array) -> void:
 	var lanes: Array = rival_lines().lanes(field.size())
 	for i in field.size():
 		if field[i].id == Events.PLAYER:
-			_place(ride.rider, 0.0, lanes[i])
+			place_on_line(ride.rider, 0.0, lanes[i])
 		else:
 			_add_other(field[i], lanes[i], true)
 
@@ -129,7 +116,7 @@ func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 	var r: CharacterBody3D = _pool[others.size()]
 	var grudge: int = ride.career.grudge(rival.id)
 	r.visible = seen
-	_place(r, 0.0, off)
+	place_on_line(r, 0.0, off)
 	var lines = rival_lines()
 	var limits: Dictionary = Rivals.limits(rival, grudge)
 	var bot = Rivals.Bot.new(lines.line(rival.line, rival.side))
@@ -165,7 +152,7 @@ func follow_others(delta: float) -> void:
 			_take_off(o)
 		elif at.dist > ride.OFF_RESET_M or r.global_position.y < ride.low_y - Course.OFF_MAP_M:
 			var back: float = floorf(o.s / ride.CHECKPOINT_M) * ride.CHECKPOINT_M
-			_place(r, back, 0.0)
+			place_on_line(r, back, 0.0)
 			o.bot.s = o.bot.course.locate(r.global_position).s
 			o.s = back
 

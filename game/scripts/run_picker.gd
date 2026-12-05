@@ -10,6 +10,7 @@ const Survival = preload("res://scripts/survival.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Net = preload("res://scripts/net.gd")
 
 ## Trail-map marks in front of a ski area's runs (course.gd rating).
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
@@ -87,7 +88,11 @@ func build() -> void:
 	var help := Label.new()
 	help.text = "1-9, 0 or click to ride.   Right mouse looks, WASD/QE flies, Shift is faster."
 	box.add_child(help)
-	_add_settings_entry()
+	var pages := HBoxContainer.new()
+	pages.name = "PagesRow"
+	box.add_child(pages)
+	_add_settings_entry(pages)
+	_add_multiplayer_entry(pages)
 
 
 ## The switch at the end of the title row (task Q2): Career, where the buses and the profiles open by the goals
@@ -202,7 +207,7 @@ func shown_rider() -> void:
 
 ## A Settings button under the runs, opening the graphics settings (scripts/settings.gd, the Settings
 ## autoload) in place of the run picker.
-func _add_settings_entry() -> void:
+func _add_settings_entry(row: HBoxContainer) -> void:
 	var settings := get_node_or_null("/root/Settings")
 	if settings == null:
 		return
@@ -218,7 +223,22 @@ func _add_settings_entry() -> void:
 	screen.closed.connect(func() -> void:
 		page(false)
 		b.grab_focus())
-	box.add_child(b)
+	row.add_child(b)
+
+
+## A Multiplayer button beside the settings, on a map with the multiplayer heat's course (task M1): the lobby
+## (scripts/lobby.gd) in the picker's place. On the settings' row, as a row more put the Controls button under a
+## 1080-pixel screen's edge.
+func _add_multiplayer_entry(row: HBoxContainer) -> void:
+	var e: Array = ride.events_data.get("events", []).filter(func(x: Dictionary) -> bool: return x.id == Net.EVENT)
+	if e.is_empty() or ride.course_named(e[0].get("course", "")) == null:
+		return
+	var b := Button.new()
+	b.name = "MultiplayerButton"
+	b.text = "Multiplayer: the %s" % e[0].name
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(func() -> void: ride.lobby.open())
+	row.add_child(b)
 
 
 ## The button to the controls page (scripts/controls_page.gd), last under the runs. ride.gd's pause opens the same page,

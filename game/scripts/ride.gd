@@ -42,6 +42,7 @@ const RideSetup = preload("res://scripts/ride_setup.gd")
 const RidePause = preload("res://scripts/ride_pause.gd")
 const TimedRide = preload("res://scripts/timed_ride.gd")
 const FreeRideMode = preload("res://scripts/free_ride_mode.gd")
+const NetRide = preload("res://scripts/net_ride.gd")
 
 const COUNT_S := 3.0
 const CHECKPOINT_M := 100.0
@@ -147,6 +148,7 @@ var race_ride = RaceRide.new(self)          # a cross's and a race's
 var judged_ride = JudgedRide.new(self)      # a judged or timed event's
 var freeride_ride = FreerideRide.new(self)  # a freeride's
 var free_ride_mode = FreeRideMode.new(self) # the free-ride's
+var net_ride = NetRide.new(self)            # a multiplayer heat's (task M1)
 ## The Biathlon.Race of the biathlon being ridden, else null: biathlon_ride.gd's race, which setting it sets (test_sound.gd
 ## hands the ride one with no event, to hear it).
 var biathlon:
@@ -171,6 +173,8 @@ var _event_assists: Array = []  # what an event's stages ridden so far have used
 var _bus_hold := false     # the bus is loading the next map (scripts/maps.gd): the ride stands still under its screen
 var judge_seed := -1       # the judges' seed; below 0 a new one each event (judged_ride.gd reads it)
 var spot_book              # scripts/spot_book.gd: the street spots found, kept in the career file
+var net: Node             # scripts/net.gd: the multiplayer session, idle until the lobby hosts or joins one (task M1)
+var lobby: Control        # scripts/lobby.gd: hosts or joins a multiplayer heat, from the run picker
 var ghosts                     # Ghost.Keeper: records each run and draws the best one
 ## P's autopilot on a rival's terms, {a_lat, v_cap, line, side}, instead of its own. A test sets it, to ride with them.
 var autopilot_limits := {}
@@ -654,7 +658,7 @@ func start_event(e: Dictionary, kind := "") -> void:
 		event_rider = kind if kind != "" else String(open[0] if not open.is_empty() else e.riders[0])
 		_use_profile(event_rider)
 	mode = {"biathlon": biathlon_ride, "survival": survival_ride, "cross": race_ride, "race": race_ride,
-			"freeride": freeride_ride}.get(e.format, judged_ride)
+			"freeride": freeride_ride, "net": net_ride}.get(e.format, judged_ride)
 	stage = e.format
 	_event_course = mode.start(e, c)
 	start_stage()
@@ -733,12 +737,13 @@ func toggle_autopilot() -> void:
 		mode.keys_back()
 
 
-## Enter after a run: the same run again, the event's next stage, or the event again once it is over.
+## Enter after a run: the same run again, the event's next stage, or the event again once it is over (the mode's again(): a
+## multiplayer heat's host starts the next heat for everyone).
 func next_run() -> void:
 	if active_event.is_empty():
 		start_run(course)
 	elif result_state == Result.OVER:
-		restart_event()
+		mode.again()
 	elif result_state == Result.READY_NEXT:
 		start_stage()
 
