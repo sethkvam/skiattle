@@ -1,10 +1,10 @@
 # E3: The library's 4th Avenue door: snow to the ceiling
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: City map
 Needs: -
-Branch: -
+Branch: night/E3-the-library-s-4th-avenue-door
 
 ## Task
 
@@ -48,6 +48,9 @@ a figure moves. A rebuild of the library (`make library`), not the city.
 - [x] The check fails on the Mac's `main` data as it stands, or the PR says it passes there and the Windows build differs.
 - [x] `secret_library.py --verify` and `make library` pass, a skier still rides in on one surface (the ride in through the
       door, as `test_secrets.gd` rides it, finishes), and `tools/validate.sh` passes.
+- [x] Headless, `test_secrets.gd` checks that each building's cut reaches the drawn terrain and not only the collision:
+      cutting it again, Terrain3D sends each map it changes to the GPU for each region it changes it in
+      (`height_maps_changed`, `control_maps_changed`). The check fails on `main`'s `secrets.gd`.
 - [ ] A person looks at `capture_ride.gd`'s library door frame at 1920 × 1080 on a display: the passage shows its floor and
       ceiling, with the snow stopping at the door.
 
