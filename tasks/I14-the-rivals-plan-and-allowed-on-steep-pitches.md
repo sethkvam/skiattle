@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Rider
 Needs: I9
-Branch: -
+Branch: night/I14-the-rivals-plan-and-allowed-on-steep-pitches
 
 ## Task
 
