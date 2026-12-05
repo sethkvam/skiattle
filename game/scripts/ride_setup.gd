@@ -6,6 +6,8 @@ const Events = preload("res://scripts/events.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const Goals = preload("res://scripts/goals.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Lobby = preload("res://scripts/lobby.gd")
+const Net = preload("res://scripts/net.gd")
 const Markers = preload("res://scripts/markers.gd")
 const RideKeys = preload("res://scripts/ride_keys.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -91,6 +93,12 @@ static func setup(ride) -> void:
 	ride.spot_book.name = "SpotBook"
 	ride.add_child(ride.spot_book)
 	ride.spot_book.setup(root.get_node_or_null("Spots"), ride.career, ride.rider, ride.courses, ride.hud.top_lines, ride.picker.box)
+	ride.net = Net.new()  # the multiplayer session (task M1), idle until the lobby hosts or joins one
+	ride.net.name = "Net"
+	ride.net.ride = ride
+	ride.add_child(ride.net)
+	ride.lobby = Lobby.new(ride)
+	ride.hud.add_child(ride.lobby)
 	setup_goals(ride)
 	ride.maps = ride.get_node_or_null("/root/Maps")
 	if ride.maps:

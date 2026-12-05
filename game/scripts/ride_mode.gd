@@ -2,8 +2,8 @@ extends RefCounted
 ## A format with a file of its own (tasks P3 and P4): what the ride (scripts/ride.gd) asks it, in each place where ride.gd
 ## used to work it out per format. The biathlon (scripts/biathlon_ride.gd), the survival (scripts/survival_ride.gd), a cross
 ## and a race (scripts/race_ride.gd), a judged or timed event (scripts/judged_ride.gd), a freeride's face
-## (scripts/freeride_ride.gd, a judged event of its own), the free-ride (scripts/free_ride_mode.gd) and a plain timed or Trick
-## run (scripts/timed_ride.gd) extend it. ride.gd holds one of each for the session, made its `mode` from the run's or event's
+## (scripts/freeride_ride.gd, a judged event of its own), the free-ride (scripts/free_ride_mode.gd), a multiplayer heat
+## (scripts/net_ride.gd, task M1) and a plain timed or Trick run (scripts/timed_ride.gd) extend it. ride.gd holds one of each for the session, made its `mode` from the run's or event's
 ## start to its end; the menu leaves mode null. Each method names the ride.gd code it stands in for. The
 ## defaults are an event's stage on a line, as a cross, a race and a judged event ride it; a format overrides the rest. A
 ## format reads and calls only the ride's public state and steps.
@@ -12,6 +12,7 @@ extends RefCounted
 ## (docs/OVERNIGHT.md, Review).
 
 const Biathlon = preload("res://scripts/biathlon.gd")
+const _Course = preload("res://scripts/course.gd")  # as _Course: five formats keep a Course of their own
 const Events = preload("res://scripts/events.gd")
 
 var ride                     # scripts/ride.gd
@@ -177,6 +178,37 @@ func end() -> void:
 ## The line event e rides: its course c, or the stretch s0_m to s1_m of it if it names one.
 func ridden_line(e: Dictionary, c):
 	return Events.slice(c, e.get("s0_m", 0.0), e.s1_m) if e.has("s1_m") else c
+
+
+## Puts rider r at arc length at of the line being ridden, off m right of it, on what is under it, facing along the line:
+## a cross's or a race's lanes and put-backs (race_ride.gd), and a multiplayer heat's lanes (net_ride.gd).
+func place_on_line(r: CharacterBody3D, at: float, off: float) -> void:
+	var course = ride.course
+	var d: Vector3 = course.direction_at(at + 3.0)
+	var q: Vector3 = course.point_at(at) + d.cross(Vector3.UP) * off
+	var y: float = q.y - (_Course.LINE_OVER_M - _Course.START_OVER_M)  # START_OVER_M over the snow, as Course.start_at()
+	var ray := PhysicsRayQueryParameters3D.create(q + Vector3.UP * 3.0, q + Vector3.DOWN * 10.0, 1)
+	var hit: Dictionary = ride.rider.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		y = hit.position.y + _Course.START_OVER_M
+	r.place(Vector3(q.x, y, q.z), d)
+
+
+## Whether the format may hold the ride's time: the pause (ride_pause.gd's menu_key()) and the free camera (ride_keys.gd).
+## A multiplayer heat may not, since the others' clocks run on (net_ride.gd): Esc only asks whether to leave it.
+func holds_time() -> bool:
+	return true
+
+
+## Enter once the event is over (ride.gd's next_run()): the event again from its first stage.
+func again() -> void:
+	ride.restart_event()
+
+
+## Riders the format draws from elsewhere, not riding on this machine, for their name tags (scripts/name_tags.gd):
+## [{rider, name}]. A multiplayer heat's other players (net_ride.gd).
+func drawn() -> Array:
+	return []
 
 
 ## The rifle on the rider's back.

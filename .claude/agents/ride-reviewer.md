@@ -1,6 +1,6 @@
 ---
 name: ride-reviewer
-description: Use proactively before opening or merging a PR, or accepting a worker's result, that touches rider.gd, autopilot.gd, ride.gd, ride_mode.gd, biathlon_ride.gd, survival_ride.gd, race_ride.gd, judged_ride.gd, freeride_ride.gd, free_ride_mode.gd, timed_ride.gd, ride_keys.gd, ride_pause.gd, ride_setup.gd, test_runs.gd, rider_profile.gd or riders/*.tres; the pipeline steps that make the ground, trees and lines (r20_lidar.py, r30_trees.py, r40_runs.py, r50_export.py, and the city's 51_runs.py); or a baseline in tools/validate.sh. Reviews whether the diff changes how a run rides, on skis and on the board.
+description: Use proactively before opening or merging a PR, or accepting a worker's result, that touches rider.gd, autopilot.gd, ride.gd, ride_mode.gd, biathlon_ride.gd, survival_ride.gd, race_ride.gd, judged_ride.gd, freeride_ride.gd, free_ride_mode.gd, timed_ride.gd, net_ride.gd, ride_keys.gd, ride_pause.gd, ride_setup.gd, test_runs.gd, rider_profile.gd or riders/*.tres; the pipeline steps that make the ground, trees and lines (r20_lidar.py, r30_trees.py, r40_runs.py, r50_export.py, and the city's 51_runs.py); or a baseline in tools/validate.sh. Reviews whether the diff changes how a run rides, on skis and on the board.
 tools: Read, Grep, Glob, Bash
 model: fable
 effort: high

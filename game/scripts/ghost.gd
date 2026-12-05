@@ -7,7 +7,7 @@ extends RefCounted
 ## That is what the rider's figure takes (rider_figure.gd's Pose), bar the velocity, which comes from the
 ## positions either side. snapshot() takes one off a rider, a Track holds them in time order and gives the
 ## rider's state at any time between them (at()), and draw() poses a figure with it. A run is recorded at every
-## physics frame; another stream (M1's riders at 20 Hz) can add snapshots at any rate, since each carries its t.
+## physics frame; another stream (M1's riders at 20 Hz, scripts/net.gd) adds snapshots at any rate, since each carries its t.
 ## A Track's file is one store_var of {version, key, kind, time_s, data}.
 ##
 ## Keeper does this for a run in ride.gd: it records the run, keeps the fastest for each key in a file
@@ -76,8 +76,9 @@ static func draw(f, state: Dictionary, delta: float) -> void:
 
 
 ## A figure to draw snapshots with, on the plank of that kind: a Rider with its physics off and no
-## collider, see-through. Its name tag is on the HUD (scripts/name_tags.gd), reading Keeper.tag().
-static func make_figure(root: Node, kind: String) -> CharacterBody3D:
+## collider, see-through unless it is another player's (net_ride.gd). A ghost's name tag is on the HUD
+## (scripts/name_tags.gd), reading Keeper.tag().
+static func make_figure(root: Node, kind: String, see_through := true) -> CharacterBody3D:
 	var f: CharacterBody3D = Rider.new()
 	var path := "res://riders/%s.tres" % kind
 	if ResourceLoader.exists(path):
@@ -86,7 +87,8 @@ static func make_figure(root: Node, kind: String) -> CharacterBody3D:
 	f.set_physics_process(false)
 	f.collision_layer = 0
 	f.collision_mask = 0
-	_see_through(f)
+	if see_through:
+		_see_through(f)
 	return f
 
 

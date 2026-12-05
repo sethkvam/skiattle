@@ -1,5 +1,6 @@
 extends Control
-## The riders' name tags (task U5): each rival on the course with the rider by name, and the ghost, drawn on the HUD over
+## The riders' name tags (task U5): each rival on the course with the rider by name (and each other player in a multiplayer
+## heat, task M1, as a rival's), and the ghost, drawn on the HUD over
 ## the point Camera3D.unproject_position() gives for each rider, OVER_M over its soles, and laid out each frame so that no
 ## two cover each other. Seen from the chase camera behind, riders abreast at a race's start, or a field that has pulled
 ## ahead, stand in a row on the screen. As Label3Ds over each rider (0.5 m tall in the world, until U5) their tags covered
@@ -59,6 +60,13 @@ func lay_out() -> void:
 		n += 1
 		l.text = o.name
 		l.modulate = GRUDGE if o.get("grudge", 0) > 0 else Color.WHITE  # race_ride.gd's riders hold one; test_sound.gd's has none
+		rows.append({"rider": o.rider, "label": l, "rival": true})
+	var drawn: Array = ride.mode.drawn() if ride.get("mode") else []  # a multiplayer heat's other players (net_ride.gd)
+	for o in drawn:
+		var l := _rival_label(n)
+		n += 1
+		l.text = o.name
+		l.modulate = Color.WHITE
 		rows.append({"rider": o.rider, "label": l, "rival": true})
 	for i in range(n, _rival_labels.size()):
 		_rival_labels[i].visible = false

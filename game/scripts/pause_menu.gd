@@ -25,6 +25,8 @@ signal view_changed(view: View)
 
 var view := View.HIDDEN
 var back_label := "Back to the runs"  # the way out's name; an event entered from a free-ride goes back to that
+var holds := true   # whether a view but HIDDEN and FREE_CAM holds the tree: not in a multiplayer heat (ride_mode.gd's holds_time())
+var ask_text := ""  # the question in its place, "" for the event's
 var _event := ""    # the event Back to the runs would end, "" on a timed run
 var _main: VBoxContainer
 var _ask: VBoxContainer
@@ -100,14 +102,14 @@ func back_from_controls() -> void:
 func _go(to: View, focus: Button = null) -> void:
 	view = to
 	visible = to in [View.MAIN, View.ASK, View.ASK_ONLY]
-	get_tree().paused = not to in [View.HIDDEN, View.FREE_CAM]
+	get_tree().paused = holds and not to in [View.HIDDEN, View.FREE_CAM]
 	_main.visible = to == View.MAIN
 	_ask.visible = to in [View.ASK, View.ASK_ONLY]
 	if to == View.MAIN:
 		_back.text = back_label
 		(focus if focus else _resume).grab_focus()
 	elif _ask.visible:
-		_question.text = "Leave %s?\nThe event ends here, and it starts again from the top." % _event
+		_question.text = ask_text if ask_text != "" else "Leave %s?\nThe event ends here, and it starts again from the top." % _event
 		_stay.grab_focus()
 	view_changed.emit(to)
 
