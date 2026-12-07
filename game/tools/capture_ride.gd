@@ -26,6 +26,10 @@
 # Headless it draws nothing, but rides each view and places each camera as it would, so its checks and the eyes the
 # views from beside pick (_beside(), task W2) can be read without one, for example:
 #   <godot> --headless --fixed-fps 60 --path game --script res://tools/capture_ride.gd -- race web skins walk
+# The suzzallo and underground views are framed (task G16, _framed()): each tries its eyes in turn and is shot from the
+# first whose frame shows what it names with nothing in the way, and a view of the ride waits a few metres for one. The
+# run prints each view's check, and the frame's map for one that isn't clear, which is not saved; ride_report.json's
+# "views" says what each named, from where, and why any try before it wasn't clear.
 # Writes res://captures/ride_*.png and res://captures/ride_report.json. SKIATTLE_PRESET picks the preset
 # for one run, as for any tool. It drives the game's own code and changes nothing in it; the best times,
 # the rider and the career it writes go to a scratch folder (tools/scratch.gd), never the player's. Exits 1 if a
@@ -78,9 +82,37 @@ const STREET_A := Vector3(-64.0, 0.0, 5738.0)  # South Michigan Street, test_fre
 const STREET_B := Vector3(742.0, 0.0, 5415.0)
 const BLAINE := "East Blaine Street"
 
+## The frame check (task G16, _framed()): rays across a view's frame at the display's 16:9, 32 x 18 so that a banner's
+## post (0.24 m across) 2 m off spans a column even across the chase camera's widest frame (84° high, 116° across).
+const FRAME_COLS := 32
+const FRAME_ROWS := 18
+const FRAME_ASPECT := 16.0 / 9.0
+## m short of what a view names that a ray to it may meet something: a door's pane stands in its wall.
+const SEEN_SLACK_M := 0.5
+## The most of a frame's middle half (its width and height), and of all of it, that what is in the way may fill. The
+## frames found wanting on 2026-12-06 had a roof over 75 % of the middle (the Underground from the air) and a banner's
+## post down 18 % of it (Suzzallo's run at 240 m), which a metre on still filled 13 % of the frame from its side.
+const WAY_MIDDLE := 0.1
+const WAY_FRAME := 0.1
+const CHEST_M := 0.9       # m over the rider's soles that a view of it names, as _beside()'s
+const TREE_REACH_M := 60.0  # m from a tree's origin its crown may reach: the tallest conifers stand 54 m, 28 m across
+const CROWN_BANDS := 20
+const CROWN_STEPS := 24
+## The other eyes a view of a door or a street tries (_round()): swung round it, then higher.
+const SWING_DEG := [0.0, 20.0, -20.0, 40.0, -40.0]
+const RISE_M := [0.0, 3.0, 8.0]
+## m along the line that a view along it moves its eye when the first isn't clear (_along()).
+const LINE_SHIFT_M := [0.0, -2.0, 2.0, -4.0, 4.0]
+## m past its mark that a view of the ride waits for a clear frame, short of the next view's mark.
+const RIDE_VIEW_WAIT_M := 15.0
+## m from the street over the Underground that its view from the air stands, and the angles down it tries (_over_street()).
+const AIR_M := 80.0
+const AIR_UP_DEG := [60.0, 75.0, 85.0]
+
 var _ok := true
 var _report := {}
 var _city_ride: Node = null  # the map the views after survival share
+var _crowns := {}  # tree Mesh -> its _crown()
 
 
 class Balancer:
@@ -134,6 +166,11 @@ func _run() -> void:
 		await _walk()
 	if "map" in todo:  # last: it ends at Baker
 		await _map()
+	var views: Dictionary = _report.get("views", {})
+	var unclear := views.keys().filter(func(k): return not views[k].clear)
+	if not views.is_empty():
+		print("capture_ride: %d views framed, %d clear%s" % [views.size(), views.size() - unclear.size(),
+				"" if unclear.is_empty() else "; not clear, so not saved: %s" % ", ".join(PackedStringArray(unclear))])
 	var f := FileAccess.open(OUT + "ride_report.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(_report, " "))
 	f.close()
@@ -704,6 +741,7 @@ func _library() -> void:
 
 
 ## Suzzallo's portals from Red Square, its inside from a camera along the line, then the run a find opens, ridden (E2).
+## Each view of the map is framed (_view(), _rider_view(): task G16).
 func _suzzallo() -> void:
 	var ride: Node = await _city()
 	var scene: Node = current_scene
@@ -714,32 +752,34 @@ func _suzzallo() -> void:
 	var b: Dictionary = found[0]
 	var c = secrets.course_of(b)
 	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	var named := ["suzzallo/", "red_square/"]  # its inside and the chute outside, and the square it stands on
 	ride.hud.visible = false
 	var cam := _camera(scene, terrain)
 	var door: Vector3 = Secrets._v(b.doors[0].at)
 	var start: Vector3 = c.point_at(0.0)
 	var out: Vector3 = Vector3(start.x - door.x, 0.0, start.z - door.z).normalized()
-	_look(cam, _over(terrain, door + out * 30.0, door.y, 1.5), door + Vector3.UP * 1.5, 70.0)
-	await _settle()
-	await _shoot("ride_suzzallo_portals_shut.png")
-	_look(cam, door + out * 6.0 + Vector3.UP * 1.0, door + Vector3.UP * 1.0, 70.0)
-	await _settle()
-	await _shoot("ride_suzzallo_portal_open.png")
+	await _view(cam, "ride_suzzallo_portals_shut.png", "the portals from Red Square, shut", named,
+			_round(terrain, door + out * 30.0, door + Vector3.UP * 1.5, door.y, 1.5, 70.0))
+	await _view(cam, "ride_suzzallo_portal_open.png", "the south portal, open", named,
+			_round(terrain, door + out * 6.0, door + Vector3.UP * 1.0, door.y, 1.0, 70.0))
 	var s: Dictionary = b.s
-	var stops := {"entrance": 6.0, "room_south": float(s.room_south) - 10.0, "room_west": (float(s.room_south) + float(s.room_north)) / 2.0,
-			"room_north": float(s.room_north) - 6.0, "stair_door": float(s.stair) - 6.0, "stair_hall": float(s.stair) + 20.0,
-			"ramp": float(s.door_out) - 30.0, "chute": float(s.door_out) + 2.0}
+	var stops := {"entrance": [6.0, "the entrance hall to the elevator"],
+			"room_south": [float(s.room_south) - 10.0, "the Reading Room from its south end"],
+			"room_west": [(float(s.room_south) + float(s.room_north)) / 2.0, "the Reading Room down its west side"],
+			"room_north": [float(s.room_north) - 6.0, "the Reading Room's north end"],
+			"stair_door": [float(s.stair) - 6.0, "the door to the stair hall"],
+			"stair_hall": [float(s.stair) + 20.0, "the stair hall"],
+			"ramp": [float(s.door_out) - 30.0, "the ramp down to the door out"],
+			"chute": [float(s.door_out) + 2.0, "the chute down the steps outside"]}
 	for name: String in stops:
-		var at: float = stops[name]
-		_look(cam, c.point_at(at) + Vector3.UP * 0.7, c.point_at(minf(at + 12.0, c.length)) + Vector3.UP * 0.7, 80.0)
-		await _settle()
-		await _shoot("ride_suzzallo_%s.png" % name)
+		await _view(cam, "ride_suzzallo_%s.png" % name, stops[name][1], named, _along(c, stops[name][0], 12.0, 0.7, 0.7, 80.0))
 	# The room from high in its south end, looking up it to the vault.
 	var mid: Vector3 = Secrets._v(b.probes.room)
 	var along: Vector3 = Secrets._v(b.probes.b)
-	_look(cam, mid - along * 30.0 + Vector3.UP * 6.0, mid + along * 10.0 + Vector3.UP * 8.0, 80.0)
-	await _settle()
-	await _shoot("ride_suzzallo_hall.png")
+	var high := []
+	for back: float in [30.0, 24.0, 18.0]:
+		high.append([mid - along * back + Vector3.UP * 6.0, mid + along * 10.0 + Vector3.UP * 8.0, 80.0, "%.0f m south of its middle, 6 m up" % back])
+	await _view(cam, "ride_suzzallo_hall.png", "the Reading Room from high in its south end, to the vault", named, high)
 	cam.queue_free()
 	ride.hud.visible = true
 	secrets._find(b.id)
@@ -760,21 +800,31 @@ func _suzzallo() -> void:
 		if secrets.lifting() and not lifted:
 			lifted = true
 			await _seconds(1.0)
-			await _shoot("ride_suzzallo_ride_elevator.png")
+			await _rider_view(ride, "ride_suzzallo_ride_elevator.png", "the rider in the elevator", named, func(): return secrets.lifting())
 		if shot < SUZZALLO_RIDE_SHOTS.size() and ride.s >= SUZZALLO_RIDE_SHOTS[shot]:
-			await _shoot("ride_suzzallo_ride_%03dm.png" % roundi(SUZZALLO_RIDE_SHOTS[shot]))
+			var until := _wait_until(SUZZALLO_RIDE_SHOTS, shot, c.length)
+			await _rider_view(ride, "ride_suzzallo_ride_%03dm.png" % roundi(SUZZALLO_RIDE_SHOTS[shot]),
+					"the rider %.0f m along the run" % SUZZALLO_RIDE_SHOTS[shot], named,
+					func(): return ride.state == ride.State.RIDE and ride.s < until and not secrets.lifting())
 			shot += 1
 	await _frames(30)
-	await _shoot("ride_suzzallo_ride_end.png")
+	await _rider_view(ride, "ride_suzzallo_ride_end.png", "the rider at the run's end", named, func(): return false)
 	_report["suzzallo"] = {"run": b.run, "time_s": t, "lifted": lifted, "shots": shot, "respawns": ride.respawns, "impacts": ride.rider.impacts.size()}
 	_check("the found run is ridden: %s" % _report["suzzallo"], lifted and shot == SUZZALLO_RIDE_SHOTS.size())
 	ride.show_menu()
 	await _frames(5)
 
 
+## m along a run that the view of the ride at its shots[i] waits until for a clear frame (_rider_view()): RIDE_VIEW_WAIT_M,
+## short of the next shot's mark and the run's end.
+func _wait_until(shots: Array, i: int, length: float) -> float:
+	return minf(float(shots[i]) + RIDE_VIEW_WAIT_M, float(shots[i + 1]) if i + 1 < shots.size() else length)
+
+
 ## The Seattle Underground: First Avenue's sidewalk with its openings shut and open, the street over the passage from the
 ## air (it is a mesh in the snow's flat colour, where the terrain's snow is shaded: README, the Seattle Underground), the
-## old sidewalk from a camera along the line, then the run a find opens, ridden (E4).
+## old sidewalk from a camera along the line, then the run a find opens, ridden (E4). Each view of the map is framed
+## (_view(), _rider_view(): task G16).
 func _underground() -> void:
 	var ride: Node = await _city()
 	var scene: Node = current_scene
@@ -785,32 +835,28 @@ func _underground() -> void:
 	var b: Dictionary = found[0]
 	var c = secrets.course_of(b)
 	var terrain: Terrain3D = scene.get_node("Terrain3D")
+	var named := ["underground/"]  # the passage, its openings and the street over it
 	ride.hud.visible = false
 	var cam := _camera(scene, terrain)
 	var door: Vector3 = Secrets._v(b.doors[0].at)
 	var back: Vector3 = -c.direction_at(float(b.s.under) - 20.0)
-	_look(cam, _over(terrain, door + back * 30.0, door.y, 1.5), door, 70.0)
-	await _settle()
-	await _shoot("ride_underground_sidewalk_shut.png")
-	_look(cam, door + back * 7.0 + Vector3.UP * 1.0, door + Vector3.DOWN * 1.0, 70.0)
-	await _settle()
-	await _shoot("ride_underground_opening_north.png")
+	await _view(cam, "ride_underground_sidewalk_shut.png", "First Avenue's sidewalk to the north opening, shut", named,
+			_round(terrain, door + back * 30.0, door, door.y, 1.5, 70.0))
+	await _view(cam, "ride_underground_opening_north.png", "the north opening, open", named,
+			_round(terrain, door + back * 7.0, door + Vector3.DOWN * 1.0, door.y, 1.0, 70.0))
 	var south: Vector3 = Secrets._v(b.doors[1].at)
-	_look(cam, south + c.direction_at(float(b.s.out)) * 8.0 + Vector3.UP * 1.5, south + Vector3.DOWN * 1.0, 70.0)
-	await _settle()
-	await _shoot("ride_underground_opening_south.png")
-	var mid: Vector3 = Secrets._v(b.probes.center)
-	_look(cam, mid + Vector3(40.0, 70.0, 40.0), mid, 60.0)
-	await _settle()
-	await _shoot("ride_underground_from_the_air.png")
+	await _view(cam, "ride_underground_opening_south.png", "the south opening, open", named,
+			_round(terrain, south + c.direction_at(float(b.s.out)) * 8.0, south + Vector3.DOWN * 1.0, south.y, 1.5, 70.0))
+	await _view(cam, "ride_underground_from_the_air.png", "the street over the passage, from the air", named, _over_street(b))
 	var s: Dictionary = b.s
-	var stops := {"ramp_down": float(s.under) - 8.0, "under_cherry": float(s.cherry) - 10.0, "lowman": float(s.cherry) + 6.0,
-			"maynard": float(s.maynard) - 4.0, "pioneer": float(s.maynard) + 16.0, "ramp_up": float(s.james) - 8.0}
+	var stops := {"ramp_down": [float(s.under) - 8.0, "the ramp down from the north opening"],
+			"under_cherry": [float(s.cherry) - 10.0, "the old sidewalk under Cherry Street"],
+			"lowman": [float(s.cherry) + 6.0, "the old sidewalk by the Lowman Building's storefronts"],
+			"maynard": [float(s.maynard) - 4.0, "the old sidewalk under Doc Maynard's"],
+			"pioneer": [float(s.maynard) + 16.0, "the old sidewalk under the Pioneer Building"],
+			"ramp_up": [float(s.james) - 8.0, "the ramp up to the south opening on James Street"]}
 	for name: String in stops:
-		var at: float = stops[name]
-		_look(cam, c.point_at(at) + Vector3.UP * 0.7, c.point_at(minf(at + 12.0, c.length)) + Vector3.UP * 0.4, 80.0)
-		await _settle()
-		await _shoot("ride_underground_%s.png" % name)
+		await _view(cam, "ride_underground_%s.png" % name, stops[name][1], named, _along(c, stops[name][0], 12.0, 0.7, 0.4, 80.0))
 	cam.queue_free()
 	ride.hud.visible = true
 	secrets._find(b.id)
@@ -828,14 +874,41 @@ func _underground() -> void:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
 		if shot < UNDERGROUND_RIDE_SHOTS.size() and ride.s >= UNDERGROUND_RIDE_SHOTS[shot]:
-			await _shoot("ride_underground_ride_%03dm.png" % roundi(UNDERGROUND_RIDE_SHOTS[shot]))
+			var until := _wait_until(UNDERGROUND_RIDE_SHOTS, shot, c.length)
+			await _rider_view(ride, "ride_underground_ride_%03dm.png" % roundi(UNDERGROUND_RIDE_SHOTS[shot]),
+					"the rider %.0f m along the run" % UNDERGROUND_RIDE_SHOTS[shot], named,
+					func(): return ride.state == ride.State.RIDE and ride.s < until)
 			shot += 1
 	await _frames(30)
-	await _shoot("ride_underground_ride_end.png")
+	await _rider_view(ride, "ride_underground_ride_end.png", "the rider at the run's end", named, func(): return false)
 	_report["underground"] = {"run": b.run, "time_s": t, "shots": shot, "respawns": ride.respawns, "impacts": ride.rider.impacts.size()}
 	_check("the found run is ridden: %s" % _report["underground"], shot == UNDERGROUND_RIDE_SHOTS.size())
 	ride.show_menu()
 	await _frames(5)
+
+
+## Eyes over the street the Underground runs under (its probes' "street" points, secrets.json), for _view(): AIR_M from its
+## middle, looking down at it from each of AIR_UP_DEG, first from beyond either end along it, then from either side. The
+## first frame, 70 m over the passage and 57 m off it to the south-east, had a tower's roof over three quarters of its
+## middle.
+func _over_street(b: Dictionary) -> Array:
+	var pts: Array = b.probes.street
+	var mid := Vector3.ZERO
+	for p: Array in pts:
+		mid += Secrets._v(p)
+	mid /= pts.size()
+	var first := Secrets._v(pts[0])
+	var last := Secrets._v(pts[-1])
+	var along := Vector3(last.x - first.x, 0.0, last.z - first.z).normalized()
+	var tries := []
+	for up: float in AIR_UP_DEG:
+		for round_deg: float in [0.0, 180.0, 90.0, -90.0]:
+			var way := -along.rotated(Vector3.UP, deg_to_rad(round_deg))  # -along: beyond its north end
+			var eye: Vector3 = mid + way * AIR_M * cos(deg_to_rad(up)) + Vector3.UP * AIR_M * sin(deg_to_rad(up))
+			var where := ("beyond its north end" if round_deg == 0.0 else "beyond its south end" if round_deg == 180.0
+					else "to its east" if way.x > 0.0 else "to its west")  # Godot's x is east, z south
+			tries.append([eye, mid, 60.0, "%.0f m out %s, %.0f° down" % [AIR_M, where, up]])
+	return tries
 
 
 ## The Space Needle: the up car at the foot of the core with its landing door shut and open, the top house from across
@@ -1158,6 +1231,345 @@ func _side(a: float) -> String:
 	var deg := wrapf(rad_to_deg(a), -180.0, 180.0)
 	var name := "behind" if absf(deg) > 135.0 else "ahead" if absf(deg) < 45.0 else "its left" if deg > 0.0 else "its right"
 	return "%.0f° round (%s)" % [deg, name]
+
+
+## One camera view of what it names (task G16): the first of tries, each [eye, at, hfov, how], from which _framed() finds
+## the frame clear is shot. When none is, nothing is saved, and the report says what was in the way. Returns whether it
+## was shot.
+func _view(cam: Camera3D, file: String, what: String, named: Array, tries: Array) -> bool:
+	var tried := []
+	for t: Array in tries:
+		_look(cam, t[0], t[1], t[2])
+		await _settle()
+		var f := _framed(cam, t[1], named)
+		f["how"] = t[3]
+		tried.append(f)
+		if f.clear:
+			break
+	var clear: bool = tried[-1].clear
+	if clear:
+		await _shoot(file)
+	_note_view(file, what, tried)
+	return clear
+
+
+## The current camera's view of the rider (task G16): shot at the first physics frame from now whose frame _framed() finds
+## clear, waiting while more() holds; when none is, nothing is saved. Returns whether it was shot.
+func _rider_view(ride: Node, file: String, what: String, named: Array, more: Callable) -> bool:
+	var tried := []
+	while true:
+		var f := _framed(get_root().get_viewport().get_camera_3d(), ride.rider.global_position + Vector3.UP * CHEST_M, named)
+		f["how"] = "the chase camera, %.1f m along the run" % ride.s
+		if tried.is_empty() or f.clear or not more.call():
+			tried.append(f)
+		if f.clear or not more.call():
+			break
+		await physics_frame
+	var clear: bool = tried[-1].clear
+	if clear:
+		await _shoot(file)
+	_note_view(file, what, tried)
+	return clear
+
+
+## Eyes for a view of `at` (a door, a stretch of street) from `eye`: that one, then swung round `at` by each of SWING_DEG
+## at the same distance, and each of those again RISE_M higher, up_m over the higher of base_y and the ground. Each
+## [eye, at, hfov, how].
+func _round(terrain: Terrain3D, eye: Vector3, at: Vector3, base_y: float, up_m: float, hfov: float) -> Array:
+	var out := Vector3(eye.x - at.x, 0.0, eye.z - at.z)
+	var tries := []
+	for rise: float in RISE_M:
+		for deg: float in SWING_DEG:
+			var e := _over(terrain, Vector3(at.x, 0.0, at.z) + out.rotated(Vector3.UP, deg_to_rad(deg)), base_y, up_m + rise)
+			tries.append([e, at, hfov, "%.0f m out, swung %.0f°, %.1f m up" % [out.length(), deg, up_m + rise]])
+	return tries
+
+
+## Eyes for a view along course c from s: up_m over its line, looking at the line look_m on (_ahead()), look_up_m over it;
+## then from s moved by each of LINE_SHIFT_M; then all of those looking two thirds as far. Each [eye, at, hfov, how].
+func _along(c, s: float, look_m: float, up_m: float, look_up_m: float, hfov: float) -> Array:
+	var tries := []
+	for look: float in [look_m, look_m * 2.0 / 3.0]:
+		for shift: float in LINE_SHIFT_M:
+			var from := clampf(s + shift, 0.0, c.length)
+			tries.append([c.point_at(from) + Vector3.UP * up_m, _ahead(c, from, look) + Vector3.UP * look_up_m, hfov,
+					"%.1f m along the line, looking %.0f m on" % [from, look]])
+	return tries
+
+
+## The point of course c look_m on from s, or the foot of an elevator's shaft before it: the course measures its length
+## flat (course.gd, _measure()), so a shaft is a segment of no length that rises, and the point a few metres past one is
+## a floor up (the first frame of Suzzallo's entrance looked up into the lobby's ceiling at the Reading Room's floor).
+func _ahead(c, s: float, look_m: float) -> Vector3:
+	var to := minf(s + look_m, c.length)
+	for i in c.points.size() - 1:
+		if c.s[i] > s and c.s[i] <= to and c.s[i + 1] - c.s[i] < 0.01 and absf(c.points[i + 1].y - c.points[i].y) > 1.0:
+			return c.points[i]
+	return c.point_at(to)
+
+
+## Whether cam's frame shows what it names at `at` (task G16), by two tests:
+## - seen: a ray from the eye to `at` meets nothing more than SEEN_SLACK_M short of it;
+## - nothing in the way: of the frame's rays (_frame_rays()), those meeting anything other than the named thing nearer than
+##   half the way to `at` fill at most WAY_MIDDLE of the middle half of its width and height, and WAY_FRAME of all of it.
+## named: the starts of the collider names (Rider.collider_name()) that are the thing itself; the ground (Terrain3D) always
+## is, and what is only drawn (_drawn_near(): trees, the course's markers) never is. The walls of the corridor a view looks
+## along are part of it, the roof beside a view from the air, a tree's crown or a banner's post in front of one are not.
+func _framed(cam: Camera3D, at: Vector3, named: Array) -> Dictionary:
+	var eye := cam.global_position
+	var dist := eye.distance_to(at)
+	var drawn := _drawn_near(eye, dist)
+	var rays := _frame_rays(cam, dist, drawn)
+	var short := at + (eye - at).normalized() * minf(SEEN_SLACK_M, dist)
+	var met := ""
+	var hit := cam.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, short, 1))
+	if not hit.is_empty():
+		met = Rider.collider_name(hit.collider)
+	for d: Dictionary in drawn:
+		if met.is_empty() and _drawn_hit(d, eye, short) < INF:
+			met = d.name
+	var way := {}
+	var middle := 0
+	var in_middle := 0
+	var frame := 0
+	for j in FRAME_ROWS:
+		for i in FRAME_COLS:
+			var k := j * FRAME_COLS + i
+			var mid := absf((i + 0.5) / FRAME_COLS - 0.5) < 0.25 and absf((j + 0.5) / FRAME_ROWS - 0.5) < 0.25
+			in_middle += 1 if mid else 0
+			if rays.m[k] < dist / 2.0 and not _named(rays.what[k], named):
+				frame += 1
+				middle += 1 if mid else 0
+				way[rays.what[k]] = way.get(rays.what[k], 0) + 1
+	var f := {"eye": eye, "at": at, "dist_m": dist, "seen": met.is_empty(), "met": met, "middle": float(middle) / in_middle,
+			"frame": float(frame) / (FRAME_COLS * FRAME_ROWS), "in_the_way": way, "rays": rays}
+	f["clear"] = f.seen and f.middle <= WAY_MIDDLE and f.frame <= WAY_FRAME
+	return f
+
+
+func _named(what: String, named: Array) -> bool:
+	if what == "Terrain3D":
+		return true
+	for n: String in named:
+		if what.begins_with(n):
+			return true
+	return false
+
+
+## Prints a view's frame check, with the frame's map when it isn't clear (_frame_map()), and adds it to the report under
+## "views": what it names, whether it was clear and from where, and why each try before was not.
+func _note_view(file: String, what: String, tried: Array) -> void:
+	var f: Dictionary = tried[-1]
+	var before := PackedStringArray()
+	for x: Dictionary in tried.slice(0, -1):
+		before.append("%s: %s" % [x.how, _why(x)])
+	if not _report.has("views"):
+		_report["views"] = {}
+	_report["views"][file] = {"what": what, "clear": f.clear, "how": f.how, "eye": _round_v(f.eye), "at": _round_v(f.at),
+			"seen": f.seen, "met": f.met, "middle": snappedf(f.middle, 0.001), "frame": snappedf(f.frame, 0.001),
+			"in_the_way": f.in_the_way, "before": before}
+	if f.clear:
+		print("  view %s, %s: clear from %s (in the way: %.0f %% of the middle, %.0f %% of the frame)%s" % [file, what, f.how,
+				f.middle * 100.0, f.frame * 100.0, "" if before.is_empty() else "; before it %s" % "; ".join(before)])
+	else:
+		print("  view %s, %s: NOT CLEAR, not saved: %s, %s%s" % [file, what, f.how, _why(f),
+				"" if before.is_empty() else "; before it %s" % "; ".join(before)])
+		for row in _frame_map(f):
+			print("    |%s|" % row)
+
+
+## Why a try wasn't clear, or "clear".
+func _why(f: Dictionary) -> String:
+	if not f.seen:
+		return "the ray to it met %s" % f.met
+	if f.clear:
+		return "clear"
+	var names := PackedStringArray()
+	for n: String in f.in_the_way:
+		names.append("%s (%d)" % [n, f.in_the_way[n]])
+	return "in the way: %.0f %% of the middle, %.0f %% of the frame: %s" % [f.middle * 100.0, f.frame * 100.0, ", ".join(names)]
+
+
+## A frame's rays as text, a row of characters each: "." for nothing nearer than half the way to what it names, ":" for the
+## named thing or the ground nearer, and a letter for something in the way, named in a last line.
+func _frame_map(f: Dictionary) -> PackedStringArray:
+	var letters := {}
+	var rows := PackedStringArray()
+	for j in FRAME_ROWS:
+		var row := ""
+		for i in FRAME_COLS:
+			var k := j * FRAME_COLS + i
+			var what: String = f.rays.what[k]
+			if f.rays.m[k] >= f.dist_m / 2.0:
+				row += "."
+			elif what in f.in_the_way:
+				if not letters.has(what):
+					letters[what] = String.chr(65 + letters.size() % 26)
+				row += letters[what]
+			else:
+				row += ":"
+		rows.append(row)
+	var key := PackedStringArray()
+	for what: String in letters:
+		key.append("%s %s" % [letters[what], what])
+	rows.append(", ".join(key))
+	return rows
+
+
+func _round_v(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+
+
+## What a camera's frame meets (task G16): a FRAME_COLS x FRAME_ROWS grid of rays through its frame at the display's 16:9,
+## each out to reach_m, against the world's collision (layer 1: the ground, buildings, the secret buildings' insides,
+## trunks and small conifers' boughs) and against what is drawn without any (drawn, from _drawn_near()). Returns {"m":
+## PackedFloat32Array of each ray's distance (INF for none), row by row from the top left, "what": PackedStringArray of
+## what each met}.
+func _frame_rays(cam: Camera3D, reach_m: float, drawn: Array) -> Dictionary:
+	var eye := cam.global_position
+	var basis := cam.global_transform.basis
+	var half := tan(deg_to_rad(cam.fov) / 2.0)
+	var tan_w := half if cam.keep_aspect == Camera3D.KEEP_WIDTH else half * FRAME_ASPECT
+	var tan_h := tan_w / FRAME_ASPECT
+	var space := cam.get_world_3d().direct_space_state
+	var m := PackedFloat32Array()
+	var what := PackedStringArray()
+	for j in FRAME_ROWS:
+		for i in FRAME_COLS:
+			var x := ((i + 0.5) / FRAME_COLS * 2.0 - 1.0) * tan_w
+			var y := (1.0 - (j + 0.5) / FRAME_ROWS * 2.0) * tan_h
+			var to := eye + (basis * Vector3(x, y, -1.0)).normalized() * reach_m
+			var best := INF
+			var name := ""
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, to, 1))
+			if not hit.is_empty():
+				best = eye.distance_to(hit.position)
+				name = Rider.collider_name(hit.collider)
+			for d: Dictionary in drawn:
+				var at := _drawn_hit(d, eye, to)
+				if at < best:
+					best = at
+					name = d.name
+			m.append(best)
+			what.append(name)
+	return {"m": m, "what": what}
+
+
+## What is drawn without collision within reach_m of eye, for _drawn_hit(): [{"xf", "inv": Transform3D, "box": AABB, "crown":
+## PackedFloat32Array (empty for a box), "c": Vector3, "r": float (a ball round it), "name"}]. The trees' crowns, from
+## their MultiMesh buffers, and the course's markers: the banners' posts and bars, and the gates' poles where the renderer
+## keeps their MultiMesh (headless it keeps no instances of one built at run time, so there they are left out).
+func _drawn_near(eye: Vector3, reach_m: float) -> Array:
+	var out := []
+	var trees: Node = current_scene.get_node_or_null("Trees")
+	var tc: Node = current_scene.get_node_or_null("TreeCollision")
+	if trees and tc:
+		var o: Vector2 = tc.origin_xz
+		var t: float = tc.tile_m
+		var span := reach_m + TREE_REACH_M
+		for mmi: MultiMeshInstance3D in trees.get_children():
+			var ij := mmi.name.split("_")  # t_<i>_<j>, d_<i>_<j>: its tile (tools/build_scene.gd)
+			if ij.size() != 3:
+				continue
+			var x0 := o.x + int(ij[1]) * t
+			var z0 := o.y + int(ij[2]) * t
+			if eye.x + span < x0 or eye.x - span > x0 + t or eye.z + span < z0 or eye.z - span > z0 + t:
+				continue
+			_instances_near(out, mmi.multimesh, Transform3D.IDENTITY, eye, reach_m, "a tree (%s)" % mmi.name, true)
+	var markers: Node = current_scene.find_child("CourseMarkers", true, false)
+	if markers:
+		for n: Node in markers.find_children("*", "", true, false):
+			if n is MultiMeshInstance3D:
+				_instances_near(out, n.multimesh, n.global_transform, eye, reach_m, "the course's poles", false)
+			elif n is MeshInstance3D and n.is_visible_in_tree() and n.mesh:
+				_add_drawn(out, n.global_transform, n.mesh.get_aabb(), PackedFloat32Array(), "a banner", eye, reach_m)
+	return out
+
+
+## The instances of mm (under xf) within reach_m of eye, added to out as _drawn_near() lists them; a tree's with its mesh's
+## crown (_crown()).
+func _instances_near(out: Array, mm: MultiMesh, xf: Transform3D, eye: Vector3, reach_m: float, name: String, tree: bool) -> void:
+	if mm == null or mm.mesh == null:
+		return
+	var buf := mm.buffer
+	var stride := 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
+	var box := mm.mesh.get_aabb()
+	var crown := _crown(mm.mesh) if tree else PackedFloat32Array()
+	var local := xf.affine_inverse() * eye
+	for k in mini(mm.instance_count, buf.size() / stride):
+		var b := k * stride
+		var o := Vector3(buf[b + 3], buf[b + 7], buf[b + 11])
+		if absf(o.x - local.x) > reach_m + TREE_REACH_M or absf(o.z - local.z) > reach_m + TREE_REACH_M:
+			continue
+		var at := Transform3D(Basis(Vector3(buf[b], buf[b + 4], buf[b + 8]), Vector3(buf[b + 1], buf[b + 5], buf[b + 9]),
+				Vector3(buf[b + 2], buf[b + 6], buf[b + 10])), o)
+		_add_drawn(out, xf * at, box, crown, name, eye, reach_m)
+
+
+func _add_drawn(out: Array, xf: Transform3D, box: AABB, crown: PackedFloat32Array, name: String, eye: Vector3, reach_m: float) -> void:
+	var c := xf * box.get_center()
+	var scale := xf.basis.get_scale()
+	var r := maxf(scale.x, maxf(scale.y, scale.z)) * box.size.length() / 2.0
+	if c.distance_to(eye) < reach_m + r:
+		out.append({"xf": xf, "inv": xf.affine_inverse(), "box": box, "crown": crown, "c": c, "r": r, "name": name})
+
+
+## Where the segment eye..to first meets d (_drawn_near()), in m from eye, or INF: its box, or a tree's crown inside it, a
+## solid of revolution round the mesh's y axis with _crown()'s radius at each height, tried at CROWN_STEPS points.
+func _drawn_hit(d: Dictionary, eye: Vector3, to: Vector3) -> float:
+	var c: Vector3 = d.c
+	var seg := to - eye
+	var near := eye + seg * clampf((c - eye).dot(seg) / seg.length_squared(), 0.0, 1.0)
+	if near.distance_to(c) > d.r:
+		return INF
+	var a: Vector3 = d.inv * eye
+	var b: Vector3 = d.inv * to
+	var box: AABB = d.box
+	var enter: Variant = box.intersects_segment(a, b)
+	if enter == null:
+		return INF
+	if d.crown.is_empty():
+		return eye.distance_to(d.xf * (enter as Vector3))
+	var leave: Variant = box.intersects_segment(b, a)
+	var from: Vector3 = enter
+	var until: Vector3 = leave if leave != null else b
+	var crown: PackedFloat32Array = d.crown
+	for k in CROWN_STEPS + 1:
+		var p := from.lerp(until, float(k) / CROWN_STEPS)
+		var band := clampi(int((p.y - box.position.y) / box.size.y * crown.size()), 0, crown.size() - 1)
+		if Vector2(p.x, p.z).length() <= crown[band]:
+			return eye.distance_to(d.xf * p)
+	return INF
+
+
+## A tree mesh's radius round its y axis in CROWN_BANDS bands of its height: the furthest any of its triangles reaches in
+## each, where an edge crosses the band's middle or a corner lies in it (tree.glb's tiers of cones, tree_deciduous.glb's
+## crown widest two thirds up). Kept per mesh.
+func _crown(mesh: Mesh) -> PackedFloat32Array:
+	if _crowns.has(mesh):
+		return _crowns[mesh]
+	var box := mesh.get_aabb()
+	var r := PackedFloat32Array()
+	r.resize(CROWN_BANDS)
+	r.fill(0.0)
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		for p in v:
+			var band := clampi(int((p.y - box.position.y) / box.size.y * CROWN_BANDS), 0, CROWN_BANDS - 1)
+			r[band] = maxf(r[band], Vector2(p.x, p.z).length())
+		for t in idx.size() / 3:
+			for e in 3:
+				var p: Vector3 = v[idx[3 * t + e]]
+				var q: Vector3 = v[idx[3 * t + (e + 1) % 3]]
+				for band in CROWN_BANDS:
+					var y := box.position.y + (band + 0.5) / CROWN_BANDS * box.size.y
+					if (p.y - y) * (q.y - y) < 0.0:
+						var x := p.lerp(q, (y - p.y) / (q.y - p.y))
+						r[band] = maxf(r[band], Vector2(x.x, x.z).length())
+	_crowns[mesh] = r
+	return r
 
 
 ## The scene with its game: {scene, ride, event}, or {} when the event isn't on the map.
