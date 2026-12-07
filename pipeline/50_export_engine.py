@@ -160,11 +160,12 @@ def groom(hts):
     stands more than GROOM_CROSS off the line's height (a 5-point running median of its true height
     along the line), and a few metres either side of that, the ground within GROOM_W of the line is set
     to the line's own height there, blending back over GROOM_BLEND. Only where the run rides the ground,
-    not a deck, a roof or water, and only a band at least 2 * GROOM_BLEND long. Then the stretches a run
-    names as "grade" are set straight between their ends, over the same width. Past the end of a
-    levelled band or a grade the ground meets the ground again within GROOM_BLEND along the line, so
-    neither ends in a shelf nor starts with a step, and along the line the ground keeps the height it
-    had (task F3). Edits hts (true heights) in place; returns the number of vertices moved."""
+    not a deck, a roof or water, and only a band at least 2 * GROOM_BLEND long: across a shorter one the
+    blends from its two ends meet and it can't hold the line's height. Then the stretches a run names as
+    "grade" are set straight between their ends, over the same width. Past the end of a levelled band or
+    a grade the ground meets the ground again within GROOM_BLEND along the line, so neither ends in a
+    shelf nor starts with a step, and along the line the ground keeps the height it had (task F3); a
+    band that starts or ends the run keeps a level pad behind its start or past its finish. Edits hts (true heights) in place; returns the number of vertices moved."""
     from scipy.spatial import cKDTree
     f = OUT / "run_lines.json"
     if not f.exists():
@@ -212,14 +213,17 @@ def groom(hts):
                 z.append(zl[i] + t[:, 0] * (zl[i + 1] - zl[i]))
             q, z = np.vstack(q + [P[b.stop]]), np.concatenate(z + [zl[b.stop:b.stop + 1]])
             if np.hypot(*np.diff(q, axis=0).T).sum() < 2 * GROOM_BLEND:
-                continue                                          # too short to hold level: its ends' blends meet
-            out = np.zeros_like(q)                                # the way out of the band at its two ends
-            out[0], out[-1] = q[0] - q[1], q[-1] - q[-2]
-            out[[0, -1]] /= np.linalg.norm(out[[0, -1]], axis=1, keepdims=True)
+                continue    # its two ends' blends would meet across it, so it can't hold the line's height
+            out = np.zeros_like(q)                                # the way out of the band at its two ends,
+            if b.start > 0:                                       # but not at the run's own start or finish,
+                out[0] = q[0] - q[1]                              # which keep a level pad behind or past them
+            if b.stop < len(P) - 1:
+                out[-1] = q[-1] - q[-2]
+            out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
             pts.append(q)
             zs.append(z)
             outward.append(out)
-        stretches += [(P[i0:i1 + 1], zc[i0], zc[i1]) for i0, i1 in r.get("grade", [])]
+        stretches += [(P[i0:i1 + 1], zl[i0], zl[i1]) for i0, i1 in r.get("grade", [])]
     if pts:   # a vertex whose nearest point ends a band stands this far past it
         pts, outward = np.vstack(pts), np.vstack(outward)
         moved = level(pts, np.concatenate(zs), lambda V, k: np.einsum("ij,ij->i", V - pts[k], outward[k]))
