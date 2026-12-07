@@ -45,7 +45,8 @@ const BRAKE_M := 40.0  # ... and m on from there that the plan's limit stands
 const BRAKE_FOOT_M := 130.0  # m from the top of the course to the foot of the slope, 120 m of it
 const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
 const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
-const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for
+const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for, and then the tallest (Autopilot.HOP_TOP)
+const STEP_S := 20.0  # s each step is ridden for at most: the claim is the time under STALL_V, not this
 const CLIMB_S := 10.0  # s each climb is timed over
 const STALL_V := 0.6  # m/s: slower than this test_runs.gd counts a ride stuck (for STUCK_S), and the autopilot hops after 1 s;
 		# a third copy of their 0.6, for I10 to give one home
@@ -61,8 +62,6 @@ const KNOWN := {
 	"lip rollover 14 m/s": {"task": "I18", "kinds": ALL},
 	"lip rollover 20 m/s": {"task": "I18", "kinds": ALL},
 	"turn R 60 m": {"task": "I17", "kinds": ["snowskate"]},  # planned at all of its edge hold: 1.45 m outside the line
-	"stuck 0.6 m step": {"task": "I15", "kinds": ["ski", "snowboard"]},  # the hop goes straight up and lands back
-	"stuck 1.0 m step": {"task": "I15", "kinds": ALL},
 }
 
 
@@ -554,12 +553,16 @@ func _turns(prof: Resource) -> void:
 
 # --- 4. Stuck ---------------------------------------------------------------------------------------------------------
 
-## On flat snow, a step up across the line just over what the rider steps up unaided (Rider.STEP_UP) and higher: the
-## autopilot from a standstill 6 m before it pushes into it, stalls, and hops (_stuck). It holds if the rider is up on the
-## step before the ride test's stall limit (test_runs.gd's STUCK_S under 0.6 m/s).
+## On flat snow, a step up across the line just over what the rider steps up unaided (Rider.STEP_UP), higher, and the
+## tallest the hop is for (Autopilot.HOP_TOP): the autopilot from a standstill 6 m before it pushes into it, stalls, and
+## hops (_stuck): it backs off and rides at the step to hop onto it (task I15). It holds if the rider is up on the step
+## before the ride test's stall limit (test_runs.gd's STUCK_S under 0.6 m/s), counted over the whole ride to it.
 func _steps(prof: Resource) -> void:
+	var heights := []
 	for over in STEP_OVER:
-		var h: float = Rider.STEP_UP + over
+		heights.append(Rider.STEP_UP + over)
+	heights.append(Autopilot.HOP_TOP)
+	for h in heights:
 		var low := _block(-10.0, 20.0, 0.0)
 		var high := _block(20.0, 120.0, h)
 		var c = await _straight(0.0, 110.0)
@@ -568,24 +571,35 @@ func _steps(prof: Resource) -> void:
 		r.driver = ap
 		await _set_going(r, c, 14.0, 0.0)
 		var slow := 0.0
-		var hopped := 0
+		var hops := 0
+		var held := false
 		var top := 0.0
+		var met := false
+		var back := 0.0
 		var up_at := INF
-		for i in 8 * Engine.physics_ticks_per_second:
+		for i in STEP_S * Engine.physics_ticks_per_second:
 			await physics_frame
-			if r.velocity.length() < 0.6 and up_at == INF:
+			if r.velocity.length() < STALL_V:
 				slow += 1.0 / Engine.physics_ticks_per_second
-			if r.jump:
-				hopped += 1
+			if held and not r.jump:
+				hops += 1
+			held = r.jump
 			top = maxf(top, r.global_position.y)
-			if -r.global_position.z > 20.0 + Rider.RADIUS and r.global_position.y > h - 0.05 and r.on_snow:
+			var off: float = 20.0 + r.global_position.z  # m from the face to the rider's middle
+			met = met or off < Rider.RADIUS + 0.1
+			if met:
+				back = maxf(back, off)
+			if off < -Rider.RADIUS and r.global_position.y > h - 0.05 and r.on_snow and not r.fallen:
 				up_at = r.clock
 				break
-		var hops := int(ceil(hopped / (0.5 * Engine.physics_ticks_per_second)))
-		var text := ("up after %.1f s, %.1f s of it under 0.6 m/s" % [up_at, slow]) if up_at < INF \
-				else "not up in 8 s: %.1f s under 0.6 m/s, %d hops, the soles up to %.2f m over the step, back %.2f m short of its edge" % [
-				slow, hops, top - h, 20.0 - (-r.global_position.z)]
-		_report("stuck", "%.1f m step" % h, prof, up_at < INF and slow < Runs.STUCK_S, Runs.STUCK_S - slow, "s", text)
+		var land: Dictionary = r.landings[-1] if not r.landings.is_empty() else {}
+		var text := ("up after %.1f s, %.1f s of it under %.1f m/s: %d hop%s from %.1f m back off the face, the soles up to %.2f m over the step, %d falls, landing at %.2f m EFH" % [
+				up_at, slow, STALL_V, hops, "" if hops == 1 else "s", back, top - h, r.crashes.size(), land.get("efh", 0.0)]) \
+				if up_at < INF else \
+				"not up in %.0f s: %.1f s under %.1f m/s, %d hops, the soles up to %.2f m over the step, %d falls, back %.2f m short of its edge" % [
+				STEP_S, slow, STALL_V, hops, top - h, r.crashes.size(), 20.0 + r.global_position.z]
+		var up: bool = up_at < INF and slow < Runs.STUCK_S and r.crashes.is_empty()
+		_report("stuck", "%.1f m step" % h, prof, up, Runs.STUCK_S - slow, "s", text)
 		await _clear([low, high, r])
 
 
