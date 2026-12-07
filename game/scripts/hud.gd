@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## The ride's HUD (task P3, out of scripts/ride.gd): the riding layer's labels and its two stacks, the trick line and its
-## toasts, the heat's places (scripts/race_ride.gd writes them), a free-ride's, a survival's and a biathlon's lines, and the
-## biathlon's sight. It writes labels from what the ride exposes (scripts/ride.gd) and what a format hands it
-## (scripts/ride_mode.gd's hud()), and moves
+## toasts, the heat's places (scripts/race_ride.gd writes them), a free-ride's, a survival's and a biathlon's lines, the
+## biathlon's sight, and the bus prompt at a stop (scripts/maps.gd's prompt(), task U6). It writes labels from what the ride
+## exposes (scripts/ride.gd) and what a format hands it (scripts/ride_mode.gd's hud()), and moves
 ## nothing, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
 
 const Rider = preload("res://scripts/rider.gd")
@@ -28,6 +28,8 @@ var bars: VBoxContainer          # the bars' column, centred: boost, distance, X
 var legend: Label                # the keys every ride has, on the bottom line
 var trick_keys: Label
 var trick: Label
+var bus_line: Label          # the bus prompt at a stop (scripts/maps.gd's prompt()), under the trick line (U6)
+var menu_bus_line: Label     # the same at the menu, where the riding layer is down: at the top centre, over the run picker
 var trick_text := ""
 var trick_until := 0         # physics frame the landing line shows until
 var positions: Label
@@ -71,6 +73,7 @@ func build() -> void:
 	middle.offset_right = 600
 	middle.offset_top = -160
 	_build_stacks(riding)
+	_build_bus()
 	distance = label(bars, 22, Vector2.ZERO)
 	distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	progress = ProgressBar.new()
@@ -121,8 +124,41 @@ func _build_stacks(layer: Control) -> void:
 	keys.add_theme_constant_override("separation", legend.get_theme_constant("line_spacing"))
 
 
+## The bus prompt's two homes (U6), which _process() fills from the Maps autoload. In a free-ride it is a line of the top
+## column, under the trick line (build_trick() moves that first) and over a Trick run's score and the spot line, so it pushes
+## them along rather than printing over the trick line, as Maps' own label at y 70 did. At the menu the riding layer is down,
+## and the line stands on the HUD's own layer where the top column would start, over the run picker's top. Both are TRICK_W
+## wide and wrap.
+func _build_bus() -> void:
+	bus_line = label(top_lines, 30, Vector2.ZERO)
+	bus_line.name = "BusLine"
+	menu_bus_line = label(self, 30, Vector2.ZERO)
+	menu_bus_line.name = "MenuBusLine"
+	menu_bus_line.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	menu_bus_line.offset_left = -TRICK_W / 2.0
+	menu_bus_line.offset_right = TRICK_W / 2.0
+	menu_bus_line.offset_top = top_lines.offset_top
+	for l: Label in [bus_line, menu_bus_line]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.visible = false
+
+
+## The bus prompt, read from the Maps autoload rather than written by it: Maps is kept across a bus ride and this HUD isn't.
+## As an autoload it works out the stop each frame before the map's nodes run. In the top column while the riding layer is
+## up, else at the top centre (_build_bus()).
+func _process(_delta: float) -> void:
+	if bus_line == null:
+		return
+	var line: String = ride.maps.prompt() if ride.maps else ""
+	bus_line.text = line
+	bus_line.visible = line != ""
+	menu_bus_line.text = line
+	menu_bus_line.visible = line != "" and not riding.visible
+
+
 ## A HUD label: outlined, at size px, at pos in parent, and letting the mouse through.
-static func label(parent: Control, size: int, pos: Vector2) -> Label:
+static func label(parent: Node, size: int, pos: Vector2) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)

@@ -1,10 +1,9 @@
 # U6: The bus prompt over the trick line
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: night/U6-the-bus-prompt-over-the-trick-line
 
 ## Task
 
@@ -29,11 +28,11 @@ prompt, the README's Playing section ("The HUD").
 
 ## Done when
 
-- [ ] `test_ride_mode.gd`'s `_hud_layout()` shows the bus prompt, filled with the longest route's title, in its free-ride
+- [x] `test_ride_mode.gd`'s `_hud_layout()` shows the bus prompt, filled with the longest route's title, in its free-ride
       cases, and passes at 1920 × 1080, 1280 × 720 and 2560 × 1080; on `main` as it stands it fails, naming the prompt and
       the trick line.
-- [ ] `test_bus.gd` passes unchanged, or its reads of the prompt move with it.
-- [ ] `tools/validate.sh` passes.
+- [x] `test_bus.gd` passes unchanged, or its reads of the prompt move with it.
+- [x] `tools/validate.sh` passes.
 
 ## Comments
 
@@ -49,3 +48,20 @@ autoload's own label stays hidden while a Ride is up. That puts the prompt in th
 and `Maps` needs to know nothing of the HUD across a bus swap. Mind that the prompt is longer than when this was filed:
 since `32255fd` a stop two routes share reads "B: take the bus to <one> or <the other>", so fill the layout check with
 the longest pair. `Needs: U1` is dropped: U1's two stacks are on `main`, and U1 waits only on a display check.
+
+### 2026-12-07
+
+Closed by the PR from `night/U6-the-bus-prompt-over-the-trick-line`, as the owner triaged it. `maps.gd` gains `prompt()`,
+the line for the stop the player is at, and its own label (layer 5, y 70) stays hidden while a Ride is up. `hud.gd`'s
+`_build_bus()` gives the HUD the line, and `_process()` fills it from `Maps.prompt()` each frame. In a free-ride it is a line
+of the top column under the trick line: at 1920 x 1080 the longest form, "The bus to Crystal Mountain or Stevens Pass opens
+with a goal: the run menu lists them", wraps to y 149–236 and pushes the spot line to 240–276. The prompt also shows at the
+menu, for the free camera at a stop, where the riding layer and its column are hidden. There it stands on the HUD's own layer
+at the top centre (1,000 px, y 64–151), over the run picker's top at 160. `_hud_layout()` checks that menu line too.
+
+`a472b8c` added the check first: on `main`'s game code (ce233cf) the four free-ride cases failed, naming Maps' own bus prompt
+(y 70–112) under the trick line (y 64–145), and its closed form ran past its 800 px box (x 560–1828) over the speed and the
+places. The other 12 cases passed. `test_bus.gd`'s and `test_progression.gd`'s reads of the prompt now go to the HUD's menu
+line. Checks: `tools/validate.sh quick` (ok in 124 s), then `--only bus,progression,progression_restart,free_ride,heli`
+(5 passed in 191 s). The change moves no ride (no rider, autopilot, profile or line), so it needs neither `make rides` nor a
+ride review. Nobody has seen either line on a display yet; U1's display check can take in a stop.
