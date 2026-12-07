@@ -51,11 +51,19 @@ const HOP_STALL_S := 0.25  # s under 0.6 m/s against such a step's face before i
 ## berm at Baker, where it stuck fast to the end of the ride test's time.
 const HOP_LEVEL_DEG := 10.0
 const HOP_BACK_M := 4.0  # m from the face to the rider's middle at which it turns to ride at the step
-## m/s it backs off and turns round to ride at the step at: it brakes past it and pushes up to it. The snowskate's edge
+## m/s it backs off and turns round to ride at the step at: it pushes up to it, and brakes from HOP_BACK_SLACK over it
+## back down to it, in spells rather than every other frame (a frame braked lets go of the edges). The snowskate's edge
 ## (edge_hold 0.35) turns it round at 2 m/s on a radius of v²/(edge_hold·g) = 1.2 m. Coasting down snow that rises to
 ## the step it went on to 4.5 m/s and 12 m back before it had turned round, and on level snow it came out of a turn round
 ## without the push under 0.6 m/s.
 const HOP_BACK_V := 2.0
+const HOP_BACK_SLACK := 0.5
+## m from the face, and m either side of the way straight back, that the snow it backs off over is read to (_run_up()):
+## the furthest back test_contracts.gd's runs go is 5.7 m (the snowskate, coasting down snow rising 9° to the step), and
+## its turns round take its middle 1.7 m aside on skis and the board and 2.0-2.2 m on the snowskate.
+const HOP_RUN_M := 6.0
+const HOP_RUN_WIDE := 2.0
+const HOP_RUN_EVERY := 0.5  # m between the points it reads the snow at
 ## s it gives the run at a step, half again the longest test_contracts.gd's take (6.6-7.6 s on level snow; 9.5 s on the
 ## snowskate, climbing back up snow rising 9° to the step) ...
 const HOP_S := 15.0
@@ -80,6 +88,7 @@ var _hop := 0  # the hop at a step (_at_step()): 0 none, 1 backing off, 2 riding
 var _hop_s := 0.0  # ... s since it began
 var _tries := 0  # ... runs at the step last found (_face)
 var _held := false  # ... the jump held on the way at it
+var _braking := false  # ... braking to HOP_BACK_V
 var _face := Vector3.ZERO  # ... a point on the step's face, the face's level normal out towards the rider, and the
 var _face_n := Vector3.ZERO  # height of its top (_find_step())
 var _face_top := 0.0
@@ -166,6 +175,10 @@ func drive(r, delta: float) -> void:
 			_hop = 0
 			_held = false
 			gave_up = true
+	# Up on the step it ran at, its runs there start again: a put-back before it gets HOP_TRIES more.
+	if _tries > 0 and r.on_snow and (r.global_position - _face).dot(_face_n) < -Rider.RADIUS \
+			and r.global_position.y > _face_top - HOP_EDGE:
+		_tries = 0
 	# Stalled at a step it can hop up, it rides at it, from HOP_STALL_S: against a face it can bounce off at more than
 	# 0.6 m/s before it stops. At most HOP_TRIES times at one step; anywhere else it hops where it stands after a second,
 	# as before.
@@ -179,6 +192,7 @@ func drive(r, delta: float) -> void:
 				_hop = 1
 				_hop_s = 0.0
 				_held = false
+				_braking = false
 				_stuck = 0.0
 	if _hop != 0:
 		_at_step(r)
@@ -339,7 +353,8 @@ func _dodge(r, spd: float) -> float:
 ## a face is the safe margin from it, more met at a slant), and over the face, where its middle would come down
 ## (Rider.RADIUS + HOP_EDGE past it), a floor the body fits on, more than Rider.STEP_UP (it steps up less unaided) and at
 ## most HOP_TOP over its soles. A tree, a tower or a building's wall has no such top, and nor has a fence or a low wall
-## with the snow behind it at the rider's own height. Keeps the face for _at_step().
+## with the snow behind it at the rider's own height. And behind it, snow to back off over (_run_up()). Keeps the face
+## for _at_step().
 func _find_step(r) -> bool:
 	var fwd := Vector3(r.heading.x, 0.0, r.heading.z)
 	if fwd.length() < 1e-3 or not r.on_snow or r.ground_normal.y < cos(deg_to_rad(HOP_LEVEL_DEG)):
@@ -366,10 +381,54 @@ func _find_step(r) -> bool:
 	var at := Transform3D(r.global_transform.basis, Vector3(short.x, top.position.y + HOP_EDGE, short.z))
 	if r.test_move(at, Vector3(over.x - short.x, 0.0, over.z - short.z), null, r.safe_margin, true):
 		return false
+	if not _run_up(r, space, hit.position, n):
+		return false
 	_face = hit.position
 	_face_n = n
 	_face_top = top.position.y
 	return true
+
+
+## Whether the snow behind the rider, out to HOP_RUN_M from the face at `at` (its level normal n) and HOP_RUN_WIDE either
+## side of the way straight back, is fit to back off over and ride at the step on: snow under every point it reads, each
+## HOP_RUN_EVERY on, within HOP_LEVEL_DEG of level, and from one point to the next rising or falling no more than that
+## slope does (and 5 cm). A pitch, a bank or a drop behind the step fails it (the review's rides: off a pitch the rider
+## came at the face too fast to let go in time, and off a drop it fell), and so does the tread of a stair, whose riser
+## below it the run would ride off. A wall or a trunk behind costs a run or two, and is left to them.
+func _run_up(r, space: PhysicsDirectSpaceState3D, at: Vector3, n: Vector3) -> bool:
+	var feet: Vector3 = r.global_position
+	var side := n.cross(Vector3.UP)
+	var grade := tan(deg_to_rad(HOP_LEVEL_DEG))
+	var level := cos(deg_to_rad(HOP_LEVEL_DEG))
+	var from: float = (feet - at).dot(n)  # m from the face to the rider's middle
+	for aside in [-HOP_RUN_WIDE, 0.0, HOP_RUN_WIDE]:
+		var was := feet
+		var d := from + HOP_RUN_EVERY
+		while d <= HOP_RUN_M:
+			var p: Vector3 = at + n * d + side * aside
+			var snow := _snow_down(r, space, p, feet.y + HOP_TOP, feet.y - HOP_TOP)
+			if snow.is_empty() or snow.normal.y < level:
+				return false
+			var apart := Vector2(snow.position.x - was.x, snow.position.z - was.z).length()
+			if absf(snow.position.y - was.y) > apart * grade + 0.05:
+				return false
+			was = snow.position
+			d += HOP_RUN_EVERY
+	return true
+
+
+## What a ray straight down at p, from y = top to y = bottom, meets ({} if nothing). A ray down a heightmap's grid line
+## can pass between the two triangles there and meet neither (the contract test's line runs down one, and a ray on it
+## 4.4 m back from the step met nothing on snow falling 9° to it), so a miss is read again 3 cm off it.
+static func _snow_down(r, space: PhysicsDirectSpaceState3D, p: Vector3, top: float, bottom: float) -> Dictionary:
+	for off in [Vector3.ZERO, Vector3(0.03, 0.0, 0.02)]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z) + off, Vector3(p.x, bottom, p.z) + off,
+				r.collision_mask, [r.get_rid()])
+		q.hit_back_faces = false
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			return hit
+	return {}
 
 
 ## On the way at the step _find_step() found: backing off to HOP_BACK_M from the face, then riding at a point 1 m past
@@ -389,7 +448,8 @@ func _at_step(r) -> void:
 	r.steer = clampf(-ang * STEER_GAIN, -1.0, 1.0)
 	var turning := absf(ang) >= PI / 2.0
 	var capped := _hop == 1 or turning  # backing off, or turning round to ride at the step
-	r.brake = capped and spd > HOP_BACK_V
+	_braking = capped and spd > HOP_BACK_V + (0.0 if _braking else HOP_BACK_SLACK)
+	r.brake = _braking
 	# Pushing through the turn round, up to HOP_BACK_V: the snowskate's turn at 2 m/s gives back too little of the
 	# speed it takes (its carve) to stay over 0.6 m/s. Not while it turns round at the face, which it would push into.
 	r.tuck = not (capped and spd >= HOP_BACK_V) and not (_hop == 1 and turning)
@@ -402,9 +462,11 @@ func _at_step(r) -> void:
 	var u: float = maxf(-r.velocity.dot(_face_n), 0.0)  # m/s towards the face
 	var charge := _hop_charge(r, h)
 	if _held:
-		# Charged for the flight it wants, there or nearer (it lets go late if it got there first: the soles stay over the
-		# edge's height for as long either side of the top).
-		if r.charge >= charge - 1e-4 and d <= _over_edge(r, r.velocity, r.charge, h):
+		# Charged for the flight it wants, there or nearer, as long as the flight still clears the edge from where it is
+		# (it lets go late if it got there first: the soles stay over the edge's height for as long either side of the
+		# top). Past that it holds on into the face, and the stall there pops it where it stands.
+		var span := _over_edge(r, r.velocity, r.charge, h)
+		if r.charge >= charge - 1e-4 and d <= span.y and d >= span.x:
 			_held = false
 			_hop = 0  # let go: it flies
 			return
@@ -415,7 +477,7 @@ func _at_step(r) -> void:
 		var a: float = Rider.G * (-r.ground_normal.dot(_face_n) - r.profile.mu_glide * r.ground_normal.y) \
 				+ (r.profile.skate if u < r.profile.skate_max else 0.0)
 		var then: Vector3 = r.velocity - _face_n * a * charge
-		_held = d <= _over_edge(r, then, charge, h) + maxf(u * charge + 0.5 * a * charge * charge, 0.0)
+		_held = d <= _over_edge(r, then, charge, h).y + maxf(u * charge + 0.5 * a * charge * charge, 0.0)
 	r.jump = _held
 
 
@@ -430,18 +492,21 @@ static func _hop_charge(r, h: float) -> float:
 	return held
 
 
-## m from the face to the rider's middle at which letting go of a jump with `held` s of charge at `vel`, the flight off
-## the snow here (Rider.popped()), tops out with the body HOP_EDGE short of the face: the radius and that, and the way it
-## flies towards the face while it rises. The top is the middle of the stretch that flight clears the edge from, so the
-## snow falling or rising to the step on the way, which moves the step's height over the soles where it lets go, moves
-## the ends of that stretch and not its middle. -INF if the flight never takes the soles HOP_EDGE over a step h m over
-## them, or doesn't fly at the face. Drag is left out: at 7 m/s it takes 0.05 m off the top.
-func _over_edge(r, vel: Vector3, held: float, h: float) -> float:
+## m from the face to the rider's middle from which letting go of a jump with `held` s of charge at `vel`, the flight
+## off the snow here (Rider.popped()), clears a step h m over the soles: x, the nearest, where it takes the soles HOP_EDGE
+## over the edge on the way up with the body HOP_EDGE short of the face, and y, where it tops out there, the radius and
+## that, and the way it flies towards the face while it rises. The top is the middle of the stretch that flight clears
+## the edge from, so the snow falling or rising to the step on the way, which moves the step's height over the soles
+## where it lets go, moves the ends of that stretch and not its middle. Both -INF if the flight never takes the soles
+## HOP_EDGE over the step, or doesn't fly at the face. Drag is left out: at 7 m/s it takes 0.05 m off the top.
+func _over_edge(r, vel: Vector3, held: float, h: float) -> Vector2:
 	var v: Vector3 = r.popped(vel, r.ground_normal, held)
 	var u: float = -v.dot(_face_n)
-	if v.y <= 0.0 or u <= 0.0 or v.y * v.y < 2.0 * Rider.G * (h + HOP_EDGE):
-		return -INF
-	return Rider.RADIUS + HOP_EDGE + u * v.y / Rider.G
+	var under: float = v.y * v.y - 2.0 * Rider.G * (h + HOP_EDGE)
+	if v.y <= 0.0 or u <= 0.0 or under < 0.0:
+		return Vector2(-INF, -INF)
+	var reach := Rider.RADIUS + HOP_EDGE
+	return Vector2(reach + u * (v.y - sqrt(under)) / Rider.G, reach + u * v.y / Rider.G)
 
 
 ## After a fall: the first point from aim on (up to REJOIN_AHEAD_M) where the snow under the line
