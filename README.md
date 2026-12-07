@@ -3994,9 +3994,11 @@ Known limits:
   one-off rides (2026-12-07): with a 15–30° pitch or a short bank behind the step the rider came at the face too fast
   from it, let go too close and fell, 29 times in 216 rides; off a drop within 4.5 m behind it rode off and fell; and
   between two risers 2–4.5 m apart it climbed the first, then backed off the tread at the second and dropped, over and
-  over. Now, in those rides, it doesn't fall, and hops where it stands as before; with a 6 m tread it climbs both. A wall
-  behind costs it a run or two, and no fall. The 2.0 m is the tallest step it is for: the full pop (`JUMP_MAX`, 7 m/s)
-  straight up off level snow tops out at 2.50 m, less the 0.5 m, and at 7 m/s drag takes 0.05 m off that. It holds on
+  over. Ridden again on this code, none of the review's 738 rides falls (41 fell before), and 365 get up the step; the
+  277 that got up before and don't now all have a pitch of 12–30° behind the step, rising or falling, where it hops
+  where it stands, as before I15. Between the two risers it climbs the first and hops where it stands at the second;
+  with a 6 m tread it climbs both. A wall behind costs it a run or two, and no fall. The 2.0 m is the tallest step it
+  is for: the full pop (`JUMP_MAX`, 7 m/s) straight up off level snow tops out at 2.50 m, less the 0.5 m, and at 7 m/s drag takes 0.05 m off that. It holds on
   snow falling to the step, measured at the face (`test_contracts.gd`, above, at 9°), as the snow is higher where the
   rider pops; up snow rising to the step it is less, as the step stands taller over the soles there and the pop leans
   away: in one-off rides on the contract test's ground a 1.9 m step at 9° gets the rider up on every plank and a 2.0 m
