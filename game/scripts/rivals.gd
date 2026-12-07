@@ -379,8 +379,8 @@ class Bot extends "res://scripts/autopilot.gd":
 		super.drive(r, delta)
 		hunting = false
 		# It hunts riding the snow, at a target that isn't down (Rider.mode()). Not on the frame it sinks either, when the
-		# physics clears its steer anyway; a bot is never on skins or a web.
-		if grudge <= 0 or target == null or target.mode() == Rider.Mode.DOWN or r.mode() != Rider.Mode.SNOW:
+		# physics clears its steer anyway; a bot is never on skins or a web. Nor on its way at a step it hops up (task I15).
+		if grudge <= 0 or target == null or target.mode() == Rider.Mode.DOWN or r.mode() != Rider.Mode.SNOW or _hop != 0:
 			return
 		var to: Vector3 = target.global_position - r.global_position
 		if absf(to.y) > TOUCH_Y_M:
