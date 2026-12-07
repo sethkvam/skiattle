@@ -217,8 +217,9 @@ func _shared_stop(maps: Node) -> bool:
 	maps.stops().append_array(planted)
 	await process_frame
 	await process_frame
-	var ok := _check("both buses offered: '%s'" % maps._prompt.text, maps.nearby_all.size() == 2
-			and maps._prompt.text.contains("Nowhere") and maps._prompt.text.contains("Elsewhere"))
+	var shown: Label = current_scene.get_node("Ride").hud.menu_bus_line  # the HUD's line over the run menu (U6)
+	var ok := _check("both buses offered: '%s'" % shown.text, maps.nearby_all.size() == 2 and shown.is_visible_in_tree()
+			and shown.text.contains("Nowhere") and shown.text.contains("Elsewhere"))
 	await _tap(KEY_B)
 	ok = _check("  B opens the chooser, nothing loading", maps._screen.visible and maps._choosing.size() == 2
 			and maps._choice == 0 and maps._loading == "" and maps._detail.text.contains("Elsewhere")) and ok
