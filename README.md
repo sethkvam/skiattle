@@ -196,7 +196,9 @@ So `groom` now gives each end of a levelled stretch the blend a grade's end has:
 stretch is one of its ends meets the ground within 2 m past that end, along the line. A stretch that starts or ends a
 run keeps its level pad behind the start or past the finish, as before F3 (the Interlaken ravine's, at 0–40 m and
 628–644 m), so the rider starts on level ground. Within a stretch the ground takes the line's own height at each point,
-and the running median only judges where the ground across the line is steep enough to level. A stretch under 4 m long,
+and the running median only judges where the ground across the line is steep enough to level. Keeping the dips the
+median filled raises the runs' climb in the engine (`runs.json`): High Point's from 61.8 to 70.8 m, Phinney Ridge's from
+15.8 to 16.2, Discovery Park's from 7.2 to 7.6 and the Interlaken ravine's from 0.3 to 0.8. A stretch under 4 m long,
 twice the blend, isn't levelled: its two ends' blends meet across it, so it can't hold the line's height (levelled with
 them, Pike Street's left the line's point 0.37 m under it), and levelling it kept the lines and the ground from settling
 (below). Pike Street's is the only one of the 31. Since F3 no point of a run's line on the snow stands more than
@@ -219,7 +221,7 @@ the other 13 courses ride as they did on every tick, on all three profiles:
 | Volunteer Park to Lake Union | 249.08 s with a tilted fall at 192 m (2.95 m EFH); 245.27 s, none | 257.07 s with that fall (2.96 m); 253.40 s, none | the 0.49 m step at its stretch's start, 192 m, which the falls table called a tilted landing |
 | Kinnear Park to Elliott Avenue | 161.72 s with a fall at 269 m (3.19 m); 155.63 s, none (2.65 m at 262 m) | 164.18 s with a fall at 799 m (3.34 m); 164.93 s with one at 269 m (3.19 m) | the steps and shelves at 212–246 m and 776–796 m; the board now lands at 269 m as the skis did |
 | Kinnear Park slopestyle | 79.95 s with the fall at 269 m; 74.90 s, none | 76.77 s, none; 80.70 s with a fall at 269 m (3.19 m) | the same line |
-| Interlaken ravine | 58.58 s, none (1.70 m at 515 m); 58.65 s, none (2.86 m at 516 m) | 61.35 s with a fall at 516 m (3.19 m); 59.38 s, none (1.73 m at 515 m) | it parts 6 s in, at the end of the stretch at the start (whose level pad behind the start gate stays); the footway's 0.3 m hollow at 331–339 m, which the running median had filled, costs 1.2–1.3 s, and the step at 363 m and the shelf at 387 m give 0.8–1.0 s back. Each reaches R5's terrace a little differently, and the landing there is that close (Known limits): the skis' is 1.2 m harder and the board's 1.5 m softer |
+| Interlaken ravine | 58.58 s, none (1.70 m at 515 m); 58.65 s, none (2.86 m at 516 m) | 61.35 s with a fall at 516 m (3.19 m); 59.38 s, none (1.73 m at 515 m) | it parts 6 s in, at the end of the stretch at the start (whose level pad behind the start gate stays); the footway's 0.3 m hollow at 331–339 m, which the running median had filled, costs 1.2–1.3 s, and the step at 363 m and the shelf at 387 m give 0.8–1.0 s back. Each reaches R5's terrace a little differently, and the landing there is that close (Known limits): the skis' is 1.2 m harder and the board's 1.5 m softer, so the board's fall there is gone by chance, not by F3's design |
 | Pike Street to the piers | 229.50 s, none (2.80 m at 2,030 m); 231.50 s with a fall at 1,917 m (4.21 m) | 241.82 s with a tilted fall on the Salish Steps at 2,063 m; 248.08 s with a fall at 1,916 m (4.20 m) | the drop off MarketFront's terrace, below |
 | High Point to the Fauntleroy ferry | 614.62 s; 621.87 s, and Colman Pool in one skim, 14.23 to 10.47 m/s | 645.13 s; 651.85 s, in two skims, 12.68 to 8.03 m/s (2.73 m/s over its stall; 3.27 before) | the ends at 276, 644, 662 and 3,263 m, which give back 1.2–1.3 s at 500–750 m, and the bluff path's dips at 2,447–3,053 m, which the median had filled: the autopilot slows for them, most after 2,575 m and 3,053 m, and loses 7.8–8.8 s between 2,500 and 3,250 m; both now land at 284 m (0.65 m) |
 | Phinney Ridge to Gas Works | 376.28 s; 376.33 s | 391.63 s; 391.82 s | its one stretch, 380–455 m |
@@ -357,7 +359,7 @@ The task named four forests, and the ride test and the engine's ground chose bet
 | Line tried | What it met | Kept? |
 |---|---|---|
 | Interlaken Park's ravine, to East Interlaken Boulevard | No walls, 0.1 m of climb; two falls where the footway drops 40–50° onto the boulevard's bench, which R5 found were `groom`'s shelves and graded away, leaving 0.3 m of climb, 0.8 m since F3 kept a hollow in the footway (Vertical exaggeration) | Yes |
-| Discovery Park, Illinois Avenue and Lawtonwood Road | No walls, 7.2 m of climb, no falls | Yes |
+| Discovery Park, Illinois Avenue and Lawtonwood Road | No walls, 7.6 m of climb (7.2 before task F3), no falls | Yes |
 | Discovery Park, on to North Beach down the North Beach Trail | Its flights are 40–55° at 3× relief: on skis three falls and stuck at 1361 m, on the board three falls and off course at 1305 m | No |
 | Discovery Park, a straight line down that bluff | 56–66° at its steepest, on all 54 lines tried | No |
 | Schmitz Preserve's creek trail | 53 walls and 125 m of climb: the trail rises and falls beside the creek, three times as much in the engine | No |
@@ -1458,7 +1460,7 @@ snow's angle changes by 15° from where it began, or at a crash. It takes a new 
 |---|---|---|
 | Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides |
 | Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
-| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.4 m off the line at worst |
+| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.5 m off the line at worst |
 | Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
 | Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
 | Red Square to Husky Stadium | 18.1 m off the line | one fall, a 3.1 m landing at 1012 m |
@@ -4343,8 +4345,8 @@ at 57 m, whose first half second was partly in the air, it now tumbles longer, g
 counts while the rider is down (I4): on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped a
 second later, and now ride on, in 67.23 s on skis and 70.72 s on the board (67.97 s and 70.70 s before I4; I5's longer tumble
 after the same fall gives back the 0.67 s the board saved). R5 has since graded that fall away, and the others there:
-59.02 s and 59.80 s, with none, from the test's old start; from the game's start (2026-11-23) the board falls once on
-the terrace at 516 m (Falls the autopilot still takes).
+59.02 s and 59.80 s, with none, from the test's old start; from the game's start (2026-11-23) the board fell once on
+the terrace at 516 m, until task F3 (Known limits).
 
 Letting a built corner go (task I13, 2026-12-04; Tricks, landings and crashes) moved one ride of the city's 21 on each
 profile, Pike Street's, and none of the ski areas' 259, whose traces are `main`'s byte for byte on all three profiles. Up
