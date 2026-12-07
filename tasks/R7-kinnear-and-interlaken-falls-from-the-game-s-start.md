@@ -1,9 +1,9 @@
 # R7: Kinnear Park's and the Interlaken ravine's falls from the game's start
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Lane: City map
-Needs: -
+Needs: F3
 Branch: -
 
 ## Task
@@ -44,3 +44,11 @@ the autopilot's lip handling is the unstable part (tasks I12 and I18). Then fix 
 ### 2026-11-23
 
 Filed from the ride review of the start change. `needs-triage`, so the dispatcher waits for the owner.
+
+### 2026-12-06
+
+Triaged by the owner: ready for an agent once F3 has merged. Both runs are in F3's table of shelves that `groom` leaves
+at the ends of its levelled bands: Kinnear Park to Elliott Avenue has one at 794 m, 5 m before the board's new fall at
+799 m, and the Interlaken ravine at 506 and 529 m, either side of R5's terrace at 516 m (R5 graded those four). F3 gives
+the bands' ends a blend and re-rolls every banded run, so these landings move with it. Run the start-height sweep on
+F3's merged ground, and fix only what is still unstable there.
