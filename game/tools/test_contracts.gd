@@ -12,14 +12,16 @@
 #      faster than allowed()'s limit when it gets there, and with no limit but v_cap, never faster than v_cap down to the foot;
 #   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or edge_hold of the load), the rider keeps within
 #      TURN_OUT_M outside the line with no slide;
-#   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out;
+#   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out, up to
+#      Autopilot.HOP_TOP on level snow and on snow falling STEP_SLOPE_DEG to it, and 1.0 m up snow rising to it (I15);
 #   5. climb: at the pipeline's grades, read from its files (which must agree): the rider still skates up SKATE_DEG, the
 #      cost per metre climbed matches the height the rider gains a second, the stall STEEP_CLIMB_X stands for is there,
 #      and a free climb across steep ground holds where the plank's edges hold;
 #   6. rivals: Bot.plan's table equals allowed() every metre on each course above.
 # The test moves no ride: it reads the scripts and rides its own ground. A claim that fails on main is a finding, kept in
 # KNOWN with the task that answers it: it prints KNOWN and doesn't fail the run. Any other claim that fails, or a KNOWN
-# one that holds, fails it, so the list stays true. 15 s at a load of 5, 16 s at a load of 8 (I14's cap rides add 3 s).
+# one that holds, fails it, so the list stays true. 19 s at a load of 7.5, 20 s at a load of 15 (I14's cap rides add 3 s,
+# I15's step rides 3 s).
 extends SceneTree
 
 const Rider = preload("res://scripts/rider.gd")
@@ -47,6 +49,7 @@ const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
 const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
 const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for, and then the tallest (Autopilot.HOP_TOP)
 const STEP_S := 20.0  # s each step is ridden for at most: the claim is the time under STALL_V, not this
+const STEP_SLOPE_DEG := Autopilot.HOP_LEVEL_DEG - 1.0  # ° the snow falls or rises to a step in the sloped claims
 const CLIMB_S := 10.0  # s each climb is timed over
 const STALL_V := 0.6  # m/s: slower than this test_runs.gd counts a ride stuck (for STUCK_S), and the autopilot hops after 1 s;
 		# a third copy of their 0.6, for I10 to give one home
@@ -554,16 +557,23 @@ func _turns(prof: Resource) -> void:
 # --- 4. Stuck ---------------------------------------------------------------------------------------------------------
 
 ## On flat snow, a step up across the line just over what the rider steps up unaided (Rider.STEP_UP), higher, and the
-## tallest the hop is for (Autopilot.HOP_TOP): the autopilot from a standstill 6 m before it pushes into it, stalls, and
-## hops (_stuck): it backs off and rides at the step to hop onto it (task I15). It holds if the rider is up on the step
-## before the ride test's stall limit (test_runs.gd's STUCK_S under 0.6 m/s), counted over the whole ride to it.
+## tallest the hop is for (Autopilot.HOP_TOP); then on snow STEP_SLOPE_DEG from level falling to the step (at 1.0 m and
+## HOP_TOP) and rising to it (at 1.0 m), each step's height over the snow at its face: the autopilot from a standstill
+## 6 m before it pushes into it, stalls, and hops (_stuck): it backs off and rides at the step to hop onto it (task I15).
+## It holds if the rider is up on the step with no fall before the ride test's stall limit (test_runs.gd's STUCK_S under
+## 0.6 m/s), counted over the whole ride to it.
 func _steps(prof: Resource) -> void:
-	var heights := []
+	var cases := []  # [m high, ° the snow rises to it]
 	for over in STEP_OVER:
-		heights.append(Rider.STEP_UP + over)
-	heights.append(Autopilot.HOP_TOP)
-	for h in heights:
-		var low := _block(-10.0, 20.0, 0.0)
+		cases.append([Rider.STEP_UP + over, 0.0])
+	cases.append([Autopilot.HOP_TOP, 0.0])
+	cases.append([Rider.STEP_UP + STEP_OVER[-1], -STEP_SLOPE_DEG])
+	cases.append([Autopilot.HOP_TOP, -STEP_SLOPE_DEG])
+	cases.append([Rider.STEP_UP + STEP_OVER[-1], STEP_SLOPE_DEG])
+	for case in cases:
+		var h: float = case[0]
+		var rise := tan(deg_to_rad(case[1]))
+		var low := _ground(func(_x: float, d: float) -> float: return -rise * maxf(20.0 - d, 0.0), 30.0)
 		var high := _block(20.0, 120.0, h)
 		var c = await _straight(0.0, 110.0)
 		var r := await _rider(prof)
@@ -599,7 +609,10 @@ func _steps(prof: Resource) -> void:
 				"not up in %.0f s: %.1f s under %.1f m/s, %d hops, the soles up to %.2f m over the step, %d falls, back %.2f m short of its edge" % [
 				STEP_S, slow, STALL_V, hops, top - h, r.crashes.size(), 20.0 + r.global_position.z]
 		var up: bool = up_at < INF and slow < Runs.STUCK_S and r.crashes.is_empty()
-		_report("stuck", "%.1f m step" % h, prof, up, Runs.STUCK_S - slow, "s", text)
+		var name := "%.1f m step" % h
+		if case[1] != 0.0:
+			name += ", %.0f° %s" % [absf(case[1]), "up to it" if case[1] > 0.0 else "down to it"]
+		_report("stuck", name, prof, up, Runs.STUCK_S - slow, "s", text)
 		await _clear([low, high, r])
 
 

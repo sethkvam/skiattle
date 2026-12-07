@@ -1366,15 +1366,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	if jump:
 		charge = minf(charge + dt, CHARGE_S)
 	elif _was_jump:
-		var pop := lerpf(JUMP_MIN, JUMP_MAX, charge / CHARGE_S)
-		var dir := n.lerp(Vector3.UP, 0.5).normalized()
-		# Riding up a kicker or a rise, the jump is a pop off its lip: square off the snow and no
-		# more than skiers manage there (McNeil et al.), so that a landing shaped for the jump's
-		# own flight stays soft.
-		if v.length() > profile.skate_max and v.y > LIP_SIN * v.length():
-			pop = minf(pop, POP_LIP)
-			dir = n
-		v += dir * pop
+		v = popped(v, n, charge)
 		charge = 0.0
 		_launched = true
 		_popped = true
@@ -1522,6 +1514,19 @@ func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt
 	_slide.pitch_deg = maxf(_slide.pitch_deg, pitch)
 	_slide.side_deg = maxf(_slide.side_deg, side)
 	_slide.turn = _slide.turn and not off_slope
+
+
+## The velocity a jump let go with `held` s of charge leaves the snow with, from v on snow whose normal is n: the pop
+## (JUMP_MIN to JUMP_MAX as it charges) halfway between the normal and straight up. Riding up a kicker or a rise, the jump
+## is a pop off its lip: square off the snow and no more than skiers manage there (McNeil et al.), so that a landing
+## shaped for the jump's own flight stays soft. _on_snow() jumps with it, and the autopilot's hop at a step plans with it.
+func popped(v: Vector3, n: Vector3, held: float) -> Vector3:
+	var pop := lerpf(JUMP_MIN, JUMP_MAX, held / CHARGE_S)
+	var dir := n.lerp(Vector3.UP, 0.5).normalized()
+	if v.length() > profile.skate_max and v.y > LIP_SIN * v.length():
+		pop = minf(pop, POP_LIP)
+		dir = n
+	return v + dir * pop
 
 
 ## Whether a boost pushes now: tucked riding the snow (or towed on it by a web), and not braking, planing or in a manual.
