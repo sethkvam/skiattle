@@ -111,8 +111,11 @@ Three times the relief turns some stairs and paths into cliffs and ledges. A fli
 about 40–55°, and a path cut across a slope keeps its width while the slope beside it triples: on the 2 m
 grid it is a knife edge. A real path is level across its width, so wherever the ground 4 m to one side of a
 run stands more than 1 m off the line's height, the export levels the ground within 4 m of the line to the
-line's height, blending back over 2 m more (`groom` in `50_export_engine.py`, 5,723 vertices on the twelve runs;
-not under decks, roofs or water). The path becomes an 8 m piste with the slope's cliff beyond it. Stairs
+line's own height there, blending back over 2 m more, and past each end of a levelled stretch meets the ground
+within 2 m along the line, except behind a run's start and past its finish (`groom` in `50_export_engine.py`, 5,799
+vertices on the twelve runs; not under decks,
+roofs or water, nor on a stretch under 4 m long; task F3, below). The path becomes an 8 m piste with the slope's
+cliff beyond it, and along the line the ground keeps the height the lidar gives it. Stairs
 are along the line, not across it, so the ride test still sent the skier flying down the Blaine Street
 stairs, crashing on the West Mercer Street stairs and scraping the sides of Kinnear Park's switchback
 stairs; those runs take streets round them. Kinnear Park's run keeps to the street on 3rd Avenue West and
@@ -132,9 +135,9 @@ either side are as bad (41–280 % true grade over 4 m, against 59 % on this lin
 
 The Interlaken ravine's falls weren't in the lidar either, but in `groom`. Under the forest its footway still has
 3,587 ground returns within 2 m of the line between 320 and 650 m along (the full-density returns, `returnkit.py`), and
-the 1 m DEM follows them a median 0.09 m off in 2 m steps (0.39 m at the 95th percentile). `groom` levels the ground
-across a line only between the points it keeps, but a vertex past the last of them takes that point's height out to
-4 m along the line, so a levelled band ends in a flat shelf and starts with a step down. On the line the engine's
+the 1 m DEM follows them a median 0.09 m off in 2 m steps (0.39 m at the 95th percentile). Until task F3 `groom`
+levelled the ground across a line only between the points it keeps, but a vertex past the last of them took that
+point's height out to 4 m along the line, so a levelled band ended in a flat shelf and started with a step down. On the line the engine's
 ground stood 0.51 m over the ungroomed grid at 407 m, 0.53 m under it at 473 m, 0.27 m over it at 506 m and 1.55 m
 over it at 529 m (true); at 3× those are benches of 2–10° ending in drops of 43–65°. The skier fell at 409 m (tilted,
 2.8 m EFH) and at 529 m (3.4 m, with a 5.0 m/s hit), the board at 475 m (5.0 m) and 531 m (3.9 m). So the run names
@@ -166,10 +169,70 @@ its end onto the boulevard at 539 m (6.6 and 6.7 m EFH).
 From the test's old start, 1.15 m up, the run rode with no fall on either profile, alone and in every order `tools/ride_order.sh` rides: 59.02 s on skis
 and 59.80 s on the board (67.23 and 70.72 s with the four falls), at most 2.5 and 3.2 m off the line (6.3 and 4.4 m), and
 with no hit. The grades moved 218 vertices, all within 6 m of this line, by at most 1.10 m and a median 0.10 m (true);
-the line climbs 0.3 m where the steps' grade meets the boulevard (0.1 m before), and the other 14 city courses ride as
-they did on every tick, on all three profiles. `groom`'s other shelves are task F3: on `main`'s data before this, 23
-places on 6 runs had their line's ground more than 0.25 m off the ungroomed grid with no grade there, two of them on
-this run at 363 and 387 m, where nobody falls.
+the line climbs 0.3 m where the steps' grade meets the boulevard (0.1 m before; 0.8 m in all since task F3, which keeps
+the 2 m grid's 0.3 m hollow in the footway at 331–339 m that `groom`'s running median had filled), and the other 14 city courses ride as
+they did on every tick, on all three profiles. `groom`'s other shelves were task F3's, below.
+
+**The levelled stretches' ends (task F3).** Read back to true heights from `heights.exr` against the ungroomed 2 m grid
+(`heights_and_color()`'s mean of four 1 m cells, with the terrain fills) at each routed point of `run_lines.json` on the
+snow, the line's ground on `main` at ce233cf stood more than 0.25 m off that grid at 19 places on 5 runs with no grade
+there (23 before R5 graded four of the Interlaken ravine's):
+
+| Run | Places on `main` | Largest | Where | Largest since F3 |
+|---|---|---|---|---|
+| High Point to the Fauntleroy ferry | 8 | 1.01 m | 276, 644, 662, 2,447, 2,575, 2,579, 3,053 and 3,263 m | 0.14 m |
+| Kinnear Park to Elliott Avenue | 6 | 0.66 m | 212, 244, 441, 471, 776 and 794 m | 0.10 m |
+| Volunteer Park to Lake Union | 2 | 0.49 m | 192 and 209 m | 0.04 m |
+| Interlaken ravine | 2 | 0.42 m | 363 and 387 m | 0.22 m |
+| Pike Street to the piers | 1 | 0.42 m | 1,911 m | 0.00 m |
+
+Fourteen were the ends of levelled stretches: the shelf at a stretch's downhill end and the step at its uphill start.
+Four, High Point's at 2,447–3,053 m on Lincoln Park's bluff path, were inside a stretch, where the height `groom` levelled
+to was a 5-point running median of the line's ground: it filled dips and shaved bumps one point (2 m) wide that the
+1 m DEM has too (at 2,575 m it dips 0.6–0.9 m under the points either side, where the 2 m grid dips 0.6 m). The last,
+Pike Street's at 1,911 m, was a stretch 2 m long between two of MarketFront's decks, at a 14 m drop of the 2 m grid.
+
+So `groom` now gives each end of a levelled stretch the blend a grade's end has: a vertex whose nearest point of the
+stretch is one of its ends meets the ground within 2 m past that end, along the line. A stretch that starts or ends a
+run keeps its level pad behind the start or past the finish, as before F3 (the Interlaken ravine's, at 0–40 m and
+628–644 m), so the rider starts on level ground. Within a stretch the ground takes the line's own height at each point,
+and the running median only judges where the ground across the line is steep enough to level. Keeping the dips the
+median filled raises the runs' climb in the engine (`runs.json`): High Point's from 61.8 to 70.8 m, Phinney Ridge's from
+15.8 to 16.2, Discovery Park's from 7.2 to 7.6 and the Interlaken ravine's from 0.3 to 0.8. A stretch under 4 m long,
+twice the blend, isn't levelled: its two ends' blends meet across it, so it can't hold the line's height (levelled with
+them, Pike Street's left the line's point 0.37 m under it), and levelling it kept the lines and the ground from settling
+(below). Pike Street's is the only one of the 31. Since F3 no point of a run's line on the snow stands more than
+0.25 m off the ungroomed grid outside a grade (0.22 m at most, on the Interlaken ravine), with 5,799 vertices levelled
+(5,798 on `main`). Against `main`'s ground 1,431 vertices moved by more than 0.01 m, all within 6.0 m of a line: by up
+to 15.5 m under Pike Street's sliver, where the old shelf had filled the drop below the terrace's edge, and by up to
+2.7 m at the other ends. The lines and the ground now settle: `groom` run again on the lines the last `51_runs.py`
+wrote gives the same ground to the millimetre, and those lines are `main`'s byte for byte, so Pike Street's point on the
+Overlook Walk no longer changes between the deck and the ground with each pass (it did while the sliver was levelled).
+Groomed without R5's three grades on the footway, the Interlaken ravine's line would stand within 0.22 m of the grid
+there, so they no longer hide a shelf; they stay, since they lie on the returns (the table above) and the ravine's ride
+on its narrow margin was set on them (Known limits).
+
+The rides moved on every run with a levelled stretch, 8 of the 21 city courses on each profile, and all 21 pass on both
+(`tools/ride_trace.sh compare`, against `main`'s data). On skis the falls go from 7 to 5, on the board from 9 to 8;
+the other 13 courses ride as they did on every tick, on all three profiles:
+
+| Run | Skis: `main`, F3 | Snowboard: `main`, F3 | What moved it |
+|---|---|---|---|
+| Volunteer Park to Lake Union | 249.08 s with a tilted fall at 192 m (2.95 m EFH); 245.27 s, none | 257.07 s with that fall (2.96 m); 253.40 s, none | the 0.49 m step at its stretch's start, 192 m, which the falls table called a tilted landing |
+| Kinnear Park to Elliott Avenue | 161.72 s with a fall at 269 m (3.19 m); 155.63 s, none (2.65 m at 262 m) | 164.18 s with a fall at 799 m (3.34 m); 164.93 s with one at 269 m (3.19 m) | the steps and shelves at 212–246 m and 776–796 m; the board now lands at 269 m as the skis did |
+| Kinnear Park slopestyle | 79.95 s with the fall at 269 m; 74.90 s, none | 76.77 s, none; 80.70 s with a fall at 269 m (3.19 m) | the same line |
+| Interlaken ravine | 58.58 s, none (1.70 m at 515 m); 58.65 s, none (2.86 m at 516 m) | 61.35 s with a fall at 516 m (3.19 m); 59.38 s, none (1.73 m at 515 m) | it parts 6 s in, at the end of the stretch at the start (whose level pad behind the start gate stays); the footway's 0.3 m hollow at 331–339 m, which the running median had filled, costs 1.2–1.3 s, and the step at 363 m and the shelf at 387 m give 0.8–1.0 s back. Each reaches R5's terrace a little differently, and the landing there is that close (Known limits): the skis' is 1.2 m harder and the board's 1.5 m softer, so the board's fall there is gone by chance, not by F3's design |
+| Pike Street to the piers | 229.50 s, none (2.80 m at 2,030 m); 231.50 s with a fall at 1,917 m (4.21 m) | 241.82 s with a tilted fall on the Salish Steps at 2,063 m; 248.08 s with a fall at 1,916 m (4.20 m) | the drop off MarketFront's terrace, below |
+| High Point to the Fauntleroy ferry | 614.62 s; 621.87 s, and Colman Pool in one skim, 14.23 to 10.47 m/s | 645.13 s; 651.85 s, in two skims, 12.68 to 8.03 m/s (2.73 m/s over its stall; 3.27 before) | the ends at 276, 644, 662 and 3,263 m, which give back 1.2–1.3 s at 500–750 m, and the bluff path's dips at 2,447–3,053 m, which the median had filled: the autopilot slows for them, most after 2,575 m and 3,053 m, and loses 7.8–8.8 s between 2,500 and 3,250 m; both now land at 284 m (0.65 m) |
+| Phinney Ridge to Gas Works | 376.28 s; 376.33 s | 391.63 s; 391.82 s | its one stretch, 380–455 m |
+| Discovery Park to Lawtonwood | 148.22 s; 148.23 s | 151.08 s; 151.08 s | its one stretch, 1,526–1,596 m |
+
+Pike Street's new fall is the drop from MarketFront's terrace onto the Overlook Walk, 4.7 m in the engine over 6 m of
+line between two of `market.py`'s decks. On `main` the rider flew it too and landed at 2.67 m EFH on skis and 2.71 m on
+the board, sliding down the ground the old shelf had raised under the terrace's edge; without that ground it lands on
+the walk's deck at 4.2 m, gets up and finishes, and the board then rides the Salish Steps without its fall there. Task F4
+takes the drop. Kinnear Park's landing at 269 m on the board and the Interlaken ravine's on R5's terrace are task R7's,
+on this ground.
 
 Two runs began in the air, because the street node nearest the start stood under a building. Red Square's lay
 under Raitt Hall's eave, 16 m over the ground below it and 19 m over the snow it lands on, and High Point's on the
@@ -295,8 +358,8 @@ The task named four forests, and the ride test and the engine's ground chose bet
 
 | Line tried | What it met | Kept? |
 |---|---|---|
-| Interlaken Park's ravine, to East Interlaken Boulevard | No walls, 0.1 m of climb; two falls where the footway drops 40–50° onto the boulevard's bench, which R5 found were `groom`'s shelves and graded away, leaving 0.3 m of climb (Vertical exaggeration) | Yes |
-| Discovery Park, Illinois Avenue and Lawtonwood Road | No walls, 7.2 m of climb, no falls | Yes |
+| Interlaken Park's ravine, to East Interlaken Boulevard | No walls, 0.1 m of climb; two falls where the footway drops 40–50° onto the boulevard's bench, which R5 found were `groom`'s shelves and graded away, leaving 0.3 m of climb, 0.8 m since F3 kept a hollow in the footway (Vertical exaggeration) | Yes |
+| Discovery Park, Illinois Avenue and Lawtonwood Road | No walls, 7.6 m of climb (7.2 before task F3), no falls | Yes |
 | Discovery Park, on to North Beach down the North Beach Trail | Its flights are 40–55° at 3× relief: on skis three falls and stuck at 1361 m, on the board three falls and off course at 1305 m | No |
 | Discovery Park, a straight line down that bluff | 56–66° at its steepest, on all 54 lines tried | No |
 | Schmitz Preserve's creek trail | 53 walls and 125 m of climb: the trail rises and falls beside the creek, three times as much in the engine | No |
@@ -1397,12 +1460,12 @@ snow's angle changes by 15° from where it began, or at a crash. It takes a new 
 |---|---|---|
 | Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides |
 | Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
-| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.4 m off the line at worst |
+| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.5 m off the line at worst |
 | Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
 | Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
 | Red Square to Husky Stadium | 18.1 m off the line | one fall, a 3.1 m landing at 1012 m |
 | Admiral to Alki Beach | 14.7 m off the line | one fall |
-| High Point to the Fauntleroy ferry | sinks at 3343 m | it comes to the pool at 3.9 m/s, too slow to skim |
+| High Point to the Fauntleroy ferry | off course at 3069 m | it slides out at 3056 m on a 49° pitch, 44° of it across the plank, where Lincoln Park's bluff path dips (task F3, Vertical exaggeration), and falls down the bluff; before F3 it came to the pool at 3.9 m/s and sank at 3343 m |
 
 Across the 15 courses it slides out 622 times (the gate's traces on 2026-11-06, after task I4). In 547 the slope took the
 edge: on pitches of 19.8–55.5° (median 36°), with 19.7–54.5° of that across the plank, against the 19.3° it holds. One is at
@@ -2253,21 +2316,21 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
 | First Hill to Smith Tower | 91.4 s | 81.9 s | 85.4 s | 92.0 s |
-| Pike Street to the piers | 229.1 s | 224.2 s | 227.1 s | 226.7 s |
+| Pike Street to the piers | 232.9 s | 229.3 s | 221.4 s | 231.4 s |
 | Queen Anne to the Needle | 193.6 s | 181.5 s | 184.1 s | 188.9 s |
 | Beacon Hill to the stadiums | 371.0 s | 349.7 s | 352.8 s | 362.1 s |
-| Phinney Ridge to Gas Works | 376.1 s | 346.4 s | 353.0 s | 365.6 s |
+| Phinney Ridge to Gas Works | 376.4 s | 346.4 s | 352.5 s | 365.7 s |
 | Red Square to Husky Stadium | 172.5 s | 155.6 s | 158.4 s | 166.2 s |
-| Volunteer Park to Lake Union | 249.5 s | 238.1 s | 241.4 s | 246.2 s |
+| Volunteer Park to Lake Union | 245.8 s | 233.5 s | 237.1 s | 242.5 s |
 | Admiral to Alki Beach | 217.3 s | 205.1 s | 210.7 s | 213.0 s |
-| Kinnear Park to Elliott Avenue | 157.0 s | 140.7 s | 145.8 s | 158.6 s |
-| High Point to the Fauntleroy ferry | 615.0 s | 591.7 s | 595.9 s | 605.5 s |
+| Kinnear Park to Elliott Avenue | 154.1 s | 138.2 s | 142.8 s | 152.8 s |
+| High Point to the Fauntleroy ferry | 621.9 s | 602.7 s | 601.7 s | 610.9 s |
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
-They fall 0–2 times a run and get up and ride on; the plain autopilot falls once, on Volunteer Park, where all three fall
-too. On Pike Street Kai and Wren fall twice and Ines once, and all three finish ahead of the plain autopilot. Wren falls twice on
-Kinnear Park and finishes behind it there, and on First Hill, where nobody falls since F1 graded James Street, it finishes behind
-at its lower limits. Those two races moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
+They fall 0–2 times a run and get up and ride on; the plain autopilot falls once, on Pike Street off MarketFront's terrace
+(task F4), where Kai falls once and Ines and Wren twice, and all three finish ahead of it. Wren falls once on Kinnear Park and
+still finishes ahead of the plain autopilot there; on First Hill, where nobody falls since F1 graded James Street, it finishes
+behind at its lower limits. Those two races moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
 before I4 Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park
 in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times. High
 Point moved with T5, which took the brake off the run-in to Colman Pool (the autopilot's known limit): before it the plain autopilot
@@ -2275,7 +2338,12 @@ rode it in 619.4 s, Kai in 596.9 s, Ines in 600.2 s and Wren in 609.4 s. Every r
 (2026-11-20): before it Kai rode Pike Street in 222.6 s and Ines in 225.5 s, falling twice each and beating the plain autopilot,
 and nobody fell on Volunteer Park. Pike Street moved again with I13, which flies a rider off two of the Overlook Walk's
 edges (2026-12-04): before it the plain autopilot rode it in 227.9 s, Kai in 231.5 s, Ines in 229.0 s and Wren in 235.3 s,
-with Ines falling three times and all three behind the plain autopilot.
+with Ines falling three times and all three behind the plain autopilot. Five races moved with F3, which ended `groom`'s
+shelves (Vertical exaggeration; 2026-12-06): before it the plain autopilot rode Pike Street in 229.1 s, Kai in 224.2 s, Ines in
+227.1 s and Wren in 226.7 s, with Kai and Wren falling twice and Ines once; on Volunteer Park, where the plain autopilot and all
+three fell once, 249.5, 238.1, 241.4 and 246.2 s; on Kinnear Park, with Wren falling twice and behind the plain autopilot,
+157.0, 140.7, 145.8 and 158.6 s; on High Point 615.0, 591.7, 595.9 and 605.5 s; and on Phinney Ridge 376.1, 346.4, 353.0
+and 365.6 s.
 
 **Knocks and grudges.** Two riders touch within 0.8 m of each other (the 0.3 m bodies and their arms) and 1.5 m of height.
 At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
@@ -3791,7 +3859,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | The snowskate's deck (`test_rider_physics.gd`, snowskate only): off the 30° slope a kickflip, heelflip, pop shove-it and 360 flip flicked at once, and a kickflip and pop shove-it flicked about 0.12 s before landing; a tapped jump on the flat with and without a kickflip; stopped across slopes 3° either side of what its edges hold; manuals held 2 s and 0.2 s, down to 2 m/s with the push on, and into a wall | caught clean with the rider's spin at 0° and the deck at 360°, −360°, 180° under the feet, and 360° both ways; the late ones land 90° off: bails that name no trick, and the rider gets up; the tapped jump has 0.65 s of air, an Ollie or a Kickflip; 0.000 m slid at 16.3° and 1.349 m at 22.3°, one slide recorded; a 2 s manual ends at 7.72 m/s against 8.64 coasting, a 0.2 s one doesn't count, and the others count once | ✅ the trick named only when caught; a bail is S3's crash; the slide recorded at its pitch |
 | The models of the rider against the rider (`test_contracts.gd`, task I9), on made-up ground on skis, the board and the snowskate (the splitboard rides on the board's numbers): the EFH the autopilot predicts off a 25° kicker, a 5°–30° rollover on the terrain and a 2 m ledge's drop at 8, 14 and 20 m/s, against the rider's landing; braking from `allowed()`'s speed to its limit 39 m on, down 30° and 40° fall lines and a line pitched 30° across 40°, and with no limit but the cap, down to the slope's foot 110 m on; turns of 20 and 60 m at `allowed()`'s speed; the stuck hop at steps of 0.6 and 1.0 m; the pipeline's climb grades and costs, read from `r40_runs.py` and `51_runs.py`, and the stall past 41.8° their steep factor stands for; and `Bot.plan` against `allowed()` every metre | 87 of 99 claims hold (95 ridden, and the four climb costs agreeing between the two files), in 15.7 s at a load of 8. The braking holds everywhere: on skis 2.9 m/s at a 6 m/s limit down 30°, 11.5 at 12 down 40° and 4.1 at 6 across 40° (the board 3.3), and the snowskate 17.9 at 18 down 40°. With no limit but the cap (I14), none is faster than 26 m/s on the way to the foot, give or take the one physics frame of the slope's pull before the brake bites: skis and the board from 20.5 m/s 110 m above the foot of 40° get there at 18.4, set going at 26.00 down 30° they reach 26.04 and slow, and the snowskate from 17.8 down 30° gets there at 19.5. Down 40° the snowskate's plan is its pushing pace 110 m up, where `carry_back()` takes such a pitch as it comes, so there is no claim. `Bot.plan` and `allowed()` agree to 0.000 m/s every metre on every profile, where I9 found them 3.27 m/s apart at the top of 70 m of 40° on skis and the board, and up to 10.70 on the snowskate (I14). Skis and the board keep within 0.25 m of a turn's line, and the two copies of the climb costs agree. Every climb holds on every profile (I16): from 0.5 m/s under `skate_max` the push holds speed up 9.4–9.6°, within 1° of `SKATE_DEG`'s 10°, and still skates up 10° after 10 s, at 2.6–4.5 m/s, losing so little that it would skate 14–30 m of height before slowing to the step-up's 1 m/s; 50 m of open snow a metre climbed stands for 15.0 m/s up 17.5° and 20.0 up 33.4°; up 45.9°, past the 41.8° at which the step-up's pace falls under 0.6 m/s, all three make good 0.53–0.55 m/s up the slope with the stuck hop held off; and a free 5° climb keeps within 0.59 m of its line across 45.9° on skis and the board, and within 0.17 m across the 19.3° the snowskate's edges hold. The autopilot's flights, with the rider's tucked drag (I12), land within 0.13 m of the rider's, flown tucked, off the kicker and the ledge at every speed, and off the ledge at 13.8 and 19.7 m/s within 0.01 m, now that the corner lets the rider go (I13; before, on skis 13.9 m/s landed at 4.73 m against 2.73 predicted): off the kicker at 19.0 m/s it predicts 10.20 m where the rider lands at 10.22, and caps the speed there at 9 m/s (before I12 that flight read as soft and nothing capped it). The other 12 fail, each kept in `KNOWN` with the task filed for it. Off the rollover the autopilot predicts 1.57–1.58 and 3.15–3.27 m at 14.0 and 19.8 m/s, where the rider rides down on the snow (I18; its 0.49 m at 8.1 m/s holds by 0.01 m). The hop clears the step's height but lands back 0.32 m short, 4.2 s under 0.6 m/s (I15). The snowskate runs 1.45 m outside a 60 m turn planned at all of its edge (I17). The tolerances: a landing within 0.5 m EFH of the prediction (`EFH_CRASH` less `LIP_EFH`), a turn within 1 m outside the line (a choice), up a step within `test_runs.gd`'s `STUCK_S`, the cap within a physics frame of the slope's pull (g sin θ / 60), the push holding speed within 1° of `SKATE_DEG` (a choice) and still faster than the step-up's 1 m/s up it after 10 s, a climb's cost standing for open snow between `skate_max` and `v_cap`, and past the stall grade, still on the line and making good under the 0.6 m/s at which `test_runs.gd` counts a ride stuck | ✅ every claim holds or is a `KNOWN` finding with its task; a `KNOWN` claim that starts to hold fails until it is taken out |
 | The pipeline's copies of the game's numbers (`tools/check_copies.py`, task I10, in the gate's tools step): how far over the snow a course's points sit (`LINE_OVER_M`) in `51_runs.py`, `r40_runs.py`, `r41_banked_slalom.py`, `secret_library.py` and `secret_suzzallo.py` against `course.gd`; `EFH_CLEAN`, `EFH_CRASH` (`51_runs.py`'s `CLIFF_M` is it) and `CLIMB_V` against `rider.gd`; the start check's `START_M` against `test_runs.gd`; the push and glide behind `SKATE_DEG` (`PUSH_MS2`, `MU_GLIDE`) against the four riding profiles; and the Salish Steps' tallest riser in `market.py` against `rider.gd`'s `FLOOR_SNAP`, which holds the rider to a riser that low and lets go past a taller one (task I13). Python doesn't read the GDScript: each file names its copy as the game does, and the check reads both as text | 15 copies match in 21 places, in under a second. `test_tools.sh` changes one side alone in a copy of the files: `r40_runs.py`'s `LINE_OVER_M` to 1.2, `rider.gd`'s `EFH_CRASH` to 3.5, the snowboard's push to 2.5 and `course.gd`'s `LINE_OVER_M` to the expression `1.0 + 0.2`, and each fails naming the copy and the game's number. Known limit: it holds copies equal; it doesn't work out what was chosen from them. `SKATE_DEG` (10°, against the push's 9.4–9.6° that `test_contracts.gd` measures, I16), `CLIMB_COST_M` (50 m, from `CLIMB_V`) and `START_DROP_M` (1 m, under `EFH_CLEAN`) stay chosen numbers, so when the check flags a change a person still has to redo them, and the lines built from them | ✅ every copy equals the game's; one side changed alone fails the tools step |
-| The twelve hand-picked runs, the six fall lines and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features); and each course's first 50 m, until the ride first passes 50 m, where a fall or a landing over 1.5 m EFH fails it (task G4) | 21/21: the event courses in 9.9–112.5 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 59–615 s, mean 7.2–14.6 m/s, top 17.4–27.5 m/s, at most 5.7 m off the line (Pike Street, since task I13; Kinnear Park 3.6 m), with no hit and 2 falls, Kinnear Park's landing at 269 m (3.2 m EFH, and the Kinnear Park slopestyle's at the same place on its line) and Volunteer Park's at 192 m (3.0 m, tilted) (Falls the autopilot still takes, below); the West Seattle run comes down Lincoln Park's bluff at 0.5 m EFH and skims Colman Pool from 14.2 to 10.4 m/s, in two skims (the board from 12.6 to 8.6, over its 5.3). The six fall lines finish in 165–372 s, at most 5.6 m off the line (Highland Park), with no hit over 2.9 m/s (a trunk on High Point's) and 4 falls, all on Capitol Hill's faces (The fall lines, ridden); before task F2 1 of them passed. On the snowboard 21/21 as well: 4 hand-picked runs with a fall each, Volunteer Park's, Kinnear Park's at 799 m (3.3 m), the Interlaken ravine's at 516 m (3.2 m) and Pike Street's tilted landing on the Salish Steps at 2,063 m (0.05 m, since task I13; I19) (Falls the autopilot still takes, below), and the fall lines in 168–385 s, at most 5.6 m off (Highland Park and Capitol Hill), with Capitol Hill's 5 falls and a 5.7 m/s trunk hit there. In the first 50 m no course falls on either profile. The test starts the rider where `ride.gd` does, 0.15 m over the snow (`Course.start_at()`), so on the hand-picked runs and the event courses the hardest landing there is 0.13–0.20 m EFH (First Hill to Smith Tower 0.20 m), and on the fall lines 0.44 m (Capitol Hill). Until 2026-11-23 it started the rider 1.15 m up, and that drop took most of the check's 1.5 m (1.10–1.25 m of landing); the check now has over 1 m of room. If it fails a start, move the start with `start_m` in `51_runs.py`; the 1.5 m stays. Each run's results also carry its margin to every one of those limits and to the 3.0 m EFH that is a fall, and its line names the closest (task I11). On the city's runs that is the 3.0 m of a fall on 8 of the 21 on skis and 9 on the board, and the time, the 12 m or the 3 s on the rest; within 10 % of a limit (`tools/ride_compare.py --margins`) are Volunteer Park's landing at 192 m on both (2.95 m EFH, the board 2.96 m) and Pike Street's at 2,030 m on both (2.80 m, the board 2.79 m), since task I13 flew the rider off two of the Overlook Walk's edges above it; before, the board's there was its landing at 1,913 m (2.71 m). No city run comes within 10 % of the time, the 12 m, the 3 s or the 8 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s, no fall in the first 50 m and no landing there over 1.5 m EFH |
+| The twelve hand-picked runs, the six fall lines and the three event courses ridden by the autopilot under the game's own physics, headless (`test_runs.gd`: Jolt, Terrain3D's collision, the building and model trimeshes, the streamed trunks and boughs, the street spots, the built features); and each course's first 50 m, until the ride first passes 50 m, where a fall or a landing over 1.5 m EFH fails it (task G4) | 21/21: the event courses in 9.9–112.5 s with no wall hit and no fall on a feature (Built features); the twelve runs finish in 59–622 s, mean 7.2–14.6 m/s, top 17.4–27.5 m/s, at most 5.7 m off the line (Pike Street, since task I13; the Interlaken ravine 3.6 m), with no hit and 1 fall, Pike Street's landing at 1,917 m off MarketFront's terrace (4.2 m EFH), since task F3 (Falls the autopilot still takes, below); the West Seattle run comes down Lincoln Park's bluff at 0.05 m EFH and skims Colman Pool from 14.2 to 10.5 m/s in one skim (the board from 12.7 to 8.0 in two, over its 5.3). The six fall lines finish in 165–372 s, at most 5.6 m off the line (Highland Park), with no hit over 2.9 m/s (a trunk on High Point's) and 4 falls, all on Capitol Hill's faces (The fall lines, ridden); before task F2 1 of them passed. On the snowboard 21/21 as well: 2 hand-picked runs and the Kinnear Park slopestyle with a fall each, Kinnear Park's and the slopestyle's at 269 m (3.2 m) and Pike Street's at 1,916 m (4.2 m) (Falls the autopilot still takes, below), and the fall lines in 168–385 s, at most 5.6 m off (Highland Park and Capitol Hill), with Capitol Hill's 5 falls and a 5.7 m/s trunk hit there. In the first 50 m no course falls on either profile. The test starts the rider where `ride.gd` does, 0.15 m over the snow (`Course.start_at()`), so on the hand-picked runs and the event courses the hardest landing there is 0.13–0.20 m EFH (First Hill to Smith Tower 0.20 m), and on the fall lines 0.44 m (Capitol Hill). Until 2026-11-23 it started the rider 1.15 m up, and that drop took most of the check's 1.5 m (1.10–1.25 m of landing); the check now has over 1 m of room. If it fails a start, move the start with `start_m` in `51_runs.py`; the 1.5 m stays. Each run's results also carry its margin to every one of those limits and to the 3.0 m EFH that is a fall, and its line names the closest (task I11). On the city's runs that is the 3.0 m of a fall on 8 of the 21 on skis and 7 on the board, and the time, the 12 m, the 3 s or the 8 m/s on the rest. Since task F3 one city run is within 10 % of a limit (`tools/ride_compare.py --margins`): the Interlaken ravine on skis, which lands on R5's terrace at 516 m at 2.86 m EFH, 5 % short of a fall (Known limits). Volunteer Park's landing at 192 m (2.95 m EFH, the board 2.96 m) is gone, and Pike Street's at 2,030 m (2.79 m on both, since task I13 flew the rider off two of the Overlook Walk's edges above it) stays but is hidden behind its fall at 1,916 m, which the list leaves out (Known limits). No city run comes within 10 % of the time, the 12 m, the 3 s or the 8 m/s | ✅ every run finishes, ≤ 12 m off the line, never moving under 0.6 m/s for 3 s, never sinking, no hit costing over 8 m/s, no fall in the first 50 m and no landing there over 1.5 m EFH |
 | The start check against starts it must fail (`test_start_check.gd`), on skis and the snowboard: Red Square's line from 13 m behind its first point, on Raitt Hall's eave 19.4 m over the line, as it started before F1; and Kinnear Park's started on the bank above its line at 147 m, open terrain 12.3 m over the line, which `51_runs.py`'s start assert passes. Each rides the next 100 m of its line. Also that `test_runs.gd` checks the city's starts and only reports a ski area's | Red Square falls at 2.3 m at 12.28 m EFH (the board 12.26 m), Kinnear Park at 5.6 m at 3.45 m (the board 3.44 m). Each finishes, at most 3.5 m off the line with no hit, so it passes every other rule and fails on a landing over 1.5 m in its first 50 m alone, which the log names | ✅ both fail the start check, on both profiles, in 11–18 s |
 | What rode before a ride (`tools/ride_order.sh`, `test_rider_physics.gd`): High Point, the Interlaken ravine and Kinnear Park, on skis and on the board, each alone in a new scene and straight after Lumen Field's big air and after Red Square; and `place()` after a landing, a grind and, on the snowskate, a manual and a flick, against a new rider | 12 of 12 orders the same as the run alone, by the hash of every tick and the whole result (0 of 12 before T4, one of them sinking at 3,367 m). The 89 variables `place()` must clear read as on a new rider, with 4 kept for a named reason; no engine contact is left, and the first tick reads no floor (What rode before a ride, below) | ✅ every order the same on every tick; every variable but the 4 like a new rider's, on all three profiles |
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls. The rider's physics and the time scale each written in one place, the pause panel's six views and the holds of the pause, the count and the mat read as they are walked, and the free camera parked under the controls and settings pages (task I6) | ✅ |
@@ -3974,30 +4042,28 @@ Known limits:
 - The planing numbers (6 m/s, 12° of trim, 0.2 m² wetted) are estimates from water-ski practice scaled to
   alpine skis, not measurements. The water is a surface without waves or splash physics; a sunk skier sinks
   to the floor of the pool or the seabed and is put back at the checkpoint.
-- Where the export levels the ground across a run (5,723 vertices), the engine terrain departs from the
-  lidar by design: up to 4 m either side of the line, it stands at the line's height.
+- Where the export levels the ground across a run (5,799 vertices), the engine terrain departs from the
+  lidar by design: up to 4 m either side of the line, it stands at the height of the line's nearest point.
 - James Street's grade reaches 4 m either side of the line, and 2 m more to blend. Past that the ground under
   I-5's decks keeps the gap fill's steps, so a rider well off the line can still meet one, and so can a rider on
   any other street under a deck: only this stretch was measured against its returns.
-- The Interlaken ravine rides clean on a narrow margin. Both riders land hard on the terrace at 516 m, the board at
-  2.9 m EFH against the 3.0 m that is a crash (the skis 2.80 m), and that landing is what slows them for the steps.
-  `tools/ride_compare.py` lists it among the runs within 10 % of a limit, and would list it if its margin halved. A
-  change that lets a rider reach the terrace faster, such as grading away the pitch's real steepening at 509–512 m or
-  `groom`'s shelves (task F3), can send it off the terrace's edge onto the boulevard again. The steps' grade stands up
+- The Interlaken ravine rides on a narrow margin. Both riders land hard on the terrace at 516 m: since task F3 the
+  skis at 2.86 m EFH, 5 % short of the 3.0 m that is a crash, and the board at 1.73 m (before it the skis landed at
+  1.70 m and the board fell, at 3.19 m; task R7); that landing is what slows them for the steps. A change that lets a rider reach the terrace
+  faster, such as grading away the pitch's real steepening at 509–512 m, can send it off the terrace's edge onto the
+  boulevard again. The steps' grade stands up
   to 0.9 m over the returns at their foot, and like James Street's it reaches 4 m either side of the line and 2 m more
   to blend: past that the bank beside the steps is 45–60° at 3×.
 - A run's margins (task I11) are its worst against each limit, not every near miss: a run with a fall on landing (over
   3.0 m EFH) shows that landing and hides a 2.9 m one elsewhere in it, and a run that stopped early (stuck or off
   course) keeps the time it stopped at. The close list leaves out a margin already past its limit: the run has failed
-  or fallen there, and its pass and falls say so. A run starts with 0.05–0.1 s stuck while it settles, and 483 of the
-  560 on skis and the board are stuck no longer than that; the longest spell is 0.97 s, 2.03 s short of the 3 s.
-- The lines and the ground don't quite settle. One point of the Pike Street run, on the Overlook Walk, changes
-  between the deck and the ground with each pass of `51_runs.py` then `50_export_engine.py`, which moves 15 vertices
-  under the walk by up to 26 m and that point of the line by 2.2 m. Two passes bring them back to where they were, and
-  `make city`'s order, `50, 51, 50, 51`, is two passes. One pass of `51, 50, 51` leaves them on the other side.
-- The board's skim of Colman Pool holds with 3.28 m/s to spare (task T5): it meets the water at 12.58 m/s, skims 28.1 m and leaves
-  at 8.58 over its 5.3 m/s stall; the skis meet it at 12.24 m/s and leave at 7.71 over their 6 m/s, 1.71 to spare (`test_runs.gd`
-  prints each skim). From T5 to I12 the board met it at 12.46 m/s and left at 8.43, and the skis at 14.01 and 9.96, each the same
+  or fallen there, and its pass and falls say so. A run starts with 0.05–0.1 s stuck while it settles, and 368 of the
+  560 on skis and the board are stuck no longer than that (367 before task F3); the longest spell is 1.45 s, on the
+  Capitol Hill fall line, 1.55 s short of the 3 s.
+- The board's skim of Colman Pool holds with 2.73 m/s to spare since task F3 (3.27 before it, 3.28 at task T5): it meets
+  the water at 12.68 m/s, hops once and skims 27.6 m from 12.37 m/s, and leaves at 8.03 over its 5.3 m/s stall; the skis
+  meet it at 14.23 m/s and leave at 10.47 over their 6 m/s, 4.47 to spare (`test_runs.gd` prints each skim). At T5 the
+  skis met it at 12.24 m/s and left at 7.71. From T5 to I12 the board met it at 12.46 m/s and left at 8.43, and the skis at 14.01 and 9.96, each the same
   alone and after each of the other 14 city courses. What decides it is the bluff path's knee at 3,237 m (below), which throws the rider
   at 9.3–9.5 m/s: a few centimetres at its edge decide whether it comes down on the 45° snow under the knee and keeps its speed, or flies
   on to the 33° and loses 3–4 m/s there. The variants of I12 ridden on 2026-11-20 left the pool at 5.89–9.14 m/s on the board, and
@@ -4006,7 +4072,7 @@ Known limits:
   land off at 2.84 m EFH from 17 m/s, over its 2.5 m, which capped it at 15 m/s; the rider never left the snow there. At T5, landing
   short of a crash on the run-in capped it at 18 m/s (2.95 m EFH at 19) and braked from 19, faster than either plank came to it (18.3
   m/s on the board, 18.6 on skis). With I12's drag the flight lands 0.1–0.2 m softer, and the cap is 19 m/s (2.93 m at 20).
-  The board's margin is over three times the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
+  The board's margin is over twice the 1 m/s T5 asks for, the most a contact at the pool's rim, at 3,343 m, was
   seen to cost in a tick before T4. That contact isn't gone: this ride misses the rim, and a change to the line could meet it again. On
   the 73 m of flat from the step to the water the board loses 6.4 m/s and the skis 5.4, the difference being mostly its tucked drag (CdA
   0.35 m² against 0.22), and a trunk 1.07 m beside the line at 3,305 m, its edge 0.70 m off, turns both wide by up to 3.0 m.
@@ -4210,8 +4276,9 @@ trunks and rejoined the line after a fall, 17 before F1 moved two starts onto th
 what rode before out of a ride, 10 before R5 graded the Interlaken ravine's footway and steps, 8 before T6 put every trunk after the
 ground in a contact, 9 before I12 flew the autopilot's lips with the rider's drag, 10 before `test_runs.gd` started its rider where
 the game does, 8 before I14 held the autopilot's cap at every step of its plan). A run falls in the same places wherever it comes in the order (What rode before a ride, above). The city's fall lines, ridden since task F2, add 4 more, all on the faces Capitol Hill's can't get round, and are left out of the table (The fall lines, ridden),
-and the city's runs 2, Kinnear Park's landing at 269 m (3.2 m EFH; the Kinnear Park slopestyle, which starts on the same line,
-falls there too) and Volunteer Park's at 192 m (tilted, 3.0 m). The 9 are on K4's ground and reroute (Rideable),
+and the city's runs 1 since task F3 ended `groom`'s shelves, Pike Street's landing at 1,917 m off MarketFront's terrace
+(4.2 m EFH; task F4), where before it Kinnear Park fell at 269 m (3.2 m, and the Kinnear Park slopestyle on the same line) and Volunteer Park at 192 m (tilted, 3.0 m) (Vertical
+exaggeration, above). The 9 are on K4's ground and reroute (Rideable),
 with Baker on all 44 of its lidar tiles: Baker 4, two on The Canyon; Stevens 1, Tye Cliffs/Chutes'; Crystal 4, one of them
 Northway Bowl's, which drops a 45–48° band onto a 15° bench and lands at 10.3 m EFH, and one Neanderthal's at 94 m (tilted,
 4.7 m EFH), since I14.
@@ -4260,9 +4327,11 @@ below it, which over a cliff edge or a cross-slope is not the snow it lands on.
 | pickhandle ridge (Crystal) | 1,202 m | 10.6 m/s into a trunk | a trunk met faster than the 7.7 m/s wall threshold | Autopilot: it steers round trunks, and missed this one |
 
 On the snowboard (`--rider snowboard`) the ski areas' runs take 8 falls in 5 runs (8 in 7 before the start moved), and the
-city's 9 more: Capitol Hill's fall line 5, Volunteer Park's tilted landing (3.0 m at 192 m), where `groom` leaves a step of 0.49 m
-under the line (task F3), Kinnear Park's at 799 m (3.3 m), the Interlaken ravine's at 516 m (3.2 m), R5's terrace, and Pike
-Street's on the Salish Steps at 2,063 m (tilted, 0.05 m; task I13, below). At Baker:
+city's 8 more: Capitol Hill's fall line 5, Kinnear Park's at 269 m (3.2 m) and the Kinnear Park slopestyle's there,
+and Pike Street's at 1,916 m off MarketFront's terrace (4.2 m; task F4). Before task F3 Volunteer Park's tilted landing
+fell at 192 m (3.0 m), on a step of 0.49 m that `groom` left under the line, Kinnear Park at 799 m (3.3 m), Pike Street
+on the Salish Steps at 2,063 m (tilted, 0.05 m; task I13, below) and the Interlaken ravine on R5's terrace at 516 m
+(3.2 m), and the slopestyle didn't. At Baker:
 Pan Face (4.6 m), The Canyon (tilted, 1.2 m at 59 m and 1.8 m at 272 m, then 8.0 m/s into the ground at 342 m) and Gunners Bowl
 (5.0 m at 56 m and 5.2 m at 68 m). None at Stevens. At Crystal: Bear Pits (4.3 m) and Northway Bowl (tilted, 10.5 m). It misses
 pickhandle ridge's trunk and Tye Cliffs: a different speed at the same places, not a better rider.
@@ -4276,8 +4345,8 @@ at 57 m, whose first half second was partly in the air, it now tumbles longer, g
 counts while the rider is down (I4): on the Interlaken ravine both riders got up slow from the fall at 529–531 m and hopped a
 second later, and now ride on, in 67.23 s on skis and 70.72 s on the board (67.97 s and 70.70 s before I4; I5's longer tumble
 after the same fall gives back the 0.67 s the board saved). R5 has since graded that fall away, and the others there:
-59.02 s and 59.80 s, with none, from the test's old start; from the game's start (2026-11-23) the board falls once on
-the terrace at 516 m (Falls the autopilot still takes).
+59.02 s and 59.80 s, with none, from the test's old start; from the game's start (2026-11-23) the board fell once on
+the terrace at 516 m, until task F3 (Known limits).
 
 Letting a built corner go (task I13, 2026-12-04; Tricks, landings and crashes) moved one ride of the city's 21 on each
 profile, Pike Street's, and none of the ski areas' 259, whose traces are `main`'s byte for byte on all three profiles. Up
