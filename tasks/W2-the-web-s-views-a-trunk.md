@@ -1,10 +1,10 @@
 # W2: The web's views: a trunk in the capture, a wall in the chase camera
 
 State: open
-Status: ready-for-human
+Status: ready-for-agent
 Lane: Game mode
 Needs: -
-Branch: night/W2-the-web-s-views-a-trunk
+Branch: -
 
 ## Task
 
@@ -80,3 +80,23 @@ For a person, at 1920 × 1080 on a display: `capture_ride.gd -- web`. `ride_web_
 rider's right. Check that it and the other three views from beside show the rider on the web, and that `ride_web_1_after.png`
 shows the rider from 45° round with the wall to one side, not the wall itself. Riding past walls and trees, whether the
 look-round and its cut to a clear spot feel right.
+
+### 2026-12-06
+
+The display check fails for the views from beside, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `8bbcfb9` with the library's inside rebuilt for that commit (`make library`, byte for byte the same) and `game/secrets.json` as tracked; `capture_ride.gd -- library suzzallo underground web` exit 0 in 297 s, `capture_ride: PASS`, no SCRIPT ERROR, nothing failed in `ride_report.json`. The deciding frames are on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`), named by task; judged by the desktop's agent and by the owner's agent on the Mac, at the owner's request. `ride_web_1_after.png` passes: the rider lies in
+the snow at the wall's foot, seen from about 45° behind and to one side, the wall at the right. Of the four views from
+beside, all took the first eye tried, "90° round (its left), 1.0 m up":
+
+- `W2_ride_web_0_3.0s_beside.png` and `W2_ride_web_1_1.2s_beside.png` show the rider swinging, the web line clear.
+- `W2_ride_web_0_1.2s_beside.png` shows the rider on the web at the frame's left edge, from the rider's left, not the
+  right this task's closing note expected, with a tree trunk filling the middle of the frame. `_beside_eye()` takes an eye
+  when one ray to the chest is clear (`game/tools/capture_ride.gd`, `_between()`), and the trunk stands off that ray.
+- `W2_ride_web_1_3.0s_beside.png` shows the rider against the building with the head in the wall and no web line: that
+  swing held 3.02 s and ended in a wall crash, so the frame came 0.02 s before letting go.
+
+Reopened for an agent by the owner, with `Branch:` cleared so the dispatcher can launch it (the first branch was
+`night/W2-the-web-s-views-a-trunk`). The eye needs a clear view of the frame, not only of the chest (the rider's box and
+the web's anchor, say, or the share of the frame that is near geometry), and a shot needs the web still attached, or it
+moves or is skipped and says so. The desktop's trees differ from the Mac's (it rebuilt on a newer OSM extract), which
+may be why the Mac's headless runs took the other side here. The chase camera's look-round, and whether its cut to a
+clear spot feels right riding past walls and trees, is still the owner's to judge by playing.
