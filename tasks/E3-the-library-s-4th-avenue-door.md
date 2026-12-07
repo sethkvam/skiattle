@@ -1,7 +1,6 @@
 # E3: The library's 4th Avenue door: snow to the ceiling
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: City map
 Needs: -
 Branch: night/E3-the-library-s-4th-avenue-door
@@ -51,7 +50,7 @@ a figure moves. A rebuild of the library (`make library`), not the city.
 - [x] Headless, `test_secrets.gd` checks that each building's cut reaches the drawn terrain and not only the collision:
       cutting it again, Terrain3D sends each map it changes to the GPU for each region it changes it in
       (`height_maps_changed`, `control_maps_changed`). The check fails on `main`'s `secrets.gd`.
-- [ ] A person looks at `capture_ride.gd`'s library door frame at 1920 × 1080 on a display: the passage shows its floor and
+- [x] A person looks at `capture_ride.gd`'s library door frame at 1920 × 1080 on a display: the passage shows its floor and
       ceiling, with the snow stopping at the door.
 
 ## Comments
@@ -152,3 +151,14 @@ For a person, at a display: run `capture_ride.gd -- library` at 1920 × 1080 on 
 rebuild: the change is a script) and look at `ride_library_door_open.png`. The passage should show its brown floor from
 wall to wall, its ceiling and the lobby's grey wall beyond, with the snow stopping at the step in front of the door. The
 same fix should show in `capture_ride.gd -- suzzallo` and `-- underground`, whose held-down terrain was never drawn either.
+
+### 2026-12-06
+
+The display check passes, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `8bbcfb9` with the library's inside rebuilt for that commit (`make library`, byte for byte the same) and `game/secrets.json` as tracked; `capture_ride.gd -- library suzzallo underground web` exit 0 in 297 s, `capture_ride: PASS`, no SCRIPT ERROR, nothing failed in `ride_report.json`. The deciding frames are on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`), named by task; judged by the desktop's agent and by the owner's agent on the Mac, at the owner's request. `E3_ride_library_door_open.png`: the brown floor from wall to wall, the
+ceiling and its light and the lobby's grey wall beyond, a pale step in front of the door and no snow in the passage; on
+`0df0f55` snow covered its left half. The held-down terrain is drawn in the other two buildings as well:
+`E3_ride_suzzallo_portal_open.png` has a clear floor, and the Underground's openings and ramp
+(`E3_ride_underground_opening_north.png`, `_south.png`, `_ramp_down.png`) show the ramp's brown floor between brick walls
+with the snow stopping at its edges. So 2026-11-23's failure was the terrain cut not being drawn, which #152 fixed, not
+the desktop's data. The capture tool's other views of these buildings frame poorly; that is G16. All boxes ticked, so
+this closes.
