@@ -41,6 +41,7 @@ BUGS = {
     "E3": "the library's 4th Avenue door fills with snow to the ceiling",
     "F1": "two runs crash in their first ten metres",
     "F3": "groom caps its levelled bands with a shelf",
+    "F4": "Pike Street falls off MarketFront's terrace onto the Overlook Walk",
     "G2": "the gate rode scenes older than their inputs",
     "G5": "survival's budget fails gates from machine load alone",
     "G7": "unstable test sorts and two unexplained drifts",

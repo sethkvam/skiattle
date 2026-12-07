@@ -157,13 +157,14 @@ def groom(hts):
     """Level the ground across the hand-picked runs (data/out/run_lines.json, written by 51_runs.py) where
     it slopes across them. A path cut across a slope is level across its width, but on the 2 m grid and
     at k-fold relief it becomes a ledge on a cliff; so wherever the ground GROOM_W to a side of a run
-    stands more than GROOM_CROSS off the line's height (and a few metres either side of that), the
-    ground within GROOM_W of the line is set to the line's height (its true height along the line, a
-    5-point running median), blending back over GROOM_BLEND. Only where the run rides the ground, not
-    a deck, a roof or water. Then the stretches a run names as "grade" are set straight between their
-    ends, over the same width, and past an end meet the ground again within GROOM_BLEND, so the end of
-    a slope isn't capped with a shelf. Edits hts (true heights) in place; returns the number of
-    vertices moved."""
+    stands more than GROOM_CROSS off the line's height (a 5-point running median of its true height
+    along the line), and a few metres either side of that, the ground within GROOM_W of the line is set
+    to the line's own height there, blending back over GROOM_BLEND. Only where the run rides the ground,
+    not a deck, a roof or water, and only a band at least 2 * GROOM_BLEND long. Then the stretches a run
+    names as "grade" are set straight between their ends, over the same width. Past the end of a
+    levelled band or a grade the ground meets the ground again within GROOM_BLEND along the line, so
+    neither ends in a shelf nor starts with a step, and along the line the ground keeps the height it
+    had (task F3). Edits hts (true heights) in place; returns the number of vertices moved."""
     from scipy.spatial import cKDTree
     f = OUT / "run_lines.json"
     if not f.exists():
@@ -176,7 +177,8 @@ def groom(hts):
 
     def level(pts, zs, past=None):
         """Set the vertices within GROOM_W of the points to their heights, blending back over GROOM_BLEND.
-        past(V): how far past the stretch's ends each vertex stands, for the blend to count that too."""
+        past(V, k): how far past the stretch's ends each vertex V stands, k its nearest point, for the blend
+        to count that too."""
         tree = cKDTree(pts)
         lo, hi = pts.min(0) - GROOM_W - GROOM_BLEND, pts.max(0) + GROOM_W + GROOM_BLEND
         j0, j1 = int((lo[0] - XMIN) // SPACING), int((hi[0] - XMIN) // SPACING) + 2
@@ -185,34 +187,51 @@ def groom(hts):
         V = np.column_stack([XMIN + SPACING * J.ravel(), YMAX - SPACING * I.ravel()])
         dist, k = tree.query(V, distance_upper_bound=GROOM_W + GROOM_BLEND)
         near = np.isfinite(dist)
-        over = dist[near] - GROOM_W if past is None else np.maximum(dist[near] - GROOM_W, past(V[near]))
+        over = dist[near] - GROOM_W if past is None else np.maximum(dist[near] - GROOM_W, past(V[near], k[near]))
         w = np.clip(over / GROOM_BLEND, 0.0, 1.0)
         ii, jj = I.ravel()[near], J.ravel()[near]
         hts[ii, jj] = zs[k[near]] + w * (hts[ii, jj] - zs[k[near]])
         return set(zip(ii.tolist(), jj.tolist()))
 
-    pts, zs, stretches = [], [], []
+    pts, zs, outward, stretches = [], [], [], []
     for r in runs.values():
         P, on = np.asarray(r["en"], float), np.asarray(r["terrain"], bool)
         d = np.gradient(P, axis=0)
         d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
         side = np.column_stack([d[:, 1], -d[:, 0]])
-        zc = ndimage.median_filter(at(*P.T), 5, mode="nearest")
+        zl = at(*P.T)                                             # the line's own height
+        zc = ndimage.median_filter(zl, 5, mode="nearest")         # and its running median, to judge the slope by
         cross = np.maximum(np.abs(at(*(P + GROOM_W * side).T) - zc), np.abs(at(*(P - GROOM_W * side).T) - zc))
         keep = ndimage.binary_dilation(on & (cross > GROOM_CROSS), iterations=3) & on
-        for i in np.nonzero(keep[:-1] & keep[1:])[0]:            # the line between kept points, every 0.5 m
-            t = np.linspace(0, 1, max(int(np.hypot(*(P[i + 1] - P[i])) / 0.5), 1), endpoint=False)[:, None]
-            pts.append(P[i] + t * (P[i + 1] - P[i]))
-            zs.append(zc[i] + t[:, 0] * (zc[i + 1] - zc[i]))
+        bands, _ = ndimage.label(keep[:-1] & keep[1:])
+        for b, in ndimage.find_objects(bands):                    # each band: the line between its kept points,
+            q, z = [], []                                         # every 0.5 m, and its last kept point
+            for i in range(b.start, b.stop):
+                t = np.linspace(0, 1, max(int(np.hypot(*(P[i + 1] - P[i])) / 0.5), 1), endpoint=False)[:, None]
+                q.append(P[i] + t * (P[i + 1] - P[i]))
+                z.append(zl[i] + t[:, 0] * (zl[i + 1] - zl[i]))
+            q, z = np.vstack(q + [P[b.stop]]), np.concatenate(z + [zl[b.stop:b.stop + 1]])
+            if np.hypot(*np.diff(q, axis=0).T).sum() < 2 * GROOM_BLEND:
+                continue                                          # too short to hold level: its ends' blends meet
+            out = np.zeros_like(q)                                # the way out of the band at its two ends
+            out[0], out[-1] = q[0] - q[1], q[-1] - q[-2]
+            out[[0, -1]] /= np.linalg.norm(out[[0, -1]], axis=1, keepdims=True)
+            pts.append(q)
+            zs.append(z)
+            outward.append(out)
         stretches += [(P[i0:i1 + 1], zc[i0], zc[i1]) for i0, i1 in r.get("grade", [])]
-    moved = level(np.vstack(pts), np.concatenate(zs)) if pts else set()
+    if pts:   # a vertex whose nearest point ends a band stands this far past it
+        pts, outward = np.vstack(pts), np.vstack(outward)
+        moved = level(pts, np.concatenate(zs), lambda V, k: np.einsum("ij,ij->i", V - pts[k], outward[k]))
+    else:
+        moved = set()
     for Q, z0, z1 in stretches:
         L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(Q, axis=0).T))])
         t = np.arange(0, L[-1], 0.5)
         q = np.column_stack([np.interp(t, L, Q[:, 0]), np.interp(t, L, Q[:, 1])])
         d0, d1 = q[1] - q[0], q[-1] - q[-2]
         d0, d1 = d0 / np.linalg.norm(d0), d1 / np.linalg.norm(d1)
-        moved |= level(q, z0 + (z1 - z0) * t / L[-1], lambda V: np.maximum((q[0] - V) @ d0, (V - q[-1]) @ d1))
+        moved |= level(q, z0 + (z1 - z0) * t / L[-1], lambda V, k: np.maximum((q[0] - V) @ d0, (V - q[-1]) @ d1))
     return len(moved)
 
 
