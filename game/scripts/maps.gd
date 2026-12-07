@@ -8,7 +8,8 @@ extends Node
 ## the run menu, within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's
 ## can_take_bus(): the menu and a free-ride). Where two routes share a stop (Mt. Baker's and Stevens Pass's
 ## buses leave from one hotel), B opens a chooser on the bus screen: B or up and down pick, Enter boards,
-## Esc backs out. The run menu (run_picker.gd) lists the same buses.
+## Esc backs out. The run menu (run_picker.gd) lists the same buses. The line offering the bus (prompt()) is the map's HUD
+## to show (hud.gd's bus_line, task U6): in its top column in a free-ride, at the top centre over the run menu.
 ## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
 ## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
 ## In Career mode a bus the goals haven't opened doesn't board (ride.gd's route_open(), scripts/goals.gd): at its stop
@@ -45,7 +46,7 @@ var _screen: CanvasLayer
 var _title: Label
 var _detail: Label
 var _bar: ProgressBar
-var _prompt: Label
+var _prompt: Label        # prompt() on a layer of its own, shown only with no Ride up: a Ride's HUD shows it (U6)
 var _stops: Array = []   # [[Vector3 position, route]] on this map
 var _root: Node3D
 
@@ -171,11 +172,20 @@ func _process(_delta: float) -> void:
 					and not nearby_all.has(s[1]) and not nearby_closed.has(s[1]):
 				(nearby_all if boards(s[1]) else nearby_closed).append(s[1])
 	nearby = nearby_all[0] if not nearby_all.is_empty() else {}
-	_prompt.visible = not nearby.is_empty() or not nearby_closed.is_empty()
-	if not nearby.is_empty():
-		_prompt.text = "B: take the bus to %s" % " or ".join(PackedStringArray(nearby_all.map(func(r): return r.title)))
-	elif _prompt.visible:
-		_prompt.text = "The bus to %s opens with a goal: the run menu lists them" % " or ".join(PackedStringArray(nearby_closed.map(func(r): return r.title)))
+	_prompt.text = prompt()
+	_prompt.visible = _prompt.text != "" and _ride() == null  # a Ride shows the line in its own HUD (hud.gd's bus_line, U6)
+
+
+## The line for the stop the player is at: the buses B boards there, or those the goals keep closed; "" away from one, and
+## under the bus screen. The map's HUD shows it (hud.gd's bus_line), so the autoload knows nothing of the HUD across a swap.
+func prompt() -> String:
+	if _screen.visible:
+		return ""
+	if not nearby_all.is_empty():
+		return "B: take the bus to %s" % " or ".join(PackedStringArray(nearby_all.map(func(r): return r.title)))
+	if not nearby_closed.is_empty():
+		return "The bus to %s opens with a goal: the run menu lists them" % " or ".join(PackedStringArray(nearby_closed.map(func(r): return r.title)))
+	return ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -356,6 +366,7 @@ func _build_screen() -> void:
 	_bar = ProgressBar.new()
 	_bar.custom_minimum_size = Vector2(1200, 24)
 	box.add_child(_bar)
+	# The prompt's own label, for a scene with no Ride: a Ride's HUD shows prompt() in its top column instead (U6).
 	var hud := CanvasLayer.new()
 	hud.layer = 5
 	add_child(hud)
@@ -368,5 +379,6 @@ func _build_screen() -> void:
 	_prompt.offset_right = 400
 	_prompt.offset_top = 70
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a stop's closed pair runs past 800 px on one line
 	_prompt.visible = false
 	hud.add_child(_prompt)

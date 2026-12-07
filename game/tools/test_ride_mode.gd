@@ -629,17 +629,24 @@ static func _parted_keys(l: Label, text: String) -> Array:
 const LAYOUT_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080)]
 const LAYOUT_RIDERS := ["ski", "splitboard", "snowboard", "snowskate"]
 const LAYOUT_MODES := ["timed run", "Trick run", "free-ride", "survival"]
+const BUS_FORMS := ["open", "closed"]  # the bus prompt's two forms (_bus_form())
 
 
 ## The ride HUD's lines and bars apart (U1): on each rider, in each mode, at three window sizes (the project
 ## stretches canvas_items with aspect expand, so 1280 x 720 lays out as 1920 x 1080 and 2560 x 1080 is wider),
-## with the trick line, the pointer, the level-up and the spot line at their longest (_fill_hud). Each part
-## shown must lie on the screen and clear of every other, and the trick keys must read hud.gd's trick_keys_text().
-## Headless lays Controls out with the same default font and text server as a display.
+## with the trick line, the pointer, the level-up and the spot line at their longest (_fill_hud), and in a free-ride
+## the bus prompt for the two longest route titles, both ways it reads (U6). Each part shown must lie on the screen
+## and clear of every other, and the trick keys must read hud.gd's trick_keys_text(). Then the bus prompt at the menu
+## (_menu_bus()). Headless lays Controls out with the same default font and text server as a display.
 func _hud_layout(ride: Node) -> bool:
 	print("The HUD's layout (text server %s)" % TextServerManager.get_primary_interface().get_name())
 	var ok := true
 	var was := get_root().size
+	var was_scene := current_scene
+	current_scene = ride.get_parent()  # Maps finds the Ride and the rider through it, as in the game (scripts/maps.gd)
+	var maps: Node = get_root().get_node("Maps")
+	var career_was: bool = ride.progression.career_mode
+	var goals_was: Dictionary = ride.career.goals
 	var picked: String = ride.profile.kind
 	var survival_event: Dictionary = ride.events_data.events.filter(func(e): return e.format == "survival")[0]
 	for kind: String in LAYOUT_RIDERS:
@@ -664,18 +671,30 @@ func _hud_layout(ride: Node) -> bool:
 					print("    the pointer: \"%s\"; the spot line: \"%s\"" % [ride.hud.pointer.text, ride.spot_book._line.text if ride.spot_book._line else ""])
 			var bad := []
 			var n := 0
+			var planted := _plant_longest_pair(maps) if mode == "free-ride" else []
 			for size in LAYOUT_SIZES:
 				get_root().size = size
 				for fill in ["two lines of tricks", "the landing as one string"]:
-					ride.hud.trick.text = _two_lines(ride.hud.trick, landing) if fill == "two lines of tricks" else landing
-					for i in 3:
-						await process_frame
-					var parts := _hud_parts(ride)
-					n = parts.size()
-					if size == LAYOUT_SIZES[0] and fill == "two lines of tricks" and kind == "ski":  # the rows, for a person to read
-						print("    on skis in a %s at 1920 x 1080, top to bottom: %s" % [mode, ", ".join(_by_top(parts))])
-					for p in _hud_overlaps(parts):
-						bad.append("%d x %d, %s: %s" % [size.x, size.y, fill, p])
+					for bus: String in BUS_FORMS if mode == "free-ride" else [""]:
+						_bus_form(ride, maps, planted, bus)
+						ride.hud.trick.text = _two_lines(ride.hud.trick, landing) if fill == "two lines of tricks" else landing
+						for i in 3:
+							await process_frame
+						var parts := _hud_parts(ride)
+						n = parts.size()
+						var at := "%d x %d, %s%s" % [size.x, size.y, fill, ", the bus %s" % bus if bus else ""]
+						if bus and not parts.has("the bus prompt"):
+							bad.append("%s: no bus prompt in the top column (Maps offers '%s')" % [at, maps._prompt.text])
+						if size == LAYOUT_SIZES[0] and fill == "two lines of tricks" and kind == "ski" and bus != "open":  # the rows, for a person to read
+							print("    on skis in a %s at 1920 x 1080, top to bottom: %s" % [mode, ", ".join(_by_top(parts))])
+						if size == LAYOUT_SIZES[0] and fill == "two lines of tricks" and kind == "ski" and bus:
+							print("    the bus prompt, %s: \"%s\"" % [bus, maps._prompt.text])
+						for p in _hud_overlaps(parts):
+							bad.append("%s: %s" % [at, p])
+			for s in planted:
+				maps.stops().erase(s)
+			ride.progression.career_mode = career_was
+			ride.career.goals = goals_was
 			if ride.hud.trick_keys.text != ride.hud.trick_keys_text():
 				bad.append("the trick keys read %s, not %s" % [ride.hud.trick_keys.text.replace("\n", " | "), ride.hud.trick_keys_text().replace("\n", " | ")])
 			ok = _check("on the %s in a %s, the HUD's %d parts on the screen and apart at %s%s" % [ride.rider.profile.name, mode, n,
@@ -685,9 +704,64 @@ func _hud_layout(ride: Node) -> bool:
 			ride.set_physics_process(true)
 			ride.show_menu()
 			await physics_frame
+	ok = await _menu_bus(ride, maps) and ok
+	ride.progression.career_mode = career_was
+	ride.career.goals = goals_was
 	get_root().size = was
+	current_scene = was_scene
 	ride.pick_rider(picked)
 	return ok
+
+
+## The two routes with the longest titles, planted where the player is, so Maps offers both, as at the stop Mt. Baker's
+## and Stevens Pass's buses share: the longest pair any stop could offer. Returns the stops, to take up after.
+func _plant_longest_pair(maps: Node) -> Array:
+	var by_title: Array = maps.routes.duplicate()
+	by_title.sort_custom(func(a, b): return a.title.length() > b.title.length())
+	var planted := by_title.slice(0, 2).map(func(r): return [Vector3.ZERO, r])
+	maps.stops().append_array(planted)
+	return planted
+
+
+## The bus prompt's two forms (maps.gd): "open", both routes board, as in Free mode, and B takes either; "closed", the
+## goals keep both shut, as on a new career, and the line says so at its longest. The planted stops go under the player
+## first, who may have rolled on since. The caller puts the career back.
+func _bus_form(ride: Node, maps: Node, planted: Array, form: String) -> void:
+	if form == "":
+		return
+	for s in planted:
+		s[0] = maps._who().global_position
+	ride.progression.career_mode = form == "closed"
+	if form == "closed":
+		ride.career.goals = {}
+
+
+## At the menu the riding layer is down, and the free camera at a stop is offered the bus by a line at the top centre of
+## the HUD's own layer (hud.gd's menu_bus_line): shown, on the screen and clear of the run picker, both ways it reads, at
+## each size.
+func _menu_bus(ride: Node, maps: Node) -> bool:
+	var planted := _plant_longest_pair(maps)
+	var bad := []
+	for size in LAYOUT_SIZES:
+		get_root().size = size
+		for form: String in BUS_FORMS:
+			_bus_form(ride, maps, planted, form)
+			for i in 3:
+				await process_frame
+			var parts := _bus_parts(ride)
+			parts["the run picker"] = ride.picker.get_global_rect()
+			var at := "%d x %d, the bus %s" % [size.x, size.y, form]
+			if not parts.has("the menu's bus prompt"):
+				bad.append("%s: no bus prompt over the menu (Maps offers '%s')" % [at, maps._prompt.text])
+			if size == LAYOUT_SIZES[0] and form == "closed":
+				print("    at the menu at 1920 x 1080, top to bottom: %s" % ", ".join(_by_top(parts)))
+			for p in _hud_overlaps(parts):
+				bad.append("%s: %s" % [at, p])
+	for s in planted:
+		maps.stops().erase(s)
+	return _check("at the menu, the bus prompt on the screen and clear of the run picker at %s%s" % [
+			", ".join(LAYOUT_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if bad.is_empty() else ":\n      " + "\n      ".join(bad)],
+			bad.is_empty())
 
 
 ## Each changing line at its longest: the longest place name on the map with the longest way to it, a level-up
@@ -755,14 +829,29 @@ func _hud_parts(ride: Node) -> Dictionary:
 			"the pointer": ride.hud.pointer, "the level-up": ride.hud.choices, "the boost bar": ride.scoring._bar,
 			"the distance": ride.hud.distance, "the XP bar": ride.hud.progress, "the health bar": ride.hud.health_bar,
 			"the trick keys": ride.hud.trick_keys, "the legend": legend}
+	var parts := _shown(nodes)
+	parts.merge(_bus_parts(ride))
+	if ride.hud.arrow and ride.hud.arrow.is_visible_in_tree():
+		parts["the arrow"] = Rect2(ride.hud.arrow.global_position - Vector2(20.0, 20.0), Vector2(40.0, 40.0))
+	return parts
+
+
+## The bus prompt wherever it shows (U6): the HUD's line in its top column and its line at the menu, found by name, and the
+## Maps autoload's own label on a layer of its own, which stays hidden while a Ride is up.
+func _bus_parts(ride: Node) -> Dictionary:
+	return _shown({"the bus prompt": ride.hud.find_child("BusLine", true, false),
+			"the menu's bus prompt": ride.hud.find_child("MenuBusLine", true, false),
+			"Maps' own bus prompt": get_root().get_node("Maps")._prompt})
+
+
+## Each of nodes that shows, by name, as the rect it covers on the screen: a label with no text doesn't.
+static func _shown(nodes: Dictionary) -> Dictionary:
 	var parts := {}
 	for k in nodes:
 		var c: Control = nodes[k]
 		if c == null or not c.is_visible_in_tree() or (c is Label and c.text == ""):
 			continue
 		parts[k] = c.get_global_rect()
-	if ride.hud.arrow and ride.hud.arrow.is_visible_in_tree():
-		parts["the arrow"] = Rect2(ride.hud.arrow.global_position - Vector2(20.0, 20.0), Vector2(40.0, 40.0))
 	return parts
 
 
