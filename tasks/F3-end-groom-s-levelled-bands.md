@@ -1,10 +1,9 @@
 # F3: End groom's levelled bands without a shelf
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: R5
-Branch: -
+Branch: night/F3-end-groom-s-levelled-bands
 
 ## Task
 
@@ -46,8 +45,8 @@ falls table and Known limits, and `51_runs.py` if some of R5's Interlaken grades
 
 ## Done when
 
-- [ ] No run's line has ground more than 0.25 m (true) off the ungroomed 2 m grid outside a grade.
-- [ ] Every city course rides on skis and on the board within the ride test's rules, and each trace that changed is explained.
+- [x] No run's line has ground more than 0.25 m (true) off the ungroomed 2 m grid outside a grade.
+- [x] Every city course rides on skis and on the board within the ride test's rules, and each trace that changed is explained.
 
 ## Comments
 
@@ -63,3 +62,20 @@ levelled bands with no `past` (`pipeline/50_export_engine.py`, the `moved = leve
 last kept point takes that point's height out to `GROOM_W`; only the grades pass `past`. The table above was measured
 before F2 (#110, 2026-11-09) laid the fall lines in `51_runs.py`, so measure it again on `main` before the change and
 give both tables in the PR.
+
+### 2026-12-07
+
+Closed by `night/F3-end-groom-s-levelled-bands` (a6eef14, 61aa2f1, c0a51a3 and the README commit after them). `groom`
+blends each levelled band's ends back to the ground within `GROOM_BLEND` along the line, keeps a level pad behind a run's
+start and past its finish, levels a band to the line's own height rather than its running median, and leaves a band under
+`2 * GROOM_BLEND` unlevelled. Re-measured on `main` at ce233cf before the change: 19 places on 5 runs over 0.25 m (the
+table above less R5's four). After it, on this branch's rebuilt data (50, 51, 50, 51, import, scene; 603 s): none, the
+largest 0.22 m on the Interlaken ravine; `run_lines.json` is `main`'s byte for byte. Rides: all 21 city courses pass on
+skis and on the board; 8 move on each profile, each explained in the README (Vertical exaggeration, "The levelled
+stretches' ends") and the PR, and the other 13 ride as on `main` on every tick on all three profiles. Checks:
+`tools/validate.sh quick` (ok in 90 s), `make rides` (11 steps passed in 425 s: city 21/21 on both, start_check,
+ride_order 12 of 12, Baker 45/45, Stevens 75/75, Crystal 139/139 on both), the city's other 29 steps from tracker to heli
+(passed in 1,623 s), and two ride reviews, each finding answered in the PR. Filed F4 for Pike Street's new fall off
+MarketFront's terrace; R7 has Kinnear Park's landing on the board and the Interlaken ravine's narrow margin on this ground.
+The owner may still prefer the running median inside a band, which hides real dips on High Point's bluff path (box 1
+would then need those four places excepted); the PR sets out that trade.
