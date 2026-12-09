@@ -624,12 +624,12 @@ func _picker_folds(ride: Node) -> bool:
 	# The races: open, each as it read before the fold, and pressing one starts it.
 	var fold: Node = ride.picker.event_list.get_node("Fold_races_seattle")
 	var toggle: Button = fold.get_node("Toggle")
-	ok = _check("the races' fold counts them: '%s'" % toggle.text.strip_edges(), toggle.text.contains("Races: %d" % races.size())) and ok
+	ok = _check("the races' fold counts them: '%s'" % toggle.text.strip_edges(), _plain(toggle.text).contains("Races: %d" % races.size())) and ok
 	toggle.button_pressed = true
 	var as_before := races.filter(func(e):
 		var b: Button = fold.find_child("Event_" + e.id, true, false)
-		return (b and not b.disabled and b.text == "    %s   %s%s" % [e.name, ride.picker.event_line(e), ride.picker.event_results(e)]
-				and b.text.contains("race, %d rivals, %.2f km" % [ride.events_data.race_rivals.size(), ride.picker.event_m(e) / 1000.0])))
+		return (b and not b.disabled and _plain(b.text) == "    %s   %s%s" % [e.name, ride.picker.event_line(e), ride.picker.event_results(e)]
+				and _plain(b.text).contains("race, %d rivals, %.2f km" % [ride.events_data.race_rivals.size(), ride.picker.event_m(e) / 1000.0])))
 	ok = _check("open, the %d races shown (%s), each open and reading as before ('%s')" % [races.size(), _shown_events(fold).size(),
 			fold.find_child("Event_" + races[0].id, true, false).text.strip_edges()],
 			_shown_events(fold) == _button_names(ride, races) and as_before.size() == races.size() and toggle.text.contains("▾")) and ok
@@ -657,13 +657,13 @@ func _picker_folds(ride: Node) -> bool:
 		var greyed := at.filter(func(x):
 			for kind in x.get("riders", [""]):
 				var b: Button = f.find_child("Event_" + ride.career_id(x, kind), true, false)
-				if not (b and b.disabled and b.text == "    %s   %s   (by bus)%s" % [x.name, ride.picker.event_line(x, kind), ride.picker.event_results(x, kind)]
-						and (not x.has("length_m") or b.text.contains("%.2f km" % (x.length_m / 1000.0)))):
+				if not (b and b.disabled and _plain(b.text) == "    %s   %s   (by bus)%s" % [x.name, ride.picker.event_line(x, kind), ride.picker.event_results(x, kind)]
+						and (not x.has("length_m") or _plain(b.text).contains("%.2f km" % (x.length_m / 1000.0)))):
 					return false
 			return true)
 		ok = _check("%s: the fold beside its bus, closed ('%s'); open, its %d event buttons greyed by bus as before" % [r.title, said, _button_names(ride, at).size()],
 				f.get_index() == bus.get_index() + 1 and closed and _shown_events(f) == _button_names(ride, at)
-				and greyed.size() == at.size() and t.text.contains(": %d" % _button_names(ride, at).size())) and ok
+				and greyed.size() == at.size() and _plain(t.text).contains(": %d" % _button_names(ride, at).size())) and ok
 		t.button_pressed = false
 	# A medal held in a closed fold shows on it, an assisted one too.
 	ride.picker.event_list.get_node("Fold_races_seattle/Toggle").button_pressed = false
@@ -673,8 +673,8 @@ func _picker_folds(ride: Node) -> bool:
 	ride.career.medals[races[0].id] = "gold"
 	ride.career.medals[assisted] = "silver"
 	ride.picker.fill_runs()
-	var races_said: String = ride.picker.event_list.get_node("Fold_races_seattle/Toggle").text
-	var bus_said: String = ride.picker.menu_list.get_node("Fold_bus_%s/Toggle" % bus_key).text
+	var races_said: String = _plain(ride.picker.event_list.get_node("Fold_races_seattle/Toggle").text)
+	var bus_said: String = _plain(ride.picker.menu_list.get_node("Fold_bus_%s/Toggle" % bus_key).text)
 	ok = _check("a medal held shows on its closed fold: '%s', '%s'" % [races_said.strip_edges(), bus_said.strip_edges()],
 			races_said.ends_with("   Gold 1") and bus_said.ends_with("   Silver 1") and _shown_events(ride.picker).size() == own.size()) and ok
 	ride.career.medals.erase(races[0].id)
@@ -871,3 +871,9 @@ func _career_categories() -> bool:
 func _check(what: String, cond: bool) -> bool:
 	print("  %s: %s" % [what, "ok" if cond else "FAIL"])
 	return cond
+
+
+## A run picker row's text as it reads: the picker keeps each count on one line with no-break spaces (run_picker.gd's
+## whole(), task U7).
+static func _plain(text: String) -> String:
+	return text.replace("\u00a0", " ")

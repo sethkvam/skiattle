@@ -66,7 +66,7 @@ func _brennans(ride: Node) -> bool:
 	var seattle: Node = ride.picker.menu_list.get_node_or_null("Fold_bus_seattle")
 	var away: Button = seattle.find_child("Event_queens_cross", true, false) if seattle else null
 	var ok := _check("menu at Stevens: the cross open over the runs (%s), Queens by bus behind Seattle's (%s)" % [_text(here), _text(away)],
-			here and not here.disabled and away and away.disabled and away.text.contains("1.30 km"))
+			here and not here.disabled and away and away.disabled and _plain(away.text).contains("1.30 km"))
 	ok = _other_maps(ride) and ok
 	ride._use_profile("ski")  # not the player's last pick, and rivals ride skis whatever the rider picked (X1)
 	_race_with_rivals(ride)
@@ -86,7 +86,7 @@ func _brennans(ride: Node) -> bool:
 			and int(best.get("place", 0)) == place and medal == Events.medal_for_place(place)) and ok
 	ride.show_menu()
 	var after: Button = ride.picker.event_list.get_node_or_null("Event_brennans_cross")
-	ok = _check("and on the menu: %s" % _text(after), after and after.text.contains("best %s" % Events.ordinal(place))) and ok
+	ok = _check("and on the menu: %s" % _text(after), after and _plain(after.text).contains("best %s" % Events.ordinal(place))) and ok
 	return ok
 
 
@@ -131,7 +131,7 @@ func _other_maps(ride: Node) -> bool:
 			% [said, under.size(), "" if wrong.is_empty() else "; not: %s" % wrong.map(func(e): return e.id)],
 			closed and races_closed and wrong.is_empty() and under.size() == _button_names(ride, away).size()) and ok
 	var no_length: Array = away.filter(func(e): return (e.format in ["cross", "timed", "race", "slopestyle"]
-			and not fold.find_child("Event_" + e.id, true, false).text.contains("%.2f km" % (float(e.get("length_m", -1.0)) / 1000.0))))
+			and not _plain(fold.find_child("Event_" + e.id, true, false).text).contains("%.2f km" % (float(e.get("length_m", -1.0)) / 1000.0))))
 	ok = _check("each by its length from events.json, the races too (not: %s)" % [no_length.map(func(e): return e.id)], no_length.is_empty()) and ok
 	if races:
 		races.get_node("Toggle").button_pressed = false
@@ -451,3 +451,9 @@ static func _flat(v: Vector3) -> Vector3:
 func _check(what: String, cond: bool) -> bool:
 	print("  %s  %s" % ["ok  " if cond else "FAIL", what])
 	return cond
+
+
+## A run picker row's text as it reads: the picker keeps each count on one line with no-break spaces (run_picker.gd's
+## whole(), task U7).
+static func _plain(text: String) -> String:
+	return text.replace("\u00a0", " ")

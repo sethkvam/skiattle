@@ -586,7 +586,7 @@ func _restart() -> bool:
 			continue
 		for c in _ride.courses:
 			if b.text.contains(c.name) and _book.run_text(c) != "":
-				ok = _check("  %s" % b.text.strip_edges(), b.text.get_slice("\n", 0).ends_with(_book.run_text(c))) and ok  # its bests go under (U2)
+				ok = _check("  %s" % b.text.strip_edges(), _plain(b.text).get_slice("\n", 0).ends_with(_book.run_text(c))) and ok  # its bests go under (U2)
 				shown += 1
 				break
 	ok = _check("%d runs show their spots" % shown, shown > 0) and ok
@@ -733,3 +733,9 @@ func _same(a: Array, b: Array) -> bool:
 func _check(what: String, cond: bool) -> bool:
 	print("  %s: %s" % [what, "ok" if cond else "FAIL"])
 	return cond
+
+
+## A run picker row's text as it reads: the picker keeps each count on one line with no-break spaces (run_picker.gd's
+## whole(), task U7).
+static func _plain(text: String) -> String:
+	return text.replace("\u00a0", " ")

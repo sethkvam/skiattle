@@ -180,7 +180,7 @@ func _closed_stop(ride: Node, maps: Node) -> bool:
 	cam.global_position = stop + Vector3(3.0, 2.0, 0.0)
 	await process_frame
 	await process_frame
-	var shown: Label = ride.hud.menu_bus_line  # the HUD's line over the run menu (U6)
+	var shown: Label = ride.hud.menu_bus_line  # the HUD's line beside the run menu (U6, U7)
 	var ok := _check("at the stop for Crystal B offers nothing: '%s'" % shown.text, maps.nearby.is_empty()
 			and maps.nearby_closed.has(route) and shown.is_visible_in_tree() and shown.text.contains("opens with a goal"))
 	maps.board(route)

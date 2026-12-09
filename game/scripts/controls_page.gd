@@ -9,6 +9,9 @@ extends PanelContainer
 ## edge between rows. The trick keys keep the HUD's lines, unwrapped: the HUD parts its pairs (a key and what it does)
 ## with runs of spaces and its lines between them, so a line never parts a key from its action, and the page widens
 ## to the longest line. The HUD shows the same lines unwrapped at 16 px, so its own layout check bounds them.
+## The page stays translucent over the ride, held still behind it, and the HUD's lines go down while it is open (task U7,
+## hud.gd's covered()): opened from the pause they read through it, the distance across a row and the trick keys behind
+## Back. Opened from the run picker it takes the picker's place, and the menu's lines go with the picker.
 
 signal closed
 
@@ -73,6 +76,7 @@ var _pitch := 30
 func _ready() -> void:
 	name = "ControlsPage"
 	visible = false
+	add_to_group("hud_pages")  # the HUD's lines go down while it's up, not through it (hud.gd's PAGES, task U7)
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)  # on the middle of the screen, growing out from it
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
