@@ -1477,18 +1477,22 @@ the end in the snow adds μ 0.05 (a choice): from 10 m/s, 2 s ends at 7.72 m/s a
 snow's angle changes by 15° from where it began, or at a crash. It takes a new press after that. Each is kept in
 `rider.manuals` and emitted by `manualled`, which the scoring pays (Trick runs, combos and boost).
 
-**The autopilot rides 6 of the 13 city courses on it** (skis and the board ride all 13):
+**The autopilot rides 9 of the 13 city courses on it** (skis and the board ride all 13). Phinney Ridge, Red Square and
+Admiral to Alki ride since I17 planned its turns inside its edges (the snowskate's traces on 2026-12-08):
 
 | Course | Result | Why |
 |---|---|---|
-| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union | rides | 10.9–554 s, with 0–11 slides |
-| Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 63 hits and 15.5 m off the line at worst |
-| Kinnear Park to Elliott Avenue | times out | the same building, 134 hits and 15.5 m off the line at worst |
-| Pike Street to the piers | 12.4 m off the line | falls into the overlook walk at 8.5 m/s |
-| Phinney Ridge to Gas Works | stuck at 804 m | a 6 s slide in a turn takes it 6.5 m off the line, and it walks into a steep bank |
-| Red Square to Husky Stadium | 18.1 m off the line | one fall, a 3.1 m landing at 1012 m |
-| Admiral to Alki Beach | 14.7 m off the line | one fall |
+| Lumen Field big air, Admiral Way cross, First Hill to Smith Tower, Queen Anne to the Needle, Beacon Hill to the stadiums, Volunteer Park to Lake Union, Phinney Ridge to Gas Works, Red Square to Husky Stadium, Admiral to Alki Beach | rides | 10.3–559 s, with 0–14 slides |
+| Kinnear Park slopestyle | times out | it falls into a building at 628 m at 7.7 m/s and stays pinned there, with 76 hits and 15.5 m off the line at worst (55 before I17) |
+| Kinnear Park to Elliott Avenue | times out | the same building, 131 hits and 15.5 m off the line at worst (110 before I17) |
+| Pike Street to the piers | 12.5 m off the line | falls into the overlook walk at 8.5 m/s |
 | High Point to the Fauntleroy ferry | off course at 3069 m | it slides out at 3056 m on a 49° pitch, 44° of it across the plank, where Lincoln Park's bluff path dips (task F3, Vertical exaggeration), and falls down the bluff; before F3 it came to the pool at 3.9 m/s and sank at 3343 m |
+
+Before I17, planned at all of its edge, the three rode wide of their turns: Phinney Ridge slid out of a turn and stuck at
+804 m against a steep bank, 7.7 m off the line, Red Square ran 17.6 m off the line with a fall, and Admiral to Alki 14.5 m
+with a fall; since, at most 8.5, 4.5 and 4.1 m. Over all 21 of the city's runs it passes 10, against 8 before, and falls
+17 times, against 15. Highland Park fall line, which passed, now runs 13.8 m off the line (9.2 before) with 2 falls. The
+gate rides no run on the snowskate, so nothing holds these counts.
 
 Across the 15 courses it slides out 622 times (the gate's traces on 2026-11-06, after task I4). In 547 the slope took the
 edge: on pitches of 19.8–55.5° (median 36°), with 19.7–54.5° of that across the plank, against the 19.3° it holds. One is at
@@ -1497,7 +1501,7 @@ on one 36° pitch at the building, so they count one place many times. A slide e
 0.2 s a catch may last (an air, a grind, a wall, a fall, a change-over), and the hits there throw the rider off the snow every
 few seconds; before I4 a slide went on through those, and the 15 courses slid out 258 times, 152 of them those two runs', with the
 same 209 s of sliding on the slopestyle. In the other 75 a turn took it, at a median pitch of 15°. The autopilot still steers as it does on skis, so
-some of those are its own line, and a rider choosing a wider line would do better. These seven failures are
+some of those are its own line, and a rider choosing a wider line would do better. These four failures are
 reported rather than passed: the limits weren't loosened, and the snowskate has no
 baseline in `tools/validate.sh`, so a later rider change can move this count without failing the gate.
 
