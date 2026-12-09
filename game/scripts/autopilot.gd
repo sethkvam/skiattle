@@ -2,8 +2,8 @@ extends RefCounted
 ## Rides a course the way a careful skier would, for the headless ride test (tools/test_runs.gd)
 ## and a demo: it steers at a point ahead on the line (pure pursuit, looking further ahead the
 ## faster it goes), brakes so that it reaches every turn ahead slow enough to hold at most a_lat of
-## sideways acceleration and every lip ahead (where the snow steepens or drops away) slow enough to
-## land short of a crash, tucks or skates otherwise, and hops when it is stuck: under 0.6 m/s, counted only while the
+## sideways acceleration (or EDGE_SHARE of what its edges hold, if less) and every lip ahead (where the snow steepens
+## or drops away) slow enough to land short of a crash, tucks or skates otherwise, and hops when it is stuck: under 0.6 m/s, counted only while the
 ## rider is up and since its last put-back. Stalled at a step it can hop up (no taller than HOP_TOP, on snow within
 ## HOP_LEVEL_DEG of level), it backs off, rides at the step and hops onto it (_find_step(), _at_step(), task I15);
 ## anywhere else, after a second, it hops where it stands. Before
@@ -23,6 +23,16 @@ const PLAN_STEP := 5.0  # ... in steps of
 const TURN_M := 10.0  # m ahead a turn is read over (_turn())
 const A_LAT := 6.0  # m/s² it holds in a turn, as a_lat starts (a rival's line holds its own) ...
 const V_CAP := 26.0  # ... and m/s it goes at most, as v_cap starts
+## The share of what the plank's edges hold (rider_profile.gd's edge_hold of the load) it plans a turn at, where that is
+## less than a_lat: only the snowskate's, 3.43 m/s² on the flat; steel edges hold any floor. The rider turns its heading
+## no faster than the edges can bring the speed round (rider.gd, v·rate ≤ the hold), so a turn planned at all of it leaves
+## the steering nothing to take back the way it lags the line: in test_contracts.gd's 60 m turn on flat snow the
+## snowskate ran 1.45 m outside. Its widest there by share (task I17, 2026-12-08): 1.07 m at 0.99, 0.64 at 0.97, 0.44 at
+## 0.95, 0.33 at 0.93, 0.26 at 0.9, 0.22 at 0.8, 0.17 at 0.7, so the steering wants about a tenth. The other tenth is for
+## snow falling across the line, whose pull the edges hold first: on snow falling 2° to the outside of the turn 0.8 rode
+## 0.21 m outside with no slide, where 0.9 slid and ran 0.46 m out and all of it 3.54 m; at 4°, 0.34 m with a slide
+## (0.7: 0.16 m and none). Its turns are √0.8, 89 %, of the speed all of it gives.
+const EDGE_SHARE := 0.8
 const STEER_GAIN := 2.5  # steer per radian the way it wants to go is off its heading, up to full steer
 const RUN_IN_M := 100.0  # m before water it brakes only for lips, to land short of a crash (Rider.EFH_CRASH)
 const BRAKE_SLACK := 1.5  # m/s over the speed it allows before it brakes ...
@@ -294,14 +304,15 @@ func _plan_lip(_u: float, lip: float) -> float:
 ## The speed allowed at the near end of a PLAN_STEP from v at its far end: v carried back up the step with what braking
 ## takes off on the way, g (mu cos θ - sin θ) on a pitch θ (pitch: its sine, + down). Downhill steeper than the brake can
 ## hold that is negative, so the slowing has to start above it; but never below skating pace, at which a drop or such a
-## pitch is taken as it comes. Then no faster than holds `a` (or what the plank's edge holds) through a turn of `turn` rad
-## over TURN_M (none under 1e-3), nor than `lip`. The plan's step (_plan_step()), for allowed() and plan().
+## pitch is taken as it comes. Then no faster than holds `a` (or EDGE_SHARE of what the plank's edge holds) through a
+## turn of `turn` rad over TURN_M (none under 1e-3), nor than `lip`. The plan's step (_plan_step()), for allowed() and
+## plan().
 static func carry_back(v: float, pitch: float, turn: float, a: float, lip: float, plank: Resource) -> float:
 	var cos_t := sqrt(maxf(1.0 - pitch * pitch, 0.0))
 	var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitch)
 	v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, plank.skate_max * plank.skate_max))
 	if turn > 1e-3:
-		v = minf(v, sqrt(minf(a, plank.edge_hold * Rider.G * cos_t) * TURN_M / turn))
+		v = minf(v, sqrt(minf(a, EDGE_SHARE * plank.edge_hold * Rider.G * cos_t) * TURN_M / turn))
 	return minf(v, lip)
 
 
