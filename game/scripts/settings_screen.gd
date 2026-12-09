@@ -45,6 +45,7 @@ var _back: Button
 func _ready() -> void:
 	name = "SettingsScreen"
 	visible = false
+	add_to_group("hud_pages")  # the ride HUD's lines go down while it's up, if it's on one (hud.gd's PAGES, task U7)
 	set_anchors_preset(Control.PRESET_CENTER)
 	custom_minimum_size = Vector2(720, 0)
 	offset_left = -360

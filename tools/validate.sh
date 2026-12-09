@@ -304,7 +304,7 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot rivals 1500 --script res://tools/test_rivals.gd
 	run_godot capture_riders 300 --script res://tools/capture.gd -- --riders
 	run_godot free_ride 600 --script res://tools/test_free_ride.gd
-	# The free-ride map's names on Seattle and each ski area at three roots (task U4): about 20 s, most of it Seattle's load.
+	# The free-ride map's names on Seattle and each ski area and clear of the you-are-here mark at four roots (tasks U4, U7): about 20 s, most of it Seattle's load.
 	run_godot map_labels 300 --script res://tools/test_map_labels.gd
 	run_godot puget_sound 300 --script res://tools/test_puget_sound.gd
 	run_godot walker 600 --script res://tools/test_walker.gd

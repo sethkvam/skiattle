@@ -1,10 +1,10 @@
 # U7: The HUD under the pages and the map
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: night/U7-the-hud-under-the-pages-and-the-map
 
 ## Task
 
@@ -38,8 +38,8 @@ the picker (`scripts/run_picker.gd`), `tools/test_ride_mode.gd` and the picker's
 
 ## Done when
 
-- [ ] A headless check fails on `main` for each of the three and passes after, at 1920 × 1080, 1280 × 720 and 2560 × 1080.
-- [ ] The tests that read these scripts pass with no check dropped, and `tools/validate.sh quick` passes with the steps
+- [x] A headless check fails on `main` for each of the three and passes after, at 1920 × 1080, 1280 × 720 and 2560 × 1080.
+- [x] The tests that read these scripts pass with no check dropped, and `tools/validate.sh quick` passes with the steps
       for what changed.
 - [ ] A person looks at `capture_ride.gd`'s Controls, map and picker frames at 1920 × 1080 on a display: nothing of the
       HUD reads through the page or under the map's key, and no count wraps.
@@ -49,3 +49,31 @@ the picker (`scripts/run_picker.gd`), `tools/test_ride_mode.gd` and the picker's
 ### 2026-11-23
 
 Filed from the display checks of U2, U3 and U4, at the owner's call.
+
+### 2026-12-09
+
+Done headless in this branch's PR; the third box needs a person, so the task stays open as `ready-for-human`. For each fault:
+
+- **Controls page and map:** the HUD's lines go down while a page covers the screen. The pages are the controls page, the
+  Settings, the lobby and the free-ride map, each in the `hud_pages` group (`hud.gd`'s `covered()`). The page stays
+  translucent, since an opaque one would hide the ride the pause holds behind it.
+- **The you-are-here triangle:** it reaches 7 px, the run dot plus U4's 2 px gap (`map_overlay.gd`'s `RIDER_PX`). The names
+  stay where U4 placed them.
+- **The find banner:** it is a line of the HUD's top column, one line at 30 px for 6 s. At the menu it stands in a column right
+  of the run picker, with the bus prompt.
+- **Counts that wrapped:** they stay whole with no-break spaces (`run_picker.gd`'s `whole()`). The panel stays 760 px, since
+  805 px doesn't hold the biathlon's row by bus (875).
+
+Checks: `test_ride_mode.gd` (`_controls_fold()`, `_hud_layout()`, `_menu_lines()`), `test_map_labels.gd` and `picker_layout.gd`
+each failed on `main` at 4f24655 and pass here at 1920 x 1080, 1280 x 720 and 2560 x 1080. `tools/validate.sh quick` and the 24
+steps that read the changed scripts pass; the PR lists each.
+
+For the person, at 1920 x 1080 on a display, render these `capture_ride.gd` views:
+
+- `pause`: in `ride_controls.png` and `ride_controls_end.png`, nothing of the HUD behind the page. In `ride_picker_fresh*.png`,
+  no count across two lines.
+- `race`: in `ride_picker_runs.png`, `ride_picker_events.png` and `ride_picker_buses.png`, no count or "prone and standing"
+  across two lines.
+- `map`: in `ride_map*.png`, the key line alone on the bottom edge, with no HUD under it, and the triangle clear of every name.
+- `library`, `suzzallo` and `underground`: in the `*_found.png` frames, the banner as one line in the column right of the run
+  picker, not over it. Also whether it still stays over Suzzallo's later frames, which the code doesn't explain.

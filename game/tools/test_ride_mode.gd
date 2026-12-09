@@ -17,7 +17,8 @@
 # a walk on skins up First Hill: real ground's creases, where a walk once stood vibrating on a 26° cell.
 # The rider's holds and the time scale each have one owner in the scripts (task I6): the pause, the count and the mat
 # hold the rider by name, the pause panel's views read as it walks them, and a page over the run picker parks the free
-# camera.
+# camera. Last the HUD's layout (U1) and the controls page's fold (U3): the HUD's parts on the screen and apart, the menu's
+# lines beside the picker, and nothing of the HUD under a page or the map (U7).
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_ride_mode.gd
 extends SceneTree
@@ -30,8 +31,10 @@ const Bests = preload("res://scripts/bests.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
+const RideSetup = preload("res://scripts/ride_setup.gd")
 
 var _saves := ""
+var _found_here := {}  # the secret buildings _find_longest() found that weren't found before, for _unfind()
 
 
 func _initialize() -> void:
@@ -150,7 +153,7 @@ func _run() -> void:
 	var run_button: Button = ride.picker.menu_list.get_child(0).get_child(0)  # a row: the run, then its Trick variant
 	ok = _check("the map again: the rider read back (%s), %s's best read back (%.2f s) and on its button (%s)" % [
 			ride.profile.kind, course_name, read_back, run_button.text.strip_edges()],
-			ride.profile.kind == "snowboard" and absf(read_back - best_kept) < 0.01 and run_button.text.contains("best %s" % Hud.time(read_back))) and ok
+			ride.profile.kind == "snowboard" and absf(read_back - best_kept) < 0.01 and _plain(run_button.text).contains("best %s" % Hud.time(read_back))) and ok
 	var files := DirAccess.get_files_at(_saves)
 	ok = _check("all three of ride.gd's files in the scratch folder (%s)" % ", ".join(files), Ride.RIDER_FILE in files and Ride.BEST_FILE in files
 			and Ride.CAREER_FILE in files and ride.career.path == _saves.path_join(Ride.CAREER_FILE)) and ok
@@ -510,14 +513,15 @@ func _rows_match(page: Control) -> bool:
 	return _check("the page names all %d ride_ actions, each with a key and the pad's control where mapped (wrong: %s)" % [n, bad], n >= 20 and bad.is_empty())
 
 
-const CONTROLS_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
+const CONTROLS_SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080)]
 
 
 ## The controls page's fold and its trick keys (U3), from the pause of a free-ride on each rider (the longest trick keys
-## each has), at two window sizes. Opened, the list's bottom edge falls between two rows: each row wholly above it or
+## each has), at three window sizes. Opened, the list's bottom edge falls between two rows: each row wholly above it or
 ## wholly below, and a line says there is more below. Down three times keeps the edge between rows. Scrolled to the
 ## end, the last row and the trick keys show whole, and the line has gone. And each pair of the trick keys lies on one
-## line (_parted_keys()).
+## line (_parted_keys()). Nothing of the HUD shows under the page, nor, with the pause closed, under the map G opens: its
+## shade, its picture or its key line (U7, _under()).
 func _controls_fold(ride: Node) -> bool:
 	var page: Control = ride.hud.find_child("ControlsPage", true, false)
 	var scroll: ScrollContainer = page.find_children("*", "ScrollContainer", true, false)[0]
@@ -539,12 +543,15 @@ func _controls_fold(ride: Node) -> bool:
 		var cut := []
 		var shown := []
 		var parted := []
+		var under := []
 		for size in CONTROLS_SIZES:
 			get_root().size = size
 			controls.pressed.emit()
 			for i in 3:
 				await process_frame
 			var at := "%d x %d" % [size.x, size.y]
+			for k in _under(ride, page.get_global_rect()):
+				under.append("%s: %s" % [at, k])
 			var rows := _grid_rows(grid)
 			var whole := rows.filter(func(r): return scroll.get_global_rect().encloses(r)).size()
 			shown.append("%s %d of %d rows on a page %d x %d" % [at, whole, rows.size(), page.size.x, page.size.y])
@@ -576,12 +583,37 @@ func _controls_fold(ride: Node) -> bool:
 		ok = _check("on the %s in a free-ride, each trick key on one line with its action at %s%s" % [ride.rider.profile.name,
 				", ".join(CONTROLS_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if parted.is_empty() else ":\n      " + "\n      ".join(parted)],
 				parted.is_empty()) and ok
+		ok = _check("on the %s in a free-ride, nothing of the HUD under the controls page at %s%s" % [ride.rider.profile.name, _sizes(CONTROLS_SIZES),
+				"" if under.is_empty() else ":\n      " + "\n      ".join(under)], under.is_empty()) and ok
 		ride.pause.panel.close()
+		var o = ride.free_ride_mode.map_overlay()
+		o.show_map(true)
+		var under_map := []
+		for size in CONTROLS_SIZES:
+			get_root().size = size
+			for i in 3:
+				await process_frame
+			for k in _under(ride, o.get_global_rect()):
+				under_map.append("%d x %d: %s" % [size.x, size.y, k])
+		o.show_map(false)
+		ok = _check("on the %s in a free-ride, nothing of the HUD under the map G opens, its shade, its picture or its key, at %s%s" % [ride.rider.profile.name,
+				_sizes(CONTROLS_SIZES), "" if under_map.is_empty() else ":\n      " + "\n      ".join(under_map)], under_map.is_empty()) and ok
 		ride.show_menu()
 		await physics_frame
 	get_root().size = was
 	ride.pick_rider(picked)
 	return ok
+
+
+## The HUD's parts that show (_hud_parts(), the bus prompt and the find banner with them) and cross rect: a page over the
+## HUD, which they would show through.
+func _under(ride: Node, rect: Rect2) -> Array:
+	var parts := _hud_parts(ride)
+	return parts.keys().filter(func(k): return parts[k].intersects(rect)).map(func(k): return "%s %s under %s" % [k, _px(parts[k]), _px(rect)])
+
+
+static func _sizes(sizes: Array[Vector2i]) -> String:
+	return ", ".join(sizes.map(func(v): return "%d x %d" % [v.x, v.y]))
 
 
 ## Each row of the grid across an edge of the scroll: partly in it and partly out.
@@ -634,10 +666,11 @@ const BUS_FORMS := ["open", "closed"]  # the bus prompt's two forms (_bus_form()
 
 ## The ride HUD's lines and bars apart (U1): on each rider, in each mode, at three window sizes (the project
 ## stretches canvas_items with aspect expand, so 1280 x 720 lays out as 1920 x 1080 and 2560 x 1080 is wider),
-## with the trick line, the pointer, the level-up and the spot line at their longest (_fill_hud), and in a free-ride
-## the bus prompt for the two longest route titles, both ways it reads (U6). Each part shown must lie on the screen
-## and clear of every other, and the trick keys must read hud.gd's trick_keys_text(). Then the bus prompt at the menu
-## (_menu_bus()). Headless lays Controls out with the same default font and text server as a display.
+## with the trick line, the pointer, the level-up, the spot line and a secret building's find banner at their longest
+## (_fill_hud), and in a free-ride the bus prompt for the two longest route titles, both ways it reads (U6). Each part
+## shown must lie on the screen and clear of every other, and the trick keys must read hud.gd's trick_keys_text(). Then
+## the bus prompt and the find banner at the menu (_menu_lines()). Headless lays Controls out with the same default font
+## and text server as a display.
 func _hud_layout(ride: Node) -> bool:
 	print("The HUD's layout (text server %s)" % TextServerManager.get_primary_interface().get_name())
 	var ok := true
@@ -704,7 +737,8 @@ func _hud_layout(ride: Node) -> bool:
 			ride.set_physics_process(true)
 			ride.show_menu()
 			await physics_frame
-	ok = await _menu_bus(ride, maps) and ok
+	ok = await _menu_lines(ride, maps) and ok
+	_unfind(ride)
 	ride.progression.career_mode = career_was
 	ride.career.goals = goals_was
 	get_root().size = was
@@ -736,12 +770,20 @@ func _bus_form(ride: Node, maps: Node, planted: Array, form: String) -> void:
 		ride.career.goals = {}
 
 
-## At the menu the riding layer is down, and the free camera at a stop is offered the bus by a line at the top centre of
-## the HUD's own layer (hud.gd's menu_bus_line): shown, on the screen and clear of the run picker, both ways it reads, at
-## each size.
-func _menu_bus(ride: Node, maps: Node) -> bool:
+## At the menu the riding layer is down, and the free camera at a stop is offered the bus by a line of the HUD's own
+## (hud.gd's menu_bus_line, U6), and a secret building it finds is announced by another (U7): shown, on the screen and
+## clear of the run picker and of each other, the bus both ways it reads, at each size. A page over the picker (the
+## controls page, the settings, the lobby) or the map's pick of a free-ride's start has neither line under it.
+func _menu_lines(ride: Node, maps: Node) -> bool:
 	var planted := _plant_longest_pair(maps)
+	var found := _find_longest(ride)
 	var bad := []
+	var under := []
+	var o = ride.free_ride_mode.map_overlay()
+	var pages := {"the controls page": [ride.picker.find_child("ControlsButton", true, false), ride.hud.find_child("ControlsPage", true, false)],
+			"the settings": [ride.picker.find_child("SettingsButton", true, false), ride.hud.find_child("SettingsScreen", true, false)],
+			"the lobby": [ride.picker.find_child("MultiplayerButton", true, false), ride.lobby],
+			"the map's pick": [ride.picker.find_child("FreeRideButton", true, false), o]}
 	for size in LAYOUT_SIZES:
 		get_root().size = size
 		for form: String in BUS_FORMS:
@@ -749,26 +791,54 @@ func _menu_bus(ride: Node, maps: Node) -> bool:
 			for i in 3:
 				await process_frame
 			var parts := _bus_parts(ride)
+			parts.merge(_find_parts(ride))
 			parts["the run picker"] = ride.picker.get_global_rect()
 			var at := "%d x %d, the bus %s" % [size.x, size.y, form]
 			if not parts.has("the menu's bus prompt"):
 				bad.append("%s: no bus prompt over the menu (Maps offers '%s')" % [at, maps._prompt.text])
+			if found != "" and not parts.keys().any(func(k): return k.begins_with("the find banner")):
+				bad.append("%s: no find banner over the menu" % at)
 			if size == LAYOUT_SIZES[0] and form == "closed":
 				print("    at the menu at 1920 x 1080, top to bottom: %s" % ", ".join(_by_top(parts)))
 			for p in _hud_overlaps(parts):
 				bad.append("%s: %s" % [at, p])
+			if form != BUS_FORMS[0]:
+				continue
+			for name: String in pages:
+				var button: Button = pages[name][0]
+				var page: Control = pages[name][1]
+				if button == null or page == null:
+					continue
+				button.pressed.emit()
+				for i in 3:
+					await process_frame
+				var shown := _bus_parts(ride)
+				shown.merge(_find_parts(ride))
+				for k in shown:
+					if shown[k].intersects(page.get_global_rect()):
+						under.append("%d x %d: %s %s under %s %s" % [size.x, size.y, k, _px(shown[k]), name, _px(page.get_global_rect())])
+				if page == o:
+					o.cancel_pick()
+				else:
+					page.close()
+				for i in 3:
+					await process_frame
 	for s in planted:
 		maps.stops().erase(s)
-	return _check("at the menu, the bus prompt on the screen and clear of the run picker at %s%s" % [
-			", ".join(LAYOUT_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if bad.is_empty() else ":\n      " + "\n      ".join(bad)],
+	var ok := _check("at the menu, the bus prompt%s on the screen and clear of the run picker and of each other at %s%s" % [
+			" and the find banner" if found != "" else "", _sizes(LAYOUT_SIZES), "" if bad.is_empty() else ":\n      " + "\n      ".join(bad)],
 			bad.is_empty())
+	return _check("at the menu, neither line under %s at %s%s" % [" or ".join(pages.keys()), _sizes(LAYOUT_SIZES),
+			"" if under.is_empty() else ":\n      " + "\n      ".join(under)], under.is_empty()) and ok
 
 
 ## Each changing line at its longest: the longest place name on the map with the longest way to it, a level-up
-## offering the three longest choices, and the spot line for the longest spot. The rest read what the mode wrote.
+## offering the three longest choices, the spot line for the longest spot, and the banner for the longest-named secret
+## building's find (U7). The rest read what the mode wrote.
 ## Returns the trick line's longest: a landing after the longest chain the namer gives this rider, with a stumble off the
 ## deck and a six-figure Trick-run payout, as _on_landed() writes one.
 func _fill_hud(ride: Node) -> String:
+	_find_longest(ride)
 	var p: Resource = ride.rider.profile
 	var grabs := [p.grab_tuck, p.grab_brake, p.grab_plain].map(func(g): return {"name": g, "s": 1.0})
 	var names: Array = Rider.trick_names(1080.0, -720.0, grabs, p, 1, true, ["Varial double kickflip"] if p.deck_free else [])
@@ -831,6 +901,7 @@ func _hud_parts(ride: Node) -> Dictionary:
 			"the trick keys": ride.hud.trick_keys, "the legend": legend}
 	var parts := _shown(nodes)
 	parts.merge(_bus_parts(ride))
+	parts.merge(_find_parts(ride))
 	if ride.hud.arrow and ride.hud.arrow.is_visible_in_tree():
 		parts["the arrow"] = Rect2(ride.hud.arrow.global_position - Vector2(20.0, 20.0), Vector2(40.0, 40.0))
 	return parts
@@ -842,6 +913,39 @@ func _bus_parts(ride: Node) -> Dictionary:
 	return _shown({"the bus prompt": ride.hud.find_child("BusLine", true, false),
 			"the menu's bus prompt": ride.hud.find_child("MenuBusLine", true, false),
 			"Maps' own bus prompt": get_root().get_node("Maps")._prompt})
+
+
+## The banner a secret building's find puts up (U7), wherever it shows, found by what it says: under the HUD, or under the
+## secret buildings themselves, where it stood on a layer of its own at a fifth of the screen's height before U7.
+func _find_parts(ride: Node) -> Dictionary:
+	var nodes := {}
+	for under: Node in [ride.hud, ride.secrets]:
+		if under:
+			for l: Label in under.find_children("*", "Label", true, false):
+				if l.text.begins_with("You found the"):
+					nodes["the find banner (%s)" % l.name] = l
+	return _shown(nodes)
+
+
+## The secret building with the longest name, found as a rider finds it (secrets.gd's _find()), for its banner at its
+## longest; and back to unfound, if it was, once the banner has been read (_unfind()). "" on a map with none.
+func _find_longest(ride: Node) -> String:
+	if ride.secrets == null:
+		return ""
+	var b: Dictionary = ride.secrets.buildings.reduce(func(a, x): return x if x.name.length() > a.name.length() else a)
+	if not ride.secrets.is_found(b.id):
+		_found_here[b.id] = true
+	ride.secrets._find(b.id)
+	return b.id
+
+
+func _unfind(ride: Node) -> void:
+	for id in _found_here:
+		ride.secrets.finds.erase(id)
+	if not _found_here.is_empty():
+		ride.secrets._save()
+		RideSetup.list_secrets(ride)
+	_found_here.clear()
 
 
 ## Each of nodes that shows, by name, as the rect it covers on the screen: a label with no text doesn't.
@@ -1285,11 +1389,11 @@ func _timed(ride: Node, seconds: float, boosted: bool, web := false) -> void:
 	ride.finish()
 
 
-## The run's button in the menu.
+## The run's button in the menu, its no-break spaces read as spaces (run_picker.gd's whole(), task U7).
 func _run_button(ride: Node) -> String:
 	ride.show_menu()
 	await physics_frame
-	return ride.picker.menu_list.get_child(0).get_child(0).text
+	return _plain(ride.picker.menu_list.get_child(0).get_child(0).text)
 
 
 ## Each run keeps a clean best and an assisted one, both saved and both shown, and neither can displace the other.
@@ -1508,3 +1612,9 @@ func _web_key(scene: Node3D, ride: Node) -> bool:
 func _check(what: String, cond: bool) -> bool:
 	print("  %s: %s" % [what, "ok" if cond else "FAIL"])
 	return cond
+
+
+## A run picker row's text as it reads: the picker keeps each count on one line with no-break spaces (run_picker.gd's
+## whole(), task U7).
+static func _plain(text: String) -> String:
+	return text.replace("\u00a0", " ")
