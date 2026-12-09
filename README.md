@@ -1455,8 +1455,14 @@ it are two records.
 The autopilot plans the deck's turns at 0.8 of what its edges hold (`Autopilot.EDGE_SHARE`, task I17): 2.7 m/s² on the
 flat where skis and the board turn at 6. At all of it the steering, which turns the deck no faster than the edges hold,
 had nothing left to take back its lag, and ran 1.45 m outside a 60 m turn on flat snow (`test_contracts.gd`). By share
-it ran 0.26 m outside at 0.9 and 0.22 m at 0.8; on snow falling 2° to the outside of the turn, 0.21 m with no slide at
-0.8, against 0.46 m and a slide at 0.9 and 3.54 m at all of it. Its turns are 89 % (√0.8) of the speed all of it gives.
+it ran 0.26 m outside at 0.9 and 0.22 m at 0.8. On a plane falling 2° to the outside of the turn where it enters, it
+ran 0.21 m outside with no slide at 0.8, against 0.46 m and a slide at 0.9 and 3.54 m at all of it; I17's ride review,
+on a cone falling 2° to the outside all the way round, found 0.22, 0.57 and 5.21 m. Its turns are 89 % (√0.8) of the
+speed all of it gives. These are at the plan's speed, as `test_contracts.gd` holds the rider to it with the boost. The
+autopilot brakes only from 1.5 m/s over that speed (`BRAKE_SLACK`), 12–20 % of the snowskate's turn speeds, so down a
+slope it comes into a tight turn faster and still runs wide: in the review's rides, 2.30 m outside a 20 m turn and
+2.13 m outside a 40 m turn at the foot of an 8° ramp (5.43 and 8.20 m on `main` before I17), 0.29 m outside a 60 m one
+(3.62 m). Task I23 has the slack.
 
 **The deck turns apart from the rider.** In the air U is a kickflip, O a heelflip, M a pop shove-it (a half turn under
 the feet) and N a 360 shove-it; on a pad B, X, the left shoulder and d-pad up. They add up: U and N together are a 360
@@ -4010,9 +4016,11 @@ Known limits:
 - The 3× relief triples the grade of every knuckle and drop, and the landings off them are that much
   harder: 11 of the 274 runs have a fall on skis and 9 on the snowboard (Falls the autopilot still takes, below).
 - The autopilot holds 6 m/s² in turns, the snowskate 0.8 of what its edges hold (2.7 m/s² on the flat, I17), and at
-  most 26 m/s. The share leaves the snowskate's edges room for snow falling about 2° across a turn, which the plan
-  doesn't read; steeper across it the deck slides out of the turn (4° to its outside: one slide, 0.34 m outside a
-  60 m turn). It plans on the snow under the line, read once
+  most 26 m/s. At the plan's speed the share leaves the snowskate's edges room for snow falling about 2° across a
+  turn, which the plan doesn't read; steeper across it the deck slides out of the turn (4° to its outside: one slide,
+  0.34 m outside a 60 m turn). The autopilot brakes only from 1.5 m/s over the plan's speed, so down a slope the
+  snowskate comes into turns tighter than about 60 m over its share and runs up to 2.3 m wide of them (I23). It plans
+  on the snow under the line, read once
   per run every 0.5 m: the higher of Terrain3D's height and a ray from just over the line (decks, roofs,
   water), since the line's own points can be 6 m apart. Wherever the snow steepens by more than 8° within
   half a metre, it flies the profile from that lip at every speed from 3 to 27 m/s and brakes to
