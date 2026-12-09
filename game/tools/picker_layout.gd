@@ -1,16 +1,19 @@
 ## The run picker's layout (task U2), for test_events.gd on Seattle and test_resort_events.gd on Crystal: at
-## 1920 x 1080 and 1280 x 720, with the career at its widest (a clean and an assisted best with every assist on the
-## longest-named run and on its Trick variant, and a best and a medal of each category on every event) and every fold
-## open, every button in the scroll lies inside the scroll's visible rect, the scroll inside the screen, nothing scrolls
-## sideways, and each button's text fits it, its wrapped lines too. Headless Godot shapes text as a display does, so the
-## widths are a display's; it draws nothing. What the check changed (the career, the bests, the folds, the root's size) goes
-## back as it was before it returns.
+## 1920 x 1080, 1280 x 720 and 2560 x 1080, with the career at its widest (a clean and an assisted best with every assist
+## on the longest-named run and on its Trick variant, and a best and a medal of each category on every event) and every
+## fold open, every button in the scroll lies inside the scroll's visible rect, the scroll inside the screen, nothing
+## scrolls sideways, each button's text fits it, its wrapped lines too, and no wrap parts a count (task U7, _parted()).
+## Headless Godot shapes text as a display does, so the widths are a display's; it draws nothing. What the check changed
+## (the career, the bests, the folds, the root's size) goes back as it was before it returns.
 extends RefCounted
 
 const Bests = preload("res://scripts/bests.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 
-const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
+const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080)]
+## Words a row's wrap must not part that hold no figure (_parted()): the biathlon's two stances, which U2's frames showed
+## as "prone and / standing".
+const PHRASES := ["prone and standing"]
 ## Every assist a result can use (scoring.gd's assists()): the longest assisted line.
 const EVERY_ASSIST: Array[String] = [Bests.BOOST, Bests.WEB]
 ## The widest values each best can show: a time over a minute, a place, a judged score, survival's time and kills, and
@@ -106,6 +109,7 @@ static func _inside(ride: Node, size: Vector2i, longest, check: Callable) -> boo
 		view.size.x -= bar.size.x
 	var outside := {}  # each kind of row: [how many past the edge, how many, the widest past it]
 	var cut := PackedStringArray()
+	var parted := PackedStringArray()
 	var buttons := 0
 	var lines := 0
 	for c: Control in scroll.find_children("*", "Control", true, false):
@@ -126,6 +130,8 @@ static func _inside(ride: Node, size: Vector2i, longest, check: Callable) -> boo
 			lines += fit.lines
 			if not fit.ok:
 				cut.append("%s '%s': %s" % [c.name, _first(c.text), fit.why])
+			for p in fit.parted:
+				parted.append("%s '%s': %s" % [c.name, _first(c.text), p])
 	var row: Node = ride.picker.menu_list.get_child(ride.courses.find(longest))
 	# With sideways scroll off the scroll widens to its widest row, so a row that doesn't wrap shows here, not as one past it.
 	var ok: bool = check.call("%d x %d: the scroll %.0f px wide (%.0f wanted) at x %.0f on a %.0f x %.0f screen, sideways scroll %s"
@@ -142,13 +148,16 @@ static func _inside(ride: Node, size: Vector2i, longest, check: Callable) -> boo
 			% [size.x, size.y, buttons, lines, view.position.x, view.end.x, "; ".join(past) if not past.is_empty() else "none"], buttons > 0 and past.is_empty()) and ok
 	ok = check.call("%d x %d: every button's text fits it (cut: %s)" % [size.x, size.y, ", ".join(cut.slice(0, 6)) + (" and %d more" % (cut.size() - 6) if cut.size() > 6 else "")],
 			cut.is_empty()) and ok
+	ok = check.call("%d x %d: no wrap parts a count, a figure from the word beside it or %s (parted: %s)" % [size.x, size.y,
+			" or ".join(PHRASES.map(func(p): return "\"%s\"" % p)), _some(parted)], parted.is_empty()) and ok
 	var run: Button = row.get_child(0)
 	var trick: Button = row.get_node("Trick")
 	return check.call("%d x %d: the longest-named run's row, %s and its Trick, %s" % [size.x, size.y, _shown(run), _shown(trick)], true) and ok
 
 
 ## Whether button b shows all of its text: shaped as the button shapes it, wrapped to its width if it wraps, every line
-## no wider than the button's inside and all of them no taller. {ok, lines, why}
+## no wider than the button's inside and all of them no taller; and the counts its wraps part (_parted()).
+## {ok, lines, why, parted}
 static func _fits(b: Button) -> Dictionary:
 	var inner := b.size - b.get_theme_stylebox("normal").get_minimum_size()
 	var p := TextParagraph.new()
@@ -162,7 +171,43 @@ static func _fits(b: Button) -> Dictionary:
 		w = maxf(w, p.get_line_width(i))
 	var h := p.get_size().y
 	var ok := w <= inner.x + 0.5 and h <= inner.y + 0.5 and not b.clip_text
-	return {"ok": ok, "lines": p.get_line_count(), "why": "%d lines, %.0f x %.0f px of text in %.0f x %.0f" % [p.get_line_count(), w, h, inner.x, inner.y]}
+	return {"ok": ok, "lines": p.get_line_count(), "why": "%d lines, %.0f x %.0f px of text in %.0f x %.0f" % [p.get_line_count(), w, h, inner.x, inner.y],
+			"parted": _parted(b.text, p)}
+
+
+## The counts that paragraph p's wraps part in text, each as "spots 0 of / 2" (task U7). At each wrap, a line that starts
+## where no new line does, on one space between two words, the word that ends the line and the one that starts the next
+## must not be a figure and the word beside it; and none of PHRASES may lie across any wrap. A run of spaces parts the
+## things a row lists ("ferry   312 m drop"), as on the HUD, so a wrap there parts no count, and a figure that ends a line
+## before a comma or a full stop ends its count, as "Gold 1, / Bronze 2" does. The text may hold no-break spaces where it
+## reads spaces.
+static func _parted(text: String, p: TextParagraph) -> Array:
+	var plain := text.replace(" ", " ")
+	var out := []
+	for i in range(1, p.get_line_count()):
+		var from := p.get_line_range(i - 1).x
+		var at := p.get_line_range(i).x
+		if at <= 0 or at >= plain.length() or plain[at - 1] == "\n":
+			continue
+		var before := plain.substr(from, at - from).strip_edges(false, true)
+		var after := plain.substr(at).strip_edges(true, false)
+		var gap := (at - from - before.length()) + (plain.length() - at - after.length())
+		var tail := before.get_slice(" ", before.get_slice_count(" ") - 1)
+		var head := after.get_slice("\n", 0).get_slice(" ", 0)
+		if gap == 1 and ((tail != "" and tail[-1].is_valid_int()) or (head != "" and head[0].is_valid_int())):
+			out.append("\"%s / %s\"" % [tail, head])
+		for phrase: String in PHRASES:
+			var k := plain.find(phrase)
+			if k >= 0 and k < at and at < k + phrase.length():
+				out.append("\"%s\" across a wrap" % phrase)
+	return out
+
+
+## The first six of what, and how many more.
+static func _some(what: PackedStringArray) -> String:
+	if what.is_empty():
+		return "none"
+	return "; ".join(what.slice(0, 6)) + (" and %d more" % (what.size() - 6) if what.size() > 6 else "")
 
 
 ## Which kind of row c is, for the report: a run, its Trick, an event, a bus, a fold's toggle or a heading.

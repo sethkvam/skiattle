@@ -27,6 +27,7 @@ func _init(the_ride) -> void:
 	ride = the_ride
 	name = "Lobby"
 	visible = false
+	add_to_group("hud_pages")  # the HUD's lines go down while it's up (hud.gd's PAGES, task U7)
 
 
 func _ready() -> void:
