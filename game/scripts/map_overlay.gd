@@ -2,7 +2,9 @@ extends Control
 ## The map over the ride (task R2): the ground from above, north up, with the streets and the runs' lines
 ## baked into it, and over that the rider, the run starts, the bus stops and the event gates of a
 ## FreeRide.Places, the named ones with their names placed clear of each other (labels(), task U4). G opens
-## it while free-riding and it keeps nothing from the ride.
+## it while free-riding and it keeps nothing from the ride. It shades the whole screen, as a page does, so the HUD's lines
+## go down while it's up (hud.gd's covered(), task U7), as they are in the heli's pick, and its key line has the bottom
+## edge, where the HUD's legend stood, to itself.
 ##
 ## pick() asks the player for a place on it, with the mouse, or with the steering keys or stick and Enter or
 ## A, and hands back {x, z, mark}: the menu's free-ride start uses it, and so does the heli. A pick near a
@@ -31,6 +33,12 @@ const COLOR_SHADE := 0.35   # how dark a slope facing away from the light goes, 
 const LABEL_PX := 14        # the named marks' names, px
 const LABEL_OUTLINE_PX := 4 # their black outline, px across, half of it each side of the glyphs
 const LABEL_GAP_PX := 2.0   # px between a mark's symbol and its name
+const RUN_PX := 5.0         # px from a named run start's middle to its dot's edge; an unnamed one's is half that
+## px from the rider's point to the you-are-here's tip (rider_polygon()): a named run start's dot and the gap its name keeps
+## from it, the least room any name leaves round its own mark, so that standing on a named mark, as a free-ride or the heli
+## starts the rider, it reaches no name whichever way it faces (task U7: at 13 px its tip touched the "F" of "First Hill
+## to Smith Tower"). Names keep NEAR_PX from every other mark's symbol, which leaves more.
+const RIDER_PX := RUN_PX + LABEL_GAP_PX
 const MERGE_PX := 10.0      # px between named marks that sit on each other's symbols (a gate's reaches 9): one label names them
 const NEAR_PX := 6.0        # px a name keeps from other marks' symbols, three times LABEL_GAP_PX, so that its own is the nearest
 const KINDS := ["gate", "stop", "run", "lift"]  # the order names are placed in: the events, the buses, the runs, the lifts' tops
@@ -65,6 +73,7 @@ func setup(p, terrain: Node) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # it's in the tree by now: its offsets go too
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	add_to_group("hud_pages")  # the HUD's lines go down while it's up (hud.gd's PAGES, task U7)
 
 
 ## The metres the terrain's regions cover.
@@ -261,12 +270,10 @@ func _draw() -> void:
 			if l.placed:
 				_draw_label(font, l)
 	if rider and rider.visible:
-		var at := to_px(rider.global_position)
 		var way := Vector2.UP
 		if "heading" in rider:
 			way = Vector2(rider.heading.x, rider.heading.z).normalized()
-		var side := way.orthogonal()
-		draw_colored_polygon(PackedVector2Array([at + way * 13.0, at - way * 8.0 + side * 8.0, at - way * 8.0 - side * 8.0]), COLOR_RIDER)
+		draw_colored_polygon(rider_polygon(to_px(rider.global_position), way), COLOR_RIDER)
 	var help := "Run start: green   Bus stop: blue   Event gate: gold   Lift's top: purple"
 	if picking:
 		draw_line(cursor + Vector2.LEFT * 14.0, cursor + Vector2.RIGHT * 14.0, Color.WHITE, 2.0)
@@ -284,7 +291,7 @@ func _draw_mark(m: Dictionary) -> void:
 	var at := to_px(m.pos)
 	match m.kind:
 		"run":
-			draw_circle(at, 5.0 if m.major else 2.5, COLOR_RUN)
+			draw_circle(at, RUN_PX if m.major else RUN_PX / 2.0, COLOR_RUN)
 		"stop":
 			draw_rect(Rect2(at - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), COLOR_STOP)
 		"gate":
@@ -293,12 +300,20 @@ func _draw_mark(m: Dictionary) -> void:
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -8.0), at + Vector2(7.0, 5.0), at + Vector2(-7.0, 5.0)]), COLOR_LIFT)
 
 
+## The you-are-here at px at, pointing way: a triangle RIDER_PX from at to its tip, its back corners nearer, in the shape
+## it had before U7 (13 px to the tip, its back corners 8 px back and 8 to each side).
+static func rider_polygon(at: Vector2, way: Vector2) -> PackedVector2Array:
+	var side := way.orthogonal()
+	var back := RIDER_PX * 8.0 / 13.0
+	return PackedVector2Array([at + way * RIDER_PX, at - way * back + side * back, at - way * back - side * back])
+
+
 ## The px a mark's symbol covers, as _draw_mark() draws it.
 func symbol_rect(m: Dictionary) -> Rect2:
 	var at := to_px(m.pos)
 	match m.kind:
 		"run":
-			var h := 5.0 if m.major else 2.5
+			var h := RUN_PX if m.major else RUN_PX / 2.0
 			return Rect2(at - Vector2(h, h), Vector2(2.0 * h, 2.0 * h))
 		"stop":
 			return Rect2(at - Vector2(6.0, 6.0), Vector2(12.0, 12.0))
