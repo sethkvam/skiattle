@@ -29,9 +29,11 @@ const V_CAP := 26.0  # ... and m/s it goes at most, as v_cap starts
 ## the steering nothing to take back the way it lags the line: in test_contracts.gd's 60 m turn on flat snow the
 ## snowskate ran 1.45 m outside. Its widest there by share (task I17, 2026-12-08): 1.07 m at 0.99, 0.64 at 0.97, 0.44 at
 ## 0.95, 0.33 at 0.93, 0.26 at 0.9, 0.22 at 0.8, 0.17 at 0.7, so the steering wants about a tenth. The other tenth is for
-## snow falling across the line, whose pull the edges hold first: on snow falling 2° to the outside of the turn 0.8 rode
-## 0.21 m outside with no slide, where 0.9 slid and ran 0.46 m out and all of it 3.54 m; at 4°, 0.34 m with a slide
-## (0.7: 0.16 m and none). Its turns are √0.8, 89 %, of the speed all of it gives.
+## snow falling across the line, whose pull the edges hold first: on a plane falling 2° to the outside of the turn where
+## it enters, 0.8 rode 0.21 m outside with no slide, where 0.9 slid and ran 0.46 m out and all of it 3.54 m; at 4°,
+## 0.34 m with a slide (0.7: 0.16 m and none). Its turns are √0.8, 89 %, of the speed all of it gives. All of these are
+## at allowed()'s speed, which the test holds with the boost: drive() brakes only from BRAKE_SLACK over it, which down a
+## slope brings the snowskate into turns tighter than about 60 m over its share (task I23).
 const EDGE_SHARE := 0.8
 const STEER_GAIN := 2.5  # steer per radian the way it wants to go is off its heading, up to full steer
 const RUN_IN_M := 100.0  # m before water it brakes only for lips, to land short of a crash (Rider.EFH_CRASH)
