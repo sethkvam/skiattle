@@ -50,12 +50,12 @@
   "Kinnear Park slopestyle": {
    "width_m": {
     "p10": 10.5,
-    "median": 18.2,
+    "median": 18.4,
     "p90": 30.6,
-    "min": 4.4
+    "min": 5.8
    },
    "share_at_least": {
-    "20": 0.37,
+    "20": 0.39,
     "30": 0.13
    },
    "step_m": 10.0,
