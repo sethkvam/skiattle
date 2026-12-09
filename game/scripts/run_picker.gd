@@ -22,6 +22,10 @@ const UNDER := "\n      "
 ## before U2. The modes keep more (a cross's qualification_s, a race's time_s, a survival's level) that it doesn't show.
 const KEPT := {"banked_slalom": ["time_s"], "timed": ["time_s"], "cross": ["place"], "race": ["place"], "slopestyle": ["score"],
 		"big_air": ["score"], "freeride": ["score", "time_s"], "biathlon": ["time_s"], "survival": ["survived_s"]}
+## Words a row reads as one that hold no figure, kept on one line by whole(): the biathlon's two stances.
+const WHOLE := ["prone and standing"]
+## A lone space between a figure and the word beside it, which whole() makes a no-break one.
+static var _beside_figure := RegEx.create_from_string("(?<=\\d) (?=\\S)|(?<=\\S) (?=\\d)")
 
 var ride                      # scripts/ride.gd
 var box: VBoxContainer        # the panel's column: the title, then each row under it
@@ -285,8 +289,8 @@ func fill_runs() -> void:
 		var c = courses[i]
 		var b := _wraps(Button.new())
 		var key := "%d  " % ((i + 1) % 10) if i < 10 else "    "
-		b.text = "%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
-				c.points[0].y - c.points[-1].y, c.length / 1000.0, ride.spot_book.run_text(c), Bests.line(ride.best, ride.timed_ride.best_key(c), _shown_time, UNDER)]
+		b.text = whole("%s%s%s   %.0f m drop, %.1f km%s%s" % [key, RATING_MARK.get(c.rating, ""), c.name,
+				c.points[0].y - c.points[-1].y, c.length / 1000.0, ride.spot_book.run_text(c), Bests.line(ride.best, ride.timed_ride.best_key(c), _shown_time, UNDER)])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(ride.start_run.bind(c))
@@ -304,8 +308,8 @@ func fill_runs() -> void:
 			var b := _wraps(Button.new())
 			b.name = "Bus_%s" % r.key
 			var closed: String = ride.route_closed(r)  # in Career, the goals that open it (scripts/goals.gd)
-			b.text = "Bus to %s%s\n    %s%s" % [r.title, "   (closed)" if closed != "" else "", maps.describe(r),
-					"\n    " + closed.replace("\n", "\n    ") if closed != "" else ""]
+			b.text = whole("Bus to %s%s\n    %s%s" % [r.title, "   (closed)" if closed != "" else "", maps.describe(r),
+					"\n    " + closed.replace("\n", "\n    ") if closed != "" else ""])
 			b.disabled = closed != ""
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.add_theme_font_size_override("font_size", 18)
@@ -423,7 +427,7 @@ func _event_buttons(e: Dictionary, v: String) -> Array:
 		b.name = "Event_%s" % id
 		var held := why if why != "" or kind == "" or ride.progression.profile_open(kind) else \
 				"the %s: %s" % [kind, ride.progression.profile_goal(kind)]  # an event's own rider the goals keep closed
-		b.text = "    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % held if held != "" else "", event_results(e, kind)]
+		b.text = whole("    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % held if held != "" else "", event_results(e, kind)])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 20)
 		b.disabled = held != ""
@@ -462,7 +466,7 @@ func _fold(key: String, fold_title: String, items: VBoxContainer, buttons: Array
 	t.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	t.add_theme_font_size_override("font_size", 20)
 	var said := "%s: %d%s" % [fold_title, buttons.size(), _medals_held(buttons)]
-	t.text = "    %s %s" % ["▾" if open else "▸", said]
+	t.text = whole("    %s %s" % ["▾" if open else "▸", said])
 	fold.add_child(t)
 	items.name = "Items"
 	items.visible = open
@@ -470,7 +474,7 @@ func _fold(key: String, fold_title: String, items: VBoxContainer, buttons: Array
 	t.toggled.connect(func(on: bool) -> void:
 		_folds_open[key] = on
 		items.visible = on
-		t.text = "    %s %s" % ["▾" if on else "▸", said])
+		t.text = whole("    %s %s" % ["▾" if on else "▸", said]))
 	return fold
 
 
@@ -504,10 +508,21 @@ func _heading(text: String, size := 22) -> Label:
 
 
 ## A button in the scroll: its text wraps at the width the scroll gives it, so the button asks for no width of its own
-## and its row can't push the scroll past the panel (task U2).
+## and its row can't push the scroll past the panel (task U2). Its text goes through whole() as it is written.
 static func _wraps(b: Button) -> Button:
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
+
+
+## A wrapping row's text with each count kept on one line (task U7): every lone space between a figure and the word
+## beside it, and those in WHOLE's phrases, made no-break spaces, which the text server doesn't wrap at. So "spots 0 of 2",
+## "1.2 km" and "16 riders" stay whole at any width and on any map, and a row wraps at the runs of spaces that part what it
+## lists, or between words, as before. At 760 px U2's frames parted "spots 0 of / 2" and "prone and / standing"; widening the
+## panel (805 px was asked) would only move such wraps to other names.
+static func whole(text: String) -> String:
+	for phrase: String in WHOLE:
+		text = text.replace(phrase, phrase.replace(" ", " "))
+	return _beside_figure.sub(text, " ", true)
 
 
 ## An event's format, for the menu: its button's first line. kind: the rider of its own it is ridden on, if any.

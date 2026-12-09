@@ -7,7 +7,8 @@ extends Node3D
 ## and the json are all there is. A map without the glb, built before them, has no secrets.
 ## A door is a pane of the wall's own glass with no collision, so nothing shows it. It slides away (hides) as
 ## someone comes near, and stays open once it has been found. Riding in through either door is the find: it is
-## saved like a best time (save_path), and found_courses() then offers the building's run.
+## saved like a best time (save_path), found_courses() then offers the building's run, and the ride's HUD puts up its
+## banner (hud.gd's find line, in its stacks since task U7, where it can't print over the run picker or the other lines).
 ## An elevator takes whoever rides into its car where it is boarded, along the shaft, and lets them out at its other end;
 ## the empty car then goes back. The library's and Suzzallo's go up from a lobby; the Space Needle has two, one up its core
 ## to the observation deck and one down from it.
@@ -32,7 +33,6 @@ const LIFT_Y := 1.0        # m over its floor that counts as on it
 const LIFT_SETTLE_S := 0.6 # s to stand the rider in the middle before it goes up
 const LEAVE_MS := 1.0      # m/s the rider is let out at
 const INSIDE_M := 150.0    # m within which the inside is drawn and lit
-const TOAST_S := 6.0       # s the find stays on the screen
 const LAMP_RANGE := 26.0
 const LAMP_ENERGY := 1.4
 
@@ -54,8 +54,6 @@ var _lamps := {}           # id -> Node3D of its lamps
 var _doors := []           # [{"pane", "at": Vector3, "find": Vector3, "id"}]
 var _lifts := []           # [{"car", "at", "to", "exit", "speed", "id", "y"}]: boarded at, lets out at to, y where its car stands
 var _carry := {}           # the ride in progress: {lift, t, from, y, at}
-var _toast: Label
-var _toast_s := 0.0
 
 
 ## Add the map's secrets to its root, and return them; null when the map has none built yet.
@@ -105,7 +103,6 @@ func _ready() -> void:
 			_cut_terrain(terrain, b.holes, b.get("lowered", []))
 		if is_found(b.id):
 			_mark(b.id)
-	_build_toast()
 
 
 func is_found(id: String) -> bool:
@@ -144,9 +141,6 @@ func lifting() -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	_toast_s = maxf(_toast_s - delta, 0.0)
-	if _toast:
-		_toast.visible = _toast_s > 0.0
 	var who := _who()
 	if not _carry.is_empty():
 		_ride(delta)
@@ -184,14 +178,15 @@ func _find(id: String) -> void:
 	finds[id] = {"unix": int(Time.get_unix_time_from_system())}
 	_save()
 	_mark(id)
-	var name_of := id
+	found.emit(id)
+
+
+## A building's name, as its sign and the ride's HUD give it (hud.gd's find line): the id when no building has it.
+func name_of(id: String) -> String:
 	for b in buildings:
 		if b.id == id:
-			name_of = b.name
-	if _toast:
-		_toast.text = "You found the %s\nIt is on the run list now" % name_of
-		_toast_s = TOAST_S
-	found.emit(id)
+			return b.name
+	return id
 
 
 ## A found building's door stands open, with its name over it.
@@ -325,23 +320,6 @@ func _build_sign(b: Dictionary, inside: Node3D) -> void:
 	l.rotation.y = atan2(out.x, out.z)
 	l.visible = false
 	inside.add_child(l)
-
-
-func _build_toast() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	_toast = Label.new()
-	_toast.anchor_left = 0.5
-	_toast.anchor_right = 0.5
-	_toast.anchor_top = 0.18
-	_toast.anchor_bottom = 0.18
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.add_theme_font_size_override("font_size", 34)
-	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
-	_toast.add_theme_constant_override("outline_size", 6)
-	_toast.visible = false
-	layer.add_child(_toast)
 
 
 func _load() -> void:
