@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: City map
 Needs: F3
-Branch: -
+Branch: night/R7-kinnear-and-interlaken-falls-from-the-game-s-start
 
 ## Task
 
