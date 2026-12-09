@@ -76,7 +76,8 @@ ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "
 # the line from its start, so the readings past the new start fall where they fell, and its plan stays (start_at).
 # "grade" names stretches ((e, n), (e, n)) of the line whose ground 50_export_engine.groom() grades straight between
 # the two ends, where the lidar shows a steady street or path that the engine's ground has stepped: James Street, where
-# the DEM's gap fill stepped it, and the Interlaken ravine, where groom's levelling across the line ended in a shelf.
+# the DEM's gap fill stepped it, the Interlaken ravine, where groom's levelling across the line ended in a shelf, and
+# 7th Avenue West's sidewalk on Kinnear Park's run, where the 2 m grid averaged the bank beside it into a hollow.
 WALK = [(549379.0, 5273087.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
         (549398.0, 5272998.0), (549379.0, 5273001.0), (549356.0, 5273000.0), (549338.0, 5272993.0),
         (549318.0, 5272986.0)]
@@ -149,7 +150,9 @@ RUNS = {
                 ("x", "West Olympic Place", "5th Avenue West"), ("pt", 548037.9, 5274908.3),
                 ("line", 548039.0, 5274821.1), ("line", 548038.3, 5274775.4),        # down the street, not the
                 ("line", 548006.6, 5274775.2), ("pt", 547798.0, 5274779.0),          # sidewalks by the walls
-                ("pt", 547452.0, 5274996.0)]},
+                ("pt", 547452.0, 5274996.0)],
+        "grade": [((547632.9, 5275146.3), (547622.2, 5275127.0))]},                # 7th Avenue West's sidewalk,
+                                                                                    # 255-277 m (task R7)
     "High Point to the Fauntleroy ferry": {
         "about": "West Seattle: from the High Point library down Graham Street to Fauntleroy Way, through Morgan "
                  "Junction and into Lincoln Park at its north end, along the bluff-top trail and down the bluff "
