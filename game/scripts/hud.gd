@@ -1,9 +1,13 @@
 extends CanvasLayer
 ## The ride's HUD (task P3, out of scripts/ride.gd): the riding layer's labels and its two stacks, the trick line and its
 ## toasts, the heat's places (scripts/race_ride.gd writes them), a free-ride's, a survival's and a biathlon's lines, the
-## biathlon's sight, and the bus prompt at a stop (scripts/maps.gd's prompt(), task U6). It writes labels from what the ride
-## exposes (scripts/ride.gd) and what a format hands it (scripts/ride_mode.gd's hud()), and moves
-## nothing, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
+## biathlon's sight, the bus prompt at a stop (scripts/maps.gd's prompt(), task U6), and the banner a secret building's
+## find puts up (scripts/secrets.gd's found, task U7). It writes labels from what the ride exposes (scripts/ride.gd) and
+## what a format hands it (scripts/ride_mode.gd's hud()), and moves nothing, so a change here needs no ride review
+## (docs/OVERNIGHT.md, Review).
+##
+## A page over the screen (PAGES: the controls page, the free-ride's map, the settings, the lobby) takes the HUD's lines down while it is up
+## (covered(), task U7), rather than have them read through it.
 
 const Rider = preload("res://scripts/rider.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
@@ -13,9 +17,16 @@ const NameTags = preload("res://scripts/name_tags.gd")
 
 const BAR_W := 800.0    # px, the bars' column
 const TRICK_W := 1000.0 # px, the trick line, which a long landing wraps to
+const FIND_S := 6.0     # s a secret building's find stays up, as it did on secrets.gd's own layer before U7
+const MENU_GAP := 24.0  # px from the run picker to the menu's column, and from the column to the screen's edge
+## The pages over the HUD (task U7), as a group: a Control in it covers the screen while it shows, and the HUD's lines go
+## down under it (covered()), the riding layer's and the menu's. Each joins it in its own script: the controls page, the
+## free-ride's map, the settings and the multiplayer lobby.
+const PAGES := &"hud_pages"
 
 var ride                          # scripts/ride.gd, whose state the labels show
 var riding: Control               # the riding layer, shown or hidden as each State enters (ride.gd's ENTER)
+var lines: Control                # all the riding layer holds, down while a page covers the screen (covered(), U7)
 var tags: Control                 # the riders' name tags (scripts/name_tags.gd), under the riding layer's lines
 var top: Label
 var speed: Label
@@ -29,9 +40,14 @@ var legend: Label                # the keys every ride has, on the bottom line
 var trick_keys: Label
 var trick: Label
 var bus_line: Label          # the bus prompt at a stop (scripts/maps.gd's prompt()), under the trick line (U6)
-var menu_bus_line: Label     # the same at the menu, where the riding layer is down: at the top centre, over the run picker
+var find_line: Label         # a secret building's find, under the bus prompt (U7)
+var menu_lines: VBoxContainer  # the menu's column, right of the run picker, where the riding layer is down (_place_menu())
+var menu_bus_line: Label     # the bus prompt there
+var menu_find_line: Label    # and a find, under it
 var trick_text := ""
 var trick_until := 0         # physics frame the landing line shows until
+var find_text := ""
+var find_until := 0          # physics frame the find shows until
 var positions: Label
 var reticle: Label           # the biathlon's sight on the mat, made the first time
 var survival_hud: Control    # a survival's own layer, made the first time
@@ -50,30 +66,37 @@ func _init(the_ride) -> void:
 
 
 ## The riding layer: the riders' name tags under everything, the clock top left, the speed top right, the count in the
-## middle, and the two stacks with the distance and its bar in the bars' column. The run picker and the pause go over it
-## (ride_setup.gd's setup()).
+## middle, and the two stacks with the distance and its bar in the bars' column, all in its lines, which a page takes
+## down. The run picker and the pause go over it (ride_setup.gd's setup()). A secret building's find is put up here.
 func build() -> void:
 	riding = Control.new()
 	riding.name = "Riding"
 	riding.set_anchors_preset(Control.PRESET_FULL_RECT)
 	riding.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(riding)
+	lines = Control.new()
+	lines.name = "Lines"
+	lines.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	riding.add_child(lines)
 	tags = NameTags.new(ride)
-	riding.add_child(tags)
-	top = label(riding, 30, Vector2(24, 16))
-	speed = label(riding, 44, Vector2(0, 12))
+	lines.add_child(tags)
+	top = label(lines, 30, Vector2(24, 16))
+	speed = label(lines, 44, Vector2(0, 12))
 	speed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	speed.offset_left = -320
 	speed.offset_right = -24
-	middle = label(riding, 48, Vector2.ZERO)
+	middle = label(lines, 48, Vector2.ZERO)
 	middle.set_anchors_preset(Control.PRESET_CENTER)
 	middle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	middle.offset_left = -600
 	middle.offset_right = 600
 	middle.offset_top = -160
-	_build_stacks(riding)
-	_build_bus()
+	_build_stacks(lines)
+	_build_menu_lines()
+	if ride.secrets:
+		ride.secrets.found.connect(_on_found)
 	distance = label(bars, 22, Vector2.ZERO)
 	distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	progress = ProgressBar.new()
@@ -124,37 +147,78 @@ func _build_stacks(layer: Control) -> void:
 	keys.add_theme_constant_override("separation", legend.get_theme_constant("line_spacing"))
 
 
-## The bus prompt's two homes (U6), which _process() fills from the Maps autoload. In a free-ride it is a line of the top
-## column, under the trick line (build_trick() moves that first) and over a Trick run's score and the spot line, so it pushes
-## them along rather than printing over the trick line, as Maps' own label at y 70 did. At the menu the riding layer is down,
-## and the line stands on the HUD's own layer where the top column would start, over the run picker's top. Both are TRICK_W
-## wide and wrap.
-func _build_bus() -> void:
+## The two lines that show at the menu as well as on a ride, each with a home in both, which _process() fills: the bus
+## prompt (U6) from the Maps autoload, and a secret building's find (U7). On a ride they are lines of the top column, under
+## the trick line (build_trick() moves that first) and over a Trick run's score and the spot line, so they push those along
+## rather than print over the trick line, as Maps' own label at y 70 did, or over the spot line, as the find's at a fifth of
+## the screen's height did. At the menu the riding layer is down, and they stand in a column of the HUD's own layer at the
+## top column's height, right of the run picker (_place_menu()), where the find once printed over the picker's right edge.
+## All are TRICK_W wide at most and wrap. The find reads as one line at the bus prompt's size; on secrets.gd's layer it was
+## two at 34 px, which in the column would push it down into the middle line with every line in it at its longest.
+func _build_menu_lines() -> void:
 	bus_line = label(top_lines, 30, Vector2.ZERO)
 	bus_line.name = "BusLine"
-	menu_bus_line = label(self, 30, Vector2.ZERO)
+	find_line = label(top_lines, 30, Vector2.ZERO)
+	find_line.name = "FindLine"
+	menu_lines = VBoxContainer.new()
+	menu_lines.name = "MenuLines"
+	menu_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(menu_lines)
+	menu_bus_line = label(menu_lines, 30, Vector2.ZERO)
 	menu_bus_line.name = "MenuBusLine"
-	menu_bus_line.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	menu_bus_line.offset_left = -TRICK_W / 2.0
-	menu_bus_line.offset_right = TRICK_W / 2.0
-	menu_bus_line.offset_top = top_lines.offset_top
-	for l: Label in [bus_line, menu_bus_line]:
+	menu_find_line = label(menu_lines, 30, Vector2.ZERO)
+	menu_find_line.name = "MenuFindLine"
+	for l: Label in [bus_line, find_line, menu_bus_line, menu_find_line]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.visible = false
 
 
+## A secret building found (scripts/secrets.gd's found): its banner for FIND_S, on a ride or at the menu.
+func _on_found(id: String) -> void:
+	find_text = "You found the %s. It is on the run list now." % ride.secrets.name_of(id)
+	find_until = Engine.get_physics_frames() + int(FIND_S * Engine.physics_ticks_per_second)
+
+
+## Whether a page covers the screen: a Control of PAGES under this HUD that shows. The HUD's lines go down while one does.
+func covered() -> bool:
+	for page in get_tree().get_nodes_in_group(PAGES):
+		if page is CanvasItem and page.visible and is_ancestor_of(page):
+			return true
+	return false
+
+
 ## The bus prompt, read from the Maps autoload rather than written by it: Maps is kept across a bus ride and this HUD isn't.
 ## As an autoload it works out the stop each frame before the map's nodes run. In the top column while the riding layer is
-## up, else at the top centre (_build_bus()).
+## up, else in the menu's column (_build_menu_lines()); and a find the same way. The lines of both go down while a page
+## covers the screen (covered()).
 func _process(_delta: float) -> void:
 	if bus_line == null:
 		return
+	var up := not covered()
+	lines.visible = up
+	menu_lines.visible = up and not riding.visible
 	var line: String = ride.maps.prompt() if ride.maps else ""
-	bus_line.text = line
-	bus_line.visible = line != ""
-	menu_bus_line.text = line
-	menu_bus_line.visible = line != "" and not riding.visible
+	var find := find_text if Engine.get_physics_frames() < find_until else ""
+	for pair: Array in [[bus_line, menu_bus_line, line], [find_line, menu_find_line, find]]:
+		for l: Label in pair.slice(0, 2):
+			l.text = pair[2]
+			l.visible = pair[2] != ""
+	if menu_lines.visible:
+		_place_menu()
+
+
+## The menu's column: at the top column's height, centred in the room right of the run picker, MENU_GAP from the picker and
+## from the screen's edge, and TRICK_W wide at most. The picker keeps its place while hidden (the free camera's view, a
+## heli's flight), so the column does too.
+func _place_menu() -> void:
+	if ride.picker == null:
+		return
+	var left: float = ride.picker.get_global_rect().end.x + MENU_GAP
+	var right: float = menu_lines.get_viewport_rect().size.x - MENU_GAP
+	var w := minf(TRICK_W, right - left)
+	menu_lines.position = Vector2((left + right - w) / 2.0, top_lines.offset_top)
+	menu_lines.size = Vector2(w, 0.0)
 
 
 ## A HUD label: outlined, at size px, at pos in parent, and letting the mouse through.
@@ -190,7 +254,7 @@ func build_trick() -> void:
 
 ## The heat's places, under the speed.
 func build_positions() -> void:
-	positions = label(riding, 26, Vector2.ZERO)
+	positions = label(lines, 26, Vector2.ZERO)
 	positions.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	positions.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	positions.offset_left = -420
@@ -377,7 +441,7 @@ func update_biathlon(race) -> void:
 
 ## The sight in the middle of the riding layer, made the first time the rider is on the mat.
 func build_reticle() -> void:
-	reticle = label(riding, 40, Vector2.ZERO)
+	reticle = label(lines, 40, Vector2.ZERO)
 	reticle.text = "+"
 	reticle.set_anchors_preset(Control.PRESET_CENTER)
 	reticle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -395,7 +459,7 @@ func _build_survival() -> void:
 	survival_hud.name = "SurvivalHUD"
 	survival_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	survival_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	riding.add_child(survival_hud)
+	lines.add_child(survival_hud)
 	health_bar = ProgressBar.new()
 	health_bar.name = "HealthBar"
 	health_bar.show_percentage = false

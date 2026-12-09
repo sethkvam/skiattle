@@ -1,12 +1,13 @@
 # Headless check of the free-ride map's names (task U4, scripts/map_overlay.gd's labels()), on Seattle and each ski area,
-# with the root at 1920 x 1080 and 1280 x 720 (canvas_items stretches both to the same 1920 x 1080 canvas) and at 3024 x 1898,
-# the Mac's captures, whose canvas is taller:
+# with the root at 1920 x 1080 and 1280 x 720 (canvas_items stretches both to the same 1920 x 1080 canvas), at 2560 x 1080,
+# whose canvas is wider, and at 3024 x 1898, the Mac's captures, whose canvas is taller:
 #   1. each placed label's rect holds its lines in the theme's default font at LABEL_PX;
 #   2. no two placed labels' rects intersect, none comes within NEAR_PX of another mark's symbol (all but an unnamed run's start), and
 #      a label on a leader has it clear of the other labels, those symbols and the other leaders;
 #   3. each lies inside the map's rect;
 #   4. no name is placed twice, and every named mark's name is in a placed label;
-#   5. the same map places the same labels a second time.
+#   5. the same map places the same labels a second time;
+#   6. the you-are-here, standing on any mark a name keeps clear of and facing any of 16 ways, covers no name (task U7).
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_map_labels.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -14,7 +15,8 @@ extends SceneTree
 const Scratch = preload("res://tools/scratch.gd")
 
 const AREAS := ["baker", "stevens", "crystal"]
-const ROOTS := [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(3024, 1898)]
+const ROOTS := [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(2560, 1080), Vector2i(3024, 1898)]
+const HEADINGS := 16  # the ways the you-are-here faces on each mark (6.)
 
 
 func _initialize() -> void:
@@ -127,7 +129,34 @@ func _labels(ride: Node, root: Vector2i) -> bool:
 	for i in mini(again.size(), all.size()):
 		same = same and again[i].text == all[i].text and again[i].rect == all[i].rect and again[i].leader == all[i].leader
 	ok = _check("the same labels placed again, afresh", same) and ok
+	# 6. The you-are-here on a mark, as a free-ride or the heli starts the rider on one, any way it faces.
+	var covers := {}
+	var reach := 0.0
+	for m in places.marks:
+		if not _drawn_large(m):
+			continue
+		for k in HEADINGS:
+			var poly: PackedVector2Array = o.rider_polygon(o.to_px(m.pos), Vector2.UP.rotated(TAU * k / HEADINGS))
+			for q in poly:
+				reach = maxf(reach, q.distance_to(o.to_px(m.pos)))
+			for l in placed:
+				if _overlaps(poly, l.rect):
+					covers["\"%s\" from %s %s" % [l.text, m.kind, m.name]] = true
+	ok = _check("the you-are-here, %.1f px to its tip, covers no name from any mark a name keeps clear of, facing any of %d ways%s" % [
+			reach, HEADINGS, _listed(covers.keys())], covers.is_empty()) and ok
 	return ok
+
+
+## Whether polygon poly and rect share any area: more than a touch along an edge or at a corner.
+static func _overlaps(poly: PackedVector2Array, rect: Rect2) -> bool:
+	var box := PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
+	for p: PackedVector2Array in Geometry2D.intersect_polygons(poly, box):
+		var area := 0.0
+		for i in p.size():
+			area += p[i].cross(p[(i + 1) % p.size()]) / 2.0
+		if absf(area) > 0.01:
+			return true
+	return false
 
 
 ## A mark a label mustn't hide: every one but an unnamed run's start, a 2.5 px dot among a ski area's hundred.
