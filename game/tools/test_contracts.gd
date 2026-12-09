@@ -10,8 +10,8 @@
 #      predicts (_flight_efh(), at the speed the rider really left at) against the rider's landing, within LIP_TOL;
 #   2. brake: down 30° and 40° fall lines and a line pitched 30° across 40°, the rider braking from allowed()'s speed is no
 #      faster than allowed()'s limit when it gets there, and with no limit but v_cap, never faster than v_cap down to the foot;
-#   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or edge_hold of the load), the rider keeps within
-#      TURN_OUT_M outside the line with no slide;
+#   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or Autopilot.EDGE_SHARE of edge_hold of the load
+#      if less, I17), the rider keeps within TURN_OUT_M outside the line with no slide;
 #   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out, up to
 #      Autopilot.HOP_TOP on level snow and on snow falling STEP_SLOPE_DEG to it, and 1.0 m up snow rising to it (I15);
 #   5. climb: at the pipeline's grades, read from its files (which must agree): the rider still skates up SKATE_DEG, the
@@ -64,7 +64,6 @@ const KNOWN := {
 	# The terrain's snap holds the rider on: it never flies. At 8 m/s the flight lands at 0.49 m, within LIP_TOL by 0.01 m.
 	"lip rollover 14 m/s": {"task": "I18", "kinds": ALL},
 	"lip rollover 20 m/s": {"task": "I18", "kinds": ALL},
-	"turn R 60 m": {"task": "I17", "kinds": ["snowskate"]},  # planned at all of its edge hold: 1.45 m outside the line
 }
 
 
@@ -505,7 +504,7 @@ func _brake_ride(r: CharacterBody3D, c, ap, t0: float, v: float, t_end: float, l
 # --- 3. Turns ---------------------------------------------------------------------------------------------------------
 
 ## On flat snow, a right turn of radius R, 90° round, between straights: the autopilot steering at allowed()'s speed in
-## the turn (the edge's a_lat, or edge_hold of the load if less), held there by the boost. It holds if the rider runs no
+## the turn (a_lat, or Autopilot.EDGE_SHARE of edge_hold of the load if less), held there by the boost. It holds if the rider runs no
 ## more than TURN_OUT_M outside the line in the turn and its edges don't let go (no slide recorded).
 func _turns(prof: Resource) -> void:
 	for radius in TURN_R:
