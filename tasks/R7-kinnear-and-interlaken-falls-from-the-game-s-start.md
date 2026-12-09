@@ -1,7 +1,6 @@
 # R7: Kinnear Park's and the Interlaken ravine's falls from the game's start
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: F3
 Branch: night/R7-kinnear-and-interlaken-falls-from-the-game-s-start
@@ -35,9 +34,9 @@ the autopilot's lip handling is the unstable part (tasks I12 and I18). Then fix 
 
 ## Done when
 
-- [ ] The start-height sweep's results for the three runs are in this task's comments.
-- [ ] Kinnear Park to Elliott Avenue and the Interlaken ravine ride with no fall on either profile from the game's start, or the README says why a fall stays.
-- [ ] `tools/validate.sh quick`, `make rides` and the ride review pass.
+- [x] The start-height sweep's results for the three runs are in this task's comments.
+- [x] Kinnear Park to Elliott Avenue and the Interlaken ravine ride with no fall on either profile from the game's start, or the README says why a fall stays.
+- [x] `tools/validate.sh quick`, `make rides` and the ride review pass.
 
 ## Comments
 
@@ -135,10 +134,32 @@ against the 9.8–10.8 m/s the rider carries, and on 40° the brake can't hold a
 from all 22 starts:
 
 - A grade over the landing, (552119.0, 5276059.8) to (552124.5, 5276061.0): no landing at 516 m, but falls on the steps
-  at 529 m (tilted) and 543 m (3.3–4.2 m) from 15 of 22 starts, and the skis from 0.40 m met a trunk at 544 m at 7.7 m/s
+  at 529 m (tilted) and 543 m (3.3–4.2 m) from 13 of 22 starts, and the skis from 0.40 m met a trunk at 544 m at 7.7 m/s
   and failed the ride test (442 s). The hard landing is what slows the rider for the steps (R5's finding). Reverted.
 - The autopilot braking with no slack (rather than `BRAKE_SLACK`, 1.5 m/s) wherever the pitch is steeper than the brake
   holds: 4 of 22 still fall, on hard landings of 2.71–3.13 m. Reverted; it would also move every run with a steep pitch.
 
 From the game's start neither profile falls on this ground (2.86 m on skis, 1.73 m on the board), so box 2 holds there,
 and the README says why the fall stays possible from other starts (Known limits). R8 takes the landing.
+
+### 2026-12-09: closed
+
+Fixed on this branch: fc9f7a3 grades Kinnear Park's sidewalk on 7th Avenue West (`51_runs.py`, with `features.json`
+from the rebuilt ground and the README), 51d373a files R8 for the Interlaken ravine's landing, 7362818 adds the sweep
+above, and the PR's last commit answers the ride review. The worktree's city was rebuilt with `make city FROM=50` on the
+grade (837 s, exit 0, 5,893 vertices levelled; `tools/check_scenes.py` ok). City traces on all three profiles against
+F3's ground (`tools/ride_trace.sh compare` and `diff`): only Kinnear Park and the Kinnear Park slopestyle move, and the
+other 19 courses ride as before on every tick; the board's falls in the city go from 8 to 6.
+
+The checks, each run's last line:
+
+- `tools/validate.sh quick`: `validate: ok (quick) in 89 s`.
+- `make rides`: `validate: partial: 11 steps passed in 397 s` (the city 21/21 on skis and the board, the start check,
+  every order the same, Baker 45/45, Stevens 75/75 and Crystal 139/139 on both); 486 s in all.
+- `tools/validate.sh --only features,events,rivals`, for the slopestyle's built features, its event and the rivals'
+  Kinnear Park race on the new ground: `validate: partial: 3 steps passed in 317 s`.
+- The ride review (`ride-reviewer`): no ride defect, on skis or the board, alone or in sequence. It found nine figures
+  in the README and the task files that no longer matched the branch's runs: the rivals' Kinnear race, the snowskate's
+  Kinnear rows, the Interlaken landing grade's 13 (not 15) of 22, the board's 9 runs closest to a fall, 10 of 280 ski
+  runs with a fall, the slopestyle's scripted trick run, the course widths' history, the snowboard sentence's 2 of 11,
+  and this file's state. All are fixed in the PR's last commit.

@@ -28,7 +28,7 @@ What R7 found (its comments have the probes):
   brake can't hold anyway (34° at most: `mu_brake` and `mu_glide`, 0.685).
 - The hard landing is what slows the rider for the steps down to East Interlaken Boulevard (R5). A grade over the landing
   zone, (552119.0, 5276059.8) to (552124.5, 5276061.0), took the hard landing away and moved the falls to the steps:
-  529 m (tilted) and 543 m (3.3–4.2 m EFH) on 15 of 22 starts, and the skis from 0.40 m hit a trunk at 544 m at 7.7 m/s,
+  529 m (tilted) and 543 m (3.3–4.2 m EFH) on 13 of 22 starts, and the skis from 0.40 m hit a trunk at 544 m at 7.7 m/s,
   which fails the ride test.
 - The autopilot braking with no slack (rather than `BRAKE_SLACK`, 1.5 m/s) wherever the pitch is steeper than the brake
   holds left 4 of 22 starts falling, on hard landings of 2.71–3.13 m.
