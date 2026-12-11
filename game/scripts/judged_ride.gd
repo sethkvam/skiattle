@@ -1,22 +1,28 @@
 extends "res://scripts/ride_mode.gd"
-## A judged or timed event (task P4, out of scripts/ride.gd): a slopestyle or a big air rides its runs and takes simulated
-## judges' scores (scripts/judging.gd), the best runs counting; a banked slalom or a timed event takes the faster of its
-## timed runs, a run that misses a gate not counting. A freeride is a judged event with a face of its own
-## (scripts/freeride_ride.gd), whose judges and runs are this file's too: the ride has one panel, as it had.
+## Ride mode for judged events (slopestyle, big air) and multi-run timed events
+## (banked slalom, timed).
+##
+## Judged events score each run through a simulated panel
+## ([code]judging.gd[/code]) and keep the best runs according to format rules.
+## Timed events keep the fastest clean-gate run per assist category. Freeride
+## events ([code]freeride_ride.gd[/code]) also share this mode's panel and run
+## tracker so all judged formats behave consistently.
 
 const Judging = preload("res://scripts/judging.gd")
 const Features = preload("res://scripts/features.gd")
 const Bests = preload("res://scripts/bests.gd")
 const Hud = preload("res://scripts/hud.gd")
 
-var judged                     # Events.Judged of the judged event being ridden, or its Events.TimedRuns
-var panel                      # Judging: the judged event's judges
-var _judge_spots: Array = []   # where the judged event's jumps land
-var _timed_bests := {}         # a banked slalom's or timed event's runs so far: category -> [time, assists]
+## Active run aggregator ([code]Events.Judged[/code] or [code]Events.TimedRuns[/code]).
+var judged
+## Simulated judging panel ([code]Judging[/code]) for the current judged event.
+var panel
+var _judge_spots: Array = []   # landing zones watched by the judges
+var _timed_bests := {}         # assist category -> [best_time_s, assists] across runs
 
 
-## The judges and where they watch, for a slopestyle, a big air and a freeride (seeded by ride.judge_seed, else a new seed
-## each event); the runs it takes.
+## Creates the judging panel and run tracker for event [param e] on course
+## [param c], and returns the course segment to ride.
 func start(e: Dictionary, c):
 	if e.format in ["slopestyle", "big_air", "freeride"]:
 		panel = Judging.new(ride.judge_seed if ride.judge_seed >= 0 else randi(), ride.career.tricks)
@@ -29,31 +35,28 @@ func start(e: Dictionary, c):
 	return ridden_line(e, c)
 
 
-## Scores a judged run (ride.gd's score_hook, unless a test scripts its own).
+## Default scoring callback for [code]ride.score_hook[/code], delegating to the
+## active judging panel.
 func judge(run: Dictionary) -> Variant:
 	return panel.score(run)
 
 
+## Returns a new [code]Judging.Watch[/code] for judged events, or null for timed
+## events.
 func watch():
 	return Judging.Watch.new(_judge_spots) if judged is Events.Judged else null
 
 
+## Returns the current run indicator (such as [code]"run 1 of 2"[/code]) for
+## HUD titles and result lines.
 func stage_name() -> String:
 	var k: int = mini(judged.runs.size() + (0 if ride.state == ride.State.DONE else 1), judged.needed)
 	return "run %d of %d" % [maxi(k, 1), judged.needed] if judged.needed > 1 else "run"
 
 
+## Scores or records the completed run, updates career records and medals on the
+## final run, and returns true when no more runs remain.
 func result() -> bool:
-	return _judged_run()
-
-
-## The pause's Restart: the run again.
-func restart() -> void:
-	ride.start_stage()
-
-
-## A judged run scored by the hook; after the last run the event's score and medal. Returns whether that was the last.
-func _judged_run() -> bool:
 	var e: Dictionary = ride.active_event
 	if e.format in ["banked_slalom", "timed"]:
 		return _timed_run()
@@ -74,7 +77,7 @@ func _judged_run() -> bool:
 	var total = judged.result()
 	var medal := Events.medal_for_score(total, e.get("medals", {}))
 	var counted: Dictionary = judged.by_category()
-	for assists: Array in [[], counted.how]:  # a score and a medal for each category, by the runs that count for it
+	for assists: Array in [[], counted.how]:  # record score and medal separately for clean and assisted categories
 		var score_of = counted[Bests.category(assists)]
 		if score_of != null:
 			ride.career.keep(e.id, "score", score_of, true, assists)
@@ -86,10 +89,13 @@ func _judged_run() -> bool:
 	return true
 
 
-## A run of a banked slalom or a timed event: its time counts unless it missed a gate, and the event's result
-## is the faster of the runs that count, kept for the rider it was ridden on. Each category has its own time and medal,
-## by its fastest run, as a judged event's do (the owner's call of 2026-11-06): a clean gold-pace run keeps its clean gold
-## beside a faster boosted run's assisted one. Returns whether that was the last run.
+## Restarts the current run on pause-menu Restart.
+func restart() -> void:
+	ride.start_stage()
+
+
+# Records a banked-slalom or timed-event run, keeping the best time and medal
+# per assist category so a clean run is never overwritten by an assisted one.
 func _timed_run() -> bool:
 	var player_finish: float = ride.player_finish
 	var missed: int = ride.missed
@@ -120,8 +126,7 @@ func _timed_run() -> bool:
 	return true
 
 
-## The runs and the judges let go (end_event() cleared them on every end; only this file's events set them). Where the
-## jumps land stays till the next judged event, as it did.
+## Clears run history and the judging panel when the event ends.
 func end() -> void:
 	_timed_bests = {}
 	judged = null

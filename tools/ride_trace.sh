@@ -1,18 +1,13 @@
 #!/bin/sh
-# Full-precision ride traces (AGENTS.md: record one before refactoring rider code, and diff it after).
-# Rides every run of the city and the three ski areas on all three profiles, with test_runs.gd's
-# --trace, and writes one file per area and profile.
+# Record, diff, and compare full-precision headless ride traces across maps and profiles.
 #
-#   tools/ride_trace.sh record <dir> [area ...]    area: city baker stevens crystal (default all)
-#   tools/ride_trace.sh diff <dir-a> <dir-b>       exit 0 when every trace in both is byte for byte equal;
-#                                                  one that differs shows where each run first parted
-#   tools/ride_trace.sh compare <dir-a> <dir-b>    what moved, run by run: time, falls, speed, pass (ride_compare.py)
+#   tools/ride_trace.sh record <dir> [area ...]  Record traces for city, baker, stevens, crystal (default all).
+#   tools/ride_trace.sh diff <dir-a> <dir-b>     Exit 0 when all traces match byte for byte, else show first divergence.
+#   tools/ride_trace.sh compare <dir-a> <dir-b>  Compare pass/fail, time, falls, speed, and margins via ride_compare.py.
 #
-# Each ride also keeps its results beside its trace, as <area>_<rider>.json, since the next ride
-# overwrites ride_test_out.json. TRACE_JOBS sets how many ride at once (default 3), and TRACE_RIDERS
-# which profiles (default "ski snowboard snowskate"). A run on any profile can fail its ride test (the
-# snowskate isn't in the gate) and still leave a whole trace, so a trace counts once it reaches its
-# "done" line. Each ride prints its elapsed time. Needs the generated data, as validate.sh does.
+# Each recorded area/profile pair writes <area>_<rider>.trace and copies its results to
+# <area>_<rider>.json. Set TRACE_JOBS for parallelism (default 3) and TRACE_RIDERS for
+# profiles (default "ski snowboard snowskate"). Requires generated scene data on disk.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -78,7 +73,7 @@ compare)
 	exec python3 -I tools/ride_compare.py "$2" "$3"
 	;;
 *)
-	sed -n 2,15p "$self" >&2
+	sed -n 2,10p "$self" >&2
 	exit 2
 	;;
 esac

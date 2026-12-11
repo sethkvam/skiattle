@@ -1,12 +1,17 @@
 extends PanelContainer
-## The settings screen (scripts/settings.gd), opened from the run picker (scripts/run_picker.gd). Every
-## change is applied at once and saved; picking a preset sets the rest, and changing any of them
-## shows the preset as Custom. Esc (or Start) goes back to the runs.
+## Graphics and audio settings overlay opened from the run picker.
+##
+## Every change applies immediately and saves through the `Settings` autoload.
+## Selecting a quality preset updates all dependent options, and changing any
+## individual graphics setting switches the displayed preset to Custom. Pressing
+## Esc or Start closes the screen and returns to the run picker.
 
+## Emitted when the settings screen closes.
 signal closed
 
+## Shared display labels for the 0% to 100% audio volume pickers.
 const VOLUME_LABELS := ["Muted", "10 %", "20 %", "30 %", "40 %", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %"]
-## Names for the choices in settings.gd OPTIONS, in the same order.
+## Display labels for each setting's choices, matching the order in `Settings.OPTIONS`.
 const LABELS := {
 	"window_mode": ["Windowed", "Fullscreen", "Exclusive fullscreen"],
 	"resolution": ["1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440", "3840 × 2160"],
@@ -25,6 +30,7 @@ const LABELS := {
 	"volume_effects": VOLUME_LABELS,
 	"volume_wind": VOLUME_LABELS,
 }
+## Ordered `[setting_key, row_label]` pairs defining the settings grid layout.
 const ROWS := [
 	["window_mode", "Window"], ["resolution", "Resolution (windowed)"], ["vsync", "Vsync"],
 	["render_scale", "Render scale"], ["upscaler", "Upscaler"],
@@ -33,11 +39,13 @@ const ROWS := [
 	["ao", "Ambient occlusion"], ["ssil", "Indirect light (SSIL)"], ["sky", "Sky"],
 	["volume_master", "Master volume"], ["volume_effects", "Effects volume"], ["volume_wind", "Wind volume"],
 ]
+## Display labels for the graphics preset selector, in preset order followed by Custom.
 const PRESET_LABELS := ["Low", "Medium (as before)", "High", "Ultra", "Custom"]
 
+## Reference to the `Settings` autoload assigned before entering the scene tree.
 var settings: Node
 var _preset: OptionButton
-var _pickers := {}   # setting key -> OptionButton
+var _pickers := {}  # Maps setting key to its OptionButton.
 var _info: Label
 var _back: Button
 
@@ -45,7 +53,7 @@ var _back: Button
 func _ready() -> void:
 	name = "SettingsScreen"
 	visible = false
-	add_to_group("hud_pages")  # the ride HUD's lines go down while it's up, if it's on one (hud.gd's PAGES, task U7)
+	add_to_group("hud_pages")  # Tells HUD to hide its text layers while this screen is visible.
 	set_anchors_preset(Control.PRESET_CENTER)
 	custom_minimum_size = Vector2(720, 0)
 	offset_left = -360
@@ -94,20 +102,20 @@ func _row(grid: GridContainer, text: String, items: Array) -> OptionButton:
 	return ob
 
 
+## Refreshes all pickers from `settings`, displays the screen, and focuses the preset selector.
 func open() -> void:
 	_refresh()
 	visible = true
 	_preset.grab_focus.call_deferred()
 
 
+## Hides the settings screen and emits `closed`.
 func close() -> void:
 	visible = false
 	closed.emit()
 
 
 func _refresh() -> void:
-	if _preset == null:
-		return
 	var p: String = settings.matching_preset(settings.values)
 	_preset.select(PRESET_LABELS.size() - 1 if p == "custom" else settings.PRESET_NAMES.find(p))
 	for key in _pickers:
@@ -122,15 +130,11 @@ func _show_info() -> void:
 		sun_line = "Sun (NOAA) on %s, %s: %.1f° up, from %.1f° true (%.1f° on the map grid).\n" % [
 				s.map.capitalize(), settings.Sun.LABEL, s.elevation, s.azimuth, s.grid_azimuth]
 	var fps := Engine.get_frames_per_second()
+	var root := get_tree().root
+	# Use the root window size rather than the stretched HUD canvas size to report the 3D render resolution.
+	var render_px := Vector2i(Vector2(root.size) * root.scaling_3d_scale)
 	_info.text = "%sFrame %.1f ms (%d fps), drawn at %d × %d. Settings are saved as you change them." % [
-			sun_line, 1000.0 / maxf(fps, 1.0), fps, _render_size().x, _render_size().y]
-
-
-## The 3D image's size in pixels: the window's (the HUD's canvas is stretched, so not its size) times
-## the render scale.
-func _render_size() -> Vector2i:
-	var w := get_tree().root
-	return Vector2i(Vector2(w.size) * w.scaling_3d_scale)
+			sun_line, 1000.0 / maxf(fps, 1.0), fps, render_px.x, render_px.y]
 
 
 func _process(_delta: float) -> void:
@@ -142,7 +146,7 @@ func _on_preset(i: int) -> void:
 	if i < settings.PRESET_NAMES.size():
 		settings.use_preset(settings.PRESET_NAMES[i])
 	else:
-		_refresh()  # Custom is what a change makes, not a choice
+		_refresh()  # Custom reflects manual changes and cannot be selected directly.
 
 
 func _on_pick(i: int, key: String) -> void:
@@ -152,7 +156,8 @@ func _on_pick(i: int, key: String) -> void:
 		sound.preview(key)
 
 
-## While open, keys go to the screen, not to the run picker under it (1-9 would start a run).
+## Consumes keyboard and gamepad button input while open so run picker number
+## shortcuts cannot launch a run underneath.
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return

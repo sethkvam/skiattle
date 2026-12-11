@@ -1,30 +1,24 @@
-"""Write the probe tools/test_tree_collision.gd checks the streamed trunk and bough colliders against.
+"""Generate deterministic probe geometry for verifying streamed tree collision.
 
+Usage:
     python3 tools/tree_probe.py <probe.json> [city|baker|stevens|crystal]
 
-Reads the trunk tiles pipeline/treekit.py writes and the bough tiles pipeline/boughs.py writes, as the
-map's manifest.json trees.collision describes them (`col_<i>_<j>.bin` and `bough_<i>_<j>.bin`: 257 int32
-cell offsets, then float32 [x, y_base, z, radius, height] per collider, Godot metres), and picks,
-deterministically:
+Reads trunk tiles (col_<i>_<j>.bin) and bough tiles (bough_<i>_<j>.bin) described by
+each map's manifest.json and writes a JSON fixture consumed by
+game/tools/test_tree_collision.gd. Each tile starts with 257 int32 cell offsets
+followed by float32 [x, y_base, z, radius, height] records in Godot meters.
 
-- hit: the trunk nearest the middle of the tile with the most trees that a ray along +x at 1 m above
-  its base reaches across 8 m of clear ground, so the ray and an 8 m capsule slide (radius 0.35 m,
-  1.7 m tall) meet it and nothing else; expect_x is its west surface;
-- bough: likewise the small conifer nearest the middle of the tile with the most boughs: expect_x is
-  its collider's west surface, and over_y a height just over the collider;
-- trunk_only: the same ray at a conifer just over the 6 m limit and, in the city, a deciduous tree
-  under it, which stop it at the trunk; their drawn crowns reach as far as the small conifer's;
-- path: points every PATH_M across the bough tile, at chest height over the nearest tree's snow, that
-  the test times riding through with the boughs and without;
-- miss: the nearest pair of trunks to it, within 100 m, whose surfaces stand 1.5–4 m apart, with a 3 m
-  ray at right angles through the middle of the gap that passes 0.3 m clear of every trunk;
-- start: where the ray starts, so the camera's first fill holds both;
-- teleport: the mean position of the trees in the tile with the most trees 3–5 km from start
-  (else the nearest tile beyond 3 km).
+Selected test cases:
+- hit: trunk near the densest tile center with 8 m of clear ground to its west.
+- bough: small conifer near the densest bough tile center with 8 m of clear approach.
+- trunk_only: tall conifer (over 6 m) and short deciduous tree (city only) whose drawn
+  crowns extend outward but should collide only at the trunk.
+- path: chest-height waypoints across the bough tile for timing rides with/without boughs.
+- miss: closest trunk pair within 100 m having a 1.5 to 4.0 m gap and a clear cross ray.
+- start: ray origin for the hit probe so the initial camera load covers hit and miss.
+- teleport: densest tile center 3 to 5 km from start (or nearest tile beyond 3 km).
 
-Without bough tiles the probe fails and says what to rebuild: data from before R4 has none.
-
-Stdlib only, so validate.sh can run it with any python3.
+Uses only the Python standard library so tools/validate.sh can invoke any python3.
 """
 import glob
 import json
@@ -42,8 +36,10 @@ PATH_M, PATH_LEN_M = 5.0, 1000.0       # the timed ride
 
 
 def tiles(d, stem="col"):
+    """Yield (path, records) for every binary collider tile matching <stem>_*.bin."""
     for p in sorted(glob.glob(os.path.join(d, f"{stem}_*.bin"))):
-        data = open(p, "rb").read()
+        with open(p, "rb") as f:
+            data = f.read()
         offs = struct.unpack_from("<257i", data, 0)
         n = offs[256]
         recs = struct.unpack_from(f"<{5 * n}f", data, 257 * 4)
@@ -51,7 +47,7 @@ def tiles(d, stem="col"):
 
 
 class Grid:
-    """Trunks by 8 m cell, for the neighbourhood queries."""
+    """Uniform 2D spatial hash over (x, y, z, radius, height) collider records."""
 
     def __init__(self, trunks, cell=8.0):
         self.cell, self.cells = cell, {}
@@ -59,6 +55,7 @@ class Grid:
             self.cells.setdefault((math.floor(t[0] / cell), math.floor(t[2] / cell)), []).append(t)
 
     def near(self, x, z, r):
+        """Return all records within Chebyshev distance r of (x, z)."""
         c = self.cell
         out = []
         for i in range(math.floor((x - r) / c), math.floor((x + r) / c) + 1):
@@ -68,10 +65,11 @@ class Grid:
 
 
 def instances(path):
-    """(x, y_base, z, crown radius, tree height) per instance of a treekit t_ or d_ buffer."""
+    """Return (x, y_base, z, crown_radius, height) tuples from a treekit instance buffer."""
     if not os.path.exists(path):
         return []
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     n = len(data) // 48
     v = struct.unpack_from(f"<{12 * n}f", data, 0)
     return [(v[12 * k + 3], v[12 * k + 7], v[12 * k + 11], math.hypot(v[12 * k], v[12 * k + 2]), v[12 * k + 5])
@@ -79,15 +77,15 @@ def instances(path):
 
 
 def lane_clear(solid, x0, x1, z, skip_x):
-    """Nothing but the tree at skip_x stands in the slide's lane along +x from x0 to x1 at z."""
+    """Return True if no collider other than skip_x obstructs the +x slide lane [x0, x1]."""
     for o in solid.near((x0 + x1) / 2, z, (x1 - x0) / 2 + 3.0):
         if abs(o[0] - skip_x) > 1e-3 and x0 - o[3] - SLIDE_R < o[0] < x1 and abs(o[2] - z) < o[3] + SLIDE_R + 0.05:
             return False
     return True
 
 
-def bough_probe(d, trunks, boughs, solid, grid):
-    """The bough tile's probes: see the module's docstring."""
+def bough_probe(d, boughs, solid, grid):
+    """Select the bough hit, trunk-only crown checks, and timed path for the densest bough tile."""
     tile, recs = max(boughs, key=lambda pt: len(pt[1]))
     cx, cz = sum(t[0] for t in recs) / len(recs), sum(t[2] for t in recs) / len(recs)
     for t in sorted(recs, key=lambda t: (round(math.hypot(t[0] - cx, t[2] - cz), 2), t[0], t[2])):
@@ -122,14 +120,14 @@ def bough_probe(d, trunks, boughs, solid, grid):
 
 
 def main():
+    """Build and write the tree collision probe JSON for the requested area."""
     out = sys.argv[1]
     area = sys.argv[2] if len(sys.argv) > 2 else "city"
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game")
-    game = root if area == "city" else os.path.join(root, "resorts", area)
-    trees = json.load(open(os.path.join(game, "manifest.json")))["trees"]
-    col = trees["collision"]
-    game = root
-    d = os.path.join(game, col["dir"].removeprefix("res://"))
+    manifest_dir = root if area == "city" else os.path.join(root, "resorts", area)
+    with open(os.path.join(manifest_dir, "manifest.json")) as f:
+        col = json.load(f)["trees"]["collision"]
+    d = os.path.join(root, col["dir"].removeprefix("res://"))
     all_tiles = list(tiles(d))
     if not all_tiles:
         sys.exit(f"tree_probe: no col_*.bin in {d}")
@@ -148,10 +146,7 @@ def main():
         x, y, z, r, h = t
         if h < 2.5 or r < 0.1:
             continue
-        x0 = x - r - CLEAR_M
-        blocked = [o for o in solid.near(x, z, CLEAR_M + 3) if o is not t
-                   and x0 - o[3] - SLIDE_R < o[0] < x + r + 1.0 and abs(o[2] - z) < o[3] + SLIDE_R + 0.05]
-        if not blocked:
+        if lane_clear(solid, x - r - CLEAR_M, x + r + 1.0, z, x):
             hit = t
             break
     if hit is None:
@@ -200,7 +195,7 @@ def main():
     probe = {"area": area, "data_dir": col["dir"], "origin_xz": col["origin_xz"], "cell_m": col["cell_m"],
              "tile_m": col["cell_m"] * col["cells_per_tile"],
              "start": start, "hit": probe_hit, "miss": best[1], "teleport": far}
-    probe.update(bough_probe(d, trunks, boughs, solid, grid))
+    probe.update(bough_probe(d, boughs, solid, grid))
     with open(out, "w") as f:
         json.dump(probe, f, indent=1)
     print(f"tree_probe: {area}: {len(trunks)} trunks in {len(all_tiles)} tiles; hit trunk r {r:.2f} m at x {x:.1f} "

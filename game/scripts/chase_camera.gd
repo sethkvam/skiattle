@@ -1,37 +1,55 @@
 extends Camera3D
-## Follows the rider from behind and above, looking a little ahead along the way it is going,
-## and pulls in front of anything between it and the rider. Widens a little with speed.
+## Third-person chase camera that follows the rider from behind and above, leads slightly along the
+## direction of travel, pulls forward to avoid geometry, and widens its field of view with speed.
 ##
-## The way back to its spot is swept with a ball (CLEAR_M) rather than one ray, so that its near plane never stands in a
-## wall. Where that leaves it nearer the rider's head than `closest`, as with the rider stopped with its back to a wall,
-## it looks round: up over what is behind, then round to the sides, and takes the first spot clear all the way out, or
-## else the one that gets furthest (task W2). It looks back behind once the way there is clear all the way out (task W3).
+## Camera occlusion is tested by sweeping a sphere of radius CLEAR_M from the rider's head so the
+## near clip plane never intersects a wall. If the straight-behind view is blocked closer than
+## `closest` (for example, when stopped with a wall directly behind the rider), the camera searches
+## alternate angles in LOOK_ROUND (overhead first, then to the sides) and picks the first fully clear
+## vantage point or the one that reaches furthest. Once shifted out of position, it stays in
+## look-around mode until the straight-behind path is fully clear again, preventing rapid oscillation
+## on steep slopes.
 
-## m over the rider's origin (the soles) that it looks back from, and sweeps out from: about the figure's head.
+## Height in metres above the rider's origin (soles) used as the camera sweep anchor.
 const HEAD_M := 1.6
-## m kept clear round the eye: its near plane (0.05 m away) reaches 0.105 m from it at its widest field of view (84°) on
-## a 16:9 display and 0.126 m on a 2560 x 1080 one, so this leaves at least 0.024 m to spare.
+## Collision sphere radius in metres kept clear around the camera eye.
+## At the 0.05 m near plane and maximum 84 degree FOV, the near-plane corners reach 0.105 m on 16:9
+## displays and 0.126 m on 2560x1080 ultrawide displays, leaving at least 0.024 m of margin.
 const CLEAR_M := 0.15
-## [° round the rider from straight behind, ° up from its usual angle], tried in order when the way back is blocked
-## nearer than `closest`: rising keeps the view along the way it goes, so it comes first, and the sides after.
+## Candidate [yaw_deg, pitch_up_deg] offsets tried in order when the straight-behind view is blocked.
+## Overhead angles come first to preserve forward sightlines, followed by side angles.
 const LOOK_ROUND := [[0.0, 30.0], [0.0, 60.0], [45.0, 0.0], [-45.0, 0.0], [90.0, 0.0], [-90.0, 0.0],
 		[45.0, 30.0], [-45.0, 30.0], [90.0, 30.0], [-90.0, 30.0]]
 
+## The rider body this camera tracks.
 var rider: CharacterBody3D
+## Nominal horizontal follow distance behind the rider in metres.
 @export var distance := 6.0
+## Nominal camera height above the rider's origin in metres.
 @export var height := 2.3
-## m from the head under which it looks round for a clearer spot: half the 6.04 m it keeps on open ground, where at its
-## slowest field of view (70°) a standing figure (1.8 m) still fills under half the frame's height.
+## Minimum acceptable clearance in metres before searching LOOK_ROUND angles.
+## Set to roughly half the 6.04 m open-ground eye distance so a standing figure stays under half the
+## frame height at the slow-speed field of view.
 @export var closest := 3.0
-@export var lag := 0.12      # s to close most of the gap to where it wants to be
+## Exponential smoothing time constant in seconds for camera position lag.
+@export var lag := 0.12
+## Base vertical field of view in degrees at rest.
 @export var fov_slow := 70.0
+## Additional vertical field of view in degrees per m/s of speed (clamped at 40 m/s).
 @export var fov_per_ms := 0.35
+
 var _dir := Vector3.FORWARD
 var _ball: SphereShape3D
-var _round := false  # looking round since the way back fell under `closest`, until it is clear all the way out (_wanted)
+var _round := false  # true while looking around an obstacle until the rear path is fully clear
 
 
-## Jump straight to the follow position (after a respawn or a new run).
+func _init() -> void:
+	_ball = SphereShape3D.new()
+	_ball.radius = CLEAR_M
+
+
+## Immediately moves and aims the camera at its target follow position without smoothing.
+## Call after respawning the rider or starting a new run.
 func snap() -> void:
 	_dir = rider.heading
 	_round = false
@@ -44,15 +62,15 @@ func _physics_process(delta: float) -> void:
 		return
 	var v := Vector3(rider.velocity.x, 0.0, rider.velocity.z)
 	var want: Vector3 = v.normalized() if v.length() > 4.0 else rider.heading
-	if want.dot(_dir) > -0.9:  # a reversal snaps round rather than swinging through the rider
+	# Snap rather than slerping through the rider when travel direction reverses.
+	if want.dot(_dir) > -0.9:
 		_dir = _dir.lerp(want, 1.0 - exp(-delta * 4.0)).normalized()
 	else:
 		_dir = want
 	var spot := _wanted()
 	var head := rider.global_position + Vector3.UP * HEAD_M
-	# The eased eye pulls in front of anything on its way out from the head, as the spot does. When that leaves it nearer
-	# the head than `closest` (the easing cut behind something the spot clears, or the spot swung round close by the
-	# rider), it goes straight to the spot, which is clear.
+	# Sweep the eased eye from the head as well. If easing cuts behind an obstacle or swings too
+	# close to the rider, jump directly to the clear target spot.
 	var at := _reach(head, global_position.lerp(spot, 1.0 - exp(-delta / lag)))
 	if head.distance_to(at) < minf(closest, head.distance_to(spot)) or not _clear(head, at):
 		at = spot
@@ -61,11 +79,9 @@ func _physics_process(delta: float) -> void:
 	fov = lerpf(fov, fov_slow + clampf(rider.velocity.length(), 0.0, 40.0) * fov_per_ms, 1.0 - exp(-delta * 2.0))
 
 
-## Where it would stand: its spot behind, as far out as the ball goes; or, when that is nearer the head than `closest`,
-## the first of LOOK_ROUND clear all the way out, or else whichever reaches furthest, behind included. Once it looks
-## round, it goes on looking round until the way back is clear all the way out. With `closest` as the only line, down a
-## pitch near 30° the way back crossed it several times a second, and the camera swapped between behind and 30° higher
-## 50 times in 75 s on Baker's Gabl's (task W3).
+# Computes the desired camera eye position, falling back through LOOK_ROUND angles when the rear
+# sightline is obstructed closer than `closest`. Hysteresis holds look-around mode until the rear
+# sightline is clear all the way out to avoid rapid toggling on steep pitches.
 func _wanted() -> Vector3:
 	var head := rider.global_position + Vector3.UP * HEAD_M
 	var behind := Vector3(-_dir.x, 0.0, -_dir.z).normalized()
@@ -92,22 +108,22 @@ func _out(behind: Vector3, around_deg: float, up: float) -> Vector3:
 	return behind.rotated(Vector3.UP, deg_to_rad(around_deg)) * cos(up) + Vector3.UP * sin(up)
 
 
-## The furthest point towards `to` the ball reaches from the head.
+# Returns the furthest unobstructed point along the sphere sweep from `head` toward `to`.
 func _reach(head: Vector3, to: Vector3) -> Vector3:
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _ball_shape()
+	q.shape = _ball
 	q.transform = Transform3D(Basis(), head)
 	q.motion = to - head
 	q.collision_mask = 1
 	return head + (to - head) * get_world_3d().direct_space_state.cast_motion(q)[0]
 
 
-## Nothing between the eye and the head, and nothing within CLEAR_M of the eye, for an eye that `_reach()` swept the ball
-## out to from the head. A sweep that starts clear has checked that on its way out. One that starts touching something
-## passes through it (Jolt's cast_motion ignores what the ball touches where it starts, such as a ceiling over a crouched
-## rider's head), so then a ray and an overlap test check the eye. The overlap test can't run every time: the ball rests
-## against whatever stopped the sweep, such as the snow behind a rider going down a steep run, and counts as touching it
-## (task W3).
+# Verifies that the line between `head` and `eye` is unobstructed and nothing overlaps within CLEAR_M
+# of `eye`. When the sweep starts clear at `head`, cast_motion already guarantees clearance. When the
+# head starts overlapping geometry (such as a low ceiling), Jolt's cast_motion ignores that overlap,
+# so a fallback ray and overlap check validate `eye` directly. The overlap check cannot run
+# unconditionally because a sphere resting against a steep snow slope behind the rider counts as
+# touching.
 func _clear(head: Vector3, eye: Vector3) -> bool:
 	if not _touches(head):
 		return true
@@ -115,25 +131,17 @@ func _clear(head: Vector3, eye: Vector3) -> bool:
 	return space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, head, 1)).is_empty() and not _touches(eye)
 
 
-## Whether anything collides within CLEAR_M of `at`.
+# Returns true if any world geometry collides within CLEAR_M of `at`.
 func _touches(at: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _ball_shape()
+	q.shape = _ball
 	q.transform = Transform3D(Basis(), at)
 	q.collision_mask = 1
 	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
-func _ball_shape() -> SphereShape3D:
-	if _ball == null:
-		_ball = SphereShape3D.new()
-		_ball.radius = CLEAR_M
-	return _ball
-
-
-## Looks 3 m ahead of the rider along the way it goes while it stands within 60° of straight behind, as it does riding;
-## further round, on a side it looked round to or still catching up after the way reversed, the look ahead shrinks to
-## nothing at 90°, so that the rider stays in view (task W2: a point 3 m ahead seen from in front is at the camera's feet).
+# Aims 3 m ahead of the rider when viewing from within 60 degrees of straight behind, tapering the
+# lead distance down to zero at 90 degrees so the rider stays framed during side views and reversals.
 func _aim() -> void:
 	var to_rider := (rider.global_position - global_position) * Vector3(1.0, 0.0, 1.0)
 	var ahead := clampf(2.0 * to_rider.normalized().dot(_dir), 0.0, 1.0) if to_rider.length() > 0.1 else 1.0

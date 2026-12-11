@@ -1,29 +1,21 @@
 extends Camera3D
-## Fly camera for inspecting the map: right mouse to look, WASD/QE to move,
-## Shift for speed.
+## Free-flying inspection camera controlled with right-mouse look, WASD/QE movement, and Shift boost.
+##
+## Ignores mouse look whenever processing is disabled (parked), and rotates directly from its current
+## orientation so handing off the chase camera's transform works seamlessly.
 
+## Base fly speed in metres per second before applying the Shift speed multiplier.
 @export var speed := 40.0
-var _yaw := 0.0
-var _pitch := 0.0
 
 
-func _ready() -> void:
-	_yaw = rotation.y
-	_pitch = rotation.x
-
-
-## Parked (not processing), it takes no look either. Moved since its last look (ride.gd hands it the chase
-## camera's view), it turns from where it now looks.
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_processing():
 		return
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		if not rotation.is_equal_approx(Vector3(_pitch, _yaw, 0.0)):
-			_yaw = rotation.y
-			_pitch = rotation.x
-		_yaw -= event.relative.x * 0.003
-		_pitch = clamp(_pitch - event.relative.y * 0.003, -1.5, 1.5)
-		rotation = Vector3(_pitch, _yaw, 0)
+		rotation = Vector3(
+			clampf(rotation.x - event.relative.y * 0.003, -1.5, 1.5),
+			rotation.y - event.relative.x * 0.003,
+			0.0)
 
 
 func _process(delta: float) -> void:

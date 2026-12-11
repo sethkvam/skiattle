@@ -1,53 +1,58 @@
 extends Node3D
-## Trunk and bough collision for the lidar trees, streamed around the active camera (or `target`).
+## Streams trunk and low-conifer bough colliders for lidar trees around the active camera or `target`.
 ##
-## The map has ~895k trees, far too many colliders to build at load. This node keeps
-## PhysicsServer3D bodies only for the 64 m cells within `radius` of the target and frees them
-## once they fall `cell_m` behind that. Each cell is one kinematic body, asleep and never moved (_build_cell()
-## says why it isn't static), holding a cylinder shape per
-## trunk and per small conifer's boughs; shapes are shared between colliders of the same (rounded)
-## size. Ray and shape queries that hit one report this node as the collider.
+## Maps can contain hundreds of thousands of trees, far too many to instantiate as static bodies at
+## scene load. This node creates `PhysicsServer3D` bodies only for 64 m cells within `radius` of the
+## target and frees them once they fall more than `cell_m` outside that radius. Each non-empty cell
+## is a single sleeping kinematic body holding shared rounded cylinder shapes per trunk and per small
+## conifer's boughs. Ray and shape queries hitting any trunk or bough report this node as collider.
 ##
-## Data (pipeline/treekit.py, pipeline/boughs.py): one file per 1024 m tile, `<data_dir>/col_<i>_<j>.bin`:
-## 257 int32 cell offsets (16 x 16 cells of 64 m, row-major from the tile's north-west corner; cell c
-## holds records off[c] .. off[c + 1]), then float32 [x, y_base, z, radius, height] per trunk (Godot m);
-## and `bough_<i>_<j>.bin` in the same layout, where a tile has conifers under 6 m.
-## Exported builds need "trees/*.bin" in the export preset's non-resource include filter.
+## Binary tile format (produced by `pipeline/treekit.py` and `pipeline/boughs.py`): one file per
+## 1024 m tile at `<data_dir>/col_<i>_<j>.bin`, containing 257 int32 cell offsets (16 x 16 cells of
+## 64 m, row-major from the tile's north-west corner, where cell `c` spans `off[c] .. off[c + 1]`)
+## followed by float32 `[x, y_base, z, radius, height]` records in Godot meters. Optional
+## `bough_<i>_<j>.bin` tiles use the same layout for conifers under 6 m tall. Exported builds must
+## include `"trees/*.bin"` in the non-resource export filter.
 
+## Resource directory containing `col_<i>_<j>.bin` and optional `bough_<i>_<j>.bin` collision tiles.
 @export var data_dir := "res://assets/trees"
-## Godot x, z of the north-west corner of tile (0, 0) (manifest trees.collision.origin_xz).
+## World `(x, z)` coordinates of the north-west corner of tile `(0, 0)` from the map manifest.
 @export var origin_xz := Vector2.ZERO
+## Side length (m) of each square collision tile.
 @export var tile_m := 1024.0
+## Side length (m) of each streamed collision cell within a tile.
 @export var cell_m := 64.0
-## Cells nearer than this to the target get colliders.
+## Streaming radius (m) around `target` within which cells receive active physics bodies.
 @export var radius := 192.0
-## Cells built per physics frame; a teleport fills in over a few frames, nearest cells first.
+## Maximum number of missing cells built per physics tick during incremental streaming (nearest first).
 @export var max_cells_per_frame := 8
-## Re-plan the wanted cells after the target moved this far.
+## Horizontal distance (m) the target must move from the last plan position before re-planning cells.
 @export var replan_m := 8.0
+## 3D physics collision layer assigned to generated tree bodies.
 @export_flags_3d_physics var collision_layer := 1
-## The node the colliders follow; the viewport's current camera when empty.
+## Node followed by the collider streamer. Defaults to the active 3D viewport camera when null.
 @export var target: Node3D
-## Off, cells get their trunks alone: tools/test_tree_collision.gd times the difference.
+## When true, low conifer bough cylinders are included alongside trunks in each cell body.
 var boughs := true
 
-## Counters for profiling: cells, trunks and boughs live now, and the cost of the last and worst update.
+## Live streaming and profiling counters (`cells`, `trunks`, `boughs`, `tile_loads`, `last_update_usec`,
+## `max_update_usec`, `built_cells`, `freed_cells`).
 var stats := {"cells": 0, "trunks": 0, "boughs": 0, "tile_loads": 0, "last_update_usec": 0, "max_update_usec": 0,
 		"built_cells": 0, "freed_cells": 0}
 
-var _cpt := 16                  # cells per tile side
-var _tiles := {}                # Vector2i tile -> [PackedInt32Array offsets, PackedFloat32Array records] or null
-var _bough_tiles := {}          # the same, of the boughs
-var _bodies := {}               # Vector2i global cell -> body RID (an invalid RID for an empty cell)
-var _cell_boughs := {}          # Vector2i global cell with a body -> boughs among its shapes
-var _shapes := {}               # Vector2i(radius in 5 cm, height in 0.5 m) -> cylinder shape RID
+var _cpt := 16
+var _tiles := {}
+var _bough_tiles := {}
+var _bodies := {}
+var _cell_boughs := {}
+var _shapes := {}
 var _queue: Array[Vector2i] = []
 var _wanted := {}
 var _planned_at := Vector2(INF, INF)
 
 
 func _ready() -> void:
-	_cpt = int(round(tile_m / cell_m))
+	_cpt = roundi(tile_m / cell_m)
 
 
 func _physics_process(_delta: float) -> void:
@@ -58,8 +63,7 @@ func _exit_tree() -> void:
 	clear()
 
 
-## Follows the target: re-plans the wanted cells when it has moved, then builds up to
-## max_cells_per_frame of the missing ones (nearest first). Called every physics frame.
+## Re-plans wanted cells if `target` moved beyond `replan_m` and builds up to `max_cells_per_frame` nearest cells.
 func update() -> void:
 	var t: Node3D = target if target else get_viewport().get_camera_3d()
 	if t == null:
@@ -75,10 +79,10 @@ func update() -> void:
 			_build_cell(c)
 			built += 1
 	stats.last_update_usec = Time.get_ticks_usec() - t0
-	stats.max_update_usec = max(stats.max_update_usec, stats.last_update_usec)
+	stats.max_update_usec = maxi(stats.max_update_usec, stats.last_update_usec)
 
 
-## Builds every wanted cell now (no per-frame limit), e.g. right after spawning the player.
+## Immediately builds every wanted cell around `target` with no per-frame cap, for use after teleports or spawns.
 func fill_now() -> void:
 	var t: Node3D = target if target else get_viewport().get_camera_3d()
 	if t == null:
@@ -90,8 +94,8 @@ func fill_now() -> void:
 			_build_cell(c)
 
 
-## The trunks within r m of p (Godot x, z), read from the tiles without building a collider, for what plans
-## ahead of the rider: [Vector3(x, z, radius)].
+## Reads trunk records within `r` meters of horizontal point `p` directly from tile data without creating bodies.
+## Returns an array of `Vector3(x, z, radius)` for look-ahead path planning.
 func trunks_near(p: Vector2, r: float) -> Array:
 	var out := []
 	var lo := Vector2i(floori((p.x - r - origin_xz.x) / cell_m), floori((p.y - r - origin_xz.y) / cell_m))
@@ -110,7 +114,7 @@ func trunks_near(p: Vector2, r: float) -> Array:
 	return out
 
 
-## Frees every body and shape.
+## Frees every `PhysicsServer3D` body and shared cylinder shape and resets all cached tile and cell state.
 func clear() -> void:
 	for c in _bodies:
 		if _bodies[c].is_valid():
@@ -133,9 +137,9 @@ func clear() -> void:
 func _cell_distance(c: Vector2i, p: Vector2) -> float:
 	var x0 := origin_xz.x + c.x * cell_m
 	var z0 := origin_xz.y + c.y * cell_m
-	var dx: float = max(max(x0 - p.x, p.x - (x0 + cell_m)), 0.0)
-	var dz: float = max(max(z0 - p.y, p.y - (z0 + cell_m)), 0.0)
-	return sqrt(dx * dx + dz * dz)
+	var dx := maxf(maxf(x0 - p.x, p.x - (x0 + cell_m)), 0.0)
+	var dz := maxf(maxf(z0 - p.y, p.y - (z0 + cell_m)), 0.0)
+	return Vector2(dx, dz).length()
 
 
 func _plan(p: Vector2) -> void:
@@ -156,7 +160,7 @@ func _plan(p: Vector2) -> void:
 	_queue.clear()
 	for q in todo:
 		_queue.append(q[1])
-	# Free cells that fell behind, and tiles no wanted cell needs.
+	# Free cells outside the hysteresis ring and evict tiles no longer needed.
 	var drop: Array[Vector2i] = []
 	for c in _bodies:
 		if _cell_distance(c, p) > radius + cell_m:
@@ -213,12 +217,8 @@ func _build_cell(c: Vector2i) -> void:
 	if n_trunks + n_boughs == 0:
 		return
 	var body := PhysicsServer3D.body_create()
-	# Kinematic, though nothing moves it, so the ground always comes first (task T6). Godot's motion recovery
-	# pushes a body out of each contact in the order its query meets them, and the push from one changes the
-	# depth it reads at the next. Jolt meets them layer by layer, static before kinematic, and within a layer in
-	# an order that follows each body's history: which cells were built and freed, and where Terrain3D's
-	# collision has been. As static bodies the cells shared a layer with the ground, so a rider leaning on a
-	# trunk beside a slope moved by up to millimetres by what rode before it.
+	# Use kinematic bodies even though cells never move so Jolt resolves static terrain contacts
+	# before tree contacts deterministically regardless of cell streaming history.
 	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_KINEMATIC)
 	PhysicsServer3D.body_set_collision_layer(body, collision_layer)
 	PhysicsServer3D.body_set_collision_mask(body, 0)
@@ -227,8 +227,7 @@ func _build_cell(c: Vector2i) -> void:
 		_add_cylinders(body, d, ci)
 	if n_boughs > 0:
 		_add_cylinders(body, dg, ci)
-	# Asleep before it enters the space, after the mode and the shapes, which each wake it: awake, Jolt steps a
-	# kinematic body for half a second before it sleeps, about 0.15 ms a frame while the cells stream in.
+	# Put the body to sleep after configuring mode and shapes (which wake it) and before entering the space.
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_SLEEPING, true)
 	PhysicsServer3D.body_set_space(body, get_world_3d().space)
 	_bodies[c] = body

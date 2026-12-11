@@ -1,44 +1,54 @@
 extends PanelContainer
-## The run picker (task P3, out of scripts/ride.gd): the panel over the map when nothing is ridden, with the free-ride's
-## start, the rider picker, the events by venue over the runs and the buses, and the settings and controls pages. It starts
-## what is picked through the ride's own calls (start_run(), start_trick(), start_event(), start_free_ride(),
-## pick_rider()) and moves nothing itself, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
+## Main menu panel displayed over the map when no ride is active.
+##
+## Presents the Career/Free mode toggle, free-ride start buttons, rider profile
+## picker, scrollable list of events, timed and Trick runs, bus routes to other
+## maps, and navigation buttons for Settings, Multiplayer, and Controls. All
+## rows inside the scroll container wrap cleanly within the panel width using
+## `whole()` so numeric counts and key phrases never break across lines.
 
+## Event definitions and ordinal/medal helpers.
 const Events = preload("res://scripts/events.gd")
+## Biathlon rules script referenced for loop counts.
 const Biathlon = preload("res://scripts/biathlon.gd")
+## Survival rules script referenced for timer length.
 const Survival = preload("res://scripts/survival.gd")
+## Trick scoring helpers for best keys, commas, and medal thresholds.
 const Scoring = preload("res://scripts/scoring.gd")
+## Personal best category formatting helpers.
 const Bests = preload("res://scripts/bests.gd")
+## HUD script referenced for `Hud.time()`.
 const Hud = preload("res://scripts/hud.gd")
+## Multiplayer network script referenced for `Net.EVENT`.
 const Net = preload("res://scripts/net.gd")
 
-## Trail-map marks in front of a ski area's runs (course.gd rating).
+## Trail-map difficulty prefixes prepended to ski area runs by rating key.
 const RATING_MARK := {"green": "● ", "blue": "■ ", "black": "◆ ", "double": "◆◆ "}
-## A line of a row's results under its first line, in from it, so the first line stays the run or the event and a
-## result breaks across two lines only when a line of them is wider than the row (task U2): a line for each category,
-## clean then assisted, with a run's best, or an event's bests and its medal, in it.
+## Indented newline prefix placing each best/medal category line beneath a row's title.
 const UNDER := "\n      "
-## The results the picker shows of each event format, in the order its button shows them: the keys the picker read
-## before U2. The modes keep more (a cross's qualification_s, a race's time_s, a survival's level) that it doesn't show.
+## Ordered best-record keys displayed on event buttons, keyed by event format.
 const KEPT := {"banked_slalom": ["time_s"], "timed": ["time_s"], "cross": ["place"], "race": ["place"], "slopestyle": ["score"],
 		"big_air": ["score"], "freeride": ["score", "time_s"], "biathlon": ["time_s"], "survival": ["survived_s"]}
-## Words a row reads as one that hold no figure, kept on one line by whole(): the biathlon's two stances.
+## Multi-word phrases without digits kept unbroken on one line by `whole()`.
 const WHOLE := ["prone and standing"]
-## A lone space between a figure and the word beside it, which whole() makes a no-break one.
 static var _beside_figure := RegEx.create_from_string("(?<=\\d) (?=\\S)|(?<=\\S) (?=\\d)")
 
-var ride                      # scripts/ride.gd
-var box: VBoxContainer        # the panel's column: the title, then each row under it
+## Owning ride controller that launches runs, events, free-rides, and profile changes.
+var ride
+## Root vertical column inside the panel holding the header, controls, scroll list, and footer.
+var box: VBoxContainer
+## Panel title label updated with the active map's title.
 var title: Label
-var scroll: ScrollContainer   # the events over the runs and the buses
+## Vertical-only scroll container holding `event_list` above `menu_list`.
+var scroll: ScrollContainer
+## Container holding active-map events and headings at the top of `scroll`.
 var event_list: VBoxContainer
+## Container holding timed/Trick run rows and bus departures below `event_list`.
 var menu_list: VBoxContainer
-var _riders: HBoxContainer    # one toggle per profile
-var _closed_riders: Label     # in Career, the profiles still closed and the medal that opens each (task Q2)
-var _skins_entry: Button      # the free-ride's start on skins
-## Each fold's state by key ("races_seattle", "bus_stevens"): true once the player opens it. Kept through a refill
-## of the list (a rider pick, back from a run); a new map starts with every fold closed.
-var _folds_open := {}
+var _riders: HBoxContainer    # Toggle buttons for each rider profile.
+var _closed_riders: Label     # Career-mode summary of locked profiles and their unlock goals.
+var _skins_entry: Button      # Free-ride start button for touring on skins.
+var _folds_open := {}         # Fold open/closed state by key ("races_seattle", "bus_stevens"), preserved across refills.
 
 
 func _init(the_ride) -> void:
@@ -49,11 +59,8 @@ func _init(the_ride) -> void:
 	offset_bottom = 380
 
 
-## The panel's rows, under the HUD it was added to: the title with the Career and Free switch, the career's note, the
-## free-ride's start, the rider picker, the events over the runs (scrolled together), the help line and the settings.
-## ride.gd adds the controls page's button after these (ride_pause.gd's build(), add_controls()). The scroll goes up and
-## down only: every row in it wraps its text to the scroll's width (_wraps()), so none is wider than the panel, and nothing
-## sits past its edge (task U2).
+## Constructs the panel's title row, Career/Free toggle, career note, free-ride
+## entry, rider picker, scrollable event and run lists, help line, and page row.
 func build() -> void:
 	box = VBoxContainer.new()
 	add_child(box)
@@ -63,7 +70,7 @@ func build() -> void:
 	title = Label.new()
 	title.text = "Skiattle: pick a run"
 	title.add_theme_font_size_override("font_size", 34)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a long map's name wraps beside the switch, not past the panel
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # Wraps long map titles beside the mode toggle.
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	_add_mode_switch(top)
@@ -72,7 +79,7 @@ func build() -> void:
 		note.name = "CareerNote"
 		note.text = ride.career.note
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		note.custom_minimum_size.x = 760.0  # the runs' width: a wrapping label has no width of its own
+		note.custom_minimum_size.x = 760.0  # Matches scroll width so wrapping labels have an explicit width.
 		note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
 		box.add_child(note)
 	_add_free_ride_entry()
@@ -81,7 +88,7 @@ func build() -> void:
 	scroll.custom_minimum_size = Vector2(760, 640)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
-	var lists := VBoxContainer.new()  # the events over the runs, scrolled together
+	var lists := VBoxContainer.new()  # Scrolls events and runs together.
 	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(lists)
 	event_list = VBoxContainer.new()
@@ -99,9 +106,8 @@ func build() -> void:
 	_add_multiplayer_entry(pages)
 
 
-## The switch at the end of the title row (task Q2): Career, where the buses and the profiles open by the goals
-## (scripts/goals.gd), and Free, where everything is open, as SSX Tricky's World Circuit and Single Event [MAN-T]. Kept
-## with the rider pick (ride.gd's set_career_mode()).
+## Adds the Career/Free toggle group to `row`. Career gates buses and profiles
+## behind goals, while Free unlocks everything immediately.
 func _add_mode_switch(row: HBoxContainer) -> void:
 	var group := ButtonGroup.new()
 	for career in [true, false]:
@@ -118,8 +124,7 @@ func _add_mode_switch(row: HBoxContainer) -> void:
 		row.add_child(b)
 
 
-## A button over the rider picker: pick a start on the map, then ride; and beside it the same, on skins, for a plank
-## with them (shown_rider() keeps it so).
+## Adds the free-ride map start button and adjacent touring-skins start button.
 func _add_free_ride_entry() -> void:
 	var row := HBoxContainer.new()
 	row.name = "FreeRideRow"
@@ -136,30 +141,21 @@ func _add_free_ride_entry() -> void:
 	_skins_entry.tooltip_text = "Start walking uphill on skins; T changes back to ride"
 	_skins_entry.add_theme_font_size_override("font_size", 22)
 	_skins_entry.pressed.connect(pick_free_ride_start.bind(true))
-	_skins_entry.disabled = ride.profile == null or ride.profile.skins_path == ""
 	row.add_child(_skins_entry)
 	box.add_child(row)
 
 
+## Hides the picker, pauses free-camera movement, and opens the map overlay to
+## pick a free-ride starting position (optionally starting on touring skins).
 func pick_free_ride_start(skins := false) -> void:
-	visible = false
-	if ride.free_cam:
-		ride.free_cam.set_process(false)  # its WASD would fly it about under the map's cursor
-	ride.free_ride_mode.map_overlay().pick(_free_ride_picked.bind(skins), _free_ride_not_picked)
+	page(true)
+	ride.free_ride_mode.map_overlay().pick(
+			func(p: Dictionary) -> void:
+				ride.free_ride_mode.start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO), skins),
+			page.bind(false))
 
 
-func _free_ride_picked(p: Dictionary, skins := false) -> void:
-	ride.free_ride_mode.start_free_ride(Vector3(p.x, 0.0, p.z), p.mark.get("dir", Vector3.ZERO), skins)
-
-
-func _free_ride_not_picked() -> void:
-	visible = true
-	if ride.free_cam:
-		ride.free_cam.set_process(true)
-
-
-## The rider picker over the runs: one toggle per profile (Rider_ski, Rider_snowboard), the one the
-## rider is on pressed; under it, in Career, the profiles still closed and the medal that opens each (shown_rider()).
+## Builds the rider profile toggle row and the locked-profiles summary label.
 func _build_riders() -> void:
 	_riders = HBoxContainer.new()
 	_riders.name = "RiderPicker"
@@ -182,16 +178,16 @@ func _build_riders() -> void:
 	_closed_riders = Label.new()
 	_closed_riders.name = "ClosedRiders"
 	_closed_riders.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_closed_riders.custom_minimum_size.x = 760.0  # the runs' width, as the career's note
+	_closed_riders.custom_minimum_size.x = 760.0  # Matches scroll width so the label wraps cleanly.
 	_closed_riders.add_theme_font_size_override("font_size", 18)
 	box.add_child(_closed_riders)
 	shown_rider()
 
 
-## The profile ride.gd's pick_rider() just put the rider on: its toggle pressed, a closed profile's greyed, and the start on
-## skins for a plank with them. In Career the line under them names each closed profile and the medal that opens it.
+## Synchronizes rider profile toggles, locked-profile descriptions, the
+## Career/Free toggle state, and the skins start button with current ride state.
 func shown_rider() -> void:
-	var closed := []  # [medals it needs, what the line says], the first to open first
+	var closed := []  # Pairs of [medals_needed, description], sorted earliest unlock first.
 	for b in _riders.get_children():
 		if b is Button:
 			var kind := String(b.name).trim_prefix("Rider_")
@@ -209,8 +205,8 @@ func shown_rider() -> void:
 	_skins_entry.disabled = ride.profile.skins_path == ""
 
 
-## A Settings button under the runs, opening the graphics settings (scripts/settings.gd, the Settings
-## autoload) in place of the run picker.
+## Adds the Settings button and attaches its screen to the HUD when the Settings
+## autoload is present.
 func _add_settings_entry(row: HBoxContainer) -> void:
 	var settings := get_node_or_null("/root/Settings")
 	if settings == null:
@@ -230,9 +226,8 @@ func _add_settings_entry(row: HBoxContainer) -> void:
 	row.add_child(b)
 
 
-## A Multiplayer button beside the settings, on a map with the multiplayer heat's course (task M1): the lobby
-## (scripts/lobby.gd) in the picker's place. On the settings' row, as a row more put the Controls button under a
-## 1080-pixel screen's edge.
+## Adds the Multiplayer button beside Settings when the active map contains the
+## multiplayer heat course.
 func _add_multiplayer_entry(row: HBoxContainer) -> void:
 	var e: Array = ride.events_data.get("events", []).filter(func(x: Dictionary) -> bool: return x.id == Net.EVENT)
 	if e.is_empty() or ride.course_named(e[0].get("course", "")) == null:
@@ -245,8 +240,8 @@ func _add_multiplayer_entry(row: HBoxContainer) -> void:
 	row.add_child(b)
 
 
-## The button to the controls page (scripts/controls_page.gd), last under the runs. ride.gd's pause opens the same page,
-## and its closing goes back to whichever opened it.
+## Appends the Controls button at the bottom of the panel, wired to open
+## `controls_page` in place of the picker, and returns the created button.
 func add_controls(controls_page: Control) -> Button:
 	var b := Button.new()
 	b.name = "ControlsButton"
@@ -259,28 +254,27 @@ func add_controls(controls_page: Control) -> Button:
 	return b
 
 
-## A page over the run picker, the controls or the settings, open or closed: the picker hidden under it, and the free
-## camera parked, as the page takes the keys but not the WASD and QE the camera polls (task I6). Closed in MENU, both
-## come back.
+## Hides or restores the run picker and free-camera polling when an overlay page
+## (controls, settings, lobby, or map pick) opens or closes over the menu.
 func page(open: bool) -> void:
-	visible = not open and ride.state == ride.State.MENU
+	var show_picker: bool = not open and ride.state == ride.State.MENU
+	visible = show_picker
 	if ride.free_cam:
-		ride.free_cam.set_process(not open and ride.state == ride.State.MENU)
+		ride.free_cam.set_process(show_picker)
 
 
-## The first row's button takes the focus: a run's, or a bus when the map has no runs.
+## Moves deferred UI focus to the first button in `menu_list`.
 func focus_first() -> void:
 	if menu_list.get_child_count() > 0:
-		var first := menu_list.get_child(0)  # a run's row, or a bus when the map has no runs
+		var first := menu_list.get_child(0)  # Either a run HBoxContainer or a bus Button when no runs exist.
 		(first.get_child(0) if first is HBoxContainer else first).grab_focus.call_deferred()
 
 
-## The run buttons, with the best time on the rider picked, then the buses, each with the fold of the events it
-## goes to (Fold_bus_<key>) under it. The rider picker over them is brought up to date too: a medal since it was last
-## shown may have opened a profile (scripts/goals.gd).
+## Rebuilds the rider picker state, events section, timed and Trick run rows,
+## and outgoing bus buttons (with folded remote venue events underneath each bus).
 func fill_runs() -> void:
 	for b in menu_list.get_children():
-		menu_list.remove_child(b)  # out of the list now, so the new buttons keep their names
+		menu_list.remove_child(b)  # Remove immediately so rebuilt buttons keep exact names.
 		b.queue_free()
 	shown_rider()
 	fill_events()
@@ -295,7 +289,7 @@ func fill_runs() -> void:
 		b.add_theme_font_size_override("font_size", 16 if c.kind == "fall line" or c.kind == "" else 22)
 		b.pressed.connect(ride.start_run.bind(c))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var row := HBoxContainer.new()  # the timed run, and its Trick variant beside it
+		var row := HBoxContainer.new()  # Timed run button paired with its Trick variant button.
 		row.add_child(b)
 		row.add_child(_trick_button(c))
 		menu_list.add_child(row)
@@ -307,7 +301,7 @@ func fill_runs() -> void:
 		for r in maps.departures():
 			var b := _wraps(Button.new())
 			b.name = "Bus_%s" % r.key
-			var closed: String = ride.route_closed(r)  # in Career, the goals that open it (scripts/goals.gd)
+			var closed: String = ride.route_closed(r)
 			b.text = whole("Bus to %s%s\n    %s%s" % [r.title, "   (closed)" if closed != "" else "", maps.describe(r),
 					"\n    " + closed.replace("\n", "\n    ") if closed != "" else ""])
 			b.disabled = closed != ""
@@ -319,8 +313,8 @@ func fill_runs() -> void:
 				_add_bus_fold(r.key, behind[r.key])
 
 
-## A run's Trick button, with its best scores and their medals, each on a line of its own under "Trick". It doesn't wrap:
-## its lines are short, so it keeps the width of the longest and the run's button beside it wraps in the rest.
+## Creates the non-wrapping Trick button paired beside course `c`'s timed button,
+## listing best scores and earned medals on separate lines beneath "Trick".
 func _trick_button(c) -> Button:
 	var b := Button.new()
 	b.name = "Trick"
@@ -333,9 +327,8 @@ func _trick_button(c) -> Button:
 	return b
 
 
-## The events over the runs: this map's first, by venue, as buttons Event_<id>, those not built yet greyed with the
-## reason. A venue's races (format "race") fold under one heading, closed at first. The other maps' events are
-## under the runs, each behind the fold beside its bus (bus_venues); with no buses they stay here, greyed "by bus".
+## Rebuilds `event_list` with this map's events (and any remote venue events not
+## grouped under a bus route), folding each venue's race events under one toggle.
 func fill_events() -> void:
 	for c in event_list.get_children():
 		event_list.remove_child(c)
@@ -353,7 +346,7 @@ func fill_events() -> void:
 	event_list.add_child(_heading("Runs: timed, or Trick beside each"))
 
 
-## The venues with events: this map's first, then the others as events.json lists them.
+## Returns all event venue keys with the active map listed first.
 func _event_venues() -> Array:
 	var venues: Array = [_map_key()]
 	for e in ride.events_data.get("events", []):
@@ -366,9 +359,9 @@ func _map_key() -> String:
 	return String(ride.get_parent().get_meta("map_key", "seattle"))
 
 
-## Which other maps' events go behind which bus, {route key: [venues]}: a map's behind the bus to it, and on a map
-## with only one bus out (a ski area's, back to Seattle) every other map's behind that one, each under its venue's
-## name. A map no bus here goes to stays over the runs, and so does every other map's with no Maps autoload.
+## Maps each outgoing bus route key to the remote event venue keys placed in a
+## fold beneath that bus button (`{route_key: [venue_keys]}`). On maps with only
+## one bus departure, all remote venues group behind that route.
 func bus_venues() -> Dictionary:
 	var out := {}
 	if ride.maps == null:
@@ -381,8 +374,8 @@ func bus_venues() -> Dictionary:
 	return out
 
 
-## Venue v's events into a_box, under its name if named: a button each (one per rider for an event with riders of its
-## own), then its races in one fold. Returns every event button it added, the folded ones too.
+## Appends venue `v`'s events to `a_box`, folding race events under `Fold_races_<v>`,
+## and returns every event button added (including folded races).
 func _add_venue(a_box: VBoxContainer, v: String, named := true) -> Array:
 	var at: Array = ride.events_data.get("events", []).filter(func(e): return e.venue == v)
 	if at.is_empty():
@@ -410,8 +403,8 @@ func _venue_name(v: String) -> String:
 	return String(ride.events_data.get("venues", {}).get(v, v))
 
 
-## Event e's buttons at venue v: one, or one per rider of its own ("riders", the default first), each with its own
-## results under its format; greyed with the reason it can't be ridden from here.
+## Builds one button per dedicated rider (or one button when open to any rider)
+## for event `e` at venue `v`, disabling it with a reason when unavailable here.
 func _event_buttons(e: Dictionary, v: String) -> Array:
 	var why := ""
 	if v != _map_key():
@@ -426,7 +419,7 @@ func _event_buttons(e: Dictionary, v: String) -> Array:
 		var b := _wraps(Button.new())
 		b.name = "Event_%s" % id
 		var held := why if why != "" or kind == "" or ride.progression.profile_open(kind) else \
-				"the %s: %s" % [kind, ride.progression.profile_goal(kind)]  # an event's own rider the goals keep closed
+				"the %s: %s" % [kind, ride.progression.profile_goal(kind)]
 		b.text = whole("    %s   %s%s%s" % [e.name, event_line(e, kind), "   (%s)" % held if held != "" else "", event_results(e, kind)])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 20)
@@ -437,8 +430,7 @@ func _event_buttons(e: Dictionary, v: String) -> Array:
 	return out
 
 
-## Under bus `key`'s button: the events of the venues it goes to, in a fold of their own, so pressing the bus still
-## boards it. One venue goes in unnamed (the bus names it); a ski area's one bus holds each under its name.
+## Adds a collapsible fold of remote venue events underneath bus route `key`.
 func _add_bus_fold(key: String, venues: Array) -> void:
 	var items := VBoxContainer.new()
 	var buttons: Array = []
@@ -453,8 +445,8 @@ func _add_bus_fold(key: String, venues: Array) -> void:
 	menu_list.add_child(fold)
 
 
-## A fold named Fold_<key>: a toggle over items, closed at first and after that as the player left it. The toggle
-## reads "▸ <title>: <buttons>" and the medals held in them, so a closed fold hides no result.
+## Builds a collapsible section `Fold_<key>` whose toggle header displays the
+## child button count and a summary of earned medals while collapsed or expanded.
 func _fold(key: String, fold_title: String, items: VBoxContainer, buttons: Array) -> VBoxContainer:
 	var fold := VBoxContainer.new()
 	fold.name = "Fold_%s" % key
@@ -478,8 +470,8 @@ func _fold(key: String, fold_title: String, items: VBoxContainer, buttons: Array
 	return fold
 
 
-## The medals held in these event buttons, the best of each button's clean and assisted ones: "   Gold 1, Bronze 2",
-## or "" for none.
+## Summarizes the best medal earned (across clean and assisted categories) for
+## each event button in `buttons`, formatted as `"   Gold 1, Bronze 2"` or `""`.
 func _medals_held(buttons: Array) -> String:
 	var order := ["gold", "silver", "bronze"]
 	var n := [0, 0, 0]
@@ -507,25 +499,23 @@ func _heading(text: String, size := 22) -> Label:
 	return l
 
 
-## A button in the scroll: its text wraps at the width the scroll gives it, so the button asks for no width of its own
-## and its row can't push the scroll past the panel (task U2). Its text goes through whole() as it is written.
+## Enables smart word wrapping on `b` so scroll rows stay within the panel width.
 static func _wraps(b: Button) -> Button:
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
 
-## A wrapping row's text with each count kept on one line (task U7): every lone space between a figure and the word
-## beside it, and those in WHOLE's phrases, made no-break spaces, which the text server doesn't wrap at. So "spots 0 of 2",
-## "1.2 km" and "16 riders" stay whole at any width and on any map, and a row wraps at the runs of spaces that part what it
-## lists, or between words, as before. At 760 px U2's frames parted "spots 0 of / 2" and "prone and / standing"; widening the
-## panel (805 px was asked) would only move such wraps to other names.
+## Replaces single spaces adjacent to digits and inside `WHOLE` phrases with
+## non-breaking spaces so counts and units (such as `"1.2 km"` or `"spots 0 of 2"`)
+## stay together when rows wrap.
 static func whole(text: String) -> String:
 	for phrase: String in WHOLE:
 		text = text.replace(phrase, phrase.replace(" ", " "))
 	return _beside_figure.sub(text, " ", true)
 
 
-## An event's format, for the menu: its button's first line. kind: the rider of its own it is ridden on, if any.
+## Returns the single-line format summary shown beside event `e`'s name on its
+## menu button, using rider profile `kind` when the event specifies its own riders.
 func event_line(e: Dictionary, kind := "") -> String:
 	match e.format:
 		"banked_slalom":
@@ -549,8 +539,9 @@ func event_line(e: Dictionary, kind := "") -> String:
 	return e.format
 
 
-## Event e's results in the career, a line (UNDER) for each category held: its bests in KEPT's order, then its medal,
-## "      clean best 3rd   Bronze clean". "" for none.
+## Formats recorded career results for event `e` (and optional rider `kind`) as
+## one `UNDER`-prefixed line per populated category (best records in `KEPT` order
+## followed by medal), or `""` when no results exist.
 func event_results(e: Dictionary, kind := "") -> String:
 	var id: String = ride.career_id(e, kind)
 	var b: Dictionary = ride.career.best.get(id, {})
@@ -564,29 +555,21 @@ func event_results(e: Dictionary, kind := "") -> String:
 	return out
 
 
-## How a best under key reads; a survival's with the kills of the same ride, from book b.
+## Returns the value formatter callable for best-record `key` in event book `b`.
 func _shown_for(key: String, b: Dictionary) -> Callable:
 	match key:
 		"time_s":
 			return _shown_time
 		"place":
-			return _shown_place
+			return func(place: float, _cat: String) -> String: return Events.ordinal(int(place))
 		"score":
-			return _shown_score
+			return func(score: float, _cat: String) -> String: return "%.2f" % score
 	return func(t: float, cat: String) -> String:
 		return "%s, %d kills" % [Hud.time(t), int(Bests.read(b, "kills", cat, 0))]
 
 
 func _shown_time(t: float, _cat: String) -> String:
 	return Hud.time(t)
-
-
-func _shown_place(place: float, _cat: String) -> String:
-	return Events.ordinal(int(place))
-
-
-func _shown_score(score: float, _cat: String) -> String:
-	return "%.2f" % score
 
 
 func _line_m(xz: Array) -> float:
@@ -596,7 +579,8 @@ func _line_m(xz: Array) -> float:
 	return total
 
 
-## Metres along the line event e rides; its length_m (events.json) when its course isn't on this map.
+## Returns the course length in meters for event `e`, falling back to `length_m`
+## from event data when its course is not present on the active map.
 func event_m(e: Dictionary) -> float:
 	var c = ride.course_named(e.get("course", ""))
 	return float(e.get("length_m", 0.0)) if c == null else float(e.get("s1_m", c.length)) - float(e.get("s0_m", 0.0))

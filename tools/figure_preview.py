@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Draw the rider figure's poses on the CPU, since a headless run has no pictures.
+"""Render flat-shaded orthographic sheets of rider poses from a headless pose dump.
 
+Usage:
     godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_figure.gd -- --dump "$PWD/dump.json"
     .tools/env/bin/python tools/figure_preview.py dump.json out_dir
 
-Writes one sheet per profile, out_dir/figure_<profile>.png: each pose from the rider's right, from
-ahead and to its right, and from behind and above as the chase camera sees it, flat shaded, orthographic,
-on a grid of 0.5 m squares with the snow at the soles' height. It shows the shape of a pose and nothing of the game's lighting: capture.gd's views do that.
+Writes one PNG sheet per rider profile (out_dir/figure_<profile>.png). Each pose is
+drawn from three orthographic viewpoints (right side, front-right, and chase camera)
+over a 0.5 m snow grid. Also prints standing and tucked frontal areas for each profile.
 """
 import json
 import math
@@ -25,6 +26,7 @@ LIGHT = LIGHT / np.linalg.norm(LIGHT)
 
 
 def box(size):
+    """Return vertices and quad indices for a box centered at the origin."""
     sx, sy, sz = (s / 2.0 for s in size)
     v = [(x * sx, y * sy, z * sz) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
     q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
@@ -32,7 +34,7 @@ def box(size):
 
 
 def lathe(profile, segments=14):
-    """Turn (radius, y) rows round the y axis."""
+    """Revolve a sequence of (radius, y) profile points around the y axis."""
     verts, quads = [], []
     for r, y in profile:
         for k in range(segments):
@@ -46,6 +48,7 @@ def lathe(profile, segments=14):
 
 
 def capsule(r, h):
+    """Return vertices and quad indices for a vertical capsule of radius r and height h."""
     rows = []
     half = max(h / 2.0 - r, 0.0)
     for k in range(5):
@@ -57,34 +60,29 @@ def capsule(r, h):
     return lathe(rows)
 
 
-def sphere(r):
-    return lathe([(r * math.cos(a), r * math.sin(a)) for a in np.linspace(-math.pi / 2.0, math.pi / 2.0, 9)])
-
-
-def cylinder(r, h):
-    return lathe([(0.0, -h / 2.0), (r, -h / 2.0), (r, h / 2.0), (0.0, h / 2.0)], 8)
-
-
 def faces_of(part):
+    """Return world-space (polygon, rgb_color) pairs for one serialized figure part."""
     if "box" in part:
         verts, quads = box(part["box"])
     elif "capsule" in part:
         verts, quads = capsule(*part["capsule"])
     elif "cylinder" in part:
-        verts, quads = cylinder(*part["cylinder"])
+        r, h = part["cylinder"]
+        verts, quads = lathe([(0.0, -h / 2.0), (r, -h / 2.0), (r, h / 2.0), (0.0, h / 2.0)], 8)
     elif "sphere" in part:
-        verts, quads = sphere(*part["sphere"])
+        r = part["sphere"]
+        verts, quads = lathe([(r * math.cos(a), r * math.sin(a)) for a in np.linspace(-math.pi / 2.0, math.pi / 2.0, 9)])
     else:
         return []
     x = part["xform"]
-    basis = np.array([x[0:3], x[3:6], x[6:9]])  # the rows are the node's axes
+    basis = np.array([x[0:3], x[3:6], x[6:9]])  # Rows hold the node's local axes.
     world = verts @ basis + np.array(x[9:12])
     colour = np.array(part["color"])
     return [(world[list(q)], colour) for q in quads]
 
 
 def view_basis(yaw, pitch):
-    """Rows: the screen's right, up, and towards the viewer, for a viewer at yaw round from +x and pitch up."""
+    """Return a 3x3 view matrix whose rows are screen right, up, and toward the viewer."""
     cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
     towards = np.array([cy * cp, sp, sy * cp])
     right = np.cross(np.array([0.0, 1.0, 0.0]), towards)
@@ -94,6 +92,7 @@ def view_basis(yaw, pitch):
 
 
 def draw_view(draw, faces, ox, oy, yaw, pitch):
+    """Render one painter-sorted orthographic view with a 0.5 m ground grid."""
     v = view_basis(yaw, pitch)
     centre = (ox + CELL / 2.0, oy + CELL * 0.76)
     for i in range(-4, 5):  # the snow's squares
@@ -118,6 +117,7 @@ def draw_view(draw, faces, ox, oy, yaw, pitch):
 
 
 def sheet(profile, poses, out):
+    """Render all poses for one rider profile into a contact-sheet PNG."""
     names = list(poses)
     cols = min(len(names), 7)
     rows = math.ceil(len(names) / cols)
@@ -137,7 +137,7 @@ def sheet(profile, poses, out):
 
 
 def frontal_area(poses, name):
-    """The pose's silhouette along its own heading, in m², body and plank without the poles: a 1 cm raster."""
+    """Estimate frontal silhouette area in square meters using a 1 cm raster, excluding poles."""
     b = poses[name]["basis"]
     x, y = np.array(b[0:3]), np.array(b[3:6])
     img = Image.new("1", (400, 400), 0)
@@ -151,6 +151,7 @@ def frontal_area(poses, name):
 
 
 def main():
+    """Load a pose dump JSON file, write contact sheets, and print frontal areas."""
     data = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)

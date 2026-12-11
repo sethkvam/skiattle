@@ -1,44 +1,66 @@
 extends RefCounted
-## Trick points, combos, the boost meter and the Trick variant's medals (task S4, docs/GAME_LOOP.md):
-## what SSX Tricky's Showoff and adrenaline do, on the tricks rider.gd names. Nothing here touches the
-## map; ride.gd hands it the rider's reports. Every point value, the combo's window and cap, and the
-## boost's fill and spend are game values, set against the rider's rates (540°/s of spin, 360°/s of
-## flip, about 1.4 s of air off a charged jump on the flat) and open to a playtest.
+## Trick point evaluation, combo chains, boost meter, and Trick-run medal thresholds.
+##
+## Implements an SSX-style trick scoring and boost system on top of trick reports
+## emitted by rider.gd. Point values, combo timing and caps, and boost fill/drain
+## rates are tuned against rider rotation rates (540 deg/s spin, 360 deg/s flip,
+## ~1.4 s of flat-ground charged air). This script is independent of map geometry
+## and receives rider events through Session.
 
 const Bests = preload("res://scripts/bests.gd")
-const SPIN_HALF := 500      # points a half turn of spin: a 360 is 1,000
-const FLIP_WHOLE := 2000    # points a whole flip
-const GRAB_BASE := 500      # points a grab (held GRAB_MIN_S, rider.gd) ...
-const GRAB_PER_S := 1000    # ... and a second it is held
-const SWITCH_BONUS := 500   # points for an air taken riding switch
-const OLLIE := 200          # points a snowskate's ollie
-const DECK_ROLL := 1500     # points a whole roll of the deck (kickflip, heelflip) ...
-const DECK_HALF := 500      # ... and a half turn under the feet (pop shove-it)
-const RAIL_BASE := 500      # points a grind ...
-const RAIL_PER_M := 100     # ... and a metre along it
-const WALL_BASE := 500      # points a wall ride ...
-const WALL_PER_M := 100     # ... and a metre along or up it
-const MANUAL_BASE := 500    # points a manual ...
-const MANUAL_PER_S := 500   # ... and a second it is held
-## Of a landing's points, what each way of coming down keeps. A crash loses them and its chain.
+
+## Base points per 180-degree half-turn of spin (360 = 1,000 points).
+const SPIN_HALF := 500
+## Base points per full 360-degree frontflip or backflip.
+const FLIP_WHOLE := 2000
+## Base points awarded for landing a valid grab.
+const GRAB_BASE := 500
+## Additional points per second a grab is held in the air.
+const GRAB_PER_S := 1000
+## Flat point bonus for any trick started riding switch.
+const SWITCH_BONUS := 500
+## Flat point award for a snowskate ollie.
+const OLLIE := 200
+## Points per full snowskate deck roll (kickflip or heelflip).
+const DECK_ROLL := 1500
+## Points per 180-degree snowskate deck yaw rotation (pop shove-it).
+const DECK_HALF := 500
+## Base points for completing a rail grind.
+const RAIL_BASE := 500
+## Additional points per metre ground along a rail.
+const RAIL_PER_M := 100
+## Base points for completing a wall ride.
+const WALL_BASE := 500
+## Additional points per metre travelled along or up a wall.
+const WALL_PER_M := 100
+## Base points for completing a manual.
+const MANUAL_BASE := 500
+## Additional points per second a manual is held.
+const MANUAL_PER_S := 500
+## Fraction of landing trick points kept for each landing quality (crashes lose both points and combo).
 const KEEP := {"clean": 1.0, "hard": 0.75, "stumble": 0.5, "crash": 0.0}
-const FALLEN_OFF_KEEP := 0.5 # of a grind's points, when it ended by losing the balance
-const COMBO_S := 3.0        # s on the snow after a trick before its chain is banked
-const COMBO_MAX := 5        # the most a chain multiplies by
-## A run's medals a km of it, at SSX Tricky's Garibaldi thresholds (its manual: gold 55,000, silver
-## 40,000, bronze 25,000), and the shortest length they scale down to.
+## Fraction of rail grind points kept when the grind ends by losing balance.
+const FALLEN_OFF_KEEP := 0.5
+## Maximum seconds on snow between tricks before an open combo chain banks automatically.
+const COMBO_S := 3.0
+## Maximum multiplier applied to a banked combo chain.
+const COMBO_MAX := 5
+## Trick-run medal thresholds per kilometre of course length (scaled from SSX Tricky Garibaldi).
 const MEDALS_PER_KM := {"gold": 55000.0, "silver": 40000.0, "bronze": 25000.0}
+## Minimum effective course length in kilometres used when scaling Trick-run medal thresholds.
 const MEDAL_MIN_KM := 0.25
+## Key prefix distinguishing Trick-run best scores from timed-run bests in the bests store.
 const BEST_PREFIX := "trick: "
-## A full meter takes this many points of tricks, and empties in BOOST_S of holding the key.
+## Trick points required to fill the boost meter from 0.0 to 1.0.
 const BOOST_FILL_POINTS := 4000.0
+## Duration in seconds to drain a full boost meter while holding boost.
 const BOOST_S := 5.0
-## m/s² along the skis while it spends: the pull of the Admiral Way cross's 8.9° mean pitch (g sin 8.9°,
-## docs/GAME_LOOP.md), so a boost rides the cross's mean slope as if it were twice as steep.
+## Forward acceleration in m/s^2 applied along the skis while boosting (roughly g * sin(8.9 deg)).
 const BOOST_THRUST := 1.5
 
 
-## A landing's tricks by name, each with its points before the landing's KEEP: [{name, points}].
+## Evaluates each trick in landing report l before landing-quality scaling.
+## Returns [{name, points}] in the order reported by rider.gd.
 static func tricks_of(l: Dictionary) -> Array:
 	var out := []
 	var held := {}
@@ -63,12 +85,12 @@ static func tricks_of(l: Dictionary) -> Array:
 	return out
 
 
-## The whole turns in deg, counted as rider.gd's trick_names() counts them: within tol of whole.
+# Counts completed turns of size turn in deg within landing tolerance tol (matching rider.gd).
 static func _whole(deg: float, turn: float, tol: float) -> int:
 	return int((absf(deg) + tol) / turn)
 
 
-## What a landing pays: its tricks' points by how it came down.
+## Returns total points awarded for landing report l after applying KEEP[l.result].
 static func landing_points(l: Dictionary) -> int:
 	var sum := 0
 	for t in tricks_of(l):
@@ -76,20 +98,24 @@ static func landing_points(l: Dictionary) -> int:
 	return roundi(sum * float(KEEP.get(l.get("result", "clean"), 0.0)))
 
 
+## Returns total points awarded for rail grind report g, halved if ended by losing balance.
 static func grind_points(g: Dictionary) -> int:
 	var points: float = RAIL_BASE + RAIL_PER_M * float(g.get("length_m", 0.0))
 	return roundi(points * (FALLEN_OFF_KEEP if g.get("end", "") == "balance" else 1.0))
 
 
+## Returns total points awarded for wall-ride report w from distance and height gained.
 static func wall_points(w: Dictionary) -> int:
 	return roundi(WALL_BASE + WALL_PER_M * (float(w.get("distance_m", 0.0)) + float(w.get("height_m", 0.0))))
 
 
+## Returns total points awarded for manual report m from duration held.
 static func manual_points(m: Dictionary) -> int:
 	return roundi(MANUAL_BASE + MANUAL_PER_S * float(m.get("s", 0.0)))
 
 
-## A run's Trick medals: Garibaldi's thresholds a km of it, to the nearest 100 points.
+## Computes {gold, silver, bronze} Trick-run point thresholds for a course of length_m metres,
+## rounded to the nearest 100 points with a minimum length floor of MEDAL_MIN_KM.
 static func medals_for(length_m: float) -> Dictionary:
 	var km := maxf(length_m / 1000.0, MEDAL_MIN_KM)
 	var out := {}
@@ -98,12 +124,12 @@ static func medals_for(length_m: float) -> Dictionary:
 	return out
 
 
-## The key a run's best Trick score is kept under, beside its best time's.
+## Returns the Trick-run bests storage key corresponding to timed-run key time_key.
 static func best_key(time_key: String) -> String:
 	return BEST_PREFIX + time_key
 
 
-## 12345 as "12,345".
+## Formats integer n with comma thousands separators (e.g. 12345 -> "12,345").
 static func comma(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
@@ -113,16 +139,24 @@ static func comma(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 
-## A Trick run's score: tricks chain while each comes within COMBO_S on the snow of the last; a chain
-## pays its points times its links, up to COMBO_MAX, when it is banked. A crash loses the chain.
+## Combo-chain score accumulator for Trick runs.
+## Tricks linked within COMBO_S on snow multiply by the link count up to COMBO_MAX
+## when banked. Crashing discards the unbanked chain.
 class Score:
-	var total := 0        # banked
-	var chain := 0        # points in the chain, before its multiplier
-	var links := 0        # tricks in the chain
-	var idle_s := 0.0     # s on the snow since its last trick
-	var best_chain := 0   # the most one chain has banked
-	var lost := 0         # chains lost to a crash
+	## Total banked points accumulated so far in the run.
+	var total := 0
+	## Unbanked raw points in the active combo chain before multiplication.
+	var chain := 0
+	## Number of tricks linked in the active combo chain.
+	var links := 0
+	## Seconds spent on snow since the last trick in the active chain.
+	var idle_s := 0.0
+	## Highest single banked combo payout achieved during the run.
+	var best_chain := 0
+	## Number of non-empty combo chains lost to crashes.
+	var lost := 0
 
+	## Adds positive trick points to the active combo chain and resets idle_s.
 	func add(points: int) -> void:
 		if points <= 0:
 			return
@@ -130,10 +164,11 @@ class Score:
 		links += 1
 		idle_s = 0.0
 
+	## Returns the active combo multiplier (links clamped to COMBO_MAX).
 	func multiplier() -> int:
 		return mini(links, COMBO_MAX)
 
-	## The chain's time runs between tricks on the snow, and stops for one (mid_trick()) and while down.
+	## Advances the combo expiry timer by dt seconds while running is true, banking at COMBO_S.
 	func tick(dt: float, running: bool) -> void:
 		if links == 0 or not running:
 			return
@@ -141,6 +176,7 @@ class Score:
 		if idle_s >= COMBO_S:
 			bank()
 
+	## Banks the active combo chain into total, resets chain state, and returns the points banked.
 	func bank() -> int:
 		var paid := chain * multiplier()
 		total += paid
@@ -150,6 +186,7 @@ class Score:
 		idle_s = 0.0
 		return paid
 
+	## Discards the active combo chain after a crash and increments lost if a chain was open.
 	func lose() -> void:
 		if links > 0:
 			lost += 1
@@ -157,32 +194,34 @@ class Score:
 		links = 0
 		idle_s = 0.0
 
-	## Whether rider r is in a trick: off the snow (in the air, on a rail or a wall: rider.gd keeps on_snow false on one,
-	## and wall_riding is named so the rule doesn't rest on that) or in a manual the HUD names, from rider.gd's
-	## MANUAL_MIN_S (its air_tricks()). Down, it is in none. The chain's clock stops for one, the manual new by the owner's
-	## call of 2026-11-06, and a Trick run's finish waits for one to end (ride.gd).
+	## Returns true while rider r is actively performing a trick (airborne, grinding, wall-riding,
+	## or holding a HUD-named manual) and not fallen. Pauses combo expiry and delays Trick finish.
 	static func mid_trick(r) -> bool:
 		if r.fallen:
 			return false
 		return not r.on_snow or r.wall_riding or not r.air_tricks().is_empty()
 
-	## What the HUD shows: banked and, when a chain is open, what it holds.
+	## Formats the HUD score readout showing banked total and any active unbanked combo chain.
 	func line() -> String:
-		var head: String = load("res://scripts/scoring.gd").comma(total)
+		var scoring: GDScript = load("res://scripts/scoring.gd")
+		var head: String = scoring.comma(total)
 		if links == 0:
 			return head
-		return "%s   +%s x%d" % [head, load("res://scripts/scoring.gd").comma(chain), multiplier()]
+		return "%s   +%s x%d" % [head, scoring.comma(chain), multiplier()]
 
 
-## SSX's boost: tricks fill the meter, and holding the key spends it as thrust. level is 0 to 1.
+## Trick-charged boost meter providing forward thrust when spent.
 class Boost:
+	## Normalized boost meter charge from 0.0 (empty) to 1.0 (full).
 	var level := 0.0
-	var used := false     # any of it has pushed the rider this run, so a time from it carries the mark
+	## True once any boost thrust has been spent during the current run (marks run as assisted).
+	var used := false
 
+	## Charges the boost meter proportionally to trick points earned, clamped to 1.0.
 	func fill(points: int) -> void:
 		level = minf(level + points / BOOST_FILL_POINTS, 1.0)
 
-	## The thrust for this frame (m/s²): BOOST_THRUST while wanted and there is any to spend.
+	## Drains boost over dt seconds while wanted and charged, returning BOOST_THRUST or 0.0.
 	func spend(dt: float, wanted: bool) -> float:
 		if not wanted or level <= 0.0:
 			return 0.0
@@ -191,18 +230,25 @@ class Boost:
 		return BOOST_THRUST
 
 
-## What ride.gd keeps per run. mode: "trick" scores it, "race" lets the meter spend, "" does neither.
-## watch: a judged run's Judging.Watch, or null.
+## Per-run scoring, boost, assist tracking, judging watch forwarding, and HUD widgets.
 class Session:
+	## Active scoring mode: "trick" displays score, "race" enables boost spending, "" does neither.
 	var mode := ""
+	## Combo score tracker for the active run.
 	var score := Score.new()
+	## Boost meter for the active run.
 	var boost := Boost.new()
+	## True once the rider deploys a web rope during the active run (marks run as assisted).
 	var web_used := false
+	## Optional Judging.Watch collecting telemetry for judged events, or null.
 	var watch = null
-	var closed := false   # the run is in: a trick that ends after it pays nothing and opens no chain
+	## True once the run has finished so late-ending tricks award no points and open no chain.
+	var closed := false
 	var _score_label: Label
 	var _bar: ProgressBar
+	var _scoring = load("res://scripts/scoring.gd")  # Inner classes cannot call outer static functions directly.
 
+	## Resets all per-run state for run_mode and optional Judging.Watch run_watch, updating HUD visibility.
 	func begin(run_mode: String, run_watch = null) -> void:
 		mode = run_mode
 		score = Score.new()
@@ -214,7 +260,7 @@ class Session:
 			_score_label.visible = mode == "trick"
 			_bar.visible = mode == "race"
 
-	## The assists this run has used (scripts/bests.gd): any boost, any web.
+	## Returns the list of assist identifiers used during this run (Bests.BOOST, Bests.WEB).
 	func assists() -> Array:
 		var used := []
 		if boost.used:
@@ -223,8 +269,7 @@ class Session:
 			used.append(Bests.WEB)
 		return used
 
-	## A frame ridden: the chain's clock, the judges' eye, and the meter spent while wanted and the
-	## rider can use it (rider.gd's can_boost()), so none is spent for nothing.
+	## Advances combo timing, judging telemetry, web-usage tracking, boost thrust, and HUD for dt seconds.
 	func tick(dt: float, r: CharacterBody3D, wanted: bool) -> void:
 		web_used = web_used or r.rope != null
 		if watch:
@@ -235,6 +280,7 @@ class Session:
 		r.boost = boost.spend(dt, mode == "race" and wanted and r.can_boost())
 		update_hud()
 
+	## Refreshes the score label or boost bar to match current session state.
 	func update_hud() -> void:
 		if not _score_label:
 			return
@@ -243,48 +289,43 @@ class Session:
 		elif mode == "race":
 			_bar.value = 100.0 * boost.level
 
-	## A landing: its tricks go on the chain and in the meter, a crash loses the chain. Returns the
-	## points it paid, for the HUD.
+	## Forwards landing report l to watch, scores and applies its points, and returns the points awarded.
 	func landed(l: Dictionary) -> int:
 		if watch:
 			watch.landed(l)
-		var points: int = load("res://scripts/scoring.gd").landing_points(l)
-		_trick(points)
-		return points
+		return _record(_scoring.landing_points(l))
 
+	## Forwards crash report c to watch and discards any unbanked combo chain.
 	func crashed(c: Dictionary) -> void:
 		if watch:
 			watch.crashed(c)
 		score.lose()
 
+	## Forwards rail grind report g to watch, scores and applies its points, and returns the points awarded.
 	func grinded(g: Dictionary) -> int:
 		if watch:
 			watch.grinded(g)
-		var points: int = load("res://scripts/scoring.gd").grind_points(g)
-		_trick(points)
-		return points
+		return _record(_scoring.grind_points(g))
 
+	## Forwards wall-ride report w to watch, scores and applies its points, and returns the points awarded.
 	func wall_rode(w: Dictionary) -> int:
 		if watch:
 			watch.wall_rode(w)
-		var points: int = load("res://scripts/scoring.gd").wall_points(w)
-		_trick(points)
-		return points
+		return _record(_scoring.wall_points(w))
 
+	## Forwards manual report m to watch, scores and applies its points, and returns the points awarded.
 	func manualled(m: Dictionary) -> int:
 		if watch:
 			watch.manualled(m)
-		var points: int = load("res://scripts/scoring.gd").manual_points(m)
-		_trick(points)
+		return _record(_scoring.manual_points(m))
+
+	func _record(points: int) -> int:
+		if not closed:
+			score.add(points)
+			boost.fill(points)
 		return points
 
-	func _trick(points: int) -> void:
-		if closed:
-			return
-		score.add(points)
-		boost.fill(points)
-
-	## What the HUD's trick line adds for a trick that paid on a Trick run, or that a judge won't count.
+	## Returns the HUD suffix appended to the trick callout for points (combo bonus or replayed-ground notice).
 	func paid_line(points: int) -> String:
 		if closed:
 			return ""
@@ -292,10 +333,9 @@ class Session:
 			return "   ground ridden already: no score"
 		if mode != "trick" or points <= 0:
 			return ""
-		return "   +%s x%d" % [load("res://scripts/scoring.gd").comma(points), score.multiplier()]
+		return "   +%s x%d" % [_scoring.comma(points), score.multiplier()]
 
-	## The score at the end of the HUD's top column, under the trick line, and the meter at the top of its bars' column,
-	## over the distance line (hud.gd's _build_stacks()). Both hidden until a run's mode shows one.
+	## Creates and attaches the hidden score Label under top and boost ProgressBar at index 0 of bars.
 	func build_hud(top: Container, bars: Container) -> void:
 		_score_label = Label.new()
 		_score_label.name = "Score"

@@ -1,29 +1,36 @@
 extends Node3D
-## The course's markers (task P3, out of scripts/ride.gd): gate poles in pairs every GATE_M either side of the line, red
-## and blue by turns, a slalom's gates on the snow, and banners over the start and the finish. ride.gd clears them and
-## builds a run's, a free-ride's gates or a format's own (scripts/ride_mode.gd's markers()). They are only seen: nothing
-## rides into them, so a change here needs no ride review (docs/OVERNIGHT.md, Review).
+## Visual course markers managed for the active ride: alternating red and blue gate poles every
+## GATE_M metres along a run, banked-slalom gate poles planted on the snow and bank surfaces, and
+## overhead start/finish banners.
+##
+## All generated nodes are purely visual with no physics collision shapes, so they never affect
+## rider movement or physics traces.
 
 const Course = preload("res://scripts/course.gd")
 const Events = preload("res://scripts/events.gd")
 const Features = preload("res://scripts/features.gd")
 
+## Default spacing in metres between consecutive course gate pole pairs.
 const GATE_M := 25.0
+## Default half-width in metres between the course centerline and each gate pole or banner post.
 const GATE_HALF_W := 5.0
+
+const _POLE_HEIGHT := 2.6
 
 
 func _init() -> void:
 	name = "CourseMarkers"
 
 
-## Every marker gone, at the end of the frame.
+## Queues all child marker nodes for deletion at the end of the current frame.
 func clear() -> void:
 	for c in get_children():
 		c.queue_free()
 
 
-## A run's: the gates along course c, a slalom's where it has them, and the start and finish banners. terrain: the
-## map's Terrain3D, which a slalom's poles stand on, or null.
+## Builds the standard marker set for course `c`: slalom gates when `c.gates` is populated or
+## regular gate poles otherwise, plus START and FINISH banners. `terrain` is the map's Terrain3D
+## node used to plant slalom poles onto the ground, or null.
 func course(c, terrain: Node) -> void:
 	if c.gates.is_empty():
 		gates(c)
@@ -33,19 +40,11 @@ func course(c, terrain: Node) -> void:
 	banner(c, c.length, "FINISH", Color(0.85, 0.1, 0.1))
 
 
-## A pair of poles at each of a slalom's gates, red and blue by turns, on the snow at the width that counts
-## as through it: on the course's banks where they stand over the ground, else on the ground.
+## Builds alternating red and blue pole pairs at every slalom gate in `c.gates`, spaced at the
+## scoring half-width (`Events.SLALOM_HALF_W`) and planted on terrain or sculpted course banks.
 func slalom_gates(c, terrain: Node) -> void:
 	var banks := Features.course_feature(get_parent(), c.name)
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.03
-	pole.bottom_radius = 0.03
-	pole.height = 2.6
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = pole
-	mm.instance_count = 2 * c.gates.size()
+	var mm := _add_poles(0.03, c.gates.size(), "SlalomGates")
 	for i in c.gates.size():
 		var t: float = c.gates[i]
 		var side: Vector3 = c.direction_at(t).cross(Vector3.UP)
@@ -59,29 +58,15 @@ func slalom_gates(c, terrain: Node) -> void:
 				y = h if not is_nan(h) else y
 			if not banks.is_empty():
 				y = maxf(y, Features.top_y(banks, t, v))
-			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, Vector3(q.x, y + pole.height / 2.0, q.z)))
+			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, Vector3(q.x, y + _POLE_HEIGHT / 2.0, q.z)))
 			mm.set_instance_color(2 * i + k, col)
-	var inst := MultiMeshInstance3D.new()
-	inst.name = "SlalomGates"
-	inst.multimesh = mm
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	inst.material_override = mat
-	add_child(inst)
 
 
-## Pairs of poles every step m along course c, half_w m either side of its line, the first at first steps.
+## Builds alternating red and blue pole pairs every `step` metres along course `c`, offset `half_w`
+## metres to either side of the centerline, starting at `first * step` metres.
 func gates(c, step := GATE_M, half_w := GATE_HALF_W, first := 0.5) -> void:
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.05
-	pole.bottom_radius = 0.05
-	pole.height = 2.6
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = pole
 	var n := int(c.length / step)
-	mm.instance_count = 2 * n
+	var mm := _add_poles(0.05, n)
 	for i in n:
 		var t := (i + first) * step
 		var p: Vector3 = c.snow_at(t)
@@ -91,31 +76,47 @@ func gates(c, step := GATE_M, half_w := GATE_HALF_W, first := 0.5) -> void:
 			var q := p + side * half_w * (1.0 if k == 0 else -1.0) + Vector3.UP * 0.5
 			mm.set_instance_transform(2 * i + k, Transform3D(Basis.IDENTITY, q))
 			mm.set_instance_color(2 * i + k, col)
+
+
+func _add_poles(radius: float, pair_count: int, node_name := "") -> MultiMesh:
+	var pole := CylinderMesh.new()
+	pole.top_radius = radius
+	pole.bottom_radius = radius
+	pole.height = _POLE_HEIGHT
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = pole
+	mm.instance_count = 2 * pair_count
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	add_child(mmi)
+	var inst := MultiMeshInstance3D.new()
+	if node_name != "":
+		inst.name = node_name
+	inst.multimesh = mm
+	inst.material_override = mat
+	add_child(inst)
+	return mm
 
 
-## A banner over course c at arc length at, square to the line there.
+## Places a double-sided overhead banner perpendicular to course `c` at arc length `at`.
 func banner(c, at: float, text: String, col: Color, half_w := GATE_HALF_W) -> void:
 	banner_at(c.snow_at(at), c.direction_at(clampf(at, 3.0, c.length - 3.0)), text, col, half_w)
 
 
+## Places a double-sided overhead banner at world position `p`, facing along horizontal direction `d`.
 func banner_at(p: Vector3, d: Vector3, text: String, col: Color, half_w := GATE_HALF_W) -> void:
 	var b := Node3D.new()
 	b.position = p
 	b.basis = Basis.looking_at(d, Vector3.UP)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.12
+	cyl.bottom_radius = 0.12
+	cyl.height = 4.5
 	for x in [-half_w, half_w]:
 		var post := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.12
-		cyl.bottom_radius = 0.12
-		cyl.height = 4.5
 		post.mesh = cyl
 		post.material_override = mat
 		post.position = Vector3(x, 2.0, 0.0)
@@ -127,7 +128,7 @@ func banner_at(p: Vector3, d: Vector3, text: String, col: Color, half_w := GATE_
 	bar.material_override = mat
 	bar.position = Vector3(0.0, 3.8, 0.0)
 	b.add_child(bar)
-	for sgn in [1.0, -1.0]:  # readable from both sides
+	for sgn in [1.0, -1.0]:  # readable from both front and back
 		var l := Label3D.new()
 		l.text = text
 		l.font_size = 96

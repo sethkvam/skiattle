@@ -1,32 +1,20 @@
 #!/bin/sh
-# The merge gate: every headless check in one command, with a timeout on each Godot run
-# and a scan of its log for script errors (a tool script that throws keeps the process
-# alive, so a hang is the usual symptom of a bug).
+# Run the headless validation gate with per-step timeouts and Godot script-error checks.
 #
-#   tools/validate.sh            every step; --list names them, so this comment needn't
-#   tools/validate.sh quick      the steps a worker runs often (about a minute)
-#   tools/validate.sh city       quick, plus the city's (about 25 min more)
+#   tools/validate.sh              Run every step (use --list to inspect step names).
+#   tools/validate.sh quick        Fast subset for local iteration (about 1 minute).
+#   tools/validate.sh city         Quick steps plus all Seattle checks.
 #   GODOT=/path/to/godot tools/validate.sh
-#   RIDE_JOBS=4 tools/validate.sh  ride steps at once (default 8, all of them; 1 rides them one after another)
+#   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, 1 for serial).
 #
-#   --list                       the mode's steps in order, running nothing
-#   --keep-going                 go on past a failure and name every step that failed; exit 1 if any did
-#   --from <step>                start at that step, after a failure
-#   --only <step>[,<step>]       only those steps
+#   --list                         Print the selected mode's steps without running them.
+#   --keep-going                   Continue after failures and report all failing steps.
+#   --from <step>                  Start execution at <step>.
+#   --only <step>[,<step>]         Run only the listed steps.
 #
-# Only a whole mode prints "validate: ok". A run with --from or --only ends "validate: partial"; with
-# quick, the steps a PR picked for what it touched are its gate (AGENTS.md, "The gate"). A step
-# that isn't Godot goes through run_step, so that --list doesn't run it. Each step's line gives the
-# load average, to tell a real failure from a busy machine.
-#
-# Each ski area passes when it rides at least its baseline below, on skis and on the
-# snowboard (D1). Since T1 and S3 every run rides, so the baselines are the run counts; a
-# PR that adds runs raises them, and nothing lowers one.
-#
-# Needs the generated data (game/seattle.tscn, game/resorts/...). In a worktree run
-# tools/link_main_data.sh first. tools/check_scenes.py fails before the first ride if a scene
-# was not built from the files beside it, and prints the command that fixes it.
-# Exit 1 on the first failure; the failing log is printed.
+# Full modes end with "validate: ok (<mode>)". Filtered runs (--from or --only) end with
+# "validate: partial". Requires generated scene data on disk (run tools/link_main_data.sh
+# first in a git worktree). Exits 1 on failure and prints the failing step's log tail.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,7 +22,7 @@ self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run fro
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
-usage() { sed -n 2,29p "$self" >&2; exit 2; }
+usage() { sed -n 2,17p "$self" >&2; exit 2; }
 while [ $# -gt 0 ]; do
 	case $1 in
 	quick | city | all) mode=$1 ;;
@@ -164,11 +152,10 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 	echo "    $name in $secs s$(load_now)"
 }
 
-# The ride steps: test_runs.gd on each map and plank (task G10). Each is a Godot of its own with its own results file
-# (res://ride_test_out.json, res://ride_test_out_snowboard.json, res://resorts/<key>/ride_test_out*.json), so they ride
-# side by side: the first ride step the run reaches starts every ride step the run will take, RIDE_JOBS at once (default
-# 8; 1 rides them one after another, as before G10), and waits for them all, so that nothing else, survival's tick budget
-# above all, runs beside them. Each step then reports at its own place in the order, from its own log.
+# Ride steps run test_runs.gd for each map and plank. Each runs in its own Godot process
+# writing its own ride_test_out*.json, so the first ride step reached launches all selected
+# ride steps concurrently (up to RIDE_JOBS at once, default 8, or 1 for serial) and waits
+# before continuing so timing-sensitive steps like survival do not compete with them.
 rides() { # this mode's ride steps, in the gate's order
 	[ "$mode" != quick ] || return 0
 	echo city_runs_ski city_runs_snowboard
@@ -269,9 +256,8 @@ run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
-	# Every city course must pass (test_runs.gd exits 1 on any failure): the 12 hand-picked runs, the 3 event courses
-	# and, since F2, the 6 fall lines. The 21 took 539 s a profile at a load of 30, two at once; the limit has room
-	# for twice that load.
+	# Every city course must pass (test_runs.gd exits 1 on any failure): 12 hand-picked runs,
+	# 3 event courses, and 6 fall lines. The 1800 s timeout leaves headroom under heavy load.
 	run_ride city_runs_ski
 	run_ride city_runs_snowboard
 	run_godot start_check 300 --script res://tools/test_start_check.gd

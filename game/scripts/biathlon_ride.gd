@@ -1,41 +1,68 @@
 extends "res://scripts/ride_mode.gd"
-## The biathlon's ride side (task P3, out of scripts/ride.gd): its race (scripts/biathlon.gd's Race) made from the event,
-## the loops and the penalty laps skied, the stop on the mat, the bout shot down the scope, its HUD lines, its markers and
-## its result. The race owns its order (task I7): this file calls its steps and writes none of its fields.
+## Ride mode for biathlon events combining cross-country loops, shooting bouts,
+## and penalty laps.
+##
+## [code]Biathlon.Race[/code] ([code]biathlon.gd[/code]) owns all race phase
+## transitions and bout state. This mode invokes its methods without mutating
+## its fields directly, and handles stopping on the mat, aiming down the scope,
+## penalty-loop enforcement, markers, HUD lines, and final results.
 
 const Course = preload("res://scripts/course.gd")
 const Hud = preload("res://scripts/hud.gd")
 
-const MAT_M := 4.0          # m from the mat's middle that counts as on it (a game value: the mat is 2 by 1.5 m)
-const MAT_STOP_MS := 1.0    # m/s, slow enough to take the rifle off
-const MAT_HINT_M := 40.0    # m out the HUD says to stop
-const LAP_WINDOW_M := 12.0  # m along a penalty lap it can be followed by, so no lap can be cut across
-const LAP_OFF_M := 8.0      # m off a penalty lap that stops it counting ...
-const LAP_OFF_S := 5.0      # ... and s off it before the rider is put back where it left
-const AIM_MS := 0.25        # m/s the sight moves across the targets on the keys
-const SCOPE_FOV := 1.0      # degrees, the least Godot takes: 0.87 m of the bank top to bottom
+## Horizontal radius in meters from the mat center that counts as being on the
+## shooting mat (the mat itself is 2 m by 1.5 m).
+const MAT_M := 4.0
+## Maximum rider speed in m/s considered stopped on the shooting mat.
+const MAT_STOP_MS := 1.0
+## Distance in meters from the mat at which the HUD prompts the rider to stop.
+const MAT_HINT_M := 40.0
+## Course-location search window in meters on the penalty oval, preventing
+## shortcutting across the loop.
+const LAP_WINDOW_M := 12.0
+## Lateral distance in meters off the penalty loop that pauses lap progress.
+const LAP_OFF_M := 8.0
+## Seconds allowed off the penalty loop before respawning the rider back onto it.
+const LAP_OFF_S := 5.0
+## Sight movement speed in meters per second across the target plane on manual
+## input.
+const AIM_MS := 0.25
+## Scope camera field of view in degrees (minimum Godot value, framing 0.87 m
+## of the target bank vertically).
+const SCOPE_FOV := 1.0
 
-var race                       # Biathlon.Race of the biathlon being ridden; ride.gd's `biathlon` reads it
-var scope: Camera3D            # the view down the sights, made the first time on the mat
+## Active [code]Biathlon.Race[/code] instance (exposed as [code]ride.biathlon[/code]).
+var race
+## First-person scope camera created lazily on the first shooting bout.
+var scope: Camera3D
+## Current sight aim position on the target bank's local plane.
 var aim := Vector2.ZERO
-var shooter                    # Biathlon.AutoShooter, or null on the keys
+## Automated shooter ([code]Biathlon.AutoShooter[/code]) when autopilot is
+## enabled, or null for manual aiming.
+var shooter
+## Visual shooting range node holding targets and mat markers.
 var range_node: Node3D
-var lap_off_s := 0.0           # s off the penalty lap
+## Seconds continuously spent outside [constant LAP_OFF_M] on a penalty lap.
+var lap_off_s := 0.0
 
 
+## Creates the [code]Biathlon.Race[/code] for event [param e], slings the
+## rifle, and returns the ski loop course.
 func start(e: Dictionary, _c):
 	race = Biathlon.Race.new(e, ride.terrain, hash(e.id) ^ ride.biathlon_seed)
 	carry_rifle()
 	return race.loop
 
 
-## Off a penalty lap s stays put: the window alone would creep along the line after the rider.
+## Freezes arc-length progress [code]ride.s[/code] while the rider is off the
+## penalty oval so the search window cannot creep forward along the loop.
 func holds_s(at: Dictionary) -> bool:
 	return race.phase == Biathlon.Race.Phase.PENALTY and at.dist > LAP_OFF_M
 
 
-## A frame of skiing a biathlon's line. Returns whether _follow() is done with this frame; on the last
-## loop it isn't, and finishes the run at the end of the line as on any other course.
+## Updates heart rate, penalty-lap progress, and mat approach each physics
+## frame. Returns false on the final loop so [code]ride.gd[/code] handles the
+## standard finish line crossing.
 func follow(delta: float, at: Dictionary) -> bool:
 	var rider: CharacterBody3D = ride.rider
 	race.heart.update(delta, Biathlon.effort(rider))
@@ -47,7 +74,7 @@ func follow(delta: float, at: Dictionary) -> bool:
 		ride.respawn(ride.checkpoint)
 		return true
 	if race.phase == Biathlon.Race.Phase.PENALTY:
-		if at.dist > LAP_OFF_M:  # off the oval nothing counts, and its window holds s where it was
+		if at.dist > LAP_OFF_M:  # off the oval nothing counts, and holds_s() keeps s frozen
 			lap_off_s += delta
 			ride.hud.middle.text = "Back on the penalty loop"
 			if lap_off_s > LAP_OFF_S:
@@ -58,7 +85,8 @@ func follow(delta: float, at: Dictionary) -> bool:
 		ride.hud.middle.text = ""
 		race.lap_at(ride.s)
 		if ride.course.finished(ride.s):
-			_next_loop()
+			race.next_loop()
+			ride.set_line(race.loop, 60.0)
 		return true
 	if ride.stopping:
 		rider.steer = 0.0
@@ -73,14 +101,14 @@ func follow(delta: float, at: Dictionary) -> bool:
 			ride.set_driver(ride.Driver.STOP)
 		if slow:
 			start_bout()
-	elif ride.stopping and slow:  # stopped short of the mat, or sent back by R: on to it again
+	elif ride.stopping and slow:  # stopped short of the mat or reset by R, so resume skiing
 		ride.stop_stopping()
 	return true
 
 
-## On the mat: the rider still, the rifle off its back, the view down the sights. SHOOT follows the race: only a bout
-## the race has begun puts the ride on the mat, and only its end (_end_bout()) takes it off. P's choice gets the
-## autopilot's shooter, its shots scripted by the ride's shot_script.
+## Transitions the ride onto the shooting mat if the race accepts a new bout,
+## shoulders the rifle, creates the scope camera on first use, and switches to
+## [code]State.SHOOT[/code].
 func start_bout() -> void:
 	var rider: CharacterBody3D = ride.rider
 	if not race.start_bout(Vector2(rider.global_position.x - race.mat.x, rider.global_position.z - race.mat.z).length()):
@@ -94,7 +122,7 @@ func start_bout() -> void:
 		shooter = Biathlon.AutoShooter.new(plan)
 	rider.place(race.mat + Vector3.UP * Course.START_OVER_M, race.lane)
 	if race.stance() == "prone":
-		_lie_down(true)
+		ride.rider.figure.lie_down(true, 0.15)
 	Biathlon.shoulder(rifle, race)
 	aim = race.bank.target_center(0)
 	ride.hud.middle.text = ""
@@ -110,7 +138,8 @@ func start_bout() -> void:
 	ride.use_camera(scope)
 
 
-## A frame on the mat: the heart settles, the sight sways, the shooter aims and fires.
+## Advances one shooting frame on the mat: updates heart recovery and sight
+## sway, applies manual or automated aim input, and fires shots.
 func shoot(delta: float) -> void:
 	race.heart.update(delta, 0.0)
 	var hold := false
@@ -134,14 +163,15 @@ func shoot(delta: float) -> void:
 			_end_bout()
 
 
-## The bout's targets left standing become penalty laps, skied from the mat before the next loop.
+# Exits the mat once a bout completes, slinging the rifle and sending the rider
+# onto penalty laps for any misses or directly onto the next ski loop.
 func _end_bout() -> void:
 	var misses: int = race.end_bout()
-	if misses < 0:  # the race's bout isn't over: the ride stays on the mat with it
+	if misses < 0:  # bout is still active, stay on the mat
 		return
-	ride.enter(ride.State.RIDE)  # the mat let go: set_line() puts the rider on its line before the next physics tick
+	ride.enter(ride.State.RIDE)  # release mat hold before set_line() repositions the rider
 	carry_rifle()
-	_lie_down(false)
+	ride.rider.figure.lie_down(false, 0.15)
 	if misses > 0:
 		ride.set_line(race.penalty_course(), LAP_WINDOW_M)
 		ride.hud.say("%d of %d: %d penalty lap%s" % [Biathlon.SHOTS - misses, Biathlon.SHOTS, misses, "" if misses == 1 else "s"])
@@ -150,19 +180,8 @@ func _end_bout() -> void:
 		ride.hud.say("%d of %d, clean" % [Biathlon.SHOTS, Biathlon.SHOTS])
 
 
-## Flat on the mat, square to the lane, or back up: the figure's to do. start_bout() holds the rider
-## 0.15 m over the mat.
-func _lie_down(down: bool) -> void:
-	ride.rider.figure.lie_down(down, 0.15)
-
-
-func _next_loop() -> void:
-	race.next_loop()
-	ride.set_line(race.loop, 60.0)
-
-
-## Over the line after the last loop: the time, the falls, and the medal by the event's limits. A biathlon is one stage:
-## it is over.
+## Finalizes the completed biathlon, saves the time and any medal to the career
+## file, and formats bout scores, penalty laps, and falls for the HUD.
 func result() -> bool:
 	race.finish()
 	var e: Dictionary = ride.active_event
@@ -179,10 +198,10 @@ func result() -> bool:
 	return true
 
 
-## The line's clock and how far round, the shots on the mat, the trick line, and then the heart, the bout and the sight;
-## no ghost's gap, as a biathlon goes round its lines and where it is says nothing of when, and no places.
+## Updates the riding HUD [param h] with the biathlon stage label, shot counter
+## or loop progress, trick line, heart rate, target bank status, and reticle.
 func hud(h) -> void:
-	h.run_line("%s: %s" % [ride.active_event.name, _stage()])
+	h.run_line("%s: %s" % [ride.active_event.name, stage_name()])
 	if ride.state == ride.State.SHOOT:
 		h.shots(race.shots)
 	else:
@@ -191,15 +210,18 @@ func hud(h) -> void:
 	h.update_biathlon(race)
 
 
-func _stage() -> String:
+## Returns the current phase label (shooting stance and shot number, penalty
+## lap number, or ski loop number).
+func stage_name() -> String:
 	if race.phase == Biathlon.Race.Phase.SHOOT:
 		return "%s, shot %d of %d" % [race.stance(), mini(race.shots + 1, Biathlon.SHOTS), Biathlon.SHOTS]
 	if race.phase == Biathlon.Race.Phase.PENALTY:
 		return "penalty lap %d of %d" % [mini(race.penalty_done + 1, race.penalty_laps), race.penalty_laps]
-	return "loop %d of %d" % [race.loop_i + 1, Biathlon.LOOPS]  # and, finished, the last of them
+	return "loop %d of %d" % [race.loop_i + 1, Biathlon.LOOPS]
 
 
-## The range, and both lines marked.
+## Builds the 3D shooting range, loop gates, penalty-lap gates, and finish
+## banner inside marker container [param m].
 func markers(m) -> void:
 	range_node = Biathlon.build_range(race)
 	m.add_child(range_node)
@@ -208,19 +230,23 @@ func markers(m) -> void:
 	m.banner(ride.course, ride.course.length, "FINISH", Color(0.85, 0.1, 0.1))
 
 
-## The event's own: a biathlon ends somewhere else on its line than the run it is on.
+## Returns an event-specific ghost key for the biathlon course and rider.
 func ghost_key() -> String:
 	return "%s [%s]" % [ride.active_event.id, ride.profile.name]
 
 
+## Forwards rider crashes to the biathlon race fall counter.
 func crashed(_c: Dictionary) -> void:
 	race.fell()
 
 
+## Returns the scope camera so returning from the free camera restores the sight
+## view while on the mat.
 func camera() -> Camera3D:
 	return scope
 
 
+## Clears active race state, frees the slung rifle, and hides the scope reticle.
 func end() -> void:
 	race = null
 	shooter = null

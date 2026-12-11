@@ -1,26 +1,11 @@
 #!/bin/sh
-# The overnight dispatcher's update and age guard (docs/OVERNIGHT.md, "A tick").
+# Guard commands for the overnight dispatcher (see docs/OVERNIGHT.md).
 #
-#   tools/tick.sh start    record now as the tick's start, in .tick-start at the checkout root
-#   tools/tick.sh pull     fetch origin's main and fast-forward this checkout to it; exit
-#                          non-zero when it can't, and the tick ends without launching
-#   tools/tick.sh fresh    exit 0 while the tick is under 10 minutes old; otherwise print its
-#                          age and exit 1, and the tick stops without acting
-#   tools/tick.sh built    exit 0 when this checkout's scenes match the files beside them and the
-#                          insides of the Central Library, Suzzallo, the Underground and the Space
-#                          Needle are built;
-#                          otherwise print one line, what is out of date and the command that fixes
-#                          it, and exit 1: the tick launches nothing
-#
-# A tick that waits (on an approval, a rate limit, a sleeping Mac) wakes up holding a
-# thread list and a ready list from when it started. On 2026-10-24 about ten such ticks
-# resumed together at 10:24 and launched duplicate workers. Ticks take turns in one
-# dispatcher thread, so each tick's start replaces the last one's.
-#
-# On the night of 2026-11-02 "git pull --ff-only" failed on 4 of 15 ticks with "fatal: Cannot
-# fast-forward to multiple branches." branch.main has one merge entry, so the likely cause,
-# unconfirmed, is another process fetching in this checkout and leaving two merge candidates
-# in FETCH_HEAD. pull merges origin/main by name and never reads FETCH_HEAD.
+#   tools/tick.sh start  Record the current timestamp in .tick-start at the repo root.
+#   tools/tick.sh pull   Fetch origin/main and fast-forward main without reading FETCH_HEAD.
+#   tools/tick.sh fresh  Exit 0 if the current tick is under 10 minutes old, else exit 1.
+#   tools/tick.sh built  Exit 0 if all scenes match their inputs and required interior GLB
+#                        assets exist. Otherwise print a one-line rebuild command and exit 1.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,7 +26,7 @@ pull)
 	# it tries again. A lock that outlasts three tries is a crashed fetch's, and working from
 	# an old origin/main all night is worse than a tick that says so. Any other fetch failure
 	# ends the tick. So does the merge, on a diverged main or on local changes the
-	# fast-forward would overwrite; other untracked or modified files don't stop it.
+	# fast-forward would overwrite, while unrelated untracked or modified files are allowed.
 	tries=1
 	while ! err=$(git -C "$root" fetch -q origin main 2>&1); do
 		case "$err" in
@@ -116,5 +101,5 @@ built)
 	fi
 	printf '%s\n' "$out"
 	;;
-*) sed -n '2,13p' "$0" >&2; exit 2 ;;
+*) sed -n '2,8p' "$0" >&2; exit 2 ;;
 esac
