@@ -1,13 +1,12 @@
 #!/bin/sh
-# Which open branches would this one conflict with, without touching the working tree or a checkout.
+# Check which open branches conflict with a target commit without touching the working tree.
 #
 #   tools/merge_check.sh [--no-fetch] [--ref <commit>] [branch ...]
 #
-# Tries <commit> (default HEAD) against origin/main and each named branch; with none named, against
-# every branch on origin that hasn't merged into main. It fetches first, so it doesn't answer from
-# old refs. Each line is "clean" or "CONFLICT" with the files, and the files that conflict most end
-# the report. A branch that is on origin but abandoned still shows here: it asks git, not GitHub.
-# Exit 0 when all merge clean, 1 when any conflicts, 2 when git can't try one.
+# Tests <commit> (default HEAD) against origin/main and each named branch, or against
+# every unmerged origin branch if none are named. Fetches origin first unless --no-fetch
+# is passed. Prints "clean" or "CONFLICT" per branch plus a frequency list of conflicting
+# files. Exits 0 when all merges are clean, 1 on conflicts, and 2 on git errors.
 set -eu
 
 fetch=1 ref=HEAD
@@ -15,7 +14,7 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--no-fetch) fetch=0 ;;
 	--ref) ref=$2; shift ;;
-	-*) sed -n 2,10p "$0" >&2; exit 2 ;;
+	-*) sed -n 2,9p "$0" >&2; exit 2 ;;
 	*) break ;;
 	esac
 	shift

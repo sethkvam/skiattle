@@ -1,99 +1,132 @@
 extends Node
-## Multiplayer (task M1): a heat of MIN_RIDERS to MAX_RIDERS riders on the Admiral Way cross, on a LAN or by IP address, with
-## Godot's high-level multiplayer over ENet. The session is an ENetMultiplayerPeer under a SceneMultiplayer of this node's
-## own (SceneTree.set_multiplayer()), so the RPCs' paths start here, whatever the map's scene is called. The lobby
-## (scripts/lobby.gd) hosts or joins one; a heat is ridden as the format "net" (scripts/net_ride.gd).
+## Multiplayer session manager for LAN and direct-IP heats on the Admiral Way cross.
 ##
-## The host owns the heat: who rides it and in which lane, the count, the checkpoints and the finish order.
-##   _hello (to the host): a player's name and rider profile (D1), each time it joins or changes them. The host keeps the
-##     roster in the order they joined, itself first, and sends it to all (_roster).
-##   _begin (from the host, to all): the heat's riders and lanes. Each starts the count (ride.gd's start_event()) as it
-##     comes in, so each rider's clock starts at its own GO, the network's delay apart.
-##   _state (a client to the host) and _track (the host to each client): the rider's state at its race time, X1's snapshot
-##     (ghost.gd's 11 floats), SEND_HZ times a second, unreliable and in order, and a 12th float, how long after its frame's
-##     time it left by the sender's clock (clock()); the host sends its own and passes each client's on to the others at once. Each player simulates its own rider and only draws the others. Godot's own relay
-##     (SceneMultiplayer.server_relay) is off: through it a client sent each state once to the host and once more for each
-##     other client, so its upload grew with the heat (README, Multiplayer).
-##   _finished (to the host): a rider's finish time in physics frames from its own GO, and how far past the line it was.
-##   _out (to the host): a rider left the heat (Esc), as a lost connection does.
-##   _standings (from the host, 4 a second): each rider's arc length, finish and whether it is out, for the places.
-##   _results (from the host, to all): the finish order once everyone is in or out: the same rows on every peer.
+## Uses Godot's high-level multiplayer API (`SceneMultiplayer`) over `ENetMultiplayerPeer`, mounted
+## at this node's path via `SceneTree.set_multiplayer()` so RPC paths remain independent of the
+## active map scene name. `scripts/lobby.gd` drives hosting and joining, and `scripts/net_ride.gd`
+## runs each heat under the `"net"` event format.
 ##
-## The host reads each rider's arc length off its snapshots (its own off its rider), counts the checkpoints it passes, and
-## takes a finish only once it has seen the rider pass the last checkpoint before the line, at a time before the finish it
-## claims. A rider is out when it leaves the heat (Esc, the lobby's Leave, quitting, or a connection ENet gives up on after
-## TIMEOUT_MAX_MS), stands still OUT_S, is still riding CLOSE_S after the first rider is in, or rides past the course's
-## time limit (Course.time_limit()). The order: in at the line by frames, a tie by how far past the line each was at its
-## finishing frame, then the rest by how far they got.
+## Host authority and RPC protocol:
+##   - `_hello` (client to host): sends the player's name, rider profile kind, and protocol version.
+##     The host maintains the join-ordered roster (host first) and broadcasts `_roster`.
+##   - `_begin` (host to all): sends heat number, riders, and lane offsets. Each peer starts its
+##     countdown on receipt so every rider's race clock starts from its own GO signal.
+##   - `_state` (client to host) and `_track` (host to clients): sends each rider's 11-float ghost
+##     snapshot (`ghost.gd`) plus a 12th float recording send latency past the frame's race time at
+##     `SEND_HZ`, unreliable and ordered. `SceneMultiplayer.server_relay` is disabled so clients
+##     upload each packet once to the host, which immediately forwards and flushes it to other peers.
+##   - `_finished` (client to host): reports finish time in physics frames from GO and distance past
+##     the finish line.
+##   - `_out` (client to host): reports early exit from a heat, handled like a disconnect.
+##   - `_standings` (host to all, 4 Hz): broadcasts arc length, finish frames, and out status.
+##   - `_results` (host to all): broadcasts the final finish order once every rider is in or out.
 ##
-## Each player draws every other rider DELAY_S behind, straight between the snapshots either side, as a ghost is drawn
-## (Ghost.Track.at()), at its own race clock plus the other's clock's offset from it (render_time()). The offset is read off
-## the states as they come: each gives the other's clock as it left less ours as it is read, which is the offset less the
-## time on the way, so the largest is the nearest (_take_state()). Both clocks are read off the OS clock against each one's
-## beat (clock()), not off the physics frame's race time, which stands for the frame's beat however late the frame ran:
-## that way a state's wait for the rest of its frame, and its frame's lateness, aren't taken for an offset. ENet sends each
-## state as it is made (ENetConnection.flush()), not at the next frame's poll. What is left is the wait between a state's
-## arrival and the frame that reads it (README, Multiplayer). Riders pass through each other, as ghosts do.
+## Refereeing and remote rendering:
+## The host tracks each rider's arc length and checkpoints from snapshots (or directly from its own
+## rider), accepting a finish claim only after observing the last checkpoint before the line at an
+## earlier time. Riders are marked out if they leave, disconnect past `TIMEOUT_MAX_MS`, stall for
+## `RaceRide.OUT_S`, remain on course `CLOSE_S` after the first finisher, or exceed the course time
+## limit. Ordering ranks finishers by frame count, then overshoot distance, then active riders by
+## distance reached.
 ##
-## Known limits: no internet play through NAT (a relay, or Steam's), no rider collisions, the Admiral Way cross only, and the
-## host's machine must stay in the session for the heat to finish (README, Multiplayer).
+## Remote riders are interpolated `DELAY_S` behind their estimated race clocks (`render_time()`) via
+## `Ghost.Track.at()`. Clock offsets are estimated against the OS monotonic clock (`clock()`) to
+## avoid confounding frame jitter with network delay, and riders pass through each other like ghosts.
+## Known limits: no NAT traversal, no rider-to-rider collisions, Admiral Way cross only, and the
+## host must stay connected for a heat to finish.
 
 const Course = preload("res://scripts/course.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const RaceRide = preload("res://scripts/race_ride.gd")
 const Rivals = preload("res://scripts/rivals.gd")
 
-const PORT := 24600            # UDP; a choice, the lobby's default
+## Default UDP port used when hosting or joining a multiplayer session.
+const PORT := 24600
+## Minimum number of riders required in the lobby to start a heat.
 const MIN_RIDERS := 2
-const MAX_RIDERS := 6          # FIS snowboard cross runs heats of 4 or 6 (the task)
-const SEND_HZ := 20            # the task's rate: each rider's state, a second
-const DELAY_S := 0.1           # the task's: the others drawn about 100 ms behind
-const TIMEOUT_MIN_MS := 2000   # ENet's peer timeouts, its defaults 5 s and 30 s: a lost rider is out within 5 s
+## Maximum number of riders in a heat, matching FIS snowboard cross heat sizes of 4 or 6.
+const MAX_RIDERS := 6
+## Target snapshot transmission rate per rider in Hz.
+const SEND_HZ := 20
+## Interpolation buffer delay (s) behind remote riders' estimated race clocks (100 ms).
+const DELAY_S := 0.1
+## ENet peer timeout lower bound in milliseconds before checking for disconnect.
+const TIMEOUT_MIN_MS := 2000
+## ENet peer timeout upper bound in milliseconds after which a silent peer is dropped.
 const TIMEOUT_MAX_MS := 5000
-const OFFSET_DECAY := 0.002    # s a second the offset's estimate sinks, to follow a clock that falls behind
-const TELEPORT_M := 4.0        # m between two snapshots that is a put-back, drawn as a jump (34 m/s, a rival's most, is 1.7 m)
-const STANDINGS_S := 0.25      # s between the host's places
-const STILL_MS := 0.6          # m/s under which a rider stands still, as race_ride.gd reads the others
-const CLOSE_S := 60.0          # s after the first rider is in that the heat closes: a game value
+## Clock-offset drift decay rate (s/s) allowing the estimate to follow a slowing peer clock.
+const OFFSET_DECAY := 0.002
+## Distance threshold (m) between consecutive snapshots treated as a reset teleport rather than interpolated.
+const TELEPORT_M := 4.0
+## Interval (s) between host standings broadcasts during an active heat.
+const STANDINGS_S := 0.25
+## Speed threshold (m/s) below which a rider counts as standing still for timeout refereeing.
+const STILL_MS := 0.6
+## Time limit (s) after the first rider finishes before remaining riders are marked out.
+const CLOSE_S := 60.0
+## Maximum character length accepted for player display names.
 const NAME_MAX := 16
-const VERSION := 1             # of the messages: a peer of another is turned away
-const EVENT := "admiral_cross" # the heat's course, events.json's
-const UDP_IP_BYTES := 28       # the UDP and IPv4 headers on each packet, which ENet's counts leave out
+## Wire protocol version checked on `_hello`. Peers with a different version are refused.
+const VERSION := 1
+## Event ID in `events.json` used for multiplayer heats.
+const EVENT := "admiral_cross"
+## Combined IPv4 and UDP header overhead (bytes) per packet excluded from ENet byte counters.
+const UDP_IP_BYTES := 28
 
-signal changed  # the roster, the status, the heat or its results: the lobby draws them again
+## Emitted whenever the lobby roster, status message, active heat, or final results change.
+signal changed
 
-var ride                        # scripts/ride.gd
+## Active ride controller (`scripts/ride.gd`).
+var ride
+## Dedicated `SceneMultiplayer` instance scoped to this node's path.
 var api := SceneMultiplayer.new()
-var peer: ENetMultiplayerPeer   # null outside a session
+## Active `ENetMultiplayerPeer` while hosting or connected, or null when offline.
+var peer: ENetMultiplayerPeer
+## Local player's sanitized display name.
 var my_name := "Rider"
+## Local player's selected rider profile kind (such as `"ski"` or `"board"`).
 var my_kind := "ski"
-var roster: Array = []          # [{id, name, kind}], the host's, in the order they joined, the host first
-var status := ""                # what the lobby says under its buttons
-var heat_no := 0                # the heat under way or last ridden; a message from another is dropped
-var heat: Array = []            # its riders, lanes left to right: [{id, name, kind, lane}]
-var racing := false             # a heat is under way: begun, and no results yet
-var results: Array = []         # its finish order, from the host: [{id, name, kind, frames, over_m, out, s}]
-var standings: Array = []       # the host's last places: [{id, s, frames, out}]
-var gone := {}                  # id -> true: out of the heat under way
-var tracks := {}                # id -> Ghost.Track: each other rider's snapshots this heat
-var race_t := 0.0               # s since this rider's GO, on past its finish: net_ride.gd writes it each physics frame
-var going := false              # this rider's heat is past its GO (net_ride.gd)
-var tick_hook: Callable         # a test's look at each physics frame of the heat, after the others are drawn
-var traffic := {}               # this heat's, from this rider's GO: {s, sent_bytes, sent_packets, received_bytes, received_packets}
+## Host-ordered lobby roster as `[{id, name, kind}]`, with the host first.
+var roster: Array = []
+## Human-readable session status text shown in the lobby UI.
+var status := ""
+## Monotonic counter of the active or most recently completed heat.
+var heat_no := 0
+## Riders assigned to the current heat as `[{id, name, kind, lane}]`, ordered left to right.
+var heat: Array = []
+## True while a heat has started and final results have not yet arrived.
+var racing := false
+## Final finish order broadcast by the host as `[{id, name, kind, frames, over_m, out, s}]`.
+var results: Array = []
+## Most recent live standings broadcast by the host as `[{id, s, frames, out}]`.
+var standings: Array = []
+## Map of peer ID to `true` for riders marked out of the current heat.
+var gone := {}
+## Map of remote peer ID to `Ghost.Track` holding received snapshots for the current heat.
+var tracks := {}
+## Local rider's elapsed race time (s) since GO, updated each physics frame by `net_ride.gd`.
+var race_t := 0.0
+## True once the local rider's countdown has finished and the heat is underway.
+var going := false
+## Optional diagnostic callback invoked by `net_ride.gd` after remote riders are positioned each tick.
+var tick_hook: Callable
+## Per-heat ENet bandwidth counters since GO: `{s, sent_bytes, sent_packets, received_bytes, received_packets}`.
+var traffic := {}
 
-var _offset := {}               # id -> s: its race clock less ours (render_time())
-var _offset_at := {}            # id -> our race time at the last sample
-var _beat_us := INF             # Time.get_ticks_usec() at this rider's GO, as its physics frames put it (clock())
-var _course = null              # the heat's line (the host's)
-var _prog := {}                 # the host's: id -> {s, checkpoint, cp_t, still, frames, over_m, claim, out}
-var _heat_t := 0.0              # the host's: s since it began the heat, the count with it
-var _first_in := INF            # the host's: _heat_t when the first rider was in
+var _offset := {}
+var _offset_at := {}
+var _beat_us := INF
+var _course = null
+var _prog := {}
+var _heat_t := 0.0
+var _first_in := INF
 var _standings_left := 0.0
-var _last_checkpoint := 0.0     # the last checkpoint before the line
+var _last_checkpoint := 0.0
 
 
 func _ready() -> void:
-	api.server_relay = false  # the host passes the states on itself (_state): a client sends each once
+	# Disable Godot's built-in relay so clients send state once to the host for immediate forwarding.
+	api.server_relay = false
 	get_tree().set_multiplayer(api, get_path())
 	api.peer_connected.connect(_on_peer_connected)
 	api.peer_disconnected.connect(_on_peer_disconnected)
@@ -102,13 +135,13 @@ func _ready() -> void:
 	api.server_disconnected.connect(_on_server_gone)
 
 
-## Quitting, or the map left: the others are told now (ENet's disconnect), not after their timeout.
 func _exit_tree() -> void:
 	leave()
 	get_tree().set_multiplayer(null, get_path())
 
 
-## Hosts a session on port. Returns OK, or why not (the lobby says so).
+## Hosts a multiplayer session on UDP `port` and initializes the roster with the local player.
+## Returns `OK` on success or the underlying ENet error code.
 func host(port := PORT) -> Error:
 	leave()
 	var p := ENetMultiplayerPeer.new()
@@ -124,7 +157,8 @@ func host(port := PORT) -> Error:
 	return OK
 
 
-## Joins the session at address and port; connected_to_server or connection_failed follows.
+## Begins connecting to a host at `address` and `port`.
+## Connection completion or failure is reported asynchronously via ENet signals and `status`.
 func join(address: String, port := PORT) -> Error:
 	leave()
 	var p := ENetMultiplayerPeer.new()
@@ -138,7 +172,7 @@ func join(address: String, port := PORT) -> Error:
 	return OK
 
 
-## Out of the session, telling the others now; a heat under way goes on without this rider.
+## Closes any active network peer, clears session and heat state, and sets `status` to `why`.
 func leave(why := "") -> void:
 	if peer:
 		peer.close()
@@ -153,26 +187,28 @@ func leave(why := "") -> void:
 	_say(why)
 
 
-## Whether this machine is in a session: hosting, or joined.
+## Returns true if this peer is hosting or connected to an active session.
 func in_session() -> bool:
 	return peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
+## Returns true if this machine is currently hosting a session.
 func is_host() -> bool:
 	return peer != null and api.is_server()
 
 
+## Returns this peer's multiplayer unique ID (1 for the host).
 func my_id() -> int:
 	return api.get_unique_id()
 
 
-## This machine's IPv4 addresses on its networks, for the others to join by.
+## Returns non-loopback, non-link-local IPv4 addresses on this machine for LAN joining.
 static func lan_addresses() -> Array:
 	return Array(IP.get_local_addresses()).filter(func(a: String) -> bool:
 		return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."))
 
 
-## The name and rider profile this player rides under: told to the host now if in a session.
+## Updates the local player's display name and rider profile kind, syncing with the session if connected.
 func set_rider(rider_name: String, kind: String) -> void:
 	my_name = _clean_name(rider_name)
 	my_kind = kind
@@ -185,7 +221,7 @@ func set_rider(rider_name: String, kind: String) -> void:
 		_hello.rpc_id(1, my_name, my_kind, VERSION)
 
 
-## The event a heat rides: events.json's Admiral Way cross, as the format "net".
+## Returns a duplicate of the `EVENT` definition from `events.json` with format set to `"net"`, or `{}` if absent.
 func net_event() -> Dictionary:
 	for e in ride.events_data.get("events", []):
 		if e.id == EVENT:
@@ -195,13 +231,16 @@ func net_event() -> Dictionary:
 	return {}
 
 
-## Whether a heat can start now: the host, out of a heat, with MIN_RIDERS or more and the course on this map.
+## Returns true if this peer is the host, idle between heats, has at least `MIN_RIDERS`, and the course is loaded.
 func can_start() -> bool:
-	return is_host() and not racing and roster.size() >= MIN_RIDERS and not net_event().is_empty() \
-			and ride.course_named(net_event().course) != null
+	if not is_host() or racing or roster.size() < MIN_RIDERS:
+		return false
+	var e := net_event()
+	return not e.is_empty() and ride.course_named(e.course) != null
 
 
-## The host starts a heat for everyone in the roster, in lanes left to right in the order they joined.
+## Starts a new heat for all players in `roster`, assigning lanes left to right in join order.
+## Returns true if the heat started, or false if `can_start()` is false.
 func start_heat() -> bool:
 	if not can_start():
 		return false
@@ -215,17 +254,18 @@ func start_heat() -> bool:
 	return true
 
 
-## Enter over a heat's results: the host starts the next. Returns whether it did.
+## Starts the next heat from the results screen when called by the host. Returns true if started.
 func again() -> bool:
 	return start_heat()
 
 
-## This rider's state, X1's snapshot at its race time, to everyone: a client's through the host.
+## Sends this rider's 11-float ghost snapshot `snap` to other peers (via the host when a client).
 func send_state(snap: PackedFloat32Array) -> void:
 	if not racing or not in_session():
 		return
 	var state := snap.duplicate()
-	state.append(clock() - snap[0])  # 4 bytes, where a float of its own goes as a double with a header, 12
+	# Append send delay inside the packed float array (4 bytes instead of a separate 12-byte double arg).
+	state.append(clock() - snap[0])
 	if is_host():
 		_pass_on(1, state)
 	else:
@@ -233,8 +273,7 @@ func send_state(snap: PackedFloat32Array) -> void:
 		peer.host.flush()
 
 
-## The host sends rider id's state (its snapshot and when it left) to every client in the heat but that rider, now (ENet
-## would send it at the next frame's poll).
+## Forwards rider `id`'s state packet to every other connected client in the heat and flushes ENet immediately.
 func _pass_on(id: int, state: PackedFloat32Array) -> void:
 	var peers := api.get_peers()
 	for r in heat:
@@ -243,7 +282,7 @@ func _pass_on(id: int, state: PackedFloat32Array) -> void:
 	peer.host.flush()
 
 
-## This rider is in: frames from its GO, and m past the line at that frame.
+## Reports that the local rider crossed the finish line after `frames` physics ticks and `over_m` past the line.
 func finish(frames: int, over_m: float) -> void:
 	if not racing or not in_session():
 		return
@@ -253,7 +292,7 @@ func finish(frames: int, over_m: float) -> void:
 		_finished.rpc_id(1, heat_no, frames, over_m)
 
 
-## This rider left heat no (Esc out of it): it is out.
+## Reports that the local rider exited heat `no` early, marking them out.
 func leave_heat(no: int) -> void:
 	going = false
 	if not racing or no != heat_no or _row(heat, my_id()).is_empty() or not in_session():
@@ -264,18 +303,18 @@ func leave_heat(no: int) -> void:
 		_out.rpc_id(1, heat_no)
 
 
-## Whether this rider is out of the heat wherever it is: the host put it out, the heat is over, or the session is gone.
+## Returns true if the local rider is out of the active heat, the heat has ended, or the session disconnected.
 func out_of_heat() -> bool:
 	return not results.is_empty() or gone.has(my_id()) or not in_session()
 
 
-## The race time rider id is drawn at now: ours plus its clock's offset from ours, less DELAY_S.
+## Returns the estimated remote race time at which rider `id` should be rendered (`DELAY_S` behind live).
 func render_time(id: int) -> float:
 	return race_t + _offset.get(id, 0.0) - DELAY_S
 
 
-## Rider id's state at its race time t, for Ghost.draw(), {} before its first snapshot. Between two snapshots TELEPORT_M or
-## more apart, a put-back, it holds the first until the second's time.
+## Samples remote rider `id`'s interpolated state at race time `t` for `Ghost.draw()`, or `{}` before first data.
+## Holds the earlier snapshot across jumps of `TELEPORT_M` or more so put-backs snap cleanly instead of sliding.
 func drawn_state(id: int, t: float) -> Dictionary:
 	var track = tracks.get(id)
 	if track == null or track.size() == 0:
@@ -286,20 +325,19 @@ func drawn_state(id: int, t: float) -> Dictionary:
 	return track.at(t)
 
 
-## The physics frames a snapshot goes out on: every this many.
+## Returns the physics-frame stride between consecutive outgoing state snapshots at `SEND_HZ`.
 static func send_every() -> int:
 	return maxi(roundi(float(Engine.physics_ticks_per_second) / SEND_HZ), 1)
 
 
-## This physics frame's race time against the OS clock (net_ride.gd calls it as it sets race_t). A frame runs at its beat
-## or after it, never before, so the least of (OS time - race time) is the beat at race time 0. It rises OFFSET_DECAY a
-## second, to follow a beat Godot moves on when it drops the time past 8 frames behind.
+## Anchors the local physics race clock `race_t` against the OS microsecond clock each physics tick.
+## Tracks the earliest observed frame beat with slow `OFFSET_DECAY` drift so late frames do not skew `clock()`.
 func tick() -> void:
 	var b := float(Time.get_ticks_usec()) - race_t * 1e6
 	_beat_us = minf(_beat_us + OFFSET_DECAY * 1e6 / Engine.physics_ticks_per_second, b) if going else b
 
 
-## This rider's race clock now, read off the OS clock: between physics frames, and in a frame run late, the time it is.
+## Returns the local rider's continuous race clock (s) read from the OS clock relative to the GO beat.
 func clock() -> float:
 	return (float(Time.get_ticks_usec()) - _beat_us) / 1e6
 
@@ -312,11 +350,10 @@ func _physics_process(delta: float) -> void:
 		_referee(delta)
 
 
-## The host's frame of the heat: each rider's arc length and checkpoints, its claim to a finish, whether it is out, the
-## places 4 times a second, and the results once all are in or out.
+## Advances host-side heat refereeing: checkpoint validation, stall and timeout checks, standings, and final results.
 func _referee(delta: float) -> void:
 	_heat_t += delta
-	var t: float = _heat_t - ride.COUNT_S  # the host's race clock, from its own GO
+	var t: float = _heat_t - ride.COUNT_S
 	for row in heat:
 		var p: Dictionary = _prog[row.id]
 		if p.out or p.frames >= 0:
@@ -342,8 +379,7 @@ func _referee(delta: float) -> void:
 		_results.rpc(heat_no, _final())
 
 
-## Where rider id is, as the host knows it: {pos, speed, t (its race time)}, or {} before its first snapshot. Its own off
-## its rider while it rides the heat.
+## Returns the host's latest known `{pos, speed, t}` for rider `id`, or `{}` if not yet available.
 func _where(id: int) -> Dictionary:
 	if id == my_id():
 		if ride.mode != ride.net_ride or not going:
@@ -359,7 +395,7 @@ func _where(id: int) -> Dictionary:
 	return {"pos": track.position_of(n - 1), "speed": speed, "t": track.time_of(n - 1)}
 
 
-## Rider id claims a finish: taken once the host has seen it pass the last checkpoint before the line (_settle()).
+## Records a pending finish claim for rider `id` and attempts to settle it against observed checkpoints.
 func _take_finish(id: int, frames: int, over_m: float) -> void:
 	var p: Dictionary = _prog.get(id, {})
 	if p.is_empty() or p.out or p.frames >= 0 or frames <= 0:
@@ -368,7 +404,7 @@ func _take_finish(id: int, frames: int, over_m: float) -> void:
 	_settle(id)
 
 
-## A claim stands once the last checkpoint before the line was passed, at a time before the finish it claims.
+## Accepts a pending finish claim once the rider has passed the last checkpoint before the claimed time.
 func _settle(id: int) -> void:
 	var p: Dictionary = _prog[id]
 	var frames: int = p.claim[0]
@@ -388,7 +424,7 @@ func _put_out(id: int) -> void:
 	gone[id] = true
 
 
-## The places: [{id, s, frames, out}] in order.
+## Builds sorted compact standings rows `[{id, s, frames, out}]` for periodic broadcast.
 func _places() -> Array:
 	var rows := []
 	for row in heat:
@@ -398,7 +434,7 @@ func _places() -> Array:
 	return rows.map(func(r: Dictionary) -> Dictionary: return {"id": r.id, "s": r.s, "frames": r.frames, "out": r.out})
 
 
-## The finish order, each row whole.
+## Builds sorted complete finish-order rows for the final results broadcast.
 func _final() -> Array:
 	var rows := []
 	for row in heat:
@@ -408,7 +444,7 @@ func _final() -> Array:
 	return rows
 
 
-## Whether row a places before row b: in by frames, a tie by how far past the line, then the rest by how far along.
+## Comparator returning true if row `a` ranks ahead of row `b` (finishers by frames and overshoot, then active by distance).
 static func _before(a: Dictionary, b: Dictionary) -> bool:
 	var a_in: bool = a.frames >= 0
 	var b_in: bool = b.frames >= 0
@@ -421,7 +457,7 @@ static func _before(a: Dictionary, b: Dictionary) -> bool:
 	return a.s > b.s or a.s == b.s and a.id < b.id
 
 
-## This heat's bytes and packets each way, from ENet's counts, while this rider rides it.
+## Accumulates ENet sent and received byte and packet statistics while the rider is active in a heat.
 func _count_traffic(delta: float) -> void:
 	var counts := _pop_traffic()
 	if not going:
@@ -458,7 +494,7 @@ static func _clean_name(text: String) -> String:
 	return s if s != "" else "Rider"
 
 
-## A kind the game has a profile for, else the first's.
+## Returns `kind` if it matches a loaded rider profile, otherwise the first available profile kind.
 func _clean_kind(kind: String) -> String:
 	for p in ride.profiles:
 		if p.kind == kind:
@@ -476,10 +512,9 @@ func _on_peer_connected(id: int) -> void:
 		_set_up_link(peer.get_peer(id))
 
 
-## A link to another machine: it gives up after TIMEOUT_MAX_MS of silence, and ENet's throttle never drops a state. ENet
-## drops a share of the unreliable packets it sends once round trips run longer than the least it has seen, which
-## a busy frame does: in one run Ben's states to the host stopped for 0.8 s, 5 s after it joined, the throttle's interval,
-## and both others drew Ben standing (README, Multiplayer). A state is 20 a second and each one stands in for the last.
+## Configures peer timeouts to `TIMEOUT_MAX_MS` and disables ENet's unreliable packet throttle.
+## Because each 20 Hz state replaces the previous one, keeping the throttle flat prevents brief frame
+## hiccups from triggering multi-hundred-millisecond packet drop windows.
 static func _set_up_link(p: ENetPacketPeer) -> void:
 	if p:
 		p.set_timeout(32, TIMEOUT_MIN_MS, TIMEOUT_MAX_MS)
@@ -520,7 +555,7 @@ func _hello(rider_name: String, kind: String, version: int) -> void:
 	var row := _row(roster, id)
 	if version != VERSION or row.is_empty() and roster.size() >= MAX_RIDERS:
 		_refused.rpc_id(id, "Another version of the game" if version != VERSION else "The heat is full")
-		peer.disconnect_peer(id)  # after the refusal, which ENet sends first
+		peer.disconnect_peer(id)
 		return
 	var new := row.is_empty()
 	if new:
@@ -567,7 +602,7 @@ func _begin(no: int, rows: Array) -> void:
 	_offset_at = {}
 	race_t = 0.0
 	going = false
-	_pop_traffic()  # the lobby's traffic left out
+	_pop_traffic()
 	traffic = {"s": 0.0, "sent_bytes": 0, "sent_packets": 0, "received_bytes": 0, "received_packets": 0}
 	var e := net_event()
 	_course = ride.net_ride.ridden_line(e, ride.course_named(e.course)) if not e.is_empty() else null
@@ -587,11 +622,10 @@ func _begin(no: int, rows: Array) -> void:
 	_say("Heat %d: %d riders" % [heat_no, heat.size()])
 	if _course != null and not _row(heat, my_id()).is_empty():
 		if ride.lobby:
-			ride.lobby.visible = false  # the heat's count takes the screen; the picker stays hidden under it (start_run())
+			ride.lobby.visible = false
 		ride.start_event(e)
 
 
-## A client's state, to the host, which takes it and passes it on.
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _state(no: int, state: PackedFloat32Array) -> void:
 	var id := api.get_remote_sender_id()
@@ -599,15 +633,14 @@ func _state(no: int, state: PackedFloat32Array) -> void:
 		_pass_on(id, state)
 
 
-## Another rider's state, from the host.
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _track(no: int, id: int, state: PackedFloat32Array) -> void:
 	if no == heat_no and id != my_id():
 		_take_state(id, state)
 
 
-## Rider id's state: its snapshot into its track, and the offset of its clock read off when it left. Returns whether it
-## was taken: not a stranger's, malformed or older than the last.
+## Validates and appends rider `id`'s state packet to its track, updating the peer clock offset estimate.
+## Returns false if the sender is unknown, the payload is malformed, or the timestamp is not newer.
 func _take_state(id: int, state: PackedFloat32Array) -> bool:
 	var track = tracks.get(id)
 	if track == null or state.size() != Ghost.FIELDS + 1:
@@ -620,7 +653,7 @@ func _take_state(id: int, state: PackedFloat32Array) -> bool:
 	if n > 0 and snap[0] <= track.time_of(n - 1):
 		return false
 	track.add(snap)
-	if going:  # the offset: its clock as the state left less ours now, as it is read
+	if going:
 		var now := clock()
 		var o: float = snap[0] + state[Ghost.FIELDS] - now
 		if _offset.has(id):
@@ -642,24 +675,26 @@ func _out(no: int) -> void:
 		_put_out(api.get_remote_sender_id())
 
 
+func _take_rows(rows: Array) -> Array:
+	var out := rows.filter(func(r) -> bool: return r is Dictionary and r.get("id") is int)
+	for r in out:
+		if r.get("out", false):
+			gone[r.id] = true
+	return out
+
+
 @rpc("authority", "call_local", "unreliable_ordered", 2)
 func _standings(no: int, rows: Array) -> void:
 	if no != heat_no or not racing:
 		return
-	standings = rows.filter(func(r) -> bool: return r is Dictionary and r.get("id") is int)
-	for r in standings:
-		if r.get("out", false):
-			gone[r.id] = true
+	standings = _take_rows(rows)
 
 
 @rpc("authority", "call_local", "reliable")
 func _results(no: int, rows: Array) -> void:
 	if no != heat_no:
 		return
-	results = rows.filter(func(r) -> bool: return r is Dictionary and r.get("id") is int)
+	results = _take_rows(rows)
 	standings = results
 	racing = false
-	for r in results:
-		if r.get("out", false):
-			gone[r.id] = true
 	_say("Heat %d is over" % heat_no)

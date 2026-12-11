@@ -1,13 +1,15 @@
 extends Node3D
-## Root of a ski-area map (Mt. Baker, Stevens Pass, Crystal Mountain; tools/build_resort_scene.gd).
-## Applies the painted vertex-colour material to the lifts, lodges and trees, and the curved-earth
-## backdrop shader to the mountains round the map (pipeline/r45_backdrop.py), as seattle.gd does.
+## Root script for ski-area maps (Mt. Baker, Stevens Pass, and Crystal Mountain).
+##
+## Applies the shared vertex-color material to lifts, lodges, and tree multimeshes, configures tree
+## draw-distance fading, and assigns the curved-earth backdrop shader to surrounding mountain meshes.
 
+## Maximum visibility range in metres for tree multimesh instances before fading out.
 const TREE_RANGE := 2600.0
 
 
 func _ready() -> void:
-	var painted := StandardMaterial3D.new()  # vertex colours are sRGB albedo
+	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
 	painted.vertex_color_use_as_albedo = true
 	painted.vertex_color_is_srgb = true
 	painted.roughness = 0.85
@@ -15,12 +17,12 @@ func _ready() -> void:
 	backdrop.shader = load("res://shaders/backdrop.gdshader")
 	var aoi: Array = get_meta("aoi_godot")
 	backdrop.set_shader_parameter("aoi", Vector4(aoi[0], aoi[1], aoi[2], aoi[3]))
-	backdrop.set_shader_parameter("vscale", 1.0)  # true scale, like the map
+	backdrop.set_shader_parameter("vscale", 1.0)  # true vertical scale, matching the terrain
 	for mi: MeshInstance3D in $Landmarks.find_children("*", "MeshInstance3D", true, false):
 		if String(mi.get_path()).contains("backdrop"):
 			mi.material_override = backdrop
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.extra_cull_margin = 4000.0  # curvature moves vertices below the mesh AABB
+			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
 	for mmi: MultiMeshInstance3D in $Trees.get_children():

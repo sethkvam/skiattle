@@ -1,26 +1,52 @@
 extends RefCounted
+## Deferred initialization helper for a `Ride` scene node.
+##
+## Builds all runtime subsystems (input actions, courses, rider, camera, markers,
+## ghosts, HUD, run picker, pause UI, spot book, multiplayer session, progression
+## goals, and map transfers) in a fixed order. Node insertion and signal wiring
+## order are preserved intentionally: the rider ticks after the `Ride` node, and
+## the HUD and picker exist before the pause UI and spot book attach to them.
+
+## Atomic file reader and writer for saved rider preferences.
 const WholeFile = preload("res://scripts/whole_file.gd")
+## Chase camera script attached to the scene root.
 const ChaseCamera = preload("res://scripts/chase_camera.gd")
+## Course parser for `Path3D` nodes under `Courses`.
 const Course = preload("res://scripts/course.gd")
+## Event definitions and career persistence.
 const Events = preload("res://scripts/events.gd")
+## Ghost playback and recording keeper.
 const Ghost = preload("res://scripts/ghost.gd")
+## Career and Free mode goal progression.
 const Goals = preload("res://scripts/goals.gd")
+## Ride HUD layer script.
 const Hud = preload("res://scripts/hud.gd")
+## Multiplayer lobby overlay script.
 const Lobby = preload("res://scripts/lobby.gd")
+## Multiplayer network session controller.
 const Net = preload("res://scripts/net.gd")
+## Course gate and finish marker builder.
 const Markers = preload("res://scripts/markers.gd")
+## InputMap registration and key routing helper.
 const RideKeys = preload("res://scripts/ride_keys.gd")
+## Player rider physics body script.
 const Rider = preload("res://scripts/rider.gd")
+## Main run and event picker UI script.
 const RunPicker = preload("res://scripts/run_picker.gd")
+## Secret buildings discovery manager.
 const Secrets = preload("res://scripts/secrets.gd")
+## Grind and wall spot discovery tracker.
 const SpotBook = preload("res://scripts/spot_book.gd")
+## Survival mode data and city world adapter.
 const Survival = preload("res://scripts/survival.gd")
+## Survival ride mode helper for level-up choice actions.
 const SurvivalRide = preload("res://scripts/survival_ride.gd")
+## Web line visual helper attached to the scene root.
 const Web = preload("res://scripts/web.gd")
-## Builds the ride in its original deferred setup order (P4). Node insertion and signal wiring order matter: the
-## rider still ticks after the Ride node, and the HUD and picker exist before the pause and the spot book.
 
 
+## Initializes all runtime nodes, saved state, UI panels, and signal connections
+## for `ride`, then enters free-ride if arriving by bus or shows the run picker.
 static func setup(ride) -> void:
 	RideKeys.add_actions()
 	RideKeys.add_trick_actions()
@@ -45,13 +71,13 @@ static func setup(ride) -> void:
 	root.add_child(ride.rider)
 	if ride.secrets:
 		ride.secrets.rider = ride.rider
-		ride.secrets.holds = ride  # the elevator's lift hold
+		ride.secrets.holds = ride  # Allows secret building elevators to hold the rider.
 	var web_view := Web.View.new()
 	web_view.name = "Web"
 	web_view.rider = ride.rider
 	root.add_child(web_view)
-	# The best times, the events and the career before the rider pick, which the goals may close (task Q2): files read,
-	# no node added, so the order the nodes go in stays as it was.
+	# Load best times, events, and career progression before picking the rider so locked profiles are known
+	# without altering scene-tree insertion order.
 	ride.timed_ride.load_best()
 	ride.events_data = Events.load_file()
 	ride.career = Events.Career.new(Events.career_path)
@@ -61,7 +87,7 @@ static func setup(ride) -> void:
 	ride.progression.map = String(root.get_meta("map_key", "seattle"))
 	ride.progression.secrets_path = Secrets.save_path
 	ride.pick_rider(load_rider_pick(ride))
-	ride.hold_rider(ride.Hold.MENU, true)  # the state it starts in, till show_menu() or a free-ride off the bus enters one
+	ride.hold_rider(ride.Hold.MENU, true)  # Initial hold until show_menu() or bus arrival transitions state.
 	ride.rider.visible = false
 	ride.chase = ChaseCamera.new()
 	ride.chase.name = "ChaseCamera"
@@ -93,7 +119,7 @@ static func setup(ride) -> void:
 	ride.spot_book.name = "SpotBook"
 	ride.add_child(ride.spot_book)
 	ride.spot_book.setup(root.get_node_or_null("Spots"), ride.career, ride.rider, ride.courses, ride.hud.top_lines, ride.picker.box)
-	ride.net = Net.new()  # the multiplayer session (task M1), idle until the lobby hosts or joins one
+	ride.net = Net.new()  # Idle multiplayer session controller until the lobby hosts or joins.
 	ride.net.name = "Net"
 	ride.net.ride = ride
 	ride.add_child(ride.net)
@@ -103,15 +129,15 @@ static func setup(ride) -> void:
 	ride.maps = ride.get_node_or_null("/root/Maps")
 	if ride.maps:
 		ride.maps.setup(root)
-	if ride.maps and ride.maps.free_riding:  # the bus was taken from a free-ride: it goes on from the stop, on skins if it got on so
+	if ride.maps and ride.maps.free_riding:  # Arriving by bus from a free-ride resumes at the arrival stop.
 		ride.free_ride_mode.start_free_ride(ride.maps.arrival_stop(), Vector3.ZERO, ride.maps.on_skins)
 	else:
 		ride.show_menu()
 
 
-## The goals' reading of this map (scripts/goals.gd): its runs, its spot book and the free ride's reading of the ground for
-## the book's reach rule, and the goals the career already meets kept, silently: a career from before Q2 opens what it
-## earned. A find in the book or a secret building can meet a goal too, which the HUD says (ride.gd's goals_on_find()).
+## Binds the current map's open courses, spot book, and secret buildings to
+## `ride.progression`, silently evaluates already-earned goals, and updates
+## `ride.heli_open`.
 static func setup_goals(ride) -> void:
 	var root: Node = ride.get_parent()
 	ride.progression.courses = ride.open_courses()
@@ -125,7 +151,8 @@ static func setup_goals(ride) -> void:
 	ride.heli_open = ride.progression.heli_open()
 
 
-## A found building's run goes after the hand-picked runs (scripts/secrets.gd).
+## Inserts discovered secret-building courses immediately after the hand-picked
+## runs in `ride.courses` and refreshes the run picker if the menu is visible.
 static func list_secrets(ride) -> void:
 	var rest: Array = ride.courses.filter(func(c) -> bool: return c.kind != "secret")
 	var n := rest.filter(func(c) -> bool: return c.kind == "hand-picked").size()
@@ -134,8 +161,8 @@ static func list_secrets(ride) -> void:
 		ride.picker.fill_runs()
 
 
-## The rider picked, and the Career or Free switch kept with it (task Q2), which starts in Career: a file from before
-## it, or none, is a career.
+## Loads the saved rider profile kind and Career/Free mode flag from disk.
+## Defaults to Career mode and the first available profile when no save exists.
 static func load_rider_pick(ride) -> String:
 	var d = WholeFile.read_json(ride.save_dir.path_join(ride.RIDER_FILE))
 	ride.progression.career_mode = not (d is Dictionary and d.get("mode") == Goals.FREE)
@@ -144,8 +171,8 @@ static func load_rider_pick(ride) -> String:
 	return ride.profiles[0].kind
 
 
-## The pick asked for, which a profile the goals keep closed doesn't overwrite: Free mode, or the medal that opens it,
-## finds it there (ride.gd's pick_rider()).
+## Persists the player's desired rider profile kind (`ride.wanted_kind`) and
+## Career/Free mode selection without overwriting it when a profile is locked.
 static func save_rider_pick(ride) -> void:
 	WholeFile.write(ride.save_dir.path_join(ride.RIDER_FILE), JSON.stringify({"kind": ride.wanted_kind,
 			"mode": Goals.CAREER if ride.progression.career_mode else Goals.FREE}))

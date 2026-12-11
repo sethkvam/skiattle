@@ -1,53 +1,59 @@
 extends Node
-## Getting between the maps by bus (autoload "Maps"): Seattle and the three ski areas.
+## Inter-map bus travel autoload ("Maps") connecting Seattle and the three ski areas.
 ##
-## The routes come from res://resorts/buses.json (pipeline/r50_export.py): for each ski area its
-## Seattle stop (an OSM building's position in Seattle's frame), the operator, departure and arrival
-## times, the road, and whether a real bus runs at all (none runs to Mt. Baker; the game's is made up
-## and says so). In Seattle each stop stands at its address as a sign; a rider, or the free camera over
-## the run menu, within STOP_RADIUS m of one can board with B where the ride allows it (ride.gd's
-## can_take_bus(): the menu and a free-ride). Where two routes share a stop (Mt. Baker's and Stevens Pass's
-## buses leave from one hotel), B opens a chooser on the bus screen: B or up and down pick, Enter boards,
-## Esc backs out. The run menu (run_picker.gd) lists the same buses. The line offering the bus (prompt()) is the map's HUD
-## to show (hud.gd's bus_line, task U6): in its top column in a free-ride, at the top centre over the run menu.
-## Boarding holds the ride and shows the trip while the other map loads on a thread, then swaps the scene.
-## Until then the keys are the bus's; if the map doesn't load, Enter or Esc lets the bus go and the ride on.
-## In Career mode a bus the goals haven't opened doesn't board (ride.gd's route_open(), scripts/goals.gd): at its stop
-## the prompt says so, and the run menu greys its button with the goals that open it.
+## Route definitions come from `res://resorts/buses.json` (exported by the resort pipeline), storing
+## each ski area's Seattle departure address, operator, schedule, highway, and whether a real-world
+## bus service exists. In Seattle, each stop spawns a 3D sign at its address. When the rider or free
+## camera is within STOP_RADIUS metres of a stop and the ride permits boarding (from the run menu or
+## in free-ride), pressing B boards the bus. When multiple routes share a stop, pressing B opens a
+## chooser overlay navigated with B, Up/Down, Enter, and Esc.
+##
+## Boarding pauses the active ride, shows a trip loading screen, loads the destination scene on a
+## background thread, and swaps scenes on completion. Input is consumed while the bus screen is open.
+## If a scene fails to load, Enter or Esc dismisses the screen and resumes the ride. In Career mode,
+## locked routes are reported in the prompt and cannot be boarded until their unlock goals are met.
 
+## Emitted after a bus trip finishes loading and switching to the destination map with key `key`.
 signal travelled(key: String)
 
+## Resource path to the JSON file defining bus routes and the Seattle scene path.
 const BUSES := "res://resorts/buses.json"
+## Horizontal boarding radius in metres around a bus stop sign.
 const STOP_RADIUS := 15.0
+## Accent color used for bus stop signposts and label outlines.
 const SIGN_RGB := Color(0.1, 0.3, 0.65)
 
+## All ski-area bus route dictionaries loaded from BUSES.
 var routes: Array = []
+## Scene path for the Seattle map, overridden if specified in BUSES.
 var seattle_scene := "res://seattle.tscn"
-## Key of the map now loaded ("seattle", "baker", "stevens", "crystal").
+## Key of the currently loaded map ("seattle", "baker", "stevens", or "crystal").
 var current := "seattle"
-## The route the player can board here and now (near a stop), or {}: the first of nearby_all.
+## First boardable route at the current stop, or an empty dictionary when away from a stop.
 var nearby: Dictionary = {}
-## Every route that leaves from the stop the player is at and boards, in buses.json's order; [] away from one.
+## All boardable routes at the current stop in buses.json order, or empty when away from a stop.
 var nearby_all: Array = []
-## The routes that leave from that stop and that the goals keep closed.
+## Routes at the current stop that are currently locked by Career goals.
 var nearby_closed: Array = []
-## Whether the ride goes on from the stop when a bus gets in, as a free-ride does, and the map it left.
+## True when the player boarded during a free-ride so arrival resumes in free-ride at the stop.
 var free_riding := false
+## Map key the rider departed from on the most recent bus trip.
 var came_from := ""
-## Whether the rider got on on skins: it gets off on them (ride.gd's hold_for_bus() sets it, and its start at the stop reads it).
+## True if the rider boarded on touring skins so they disembark wearing skins.
 var on_skins := false
-## No bus just now: the rider is on the heli (scripts/heli.gd), or asked to be.
+## External lock flag set while helicopter transport is active to suppress bus boarding.
 var held := false
+
 var _loading := ""
 var _boarding: Dictionary = {}
-var _choosing: Array = []  # the routes on the chooser while it is open, else []
-var _choice := 0          # which of them is picked
+var _choosing: Array = []  # routes shown in the multi-route chooser while open
+var _choice := 0           # currently highlighted index in _choosing
 var _screen: CanvasLayer
 var _title: Label
 var _detail: Label
 var _bar: ProgressBar
-var _prompt: Label        # prompt() on a layer of its own, shown only with no Ride up: a Ride's HUD shows it (U6)
-var _stops: Array = []   # [[Vector3 position, route]] on this map
+var _prompt: Label         # fallback prompt layer shown only when no Ride HUD is present
+var _stops: Array = []     # [[Vector3 position, route Dictionary]] on the current map
 var _root: Node3D
 
 
@@ -64,7 +70,8 @@ func _ready() -> void:
 		InputMap.action_add_event("ride_bus", e)
 
 
-## Called by the map's Ride node once the map is up: which map this is, and its bus stops.
+## Registers the newly loaded map root, updates `current`, and spawns bus stop signs for this map.
+## Called by the map's Ride node during initialization.
 func setup(root: Node3D) -> void:
 	_root = root
 	current = String(root.get_meta("map_key", "seattle"))
@@ -76,11 +83,8 @@ func setup(root: Node3D) -> void:
 			if terrain:
 				var h: float = terrain.data.get_height(p)
 				p.y = h if not is_nan(h) else 0.0
-			# Two routes can share a stop (Baker's bus leaves from Stevens'); one sign lists both.
-			var shared := false
-			for s in _stops:
-				if s[0].distance_to(p) < 1.0:
-					shared = true
+			# Multiple routes can share one physical stop, so spawn a single combined sign.
+			var shared := _stops.any(func(s): return s[0].distance_to(p) < 1.0)
 			_stops.append([p, r])
 			if not shared:
 				root.add_child(_sign(p, r))
@@ -94,13 +98,13 @@ func setup(root: Node3D) -> void:
 				root.add_child(_sign(p, back))
 
 
-## This map's stops, [[position, route]].
+## Returns this map's registered bus stops as an array of `[Vector3 position, Dictionary route]`.
 func stops() -> Array:
 	return _stops
 
 
-## One more place to board these routes, with a sign of its own. A stop stands at the middle of its OSM
-## building, where no rider can reach it, so free-ride adds one on the street outside.
+## Adds an extra boarding location with its own signpost for the routes in `here`.
+## Used by free-ride mode to place reachable kerbside stops outside building footprints.
 func add_stop(p: Vector3, here: Array) -> void:
 	for r in here:
 		_stops.append([p, r])
@@ -109,7 +113,8 @@ func add_stop(p: Vector3, here: Array) -> void:
 	_root.add_child(s)
 
 
-## Where a bus that has just come in stops: back in Seattle, the stop for the map it left.
+## Returns the world position where an arriving bus lets the player off, or Vector3.INF if none.
+## In Seattle this matches the stop for the map named by `came_from`.
 func arrival_stop() -> Vector3:
 	for s in _stops:
 		if current != "seattle" or s[1].key == came_from:
@@ -117,7 +122,8 @@ func arrival_stop() -> Vector3:
 	return Vector3.INF
 
 
-## The buses that leave this map: every ski area from Seattle, Seattle from a ski area.
+## Returns all bus routes departing from the current map.
+## From Seattle this returns all ski areas, and from a ski area it returns the return bus to Seattle.
 func departures() -> Array:
 	if current == "seattle":
 		return routes
@@ -133,7 +139,7 @@ func _back_route(r: Dictionary) -> Dictionary:
 			"arrive": null, "road": r.road, "from": r.title}
 
 
-## One line about a route for the menu and the loading screen.
+## Formats a one-line route summary for menus, choosers, and the loading screen.
 static func describe(r: Dictionary) -> String:
 	var who: String = r.operator if r.operator else "No real bus runs here; this one is made up"
 	var when := ""
@@ -167,17 +173,20 @@ func _process(_delta: float) -> void:
 	nearby_closed = []
 	var who := _who()
 	if who and _can_board() and _choosing.is_empty():
+		var who_xz := Vector2(who.global_position.x, who.global_position.z)
 		for s in _stops:
-			if Vector2(s[0].x, s[0].z).distance_to(Vector2(who.global_position.x, who.global_position.z)) < STOP_RADIUS \
+			if Vector2(s[0].x, s[0].z).distance_to(who_xz) < STOP_RADIUS \
 					and not nearby_all.has(s[1]) and not nearby_closed.has(s[1]):
 				(nearby_all if boards(s[1]) else nearby_closed).append(s[1])
 	nearby = nearby_all[0] if not nearby_all.is_empty() else {}
 	_prompt.text = prompt()
-	_prompt.visible = _prompt.text != "" and _ride() == null  # a Ride shows the line in its own HUD (hud.gd's bus_line, U6)
+	# Ride scenes render prompt() inside their own HUD, so show the fallback label only without one.
+	_prompt.visible = _prompt.text != "" and _ride() == null
 
 
-## The line for the stop the player is at: the buses B boards there, or those the goals keep closed; "" away from one, and
-## under the bus screen. The map's HUD shows it (hud.gd's bus_line), so the autoload knows nothing of the HUD across a swap.
+## Returns the HUD prompt for the stop the player is currently standing at, or "" when away from a
+## stop or while the bus screen is visible. Read by the map's HUD so this autoload stays decoupled
+## from scene-local UI nodes across scene swaps.
 func prompt() -> String:
 	if _screen.visible:
 		return ""
@@ -196,14 +205,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			board(nearby)
 
 
-## The chooser for a stop several routes leave from: the bus screen, its routes listed and none loading, the ride held
-## under it as on the bus.
+# Opens the shared-stop chooser overlay and holds the active ride while the player selects a route.
 func _open_chooser(choices: Array) -> void:
 	_choosing = choices
 	_choice = 0
-	var ride := _ride()
-	if ride:
-		ride.hold_for_bus(true)
+	_hold_ride(true)
 	_title.text = "Which bus?"
 	_bar.visible = false
 	_prompt.visible = false
@@ -219,7 +225,7 @@ func _show_choices() -> void:
 	_detail.text = "\n\n".join(PackedStringArray(lines))
 
 
-## Closes the chooser: boards the route picked, or lets the ride go on where it was.
+# Closes the route chooser, either boarding the chosen route or releasing the ride hold.
 func _close_chooser(take: bool) -> void:
 	var route: Dictionary = _choosing[_choice]
 	_choosing = []
@@ -228,13 +234,11 @@ func _close_chooser(take: bool) -> void:
 		board(route)
 		return
 	_screen.visible = false
-	var ride := _ride()
-	if ride:
-		ride.hold_for_bus(false)
+	_hold_ride(false)
 
 
-## On the bus the keys are the bus's: none reaches the ride under the screen, where Esc would pause the tree and the
-## load with it. _input comes before any node's _unhandled_input. A bus that broke down is let go with Enter or Esc.
+# Consumes all input while the bus overlay is visible so Esc cannot pause the tree during a threaded
+# scene load. Allows dismissing a failed load screen with Enter or Esc.
 func _input(event: InputEvent) -> void:
 	if not _screen.visible:
 		return
@@ -254,37 +258,37 @@ func _input(event: InputEvent) -> void:
 	if _loading == "" and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("ride_menu")):
 		_screen.visible = false
 		_boarding = {}
-		var ride := _ride()
-		if ride:
-			ride.hold_for_bus(false)
+		_hold_ride(false)
 
 
-## The map's Ride node (scripts/ride.gd), or null.
 func _ride() -> Node:
 	var scene := get_tree().current_scene
 	return scene.get_node_or_null("Ride") if scene else null
 
 
-## Whether route r boards: in Career mode once the goals open it (ride.gd's route_open()).
+func _hold_ride(on: bool) -> void:
+	var ride := _ride()
+	if ride:
+		ride.hold_for_bus(on)
+
+
+## Returns true if `r` is currently open to board (checking Career goal locks when a Ride is active).
 func boards(r: Dictionary) -> bool:
 	var ride := _ride()
 	return ride == null or not ride.has_method("route_open") or ride.route_open(r)
 
 
-## Whether B boards here and now: not on the heli (held), and where the ride allows it (ride.gd's can_take_bus()).
 func _can_board() -> bool:
 	var ride := _ride()
 	return not held and (ride == null or ride.can_take_bus())
 
 
-## Take the bus: hold the ride, show the trip, load the other map on a thread, then swap to it. B checks
-## _can_board() first; the menu's buttons and the tests call this as they are. A route the goals keep closed doesn't go.
+## Boards `route`: holds the active ride, displays the trip loading screen, and starts a threaded
+## load of `route.scene`. Does nothing if a load is already in progress or if `route` is locked.
 func board(route: Dictionary) -> void:
 	if _loading != "" or not boards(route):
 		return
-	var ride := _ride()
-	if ride:
-		ride.hold_for_bus(true)
+	_hold_ride(true)
 	_boarding = route
 	came_from = current
 	_title.text = "Bus to %s" % route.title
@@ -306,7 +310,7 @@ func _who() -> Node3D:
 	return get_viewport().get_camera_3d()
 
 
-## A stop's sign, listing the routes in here or else those that leave from p.
+# Builds a 3D bus stop signpost at `p`, listing the routes in `here` or all routes departing from `p`.
 func _sign(p: Vector3, r: Dictionary, here := []) -> Node3D:
 	var s := Node3D.new()
 	s.name = "BusStop_%s" % String(r.key)
@@ -366,7 +370,7 @@ func _build_screen() -> void:
 	_bar = ProgressBar.new()
 	_bar.custom_minimum_size = Vector2(1200, 24)
 	box.add_child(_bar)
-	# The prompt's own label, for a scene with no Ride: a Ride's HUD shows prompt() in its top column instead (U6).
+	# Standalone prompt layer used only when no Ride HUD is mounted on the active scene.
 	var hud := CanvasLayer.new()
 	hud.layer = 5
 	add_child(hud)
@@ -379,6 +383,6 @@ func _build_screen() -> void:
 	_prompt.offset_right = 400
 	_prompt.offset_top = 70
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a stop's closed pair runs past 800 px on one line
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # wraps long multi-route locked prompts within 800 px
 	_prompt.visible = false
 	hud.add_child(_prompt)

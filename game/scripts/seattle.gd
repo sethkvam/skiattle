@@ -1,27 +1,33 @@
 extends Node3D
-## Root of the Seattle map. Applies shared materials and draw distances to the
-## meshes imported from the lidar pipeline, and attaches the secret buildings (scripts/secrets.gd).
+## Root script for the Seattle map.
+##
+## Applies shared materials and visibility fade distances to meshes imported from the lidar pipeline
+## (buildings, landmarks, water surfaces, backdrop mountains, and tree tiles), then attaches the
+## secret indoor locations via `scripts/secrets.gd`.
 
 const Secrets = preload("res://scripts/secrets.gd")
 
+## Maximum visibility range in metres for low-rise building tiles before fading out.
 const LOW_BUILDING_RANGE := 3500.0
+## Maximum visibility range in metres for evergreen tree tiles before fading out.
 const TREE_RANGE := 2600.0
+## Maximum visibility range in metres for bare deciduous tree tiles before fading out.
 const DECIDUOUS_RANGE := 1600.0
 
 
 func _ready() -> void:
 	var building := ShaderMaterial.new()
 	building.shader = load("res://shaders/building.gdshader")
-	var painted := StandardMaterial3D.new()  # vertex colours are sRGB albedo
+	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
 	painted.vertex_color_use_as_albedo = true
 	painted.vertex_color_is_srgb = true
 	painted.roughness = 0.85
 	var two_sided := painted.duplicate() as StandardMaterial3D
 	two_sided.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Water: dark, dielectric, with a noise wave normal map so it reads as water
-	# rather than a sky mirror at the grazing angles of shore views.
+	# Dark dielectric water with a seamless noise normal map so grazing shoreline views read as water
+	# rather than a flat sky mirror.
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color8(71, 97, 112)  # sRGB; same as the preview and lakes.glb
+	water.albedo_color = Color8(71, 97, 112)  # sRGB, matching the preview render and lakes.glb
 	water.roughness = 0.2
 	water.metallic = 0.0
 	var waves := NoiseTexture2D.new()
@@ -56,22 +62,22 @@ func _ready() -> void:
 			mi.material_override = pool if path.contains("pool") else water
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
-		elif path.contains("_facade"):  # landmark walls with the facade window grid (pipeline/lidarkit.py)
+		elif path.contains("_facade"):  # landmark walls carrying the procedural window grid
 			mi.material_override = building
 		elif path.contains("backdrop"):
 			mi.material_override = backdrop
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.extra_cull_margin = 4000.0  # curvature moves vertices below the mesh AABB
+			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
 		mmi.material_override = painted
-		# Bare deciduous crowns (d_* tiles) are sub-pixel twigs beyond ~1.5 km: fade them sooner.
+		# Bare deciduous crowns (d_* tiles) become sub-pixel twigs beyond ~1.5 km, so fade them earlier.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
 	Secrets.attach(self)
 
 
-## Part of a water glb (the lakes, Colman Pool's water: tools/build_scene.gd puts them in "water").
+# Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).
 func _in_water(n: Node) -> bool:
 	while n and n != $Landmarks:
 		if n.is_in_group("water"):

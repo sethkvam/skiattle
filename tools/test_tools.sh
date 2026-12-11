@@ -1,6 +1,7 @@
 #!/bin/sh
-# The agents' tools, without Godot or the data: what each is relied on to say. The gate's own result
-# comes first, because a partial or failed run that read as a pass would let a broken PR through.
+# Integration test suite for CLI tools under tools/ (runs without Godot or map data).
+# Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
+# and check_copies.py using synthetic fixtures and a stub Godot binary.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)

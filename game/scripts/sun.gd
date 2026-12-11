@@ -1,20 +1,24 @@
 extends RefCounted
-## Where the sun stands: NOAA's solar position equations (the NOAA Global Monitoring Laboratory solar
-## calculator and its NOAA_Solar_Calculations_day.xls, after Meeus, Astronomical Algorithms), with
-## NOAA's refraction correction, and the angle that turns a true azimuth into the maps' UTM 10N grid.
+## Solar position calculator using NOAA's solar equations (derived from Meeus, *Astronomical
+## Algorithms*, with NOAA's atmospheric refraction correction) and Transverse Mercator grid
+## convergence for UTM zone 10N.
 ##
-## Every map is lit at DATE and HOUR, local standard time, at its own place (PLACES): the date and hour
-## the README and pipeline/config.py state for Seattle (SUN_ALTITUDE_AZIMUTH_DEG: 27.8° up, from 207°).
-## tools/test_settings.gd checks it against NOAA's spreadsheet and the US Naval Observatory.
+## Every map is lit at DATE and HOUR (local Pacific Standard Time) for its real-world coordinates in
+## PLACES. Verified against NOAA's published spreadsheet and the US Naval Observatory in
+## `tools/test_settings.gd`.
 
-const DATE := [2027, 2, 20]      # a winter Saturday, before daylight saving time starts on 14 March
-const HOUR := 14.0               # 14:00 ...
-const UTC_OFFSET := -8.0         # ... Pacific Standard Time
+## In-game date as `[year, month, day]` (a winter Saturday before daylight saving time).
+const DATE := [2027, 2, 20]
+## Local clock hour in 24-hour time (14:00).
+const HOUR := 14.0
+## Time zone offset from UTC in hours (Pacific Standard Time).
+const UTC_OFFSET := -8.0
+## Human-readable timestamp displayed in the settings screen.
 const LABEL := "20 Feb 2027, 14:00 PST"
-## UTM zone 10's central meridian: the Godot frame's -z is the zone's grid north (pipeline/config.py).
+## Central meridian in degrees longitude for UTM zone 10N, whose grid north aligns with Godot `-Z`.
 const CENTRAL_MERIDIAN := -123.0
-## [latitude, longitude] in degrees: the Space Needle for Seattle (pipeline/config.py NEEDLE_LON_LAT),
-## each ski area's base lodge where the bus stops (resort manifest "arrival").
+## Map reference coordinates as `[latitude, longitude]` in degrees: the Space Needle for Seattle
+## and each ski area's base lodge arrival point.
 const PLACES := {
 	"seattle": [47.6205016, -122.3492842],
 	"baker": [48.8619384, -121.6789619],
@@ -23,7 +27,7 @@ const PLACES := {
 }
 
 
-## Julian day of a Gregorian calendar date at ut_hours UT (Meeus, chapter 7).
+## Returns the Julian Day for a Gregorian calendar date at `ut_hours` Universal Time (Meeus, ch. 7).
 static func julian_day(year: int, month: int, day: int, ut_hours: float) -> float:
 	if month <= 2:
 		year -= 1
@@ -33,10 +37,11 @@ static func julian_day(year: int, month: int, day: int, ut_hours: float) -> floa
 	return floorf(365.25 * (year + 4716)) + floorf(30.6001 * (month + 1)) + day + b - 1524.5 + ut_hours / 24.0
 
 
-## The sun at latitude, longitude (degrees, + north and east) at local clock hours on a date, in a time
-## zone utc_offset hours from UTC. Returns elevation (refraction-corrected, as seen), elevation_geometric,
-## azimuth (degrees clockwise from true north), declination and equation of time (minutes): the columns
-## of NOAA's day spreadsheet, in its order.
+## Computes solar coordinates at `lat`, `lon` (degrees north and east) at local clock `hours` on
+## `year`-`month`-`day` in time zone `utc_offset`.
+## Returns `{elevation, elevation_geometric, azimuth, declination, equation_of_time}` matching the
+## NOAA day spreadsheet: apparent elevation with refraction, geometric elevation, azimuth in degrees
+## clockwise from true north, declination in degrees, and equation of time in minutes.
 static func position(lat: float, lon: float, year: int, month: int, day: int, hours: float, utc_offset: float) -> Dictionary:
 	var jc := (julian_day(year, month, day, hours - utc_offset) - 2451545.0) / 36525.0
 	var mean_long := fposmod(280.46646 + jc * (36000.76983 + jc * 0.0003032), 360.0)
@@ -65,7 +70,7 @@ static func position(lat: float, lon: float, year: int, month: int, day: int, ho
 			"declination": rad_to_deg(decl), "equation_of_time": eq_time}
 
 
-## NOAA's approximate atmospheric refraction (degrees) at geometric elevation elev.
+## Returns NOAA's approximate atmospheric refraction correction in degrees at geometric elevation `elev`.
 static func refraction(elev: float) -> float:
 	if elev > 85.0:
 		return 0.0
@@ -80,15 +85,15 @@ static func refraction(elev: float) -> float:
 	return arcsec / 3600.0
 
 
-## Grid convergence of the Transverse Mercator at lat, lon: the angle (degrees) from grid north to true
-## north, + where true north lies west of grid north (east of the central meridian). On the sphere
-## (Snyder, Map Projections: A Working Manual, 1987, p. 61); the ellipsoid adds under 0.001° here.
+## Returns spherical Transverse Mercator grid convergence in degrees at `lat`, `lon` (Snyder, 1987,
+## p. 61). Positive east of CENTRAL_MERIDIAN where true north lies west of grid north. Ellipsoidal
+## terms contribute under 0.001 degrees at these latitudes.
 static func grid_convergence(lat: float, lon: float) -> float:
 	return rad_to_deg(atan(tan(deg_to_rad(lon - CENTRAL_MERIDIAN)) * sin(deg_to_rad(lat))))
 
 
-## The sun over the map with key map_key at DATE and HOUR: position() plus grid_azimuth, the azimuth
-## clockwise from the map's grid north (-z), and the place it was computed for.
+## Returns the solar position dictionary for `map_key` at DATE and HOUR, augmented with `grid_azimuth`
+## (degrees clockwise from Godot grid north `-Z`) and `lat_lon`. Falls back to Seattle for unknown keys.
 static func for_map(map_key: String) -> Dictionary:
 	var p: Array = PLACES.get(map_key, PLACES.seattle)
 	var s := position(p[0], p[1], DATE[0], DATE[1], DATE[2], HOUR, UTC_OFFSET)
@@ -97,13 +102,14 @@ static func for_map(map_key: String) -> Dictionary:
 	return s
 
 
-## Euler rotation (degrees) for a DirectionalLight3D, which shines along its -Z, from that sun: pitched
-## down by the elevation, turned to come from the grid azimuth (as tools/build_scene.gd places it).
+## Converts solar position dictionary `s` into `DirectionalLight3D.rotation_degrees` so its `-Z`
+## light axis points downward from `s.grid_azimuth` at elevation `s.elevation`.
 static func light_rotation_degrees(s: Dictionary) -> Vector3:
 	return Vector3(-s.elevation, 180.0 - s.grid_azimuth, 0.0)
 
 
-## Unit vector from the ground toward the sun in the Godot frame (x east, y up, z south).
+## Returns the unit vector pointing from the ground toward the sun in Godot coordinates (`+X` east,
+## `+Y` up, `+Z` south).
 static func toward(s: Dictionary) -> Vector3:
 	var el := deg_to_rad(s.elevation)
 	var az := deg_to_rad(s.grid_azimuth)

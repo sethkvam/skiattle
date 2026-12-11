@@ -1,39 +1,48 @@
 extends Node
-## Settings (autoload "Settings"): window, render scale and upscaler, anti-aliasing, shadows, ambient
-## occlusion and sky, with Low, Medium, High and Ultra presets, and the volumes (scripts/sound.gd), saved
-## in user://settings.json beside best_times.json (scripts/ride.gd). The screen is
-## scripts/settings_screen.gd, off the run picker.
+## Graphics and audio settings autoload ("Settings").
 ##
-## Everything is applied at run time: the window and the root viewport when a setting changes, and the
-## sun, its shadows and the environment of every map as it enters the tree (Seattle and the ski areas,
-## whose Sun and Environment tools/build_scene.gd and build_resort_scene.gd make). The scene files and
-## assets/environment.tres are never changed. The sun is placed by scripts/sun.gd for the map's place.
+## Manages window configuration, 3D render scale and upscaler, anti-aliasing, shadow quality,
+## ambient occlusion, indirect lighting, sky model, and audio bus volumes, with Low, Medium, High,
+## and Ultra graphics presets. Settings persist in `user://settings.json` and are presented in
+## `scripts/settings_screen.gd`.
 ##
-## Medium is the look the game had before these settings: full resolution, 4x MSAA, Godot's default
-## four shadow cascades over 3 km, the procedural sky and no ambient occlusion. High and Ultra add the
-## look pass; the owner's bench of 2026-10-23 (tools/bench.gd, README, Graphics settings) held 60 fps on all four.
+## All settings apply dynamically at runtime to the window, root viewport, audio buses, and every
+## map scene's `Sun` and `WorldEnvironment` nodes as scenes enter the tree. Scene files and
+## `assets/environment.tres` are never modified on disk. Solar direction is computed per map by
+## `scripts/sun.gd`.
 ##
-## SKIATTLE_PRESET=<low|medium|high|ultra> in the environment applies that preset for the run without
-## saving it (for tools/capture.gd before and after), whatever the file says. A change on the screen in that run
-## saves only what it changed over the file's own values (the owner's call of 2026-11-06).
-## SKIATTLE_WINDOW=<windowed|fullscreen|exclusive_fullscreen> does the same for the window: a windowed
-## 1920x1080 on a 1080p screen is clamped to the screen's usable area, 1920x1032 under Windows' title bar and
-## taskbar (README, Windows), so a capture or a bench that must be 1080p there runs fullscreen.
+## The Medium preset matches the baseline look of the built scenes (full resolution, 4x MSAA, four
+## shadow cascades over 3 km, procedural sky, and no ambient occlusion). High and Ultra add tighter
+## shadow cascades, screen-space ambient occlusion, physical sky scattering, and indirect lighting.
+##
+## Environment variable overrides:
+## - `SKIATTLE_PRESET=<low|medium|high|ultra>` applies that preset for the current run without
+##   overwriting the saved file. Any setting edited in the UI during an overridden run patches only
+##   the modified keys over the file's existing values.
+## - `SKIATTLE_WINDOW=<windowed|fullscreen|exclusive_fullscreen>` overrides window mode for the run
+##   (useful when headless or automated captures require exact 1920x1080 dimensions without desktop
+##   taskbar clamping).
 
+## Preloaded solar position helper, also read by `settings_screen.gd` for display metadata.
 const Sun = preload("res://scripts/sun.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
 const SettingsScreen = preload("res://scripts/settings_screen.gd")
 
+## Emitted after apply() updates the window, audio buses, renderer, and loaded maps.
 signal changed
 
+## Default user-data path where settings JSON is stored.
 const PATH := "user://settings.json"
+## Schema version written to the settings JSON file.
 const VERSION := 1
+## Ordered graphics preset names from lowest to highest fidelity.
 const PRESET_NAMES: Array[String] = ["low", "medium", "high", "ultra"]
+## Preset applied when no settings file exists or when falling back from invalid values.
 const DEFAULT_PRESET := "high"
 
-## A volume's choices: how far up its slider, 0 being muted (volume_db).
+## Discrete volume slider steps from 0.0 (muted) to 1.0 (full level).
 const VOLUMES := [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
-## Every setting's choices, in the order the screen lists them; the values are what the file holds.
+## Valid choices for every setting key, in the exact order shown in the settings UI.
 const OPTIONS := {
 	"window_mode": ["windowed", "fullscreen", "exclusive_fullscreen"],
 	"resolution": ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"],
@@ -52,14 +61,16 @@ const OPTIONS := {
 	"volume_effects": VOLUMES,
 	"volume_wind": VOLUMES,
 }
-## The display settings a preset leaves as they are.
+## Default display settings preserved when switching graphics presets.
 const DISPLAY_DEFAULTS := {"window_mode": "windowed", "resolution": "1920x1080", "vsync": true}
-## The volumes, which a preset leaves as they are too, and the bus each one sets
-## (default_bus_layout.tres). Wind starts under the rest so it doesn't bury the snow at speed; a choice.
+## Default audio slider values preserved when switching graphics presets.
+## Wind starts slightly below effects so wind roar does not drown out snow feedback at speed.
 const SOUND_DEFAULTS := {"volume_master": 1.0, "volume_effects": 1.0, "volume_wind": 0.8}
+## Mapping from volume setting keys to AudioServer bus names in `default_bus_layout.tres`.
 const VOLUME_BUS := {"volume_master": &"Master", "volume_effects": &"Effects", "volume_wind": &"Wind"}
+## Gain floor in dB applied when a volume slider is set to 0.0.
 const MUTED_DB := -80.0
-## What each preset sets. Medium is the game before these settings; High and Ultra add the look pass.
+## Graphics setting bundles for each named preset.
 const PRESETS := {
 	"low": {"render_scale": 0.67, "upscaler": "fsr", "msaa": "off", "taa": false, "screen_aa": "fxaa",
 			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "sky": "procedural"},
@@ -70,12 +81,11 @@ const PRESETS := {
 	"ultra": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": true, "screen_aa": "off",
 			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "sky": "physical"},
 }
-## Shadow quality: the directional shadow atlas (pixels a side; each of four cascades gets a quarter),
-## cascades, where they split as fractions of the shadow distance, blending between them, the soft
-## filter, and the sun's angular diameter (0.53°, Allen's Astrophysical Quantities), which gives
-## shadows that soften away from what casts them and the sun its disk in the physical sky. Medium is
-## Godot's defaults, as the game had them: at 3 km the nearest cascade reaches 300 m. High and Ultra
-## end it at 60 m and 45 m, so the skier's own shadow and the trees' round it stay sharp.
+## Directional shadow quality tiers: atlas size in pixels, cascade split mode, normalized cascade
+## split distances, split blending, soft filter quality, and solar angular diameter in degrees
+## (0.53 degrees on Ultra from Allen's Astrophysical Quantities). Medium uses Godot's defaults
+## (nearest cascade reaching 300 m at 3 km), while High and Ultra pull the nearest cascade in to
+## 60 m and 45 m to keep the skier and nearby trees crisp.
 const SHADOW := {
 	"low": {"atlas": 2048, "mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "splits": [0.2, 0.5, 1.0],
 			"blend": false, "filter": RenderingServer.SHADOW_QUALITY_HARD, "angular": 0.0},
@@ -86,39 +96,44 @@ const SHADOW := {
 	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.015, 0.06, 0.25],
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.53},
 }
-## Screen-space ambient occlusion: Godot's quality level, whether it runs at half resolution, and its
-## radius in metres, about the depth of an eave, a deck over the street or a tree's crown off the snow.
-## It fades out from 50 m to 300 m and darkens only the sky's light, not the sun's.
+## Screen-space ambient occlusion quality tiers mapping to RenderingServer quality and resolution.
 const AO := {
 	"low": {"quality": RenderingServer.ENV_SSAO_QUALITY_LOW, "half": true},
 	"medium": {"quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM, "half": true},
 	"high": {"quality": RenderingServer.ENV_SSAO_QUALITY_HIGH, "half": false},
 }
-## The physical sky: Godot's scattering at a clear day's turbidity (3 on Preetham's scale, where 2 is
-## very clear and 10, Godot's default, hazy), brightened so the sky lights an upward face as much as
-## environment.tres's procedural sky does. At the game's sun Godot's physical sky gives 0.055 (linear
-## luminance, cosine-weighted over the sky) to the procedural sky's 0.210: tools/sky_radiance.py, from
-## the 4.7 shader code. Unbrightened, every shadow and sky-lit face would fall to a quarter.
+## PhysicalSkyMaterial parameters tuned for a clear winter day (turbidity 3 on the Preetham scale)
+## and scaled by 3.8x so upward-facing sky irradiance matches the procedural sky in environment.tres
+## (0.055 raw linear cosine-weighted luminance vs 0.210 for the procedural sky).
 const PHYSICAL_SKY := {"turbidity": 3.0, "energy_multiplier": 3.8}
+## SSAO sampling radius in metres, sized around building eaves, decks, and tree crowns.
 const AO_RADIUS_M := 2.0
+## SSAO darkening intensity applied to ambient sky light (direct sunlight is unaffected).
 const AO_INTENSITY := 2.0
+## `[fade_start_m, fade_end_m]` distance range in metres over which SSAO and SSIL fade out.
 const AO_FADE_M := [50.0, 300.0]
+## Mapping from MSAA option strings to Godot Viewport MSAA enum values.
 const MSAA := {"off": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "4x": Viewport.MSAA_4X, "8x": Viewport.MSAA_8X}
+## Mapping from screen-space AA option strings to Godot Viewport enum values.
 const SCREEN_AA := {"off": Viewport.SCREEN_SPACE_AA_DISABLED, "fxaa": Viewport.SCREEN_SPACE_AA_FXAA,
 		"smaa": Viewport.SCREEN_SPACE_AA_SMAA}
+## Mapping from upscaler option strings to Godot Viewport 3D scaling enum values.
 const UPSCALER := {"bilinear": Viewport.SCALING_3D_MODE_BILINEAR, "fsr": Viewport.SCALING_3D_MODE_FSR,
 		"fsr2": Viewport.SCALING_3D_MODE_FSR2, "metalfx_spatial": Viewport.SCALING_3D_MODE_METALFX_SPATIAL,
 		"metalfx_temporal": Viewport.SCALING_3D_MODE_METALFX_TEMPORAL}
+## Mapping from window mode option strings to Godot Window.Mode enum values.
 const WINDOW_MODE := {"windowed": Window.MODE_WINDOWED, "fullscreen": Window.MODE_FULLSCREEN,
 		"exclusive_fullscreen": Window.MODE_EXCLUSIVE_FULLSCREEN}
 
-## Where the settings are read from and saved to (the test points it elsewhere).
+## Active file path used for loading and saving settings (can be redirected by tests).
 var path := PATH
+## Active dictionary of validated setting keys and values.
 var values := {}
-## How the last load went: "ok", "missing", "unreadable" (not JSON or not a settings file) or "env".
+## Result of the most recent load: "ok", "missing", "unreadable", or "env".
 var load_status := ""
-## The sun as last placed on a map (scripts/sun.gd for_map), for the screen.
+## Solar position dictionary last computed by `Sun.for_map()` for the active map, plus its `map` key.
 var sun := {}
+
 var _window_applied := {}
 var _physical_sky: Sky
 
@@ -129,7 +144,8 @@ func _ready() -> void:
 	get_tree().root.child_entered_tree.connect(_on_root_child)
 
 
-## The settings to start with: SKIATTLE_PRESET's preset if it names one, else the file's.
+## Loads startup settings, honoring `SKIATTLE_PRESET` when set to a valid preset name or reading
+## from `path` otherwise.
 func load_initial() -> void:
 	var forced := OS.get_environment("SKIATTLE_PRESET").to_lower()
 	if forced in PRESET_NAMES:
@@ -139,7 +155,7 @@ func load_initial() -> void:
 		load_file()
 
 
-## The full settings for a preset name, with the display settings at their defaults.
+## Returns a complete settings dictionary for `preset_name` combined with display and sound defaults.
 static func preset_values(preset_name: String) -> Dictionary:
 	var v := DISPLAY_DEFAULTS.duplicate()
 	v.merge(SOUND_DEFAULTS)
@@ -147,19 +163,16 @@ static func preset_values(preset_name: String) -> Dictionary:
 	return v
 
 
-## The preset the values match, or "custom".
+## Returns the preset name that `v` matches across all graphics keys, or "custom".
 static func matching_preset(v: Dictionary) -> String:
 	for p in PRESET_NAMES:
-		var ok := true
-		for key in PRESETS[p]:
-			ok = ok and option_index(key, v.get(key)) == option_index(key, PRESETS[p][key])
-		if ok:
+		if PRESETS[p].keys().all(func(k: String) -> bool: return option_index(k, v.get(k)) == option_index(k, PRESETS[p][k])):
 			return p
 	return "custom"
 
 
-## Index of value among the setting's OPTIONS, or -1. Numbers compare approximately (JSON reads them
-## back as floats).
+## Returns the index of `value` in `OPTIONS[key]`, or -1 if invalid.
+## Numeric choices compare approximately so integers and JSON floats match cleanly.
 static func option_index(key: String, value) -> int:
 	var opts: Array = OPTIONS.get(key, [])
 	for i in opts.size():
@@ -172,17 +185,20 @@ static func option_index(key: String, value) -> int:
 	return -1
 
 
-## Read the settings file into values. A missing or unreadable file gives the default preset; a setting
-## missing from the file, or not one of its choices, gets the default preset's value.
+## Loads `path` into `values` and updates `load_status`.
+## Missing or unreadable files fall back to DEFAULT_PRESET, and invalid individual keys fall back
+## to their default preset value.
 func load_file() -> void:
 	var read := read_file(path)
 	values = read.values
 	load_status = read.status
 
 
-## The settings in the file at p, as load_file() takes them: {values, status}, status "ok", "missing" or "unreadable".
+## Reads and validates a settings JSON file at `p`, returning `{values, status}` where `status` is
+## "ok", "missing", or "unreadable".
 static func read_file(p: String) -> Dictionary:
 	var v := preset_values(DEFAULT_PRESET)
+	# Call WholeFile.read_json() before file_exists() so an interrupted rename temp file is recovered.
 	var d = WholeFile.read_json(p)
 	if not FileAccess.file_exists(p):
 		return {"values": v, "status": "missing"}
@@ -195,6 +211,7 @@ static func read_file(p: String) -> Dictionary:
 	return {"values": v, "status": "ok"}
 
 
+## Writes the current `values` dictionary atomically to `path`. Returns true on success.
 func save_file() -> bool:
 	return _write(values)
 
@@ -206,8 +223,8 @@ func _write(v: Dictionary) -> bool:
 	return true
 
 
-## Saves a change of these keys: values whole, or under SKIATTLE_PRESET only these keys over the file's own values,
-## so the run's preset never reaches the file (the owner's call of 2026-11-06).
+# Saves updated settings to disk. Under SKIATTLE_PRESET, only the keys explicitly changed by the
+# player are patched onto the file's existing values so the temporary preset never overwrites disk.
 func _save_change(keys: Array) -> bool:
 	if load_status != "env":
 		return save_file()
@@ -217,7 +234,7 @@ func _save_change(keys: Array) -> bool:
 	return _write(own)
 
 
-## Change one setting (from the screen): apply it and save.
+## Updates a single validated setting key, applies it immediately, and saves the change to disk.
 func set_value(key: String, value) -> void:
 	var i := option_index(key, value)
 	if i < 0:
@@ -228,21 +245,21 @@ func set_value(key: String, value) -> void:
 	_save_change([key])
 
 
-## Switch to a preset, keeping the window, resolution, vsync and volumes: apply it and save.
+## Applies graphics preset `preset_name` while keeping current display and volume settings, then
+## applies and saves the updated graphics keys.
 func use_preset(preset_name: String) -> void:
-	var keep := {}
-	for key in DISPLAY_DEFAULTS:
-		keep[key] = values.get(key, DISPLAY_DEFAULTS[key])
-	for key in SOUND_DEFAULTS:
-		keep[key] = values.get(key, SOUND_DEFAULTS[key])
-	values = preset_values(preset_name)
-	values.merge(keep, true)
+	var preset: Dictionary = PRESETS.get(preset_name, PRESETS[DEFAULT_PRESET])
+	var next := preset_values(preset_name)
+	for key in next:
+		if not preset.has(key) and values.has(key):
+			next[key] = values[key]
+	values = next
 	apply()
-	_save_change(PRESETS.get(preset_name, PRESETS[DEFAULT_PRESET]).keys())
+	_save_change(preset.keys())
 
 
-## Apply values to the window, the audio buses, the root viewport, the renderer's global shadow and AO
-## settings, and every map in the tree.
+## Applies `values` to the window, audio buses, root viewport, global renderer shadow and AO state,
+## and every map currently in the scene tree, then emits `changed`.
 func apply() -> void:
 	_apply_window()
 	_apply_volumes()
@@ -284,7 +301,7 @@ func _apply_window() -> void:
 		w.position = screen.position + (screen.size - w.size) / 2
 
 
-## Each bus at its slider's level; a slider at 0 mutes its bus, and Master's mutes them all.
+# Sets each audio bus gain and mute flag. A slider at 0 mutes its bus, and Master at 0 mutes all.
 func _apply_volumes() -> void:
 	for key in VOLUME_BUS:
 		var bus := AudioServer.get_bus_index(VOLUME_BUS[key])
@@ -292,19 +309,20 @@ func _apply_volumes() -> void:
 		AudioServer.set_bus_mute(bus, values[key] <= 0.0 or values.volume_master <= 0.0)
 
 
-## A slider's level in dB: its square as the gain, so the middle of the slider sounds about half as loud
-## (12 dB down) rather than barely down (6 dB), and 0 is MUTED_DB.
+## Converts a `[0.0, 1.0]` volume slider value into decibels using a squared gain curve so 0.5
+## attenuates by about 12 dB (perceived half loudness) and 0.0 returns MUTED_DB.
 static func volume_db(v: float) -> float:
 	return maxf(linear_to_db(v * v), MUTED_DB) if v > 0.0 else MUTED_DB
 
 
+## Parses a `"WxH"` resolution string into a `Vector2i`.
 static func resolution_size(res: String) -> Vector2i:
 	var p := res.split("x")
 	return Vector2i(int(p[0]), int(p[1]))
 
 
-## The sun, its shadows and the environment of a map: any scene loaded from a file that has a Sun or a
-## WorldEnvironment among its children. A scene being built by a tool (no file yet) is left alone.
+## Applies solar orientation, shadow cascades, and environment settings to a loaded map scene root.
+## Ignores unsaved scenes (empty `scene_file_path`) so scene-builder tools are unaffected.
 func apply_map(root: Node) -> void:
 	if root.scene_file_path == "":
 		return
@@ -333,7 +351,7 @@ func _apply_sun(light: DirectionalLight3D, map_key: String) -> void:
 
 func _apply_environment(env: Environment) -> void:
 	if not env.has_meta("procedural_sky"):
-		env.set_meta("procedural_sky", env.sky)  # environment.tres's own sky
+		env.set_meta("procedural_sky", env.sky)  # cache environment.tres's procedural sky
 	env.sky = physical_sky() if values.sky == "physical" else env.get_meta("procedural_sky")
 	env.ssao_enabled = values.ao != "off"
 	env.ssao_radius = AO_RADIUS_M
@@ -342,7 +360,7 @@ func _apply_environment(env: Environment) -> void:
 	env.ssil_enabled = values.ssil
 
 
-## Godot's physical sky (Rayleigh and Mie scattering, Preetham's turbidity), lit by the map's Sun.
+## Returns the shared PhysicalSky resource (Rayleigh and Mie scattering), creating it on first use.
 func physical_sky() -> Sky:
 	if _physical_sky == null:
 		var mat := PhysicalSkyMaterial.new()
@@ -353,7 +371,7 @@ func physical_sky() -> Sky:
 	return _physical_sky
 
 
-## A scene entered the tree: apply once its nodes are all in (it may be gone again by then).
+# Applies settings to a newly entered root child on the next idle frame once all children are ready.
 func _on_root_child(node: Node) -> void:
 	_apply_map_later.call_deferred(weakref(node))
 
@@ -364,7 +382,7 @@ func _apply_map_later(ref: WeakRef) -> void:
 		apply_map(node)
 
 
-## The settings screen, for the run picker (run_picker.gd) to add to its HUD.
+## Instantiates a SettingsScreen control bound to this Settings node for display in the run picker.
 func make_screen() -> Control:
 	var s: Control = SettingsScreen.new()
 	s.settings = self

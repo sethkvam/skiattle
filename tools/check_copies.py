@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-"""Fail when a number the pipeline copies from the game no longer matches the game's own (task I10).
+"""Verify that numeric constants copied into the pipeline match the game's definitions.
 
+Usage:
     python3 -I tools/check_copies.py [root]
 
-The pipeline's line planning (pipeline/51_runs.py for the city, r40_runs.py and r41_banked_slalom.py for the ski areas,
-secret_library.py, secret_suzzallo.py and secret_needle.py for the lines through three buildings) lays its lines on a model
-of the rider: how far over the snow a course's points sit, the landings the rider rides away from, the first metres the
-city's start check reads, the push and the step up its climb costs rest on, and how long an elevator takes to stand the
-rider in its car, which the Needle's speed is set from (secrets.gd's LIFT_SETTLE_S). The Salish Steps (market.py) keep
-each riser within the floor snap (rider.gd's FLOOR_SNAP), which holds the rider to them; past a taller one it lets go
-(task I13). Python doesn't read GDScript, so each file names its copy as the game names it, and this holds every copy
-to the game's number: a change on either side fails the gate's tools step (tools/test_tools.sh) until the other
-follows. It reads both sides as text, with no Godot and no data. root is the checkout to read (default this one), so a
-test can point it at an edited copy.
+Pipeline scripts cannot import GDScript directly, so shared physics and geometry
+constants (such as course elevation offset, landing thresholds, climb pace, floor snap,
+and elevator settle time) are copied by name. This script parses both sides as text
+without launching Godot and exits with status 1 if any copy diverges from the game.
+Pass an alternate checkout path as root when testing against modified copies.
 """
 import ast
 import glob
@@ -42,7 +38,7 @@ COPIES = [
 
 
 def python_numbers(path):
-    """The module's top-level names bound to a number literal, as `X = 1.0` or `A, B = 1.0, 2.0`."""
+    """Return top-level numeric literal assignments in a Python file as a name-to-float map."""
     with open(path, encoding="utf-8") as f:
         tree = ast.parse(f.read(), path)
     out = {}
@@ -60,8 +56,11 @@ def python_numbers(path):
 
 
 def game_numbers(path):
-    """A GDScript file's top-level `const X := 1.0`, or a resource's `x = 1.0`, by name: a bare number only, so that a
-    constant turned into an expression (`3.0 + 0.5`) reads as missing rather than as its first literal."""
+    """Return top-level numeric literal constants from a GDScript or .tres file.
+
+    Only bare numeric literals are matched. Constants rewritten as expressions are
+    treated as missing so derived values cannot silently pass as their first operand.
+    """
     with open(path, encoding="utf-8") as f:
         text = f.read()
     pattern = r"(?m)^(\w+) = (-?[0-9.]+(?:e-?[0-9]+)?)$" if path.endswith(".tres") else \
@@ -70,6 +69,7 @@ def game_numbers(path):
 
 
 def game_files(root, spec):
+    """Resolve a game file path or rider profile glob, excluding skins profiles."""
     if not spec.endswith(".tres"):
         return [spec]
     paths = sorted(glob.glob(os.path.join(root, spec)))
@@ -77,6 +77,7 @@ def game_files(root, spec):
 
 
 def main():
+    """Compare every configured pipeline constant against its game source and report mismatches."""
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
     bad = []
     seen = 0

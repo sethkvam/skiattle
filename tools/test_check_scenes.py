@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Checks tools/check_scenes.py, and tools/tick.sh built that runs it, on a small made-up checkout. Every
-worker's gate runs that check, so a wrong pass hides a stale scene and a wrong failure or command strands
-all of them; the dispatcher's tick launches nothing when tick.sh built fails. The stamp's format itself is
-checked by the real scenes: Godot writes them and the check reads them in the gate."""
+"""Verify tools/check_scenes.py and tools/tick.sh built on synthetic checkouts.
+
+Creates temporary checkouts covering fresh scenes, stale inputs, missing stamps,
+course count mismatches, outdated resort baselines, and missing interior GLB assets.
+"""
 import hashlib
 import json
 import os
@@ -23,6 +24,7 @@ failures = []
 
 
 def write(root, rel, text):
+    """Write text to a path relative to root, creating parent directories as needed."""
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
@@ -30,7 +32,7 @@ def write(root, rel, text):
 
 
 def scene(root, rel, name, inputs, children, stamped=True):
-    """A scene in the format Godot writes: the stamp on the root, the runs under Courses."""
+    """Write a minimal Godot .tscn scene with an optional built_from root stamp."""
     stamp = ""
     if stamped:
         hashes = {}
@@ -45,6 +47,7 @@ def scene(root, rel, name, inputs, children, stamped=True):
 
 
 def checkout(root, stamped=True, baker_runs=2, baker_scene_runs=2, baseline=2):
+    """Populate a minimal synthetic repository with Seattle and Baker scenes and inputs."""
     write(root, "tools/validate.sh", f"baseline_baker={baseline}\n")
     shutil.copy(os.path.join(SRC, "check_scenes.py"), os.path.join(root, "tools/check_scenes.py"))
     shutil.copy(os.path.join(SRC, "tick.sh"), os.path.join(root, "tools/tick.sh"))
@@ -59,6 +62,7 @@ def checkout(root, stamped=True, baker_runs=2, baker_scene_runs=2, baseline=2):
 
 
 def expect(name, change, ok, *words, **kwargs):
+    """Run check_scenes.py on a synthetic checkout and verify exit status and output text."""
     with tempfile.TemporaryDirectory() as root:
         checkout(root, **kwargs)
         if change:
@@ -73,8 +77,7 @@ def expect(name, change, ok, *words, **kwargs):
 
 
 def expect_built(name, ok, *words, change=None, library=True, without=(), broken=False, **kwargs):
-    """tools/tick.sh built: the dispatcher logs what it prints, so it has to be exactly one line. without: the other
-    insides left unbuilt."""
+    """Run tick.sh built and verify single-line output, exit status, and expected text."""
     with tempfile.TemporaryDirectory() as root:
         checkout(root, **kwargs)
         if library:

@@ -1,33 +1,48 @@
 extends PanelContainer
-## The pause (task P1), on the HUD's layer, which hud.gd keeps on PROCESS_MODE_ALWAYS. Esc or Start
-## during a run holds the whole tree, so the rider, the others, the zombies and the clock stop where they
-## are and take up from there, with nothing to put back: Resume, or Esc again. Restart, Controls and Back
-## to the runs go to ride.gd by signal. Back to the runs asks once more in an event, which it forfeits.
-## Tab opens the free camera: the tree runs again, since ride.gd's FREE holds the ride without it, and
-## the same Tab comes back here.
+## In-ride pause menu overlay living on the HUD's `PROCESS_MODE_ALWAYS` layer.
 ##
-## What the panel shows is one View (task I6), and _go() is the one way to each: it writes the panel's and its boxes'
-## visibility and the tree's pause together, and says so (view_changed), for ride.gd's pause hold and time scale.
-##   HIDDEN: nothing, the tree running.
-##   MAIN: Paused, with Resume, Restart, Controls and the way out.
-##   ASK: the question the way out asks in an event; Stay goes back to MAIN.
-##   ASK_ONLY: the question alone, opened over a stage's result; Stay goes back to the result (HIDDEN).
-##   CONTROLS: the controls page (scripts/controls_page.gd) in the panel's place, the tree still held.
-##   FREE_CAM: the free camera, opened from MAIN: the tree runs, and Tab comes back to MAIN. The state FREE goes back to
-##     is ride.gd's.
-enum View { HIDDEN, MAIN, ASK, ASK_ONLY, CONTROLS, FREE_CAM }
+## Manages the pause panel's views (`View`), scene-tree pause state, and
+## confirmation flow for forfeiting an active event. All transitions pass through
+## `_go()`, which updates panel visibility, child container visibility, tree pause,
+## button focus, and emits `view_changed` so the ride controller can synchronize
+## rider holds and time scale.
 
-signal restart      # the run again; in an event, the stage again; a free-ride from where it started
-signal leave        # back to the runs, or to the free-ride an event was entered from
-signal controls     # the controls page, in place of this panel
-signal free_camera  # the tree is running again: ride.gd takes over with FREE
+## Active presentation state of the pause menu.
+enum View {
+	## Panel hidden and scene tree running.
+	HIDDEN,
+	## Main pause screen with Resume, Restart, Controls, and leave buttons.
+	MAIN,
+	## Event-forfeit confirmation opened from `MAIN`. Staying returns to `MAIN`.
+	ASK,
+	## Standalone forfeit confirmation opened over a stage result. Staying returns to `HIDDEN`.
+	ASK_ONLY,
+	## Controls overlay shown in place of the pause panel while keeping the tree paused.
+	CONTROLS,
+	## Free camera opened from `MAIN`. Tree runs unpaused and Tab returns to `MAIN`.
+	FREE_CAM,
+}
+
+## Emitted when the player chooses Restart.
+signal restart
+## Emitted when the player leaves the run, free-ride, or confirms forfeiting an event.
+signal leave
+## Emitted when the player opens the controls page from the pause menu.
+signal controls
+## Emitted when the player switches from `MAIN` into the free camera.
+signal free_camera
+## Emitted after every transition to a new `View`.
 signal view_changed(view: View)
 
+## Current pause menu view.
 var view := View.HIDDEN
-var back_label := "Back to the runs"  # the way out's name; an event entered from a free-ride goes back to that
-var holds := true   # whether a view but HIDDEN and FREE_CAM holds the tree: not in a multiplayer heat (ride_mode.gd's holds_time())
-var ask_text := ""  # the question in its place, "" for the event's
-var _event := ""    # the event Back to the runs would end, "" on a timed run
+## Text shown on the exit button (for example "Back to the runs" or "Back to the free-ride").
+var back_label := "Back to the runs"
+## Whether paused views freeze the scene tree. False during real-time multiplayer heats.
+var holds := true
+## Custom confirmation prompt for `ASK` and `ASK_ONLY`. When empty, a default event-forfeit message is used.
+var ask_text := ""
+var _event := ""    # Active event name that leaving would forfeit, or empty on standalone runs.
 var _main: VBoxContainer
 var _ask: VBoxContainer
 var _question: Label
@@ -40,7 +55,7 @@ var _stay: Button
 func _ready() -> void:
 	name = "Pause"
 	visible = false
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)  # on the middle of the screen, growing out from it
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)  # Centered on screen, growing outward from the middle.
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	custom_minimum_size = Vector2(520, 0)
@@ -80,25 +95,25 @@ func _add_button(box: VBoxContainer, id: String, text: String, on_press: Callabl
 	return b
 
 
-## Holds the tree and shows the panel. event: the event being ridden, "" on a timed run or a free-ride. only_ask: straight
-## to the question, for Esc over a stage's result, where only leaving is on offer.
+## Opens the pause panel for `event` (empty string on timed runs or free-rides).
+## When `only_ask` is true, jumps straight to the forfeit confirmation view.
 func open(event: String, only_ask := false) -> void:
 	_event = event
 	_go(View.ASK_ONLY if only_ask else View.MAIN)
 
 
-## Resume: the tree runs on, at the time scale ride.gd works out for it.
+## Closes the pause panel and resumes the scene tree.
 func close() -> void:
 	_go(View.HIDDEN)
 
 
-## Back from the controls page, with focus where it left.
+## Returns from the controls overlay to `MAIN`, restoring focus to the Controls button.
 func back_from_controls() -> void:
 	_go(View.MAIN, _controls)
 
 
-## The one way to a view: the panel and its boxes shown as it has them, the tree held in all but HIDDEN and FREE_CAM,
-## and the focus on the view's first button (focus over it on MAIN).
+## Single transition point between pause views. Updates panel visibility, scene-tree
+## pause state, focus, and emits `view_changed`.
 func _go(to: View, focus: Button = null) -> void:
 	view = to
 	visible = to in [View.MAIN, View.ASK, View.ASK_ONLY]
@@ -143,8 +158,8 @@ func _leave_now() -> void:
 	leave.emit()
 
 
-## In _input, ahead of the buttons: Tab is also the focus key (ui_focus_next), so it never reaches
-## _unhandled_input while a button has the focus.
+## Intercepts menu and free-camera keys before focused UI buttons consume Tab
+## for focus traversal (`ui_focus_next`).
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return

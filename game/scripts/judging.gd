@@ -1,66 +1,84 @@
 extends RefCounted
-## The judges of a judged event (task S4, docs/GAME_LOOP.md "Scoring the judged events in code"). A
-## panel of JUDGES simulated judges scores a run from what the game measured on it (Watch, below), each
-## with a little seeded noise, and FIS's rule takes out the high and the low (ICR 3403.2).
+## Simulated judging panel and run telemetry watcher for judged competition events.
 ##
-##   - Slopestyle and big air (ICR 3403, HB 8): each judge gives a 0-100 overall impression, weighing
-##     difficulty, execution, amplitude, variety and progression equally.
-##   - Freeride (FWT Judging Rulebook 1.3, 2.1, 4.3): each judge starts at 50, moves up or down on
-##     line, control, technique, fluidity, and air & style, and takes off the FWT's deductions: 1 a
-##     whole second stopped or side-slipping, 1-3 for a hand drag, 15-20 for a crash.
+## A panel of JUDGES simulated judges scores each run from telemetry captured by
+## Watch, adding small deterministic per-judge noise and dropping the highest and
+## lowest marks per FIS rules (ICR 3403.2).
 ##
-## The rules name the criteria; how each is read off the game's numbers is this file's choice, and
-## every scale here is a game value.
+## Supported judging rubrics:
+##   - Slopestyle and big air (FIS ICR 3403, Judges Handbook 8): 0 to 100 overall
+##     impression weighting difficulty, execution, amplitude, variety, and
+##     progression equally.
+##   - Freeride (FWT Judging Rulebook 1.3, 2.1, 4.3): starts from a 50-point
+##     baseline, adjusts +/-10 points per criterion (line, control, technique,
+##     fluidity, and air & style), and subtracts FWT deductions (1 point per
+##     whole second stopped or side-slipping, 1 to 3 for a hand drag, 15 to 20
+##     for a crash).
 
+## Number of judges on the scoring panel.
 const JUDGES := 6
-const NOISE := 3            # points either way a judge's impression may differ, a game value
-## Judged hits a slopestyle's difficulty is averaged over: FIS Level A asks at least 6 (ICR 3102.3.3).
+## Maximum +/- point noise applied to each judge's impression score.
+const NOISE := 3
+## Target number of scored hits over which slopestyle difficulty is averaged (FIS Level A: >= 6, ICR 3102.3.3).
 const SLOPESTYLE_HITS := 6
-const CRASH_CAP := 25.0     # the most an impression can be of a run with a crash, a game value
-const STOP_MS := 1.0        # m/s, under which a rider has stopped (biathlon_ride.gd's MAT_STOP_MS)
-const SLIP_MS := 6.0        # m/s, under which a slide across the skis is a side-slip (the profiles' skate_max), not a turn
-const SLIP_SKID := 0.7      # share of the speed across the skis at which rider.gd's carve gives nothing back
-const CARVE_SKID := 0.35    # ... and under which it gives back all it can
-const GETUP_S := 1.0        # s after getting up that being still isn't a stop: the 2 m/s² push is at STOP_MS in 0.5 s, a game value
-const STEEP_DEG := 45.0     # degrees: how docs/GAME_LOOP.md's face table measures exposure
-const EFH_CLEAN := 1.5      # m, rider.gd's: a clean landing ...
-const EFH_CRASH := 3.0      # ... and a crash
-const LAND_TOL_DEG := 30.0  # degrees, rider.gd's: a landing's alignment
+## Maximum impression score allowed for a slopestyle or big air run containing any crash.
+const CRASH_CAP := 25.0
+## Speed threshold in m/s below which the rider counts as stopped.
+const STOP_MS := 1.0
+## Speed threshold in m/s below which a high-skid slide counts as side-slipping rather than turning.
+const SLIP_MS := 6.0
+## Lateral skid ratio above which carving returns zero edge grip (matches rider.gd).
+const SLIP_SKID := 0.7
+## Lateral skid ratio below which carving returns full technique credit.
+const CARVE_SKID := 0.35
+## Grace period in seconds after getting up from a crash before standing still counts as stopped.
+const GETUP_S := 1.0
+## Slope angle in degrees above which terrain counts as exposed steep ground in freeride line scoring.
+const STEEP_DEG := 45.0
+## Equivalent fall height in metres for a clean landing (matches rider.gd).
+const EFH_CLEAN := 1.5
+## Equivalent fall height in metres at which a landing crashes (matches rider.gd).
+const EFH_CRASH := 3.0
+## Landing alignment tolerance in degrees (matches rider.gd).
+const LAND_TOL_DEG := 30.0
+## Gravitational acceleration in m/s^2 used for wall-impact EFH and jump amplitude estimates.
 const G := 9.81
-const POP_LIP := 1.2        # m/s, rider.gd's pop off a lip
-const NO_FEATURE_TOP_M := 2.0 # m, amplitude's full height for an air off no built feature
-## A landing's sweet spot: from a third of the way down it to its foot. On the big air that is its 28°
-## point (J1's design: 29.3 m from the lip on a landing from 20 to 47.9 m), as docs/GAME_LOOP.md asks.
+## Vertical pop speed in m/s applied when leaving a jump lip (matches rider.gd).
+const POP_LIP := 1.2
+## Reference jump height in metres for full amplitude credit on airs taken off natural terrain.
+const NO_FEATURE_TOP_M := 2.0
+## Fractional distance down a landing slope (from knuckle to foot) where the sweet spot begins.
 const SWEET_FROM := 1.0 / 3.0
-## Ground scores once. Once a rider has gone back along the line, by R or on foot, no hit counts until it
-## takes off past the furthest point it had reached: so no kicker, rail or jump can pad a run by being hit
-## twice. This much back is the line's own jitter, not going back; the shortest air a trick fits in flies further.
+## Backtracking tolerance in metres along the course line before ground counts as already ridden.
+## Prevents padding a judged run by resetting or hiking back to repeat the same kicker or rail.
 const BACK_M := 3.0
 
+## Base integer seed used to generate deterministic judge noise per run number.
 var seed_base := 0
-## Tricks new to the career count as progression, once landed. Shared with the career, so a trick is new
-## only once.
+## Set of trick names already landed in the career (name -> true). Shared with Career.tricks for progression.
 var known := {}
-## The tricks of this event's earlier runs: big air's variety.
+## Trick names landed in earlier runs of the current event, used for big air variety penalties.
 var earlier := []
-## The last run scored: {judges, dropped, counted, criteria, deductions, score}.
+## Most recent scoring breakdown: {judges, dropped, counted, criteria, deductions, score}.
 var last := {}
 
 
+## Creates a judging panel with base noise seed judge_seed and shared career_tricks dictionary.
 func _init(judge_seed: int, career_tricks: Dictionary = {}) -> void:
 	seed_base = judge_seed
 	known = career_tricks
 
 
-## Scores a run: {format, run, airs, grinds, wall_rides, manuals, crashes, stats} (Watch.run()). Works
-## as Events.Judged's hook.
+## Scores a completed run dictionary produced by Watch.run() and stores the breakdown in last.
+## Compatible with Events.Judged's scoring hook signature.
 func score(run: Dictionary) -> Variant:
 	var fmt: String = run.get("format", "")
 	last = _freeride(run) if fmt == "freeride" else _fis(run, fmt == "big_air")
 	return last.score
 
 
-## The panel: six integer scores, the high and low out and the rest averaged (ICR 3403.2).
+## Drops the lowest and highest marks from judges and averages the remaining scores (ICR 3403.2).
+## Returns {judges, dropped, counted, score}.
 static func panel_score(judges: Array) -> Dictionary:
 	var sorted: Array = judges.duplicate()
 	sorted.sort()
@@ -71,7 +89,7 @@ static func panel_score(judges: Array) -> Dictionary:
 	return {"judges": judges, "dropped": [sorted[0], sorted[-1]], "counted": counted, "score": sum / counted.size()}
 
 
-## The panel for the HUD: the judges as they marked, and what came off.
+## Formats a judging breakdown dictionary for the HUD results overlay, including any deduction total.
 static func panel_line(last: Dictionary) -> String:
 	if last.is_empty():
 		return ""
@@ -80,7 +98,6 @@ static func panel_line(last: Dictionary) -> String:
 	return line + (", %d off" % total if total > 0 else "")
 
 
-## Each judge's seeded difference on this run: the same seed and run give the same panel.
 func _noise(run_no: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_base * 1000003 + run_no
@@ -90,11 +107,10 @@ func _noise(run_no: int) -> Array:
 	return out
 
 
-## Slopestyle's run or big air's jump. A hit is an air with a trick, or a grind, wall ride or manual.
 func _fis(run: Dictionary, big_air: bool) -> Dictionary:
 	var airs: Array = run.get("airs", []).filter(func(a): return not a.get("tricks", []).is_empty())
 	var rails: Array = run.get("grinds", []) + run.get("wall_rides", []) + run.get("manuals", [])
-	var names := []  # the tricks landed: one that crashed is neither new to the career nor known to it
+	var names := []  # Landed tricks only: crashed tricks do not count as progression or mark known.
 	for a in airs:
 		if a.get("result", "clean") != "crash":
 			names.append(trick_of(a))
@@ -122,8 +138,6 @@ func _fis(run: Dictionary, big_air: bool) -> Dictionary:
 	return out
 
 
-## Difficulty, 0-100: rotation about each axis, flips and grabs held (docs/GAME_LOOP.md). A 1080 is 48,
-## a double flip 50, a grab held 1 s 20. Averaged over the hits the format asks for, its best ones.
 static func _difficulty(airs: Array, rails: Array, hits: int) -> float:
 	var each := []
 	for a in airs:
@@ -143,9 +157,6 @@ static func _difficulty(airs: Array, rails: Array, hits: int) -> float:
 	return sum / hits
 
 
-## Execution, 0-100: S3's landing alignment and EFH, a landing's two halves. Clean within the rider's
-## tolerance is aligned by how far inside it; EFH falls from all at the clean limit to none at a crash's.
-## A stumble keeps half, a crash nothing.
 static func _execution(airs: Array) -> float:
 	if airs.is_empty():
 		return 0.0
@@ -159,8 +170,6 @@ static func _execution(airs: Array) -> float:
 	return sum / airs.size()
 
 
-## Amplitude, 0-100: height over the lip against what the jump gives at the top of its soft speeds, and
-## landing in the sweet spot, half each (HB 8.3.2).
 static func _amplitude(airs: Array) -> float:
 	if airs.is_empty():
 		return 0.0
@@ -171,8 +180,6 @@ static func _amplitude(airs: Array) -> float:
 	return sum / airs.size()
 
 
-## Variety, 0-100: different trick kinds and directions. A big air jump can mix a spin, a flip and a
-## grab, and one repeating an earlier jump of the final loses half; a slopestyle run has more to mix.
 func _variety(airs: Array, rails: Array, names: Array, big_air: bool) -> float:
 	var kinds := {}
 	for a in airs:
@@ -187,7 +194,6 @@ func _variety(airs: Array, rails: Array, names: Array, big_air: bool) -> float:
 	return v
 
 
-## Progression, 0-100: the share of the run's tricks new to the career. Rails are not named by trick.
 func _progression(names: Array, rails: Array) -> float:
 	if names.is_empty():
 		return 0.0
@@ -195,7 +201,8 @@ func _progression(names: Array, rails: Array) -> float:
 	return 100.0 * fresh / (names.size() + rails.size())
 
 
-## An air's kinds: which way it spun and flipped, each grab, what the deck did.
+## Extracts distinct trick-category tags from landing dictionary a for variety scoring.
+## Tags include spin direction, flip direction, snowskate deck tricks, and individual grab names.
 static func kinds_of(a: Dictionary) -> Array:
 	var out := []
 	var spin := float(a.get("spin_deg", 0.0))
@@ -211,13 +218,13 @@ static func kinds_of(a: Dictionary) -> Array:
 	return out
 
 
-## An air's trick as big air compares them: its names, in the rider's order.
+## Formats a landing's trick list into a canonical comparison string (e.g. "720 + Mute").
 static func trick_of(a: Dictionary) -> String:
 	return " + ".join(PackedStringArray(a.get("tricks", [])))
 
 
-## The trick a run is remembered by: its air with the most in it, as big air counts a jump's trick. A
-## small bump after the jump's landing has no tricks and doesn't take its place.
+## Returns the canonical trick string of the air in airs containing the most trick components, or "".
+## Prevents trickless incidental hops after a landing from overriding a big air jump's trick name.
 static func main_trick(airs: Array) -> String:
 	var top := ""
 	var most := 0
@@ -229,8 +236,6 @@ static func main_trick(airs: Array) -> String:
 	return top
 
 
-## A freeride run: each judge starts at 50, moves up to 10 either way on each of the five criteria, and
-## takes off the deductions. A judge's noise is in the impression, so a deduction comes off whole.
 func _freeride(run: Dictionary) -> Dictionary:
 	var st: Dictionary = run.get("stats", {})
 	var airs: Array = run.get("airs", [])
@@ -255,9 +260,10 @@ func _freeride(run: Dictionary) -> Dictionary:
 	return out
 
 
-## The FWT's deductions (FWT-J 4.3), in whole points: 1 a whole second stopped or side-slipping; a hand
-## drag, which the game takes as a landing hard enough to put a hand down, 1 at the clean limit up to
-## 3 at a crash's (a stumble 3); a crash 15, up to 20 from twice the crash's EFH (or a wall as hard).
+## Computes FWT integer point deductions from freeride run stats, landings, and crashes.
+## Deducts 1 per whole second stopped or side-slipping, 1 to 3 for hard landings or stumbles
+## (hand drags), and 15 to 20 per crash scaled by equivalent fall height.
+## Returns {stops, hand_drags, crashes, total}.
 static func deductions(st: Dictionary, airs: Array, crashes: Array) -> Dictionary:
 	var stops := int(float(st.get("stopped_s", 0.0)) + float(st.get("slip_s", 0.0)) + 1e-6)
 	var drags := 0
@@ -276,16 +282,12 @@ static func deductions(st: Dictionary, airs: Array, crashes: Array) -> Dictionar
 	return {"stops": stops, "hand_drags": drags, "crashes": falls, "total": stops + drags + falls}
 
 
-## Line, -1 to 1: steepness and exposure under the path, half each. Mean slope from 20° to 40°, and the
-## share over 45° up to a quarter: Cowboy Cliffs' whole face is median 38.3° with 25 % over 45°
-## (docs/GAME_LOOP.md), so riding its steep ground scores near the top.
 static func _line(st: Dictionary) -> float:
 	var steep := clampf((float(st.get("slope_deg", 0.0)) - 20.0) / 20.0, 0.0, 1.0)
 	var exposed := clampf(float(st.get("steep_share", 0.0)) / 0.25, 0.0, 1.0)
 	return steep + exposed - 1.0
 
 
-## Control, -1 to 1: down 1 a crash, 0.25 a hard landing or stumble, 0.1 a second the edge let go.
 static func _control(airs: Array, crashes: Array, slide_s: float) -> float:
 	var c := 1.0 - crashes.size() - 0.1 * slide_s
 	for a in airs:
@@ -294,17 +296,11 @@ static func _control(airs: Array, crashes: Array, slide_s: float) -> float:
 	return maxf(c, -1.0)
 
 
-## Fluidity, -1 to 1: speed while moving for that steepness. Full at 0.4 m/s a degree, so at 15 m/s on
-## Cowboy Cliffs' 38°: its 817 m line in 54 s, inside the 40 s to 3 min a run takes (Frontiers 2025).
-## Half that is the middle. Time stopped is the deduction's, not this.
 static func _fluidity(st: Dictionary) -> float:
 	var target := maxf(0.4 * float(st.get("slope_deg", 0.0)), 5.0)
 	return 2.0 * clampf(float(st.get("speed_ms", 0.0)) / target, 0.0, 1.0) - 1.0
 
 
-## Air & style, -1 to 1: airs of a metre or more, each worth up to a quarter by its height over 3 m and
-## up to a quarter with a trick, kept by how soft it landed. None is the bottom, two big styled ones
-## the top.
 static func _air_style(airs: Array) -> float:
 	var v := 0.0
 	for a in airs:
@@ -316,16 +312,16 @@ static func _air_style(airs: Array) -> float:
 	return 2.0 * minf(v, 1.0) - 1.0
 
 
-## Where a format's jumps land, from J1's features: [{origin, along, right, half_w, knuckle, foot,
-## top_m}], with along and right the feature's axes on the map. top_m is the height over the lip at
-## the top of its soft speeds, with the pop: (v sin takeoff + POP_LIP)²/2g.
+## Extracts jump landing zone geometry for event_kind from parsed features.json data.
+## Returns [{origin, along, right, half_w, knuckle, foot, top_m}], where top_m is the
+## reference apex height above the lip at the jump's upper soft-landing speed with POP_LIP.
 static func landings_of(features: Dictionary, event_kind: String) -> Array:
 	var out := []
 	for f: Dictionary in features.get("features", []):
 		if f.get("event", "") != event_kind or not f.get("parts", {}).has("landing") or not f.get("frame", {}).has("origin"):
 			continue
 		var fr: Dictionary = f.frame
-		var h := deg_to_rad(float(fr.heading_deg))  # the bearing, as Features.frame_point() takes it
+		var h := deg_to_rad(float(fr.heading_deg))  # Compass bearing matching Features.frame_point().
 		var d: Dictionary = f.get("design", {})
 		var land: Array = f.parts.landing
 		var v := float(d.get("soft_ms", [0.0, 0.0])[1])
@@ -336,42 +332,58 @@ static func landings_of(features: Dictionary, event_kind: String) -> Array:
 	return out
 
 
-## What a judged run is judged on, watched frame by frame from the count's end to the finish. It keeps
-## the run's airs across a checkpoint reset, which clears the rider's own lists, and counts no hit from
-## ground already ridden (BACK_M).
+## Per-frame telemetry collector for a judged run.
+## Persists airs, rails, wall rides, manuals, crashes, and movement stats across
+## checkpoint resets, and rejects repeated tricks taken from ground already ridden.
 class Watch:
-	var spots := []       # landings_of(): where this event's jumps land
-	var airs := []        # each landing's dictionary, with height_m, top_m and sweet
+	## Jump landing zones from landings_of() used to compute amplitude and sweet-spot hits.
+	var spots := []
+	## Recorded landings enriched with height_m, top_m, and sweet fields.
+	var airs := []
+	## Recorded crash event dictionaries.
 	var crashes := []
+	## Recorded rail grind dictionaries.
 	var grinds := []
+	## Recorded wall-ride dictionaries.
 	var wall_rides := []
+	## Recorded manual dictionaries.
 	var manuals := []
+	## Accumulated time in seconds spent stopped after leaving the start gate.
 	var stopped_s := 0.0
+	## Accumulated time in seconds spent side-slipping.
 	var slip_s := 0.0
+	## Accumulated time in seconds spent actively riding on snow.
 	var moving_s := 0.0
+	## Total distance travelled in metres while moving on snow.
 	var dist_m := 0.0
-	var at_s := 0.0       # where the rider is along the line, set by the game; a freeride has no line and leaves it
-	var furthest_s := 0.0 # the furthest along it the rider has been on the snow
-	var fresh := true     # the last it was on the snow, it was on new ground, so a hit from there counts
-	var replayed := 0     # hits that didn't count, being on ground already ridden: landings with a trick, grinds, wall rides, manuals
+	## Rider's current course arc length in metres (left at 0.0 in freeride events).
+	var at_s := 0.0
+	## Furthest course arc length reached on snow during this run.
+	var furthest_s := 0.0
+	## True when the rider's last snow contact was on fresh ground (within BACK_M of furthest_s).
+	var fresh := true
+	## Count of hits ignored because they occurred on ground already ridden.
+	var replayed := 0
 	var _slope_sum := 0.0
 	var _steep_s := 0.0
 	var _carve_s := 0.0
 	var _left_gate := false
-	var _getting_up := 0.0  # s left of GETUP_S
-	var _slides := []     # the rider's, for the seconds its edge let go
-	var _from_y := INF    # the height of the last frame on the snow, and the top since
+	var _getting_up := 0.0
+	var _slides := []
+	var _from_y := INF
 	var _top_y := -INF
 
+	## Creates a Watch with optional jump landing zone descriptors from landings_of().
 	func _init(landings: Array = []) -> void:
 		spots = landings
 
+	## Samples rider r's physics state and slide log for a physics step of dt seconds.
 	func see(r: CharacterBody3D, dt: float) -> void:
 		_slides = r.slides
 		frame(r.velocity, r.heading, r.ground_normal, r.global_position.y, r.on_snow, r.fallen, dt)
 
-	## One frame's numbers. Off the snow it only keeps the height; down after a crash it counts for
-	## nothing, the crash's deduction being what that costs.
+	## Updates run telemetry from raw kinematic values for one step of dt seconds.
+	## Airborne frames track apex elevation only. Fallen frames do not accrue stop time.
 	func frame(v: Vector3, heading: Vector3, n: Vector3, y: float, on_snow: bool, fallen: bool, dt: float) -> void:
 		if not on_snow:
 			_top_y = maxf(_top_y, y)
@@ -384,17 +396,14 @@ class Watch:
 			_getting_up = GETUP_S
 			return
 		var spd := v.length()
-		if spd >= STOP_MS:
-			_left_gate = true
-			_getting_up = 0.0
-		elif _getting_up > 0.0:
-			_getting_up -= dt
+		if spd < STOP_MS:
+			if _getting_up > 0.0:
+				_getting_up -= dt
+			elif _left_gate:
+				stopped_s += dt
 			return
-		elif _left_gate:
-			stopped_s += dt
-			return
-		else:
-			return
+		_left_gate = true
+		_getting_up = 0.0
 		var fwd := (heading - n * heading.dot(n)).normalized()
 		var skid := absf(v.dot(fwd.cross(n))) / spd
 		if spd < SLIP_MS and skid >= SLIP_SKID:
@@ -408,8 +417,8 @@ class Watch:
 			_steep_s += dt
 		_carve_s += dt * (1.0 - smoothstep(CARVE_SKID, SLIP_SKID, skid))
 
-	## A landing, on the rider's signal: how high this air went, and whether it came down on a landing's
-	## sweet spot. The air's top is the last frame's; the touchdown frame is on the way down.
+	## Records a landing dictionary l with measured air height and landing sweet-spot match.
+	## Ignored (and counted as replayed if it had tricks) when taken off already-ridden ground.
 	func landed(l: Dictionary) -> void:
 		if not fresh:
 			replayed += int(not l.get("tricks", []).is_empty())
@@ -427,13 +436,15 @@ class Watch:
 				break
 		airs.append(a)
 
-	## A grind, a wall ride and a manual count as a landing does: only on new ground (fresh).
+	## Records a rail grind g if performed on fresh ground.
 	func grinded(g: Dictionary) -> void:
 		_hit(grinds, g)
 
+	## Records a wall ride w if performed on fresh ground.
 	func wall_rode(w: Dictionary) -> void:
 		_hit(wall_rides, w)
 
+	## Records a manual m if performed on fresh ground.
 	func manualled(m: Dictionary) -> void:
 		_hit(manuals, m)
 
@@ -443,16 +454,17 @@ class Watch:
 		else:
 			replayed += 1
 
+	## Records a crash event c regardless of fresh-ground status.
 	func crashed(c: Dictionary) -> void:
 		crashes.append(c)
 
-	## The numbers the panel reads: what this run did, per second moving.
+	## Summarizes time-averaged movement metrics for the judging panel.
 	func stats() -> Dictionary:
 		var t := maxf(moving_s, 1e-6)
 		return {"stopped_s": stopped_s, "slip_s": slip_s, "moving_s": moving_s, "dist_m": dist_m,
 				"speed_ms": dist_m / t, "slope_deg": _slope_sum / t, "steep_share": _steep_s / t, "carve_share": _carve_s / t}
 
-	## The run as the panel takes it.
+	## Packages all collected run telemetry into the dictionary format accepted by score().
 	func run(fmt: String, run_no: int) -> Dictionary:
 		var slid := 0.0
 		for s in _slides:
