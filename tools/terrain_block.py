@@ -1,16 +1,22 @@
-"""Cut an 8 x 8 km block of Seattle's ground at the engine's 2 m and at the master 1 m spacing, to measure
-what a 1 m Terrain3D would cost (game/tools/bench_terrain.gd) without exporting the whole map at 1 m.
+"""Export an 8 x 8 km Seattle terrain block at 2 m and 1 m vertex spacing.
 
-    .tools/env/bin/python tools/terrain_block.py <out_dir>       # ~1 min, ~0.4 GB in out_dir
+Usage:
+    .tools/env/bin/python tools/terrain_block.py <out_dir>
 
-The block is x -4096..4096, z -6144..2048 in the Godot frame: 4 x 4 regions at 2 m, 8 x 8 at 1 m, with
-downtown, the waterfront, Queen Anne (Kerry Park), Capitol Hill, Beacon Hill and part of Elliott Bay.
+This supports benchmarking Terrain3D at 1 m resolution (game/tools/bench_terrain.gd)
+without exporting the entire Seattle map.
 
-- 2 m: the game's own heights.exr and color.png (pipeline/50_export_engine.py), cropped.
-- 1 m: each vertex is the mean of the four 1 m cells of data/out/dem_1m.tif touching it, as the export
-  makes its 2 m vertices from four cells, through the same engine_y (k = 3) and sea-floor clamp. It
-  skips the export's terrain fills, the levelling across runs and the painted landmarks, which change
-  a few thousand vertices' values, not their count. The colour map is the 2 m one, each pixel doubled.
+The block covers x in [-4096, 4096] and z in [-6144, 2048] in Godot coordinates
+(4 x 4 regions at 2 m, 8 x 8 regions at 1 m), including downtown, the waterfront,
+Queen Anne, Capitol Hill, Beacon Hill, and part of Elliott Bay.
+
+Outputs written to out_dir:
+- heights_2m.exr, color_2m.png: cropped directly from the game's 2 m export.
+- heights_1m.exr, color_1m.png: 1 m vertices averaged from the four surrounding cells
+  of data/out/dem_1m.tif with the same vertical exaggeration and seafloor clamp.
+  Terrain fills, run leveling, and painted landmarks are omitted. Color is the 2 m
+  map upsampled 2x by pixel duplication.
+- block.json: origin, size, vertical exaggeration, and UTM northwest corner.
 """
 import json
 import sys
@@ -25,12 +31,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pipeline"))
 from config import ORIGIN_E, ORIGIN_N, XMIN, YMAX, engine_y  # noqa: E402
 
-SEAFLOOR_CLAMP = -30.0   # pipeline/50_export_engine.py
+SEAFLOOR_CLAMP = -30.0  # Matches pipeline/50_export_engine.py.
 NODATA = -9999.0
-X0, Z0, SIZE_M = -4096, -6144, 8192   # Godot frame: on the 2 m region grid (2048 m) and the 1 m one (1024 m)
+X0, Z0, SIZE_M = -4096, -6144, 8192  # Aligned to both 2 m (2048 m) and 1 m (1024 m) region grids.
 
 
 def main() -> None:
+    """Crop the 2 m export, sample the 1 m DEM, and write both heightmaps and metadata."""
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()

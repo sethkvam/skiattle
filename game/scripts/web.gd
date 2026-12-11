@@ -1,65 +1,83 @@
 extends RefCounted
-## A web: a rope from the rider's hand to a building, held for as long as the key is. `rider.gd` asks
-## for it in three small hooks and nothing here runs while the key has never been pressed, so every
-## ride without a web is the ride it was. The autopilot never shoots.
+## Web-slinging tether attached from the rider's hand to a building while the web key is held.
 ##
-##   - The shot (find()): in a cone CONE_DEG wide round the skis, raised by AIM_UP_DEG, within REACH and at
-##     least ABOVE over the soles, the highest built thing no more than HIGHER_WITHIN_M further off than the
-##     nearest. The nearest alone is low on its wall, so the arc runs into that wall under the anchor. Rays go
-##     through the terrain and the streamed tree trunks and find only a StaticBody3D on layer 1. A miss does
-##     nothing, and while the key stays down the shot is tried again every RETRY_S.
-##   - The rope in the air (pull() and hold()): it takes the speed away from the anchor and nothing
-##     else, so it is at right angles to the motion and does no work. The swing is a pendulum under
-##     gravity and the rider's own air drag: ½v² + gh falls only by the drag. The rope only ever
-##     shortens: flying towards the anchor it takes up its own slack at no cost, and so it comes taut
-##     at the closest approach, where the speed along it is nought and there is nothing to lose. A shot
-##     already moving away from the anchor is the one jerk: that frame the rope takes the speed along it.
-##   - The rope on the snow (_tow()): it pulls at TOW_A along itself, and only the part of that along
-##     the snow moves a skier, cos(the rope's angle to the snow). Past the anchor the rope comes taut
-##     as in the air and lifts the rider off the snow into the swing. Standing higher than its anchor,
-##     as on a roof it has swung onto, the rider has no use for the web and it lets go.
-##   - The release: the key let go, the rider flies with its velocity and lands like any other air. A rope that lets go
-##     with the key still down (standing over its anchor, within MIN_ROPE of it, on a wall or a rail, down or sunk)
-##     leaves the key dead until it is let go: a player presses again, as for a trick key held across a start
-##     (rider.gd's _gate_web()). Letting go also clears a miss's retry wait, so the next press shoots at once.
+## `rider.gd` integrates with this class through `frame()`, `pull()`, and `hold()`. Nothing executes
+## when the web key is not pressed and no rope is active, so non-web rides remain bit-for-bit
+## unchanged. The autopilot never shoots webs.
 ##
-## The ranges, the tow's pull and the aim are game values (README, Web slinging).
+## Mechanics overview:
+##   - Targeting (`find()`): sweeps a `CONE_DEG` cone tilted `AIM_UP_DEG` above the skis' heading
+##     out to `REACH` and at least `ABOVE` over the soles, selecting the highest `StaticBody3D` hit
+##     within `HIGHER_WITHIN_M` of the nearest hit so arcs clear the wall below the anchor. Rays
+##     ignore terrain and streamed tree trunks. Missed shots retry every `RETRY_S` while held.
+##   - Airborne swing (`pull()` and `hold()`): removes only the velocity component directed away
+##     from the anchor, acting perpendicular to motion so the rope performs no mechanical work and
+##     behaves as a pendulum under gravity and air drag. The rope only ever shortens as slack is
+##     taken up toward the anchor.
+##   - On-snow tow (`_tow()`): applies `TOW_A` projected onto the snow plane up to `TOW_V`. Once
+##     taut past the anchor, upward tension lifts the rider off the snow into a swing. Standing
+##     higher than the anchor automatically releases the rope.
+##   - Release: releasing the key launches the rider freely with current velocity. Automatic
+##     releases (reaching `MIN_ROPE`, standing above the anchor, crashing, sinking, wall-riding, or
+##     grinding) latch the key dead until released so the player must press again.
 
 const Self = preload("res://scripts/web.gd")
 
-const REACH := 130.0        # m, the longest web: a game value, so a shot from the ground at 45° reaches Husky Stadium's roof, 90 m up
-const CONE_DEG := 30.0      # the cone's full width
-const AIM_UP_DEG := 30.0    # the cone's axis over the skis' heading: 15-45° up (README, the sweep)
-const ABOVE := 10.0         # m the anchor stands over the soles, at least
-const RAYS := 160           # in the cone: 2.2 m apart at 60 m and 4.8 m at REACH, so a thin tower or the Great Wheel is found near to
-const HIGHER_WITHIN_M := 8.0  # m further than the nearest hit a higher one is taken from: a game value
-const RETRY_S := 0.1        # s between tries while the key is held after a miss
-const HAND := 1.0           # m over the soles the rope pulls at
-const MIN_ROPE := 2.0       # m: closer to the anchor than this the rope lets go
-const TOW_A := 6.0          # m/s² along the rope on the snow: climbs up to 36° (μ 0.035), and can't lift a body
-const TOW_V := 7.0          # m/s along the snow, towards the anchor, it stops pulling at: under WALL_CRASH_V, so a tow can't crash it into its wall
-const LIFT_V := 0.2         # m/s off the snow a taut rope leaves it at; less is a rider held at the rope's end
-const TRAIL_V := 2.0        # m/s of travel in plan over which the skis follow the swing round ...
-const TRAIL_RATE := 4.0     # ... at this many rad/s (rider.gd's AIR_TURN)
-const SKIS_ROUND_RATE := 2.0  # rad/s a slow rider's skis come round to the rope on the snow
+## Maximum web shot length (m), tuned so a 45 deg ground shot reaches Husky Stadium's 90 m roof.
+const REACH := 130.0
+## Full angular diameter (deg) of the targeting ray cone.
+const CONE_DEG := 30.0
+## Upward elevation angle (deg) of the targeting cone axis above the skis' heading (15 to 45 deg sweep).
+const AIM_UP_DEG := 30.0
+## Minimum anchor elevation (m) above the rider's soles required for a valid web attachment.
+const ABOVE := 10.0
+## Number of sunflower-distributed rays cast across the targeting cone per full shot.
+const RAYS := 160
+## Distance window (m) beyond the nearest hit within which a higher anchor point is preferred.
+const HIGHER_WITHIN_M := 8.0
+## Delay (s) between automatic shot retries while the web key remains held after a miss.
+const RETRY_S := 0.1
+## Vertical height (m) of the rider's web hand above their soles.
+const HAND := 1.0
+## Minimum rope length (m) below which the rope automatically releases near its anchor.
+const MIN_ROPE := 2.0
+## Tow acceleration (m/s^2) along the rope while on snow, strong enough to climb up to 36 deg without lifting.
+const TOW_A := 6.0
+## Maximum on-snow tow speed (m/s) toward the anchor, capped below wall-crash speed.
+const TOW_V := 7.0
+## Normal velocity threshold (m/s) off the snow above which a taut rope unsticks floor snap into a swing.
+const LIFT_V := 0.2
+## Minimum horizontal speed (m/s) in the air before skis automatically align with swing travel direction.
+const TRAIL_V := 2.0
+## Maximum ski yaw rate (rad/s) when trailing the airborne swing direction.
+const TRAIL_RATE := 4.0
+## Maximum ski yaw rate (rad/s) turning a slow on-snow rider's skis toward the tow line.
+const SKIS_ROUND_RATE := 2.0
 
+## World-space attachment point of the active web rope.
 var anchor := Vector3.ZERO
-var length := 0.0           # m, hand to anchor: it only ever shortens
-var taut := false           # the rope held the rider this frame
-var what := ""              # the name of what it is stuck to
-var s := 0.0                # s on it
-var top_v := 0.0            # m/s, the fastest on it
-var _spd := 0.0             # m/s the rope has to keep through this frame's turn
+## Current maximum rope length (m) from hand to anchor. Monotonically shortens as slack disappears.
+var length := 0.0
+## True if the rope actively constrained the rider's motion during the current physics tick.
+var taut := false
+## Name of the building or static collider the web is attached to.
+var what := ""
+## Elapsed duration (s) of the current web swing.
+var s := 0.0
+## Peak rider speed (m/s) recorded during the current web swing.
+var top_v := 0.0
+var _spd := 0.0
 
 
+## Creates an active web rope anchored at `at` with initial length `rope_m` on collider `name_of`.
 func _init(at: Vector3, rope_m: float, name_of := "") -> void:
 	anchor = at
 	length = rope_m
 	what = name_of
 
 
-## Each frame the key is down or the rider is on a web, before anything moves: shoots, or lets go.
-## In the air on a rope the skis take no steering, and follow the swing (_trail_skis()).
+## Steps web attachment and release logic for rider `r` before movement each physics frame.
+## Clears airborne steering while swinging and handles shot retries when the web key is held.
 static func frame(r, dt: float) -> void:
 	var stopped := _stopped(r)
 	if r.rope:
@@ -68,7 +86,7 @@ static func frame(r, dt: float) -> void:
 		if by_itself or not r.web:
 			r.rope.let_go(r)
 			r.rope = null
-			# Let go by anything but the key: a key still down shoots no more until it is let go (rider.gd's _gate_web()).
+			# Latch the key dead after an automatic release until the player releases and presses again.
 			r._web_dead = by_itself
 	if r.rope:
 		r.rope.s += dt
@@ -84,18 +102,17 @@ static func frame(r, dt: float) -> void:
 				r.web_wait = 0.0
 
 
-## Whether the rider can't be on a web: down, sunk, on a wall or on a rail (rider.gd's mode()). Changing over and skins
-## clear the key before this is asked, so they let a rope go as the key does.
+## Returns true if rider `r` is in a state that forbids web attachment (down, sunk, wall-riding, or grinding).
 static func _stopped(r) -> bool:
 	return r.mode() in [r.Mode.DOWN, r.Mode.SUNK, r.Mode.WALL, r.Mode.GRIND]
 
 
-## The place a web would stick right now, or {}. Reads the world and changes nothing.
+## Runs a full targeting cone sweep for rider `r` and returns the chosen hit dictionary, or `{}` on a miss.
 static func find(r) -> Dictionary:
 	return pick(hits(r, 0, RAYS), _hand(r))
 
 
-## Of the places rays found, the highest within HIGHER_WITHIN_M of the nearest, or {}.
+## Selects the highest hit in `found` within `HIGHER_WITHIN_M` of the nearest hit to `from`, or `{}` if empty.
 static func pick(found: Array, from: Vector3) -> Dictionary:
 	var nearest := INF
 	for hit: Dictionary in found:
@@ -107,7 +124,8 @@ static func pick(found: Array, from: Vector3) -> Dictionary:
 	return best
 
 
-## What rays first .. first + count of the cone find, so that a marker can spread them over several frames.
+## Casts `count` targeting rays starting at index `first` in the sunflower cone for rider `r`.
+## Supports spreading targeting sweeps across multiple frames for the aim reticle.
 static func hits(r, first: int, count: int) -> Array:
 	var from: Vector3 = _hand(r)
 	var soles: float = r.global_position.y
@@ -119,7 +137,7 @@ static func hits(r, first: int, count: int) -> Array:
 	var found := []
 	for i in range(first, first + count):
 		var k := i % RAYS
-		# A sunflower: even over the cap, each ray a golden angle round from the last.
+		# Distribute rays evenly over the spherical cap using the golden angle.
 		var off := acos(1.0 - (k + 0.5) / RAYS * (1.0 - cos(deg_to_rad(CONE_DEG * 0.5))))
 		var round_it := k * 2.39996323
 		var dir := axis * cos(off) + (side * cos(round_it) + over * sin(round_it)) * sin(off)
@@ -129,8 +147,7 @@ static func hits(r, first: int, count: int) -> Array:
 	return found
 
 
-## The first built thing on the ray: it passes through the terrain and the trunks, which aren't bodies
-## of their own in the scene tree, as it does through anything else with no StaticBody3D.
+## Returns the first `StaticBody3D` hit along `[from, to]` on layer 1, skipping terrain and tree server bodies.
 static func _built(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, rider_rid: RID) -> Dictionary:
 	var skip: Array[RID] = [rider_rid]
 	for i in 6:
@@ -146,7 +163,8 @@ static func _hand(r) -> Vector3:
 	return r.global_position + Vector3.UP * HAND
 
 
-## The frame's forces, after the snow's or the air's: the velocity the rider moves with.
+## Applies on-snow tow or airborne ski trailing and removes velocity moving away from `anchor`.
+## Called after snow or air forces and before `move_and_slide()`. Returns the constrained velocity.
 func pull(r, v: Vector3, dt: float) -> Vector3:
 	var to: Vector3 = anchor - _hand(r)
 	var d := to.length()
@@ -154,13 +172,16 @@ func pull(r, v: Vector3, dt: float) -> Vector3:
 	length = minf(length, d)
 	if r.on_snow:
 		v = _tow(r, v, u, dt)
-	else:
-		_trail_skis(r, v, dt)
+	elif r.spin == 0.0:
+		# Align skis toward the horizontal swing velocity (nearest tip first) unless manually spinning.
+		var flat := Vector3(v.x, 0.0, v.z)
+		if flat.length() > TRAIL_V:
+			_turn_skis(r, flat, TRAIL_RATE * dt, true)
 	var along := v.dot(u)
 	taut = along < 0.0
 	if taut:
 		v -= u * along
-		# Godot's snap and the snow would hold a rider the rope is lifting, as they would a jump's.
+		# Detach from floor snap when taut upward tension lifts the rider off the snow.
 		if r.on_snow and v.dot(r.ground_normal) > LIFT_V:
 			r._launched = true
 	_spd = (v - u * maxf(v.dot(u), 0.0)).length()
@@ -168,11 +189,8 @@ func pull(r, v: Vector3, dt: float) -> Vector3:
 	return v
 
 
-## After the slide: back on the rope's length if the frame's straight line left it, the velocity
-## turned with the rope. A turn keeps the speed, which is what doing no work means; after a slide
-## that met something the speed is what the slide left, less what is along the rope. On the snow
-## rider.gd then sets the velocity from the frame's own (_along_floor()), so there this only keeps the
-## body to the rope's length: pull() has already taken the speed along it.
+## Projects rider `r` back onto the rope sphere after `move_and_slide()` if linear motion exceeded `length`.
+## Preserves tangential speed during unobstructed swings so the constraint performs no mechanical work.
 func hold(r) -> void:
 	var out: Vector3 = _hand(r) - anchor
 	var d := out.length()
@@ -188,27 +206,16 @@ func hold(r) -> void:
 	taut = true
 
 
-## On the snow the rope pulls along itself, and the snow takes all of that but cos(its angle to the
-## snow). A rider too slow to carve has its skis brought round to the pull; a fast one keeps its line,
-## its edges take what crosses them, and it steers as ever.
+## Applies the snow-projected tow pull along `u` up to `TOW_V` and aligns slow riders' skis toward the rope.
 func _tow(r, v: Vector3, u: Vector3, dt: float) -> Vector3:
 	var n: Vector3 = r.ground_normal
 	var way := u - n * u.dot(n)
-	# By the speed along the snow and not along the rope, which steepens as a wall comes up: at the wall it
-	# would be nothing, whatever the speed into the wall.
+	# Cap by speed along the snow rather than along the rope so steepening angles near a wall still respect TOW_V.
 	if way.length() > 1e-3 and v.dot(way.normalized()) < TOW_V:
 		v += way * TOW_A * dt
 	if v.length() < r.profile.skate_max:
 		_turn_skis(r, Vector3(way.x, 0.0, way.z), SKIS_ROUND_RATE * dt, false)
 	return v
-
-
-## On the rope the skis go the way the rider travels, nearer end first, unless it is spinning them:
-## a swing can turn it further than a landing allows, and steering is no help up here.
-func _trail_skis(r, v: Vector3, dt: float) -> void:
-	var flat := Vector3(v.x, 0.0, v.z)
-	if r.spin == 0.0 and flat.length() > TRAIL_V:
-		_turn_skis(r, flat, TRAIL_RATE * dt, true)
 
 
 func _turn_skis(r, to: Vector3, most: float, nearer_end: bool) -> void:
@@ -221,7 +228,7 @@ func _turn_skis(r, to: Vector3, most: float, nearer_end: bool) -> void:
 	r.heading = r.heading.rotated(Vector3.UP, clampf(angle, -most, most))
 
 
-## The swing is over: the record of it, as for a wall ride or a grind.
+## Records the completed swing in `r.swings` and emits `r.swung`.
 func let_go(r) -> void:
 	var swing := {"t": r.clock, "pos": r.global_position, "s": s, "length_m": length, "top_v": top_v,
 			"v_out": r.velocity.length(), "anchor": anchor, "what": what}
@@ -229,19 +236,23 @@ func let_go(r) -> void:
 	r.swung.emit(swing)
 
 
-## What the player sees of it: the line to the anchor, and a dot on the place a shot would stick,
-## spread over several frames so that looking costs less than shooting. Reads the rider, writes nothing.
+## Visual renderer for the active web cord, anchor splat, and amortized aim reticle dot.
+## Reads rider state each physics frame without modifying physics.
 class View extends Node3D:
-	const SHOOTS_IN_S := 0.08  # s the line takes to reach the anchor; only the picture's
-	const LOOK_RAYS := 20      # a frame, for the dot: the whole cone in 8 frames, 0.13 s
-	const DOT_SIZE := 0.012    # of the distance to it, across
+	## Visual shoot-out time (s) for the web cord to extend from hand to anchor.
+	const SHOOTS_IN_S := 0.08
+	## Targeting rays cast per physics frame for the aim reticle (full `RAYS` cone over 8 frames).
+	const LOOK_RAYS := 20
+	## Aim dot diameter as a fraction of distance from the rider's hand.
+	const DOT_SIZE := 0.012
 
+	## Rider whose active web and aim target are displayed.
 	var rider: CharacterBody3D
 	var _line: MeshInstance3D
 	var _dot: MeshInstance3D
 	var _splat: MeshInstance3D
 	var _look := 0
-	var _found := []           # the places found so far in this sweep of the cone
+	var _found := []
 	var _rope: RefCounted = null
 	var _grown := 0.0
 

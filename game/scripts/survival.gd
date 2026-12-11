@@ -1,17 +1,13 @@
 extends RefCounted
-## Zombie survival (task Z1): ride a map full of zombies while the guns fire on their own. ride.gd
-## rides it as an event (events.json, format "survival"); this file holds the run as plain logic with a
-## seed (the clock, the spawner, the zombies, the weapons, the XP, the courses that stay live), and what
-## draws it. Run takes the rider's position and speed as plain values and holds no reference to the rider,
-## so nothing here can write to its physics, and no zombie is a body it can meet.
+## Zombie survival event logic and lightweight renderer.
 ##
-## Borrowed: weapons that fire by themselves, slots filled from level-ups and then only upgrades (Vampire
-## Survivors holds six weapons and six passives; Megabonk's weapons and tomes work alike), a timer and then
-## a Final Swarm that speeds up until it kills you (Megabonk guides). Guides disagree in places, so every
-## number below is a game value unless it says otherwise, and the README cites what is borrowed.
+## Models a seeded survival run (timer, wave and swarm spawner, spatial hash, zombies,
+## auto-firing weapons, drops, XP, level-up offers, and live course checkpoints) without
+## holding any reference to the Rider node, guaranteeing zero side effects on ride physics.
 ##
-## Run reads the map through a world: height(x, z), spot(x, h, z), blocked(from, to) and clear(a, b).
-## CityWorld is the real map; a test passes its own.
+## `Run` queries terrain and line of sight through a world adapter providing `height(x, z)`,
+## `spot(x, h, z)`, `blocked(a, b)`, and `clear(a, b)`. `CityWorld` wraps the live scene,
+## while unit tests supply a synthetic world.
 
 const Biathlon = preload("res://scripts/biathlon.gd")
 
@@ -113,7 +109,7 @@ const AIM_REF_M := 50.0           # the sway's offset is metres at this range
 const RETRY_S := 0.1              # s before a gun with no clear target looks again
 const LOS_TRIES := 3              # targets tried a shot, nearest first
 
-## The weapons. Each level past the first adds what its row says; "rate" is a multiple on the rate.
+## Weapon definitions and per-level upgrades, where "rate" multiplies fire rate.
 const WEAPONS := {
 	"rifle": {"name": "Biathlon rifle", "text": "the nearest; each level adds pierce or rate", "damage": 10.0,
 			"cooldown": 0.8, "range": 50.0, "pierce": 0, "sway": true,
@@ -159,17 +155,14 @@ const LINE_STEP_M := 4.0
 enum { MARK_START, MARK_CHECK, MARK_FINISH, MARK_SHUTTLE }
 
 
-## The Sound's surface on map root, or -INF on a map with no Sound. Ground under this height is under the
-## water drawn over it. Its collider reaches the whole map (project.godot's world_boundary_shape_size, task O1),
-## so a ray finds the water, but the level is still read here: the map overlay draws water from the ground's
-## heights alone, the heli turns down ground under it without a ray, a zombie's leg checks the ground along
-## it, where a ray over a narrow dip passes over the water, and spot() skips its ray where the ground is under.
+## Returns the Puget Sound water surface height on map `root`, or `-INF` on maps without it.
+## Used to reject underwater spawns, shore-check zombie paths, and draw water on the map overlay.
 static func sound_y(root: Node) -> float:
 	var sound: Node3D = root.get_node_or_null("PugetSoundWater")
 	return sound.global_position.y if sound else -INF
 
 
-## The real map: the terrain's heights and the physics world's rays.
+## World adapter backed by live Terrain3D heights and Godot physics raycasts.
 class CityWorld:
 	const LAND := 1
 	const WATER := 4
@@ -178,23 +171,22 @@ class CityWorld:
 	var _sound_y := -INF
 	var _q := PhysicsRayQueryParameters3D.new()
 
+	## Initializes a world adapter with the terrain node, physics space, and Puget Sound water height.
 	func _init(terrain: Node, space: PhysicsDirectSpaceState3D, level := -INF) -> void:
 		_terrain = terrain
 		_space = space
 		_sound_y = level
 
-	## Whether a ray's water hit at hit_y is the Sound's plane under ground that stands at h, so not water there.
-	## The plane lies under all the land at the Sound's level (task O1), and a ray down meets it there wherever
-	## Terrain3D has built no collider, which it builds only round the camera. A lake's or a pool's mesh is water
-	## wherever a ray meets it first, as before, even where the terrain was filled over it.
+	## Returns true if a water ray hit at `hit_y` struck the Puget Sound plane beneath dry ground at `h`.
+	## Lake and pool meshes at other elevations still count as water even if terrain fills lie nearby.
 	static func sound_under(hit_y: float, h: float, level: float) -> bool:
 		return absf(hit_y - level) < SOUND_HIT_M and h >= level
 
-	## The ground's height, NaN off the map or over a hole.
+	## Returns the terrain ground height at `(x, z)`, or `NAN` off the map or over a hole.
 	func height(x: float, z: float) -> float:
 		return NAN if _terrain == null else _terrain.data.get_height(Vector3(x, 0.0, z))
 
-	## What a ray from above lands on at (x, z), the ground being at h: 0 the ground, 1 water, 2 a roof.
+	## Classifies the surface at `(x, z)` given terrain height `h`: 0 ground, 1 water, or 2 roof.
 	func spot(x: float, h: float, z: float) -> int:
 		if h < _sound_y:
 			return 1
@@ -208,11 +200,11 @@ class CityWorld:
 			return 0 if sound_under(hit.position.y, h, _sound_y) else 1
 		return 2 if hit.position.y > h + ROOF_M else 0
 
-	## The normal of what stops a walk from a to b: a wall or water, not a slope. null if nothing does.
+	## Returns the blocking wall or water normal between `a` and `b`, or `null` if walkable.
 	func blocked(a: Vector3, b: Vector3) -> Variant:
 		var flat := Vector2(b.x - a.x, b.z - a.z)
 		var steps := maxi(ceili(flat.length() / SHORE_STEP_M), 1)
-		for k in range(1, steps + 1):  # a narrow dip between a leg's ends would take a zombie under
+		for k in range(1, steps + 1):  # Prevent zombies from walking across narrow underwater dips.
 			var f := float(k) / steps
 			if height(a.x + flat.x * f, a.z + flat.y * f) < _sound_y + SHORE_M:
 				return Vector3.UP
@@ -226,7 +218,7 @@ class CityWorld:
 			return Vector3.UP
 		return hit.normal if hit.normal.y < 0.5 else null
 
-	## Whether a shot from a reaches b.
+	## Returns true if there is an unobstructed line of sight on `LAND` between `a` and `b`.
 	func clear(a: Vector3, b: Vector3) -> bool:
 		_q.from = a
 		_q.to = b
@@ -234,7 +226,7 @@ class CityWorld:
 		return _space.intersect_ray(_q).is_empty()
 
 
-## The run.
+## Self-contained, deterministic zombie survival simulation state.
 class Run:
 	var world
 	var rng := RandomNumberGenerator.new()
@@ -318,6 +310,7 @@ class Run:
 	var _swarm_ms := 0.0
 	var _hit_list: Array = []
 
+	## Preallocates zombie, drop, and spatial-hash arrays and seeds the RNG and aim sway.
 	func _init(w, seed_value: int) -> void:
 		world = w
 		rng.seed = seed_value
@@ -338,13 +331,15 @@ class Run:
 		dv.resize(DROPS_MAX)
 		dk.resize(DROPS_MAX)
 
+	## Returns true once the survival timer has reached the Final Swarm phase.
 	func in_swarm() -> bool:
 		return t >= TIMER_S
 
+	## Returns elapsed seconds spent in the Final Swarm, or 0 before it starts.
 	func swarm_s() -> float:
 		return maxf(t - TIMER_S, 0.0)
 
-	## A tick. delta is scaled by the speed the last tick asked for.
+	## Advances the entire survival simulation by one tick using plain rider kinematics.
 	func tick(delta: float, pos: Vector3, vel: Vector3, on_snow: bool, work: float, carve: float) -> void:
 		if dead:
 			return
@@ -430,7 +425,8 @@ class Run:
 
 	var _spot := Vector3.ZERO     # the place the last _ring_spot() found
 
-	## Looks for a place on the ring; false if the one it tried is water, a roof or off the map.
+	## Finds a valid spawn position on the ring and stores it in `_spot`.
+	## Returns false if the sampled point falls on water, a roof, or off the map.
 	func _ring_spot(k: int) -> bool:
 		var p := ring_point()
 		var sx := _pos.x + cos(p.x) * p.y
@@ -738,73 +734,52 @@ class Run:
 	func extra_shots() -> int:
 		return int(PASSIVES.projectiles.each) * passives.get("projectiles", 0)
 
+	## Returns the active drop pickup radius (m) including passive upgrades.
 	func pickup_m() -> float:
 		return PICKUP_M * (1.0 + PASSIVES.pickup.each * passives.get("pickup", 0))
 
+	## Fires a biathlon rifle volley at the nearest unobstructed zombies in range.
 	func fire_rifle() -> bool:
-		var fired := false
-		var skip: Array = []
-		var reach := stat("rifle", "range")
-		for shot in 1 + extra_shots():
-			var i := _nearest(reach, skip)
-			if i < 0:
-				break
-			skip.append(i)
-			_shoot_at(i, reach, int(stat("rifle", "pierce")), stat("rifle", "damage"), "rifle")
-			fired = true
-		return fired
+		return _fire_gun("rifle", false)
 
+	## Fires a sniper rifle volley at the highest-HP unobstructed zombies in range.
 	func fire_sniper() -> bool:
+		return _fire_gun("sniper", true)
+
+	func _fire_gun(id: String, toughest: bool) -> bool:
 		var fired := false
 		var skip: Array = []
-		var reach := stat("sniper", "range")
+		var reach := stat(id, "range")
 		for shot in 1 + extra_shots():
-			var i := _toughest(reach, skip)
+			var i := _pick_target(reach, skip, toughest)
 			if i < 0:
 				break
 			skip.append(i)
-			_shoot_at(i, reach, int(stat("sniper", "pierce")), stat("sniper", "damage"), "sniper")
+			_shoot_at(i, reach, int(stat(id, "pierce")), stat(id, "damage"), id)
 			fired = true
 		return fired
 
-	## The nearest in reach, with a clear shot, trying up to LOS_TRIES of them; -1 if none.
-	func _nearest(reach: float, skip: Array) -> int:
-		for tries in LOS_TRIES:
-			var best := -1
-			var best_d := reach * reach
-			for i in n:
-				if hp[i] <= 0.0:
-					continue
-				var ax := x[i] - _pos.x
-				var az := z[i] - _pos.z
-				var a2 := ax * ax + az * az
-				if a2 < best_d and not skip.has(i):
-					best_d = a2
-					best = i
-			if best < 0:
-				return -1
-			if world.clear(_muzzle(), _chest(best)):
-				return best
-			skip.append(best)
-		return -1
-
-	## The toughest in reach, ties to the nearest, with a clear shot; -1 if none.
-	func _toughest(reach: float, skip: Array) -> int:
+	## Picks the nearest (or highest-HP when `toughest` is true) unobstructed zombie in `reach`, or -1.
+	func _pick_target(reach: float, skip: Array, toughest: bool) -> int:
+		var r2 := reach * reach
 		for tries in LOS_TRIES:
 			var best := -1
 			var best_hp := 0.0
-			var best_d := INF
-			var r2 := reach * reach
+			var best_d := r2 if not toughest else INF
 			for i in n:
 				if hp[i] <= 0.0:
 					continue
 				var ax := x[i] - _pos.x
 				var az := z[i] - _pos.z
 				var a2 := ax * ax + az * az
-				if a2 > r2 or skip.has(i):
+				if skip.has(i):
 					continue
-				if hp[i] > best_hp or (hp[i] == best_hp and a2 < best_d):
-					best_hp = hp[i]
+				if toughest:
+					if a2 <= r2 and (hp[i] > best_hp or (hp[i] == best_hp and a2 < best_d)):
+						best_hp = hp[i]
+						best_d = a2
+						best = i
+				elif a2 < best_d:
 					best_d = a2
 					best = i
 			if best < 0:
@@ -877,6 +852,7 @@ class Run:
 			_hurt(_hit_list[h][1], damage)
 		return hits
 
+	## Lobs avalauncher shells toward the densest zombie cells within [min_range, range].
 	func fire_avalauncher() -> bool:
 		var fired := false
 		var reach := stat("avalauncher", "range")
@@ -894,8 +870,8 @@ class Run:
 			fired = true
 		return fired
 
-	## A zombie in the thickest cell between near and reach, ties to the nearest; -1 if none. It is
-	## lobbed: it needs no clear line.
+	## Picks a zombie in the densest hash cell between `near` and `reach`, or -1 if none.
+	## Shells are lobbed overhead and do not require clear line of sight.
 	func _thickest(reach: float, near: float, skip_cell: int) -> int:
 		var best := -1
 		var best_n := 0
@@ -978,10 +954,11 @@ class Run:
 		dn += 1
 
 	func _drop_tick(delta: float) -> void:
-		var pick2 := pickup_m() * pickup_m()
+		var pick := pickup_m()
+		var pick2 := pick * pick
 		var collect2 := COLLECT_M * COLLECT_M
 		var far2 := DROP_FAR_M * DROP_FAR_M
-		var chest2 := maxf(CHEST_PICKUP_M, pickup_m()) ** 2
+		var chest2 := maxf(CHEST_PICKUP_M, pick) ** 2
 		var step := HOME_MS * delta
 		var i := dn - 1
 		while i >= 0:
@@ -1025,12 +1002,15 @@ class Run:
 		health = minf(health + CHEST_HEAL, max_health)
 		pending += 1
 
+	## Returns the XP required to advance from the current level.
 	func xp_needed() -> int:
 		return xp_to_next(level)
 
+	## Returns the XP required to advance from level `l` to `l + 1`.
 	static func xp_to_next(l: int) -> int:
 		return XP_FIRST + XP_STEP * (l - 1)
 
+	## Adds `value` XP and queues pending level-up offers for each level gained.
 	func add_xp(value: int) -> void:
 		xp += value
 		while xp >= xp_needed():
@@ -1082,9 +1062,9 @@ class Run:
 			offer_left = OFFER_S
 			speed = SLOW
 
-	## What a level-up offers: three of what can still be had, at random, a new gun first while there is
-	## one, or all of them plus first aid when fewer are left. Slots fill from level-ups; with a kind's
-	## slots full only what is held comes up.
+	## Builds up to `OFFER` random upgrade choices, placing a new weapon first when available.
+	## Once weapon or passive slots are full, only upgrades to held items appear, padded with
+	## First Aid when fewer than `OFFER` upgrades remain.
 	func make_offer() -> Array:
 		var pool := upgrade_pool()
 		var out: Array = []
@@ -1271,31 +1251,31 @@ static func way_on(e: Dictionary, c, terrain: Node):
 	return o
 
 
-## The arc length on c that a gate's way on joins it at; 0 with no gate.
+## Returns the arc length on course `c` where event `e`'s gate lead-in joins, or 0 if no gate.
 static func join_s(e: Dictionary, c) -> float:
 	if not e.has("gate"):
 		return 0.0
 	return minf(float(c.locate(Vector3(e.gate[0], 0.0, e.gate[1])).s) + GATE_JOIN_M, c.length)
 
 
-## What draws a run: one MultiMeshInstance3D of zombies, one of what they drop, a line for each shot and
-## snow off the rooster tail. It reads the run; nothing in the run knows it is there.
+## Read-only visual layer rendering zombies, drops, weapon tracer lines, and rooster-tail snow.
 class View extends Node3D:
-	const FLOATS := 16            # an instance in a MultiMesh buffer: 12 of transform and 4 of colour
+	const FLOATS := 16            # Per-instance MultiMesh stride: 12 transform floats + 4 color floats.
 	const COLORS: Array[Color] = [Color(0.36, 0.5, 0.3), Color(0.62, 0.48, 0.22), Color(0.72, 0.2, 0.14), Color(0.42, 0.15, 0.5)]
 	const DROP_COLORS: Array[Color] = [Color(0.3, 0.75, 1.0), Color(0.95, 0.15, 0.2), Color(1.0, 0.8, 0.2)]
 	const DROP_SCALE: Array[float] = [0.3, 0.45, 1.1]
-	const FX_S := 0.08            # s a shot's line shows
+	const FX_S := 0.08            # Tracer line lifetime in seconds.
 	const FX_COLORS := {"rifle": Color(1.0, 0.95, 0.6), "sniper": Color(0.7, 0.95, 1.0), "avalauncher": Color(1.0, 0.6, 0.2), "blast": Color(1.0, 0.4, 0.1)}
 
-	var _zombies := MultiMesh.new()
-	var _drops := MultiMesh.new()
+	var _zombies: MultiMesh
+	var _drops: MultiMesh
 	var _zbuf := PackedFloat32Array()
 	var _dbuf := PackedFloat32Array()
 	var _lines := ImmediateMesh.new()
 	var _shots: Array = []        # [{a, b, kind, left}]
 	var _snow: CPUParticles3D
 
+	## Builds the zombie and drop MultiMeshes, tracer line mesh, and snow spray particles.
 	func _init() -> void:
 		name = "SurvivalView"
 		_zombies = _multimesh(_zombie_mesh(), CAP)

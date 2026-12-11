@@ -1,22 +1,15 @@
 #!/bin/sh
-# Whether a run's result depends on what rode before it (task T4). On skis and on the board, rides High Point,
-# Interlaken and Kinnear Park each alone in a new scene, and each straight after Lumen Field's big air and after
-# Red Square, then compares them: the tick hash and the whole result must match in every order.
+# Verify that ride physics results do not depend on which run rode immediately before.
 #
-#   tools/ride_order.sh <dir>     rides into <dir>, then compares; exit 0 when every order matches
+#   tools/ride_order.sh <dir>     Run isolated and ordered traces into <dir> and compare them.
 #
-# Why these: on main before T4 every one of the 12 comparisons parted at tick 1, since the first tick after place()
-# read the floor the last ride ended on. Those three runs are the three that showed it (the board's Colman Pool on High
-# Point, the falls on the ravine, Kai's on Kinnear), and the two before them are the two orders that sank the board:
-# one ends on the big air's level run-out, one on a 10° slope, so they leave different floors and speeds behind.
-# The hash folds the rider's state on every tick, so a leak that never reaches a fall still shows.
+# Rides High Point, Interlaken, and Kinnear Park on skis and snowboard, both alone in a
+# fresh scene and immediately after Lumen Field big air and Red Square. Every tick's rider
+# state is hashed into a SHA-256 digest, and every ordered ride must match its standalone
+# hash and result. Set ORDER_JOBS to tune parallelism (default 4).
 #
-# Each process rides one list, and each after-list rides its run before every target, so a target is always straight after
-# it; ORDER_JOBS rides at once (default 4). Under 2 min at a quiet load. test_rider_physics.gd checks the variables place()
-# clears directly; this checks what no list of variables shows, such as the engine's own floor.
-#
-# What it doesn't cover: the two before-runs leave a floor and a speed behind, and neither holds a grind, a wall ride, a web or a
-# skins change-over, so "12 of 12" says nothing of what those leave. Those rest on test_rider_physics.gd's reset test alone.
+# Scope note: the two preceding runs exercise leftover floor contacts and velocity, not
+# grinds, wall rides, webs, or skins change-overs (covered by test_rider_physics.gd).
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -36,7 +29,7 @@ red="Red Square to Husky Stadium"
 
 case ${1:-} in
 "" | -h | --help)
-	sed -n 2,6p "$self" >&2
+	sed -n 2,4p "$self" >&2
 	exit 2
 	;;
 one) # one <dir> <rider> <list>: what the step runs for each pair

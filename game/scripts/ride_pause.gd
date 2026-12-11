@@ -1,10 +1,19 @@
 extends RefCounted
-const ControlsPage = preload("res://scripts/controls_page.gd")
-const PauseMenu = preload("res://scripts/pause_menu.gd")
-## The ride side of the pause and controls pages (P4). PauseMenu owns its views; the ride still owns states, holds
-## and time scale. Calls and signal connections keep the order they had in ride.gd.
+## Bridge between the ride controller, `PauseMenu`, and `ControlsPage`.
+##
+## `PauseMenu` owns its visual states and scene-tree pause flag, while this helper
+## decides when Esc/Start pauses, asks for confirmation, or leaves, configures
+## context-sensitive labels and prompts, and updates rider pause holds and time
+## scale when the pause view changes.
 
+## Controls overlay script instantiated on the HUD.
+const ControlsPage = preload("res://scripts/controls_page.gd")
+## Pause panel script instantiated on the HUD.
+const PauseMenu = preload("res://scripts/pause_menu.gd")
+
+## Owning ride controller.
 var ride
+## `PauseMenu` panel instance added to the ride HUD in `build()`.
 var panel: Control
 
 
@@ -12,10 +21,9 @@ func _init(the_ride) -> void:
 	ride = the_ride
 
 
-## Esc or Start: a run under way pauses, and so does a free-ride, with the map closed. After a run it is
-## back to the runs, with the question first in an event not yet over, which that forfeits. From the free
-## camera, to what it left and on from there. A format whose time can't be held (a multiplayer heat) only asks the
-## question until it is over, its time running on.
+## Handles Esc/Start during a ride. Exits free camera if active, closes the
+## free-ride map, opens the pause panel during play, opens the forfeit prompt
+## during real-time heats or mid-event results, or exits directly when finished.
 func menu_key() -> void:
 	if ride.state == ride.State.FREE:
 		ride.toggle_free()
@@ -30,7 +38,8 @@ func menu_key() -> void:
 		open(true)
 
 
-## The panel, whose way out names where it goes: an event ridden into at its gate goes back to the free-ride.
+## Configures exit wording and pause hold behavior for the current mode, resets
+## any free-ride time lapse, and opens the pause panel.
 func open(only_ask := false) -> void:
 	if ride.free_ride_mode.lapse != 1:
 		ride.free_ride_mode.set_lapse(1)
@@ -40,7 +49,8 @@ func open(only_ask := false) -> void:
 	panel.open(ride.active_event.get("name", ""), only_ask)
 
 
-## The pause's way out: back to the free-ride an event was ridden into from, or to the runs.
+## Leaves the current run or event, returning to the free-ride hub when entered
+## from a free-ride gate or otherwise returning to the run picker menu.
 func leave() -> void:
 	if ride.hub_return:
 		ride.free_ride_mode.back_to_hub()
@@ -48,8 +58,7 @@ func leave() -> void:
 		ride.show_menu()
 
 
-## The pause's Restart: the run again, or what the mode says (ride_mode.gd's restart(): a biathlon and a survival start
-## again from the top, another event rides its stage again, and a free-ride starts again from where it started).
+## Restarts the current run or delegates to the active ride mode's `restart()`.
 func restart() -> void:
 	if ride.mode:
 		ride.mode.restart()
@@ -57,8 +66,8 @@ func restart() -> void:
 		ride.start_run(ride.course)
 
 
-## The pause panel and the controls page, and the picker's button to the page. The page goes back to
-## whichever opened it.
+## Instantiates `ControlsPage` and `PauseMenu` under the HUD, adds the Controls
+## button to the run picker, and connects all navigation and state signals.
 func build() -> void:
 	var page := ControlsPage.new()
 	ride.hud.add_child(page)
@@ -78,8 +87,7 @@ func build() -> void:
 			panel.back_from_controls())
 
 
-## The panel's view (pause_menu.gd): its pause hold while it holds the tree (the panel, the question, the controls page),
-## and the time scale, which is the project's while it shows anything.
+## Synchronizes the rider's pause hold and the engine time scale after a view change.
 func _on_view(view: PauseMenu.View) -> void:
 	ride.hold_rider(ride.Hold.PAUSE, panel.holds and not view in [PauseMenu.View.HIDDEN, PauseMenu.View.FREE_CAM])
 	ride.apply_time_scale()

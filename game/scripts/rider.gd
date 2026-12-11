@@ -1,95 +1,49 @@
 extends CharacterBody3D
-## A skier, snowboarder, splitboarder or snowskater on the map's snow, terrain, decks and roofs.
+## Physics controller for a skier, snowboarder, splitboarder, or snowskater.
 ##
-## The body is here: its mass, how it jumps, spins, flips, lands, falls and gets up. What it stands
-## on is a `profile` (scripts/rider_profile.gd; riders/ski.tres, snowboard.tres, splitboard.tres, snowskate.tres): the
-## plank's friction, drag areas, edge grip, turn rates, push, planing and stance. A board rides
-## sideways: its heelside and toeside edges grip differently, a landing come down backwards leaves
-## it riding switch (the chest towards the other edge) at no cost, and its spins are named
-## frontside or backside by which way the chest leads. A snowskate rides the same way with no
-## bindings: its deck turns under the rider in the air (kickflip, heelflip, shove-it), and a landing
-## needs the deck caught base down and under the feet, within CATCH_TOL_DEG. Its edges hold only
-## `edge_hold` of the load, so a steep side slope or a hard turn slides it out (`slides`).
+## Owns the body dynamics (mass, jumping, spinning, landings, crashes, wall rides, grinds,
+## water planing, climbing skins, and web swinging) while reading equipment parameters from
+## `profile` (scripts/rider_profile.gd).
 ##
-## Ski physics, kept to a few terms that can be tuned one at a time:
-##   - gravity along the slope, gliding friction (waxed ski on packed snow) and air drag, which
-##     is lower in a tuck;
-##   - the edges take out sideways speed; a clean carve hands most of its energy back as speed
-##     along the skis, so a turn costs little (and never adds speed), while skidding sideways or
-##     braking costs a lot;
-##   - a set edge holds the skis against the pull of the slope across them, so a skier stands
-##     still across a steep slope, and only a braking skid lets them slip down it;
-##   - pushing (skating) when slow, so near-level stretches can be crossed, and with the skis
-##     pointing up a rise, stepping up it (herringbone or side-step) at walking pace;
-##   - a jump charged while the button is held, capped to the pop a skier gets off a lip when
-##     riding up one; in the air, spins, flips and grabs;
-##   - every landing is measured: its equivalent fall height (EFH), v⊥²/2g with v⊥ the speed into
-##     the snow (McNeil, Hubbard and Swedberg 2012), and how far the skis are off the direction of
-##     travel and the body off the slope's normal. Within LAND_TOL_DEG of both (or of travel
-##     backwards, switch: the skis are brought round) and up to EFH_CLEAN it is clean; up to
-##     EFH_CRASH it is hard, a skid through the impact; past either it is a crash, and so is a wall
-##     met faster than WALL_CRASH_V. Caught on the edge of a wall it has just gone over, it stumbles and
-##     stays up, at a cost (see _on_wall_edge()). A crashed rider is down: it slides on its clothes, gets its
-##     edges in, and gets up once it has stopped;
-##   - water (the Sound, the lakes, Colman Pool) carries the skis while they plane on it, as in a
-##     spring pond skim: planing lift goes with speed squared times the trim angle, so the trim
-##     rises as the skis slow, and below the profile's v_plane the trim they would need stalls them and the
-##     rider sinks. Planing costs the lift tilted back by the trim, g tan(trim), and skin friction
-##     on the wetted skis; there is no pushing off water;
-##   - a wall ridden while wall_ride is held (see _can_ride_wall()): met at a shallow angle, the share
-##     `carve` of the energy of the speed into it turns up the wall. Nothing then presses the plank to
-##     a plain wall, so gravity and drag alone act and the rider flies along it, kicks off it, or
-##     comes down onto the snow, where the landing is measured like any other;
-##   - a rail or ledge met within GRIND_ALIGN_DEG of its line locks the rider onto it: it slides under
-##     gravity along the line, the plank's friction on steel or concrete (rider_profile.gd) and air
-##     drag. Steer leans against the wobble; a lean past GRIND_FALL, or too little speed, drops it off
-##     the side on its feet. The end of the line, or a jump, sends it off with its speed;
-##   - skins (see _skin()): skis and a splitboard can change over (change_over()) to a walk uphill at
-##     Munter's touring pace, on the same plank with `ride_path` set in its profile. The nap slides
-##     forward and grips back, so the plank stands still pointing up a slope until it slips past
-##     skin_hold_deg. Changing over stops the rider and brings the plank across the fall line, so it
-##     stands on its edges when the next profile takes over: the speed carries through unchanged.
-##   - a web to a building while web is held (scripts/web.gd): a rope that does no work, so a pendulum
-##     under gravity and air drag; on the snow it only pulls. Let go, it flies and lands like any other air.
-## Each physics frame the rider reads steer, tuck, brake, jump and web, and in the air spin, flip and
-## grab. A driver sets them first through drive(rider, delta): the keys and pad (ride.gd) or the
-## autopilot (autopilot.gd). Each landing is reported by `landed`, each crash by `crashed`.
+## Each physics tick, an external `driver` (player controls in ride.gd or AI in autopilot.gd)
+## populates input fields via `driver.drive(self, delta)`. Notable events are emitted via
+## `landed`, `crashed`, `wall_rode`, `grinded`, `manualled`, and `swung`, and also appended
+## to the corresponding history arrays cleared by `place()`.
 
-## A landing after more than LAND_AIR_S in the air: {t, pos, air_s, efh (m), v_perp (m/s into the
-## snow), speed (m/s along it, after the landing), result ("clean", "hard", "stumble" or "crash"), why ("",
-## "tilted", "sideways", "deck", "efh" or, for a stumble, "edge"), tilt_deg, yaw_deg, switch, spin_deg (+ right), flip_deg
-## (+ forward), deck_roll_deg (+ kickflip), deck_yaw_deg (+ shove-it), deck_off_deg (how far the deck
-## is from being caught), grabs [{name, s}], tricks [names]}. Also kept in `landings` since place().
+## Emitted on touchdown after more than LAND_AIR_S in the air.
+## Payload keys: t, pos, air_s, efh (m), v_perp (m/s), speed (m/s), result ("clean",
+## "hard", "stumble", or "crash"), why, tilt_deg, yaw_deg, switch, riding_switch,
+## spin_deg, flip_deg, deck_roll_deg, deck_yaw_deg, deck_off_deg, grabs, and tricks.
 signal landed(landing: Dictionary)
-## A crash: {t, pos, why ("tilted", "sideways", "deck", "efh", "wall" or "knock"), and efh, or into
-## (m/s into the wall) and collider, or by (who knocked it down)}. Also kept in `crashes` since place().
+## Emitted on a crash.
+## Payload keys: t, pos, why ("tilted", "sideways", "deck", "efh", "wall", or "knock"),
+## plus context fields (efh, into and collider, or by).
 signal crashed(crash: Dictionary)
-## A wall ride, as it ends: {t, s, name, side (+ the wall on the right), speed (m/s as it met the wall),
-## into (m/s into it), distance_m (along it), height_m (gained on it), collider, spot_ids (each street spot it rode,
-## in the order it met them: spots.gd's spot_id, as a grind's spot_id), why ("floor", "top", "end", "let go", "kick",
-## "crash" or "knock")}. Also kept in `wall_rides` since place().
+## Emitted when a wall ride lasting at least WALL_RIDE_MIN_S ends.
+## Payload keys: t, s, name, side (+1 right, -1 left), speed, into, distance_m, height_m,
+## collider, spot_ids, and why ("floor", "top", "end", "let go", "kick", "crash", or "knock").
 signal wall_rode(ride: Dictionary)
 
-## A grind ended: {t, pos, spot_id, kind, spot_name, length_m, s, v_in, v_out (m/s), end ("end",
-## "corner", "jump", "balance", "slow", "blocked" or "knock")}. Also kept in `grinds` since place().
+## Emitted when a rail or ledge grind ends.
+## Payload keys: t, pos, spot_id, kind, spot_name, length_m, s, v_in, v_out, and
+## end ("end", "corner", "jump", "balance", "slow", "blocked", or "knock").
 signal grinded(grind: Dictionary)
 
-## A manual held at least MANUAL_MIN_S, when it ends: {t, pos, s, name ("Manual" or "Nose manual"),
-## lost (a bump knocked it down)}. Also kept in `manuals` since place().
+## Emitted when a manual held for at least MANUAL_MIN_S ends.
+## Payload keys: t, pos, s, name ("Manual" or "Nose manual"), and lost (bool).
 signal manualled(manual: Dictionary)
 
-## A web let go: {t, pos, s, length_m, top_v, v_out (m/s), anchor, what}. Also kept in `swings` since place().
+## Emitted when a web swing releases.
+## Payload keys: t, pos, s, length_m, top_v, v_out, anchor, and what.
 signal swung(swing: Dictionary)
 
 const RiderProfile = preload("res://scripts/rider_profile.gd")
 const RiderFigure = preload("res://scripts/rider_figure.gd")
 const Web = preload("res://scripts/web.gd")
 
-## What the rider is doing (mode()): riding the snow, in the air, on a wall, on a rail or ledge, down after a crash, sunk,
-## changing over, on skins, or on a web.
+## Active movement state returned by mode(), evaluated in priority order.
 enum Mode { SNOW, AIR, WALL, GRIND, DOWN, SUNK, CHANGING, SKINS, ROPE }
-## The skins (task I8): riding, changing over onto skins, on skins, changing back. change_over() begins a change-over and
-## _finish_change() ends it on the other plank; an assignment to `profile` ends one on purpose, on the plank it names.
+## Touring transition state for skis and splitboards. Change via change_over() or profile.
 enum Tour { RIDING, TO_SKINS, SKINS, TO_RIDING }
 
 const G := 9.81
@@ -151,9 +105,9 @@ const GRIND_MIN_LOCK := 2.0 # m/s of travel in plan to lock on
 const GRIND_MIN_V := 1.0    # m/s under which the plank stops sliding and the rider steps off
 const GRIND_MIN_LEDGE := 0.2  # m over the ground; a retaining wall's 5 cm coping is the ground
 const GRIND_CLOSING := 0.3  # m/s towards the line that counts as riding into its side
-## The balance, choices tuned for play rather than measurements: lean' = DIVERGE lean + wobble +
-## LEAN_RATE steer. Full steer outruns the divergence up to LEAN_RATE / DIVERGE (48°) on a still rail,
-## and up to 26° against the wobble at its peak of 1.5 GRIND_WOBBLE; GRIND_FALL is 35°.
+## Grind balance parameters tuned for playability: lean' = DIVERGE * lean + wobble +
+## LEAN_RATE * steer. Full steer recovers up to 48 deg on a still rail (26 deg at peak
+## wobble), and exceeding GRIND_FALL (35 deg) drops the rider off the side.
 const GRIND_DIVERGE := 1.2  # 1/s
 const GRIND_LEAN_RATE := 1.0  # rad/s at full steer
 const GRIND_WOBBLE := 0.3   # rad/s, the rail's chatter
@@ -163,7 +117,7 @@ const GRIND_FALL_KICK := 2.0  # m/s off the side when it falls, clear of the rai
 const GRIND_SKIP_S := 1.0   # s the rail it fell off is not locked again
 const GRIND_HOP_S := 0.25   # s after a jump off it
 const FLICK_RATE := 5.0 * PI  # rad/s (900°/s) a flicked deck turns: a kickflip in 0.4 s; a choice
-const CATCH_TOL_DEG := 20.0 # deck off base down, or off under the feet, for a landing (task D3)
+const CATCH_TOL_DEG := 20.0 # Maximum deck roll/yaw error (deg) allowed to catch a bindingless landing.
 const MANUAL_V := 2.0       # m/s, the slowest a manual holds at
 const MANUAL_MIN_S := 0.5   # s held to count as a manual
 const MANUAL_LOST_DEG := 15.0  # the snow's change of angle under a manual that knocks it down
@@ -178,9 +132,8 @@ const SKIN_STEP_M := 0.06   # m ahead a walk on skins looks for a ledge to step 
 const CHANGE_V := 2.0       # m/s, the most a rider can stop from to change over; a choice
 const CHANGE_TURN := 1.0    # rad/s the plank comes round across the fall line, changing over: within a skis' change_s
 
-## What it stands on: skis unless set otherwise. Setting it rebuilds the figure and puts a board back
-## in its regular stance; the physics reads it every frame. It also ends a change-over under way, with all of it
-## (_settle_tour()): the rider stands on the plank set, riding it or on its skins, and the HUD's line goes by that.
+## Active equipment profile (scripts/rider_profile.gd). Reassigning rebuilds the visual
+## figure, resets switch stance, settles any active touring transition, and updates safe_margin.
 var profile: Resource = preload("res://riders/ski.tres"):
 	set(p):
 		profile = p
@@ -198,78 +151,78 @@ var profile: Resource = preload("res://riders/ski.tres"):
 ## and toeside swap and a spin's frontside and backside with them. Skis never are.
 var riding_switch := false
 
-## Input, set by the driver each physics frame: steer -1 (left) .. 1 (right); tuck (skate when
-## slow, step up a rise); brake; jump held (charging), released to jump.
+## Driving inputs written each physics frame by the active driver.
+## steer ranges from -1 (left) to +1 (right). tuck also pushes when slow or steps uphill.
 var steer := 0.0
 var tuck := false
 var brake := false
 var jump := false
-## In the air: spin -1 (left) .. 1 (right); flip -1 (back) .. 1 (forward); grab held (with tuck
-## the tips, with brake the tails, else a safety grab). What a driver sets for these and the deck's two
-## goes through _gate_tricks() first.
+## Air trick inputs written by the driver: spin (-1 left to +1 right), flip (-1 back to
+## +1 forward), and grab. Filtered through _gate_tricks() on start drops.
 var spin := 0.0
 var flip := 0.0
 var grab := false
-## Hold to ride a wall the rider meets; let go to drop off it. A jump released on the wall kicks off it.
+## Hold to initiate and sustain a wall ride. Release to drop off, or jump to kick off.
 var wall_ride := false
-## On a deck with no bindings (profile.deck_free), each pressed once per flick, in the air: deck_flip
-## +1 a kickflip, -1 a heelflip; deck_shove in half turns, 1 a pop shove-it, 2 a 360 shove-it (+ the
-## way a regular rider's back leads). Together they make the rest: 1 and 2 is a 360 flip. On the
-## snow, grab held above MANUAL_V is a manual, on the nose with tuck.
+## Bindingless deck flick inputs (used when profile.deck_free is true): deck_flip is +1
+## for kickflip or -1 for heelflip, and deck_shove is half-turns (1 pop shove-it, 2 360 shove-it).
+## On snow above MANUAL_V, holding grab starts a manual (or nose manual with tuck).
 var deck_flip := 0
 var deck_shove := 0
-## m/s² of boost along the plank while tucked on the snow, set by the game each frame (scoring.gd).
+## Forward boost acceleration (m/s²) applied while tucked on snow, set by scoring.gd.
 var boost := 0.0
-## Hold to shoot a web and stay on it; let go to fly off it (scripts/web.gd).
+## Hold to shoot and swing from a web line (scripts/web.gd). Release to detach.
 var web := false
-## The web it is on, or null; the seconds to its next shot after a miss; the webs since place().
+## Active web tether instance (or null), retry cooldown (s), and swings recorded since place().
 var rope: RefCounted = null
 var web_wait := 0.0
 var swings: Array = []
-## The web key held through a release it didn't make (web.gd): dead until it is let go (_gate_web()).
+## True when the web key is still held after an automatic release and must be re-pressed.
 var _web_dead := false
 
+## Active input driver implementing drive(rider, delta), or null for manual field control.
 var driver: Object = null
-## What the player sees (rider_figure.gd), handed a pose each physics frame.
+## Visual figure node (rider_figure.gd), updated with a pose snapshot each physics tick.
 var figure: RiderFigure
-## Horizontal unit vector the skis point along.
+## Horizontal unit vector along which the plank points.
 var heading := Vector3.FORWARD
+## Surface normal of the snow most recently ridden.
 var ground_normal := Vector3.UP
+## True while supported by a snow or water floor surface.
 var on_snow := false
-## Planing on water (on_snow too: it is the floor), or sunk through it until place().
+## True while planing across a water surface (on_snow is also true).
 var on_water := false
+## True after dropping below planing speed on water, until reset by place().
 var sunk := false
-## Seconds since the skis left the snow (0 on the snow).
+## Continuous time (s) spent off the snow since takeoff (0 while grounded).
 var air_s := 0.0
+## Current jump charge duration (s), clamped to CHARGE_S.
 var charge := 0.0
-## Physics seconds since place().
+## Elapsed physics time (s) since the last place() call.
 var clock := 0.0
-## Wall hits since place(): {t, loss (m/s), into (m/s into the wall), pos, normal, collider}.
+## Wall impacts exceeding IMPACT_MS since place(): {t, loss, into, pos, normal, collider}.
 var impacts: Array = []
-## Down after a crash, until it gets up; seconds since the crash.
+## True while sliding down after a crash until recovery completes.
 var fallen := false
+## Elapsed time (s) since the active crash began.
 var fall_s := 0.0
-## Of fall_s, the seconds in the air: the tumble (TUMBLE_S) and the get-up's cap (SLIDE_MAX_S) count the rest, the time on the snow.
+## Portion of fall_s spent airborne before contacting the snow.
 var _fall_air_s := 0.0
-## Landings and crashes since place() (see the signals).
+## Recorded landings and crashes since place() (same schemas as the signals).
 var landings: Array = []
 var crashes: Array = []
-## On a wall (not on_snow: it counts as air, and the landing after it is measured), that wall's normal,
-## and the rides since place() (see the signal).
+## Active wall ride state, wall surface normal, and completed wall rides since place().
 var wall_riding := false
 var wall_normal := Vector3.ZERO
 var wall_rides: Array = []
 
-## On a rail or ledge's line (not on_snow, not in the air). The lean (rad, + right) the steer holds
-## against; the metres slid and the speed along the line. Grinds since place() (see the signal).
+## Active grind state, balance lean (rad, + right), distance slid (m), speed (m/s), and history.
 var grinding := false
 var grind_lean := 0.0
 var grind_m := 0.0
 var grind_v := 0.0
 var grinds: Array = []
-## Manuals, and each time the edge let go of the snow for SLIDE_MIN_S since place(): {t, pos, s,
-## pitch_deg (the steepest snow it slid on), side_deg (the most of that across the plank), turn
-## (a turn took the edge, not the slope)}.
+## Completed manuals and prolonged edge-slide events recorded since place().
 var manuals: Array = []
 var slides: Array = []
 
@@ -287,7 +240,7 @@ var _touch_vn := 0.0        # ... and its part into the snow (m/s)
 var _down_s := 0.0
 var _was_jump := false
 var _launched := false
-var _let_go := false        # past a corner with no snow beyond it: the frame moves as a flight's (task I13)
+var _let_go := false        # True while detaching cleanly past a built corner with no snow ahead.
 var _figure_pose := RiderFigure.Pose.new()
 var _ride: Dictionary = {}  # the wall ride under way
 var _topped := false        # gone over a wall's top, and not down yet ...
@@ -328,11 +281,11 @@ var _change_to: Resource = null
 var _ride_profile: Resource = null  # what the skins went on over: a free-ride's is a copy with its own push
 var _walk_v := 0.0          # m/s the skier's stride has built up to on skins
 var _tuck_wait := false     # W held through a change-over back to riding: it counts once let go
-## m of height the step-up may gain before only skins climb on (task D4): INF, the default, is no budget, which every run,
-## event and test_runs.gd's ride has. A free-ride sets ride.gd's STEP_UP_M through ride.tour_allowed. place() keeps it.
+## Vertical climb budget (m) allowed via uphill stepping before skins are required.
+## Defaults to INF (unlimited) for runs and events, and persists across place().
 var climb_budget := INF
-## What is left of it: what the rider gains climbing at walking pace or slower spends it, and riding down gives it back,
-## metre for metre, up to climb_budget (_count_climb()). place() keeps it too, so a put-back doesn't rest the legs.
+## Remaining vertical climb budget (m). Spent when climbing at or below WALK_V and
+## replenished meter for meter when descending. Persists across place().
 var climb_left := INF
 var _real_drop := false     # placed to fall for real: its first tick marks what's down, then trick keys count ...
 var _come_down := false     # ... as they do once the snow is met since place(), or a web taken (_gate_tricks()) ...
@@ -362,10 +315,8 @@ func _ready() -> void:
 	_add_figure()
 
 
-## What the rider is doing, read from its flags in the order _physics_process() gives them. Down comes first: a fallen
-## rider's frame is its slide, which sinking only slows, and it stays down in the water. Sunk, changing over and skins
-## take the keys as down does. Then a wall ride and a grind, which take the frame before the snow or the air does, and a
-## web, which either of them lets go (web.gd); then the snow or the air. It reads the flags and changes nothing.
+## Returns the rider's current Mode from its physics flags in _physics_process() priority order.
+## Read-only query with no side effects.
 func mode() -> Mode:
 	if fallen:
 		return Mode.DOWN
@@ -384,13 +335,12 @@ func mode() -> Mode:
 	return Mode.SNOW if on_snow else Mode.AIR
 
 
-## Whether it can step out of its bindings (scripts/walker.gd): up on the snow, riding, on skins or held by a web's tow,
-## on what it's standing on, and about stopped.
+## Returns true if the rider is nearly stopped on snow and eligible to step out on foot.
 func can_step_out() -> bool:
 	return on_snow and not on_water and velocity.length() <= GETUP_V and mode() in [Mode.SNOW, Mode.SKINS, Mode.ROPE]
 
 
-## Clicked in by the walker: where it stood, on what it stood on, at a standstill, with no air before the snow.
+## Places the rider from on-foot mode directly onto the surface at pos with zero initial air.
 func click_in(pos: Vector3, facing: Vector3) -> void:
 	place(pos, facing)
 	velocity = Vector3.DOWN  # to meet what's here: place() leaves no floor, and only a slide finds one
@@ -401,7 +351,7 @@ func click_in(pos: Vector3, facing: Vector3) -> void:
 		ground_normal = get_floor_normal()
 
 
-## Stand still at pos with the skis pointing along facing (horizontal part).
+## Resets all rider physics, trick, grind, wall, and history state at pos facing horizontally.
 func place(pos: Vector3, facing: Vector3) -> void:
 	if profile.on_skins():  # put back anywhere, it rides: it can change over again
 		profile = riding_profile()  # which ends a change-over back to riding, as _settle_tour() ends one onto skins
@@ -505,16 +455,14 @@ func _forget_contacts() -> void:
 	velocity = Vector3.ZERO
 
 
-## Placed to fall for real, as out of a heli's door, rather than to come down on the snow it was placed over: an air like any other, in
-## which a key pressed counts and can crash it. A key already down as it starts stays dead until let go, as at any start.
+## Marks the current placement as an intentional drop (for example out of a helicopter)
+## so newly pressed trick keys take effect immediately while pre-held keys stay gated.
 func drop_for_real() -> void:
 	_real_drop = true
 
 
-## A start is 0.15 m of air (course.gd's START_OVER_M), too short for any trick, and a flip held through it crashes the rider at
-## the gate. So until the rider has come down, what a driver reads for a trick counts for nothing, and a key held across that moment
-## stays dead until it is let go: a player presses again. A web taken in the drop is the one real air a start can lead to (README, Tricks, landings and crashes). This
-## sits between a driver and the rider: a test that sets these fields by hand, with no driver, flies as it asks.
+## Ignores driver trick inputs until first touchdown (or web attach) so keys held across
+## a start drop cannot trigger unintended tricks or crashes.
 func _gate_tricks() -> void:
 	_come_down = _come_down or on_snow or rope != null
 	if _come_down and _held_tricks.is_empty():
@@ -527,7 +475,7 @@ func _gate_tricks() -> void:
 	_come_down = _come_down or _real_drop
 
 
-## What this reading of a trick key counts for. Held the other way (I for K) is a new press; further the same way is the same one.
+## Filters one trick axis through the held-key gate. Releasing or reversing direction clears it.
 func _through_gate(key: String, read: float) -> float:
 	if read == 0.0:
 		_held_tricks.erase(key)
@@ -541,9 +489,8 @@ func _through_gate(key: String, read: float) -> float:
 	return read
 
 
-## The web key as whoever holds it set it, before down, sunk, a change-over or skins clear it: let go, it is a fresh
-## press next time, with no retry wait left from a miss; held through a release the web made by itself (web.gd), it
-## counts for nothing until it is let go. A test that sets `web` by hand goes through this too.
+## Gates the web input so releasing clears retry cooldowns and an automatic release requires
+## a fresh press before firing again.
 func _gate_web() -> void:
 	if not web:
 		_web_dead = false
@@ -656,11 +603,8 @@ func _physics_process(delta: float) -> void:
 	_pose(delta)
 
 
-## Whether this contact is a wall to ride: wall_ride held, up and lined up with the travel as for a
-## landing, crossing the ground at WALL_RIDE_V or more and no more than WALL_RIDE_DEG off the wall,
-## between WALL_RIDE_INTO and WALL_CRASH_V into it, on something built (a StaticBody3D, as web.gd asks of an anchor:
-## not a streamed trunk or bough, whose collider is the TreeCollision node, nor the Terrain3D node's ground) that stands
-## WALL_RIDE_H over the soles.
+## Returns true if the collision c is a rideable built wall (StaticBody3D, at least
+## WALL_RIDE_H tall, approached within WALL_RIDE_DEG and between WALL_RIDE_INTO and WALL_CRASH_V).
 func _can_ride_wall(c: KinematicCollision3D, v: Vector3) -> bool:
 	var n := c.get_normal()
 	if not (wall_ride or rope != null) or fallen or sunk or absf(n.y) >= WALL_RIDE_NY or not c.get_collider() is StaticBody3D:  # a web asks for no key: the swing ends on the wall instead of in it
@@ -870,16 +814,15 @@ func _floor_is_water() -> bool:
 	return c is CollisionObject3D and (c.collision_layer & WATER_LAYER) != 0
 
 
-## Deceleration (m/s²) of the plank planing at speed spd. Lift goes with v² times the trim, so the
-## trim that carries the rider is trim_max (v_plane / spd)²; the lift tilted back by it costs
-## g tan(trim), and skin friction on the wetted base adds the rest.
+## Returns hydrodynamic deceleration (m/s²) while planing on water at speed spd.
+## Combines induced drag from trim angle (g * tan(trim)) with wetted skin friction.
 func planing_drag(spd: float) -> float:
 	var trim: float = profile.trim_max * pow(profile.v_plane / maxf(spd, profile.v_plane), 2.0)
 	return G * tan(trim) + 0.5 * RHO_WATER * profile.cf_wet * profile.wet_area * spd * spd / MASS
 
 
-## Which edge the chest faces: + the right, - the left, 0 forward (skis). A board ridden switch
-## faces the other way from its stance.
+## Returns which edge the rider's chest faces: +1 right, -1 left, or 0 forward (skis).
+## Flips sign when riding a board switch.
 func chest() -> int:
 	return -profile.stance if riding_switch else profile.stance
 
@@ -1121,7 +1064,7 @@ func _unlock_grind() -> void:
 	grind_lean = 0.0
 
 
-## The steer that rights the lean, for a driver that only wants to stay on.
+## Returns the steering input (-1..1) that counteracts the current grind lean for autopilot drivers.
 func balance_steer() -> float:
 	return clampf(-grind_lean * 4.0, -1.0, 1.0)
 
@@ -1151,20 +1094,8 @@ func _snap_holds(delta: float) -> bool:
 	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
 
 
-## Whether this frame lets go of the snow before its slide (task I13): on something built, a deck, a roof, a stair or
-## a ledge, when no snow is in the snap's reach where the velocity takes the soles next frame (where _snap_holds() looks
-## from the end of this frame's move); and on through the first LAND_AIR_S of the flight that starts, while it stays so.
-## Such a frame moves as a flight's, with no floor to find. Otherwise the body's contact with the corner reads as a floor
-## up to floor_max_angle round it, and the rider keeps its speed along that: Godot's own snap in the slide, which pulls a
-## body going level or down onto the corner, is one way; the safe margin, which reaches the corner from a body a few
-## centimetres short of it or past it (and still does with the snap's length at 0), is the other. Off a 2 m ledge at
-## 13.9 m/s the first turned 13.8 m/s level into 11.1 m/s down the face, and at 19.7 m/s the margin turned it 3° down. A
-## touchdown sooner than LAND_AIR_S is no landing, and here it could only be on the corner. A curb or a stair with snow in
-## reach past it holds; so do the terrain, whose snap _snap_holds() keeps (letting go there too threw riders off steps
-## on Capitol Hill, Pike Street and at Crystal that they had ridden down, and added five falls), and every feature
-## (features.gd): a takeoff's lip _snap_holds() lets go by its own rule, and a berm, a roller or a race's bank is shaped
-## snow, whose top a rider who rides up its wall meets going up and away from it (letting go there threw the Admiral
-## Way cross's riders off its berms at up to 20 m/s upward, and one into a building).
+## Returns true when floor snapping should detach before move_and_slide() off a built edge
+## (deck, roof, stair, or ledge) with no snow within snap reach ahead, preventing corner pull-down.
 func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	if _launched:
 		return false
@@ -1173,12 +1104,8 @@ func _lets_go(was_on_snow: bool, delta: float) -> bool:
 	return not _snow_in_reach(global_position + velocity * 2.0 * delta) and _on_built()
 
 
-## Whether the floor under the soles is built, and not shaped snow: neither the body's nearest contact under it nor
-## what lies straight under the soles' centre within the snap's reach is the terrain, which is Terrain3D's own collider
-## (no CollisionObject3D) or the HeightMapShape3D that collider is made of, as the tests and a race's ground strip make it,
-## nor a feature on FEATURE_LAYER. On the snow beside a model the model's edge can be the nearest contact, a millimetre
-## under the body with the snow 2 cm under the soles (task I13's review, Volunteer Park on the board). Jolt's overlap
-## query meets no trimesh, so the centre's floor is found as the snow ahead is, with SNOW_BALL dropped through the reach.
+## Returns true if the surface directly beneath the rider is built geometry rather than
+## terrain heightmaps or shaped snow features.
 func _on_built() -> bool:
 	var under := KinematicCollision3D.new()
 	if not test_move(global_transform, Vector3.DOWN * FLOOR_SNAP, under):
@@ -1416,8 +1343,7 @@ func _start_air(n: Vector3) -> void:
 	_settle_deck()
 
 
-## A flick sets where the deck is going; it turns there at FLICK_RATE, under a rider who holds its own
-## heading, and the feet come back on it when it arrives.
+## Advances a bindingless deck toward its flicked roll and yaw targets at FLICK_RATE.
 func _turn_deck(dt: float) -> void:
 	if deck_flip != 0 and _was_flip == 0:
 		_deck_roll_to += deck_flip * TAU
@@ -1516,10 +1442,8 @@ func _track_slide(off_slope: bool, off_turn: bool, across: float, n: Vector3, dt
 	_slide.turn = _slide.turn and not off_slope
 
 
-## The velocity a jump let go with `held` s of charge leaves the snow with, from v on snow whose normal is n: the pop
-## (JUMP_MIN to JUMP_MAX as it charges) halfway between the normal and straight up. Riding up a kicker or a rise, the jump
-## is a pop off its lip: square off the snow and no more than skiers manage there (McNeil et al.), so that a landing
-## shaped for the jump's own flight stays soft. _on_snow() jumps with it, and the autopilot's hop at a step plans with it.
+## Returns the takeoff velocity produced by releasing a jump charged for held seconds on a
+## surface with normal n. Capped to POP_LIP perpendicular to the surface when riding up a lip.
 func popped(v: Vector3, n: Vector3, held: float) -> Vector3:
 	var pop := lerpf(JUMP_MIN, JUMP_MAX, held / CHARGE_S)
 	var dir := n.lerp(Vector3.UP, 0.5).normalized()
@@ -1529,8 +1453,7 @@ func popped(v: Vector3, n: Vector3, held: float) -> Vector3:
 	return v + dir * pop
 
 
-## Whether a boost pushes now: tucked riding the snow (or towed on it by a web), and not braking, planing or in a manual.
-## Sunk is left out with down: the physics has already cleared a sunk rider's tuck, so that changes nothing.
+## Returns true if boost thrust can currently apply (tucked on snow, not braking, planing, or in a manual).
 func can_boost() -> bool:
 	return on_snow and mode() in [Mode.SNOW, Mode.ROPE] and tuck and not brake and not on_water and not _manual
 
@@ -1545,18 +1468,18 @@ func _count_climb(v: Vector3, fwd: Vector3, dt: float) -> void:
 		climb_left -= v.y * dt
 
 
-## Whether this plank takes skins, or has them on.
+## Returns true if the current equipment supports climbing skins (or already has them attached).
 func can_tour() -> bool:
 	return profile.on_skins() or profile.skins_path != ""
 
 
-## On skins, or changing back from them: the profile is the skins' (`ride_path` says what it rides on).
+## Returns true if the rider currently has a skins profile equipped.
 func on_skins() -> bool:
 	return profile.on_skins()
 
 
-## The plank this rider rides on: its profile, or on skins the one they went on over. A skins' ride_path is
-## the stock plank's, which would lose a free-ride's copy with its own push.
+## Returns the downhill riding profile corresponding to the current setup, preserving any
+## modified free-ride profile copy that skins were placed over.
 func riding_profile() -> Resource:
 	if not profile.on_skins():
 		return profile
@@ -1565,17 +1488,18 @@ func riding_profile() -> Resource:
 	return load(profile.ride_path)
 
 
+## Returns true while transitioning between downhill riding and climbing skins.
 func changing_over() -> bool:
 	return tour == Tour.TO_SKINS or tour == Tour.TO_RIDING
 
 
-## On skins and striding: W is walking it (ride.gd's time lapse).
+## Returns true when actively striding uphill on climbing skins.
 func walking() -> bool:
 	return profile.on_skins() and _walk_v > 0.0
 
 
-## Starts changing over, from riding to skins or back; only standing on the snow, or slow enough to
-## stop within a step or two. Returns whether it started. See _changing().
+## Starts a touring transition between riding and climbing skins if stopped or below CHANGE_V
+## on snow. Returns true if the transition started.
 func change_over() -> bool:
 	if not can_tour() or not on_snow or on_water or velocity.length() > CHANGE_V or mode() not in [Mode.SNOW, Mode.SKINS, Mode.ROPE]:
 		return false
@@ -1623,8 +1547,7 @@ func _settle_tour() -> void:
 	_tuck_wait = false
 
 
-## Skins on at once, with no change-over: for a rider just placed (Ride.tour_from). Returns whether
-## this plank has them.
+## Equips climbing skins immediately without a transition delay. Returns true if supported.
 func put_on_skins() -> bool:
 	if profile.skins_path != "":
 		var over: Resource = profile
@@ -1653,12 +1576,8 @@ func _changing(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	return v
 
 
-## A frame on skins. Tuck walks, at the profile's pace for the plank's pitch, up to where the nap lets
-## go; the stride builds at the push's rate, and it carries the rider up against the pull rather than
-## adding to it. Across the plank the edges hold, as on any plank. Along it, gravity acts against the
-## nap's friction: mu_glide going forward, and going back whatever holds a plank pitched at
-## skin_hold_deg. So below that pitch a plank stands still with nothing held, and past it, it slips
-## back. No jump or trick input reaches here: _physics_process() clears them on skins.
+## Integrates one physics frame on climbing skins: forward Munter walking pace up to
+## skin_hold_deg, backward grip up to skin_hold_deg, and normal edge grip across the plank.
 func _skin(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	heading = heading.rotated(Vector3.UP, -steer * profile.turn_slow * dt)
 	var fwd := (heading - n * heading.dot(n)).normalized()
@@ -1691,24 +1610,21 @@ func _spot(dt: float) -> void:
 		_spot_up = _spot_up.slerp(below, 1.0 - exp(-SPOT_RATE * dt)).normalized()
 
 
-## The body's up: the snow it lines up with, turned forward by the flip.
+## Returns the rider's world-space up vector, aligned with the spotted landing normal and pitched by flip angle.
 func body_up() -> Vector3:
 	var fwd := (heading - _spot_up * heading.dot(_spot_up)).normalized()
 	return _spot_up * cos(_air_pitch) + fwd * sin(_air_pitch)
 
 
-## The tricks in this air so far, by name (see trick_names()).
+## Returns the list of trick names performed so far during the current air or active manual.
 func air_tricks() -> Array:
 	if on_snow:
 		return [_manual_name()] if _manual and clock - _manual_t >= MANUAL_MIN_S else []
 	return trick_names(rad_to_deg(_air_yaw), rad_to_deg(_air_pitch), _grabs, profile, _air_chest, _air_switch, _deck_tricks())
 
 
-## Names for an air's rotation and grabs: whole flips ("Backflip", "Double frontflip"), the spin
-## in half turns ("360"; on a board "Frontside 360" or "Backside 360" by which way the chest led,
-## see rider_profile.gd), each counted once it is within LAND_TOL_DEG of whole, with "Switch" in
-## front when the air was taken riding switch; then what the deck did (_deck_tricks()); then the grabs
-## held at least GRAB_MIN_S.
+## Formats trick names for completed flips, half-turn spins, deck tricks, and qualifying grabs.
+## Rotations within LAND_TOL_DEG of a full increment count, with "Switch " prefixed when taken switch.
 static func trick_names(spin_deg: float, flip_deg: float, grabs: Array, prof: Resource = null,
 		chest_side := 0, switch := false, deck: Array = []) -> Array:
 	var names := []
@@ -1754,9 +1670,8 @@ func _deck_tricks() -> Array:
 	return ["%d %s" % [halves * 180, flip_name]]
 
 
-## Touching down after an air: the equivalent fall height from the speed into the snow, and the
-## skis and body against the travel and the slope. A clean or hard landing rides on (one come down
-## backwards has its skis brought round, at a cost); a crash puts the rider down.
+## Evaluates a touchdown after air time, computing EFH, alignment, speed loss, and switch state.
+## Emits landed and triggers _crash() if tilt, yaw, deck catch, or EFH exceeds limits.
 func _land(v: Vector3, n: Vector3) -> Vector3:
 	var efh := _touch_vn * _touch_vn / (2.0 * G)
 	var tilt := rad_to_deg(body_up().angle_to(n))
@@ -1842,8 +1757,8 @@ func _crash(why: String, info: Dictionary) -> void:
 	crashed.emit(c)
 
 
-## Knocked down by another rider (scripts/rivals.gd): a grind or a wall ride ends first, with "knock", its
-## velocity changes by push, and it is down as after any crash.
+## Knocks the rider down from contact with another rider, ending any active grind or wall ride,
+## applying the velocity impulse push, and triggering a crash.
 func knock_down(by: String, push: Vector3) -> void:
 	if grinding:
 		_leave_grind("knock", GRIND_SKIP_S)
@@ -1942,8 +1857,7 @@ func _pose(delta: float) -> void:
 	figure.pose(p, delta)
 
 
-## A readable name for what the rider touched: a glb's collider is a StaticBody3D under the
-## model's mesh node, so the model's name comes from its parents.
+## Returns a readable label for a collided object, including parent names for imported StaticBody3D meshes.
 static func collider_name(who: Object) -> String:
 	if not who is Node:
 		return str(who)

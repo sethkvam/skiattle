@@ -1,57 +1,76 @@
 extends RefCounted
-## The career's goals (task Q2, docs/GAME_LOOP.md section 3): each map is a peak opened SSX 3's way, any one of its goals
-## opening the next map's bus ("Ten hours"); medals open the rider profiles, the snowboard first; and the city's goal opens
-## the heli ("Rewards"). The goals are data, events.json's goals block. This file reads them against the career file
-## (Events.Career), the runs the keys drove, the spot book and the secret buildings found, and needs no map of its own: ride.gd keeps
-## a Progression for the map it is on, and the run picker (run_picker.gd) shows what it closes and the goals that open it.
+## Career progression goals and unlock rules for maps, rider profiles, and the helicopter.
 ##
-## Career mode closes what a goal opens; Free mode opens everything, as SSX Tricky's Single Event stands beside its World
-## Circuit, the one mode that unlocks tracks [MAN-T]. The switch is kept with the rider pick (ride.gd's rider.json) and
-## starts in Career. In either mode a goal met goes in the career file (Career.goals) with the time it was met, and stays
-## met: a rebuilt spot book, or a run's bests moving, closes nothing again. Only Career says so, on the results line.
+## Maps unlock sequentially like peaks in SSX 3: completing any one goal on a map
+## opens the bus to the next map. Earning medals across distinct events unlocks
+## additional rider profiles (starting with the snowboard), and completing any
+## Seattle goal opens free-ride helicopter drops. Goal definitions live in
+## events.json's "goals" block and are evaluated against the career save
+## (Events.Career), manually driven run times, the spot book, and discovered
+## secret buildings.
 ##
-## The goal kinds, each a row of a map's "goals" in events.json:
-##   - medals: a medal, clean or assisted (Career.best_medal()), in each of its events.
-##   - spots: more than share_pct % of the spot book's reachable spots found (spot_book.gd's reachable_count(), whose
-##     count comes from the map), by the ways listed in "how", and secrets secret buildings found (scripts/secrets.gd).
-##   - time: a time on its course under under_s, on any rider and in either category, on a run the keys drove all of
-##     (Career.driven): beating the autopilot's time with P on would be the autopilot's.
-##   - score: a best score in its event, in either category, of at least at_least: a number, or a medal's name for that
-##     medal's threshold in the event.
-##   - every_run: a time on every run of its map, on any rider, each on a run the keys drove all of; it can only be met
-##     there, where the runs are. Career.driven keys a run by its map, as two maps share run names.
+## Career mode enforces locks, while Free mode opens every map, profile, and the
+## helicopter (saved alongside rider selection in rider.json, defaulting to
+## Career). Goals met in either mode are permanently recorded in Career.goals
+## with their completion timestamp so later data rebuilds never re-lock content.
+## Only Career mode announces newly completed goals on the results screen.
+##
+## Supported goal kinds (each an entry in a map's "goals" array in events.json):
+##   - medals: earn any medal (clean or assisted) in every listed event.
+##   - spots: discover strictly more than share_pct % of reachable street spots
+##     (filtered by "how") plus at least the required number of secret buildings.
+##   - time: complete the named course under under_s on any profile with manual
+##     controls throughout (recorded in Career.driven, excluding autopilot runs).
+##   - score: achieve at least at_least points in the named event (numeric score
+##     or a medal tier name resolving to that event's threshold).
+##   - every_run: record a manually driven time on every run of the goal's map.
 
 const Bests = preload("res://scripts/bests.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Scoring = preload("res://scripts/scoring.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
 
-const CAREER := "career"  # the switch's two values in rider.json's "mode"
+## Saved mode string for Career mode (locks enforced) in rider.json.
+const CAREER := "career"
+## Saved mode string for Free mode (all maps, profiles, and helicopter unlocked) in rider.json.
 const FREE := "free"
-const MEDALS := ["gold", "silver", "bronze"]  # Events.MEDALS: this file is loaded by events.gd's readers, not by it
+## Valid medal tier names (mirrored from Events.MEDALS to avoid a cyclic preload).
+const MEDALS := ["gold", "silver", "bronze"]
+## English ordinal words for small medal unlock counts in profile_goal().
 const ORDINALS := ["first", "second", "third", "fourth", "fifth"]
 
 
-## One map's progression: what its goals have opened, read against the career, for the ride on the map it is on.
+## Evaluates map, profile, and helicopter unlock state for the active map against a career save.
 class Progression:
-	var data := {}               # events.json's goals block: {about, maps: [{map, opens, goals} or {map, finale}], profiles, heli}
-	var events := {}             # event id -> its events.json entry
-	var venues := {}             # map key -> its name (events.json's venues)
-	var career                   # Events.Career
-	var profiles: Array = []     # the rider profiles in the menu's order (ride.gd's profiles), the first always open
-	var map := "seattle"         # the map the ride is on
-	var courses: Array = []      # its runs, for every_run
-	var book                     # its spot book (scripts/spot_book.gd), or null off the city
-	var world                    # Survival.CityWorld for the book's reach rule, or null
-	var secrets_path := ""       # where the secret buildings found are kept (Secrets.save_path)
-	var career_mode := true      # the switch: true closes what the goals open
+	## Deep copy of events.json's goals block ({about, maps, profiles, heli}).
+	var data := {}
+	## Map from event ID to its events.json dictionary.
+	var events := {}
+	## Map from map key to display venue name (from events.json's venues).
+	var venues := {}
+	## Active Events.Career save instance evaluated and updated by this progression tracker.
+	var career
+	## Rider profile entries in menu order (index 0 is always unlocked).
+	var profiles: Array = []
+	## Key of the currently loaded map (e.g. "seattle", "stevens", "crystal", "baker").
+	var map := "seattle"
+	## Course list on the currently loaded map, used to evaluate every_run goals.
+	var courses: Array = []
+	## Active map's SpotBook instance, or null on maps without a spot book.
+	var book
+	## Survival.CityWorld geometry helper used to test spot reachability, or null.
+	var world
+	## File path where discovered secret buildings are stored (Secrets.save_path).
+	var secrets_path := ""
+	## True in Career mode (locks enforced), false in Free mode (everything open).
+	var career_mode := true
 
-	## How many spots the goal asks for out of reachable: more than share_pct % of them, as SSX 3's "collect more than 30% of
-	## the Crystals" [MAN-3]. In whole numbers, so 30 % of 1,310 asks for 394, not 393.
+	## Returns the integer spot count strictly exceeding share_pct % of reachable spots.
+	## Uses integer math so 30% of 1,310 requires 394 rather than 393.
 	static func spots_needed(reachable: int, share_pct: int) -> int:
 		return reachable * share_pct / 100 + 1
 
-	## The distinct events with a medal in a career's medals, either category: what opens the profiles.
+	## Counts distinct events holding at least one clean or assisted medal in medals.
 	static func medal_count(medals: Dictionary) -> int:
 		var ids := {}
 		for k: String in medals:
@@ -60,20 +79,20 @@ class Progression:
 			ids[k.trim_prefix(Bests.ASSISTED_PREFIX)] = true
 		return ids.size()
 
-	## The secret buildings found, from the file scripts/secrets.gd keeps them in ({"found": {id: {unix}}}).
+	## Returns the number of secret buildings recorded in the JSON file at path.
 	static func secrets_found(path: String) -> int:
 		var d = WholeFile.read_json(path)
 		return d.get("found", {}).size() if d is Dictionary and d.get("found") is Dictionary else 0
 
-	## Every key a run on map can sit under in Career.driven, one for each rider: the map, then the run's best_key()
-	## (timed_ride.gd), its name on the first profile, its name and the rider's after it on the others.
+	## Builds all Career.driven lookup keys for run on on_map across every profile in riders.
+	## The first profile uses "<map>/<run>" and subsequent profiles use "<map>/<run> [<profile>]".
 	static func driven_keys(on_map: String, run: String, riders: Array) -> Array:
 		var out := []
 		for i in riders.size():
 			out.append("%s/%s" % [on_map, run if i == 0 else "%s [%s]" % [run, riders[i].name]])
 		return out
 
-	## Each goal also knows its row's map, as "map", which every_run reads.
+	## Initializes progression metadata from parsed events_data and tags each goal with its map key.
 	func _init(events_data: Dictionary) -> void:
 		data = events_data.get("goals", {}).duplicate(true)
 		venues = events_data.get("venues", {})
@@ -83,34 +102,35 @@ class Progression:
 			for g: Dictionary in r.goals:
 				g.map = r.map
 
-	## The map rows that have goals, in events.json's order.
+	## Returns all map progression rows that define goals, in events.json order.
 	func rows() -> Array:
 		return data.get("maps", []).filter(func(r: Dictionary) -> bool: return r.has("goals"))
 
-	## The row whose goals open the bus to map key, or {}.
+	## Returns the map row whose goals unlock map key, or {} if key has no prerequisite row.
 	func row_opening(key: String) -> Dictionary:
 		for r in rows():
 			if r.opens == key:
 				return r
 		return {}
 
-	## Whether a goal has been met, as the career file keeps it.
+	## Returns true if goal g has been recorded as met in career.goals.
 	func met(g: Dictionary) -> bool:
 		return career.goals.has(g.id)
 
-	## Whether the bus to map key is open by the goals, whatever the switch says: Seattle always, another map once a goal
-	## of the map before it is met and that map is open itself, so the peaks open in order.
+	## Returns true if map key is unlocked by completed career goals (ignoring career_mode).
+	## Maps without a prerequisite (such as Seattle) are always open, and later maps require
+	## their prerequisite map to be open with at least one of its goals met.
 	func opened(key: String) -> bool:
 		var r := row_opening(key)
 		if r.is_empty():
 			return true
 		return opened(r.map) and r.goals.any(met)
 
-	## Whether the bus to map key boards: in Free mode always, in Career once the goals open it.
+	## Returns true if the bus to map key can be boarded (always true in Free mode).
 	func map_open(key: String) -> bool:
 		return not career_mode or opened(key)
 
-	## Whether the heli flies (R3): in Free mode always, in Career once a goal of the map events.json names is met.
+	## Returns true if free-ride helicopter drops are unlocked (always true in Free mode).
 	func heli_open() -> bool:
 		var on: String = data.get("heli", "")
 		if not career_mode or on == "":
@@ -120,23 +140,23 @@ class Progression:
 				return r.goals.any(met)
 		return true
 
-	## How many medals this profile kind needs, 0 for none (skis, or a kind the goals don't list).
+	## Returns the medal count required to unlock equipment profile kind, or 0 if always open.
 	func medals_for(kind: String) -> int:
 		for p in data.get("profiles", []):
 			if p.kind == kind:
 				return int(p.medals)
 		return 0
 
+	## Returns true if equipment profile kind is unlocked (always true in Free mode).
 	func profile_open(kind: String) -> bool:
 		return not career_mode or medal_count(career.medals) >= medals_for(kind)
 
-	## Why a closed profile is closed: "your first medal opens it".
+	## Returns a short unlock hint for locked profile kind (e.g. "your first medal opens it").
 	func profile_goal(kind: String) -> String:
 		var n := medals_for(kind)
 		return "your %s medal opens it" % (ORDINALS[n - 1] if n <= ORDINALS.size() else "%dth" % n)
 
-	## Why the bus to route key is closed, or "" when it boards: the goals that open it, one to a line, with how far the
-	## career has got on each.
+	## Returns a multi-line explanation of the goals needed to open map key, or "" if already open.
 	func closed_why(key: String) -> String:
 		if map_open(key):
 			return ""
@@ -150,11 +170,12 @@ class Progression:
 			lines.append("  · %s" % goal_text(g))
 		return "\n".join(lines)
 
+	## Returns the display venue name for map key, falling back to key itself.
 	func venue(key: String) -> String:
 		return String(venues.get(key, key))
 
-	## Checks every goal not yet met against the career, keeps those now met in the career file, and returns what they
-	## open, a line each, for the results line of the run that met them. A profile opened by a medal says so too, once.
+	## Evaluates all unmet goals and locked profiles, persists newly met entries to career,
+	## and returns unlock announcement lines (empty in Free mode where nothing was locked).
 	func check() -> Array:
 		var said := []
 		for r in rows():
@@ -174,9 +195,9 @@ class Progression:
 				said.append("The %s is open: pick it over the runs." % String(p.name).to_lower())
 		if not said.is_empty():
 			career.save()
-		return said if career_mode else []  # Free closed nothing, so opens nothing
+		return said if career_mode else []  # Free mode locks nothing, so it suppresses unlock banners.
 
-	## Whether goal g is met now, by what the career, the bests, the spot book and the secrets hold.
+	## Evaluates whether goal g's live criteria are currently satisfied by the career and world state.
 	func now_met(g: Dictionary) -> bool:
 		match g.kind:
 			"medals":
@@ -194,24 +215,25 @@ class Progression:
 				return map == g.map and not courses.is_empty() and runs_timed() == courses.size()
 		return false
 
-	## The fastest the keys drove a run on map, any rider, either category, or INF.
+	## Returns the fastest manually driven time for run on on_map across all profiles, or INF.
 	func best_time(on_map: String, run: String) -> float:
 		var top := INF
 		for k in driven_keys(on_map, run, profiles):
 			top = minf(top, float(career.driven.get(k, INF)))
 		return top
 
-	## The best score in an event, either category, or -INF.
+	## Returns the highest recorded score for event id across clean and assisted categories, or -INF.
 	func best_score(id: String) -> float:
 		var b: Dictionary = career.best.get(id, {})
 		return maxf(float(b.get("score", -INF)), float(b.get(Bests.key_in("score", Bests.ASSISTED), -INF)))
 
+	## Resolves the target point threshold for a "score" goal (numeric value or medal tier name).
 	func score_needed(g: Dictionary) -> float:
 		var at = g.at_least
 		return float(events.get(g.event, {}).get("medals", {}).get(at, INF)) if at is String else float(at)
 
-	## Whether a goal not yet met, in Career, would count a time on this map's run of that name: the results line says when
-	## P kept it from counting (timed_ride.gd).
+	## Returns true if an unmet Career goal on the current map depends on a manual time for run.
+	## Used to warn the player when autopilot prevented a timed run from counting toward a goal.
 	func times_count(run: String) -> bool:
 		if not career_mode:
 			return false
@@ -221,11 +243,11 @@ class Progression:
 					return true
 		return false
 
-	## How many of this map's runs the keys have driven.
+	## Returns the number of courses on the current map that have a manually driven best time.
 	func runs_timed() -> int:
 		return courses.filter(func(c) -> bool: return best_time(map, c.name) < INF).size()
 
-	## Goal g as a line: what it asks, and with progress how far the career has got.
+	## Formats goal g as a human-readable description, optionally appending live progress.
 	func goal_text(g: Dictionary, progress := true) -> String:
 		match g.kind:
 			"medals":
@@ -263,4 +285,3 @@ class Progression:
 		if names.size() < 2:
 			return "".join(PackedStringArray(names))
 		return "%s and %s" % [", ".join(PackedStringArray(names.slice(0, -1))), names[-1]]
-

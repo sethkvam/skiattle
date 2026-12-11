@@ -1,42 +1,60 @@
 extends RefCounted
-## Ghosts (task X1): a rider recorded as snapshots and drawn again.
+## Ghost recording, interpolation, file persistence, and non-colliding playback.
 ##
-## A snapshot is one rider at one moment, FIELDS floats in a PackedFloat32Array:
-##   t (s), x, y, z (m), yaw (rad, of the heading), nx, nz (the normal the body lines up with; ny follows),
-##   steer, air_s (s), air_pitch (rad), flags (the FLAG_ bits).
-## That is what the rider's figure takes (rider_figure.gd's Pose), bar the velocity, which comes from the
-## positions either side. snapshot() takes one off a rider, a Track holds them in time order and gives the
-## rider's state at any time between them (at()), and draw() poses a figure with it. A run is recorded at every
-## physics frame; another stream (M1's riders at 20 Hz, scripts/net.gd) adds snapshots at any rate, since each carries its t.
-## A Track's file is one store_var of {version, key, kind, time_s, data}.
+## A snapshot captures one rider at one timestamp as FIELDS floats in a
+## PackedFloat32Array:
+##   t (s), x, y, z (m), yaw (rad), nx, nz (surface normal X/Z, Y reconstructed),
+##   steer, air_s (s), air_pitch (rad), flags (FLAG_* bitmask).
 ##
-## Keeper does this for a run in ride.gd: it records the run, keeps the fastest for each key in a file
-## under `folder`, and draws that one alongside the next run. A ghost is only drawn: it has no collider,
-## and no ride reads it, so it can't change a ride.
+## This provides everything RiderFigure.Pose needs except velocity, which Track.at()
+## derives from adjacent snapshot positions. Local runs record at every physics
+## frame, while networked peers stream snapshots at 20 Hz (scripts/net.gd) using
+## the same format since each sample carries its own timestamp.
+##
+## Track files store a single serialized dictionary: {version, key, kind, time_s, data}.
+## Keeper manages recording and ghost playback for ride.gd, saving the fastest
+## completed run per key and assist category. Ghost figures have no colliders and
+## cannot influence rider physics.
 
 const Bests = preload("res://scripts/bests.gd")
 const Rider = preload("res://scripts/rider.gd")
 const RiderFigure = preload("res://scripts/rider_figure.gd")
 
+## Number of float32 values packed per snapshot frame.
 const FIELDS := 11
+## Binary ghost file schema version. Files with other versions are ignored on load.
 const VERSION := 2
+## Filename extension for saved ghost tracks.
 const EXT := ".ghost"
-const SEE_THROUGH := 0.55  # how see-through a ghost's figure is
-const GAP_EVERY_S := 1.0   # s between the ghost's positions its gap is read from
-const GAP_WINDOW_M := 120.0 # m along the line the next of them is looked for
+## Visual transparency applied to ghost figures (0.0 opaque to 1.0 invisible).
+const SEE_THROUGH := 0.55
+## Sampling interval in seconds used to build the course-progress split table for gap().
+const GAP_EVERY_S := 1.0
+## Forward search window in metres along the course when projecting ghost positions for gap().
+const GAP_WINDOW_M := 120.0
+## Snapshot flag bit indicating the rider is in contact with snow.
 const FLAG_ON_SNOW := 1
+## Snapshot flag bit indicating the rider is tucked.
 const FLAG_TUCK := 2
+## Snapshot flag bit indicating the rider is braking.
 const FLAG_BRAKE := 4
+## Snapshot flag bit indicating the rider has fallen.
 const FLAG_FALLEN := 8
+## Snapshot flag bit indicating the rider is riding switch.
 const FLAG_SWITCH := 16
+## Snapshot flag bit indicating the rider is grinding a rail.
 const FLAG_GRINDING := 32
+## Snapshot flag bit indicating the rider is wall-riding.
 const FLAG_WALL := 64
+## Snapshot flag bit indicating the rider is skimming water.
 const FLAG_WATER := 128
+## Snapshot flag bit indicating the rider has sunk in water.
 const FLAG_SUNK := 256
+## Snapshot flag bit indicating the rider jumped or popped into the air.
 const FLAG_POPPED := 512
 
 
-## Rider r now, at time t on the run's clock.
+## Captures rider r's pose and flags at elapsed run time t as a FIELDS-element PackedFloat32Array.
 static func snapshot(r, t: float) -> PackedFloat32Array:
 	var p: Vector3 = r.global_position
 	var n: Vector3 = r.wall_normal if r.wall_riding else (r.ground_normal if r.on_snow else r._spot_up)
@@ -47,8 +65,8 @@ static func snapshot(r, t: float) -> PackedFloat32Array:
 	return PackedFloat32Array([t, p.x, p.y, p.z, atan2(r.heading.x, r.heading.z), n.x, n.z, r.steer, r.air_s, r._air_pitch, flags])
 
 
-## Poses figure f (a Rider that isn't riding, as make_figure() makes one) in state {pos, velocity, yaw, normal,
-## steer, air_s, air_pitch, flags}, a frame of delta s on from the last.
+## Poses non-physics figure f (created by make_figure()) from interpolated state over delta seconds.
+## Expected state keys: pos, velocity, yaw, normal, steer, air_s, air_pitch, flags.
 static func draw(f, state: Dictionary, delta: float) -> void:
 	f.global_position = state.pos
 	var p := RiderFigure.Pose.new()
@@ -75,9 +93,8 @@ static func draw(f, state: Dictionary, delta: float) -> void:
 	f.figure.pose(p, delta)
 
 
-## A figure to draw snapshots with, on the plank of that kind: a Rider with its physics off and no
-## collider, see-through unless it is another player's (net_ride.gd). A ghost's name tag is on the HUD
-## (scripts/name_tags.gd), reading Keeper.tag().
+## Instantiates a non-colliding Rider figure under root for equipment kind (e.g. "ski", "snowboard").
+## Physics processing and collision layers are disabled. Sets translucent rendering when see_through is true.
 static func make_figure(root: Node, kind: String, see_through := true) -> CharacterBody3D:
 	var f: CharacterBody3D = Rider.new()
 	var path := "res://riders/%s.tres" % kind
@@ -100,27 +117,35 @@ static func _see_through(n: Node) -> void:
 		_see_through(c)
 
 
-## Snapshots in time order.
+## Chronological sequence of rider snapshots supporting interpolation and binary serialization.
 class Track:
+	## Course and rider key identifying which run this track belongs to.
 	var key := ""
+	## Rider equipment profile kind used during the recorded run.
 	var kind := "ski"
-	var time_s := INF      # the run's time, once it is over
+	## Official finish time in seconds once the run completes (INF while unfinished).
+	var time_s := INF
+	## Flat packed float buffer storing FIELDS floats per snapshot.
 	var data := PackedFloat32Array()
 
+	## Appends one FIELDS-element snapshot to the track.
 	func add(snap: PackedFloat32Array) -> void:
 		data.append_array(snap)
 
+	## Returns the number of snapshots stored in the track.
 	func size() -> int:
 		return data.size() / FIELDS
 
+	## Returns the timestamp in seconds of snapshot index i.
 	func time_of(i: int) -> float:
 		return data[i * FIELDS]
 
+	## Returns the 3D world position of snapshot index i.
 	func position_of(i: int) -> Vector3:
 		var o := i * FIELDS
 		return Vector3(data[o + 1], data[o + 2], data[o + 3])
 
-	## The last snapshot at or before t (the first, before them all).
+	## Binary-searches for the last snapshot index at or before time t (0 if before all snapshots).
 	func index_at(t: float) -> int:
 		var lo := 0
 		var hi := size() - 1
@@ -132,7 +157,7 @@ class Track:
 				hi = mid - 1
 		return lo
 
-	## The rider's position at time t, straight between the snapshots round it, held at either end.
+	## Returns the linearly interpolated world position at time t, clamped to the track endpoints.
 	func position_at(t: float) -> Vector3:
 		var i := index_at(t)
 		if i >= size() - 1:
@@ -141,23 +166,28 @@ class Track:
 		var t1 := time_of(i + 1)
 		return position_of(i).lerp(position_of(i + 1), clampf((t - t0) / maxf(t1 - t0, 1e-6), 0.0, 1.0))
 
-	## The rider's state at time t, for draw().
+	## Returns the interpolated rider state dictionary at time t for draw().
+	## Continuous fields (pos, yaw, normal, steer) interpolate linearly while discrete fields
+	## (air_s, air_pitch, flags) snap to the nearer surrounding snapshot.
 	func at(t: float) -> Dictionary:
 		var i := index_at(t)
 		var j := mini(i + 1, size() - 1)
 		var a := i * FIELDS
 		var b := j * FIELDS
-		var f := clampf((t - data[a]) / maxf(data[b] - data[a], 1e-6), 0.0, 1.0)
-		var near := a if f < 0.5 else b  # what can't be halved, from the nearer of the two
+		var dt := maxf(data[b] - data[a], 1e-6)
+		var f := clampf((t - data[a]) / dt, 0.0, 1.0)
+		var near := a if f < 0.5 else b  # Discrete fields take the nearer snapshot.
 		var nx := lerpf(data[a + 5], data[b + 5], f)
 		var nz := lerpf(data[a + 6], data[b + 6], f)
-		var moved := position_of(j) - position_of(i)
-		return {"pos": position_at(t), "velocity": moved / maxf(data[b] - data[a], 1e-6) if j > i else Vector3.ZERO,
+		var p0 := position_of(i)
+		var p1 := position_of(j)
+		return {"pos": p0.lerp(p1, f), "velocity": (p1 - p0) / dt if j > i else Vector3.ZERO,
 				"yaw": lerp_angle(data[a + 4], data[b + 4], f),
 				"normal": Vector3(nx, sqrt(maxf(1.0 - nx * nx - nz * nz, 0.0)), nz),
 				"steer": lerpf(data[a + 7], data[b + 7], f), "air_s": data[near + 8], "air_pitch": data[near + 9],
 				"flags": int(data[near + 10])}
 
+	## Serializes this track to path. Returns true on success.
 	func save(path: String) -> bool:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
@@ -166,7 +196,8 @@ class Track:
 		f.close()
 		return true
 
-	## The track in the file at path, or null if there is none or it isn't one. Reads no objects.
+	## Loads and validates a Track from path without deserializing Godot objects.
+	## Returns null if missing, unreadable, wrong version, or malformed.
 	static func read(path: String) -> Track:
 		if not FileAccess.file_exists(path):
 			return null
@@ -186,28 +217,35 @@ class Track:
 		return t
 
 
-## Records the run under way and draws the best one kept for it. folder: where the files go.
+## Manages recording the active run and animating the saved best ghost alongside it.
 class Keeper:
+	## Scene parent node under which ghost figures are spawned.
 	var root: Node
+	## Directory path where ghost track files are saved and loaded.
 	var folder := ""
-	var recording: Track = null  # the run under way, null where there's nothing to record
-	var best: Track = null       # the ghost it races, null without one
+	## Active Track currently being recorded, or null when not recording.
+	var recording: Track = null
+	## Saved best Track currently being raced against, or null if none exists.
+	var best: Track = null
+	## Visual figure node animating best, or null when no ghost is active.
 	var figure: CharacterBody3D = null
-	var category: String = Bests.CLEAN  # of the run under way: the ghost it races, and the file it is kept in
+	## Assist category of the active run (Bests.CLEAN or Bests.ASSISTED).
+	var category: String = Bests.CLEAN
 	var _course = null
-	var _ghost = load("res://scripts/ghost.gd")  # an inner class sees the outer constants, not its functions
-	var _gap_s := PackedFloat32Array()  # the arc length the ghost had reached each GAP_EVERY_S
+	var _ghost = load("res://scripts/ghost.gd")  # Inner classes cannot call outer static functions directly.
+	var _gap_s := PackedFloat32Array()           # Course arc length reached by best at every GAP_EVERY_S.
 
+	## Creates a Keeper spawning ghosts under map_root and storing files in ghost_folder.
 	func _init(map_root: Node, ghost_folder: String) -> void:
 		root = map_root
 		folder = ghost_folder
 
-	## The file a key's ghost is kept in, one for each category (scripts/bests.gd).
+	## Returns the ghost file path for run key and assist category cat.
 	func path_of(key: String, cat := Bests.CLEAN) -> String:
 		return folder.path_join(Bests.key_in(key, cat).validate_filename() + EXT)
 
-	## A run begins: record it under key ("" for nothing) on the plank of that kind, and bring out the clean ghost
-	## kept under that key, on course c. It stays clean until the run uses an assist (assisted()).
+	## Starts recording a clean run under key ("" disables recording) on equipment kind for course c.
+	## Spawns the saved clean ghost for key if one exists.
 	func begin(key: String, kind: String, c) -> void:
 		stop()
 		category = Bests.CLEAN
@@ -219,7 +257,7 @@ class Keeper:
 		_course = c
 		_bring_out()
 
-	## The run has used an assist, so it is assisted from here on: it races the fastest assisted ghost, if any.
+	## Switches the active run to Bests.ASSISTED and swaps in the fastest assisted ghost, if any.
 	func assisted() -> void:
 		if category == Bests.ASSISTED or recording == null:
 			return
@@ -235,20 +273,20 @@ class Keeper:
 		_read_gaps(_course)
 		_ghost.draw(figure, best.at(0.0), 1.0)
 
-	## What the ghost's name tag reads: whose best it is.
+	## Returns the HUD name tag label for the active ghost.
 	func tag() -> String:
 		return "Your best" if category == Bests.CLEAN else "Your assisted best"
 
-	## Each physics frame of the ride, at time t, before the rider moves: so the rider is where it was a frame
-	## ago, and the ghost goes where it is about to be, the two a frame's move on together.
+	## Records a snapshot for rider r and advances the ghost figure at run time t over delta seconds.
+	## Called before rider physics integrates, so the snapshot records t - delta while the ghost advances to t.
 	func tick(r, t: float, delta: float) -> void:
 		if recording:
 			recording.add(_ghost.snapshot(r, t - delta))
 		if figure:
 			_ghost.draw(figure, best.at(t), delta)
 
-	## The run is over at time t. counts: whether it may stand as a best (it crossed the finish, and missed no
-	## gate). Keeps it if it beats the one kept, and the ghost goes. Returns whether it kept it.
+	## Ends recording at elapsed time t and saves the track if counts is true and faster than best.
+	## Returns true if a new ghost file was saved.
 	func finish(t: float, counts: bool) -> bool:
 		var run := recording
 		var was := best
@@ -259,7 +297,7 @@ class Keeper:
 		DirAccess.make_dir_recursive_absolute(folder)
 		return run.save(path_of(run.key, category))
 
-	## The run's over, or left: the ghost goes.
+	## Stops recording and removes any active ghost figure from the scene.
 	func stop() -> void:
 		recording = null
 		_drop_ghost()
@@ -271,8 +309,8 @@ class Keeper:
 			figure.queue_free()
 			figure = null
 
-	## How far behind (+) the ghost at arc length s and time t: t against when the ghost got to s. INF without
-	## a ghost, or past where it went.
+	## Returns the time split in seconds at course arc length s and run time t (positive = behind ghost).
+	## Returns INF if no ghost is active or s exceeds the ghost's recorded distance.
 	func gap(s: float, t: float) -> float:
 		var n := _gap_s.size()
 		if n < 2 or s > _gap_s[n - 1]:

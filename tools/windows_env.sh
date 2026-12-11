@@ -1,24 +1,19 @@
 #!/bin/sh
-# Windows only, from Git Bash: keep everything on the checkout's drive, and give the conda environment the
-# paths the Mac's has, so the README's and the Makefile's commands run as written. Run it once, before the
-# environment is created, with the Godot executable and, if you like, where the caches go:
+# Configure a drive-local environment and conda shims for Windows under Git Bash.
+# Run once before creating the conda environment so Makefile and README commands match macOS.
 #
-#   tools/windows_env.sh /d/tools/Godot_v4.7-stable_win64.exe [cache_dir]    # default .tools/cache
+#   tools/windows_env.sh /d/tools/Godot_v4.7-stable_win64.exe [cache_dir]  # default .tools/cache
 #   . .tools/windows.env
 #   micromamba create -y -p "$PWD/.tools/env" -f environment.yml
 #
-# It writes
+# Generated files:
+#   .tools/windows.env     Sets TMP, caches, PATH, and GODOT for the current shell only.
+#   .tools/env/bin/python  UTF-8 wrapper setting conda, GDAL, and PROJ variables for python.exe.
+#   .tools/env/bin/python3 Identical wrapper named python3 so tools avoid the Store stub.
+#   .tools/env/bin/make    Wrapper forwarding to Library/bin/make.exe.
 #
-#   .tools/windows.env       TMP, TEMP and every cache this project's tools use, for one shell's processes,
-#                            with no machine-wide or user-wide setting changed; PATH and GODOT too
-#   .tools/env/bin/python    python.exe with that and what activation would set, in UTF-8 mode: conda's
-#                            Windows layout has no bin/, and an interpreter started without activation has
-#                            no GDAL_DATA or PROJ_DATA and decodes text as cp1252
-#   .tools/env/bin/python3   the same, as the name the repo's tools use, ahead of the Store's stub on PATH
-#   .tools/env/bin/make      Library\bin\make.exe (environment.yml installs it on Windows only)
-#
-# tools/godot.sh and tools/validate.sh source .tools/windows.env themselves; anything else that runs Godot
-# (make play, make bench, a capture) needs it sourced first.
+# tools/godot.sh and tools/validate.sh source .tools/windows.env automatically. Source it
+# manually before running interactive commands such as make play or make bench.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -45,7 +40,7 @@ export MPLCONFIGDIR='$w\\mpl' PROJ_USER_WRITABLE_DIRECTORY='$w\\proj' PIP_CACHE_
 export MAMBA_ROOT_PREFIX='$w\\mamba\\root' CONDA_PKGS_DIRS='$w\\mamba\\pkgs'
 export XDG_CACHE_HOME='$w\\xdg\\cache' XDG_STATE_HOME='$w\\xdg\\state' XDG_DATA_HOME='$w\\xdg\\data'
 # Godot's user:// (settings, best times, logs, pipeline cache) is under APPDATA, its cache under LOCALAPPDATA,
-# and NVIDIA's GL and Vulkan shader cache goes where this says; the driver ignores LOCALAPPDATA.
+# and NVIDIA's GL and Vulkan shader cache goes here because the driver ignores LOCALAPPDATA.
 : "\${SKIATTLE_USER_APPDATA:=\$APPDATA}"; : "\${SKIATTLE_USER_HOME:=\$HOME}"
 export SKIATTLE_USER_APPDATA SKIATTLE_USER_HOME
 export APPDATA='$w\\appdata' LOCALAPPDATA='$w\\localappdata' __GL_SHADER_DISK_CACHE_PATH='$w\\shaders'
@@ -60,8 +55,8 @@ ENV
 
 cat >"$env/bin/python" <<'SHIM'
 #!/bin/sh
-# Written by tools/windows_env.sh. -X utf8 because -I ignores PYTHONUTF8; PYTHONUTF8 for the
-# subprocesses that don't pass -X themselves.
+# Written by tools/windows_env.sh. Passes -X utf8 because -I ignores PYTHONUTF8,
+# and exports PYTHONUTF8 for child processes that do not pass -X themselves.
 # cygpath: under Windows' native make pwd reads D:/..., whose colon breaks the PATH below.
 env=$(cd "$(dirname "$0")/.." && cygpath -u "$(pwd)")
 . "$env/../windows.env"
