@@ -1,64 +1,84 @@
 extends Node
-## The sound layer (autoload "Sound", task A1). It reads the rider, the ride and the bus each physics
-## frame, after they have moved, and plays what they did; it writes to none of them, so a ride comes out
-## the same with it or without it (tools/validate.sh compares the two, frame by frame). The sounds are
-## made in code (scripts/sound_synth.gd). An autoload, so the bus's engine outlives the map it leaves.
+## Procedural audio controller autoload ("Sound").
 ##
-## The loudness of what the rider does is one rule, the power the rider's own physics spends on it:
-## 10 log10(P / P_FULL_W) on the player, so a term twice as strong is 3 dB louder. That a fixed share of
-## that power becomes sound is a choice, not a measurement, and P_FULL_W sets where it sits in the mix.
-##   - the wind: drag power, ½ ρ C_dA v³ (rider.gd's _drag), so a tuck is 3.6 dB under standing;
-##   - the snow: friction power, μ m g n_y v, with the μ rider.gd's _on_snow uses: the glide's for the
-##     hiss, the skid's share and the brake's for the scrape;
-##   - on water, the rush: the planing drag's power (rider.gd's planing_drag), and no snow;
-##   - on a rail or ledge, the steel's or the concrete's μ, held while `grinding`;
-##   - in the air, on a wall and sunk, no snow.
-## A landing is the energy into the snow, m g EFH, on the same footing: 10 log10(EFH / EFH_FULL_M).
+## Runs after the rider and ride manager each physics tick (`process_physics_priority = 1000`),
+## strictly reading their state without mutating any gameplay object or the global RNG so physics
+## traces remain frame-for-frame identical with or without audio. All audio clips are synthesized in
+## code by `scripts/sound_synth.gd`. Living as an autoload lets the bus engine loop persist across
+## map scene transitions.
 ##
-## Buses (default_bus_layout.tres): Effects and Wind go to Master; Settings sets their volumes. The
-## rider's own sounds have no position. The other riders and the zombies do, heard at the camera.
+## Continuous sound loudness follows one physics-based rule: `10 * log10(P / P_FULL_W)` where `P` is
+## the mechanical power dissipated by that interaction (doubling power adds 3 dB):
+## - Wind: aerodynamic drag power `0.5 * rho * C_dA * v^3` (tucking drops wind by about 3.6 dB).
+## - Snow: surface friction power `mu * m * g * n_y * v` split into glide hiss and skid/brake scrape.
+## - Water: planing drag power for the water rush loop, silencing snow loops.
+## - Grinds: steel or concrete friction power while grinding a rail or ledge.
+## - Airborne, wall-riding, or sunk: snow loops silent.
+## Landing thumps and crashes follow impact energy (`m * g * EFH`) via `10 * log10(EFH / EFH_FULL_M)`.
+##
+## Audio routes through the `Effects` and `Wind` buses (controlled by Settings) into `Master`.
+## Player sounds are non-positional, while rival riders and survival zombies use 3D positional audio.
 
 const Synth = preload("res://scripts/sound_synth.gd")
 const Rider = preload("res://scripts/rider.gd")
 
+## AudioServer bus name for surface, impact, UI, and world sound effects.
 const EFFECTS := &"Effects"
+## AudioServer bus name for the rider wind loop.
 const WIND := &"Wind"
-const P_FULL_W := 10000.0   # W at 0 dB: the brake's friction power at 20 m/s (0.65 m g v, riders/ski.tres)
-const EFH_FULL_M := 6.0     # m at 0 dB: twice EFH_CRASH, so a crash at the limit has 3 dB left over
-const CRASH_MIN_DB := -12.0 # a crash always reads, however low it came down from; a choice
-const SILENT_DB := -60.0    # at or under this a loop stops
-const RISE_DB_S := 300.0    # how fast a loop's level follows: a silent loop is up in a fifth of a second ...
-const FALL_DB_S := 150.0    # ... and down again in under half a second
-const GATE_M := 25.0        # markers.gd's GATE_M: its poles stand at the middle of each stretch
-const PITCH_V := 30.0       # m/s at which the hiss and wind are at their brightest
-const OTHER_VOICES := 3     # the other riders in a heat of four
-const GROAN_VOICES := 3     # zombies heard at once: "one player for the nearest few"
-const GROAN_M := 60.0       # the furthest a zombie is heard from
-const RIFLE_GAP_S := 0.05   # s between rifle sounds, when guns fire together
+## Reference dissipation power in watts corresponding to 0 dB (brake friction at 20 m/s on skis).
+const P_FULL_W := 10000.0
+## Reference equivalent fall height in metres corresponding to 0 dB (twice EFH_CRASH).
+const EFH_FULL_M := 6.0
+## Minimum crash loudness in dB so low-height crashes remain clearly audible.
+const CRASH_MIN_DB := -12.0
+## Threshold in dB at or below which continuous loops stop playback.
+const SILENT_DB := -60.0
+## Slew rate in dB/s when ramping a continuous loop upward.
+const RISE_DB_S := 300.0
+## Slew rate in dB/s when ramping a continuous loop downward.
+const FALL_DB_S := 150.0
+## Gate spacing in metres matching `markers.gd` so regular course poles tick as the rider passes them.
+const GATE_M := 25.0
+## Reference speed in m/s at which continuous surface and wind loops reach their maximum pitch shift.
+const PITCH_V := 30.0
+## Number of positional snow-loop players allocated for rival riders in a 4-rider heat.
+const OTHER_VOICES := 3
+## Number of positional groan players allocated for the nearest survival zombies.
+const GROAN_VOICES := 3
+## Maximum distance in metres from the rider at which a zombie can trigger a groan.
+const GROAN_M := 60.0
+## Minimum interval in seconds between survival rifle shot audio triggers.
+const RIFLE_GAP_S := 0.05
+## Maximum number of recent playback entries retained in `heard` for inspection and testing.
 const HEARD_MAX := 64
 
-## Levels of what has no rule of its own, a choice.
+## Default playback levels in dB for one-shot sounds that do not derive loudness from physics power.
 const LEVEL := {"wall": -12.0, "manual": -16.0, "steel_on": -10.0, "concrete_on": -10.0, "beep": -8.0,
 		"go": -6.0, "gate": -24.0, "gate_miss": -14.0, "checkpoint": -14.0, "finish": -6.0, "best": -4.0,
 		"door": -8.0, "shot": -12.0, "target": -14.0, "rifle": -16.0, "groan": 0.0}
+## Target loudness in dB for the bus diesel idle loop while a map is loading.
 const ENGINE_DB := -8.0
+## Continuous loop names mapped to their AudioServer bus names.
 const LOOPS := {"hiss": EFFECTS, "scrape": EFFECTS, "rush": EFFECTS, "steel": EFFECTS, "concrete": EFFECTS,
 		"engine": EFFECTS, "wind": WIND}
+## Baseline dictionary setting every rider-driven loop to SILENT_DB.
 const QUIET := {"hiss": SILENT_DB, "scrape": SILENT_DB, "rush": SILENT_DB, "steel": SILENT_DB,
 		"concrete": SILENT_DB, "wind": SILENT_DB}
 
-## The last sounds played: {name, db, frame (physics), pos (a Vector3, or null for the rider's own)}.
-## What the test reads.
+## Ring buffer of recently played one-shots: `{name, db, frame, pos}` (`pos` is Vector3 or null).
 var heard: Array = []
-## name -> Loop, the running sounds (LOOPS).
+## Map from loop name (keys of LOOPS) to its Loop controller.
 var loops := {}
-var others: Array = []      # Loop per other rider, with AudioStreamPlayer3D
-var groans: Array = []      # AudioStreamPlayer3D per zombie heard
+## Positional Loop controllers for up to OTHER_VOICES rival riders.
+var others: Array = []
+## Positional AudioStreamPlayer3D pool for survival zombie groans.
+var groans: Array = []
 
 var _bank := {}
-var _voices: Array = []     # AudioStreamPlayer for the rider's own one-shots
-var _voices_3d: Array = []  # AudioStreamPlayer3D for the others' landings
-var _rng := RandomNumberGenerator.new()  # its own: the global generator stays as the game left it
+var _voices: Array = []     # non-positional AudioStreamPlayer pool for rider one-shots
+var _voices_3d: Array = []  # positional AudioStreamPlayer3D pool for rival impacts
+var _rng := RandomNumberGenerator.new()  # private RNG so global randomness stays untouched
 var _maps: Node
 var _on_bus := false
 var _preview_wind_s := 0.0
@@ -70,7 +90,7 @@ var _gate := 0
 var _missed := 0
 var _checkpoint := 0.0
 var _was_grinding := false
-var _grind_rail := false    # what it is on: a grind's end comes after the rider has let go of it
+var _grind_rail := false    # remembers rail vs ledge until the grind-end signal arrives
 var _race_shots := 0
 var _race_standing := -1
 var _zombie_shots := 0
@@ -81,15 +101,19 @@ var _groan_next := 0
 var _other_seen := {}
 
 
+## Smoothly slews an AudioStreamPlayer or AudioStreamPlayer3D toward target dB and pitch, starting
+## and stopping playback automatically around SILENT_DB.
 class Loop:
-	var player: Node        # AudioStreamPlayer or AudioStreamPlayer3D, which play alike
+	## Underlying AudioStreamPlayer or AudioStreamPlayer3D node.
+	var player: Node
+	## Current smoothed volume level in dB.
 	var db := SILENT_DB
 
 	func _init(p: Node) -> void:
 		player = p
 		player.volume_db = db
 
-	## Move towards a level, playing only while there is something to hear.
+	## Moves the loop level toward `target` dB over `delta` seconds and sets `pitch_scale`.
 	func level(target: float, delta: float, pitch := 1.0) -> void:
 		db = move_toward(db, target, (RISE_DB_S if target > db else FALL_DB_S) * delta)
 		player.volume_db = db
@@ -102,39 +126,40 @@ class Loop:
 
 
 func _ready() -> void:
-	process_physics_priority = 1000  # after the rider and the ride, so it reads this frame's
+	process_physics_priority = 1000  # run after the rider and ride manager each physics tick
 	_rng.seed = 0x51
 	_maps = get_node_or_null("/root/Maps")
 
 
-## dB for a power (W) the rider's physics spends.
+## Converts dissipated mechanical power in watts to a playback level clamped to `[SILENT_DB, 0.0]`.
 static func power_db(watts: float) -> float:
 	if watts <= 0.0:
 		return SILENT_DB
 	return clampf(10.0 * log(watts / P_FULL_W) / log(10.0), SILENT_DB, 0.0)
 
 
-## Drag power, ½ ρ C_dA v³ (W).
+## Computes aerodynamic drag power `0.5 * rho * C_dA * v^3` in watts.
 static func wind_watts(v: float, cda: float) -> float:
 	return 0.5 * Rider.RHO * cda * v * v * v
 
 
-## Friction power, μ m g n_y v (W).
+## Computes sliding friction power `mu * m * g * n_y * v` in watts.
 static func friction_watts(mu: float, v: float, ny := 1.0) -> float:
 	return mu * Rider.MASS * Rider.G * maxf(ny, 0.0) * v
 
 
-## dB of a landing at this EFH (m): the energy into the snow, m g EFH.
+## Converts landing equivalent fall height `efh` (metres) to impact thump loudness in dB.
 static func thump_db(efh: float) -> float:
 	return clampf(10.0 * log(maxf(efh, 1e-6) / EFH_FULL_M) / log(10.0), SILENT_DB, 0.0)
 
 
-## dB of a crash at this EFH (m): as a landing, but always heard.
+## Converts crash equivalent fall height `efh` (metres) to crash loudness in dB, floored at CRASH_MIN_DB.
 static func crash_db(efh: float) -> float:
 	return maxf(thump_db(efh), CRASH_MIN_DB)
 
 
-## Share of the rider's speed across the plank, 0 on a clean carve: as rider.gd's _on_snow reads it.
+## Computes the lateral skid fraction `[0.0, 1.0]` of rider `r`'s velocity relative to its heading
+## projected onto the snow plane (0.0 for a clean carve).
 static func skid_of(r: Node) -> float:
 	var spd: float = r.velocity.length()
 	if spd < 0.05:
@@ -144,7 +169,7 @@ static func skid_of(r: Node) -> float:
 	return absf(r.velocity.dot(fwd.cross(n))) / spd
 
 
-## The level (dB) each running sound of this rider should be at now.
+## Computes the target dB level for every rider-driven loop (keys of QUIET) from rider `r`'s state.
 static func levels(r: Node) -> Dictionary:
 	var out := QUIET.duplicate()
 	if r.sunk:
@@ -171,7 +196,9 @@ static func levels(r: Node) -> Dictionary:
 	return out
 
 
-## Plays a one-shot, on the rider unless it has a place. Level from LEVEL unless given.
+## Plays one-shot sound `what` from the synthesized bank.
+## Plays non-positionally when `at` is null, or in 3D space at `at` when given a Vector3. Uses the
+## default dB from LEVEL unless `db` is explicitly supplied.
 func play(what: String, db := NAN, at: Variant = null, pitch := 1.0) -> void:
 	_build()
 	var level: float = LEVEL.get(what, 0.0) if is_nan(db) else db
@@ -185,7 +212,7 @@ func play(what: String, db := NAN, at: Variant = null, pitch := 1.0) -> void:
 	_note(what, level, at)
 
 
-## A taste of a volume just changed on the settings screen.
+## Plays a brief audio sample when a volume setting is adjusted in the settings screen.
 func preview(setting: String) -> void:
 	_build()
 	if setting == "volume_wind":
@@ -200,7 +227,7 @@ func _note(what: String, level: float, at: Variant) -> void:
 		heard.pop_front()
 
 
-## One not playing, or the one that has played longest.
+# Returns an idle player from `pool`, or steals the voice that has been playing longest.
 func _free_voice(pool: Array) -> Node:
 	for v in pool:
 		if not v.playing:
@@ -212,7 +239,7 @@ func _free_voice(pool: Array) -> Node:
 	return longest
 
 
-## The bank and the players, once, the first time a map or a sound wants them.
+# Synthesizes the sound bank and allocates all audio player pools lazily on first use.
 func _build() -> void:
 	if not _bank.is_empty():
 		return
@@ -245,7 +272,7 @@ func _player_3d() -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.bus = EFFECTS
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	p.unit_size = 8.0       # at its level within 8 m, then 6 dB down each time the distance doubles
+	p.unit_size = 8.0       # full level within 8 m, then -6 dB per distance doubling
 	p.max_distance = GROAN_M * 2.0
 	add_child(p)
 	return p
@@ -278,8 +305,7 @@ func _physics_process(delta: float) -> void:
 		loops[what].level(target, delta, pitch)
 
 
-## The map's Ride node, once it has made its rider: a map loaded by the bus has a new one, and a test's
-## scene may have none (test_runs.gd rides its own rider, and then there is nothing to hear).
+# Locates the active scene's Ride node once its rider exists and connects read-only signal listeners.
 func _find_ride() -> void:
 	_ride = null
 	_rider = null
@@ -301,8 +327,8 @@ func _find_ride() -> void:
 			return
 
 
-## The count's beeps on the frames its number changes, as the HUD shows it; a gate; a checkpoint; the finish. The free
-## camera, opened in the count and closed on the same number, keeps the number heard: it beeps once (task I6).
+# Triggers countdown beeps, start go tone, gate ticks/misses, checkpoints, and finish fanfares.
+# Preserves `_count_shown` across free-camera toggles so returning to the same number does not re-beep.
 func _read_ride(st: int) -> void:
 	var states: Dictionary = _ride.State
 	if st == states.COUNT:
@@ -318,7 +344,7 @@ func _read_ride(st: int) -> void:
 		play("best" if _ride.new_best else "finish")
 	if _ride.course == null:
 		return
-	# A slalom counts its gates; any other run has its poles every GATE_M (markers.gd's gates()).
+	# Slalom runs track explicit gate indices, while standard runs place poles every GATE_M metres.
 	var gate: int = _ride.next_gate if not _ride.course.gates.is_empty() else floori(_ride.s / GATE_M + 0.5)
 	if st == states.RIDE and _ride.survival == null and _ride.active_event.get("format", "") != "freeride":
 		if _ride.missed > _missed:
@@ -327,14 +353,14 @@ func _read_ride(st: int) -> void:
 			play("gate")
 		if _ride.checkpoint > _checkpoint:
 			play("checkpoint")
-	# s can step back as the rider skids about, and that's no new gate; a respawn is further back.
+	# Small backward skids do not re-arm the gate tick, while respawns move further back and reset it.
 	if gate > _gate or gate < _gate - 1:
 		_gate = gate
 	_missed = _ride.missed
 	_checkpoint = _ride.checkpoint
 
 
-## A clank as the rider locks onto a rail or ledge; the running sound itself is in levels().
+# Plays the initial rail clank or ledge knock when locking onto a grind.
 func _read_grind() -> void:
 	if _rider.grinding and not _was_grinding:
 		_grind_rail = _rider._grind_body is Node and _rider._grind_body.is_in_group("rail")
@@ -357,8 +383,7 @@ func _read_biathlon() -> void:
 	_race_standing = standing
 
 
-## The rifle when the guns have fired, a checkpoint when a run pays one, and a groan now and then from
-## one of the nearest few zombies, where it stands, with its own pitch.
+# Triggers rate-limited rifle fire, checkpoint chimes, and periodic 3D groans from nearby zombies.
 func _read_survival(delta: float) -> void:
 	var run: Variant = _ride.survival
 	if run == null:
@@ -392,22 +417,22 @@ func _read_survival(delta: float) -> void:
 			return
 
 
-## The places of the GROAN_VOICES nearest zombies within GROAN_M of the rider, nearest first.
+# Returns positions of up to GROAN_VOICES zombies within GROAN_M metres of the rider, nearest first.
 func _nearest_zombies(run: Variant) -> Array:
 	var from: Vector3 = _rider.global_position
-	var near: Array = []    # [dist², Vector3]
+	var near: Array = []  # [dist_squared, Vector3]
 	for i in run.n:
-		var d2 := Vector3(run.x[i], run.y[i], run.z[i]).distance_squared_to(from)
+		var pos := Vector3(run.x[i], run.y[i], run.z[i])
+		var d2 := pos.distance_squared_to(from)
 		if d2 < GROAN_M * GROAN_M and (near.size() < GROAN_VOICES or d2 < near[-1][0]):
-			near.append([d2, Vector3(run.x[i], run.y[i], run.z[i])])
+			near.append([d2, pos])
 			near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 			if near.size() > GROAN_VOICES:
 				near.pop_back()
 	return near.map(func(e: Array) -> Vector3: return e[1])
 
 
-## Each other rider's snow where it is, and its landings and crashes there. A rider the game hides (the field on a
-## cross's qualification, which the rider rides alone) is silent.
+# Drives positional snow loops and impact signals for visible rival riders (hidden rivals stay silent).
 func _read_others(delta: float) -> void:
 	var list: Array = _ride.others
 	for i in others.size():
@@ -419,14 +444,14 @@ func _read_others(delta: float) -> void:
 		var id := r.get_instance_id()
 		if not _other_seen.has(id):
 			_other_seen[id] = true
-			r.landed.connect(_on_other_landed)
-			r.crashed.connect(_on_other_crashed)
+			r.landed.connect(_on_landed.bind(true))
+			r.crashed.connect(_on_crashed.bind(true))
 		var lv := levels(r)
 		loop.player.global_position = r.global_position
 		loop.level(maxf(lv.hiss, lv.scrape), delta)
 
 
-## The bus: the door as it is boarded and as it arrives, the engine through the loading screen.
+# Plays the bus door sound on boarding/arrival and sustains the idle diesel loop while loading.
 func _read_bus(delta: float) -> void:
 	var on: bool = _maps != null and _maps._loading != ""
 	if on != _on_bus:
@@ -435,18 +460,19 @@ func _read_bus(delta: float) -> void:
 	loops.engine.level(ENGINE_DB if on else SILENT_DB, delta)
 
 
-func _on_landed(l: Dictionary) -> void:
+func _on_landed(l: Dictionary, positional := false) -> void:
+	var at: Variant = l.pos if positional else null
 	if l.result == "crash":
-		play("crash", crash_db(l.efh))
+		play("crash", crash_db(l.efh), at)
 	else:
-		play("thump", thump_db(l.efh))
+		play("thump", thump_db(l.efh), at)
 
 
-## Only a wall: a crash on landing has had its sound from `landed`. A wall's hit is taken as a landing
-## from the height that gives its speed into the wall, v²/2g (rider.gd's WALL_CRASH_V and EFH_CRASH).
-func _on_crashed(c: Dictionary) -> void:
+# Handles wall impacts only, since landing crashes already play through `landed`.
+# Converts wall impact speed into equivalent fall height via `v^2 / (2g)`.
+func _on_crashed(c: Dictionary, positional := false) -> void:
 	if c.why == "wall":
-		play("wall_crash", crash_db(c.into * c.into / (2.0 * Rider.G)))
+		play("wall_crash", crash_db(c.into * c.into / (2.0 * Rider.G)), c.pos if positional else null)
 
 
 func _on_wall_rode(_w: Dictionary) -> void:
@@ -459,15 +485,3 @@ func _on_grinded(_g: Dictionary) -> void:
 
 func _on_manualled(_m: Dictionary) -> void:
 	play("manual")
-
-
-func _on_other_landed(l: Dictionary) -> void:
-	if l.result == "crash":
-		play("crash", crash_db(l.efh), l.pos)
-	else:
-		play("thump", thump_db(l.efh), l.pos)
-
-
-func _on_other_crashed(c: Dictionary) -> void:
-	if c.why == "wall":
-		play("wall_crash", crash_db(c.into * c.into / (2.0 * Rider.G)), c.pos)

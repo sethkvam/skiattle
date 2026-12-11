@@ -1,15 +1,14 @@
 #!/bin/sh
-# Run headless Godot on game/ under a timeout, and fail when its output has a script error.
-# The Makefile runs every headless Godot step through it.
+# Run headless Godot on game/ under a timeout and fail on any script error.
+# The Makefile routes every headless Godot step through this wrapper.
 #
 #   tools/godot.sh [-t seconds] [-n tries] <godot args...>
 #   tools/godot.sh -t 300 -n 3 --script res://tools/build_resort_scene.gd -- crystal
 #
-# A tool script that throws keeps Godot running (AGENTS.md), so each try ends after -t
-# seconds (default 600). A scene build now and then hangs at startup and passes when run
-# again, so builds pass -n 3; a ride keeps the default of one try, since its failures are
-# real. The output streams as it runs and is kept in a log under $TMPDIR. GODOT picks the
-# binary, as for tools/validate.sh.
+# Headless Godot tool scripts stay alive after throwing an exception, so each attempt
+# is bounded by -t seconds (default 600). Scene builds pass -n 3 to retry occasional
+# startup hangs. Ride tests keep the default of 1 try. Output streams to stdout and is
+# saved under $TMPDIR. Set GODOT to override binary auto-detection.
 set -eu
 
 limit=600 tries=1

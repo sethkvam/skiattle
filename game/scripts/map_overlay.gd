@@ -1,94 +1,128 @@
 extends Control
-## The map over the ride (task R2): the ground from above, north up, with the streets and the runs' lines
-## baked into it, and over that the rider, the run starts, the bus stops and the event gates of a
-## FreeRide.Places, the named ones with their names placed clear of each other (labels(), task U4). G opens
-## it while free-riding and it keeps nothing from the ride. It shades the whole screen, as a page does, so the HUD's lines
-## go down while it's up (hud.gd's covered(), task U7), as they are in the heli's pick, and its key line has the bottom
-## edge, where the HUD's legend stood, to itself.
+## Full-screen top-down map overlay for viewing free-ride landmarks and picking destinations.
 ##
-## pick() asks the player for a place on it, with the mouse, or with the steering keys or stick and Enter or
-## A, and hands back {x, z, mark}: the menu's free-ride start uses it, and so does the heli. A pick near a
-## mark takes that mark, so a run start or a bus stop is easy to hit.
+## Bakes a north-up shaded-relief raster of the terrain together with streets and
+## course lines on first display, then draws live markers for run starts, bus
+## stops, event gates, lift tops, collision-free map labels, and the rider's
+## position and heading. Joins the `hud_pages` group so the ride HUD hides its
+## text layers while the map is open.
+##
+## In pick mode (`pick()`), the player selects a map location with the mouse or
+## steering inputs and Enter/Jump, snapping to any nearby marker within `SNAP_PX`.
+## Used both for choosing a free-ride starting point from the menu and for
+## selecting a helicopter drop zone.
 
-const BAKE_M := 25.0        # m of the map per pixel of its picture, at least ...
-const BAKE_MAX_PX := 1024   # ... and the most pixels along its longer side
-const SNAP_PX := 16.0       # px from a mark that a pick takes the mark
-const CURSOR_PX_S := 320.0  # px/s the keys or the stick move the pick's cursor
+## Minimum terrain meters represented by one pixel in the baked map image.
+const BAKE_M := 25.0
+## Maximum pixel dimension along the longer axis of the baked map image.
+const BAKE_MAX_PX := 1024
+## Screen-pixel snap radius around a marker during location picking.
+const SNAP_PX := 16.0
+## Pick cursor speed in pixels per second when moved with keys or analog stick.
+const CURSOR_PX_S := 320.0
+## Redraw interval in seconds for updating the live rider indicator.
 const REDRAW_S := 1.0 / 15.0
+## Outer screen margin in pixels surrounding the fitted map rectangle.
 const MARGIN_PX := 24.0
 
+## Baked map color for pixels outside valid terrain regions.
 const COLOR_OFF := Color(0.04, 0.05, 0.08)
+## Baked map color for water at or below sea level.
 const COLOR_WATER := Color(0.12, 0.26, 0.42)
+## Baked map color for lowest dry terrain elevation.
 const COLOR_LOW := Color(0.70, 0.75, 0.76)
+## Baked map color for highest dry terrain elevation.
 const COLOR_HIGH := Color(0.98, 0.98, 0.99)
+## Baked map color for street dots.
 const COLOR_STREET := Color(0.46, 0.50, 0.55)
+## Baked map color for minor course lines.
 const COLOR_LINE := Color(0.32, 0.48, 0.80)
+## Baked map color for major course lines.
 const COLOR_MAJOR := Color(0.80, 0.16, 0.14)
+## Marker color for run start dots.
 const COLOR_RUN := Color(0.12, 0.62, 0.22)
+## Marker color for bus stop squares.
 const COLOR_STOP := Color(0.10, 0.30, 0.85)
+## Marker color for event gate diamonds.
 const COLOR_GATE := Color(1.0, 0.76, 0.05)
+## Marker color for lift top triangles.
 const COLOR_LIFT := Color(0.45, 0.10, 0.60)
+## Marker color for the rider position and heading triangle.
 const COLOR_RIDER := Color(1.0, 0.25, 0.45)
-const COLOR_SHADE := 0.35   # how dark a slope facing away from the light goes, at most
-const LABEL_PX := 14        # the named marks' names, px
-const LABEL_OUTLINE_PX := 4 # their black outline, px across, half of it each side of the glyphs
-const LABEL_GAP_PX := 2.0   # px between a mark's symbol and its name
-const RUN_PX := 5.0         # px from a named run start's middle to its dot's edge; an unnamed one's is half that
-## px from the rider's point to the you-are-here's tip (rider_polygon()): a named run start's dot and the gap its name keeps
-## from it, the least room any name leaves round its own mark, so that standing on a named mark, as a free-ride or the heli
-## starts the rider, it reaches no name whichever way it faces (task U7: at 13 px its tip touched the "F" of "First Hill
-## to Smith Tower"). Names keep NEAR_PX from every other mark's symbol, which leaves more.
+## Maximum darkening factor applied to northwest-lit relief slopes.
+const COLOR_SHADE := 0.35
+## Font size in pixels for placed landmark labels.
+const LABEL_PX := 14
+## Outline stroke width in pixels around map labels (half on each side of glyphs).
+const LABEL_OUTLINE_PX := 4
+## Pixel clearance between a marker symbol and its label box.
+const LABEL_GAP_PX := 2.0
+## Radius in pixels of a named run start dot (unnamed starts draw at half radius).
+const RUN_PX := 5.0
+## Distance in pixels from the rider anchor to the tip of `rider_polygon()`.
+## Matches `RUN_PX + LABEL_GAP_PX` (the tightest clearance any label leaves around
+## its own mark) so a rider standing on any mark never overlaps a label at any heading.
 const RIDER_PX := RUN_PX + LABEL_GAP_PX
-const MERGE_PX := 10.0      # px between named marks that sit on each other's symbols (a gate's reaches 9): one label names them
-const NEAR_PX := 6.0        # px a name keeps from other marks' symbols, three times LABEL_GAP_PX, so that its own is the nearest
-const KINDS := ["gate", "stop", "run", "lift"]  # the order names are placed in: the events, the buses, the runs, the lifts' tops
-## The sides of its marks a name is tried on, in turn (labels(), _beside()): right, where it always was, and left, centred on
-## the mark; then right and left again, ending at its middle and starting at it; then over it and under it. These are the
-## eight places round a point that Christensen, Marks and Shieber (1995) try, with the right first, where Imhof (1975) puts
-## a point's name.
+## Maximum pixel distance for chaining nearby named marks into a shared label.
+const MERGE_PX := 10.0
+## Minimum pixel clearance a placed label maintains from other marks' symbols.
+const NEAR_PX := 6.0
+## Priority order of marker kinds for deterministic label placement.
+const KINDS := ["gate", "stop", "run", "lift"]
+## Candidate label sides tried around each mark group in priority order,
+## following the eight point-feature positions of Christensen, Marks, and Shieber
+## (1995) with right-first preference from Imhof (1975).
 const SIDES := [Vector2(1, 0), Vector2(-1, 0), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(-1, 1), Vector2(0, -2), Vector2(0, 2)]
-const LEADER_PX := 16.0     # px further out a name goes, on a line to its mark, when no side beside the mark is clear
+## Extra radial offset in pixels used when falling back to a leader-line label.
+const LEADER_PX := 16.0
 
-var places                  # FreeRide.Places
-var rider: Node3D           # shown when set and visible
+## `FreeRide.Places` data source providing markers, streets, lines, and sea level.
+var places
+## Optional `Node3D` rider drawn on the map when non-null and visible.
+var rider: Node3D
+## True while the overlay is actively waiting for a player location pick.
 var picking := false
-var cursor := Vector2.ZERO  # px, the pick's cursor
-var bounds := Rect2()       # m: x east, y as z south
-var image: Image            # the ground, the streets and the lines
+## Current pick cursor position in control pixel coordinates.
+var cursor := Vector2.ZERO
+## World-space horizontal bounds covered by the terrain (`x` east, `y` as `z` south).
+var bounds := Rect2()
+## Cached baked relief, street, and course image generated by `bake()`.
+var image: Image
 var _terrain: Node
 var _texture: ImageTexture
 var _on_pick := Callable()
 var _on_cancel := Callable()
 var _redraw_s := 0.0
 var _prompt := ""
-var _labels := []                    # labels(), for ...
-var _labels_for := Vector2(-1.0, -1.0)  # ... this size
+var _labels := []                       # Cached labels() result for _labels_for size.
+var _labels_for := Vector2(-1.0, -1.0)  # Control size for which _labels was computed.
 
 
+## Configures the overlay with `FreeRide.Places` `p` and `terrain`, computes map
+## bounds, fills the viewport rect, and registers in the `hud_pages` group.
 func setup(p, terrain: Node) -> void:
 	places = p
 	_terrain = terrain
 	bounds = bounds_of(terrain)
 	name = "MapOverlay"
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # it's in the tree by now: its offsets go too
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
-	add_to_group("hud_pages")  # the HUD's lines go down while it's up (hud.gd's PAGES, task U7)
+	add_to_group("hud_pages")  # Tells HUD to hide its text layers while the map is visible.
 
 
-## The metres the terrain's regions cover.
+## Returns the world-space horizontal `Rect2` covering all regions of `terrain`.
 static func bounds_of(terrain: Node) -> Rect2:
 	var size: float = float(terrain.region_size) * terrain.vertex_spacing
 	var out := Rect2()
-	var first := true
 	for l: Vector2i in terrain.data.get_region_locations():
 		var r := Rect2(Vector2(l) * size, Vector2(size, size))
-		out = r if first else out.merge(r)
-		first = false
+		out = r if out.size == Vector2.ZERO else out.merge(r)
 	return out
 
 
-## Bakes the picture the first time it's wanted: the ground takes a read a pixel.
+## Lazily bakes the shaded-relief terrain, water, street, and course image and
+## uploads an `ImageTexture` when running with a display server.
 func bake() -> void:
 	if image != null:
 		return
@@ -117,7 +151,7 @@ func bake() -> void:
 					c = COLOR_WATER
 				else:
 					c = COLOR_LOW.lerp(COLOR_HIGH, clampf((v - low) / maxf(high - low, 1.0), 0.0, 1.0))
-					# Lit from the northwest, as maps are. The relief's slope over a pixel, in the map's scale.
+					# Northwest hillshade computed from single-pixel terrain slope.
 					var west: float = heights[y * w + maxi(x - 1, 0)]
 					var north: float = heights[maxi(y - 1, 0) * w + x]
 					if not is_nan(west) and not is_nan(north):
@@ -150,7 +184,7 @@ func _bake_line(xz: PackedVector2Array, m_px: float, c: Color) -> void:
 			_bake_dot(xz[i].lerp(xz[i + 1], float(k) / n), m_px, c)
 
 
-## Where the map sits in this control, px: as large as fits, at the map's own shape.
+## Returns the pixel `Rect2` where the aspect-preserving map fits inside this control.
 func map_rect() -> Rect2:
 	var room := size - Vector2.ONE * 2.0 * MARGIN_PX
 	var fit := minf(room.x / bounds.size.x, room.y / bounds.size.y)
@@ -158,18 +192,19 @@ func map_rect() -> Rect2:
 	return Rect2((size - s) / 2.0, s)
 
 
-## World (x, z) to the control's px, and back.
+## Converts a 3D world position `q` (using `x` and `z`) to control pixel coordinates.
 func to_px(q: Vector3) -> Vector2:
 	var r := map_rect()
 	return r.position + (Vector2(q.x, q.z) - bounds.position) / bounds.size * r.size
 
 
+## Converts a control pixel coordinate `px` back to world horizontal coordinates `(x, z)`.
 func to_world(px: Vector2) -> Vector2:
 	var r := map_rect()
 	return bounds.position + (px - r.position) / r.size * bounds.size
 
 
-## The mark within SNAP_PX of px, or {}.
+## Returns the nearest marker dictionary within `SNAP_PX` of `px`, or `{}` if none.
 func mark_at(px: Vector2) -> Dictionary:
 	var best := {}
 	var low := SNAP_PX
@@ -181,7 +216,7 @@ func mark_at(px: Vector2) -> Dictionary:
 	return best
 
 
-## Shows the map to look at, with no pick.
+## Shows or hides the map in view-only mode without location picking.
 func show_map(on := true) -> void:
 	if on:
 		bake()
@@ -190,7 +225,8 @@ func show_map(on := true) -> void:
 	queue_redraw()
 
 
-## Asks for a place: done gets {x, z, mark ({} if none)}; cancelled gets nothing.
+## Opens the map in pick mode. Invokes `done` with `{x, z, mark}` on selection,
+## or `cancelled` when the player backs out.
 func pick(done: Callable, cancelled := Callable(), prompt := "Pick where to start") -> void:
 	bake()
 	_prompt = prompt
@@ -202,7 +238,8 @@ func pick(done: Callable, cancelled := Callable(), prompt := "Pick where to star
 	queue_redraw()
 
 
-## The pick at px, as a click or Enter gives it.
+## Completes an active pick at control pixel `px`, snapping to a nearby mark if
+## one exists within `SNAP_PX`, hides the map, and invokes the pick callback.
 func pick_at(px: Vector2) -> void:
 	var m := mark_at(px)
 	var at: Vector2 = Vector2(m.pos.x, m.pos.z) if not m.is_empty() else to_world(px)
@@ -212,6 +249,7 @@ func pick_at(px: Vector2) -> void:
 		_on_pick.call({"x": at.x, "z": at.y, "mark": m})
 
 
+## Cancels an active pick, hides the map, and invokes the cancel callback if valid.
 func cancel_pick() -> void:
 	picking = false
 	visible = false
@@ -300,15 +338,15 @@ func _draw_mark(m: Dictionary) -> void:
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -8.0), at + Vector2(7.0, 5.0), at + Vector2(-7.0, 5.0)]), COLOR_LIFT)
 
 
-## The you-are-here at px at, pointing way: a triangle RIDER_PX from at to its tip, its back corners nearer, in the shape
-## it had before U7 (13 px to the tip, its back corners 8 px back and 8 to each side).
+## Returns the three-vertex rider indicator triangle centered at pixel `at` and
+## pointing in unit direction `way`, extending `RIDER_PX` to its tip.
 static func rider_polygon(at: Vector2, way: Vector2) -> PackedVector2Array:
 	var side := way.orthogonal()
 	var back := RIDER_PX * 8.0 / 13.0
 	return PackedVector2Array([at + way * RIDER_PX, at - way * back + side * back, at - way * back - side * back])
 
 
-## The px a mark's symbol covers, as _draw_mark() draws it.
+## Returns the pixel bounding `Rect2` of marker `m`'s drawn symbol.
 func symbol_rect(m: Dictionary) -> Rect2:
 	var at := to_px(m.pos)
 	match m.kind:
@@ -324,21 +362,19 @@ func symbol_rect(m: Dictionary) -> Rect2:
 	return Rect2(at, Vector2.ZERO)
 
 
-## The named marks' names, placed so that none covers another (task U4), for this control's size: [{text, lines,
-## rect, align, leader, marks, placed}] in the order they were placed.
+## Deterministically computes collision-free label placements for all named
+## markers at the control's current size, caching the result until `size` changes.
 ##
-## One label to a place: named marks within MERGE_PX of each other, chained, share one that lists their names a line
-## each, and a name an earlier label lists (an event's gate and its course's start share one) isn't listed again.
-## A label's places are SIDES of its marks, then the same LEADER_PX further out on a leader to them, each inside the map
-## and NEAR_PX clear of every other mark's symbol but an unnamed run's start (a 2.5 px dot, a ski area has a hundred),
-## leader and all. The labels go in KINDS' order, then Places' own, and each takes the first of its places clear of the
-## labels placed before it, passing over one that would leave a label still to come with no place at all unless every
-## one would; with none clear it's left out. Then, while that leaves some out, they go again with those first, and the go
-## that leaves the fewest out stands (the first, of equals). A label left out has placed false, and its names show only
-## on hover while picking. Nothing in it is random, so the same map draws the same.
+## Nearby marks within `MERGE_PX` chain into a single multi-line label, and each
+## unique landmark name appears at most once. Candidate positions try `SIDES`
+## adjacent to the mark group first and then `LEADER_PX` farther out with a
+## leader line, rejecting positions outside `map_rect()` or within `NEAR_PX` of
+## any other major or non-run symbol. Greedy placement prioritizes `KINDS` order,
+## avoids blocking remaining labels when possible, and retries with unplaced
+## labels promoted first to maximize placed count.
 ##
-## The rect is in this control's px with the outline in it, measured with the theme's default font at LABEL_PX; align
-## is how the lines sit in it, 0 left to 1 right; leader is [from, to], or empty beside its marks.
+## Returns an array of dictionaries:
+## `{text, lines, rect, align, leader, marks, placed}`.
 func labels() -> Array:
 	if _labels_for == size:
 		return _labels
@@ -349,10 +385,10 @@ func labels() -> Array:
 	var named: Array = []
 	for kind in KINDS:
 		named.append_array(places.marks.filter(func(m): return m.major and m.kind == kind))
-	var symbols: Array = named.map(func(m): return symbol_rect(m))
-	var lifts: Array = places.marks.filter(func(m): return not m.major and m.kind != "run").map(func(m): return symbol_rect(m))
+	var symbols: Array = named.map(symbol_rect)
+	var lifts: Array = places.marks.filter(func(m): return not m.major and m.kind != "run").map(symbol_rect)
 	var out := []
-	var spots := []  # each label's places, the best first: [{rect, align, leader}]
+	var spots := []  # Per-label candidate placements in preference order: [{rect, align, leader}].
 	var listed := {}
 	for g in _groups(named):
 		var lines := PackedStringArray()
@@ -368,22 +404,22 @@ func labels() -> Array:
 		for line in lines:
 			w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, LABEL_PX).x)
 		var s := Vector2(w, lines.size() * line_h) + Vector2.ONE * 2.0 * pad
+		var others: Array = lifts.duplicate()
+		for k in symbols.size():
+			if not g.has(k):
+				others.append(symbols[k])
 		var mine := []
 		for out_px in [0.0, LEADER_PX]:
 			for side: Vector2 in SIDES:
 				var c := _beside(side, box.grow(out_px), s)
 				var leader := _leader(box, c) if out_px > 0.0 else PackedVector2Array()
-				var clear := r.encloses(c)
-				for k in symbols.size():
-					clear = clear and (g.has(k) or not (c.grow(NEAR_PX).intersects(symbols[k]) or crosses(leader, symbols[k])))
-				for q in lifts:
-					clear = clear and not (c.grow(NEAR_PX).intersects(q) or crosses(leader, q))
-				if clear:
+				var padded := c.grow(NEAR_PX)
+				if r.encloses(c) and not others.any(func(q): return padded.intersects(q) or crosses(leader, q)):
 					mine.append({"rect": c, "align": _align(side), "leader": leader})
 		spots.append(mine)
 		out.append({"text": "\n".join(lines), "lines": lines, "rect": _beside(SIDES[0], box, s), "align": _align(SIDES[0]),
 				"leader": PackedVector2Array(), "marks": g.map(func(k): return named[k]), "placed": false})
-	# In the order, then again with those left out first, while that leaves fewer out.
+	# Try initial priority order, then promote unplaced labels to the front while placement count improves.
 	var order: Array = range(out.size())
 	var best_order := order
 	var best := {}
@@ -406,13 +442,13 @@ func labels() -> Array:
 	return out
 
 
-## The named marks (as indices into named) in groups, those within MERGE_PX of another in the group together, in named's
-## order: each group where its first mark is.
+## Clusters indices of `named` marks that lie within `MERGE_PX` of another mark
+## in the cluster, preserving first-seen order.
 func _groups(named: Array) -> Array:
 	var groups: Array = []
 	for k in named.size():
 		var at := to_px(named[k].pos)
-		var into: Array = []  # the first group k is near, with any other it's near merged into it
+		var into: Array = []  # First group near k, absorbing any additional nearby groups.
 		var i := 0
 		while i < groups.size():
 			var g: Array = groups[i]
@@ -431,8 +467,8 @@ func _groups(named: Array) -> Array:
 	return groups
 
 
-## The places the labels take, in that order of their indices: each the first of its places still clear that leaves every
-## label after it one, else the first still clear, else none. {index: place}.
+## Greedily selects non-overlapping placements in `order`, preferring the first
+## valid spot that leaves every remaining label with at least one valid option.
 static func _greedy(order: Array, spots: Array) -> Dictionary:
 	var live := spots.duplicate()
 	var picks := {}
@@ -453,7 +489,8 @@ static func _greedy(order: Array, spots: Array) -> Dictionary:
 	return picks
 
 
-## Whether a label at c leaves one of the labels after the nth in order with none of its places still clear.
+## Returns true if choosing placement `c` eliminates every remaining candidate
+## for any label scheduled after index `n` in `order`.
 static func _leaves_none(c: Dictionary, live: Array, order: Array, n: int) -> bool:
 	for k in range(n + 1, order.size()):
 		var later: Array = live[order[k]]
@@ -462,16 +499,18 @@ static func _leaves_none(c: Dictionary, live: Array, order: Array, n: int) -> bo
 	return false
 
 
-## Whether two labels' places, {rect, leader}, get in each other's way: their rects, a leader through the other's rect,
-## or their leaders across each other.
+## Returns true if two candidate label placements collide via their rectangles
+## or leader segments.
 static func _overlap(a: Dictionary, b: Dictionary) -> bool:
 	if a.rect.intersects(b.rect) or crosses(a.leader, b.rect) or crosses(b.leader, a.rect):
 		return true
 	return a.leader.size() == 2 and b.leader.size() == 2 and Geometry2D.segment_intersects_segment(a.leader[0], a.leader[1], b.leader[0], b.leader[1]) != null
 
 
-## A label s px across on one side of box: side.x 1 right of it, -1 left, 0 centred over or under it; side.y 0 centred on
-## box's middle, -1 ending at it, 1 starting at it, and -2 or 2 clear over or under box.
+## Places a label rectangle of size `s` on the given `side` of `box`.
+## `side.x` selects right (1), left (-1), or centered (0). `side.y` selects
+## vertically centered (0), ending at center (-1), starting at center (1), or
+## clear above/below (-2, 2).
 static func _beside(side: Vector2, box: Rect2, s: Vector2) -> Rect2:
 	var c := box.get_center()
 	var x := c.x - s.x / 2.0
@@ -492,18 +531,19 @@ static func _beside(side: Vector2, box: Rect2, s: Vector2) -> Rect2:
 	return Rect2(Vector2(x, y), s)
 
 
-## How a label's lines sit in it on that side: 0 left, against a mark on its left; 1 right; 0.5 centred.
+## Returns horizontal text alignment fraction inside a label box (0 left, 0.5 center, 1 right).
 static func _align(side: Vector2) -> float:
 	return 0.0 if side.x > 0.0 else 1.0 if side.x < 0.0 else 0.5
 
 
-## The line from a label at c to its marks' box: from the edge of the box to the nearest point of the label.
+## Builds the two-point leader segment connecting the edge of `box` to the
+## nearest point on label rectangle `c`.
 static func _leader(box: Rect2, c: Rect2) -> PackedVector2Array:
 	var to := box.get_center().clamp(c.position, c.end)
 	return PackedVector2Array([to.clamp(box.position, box.end), to])
 
 
-## Whether a leader [from, to] (or none) runs through rect.
+## Returns true if two-point segment `leader` intersects or lies inside `rect`.
 static func crosses(leader: PackedVector2Array, rect: Rect2) -> bool:
 	if leader.size() != 2:
 		return false

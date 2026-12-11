@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Compare two rides run by run, to see what a change moved and where two rides parted.
+"""Compare headless ride results and full-precision traces across runs.
 
-  tools/ride_compare.py <dir-a> <dir-b>          every <area>_<rider>.json in both (tools/ride_trace.sh record)
-  tools/ride_compare.py <a.json> <b.json>        two ride_test_out files
-  tools/ride_compare.py --trace <a.trace> <b.trace>   each run's first second that differs, field by field
-  tools/ride_compare.py --orders <dir>           each run alone against the same run after others (tools/ride_order.sh)
-  tools/ride_compare.py --margins <path> ...     the runs within 10 % of a limit in ride_test_out files, or dirs of them
+Usage:
+    tools/ride_compare.py <dir-a> <dir-b>            Compare matching <area>_<rider>.json files.
+    tools/ride_compare.py <a.json> <b.json>          Compare two ride_test_out JSON files.
+    tools/ride_compare.py --trace <a.trace> <b.trace>
+                                                     Find each run's first differing trace tick.
+    tools/ride_compare.py --orders <dir>             Compare standalone runs against ordered runs.
+    tools/ride_compare.py --margins <path> ...       List runs within 10% of any test limit.
 
-Exit 0 when nothing moved, 1 when something did, 2 when a file is missing. The wall-clock time is
-left out, the one field that differs between two rides of the same code (test_runs.gd). A trace keeps
-one row each second and a hash of every tick, so two runs can differ in the hash alone: they parted
-and came back within a second, or differ only between the rows.
+Exit codes:
+    0  Nothing changed (or --margins found readable results).
+    1  At least one run or limit changed.
+    2  Missing input file or invalid arguments.
 
-Each run's results carry its margin to every limit test_runs.gd holds it to (_report_margins, task I11).
-Two results files also list the runs within CLOSE of a limit in the second, and each margin that shrank
-by more than half from the first to the second, so a ride shows what got closer, not only what failed.
-A margin already past its limit is left out of the close list: the run has failed, or fallen there, and
-its pass and falls say so. A limit that changed between the two files is a move of its own.
+Wall-clock time (wall_s) is ignored because it varies with machine load. Trace files
+store one row per second plus a SHA-256 over every tick, so two runs can differ in the
+tick hash alone when they diverge and reconverge between sampled rows.
 """
 import json
 import re
@@ -37,11 +37,13 @@ MARGINS = {"time_s": ("time", "s"), "offset_m": ("off the line", "m"), "stuck_s"
 
 
 def load_results(path):
+    """Load a ride_test_out JSON array and index it by course name."""
     with open(path) as f:
         return {r["name"]: r for r in json.load(f)}
 
 
 def describe(key, old, new):
+    """Format a single changed result field as an old -> new summary."""
     if isinstance(old, list) and isinstance(new, list):
         return f"{key} {len(old)} -> {len(new)}" if len(old) != len(new) else f"{key} changed"
     if isinstance(old, (int, float)) and isinstance(new, (int, float)) and (isinstance(old, float) or isinstance(new, float)):
@@ -50,23 +52,25 @@ def describe(key, old, new):
 
 
 def margin_name(key):
+    """Return the display label and unit string for a margin key."""
     return MARGINS.get(key, (key, ""))
 
 
 def close_margins(results):
-    """Each (run, key, margin) within CLOSE of its limit and not past it."""
+    """Return (run_name, key, margin) tuples within CLOSE of their limit without exceeding it."""
     return [(name, key, m) for name, r in results.items() for key, m in r.get("margins", {}).items()
             if 0.0 <= m["margin"] < CLOSE * m["limit"]]
 
 
 def close_line(name, key, m):
+    """Format a single close-margin entry for terminal output."""
     what, unit = margin_name(key)
     at = f" at {m['at_m']:.0f} m" if "at_m" in m else ""
     return f"{name}, {what} {m['value']:.2f} of {m['limit']:.1f} {unit}{at} ({m['margin']:.2f} left, {100 * m['margin'] / m['limit']:.0f} %)"
 
 
 def halved_margins(a, b):
-    """Each run's margin that shrank by more than half from a to b, as a line; a margin a was already past is left out."""
+    """Return formatted lines for positive margins in a that shrank by more than half in b."""
     lines = []
     for name, old in a.items():
         new_margins = b.get(name, {}).get("margins", {})
@@ -81,16 +85,14 @@ def halved_margins(a, b):
 
 
 def limits_moved(old, new):
-    """Each limit both runs carry a margin to that differs between them: a check that moved, or for the time, which is
-    half a second a metre and two minutes (course.gd's time_limit()), a line whose length moved."""
+    """Return formatted descriptions for any margin limit whose threshold changed between runs."""
     a, b = old.get("margins", {}), new.get("margins", {})
     return [f"{margin_name(k)[0]} limit {a[k]['limit']:.2f} -> {b[k]['limit']:.2f}"
             for k in a if k in b and a[k]["limit"] != b[k]["limit"]]
 
 
 def compare_results(label, path_a, path_b):
-    """Print one summary line, a line per moved run, the runs close to a limit in b and the margins that halved from a;
-    return how many moved, went or came."""
+    """Compare two result files, print summary and diffs, and return the count of changed runs."""
     a, b = load_results(path_a), load_results(path_b)
     moved, same = [], 0
     for name, old in a.items():
@@ -110,9 +112,11 @@ def compare_results(label, path_a, path_b):
         moved.append(f"{name}: {flip}" + ", ".join([describe(k, old.get(k), new.get(k)) for k in keys if k != "pass"]
                                                    + limits))
     moved += [f"{name}: new" for name in b if name not in a]
-    passes = lambda d: sum(bool(r.get("pass")) for r in d.values())
-    falls = lambda d: sum(len(r.get("falls", [])) for r in d.values())
-    print(f"{label}: {passes(a)}/{len(a)} pass -> {passes(b)}/{len(b)}, falls {falls(a)} -> {falls(b)}; "
+    pass_a = sum(bool(r.get("pass")) for r in a.values())
+    pass_b = sum(bool(r.get("pass")) for r in b.values())
+    falls_a = sum(len(r.get("falls", [])) for r in a.values())
+    falls_b = sum(len(r.get("falls", [])) for r in b.values())
+    print(f"{label}: {pass_a}/{len(a)} pass -> {pass_b}/{len(b)}, falls {falls_a} -> {falls_b}; "
           f"{same} same, {len(moved)} moved")
     for line in moved:
         print("  " + line)
@@ -124,7 +128,7 @@ def compare_results(label, path_a, path_b):
 
 
 def is_results(path):
-    """Whether a .json is a ride's results, a list of named runs, and not a map's manifest or features beside it."""
+    """Return True if path contains a JSON list of named ride results."""
     try:
         with open(path) as f:
             data = json.load(f)
@@ -134,7 +138,7 @@ def is_results(path):
 
 
 def list_margins(paths):
-    """--margins: each file's runs within CLOSE of a limit; a directory stands for the results files in it."""
+    """Print runs within CLOSE of any limit across the given result files or directories."""
     missing = [p for p in paths if not Path(p).exists()]
     files = [f for p in map(Path, paths) for f in (sorted(p.glob("*.json")) if p.is_dir() else [p])]
     files = [f for f in files if is_results(f)]
@@ -156,7 +160,7 @@ def list_margins(paths):
 
 
 def trace_fields():
-    """The names of a trace row's columns, from test_runs.gd so they can't drift."""
+    """Read trace column names directly from game/tools/test_runs.gd so they stay in sync."""
     src = (ROOT / "game/tools/test_runs.gd").read_text()
     names = []
     for const in ("TRACE_FIELDS", "TRACE_LOGS"):
@@ -165,6 +169,7 @@ def trace_fields():
 
 
 def read_trace(path):
+    """Parse a .trace file into a dict mapping run name to rows, sha256, and result JSON."""
     runs, name = {}, None
     with open(path) as f:
         for line in f:
@@ -185,6 +190,7 @@ def read_trace(path):
 
 
 def first_parting(rows_a, rows_b, fields):
+    """Describe the first tick where two trace row sequences diverge."""
     for (tick_a, a), (tick_b, b) in zip(rows_a, rows_b):
         if tick_a == tick_b and a == b:
             continue
@@ -201,7 +207,7 @@ def first_parting(rows_a, rows_b, fields):
 
 
 def compare_traces(label, path_a, path_b):
-    """Print the runs that differ and where; return how many."""
+    """Compare two trace files, print differing runs, and return the count of differences."""
     a, b = read_trace(path_a), read_trace(path_b)
     fields = trace_fields()
     moved = 0
@@ -222,13 +228,13 @@ def compare_traces(label, path_a, path_b):
 
 
 def result_line(run):
-    """A run's result as the order check reports it: what it came to, its time, its falls, where it ended."""
+    """Format a run's outcome, elapsed time, and fall count for order-check reporting."""
     res = json.loads(run.get("result") or "{}")
     return f"{res.get('result', '?')} in {res.get('time_s', 0.0):.2f} s, {len(res.get('falls', []))} falls"
 
 
 def compare_orders(folder):
-    """tools/ride_order.sh: each run in a <rider>_alone_*.trace against the same run in every <rider>_after_*.trace."""
+    """Verify every *_alone_*.trace run matches the corresponding *_after_*.trace runs."""
     fields = trace_fields()
     same, parted = 0, 0
     alones = sorted(Path(folder).glob("*_alone_*.trace"))
@@ -261,6 +267,7 @@ def compare_orders(folder):
 
 
 def main(args):
+    """Dispatch CLI flags and return an exit status (0 ok, 1 diff, 2 usage/missing)."""
     if args[:1] == ["--orders"]:
         return compare_orders(args[1]) if len(args) == 2 else 2
     if args[:1] == ["--margins"]:

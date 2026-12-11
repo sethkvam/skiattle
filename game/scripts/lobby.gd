@@ -1,33 +1,46 @@
 extends PanelContainer
-## The lobby (task M1): hosts or joins a multiplayer heat of the Admiral Way cross (scripts/net.gd) by address, with a name
-## and a rider profile (D1). The run picker's Multiplayer button opens it in the picker's place, on a map with the course.
+## Multiplayer lobby overlay for hosting or joining a network cross heat.
 ##
-## Host makes this machine the host on the port, and says which of its addresses the others can join by; Join joins the
-## host at the address and port. The roster lists who is in, the host first, each on its profile. Start the heat is the
-## host's, with two to six riders in; the heat starts on every machine at once, and once it is over Esc comes back here.
-## Leave goes out of the session, and Back to the runs leaves it too, so a session is only ever the lobby, a heat or a
-## heat's results. On the HUD's layer, as the pause is. Headless lays it out but draws nothing: nobody has looked at it yet.
+## Opened from the run picker on maps that include the multiplayer course. Players
+## choose a display name and unlocked rider profile, then host on a port or join a
+## host by IP address and port. The roster lists all connected riders with the host
+## first. Once two to six riders have joined, the host can start the heat across
+## all connected machines. Leaving or returning to the run picker disconnects the
+## current session so a session only exists in the lobby, during a heat, or on
+## heat results.
 
+## Owning ride controller that exposes `net`, `picker`, `profiles`, and `progression`.
 var ride
+## Text field for the local player's display name.
 var name_edit: LineEdit
+## Dropdown selector for unlocked rider profiles.
 var rider_pick: OptionButton
+## Text field for the host IP address or hostname when joining.
 var address_edit: LineEdit
+## Text field for the network port when hosting or joining.
 var port_edit: LineEdit
+## Button that starts hosting a multiplayer session.
 var host_button: Button
+## Button that connects to an existing host.
 var join_button: Button
+## Button that disconnects from the active session.
 var leave_button: Button
+## Host-only button that launches the heat once enough riders have joined.
 var start_button: Button
+## Button that leaves any active session and returns to the run picker.
 var back_button: Button
+## Label displaying connection progress, host addresses, or error messages.
 var status_label: Label
+## Label displaying the numbered roster of connected players.
 var roster_label: Label
-var _kinds: Array = []  # the profiles rider_pick offers, by its items' order
+var _kinds: Array = []  # Profile kind identifiers matching the item order in rider_pick.
 
 
 func _init(the_ride) -> void:
 	ride = the_ride
 	name = "Lobby"
 	visible = false
-	add_to_group("hud_pages")  # the HUD's lines go down while it's up (hud.gd's PAGES, task U7)
+	add_to_group("hud_pages")  # Tells HUD to hide its text layers while the lobby is visible.
 
 
 func _ready() -> void:
@@ -56,13 +69,13 @@ func _ready() -> void:
 	box.add_child(buttons)
 	host_button = _button(buttons, "Host", "Host", _host)
 	join_button = _button(buttons, "Join", "Join", _join)
-	leave_button = _button(buttons, "Leave", "Leave", _leave)
+	leave_button = _button(buttons, "Leave", "Leave", ride.net.leave)
 	status_label = _label(box, "", 20)
 	status_label.name = "Status"
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roster_label = _label(box, "", 22)
 	roster_label.name = "Roster"
-	start_button = _button(box, "Start", "Start the heat", _start)
+	start_button = _button(box, "Start", "Start the heat", ride.net.start_heat)
 	back_button = _button(box, "Back", "Back to the runs", _back)
 	ride.net.changed.connect(refresh)
 
@@ -103,7 +116,8 @@ func _button(box: Container, id: String, text: String, on_press: Callable) -> Bu
 	return b
 
 
-## In the run picker's place, with the profiles the goals have opened and the one the picker holds chosen.
+## Shows the lobby in place of the run picker, populated with all currently
+## unlocked rider profiles and selecting the active profile.
 func open() -> void:
 	_kinds = []
 	rider_pick.clear()
@@ -118,12 +132,14 @@ func open() -> void:
 	(back_button if ride.net.in_session() else host_button).grab_focus.call_deferred()
 
 
+## Hides the lobby and restores the run picker.
 func close() -> void:
 	visible = false
 	ride.picker.page(false)
 
 
-## The roster, the status and which buttons work, as the session stands.
+## Synchronizes button states, field editability, status text, and the player
+## roster with the current network session state.
 func refresh() -> void:
 	if not is_inside_tree():
 		return
@@ -154,7 +170,7 @@ func _profile_name(kind: String) -> String:
 	return kind
 
 
-## The name or the profile changed: the picker rides that profile, and the session hears of both.
+## Applies the selected profile locally and pushes both name and profile to the session.
 func _rider_changed() -> void:
 	if not _kinds.is_empty():
 		ride.pick_rider(_kinds[rider_pick.selected])
@@ -175,30 +191,22 @@ func _join() -> void:
 	ride.net.join(address_edit.text.strip_edges(), _port())
 
 
-func _leave() -> void:
-	ride.net.leave()
-
-
-func _start() -> void:
-	ride.net.start_heat()
-
-
-## Back to the runs: out of the session too.
+## Leaves any active multiplayer session and returns focus to the run picker.
 func _back() -> void:
 	ride.net.leave()
 	close()
 	ride.picker.focus_first()
 
 
-## Esc goes back, ahead of the picker's keys and the fields'.
+## Intercepts Esc/Start ahead of text fields and run picker shortcuts to leave the lobby.
 func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ride_menu"):
 		get_viewport().set_input_as_handled()
 		_back()
 
 
-## While open, the keys the fields and buttons leave are the lobby's, not the run picker's under it (1-9 would start a
-## run, and the host's heat would then take its place), as the settings screen keeps them.
+## Consumes leftover keyboard and gamepad button events while open so run picker
+## number keys cannot launch a run behind the lobby.
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and (event is InputEventKey or event is InputEventJoypadButton):
 		get_viewport().set_input_as_handled()

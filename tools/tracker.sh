@@ -1,26 +1,14 @@
 #!/bin/sh
-# The task tracker: one markdown file per task under tasks/. See tasks/README.md.
+# Query and validate Markdown task files under tasks/ (see tasks/README.md).
 #
-#   tools/tracker.sh open     one line per open task: id, status, lane, needs, done-when
-#                             ticked/total, "pr" when a commit subject on HEAD names it, title
-#   tools/tracker.sh ready    the open ready-for-agent or blocked tasks whose Needs have all
-#                             closed, that nobody has taken, and whose lane has no taken
-#                             task, in queue order ("blocked" only means Needs are open).
-#                             A taken task whose Status in this checkout is ready-for-human
-#                             stays taken but leaves its lane free: on main, its PR has merged
-#   tools/tracker.sh taken   one line per taken open task: id, lane, the branch that took it
-#   tools/tracker.sh branch ID the branch a worker for the task is launched on
-#   tools/tracker.sh check    exit 1 when a task file breaks the rules below
-#   tools/tracker.sh model ID the model to launch the task's worker with: its "Model:"
-#                             line, or worker_model in tasks/queue.md when it has none
-#
-# Rules (check): each file is tasks/<ID>-<slug>.md with a "# <ID>: title" first line,
-# "State: open|closed", an open task has exactly one "Status:" from the five roles,
-# a closed task has none (or "Status: wontfix"), "Lane:", "Needs:" and "Branch:" lines,
-# a "## Done when" section with at least one checkbox, every id in Needs exists, and the
-# task has a bug label in tools/board.py's BUGS or NOT_BUGS (its board reads them).
-# A "Model:" line is optional; it and queue.md's model settings read
-# "<claude-|gpt-model>[, effort <level>][, fast mode on|off]".
+#   tools/tracker.sh open      List open tasks with status, lane, needs, checklist progress, and title.
+#   tools/tracker.sh ready     List ready-for-agent or blocked tasks with closed needs, no taker, and
+#                              a free lane, ordered by tasks/queue.md. Ready-for-human tasks stay
+#                              taken but do not block their lane.
+#   tools/tracker.sh taken     List taken open tasks as "<id> <lane> <branch>".
+#   tools/tracker.sh branch ID Print the worker branch name ("night/<task-stem>") for ID.
+#   tools/tracker.sh check     Validate task file headers, checkboxes, needs, bug labels, and models.
+#   tools/tracker.sh model ID  Print the task's Model override or worker_model from tasks/queue.md.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -213,5 +201,5 @@ taken) cmd_taken ;;
 branch) cmd_branch "${2:?usage: tools/tracker.sh branch ID}" ;;
 check) cmd_check ;;
 model) cmd_model "${2:?usage: tools/tracker.sh model ID}" ;;
-*) sed -n '2,22p' "$self" >&2; exit 2 ;;
+*) sed -n '2,11p' "$self" >&2; exit 2 ;;
 esac

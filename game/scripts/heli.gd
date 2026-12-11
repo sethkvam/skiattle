@@ -1,100 +1,158 @@
 extends RefCounted
-## The heli (task R3): H in a free-ride opens the map (scripts/map_overlay.gd), and a pick on it is a short flight
-## and a drop. It is a scripted camera move and not a flight sim: nothing flies but the shot, and the rider waits
-## out of sight until it is let go from the hover and falls as any rider falls.
+## Scripted helicopter drop system for free-ride mode.
 ##
-## Finder answers where a drop may go. A pick on open ground takes the highest safe surface within NEARBY_M, which is
-## how it elevates: a roof or a hilltop. A pick on a mark (a run start, a bus stop, a gate, the top of a lift) takes
-## the mark, or the safe surface closest to it of the same sort: a mark on the ground stays on the ground, off the
-## roof beside it. A pick with nothing safe near, as on the water, goes to the nearest street or piste. Flight is
-## the shot. ride.gd holds the state, the flight and the keys; scripts/free_ride_mode.gd the phone, the boarding and the drop.
+## Pressing H in free-ride opens the map overlay (`scripts/map_overlay.gd`), and picking a
+## destination triggers a short scripted camera flight and drop. Nothing simulates flight physics:
+## the helicopter and camera animate along a planned path while the rider waits out of sight until
+## released from the hover.
+##
+## `Finder` locates a safe landing surface near the pick. Open-ground picks choose the highest safe
+## surface within `NEARBY_M` (such as a roof or hilltop). Picks on map marks (run starts, bus stops,
+## event gates, or lift tops) stay on the same surface kind as the mark so ground marks do not jump
+## onto nearby roofs. Picks over unsafe areas such as water fall back to the nearest street or piste,
+## and then to the first run start. `Flight` runs the camera sequence, `ride.gd` holds flight state
+## and input routing, and `scripts/free_ride_mode.gd` owns the phone flow, boarding, and drop.
 
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
 
-const DROP_CAP_M := Rider.EFH_CLEAN  # m a rider may fall from the door: McNeil et al.'s 1.5 m EFH, as the rider judges it
-const DROP_M := 1.2         # m the door hovers over the surface; the fall comes out at 1.09 to 1.23 m of EFH (README)
-const SAFE_SLOPE_DEG := 25.0  # under the 30 deg where slab avalanches start (avalanche.org), and Rider.LAND_TOL_DEG
-const NEARBY_M := 150.0     # m round a pick that it looks, about 5 px of Seattle's map: a game value
-const GRID_M := 8.0         # m between the places it reads: less than the clear ring's 14 m across, so no gap is missed
-const FOOT_M := 3.0         # m round a place that must be the same surface: room to land on, away from a roof's edge
+## Maximum allowed equivalent fall height (m) from the helicopter door, matching clean landing tolerance.
+const DROP_CAP_M := Rider.EFH_CLEAN
+## Hover height (m) of the door sill above the landing surface, yielding 1.09 to 1.23 m EFH.
+const DROP_M := 1.2
+## Maximum safe landing slope in degrees, below both the 30 deg slab-avalanche threshold and `Rider.LAND_TOL_DEG`.
+const SAFE_SLOPE_DEG := 25.0
+## Search radius (m) around a map pick, roughly 5 pixels on the Seattle map.
+const NEARBY_M := 150.0
+## Grid spacing (m) for candidate drop samples, narrower than the 14 m rotor clearance diameter.
+const GRID_M := 8.0
+## Footprint radius (m) around a candidate drop that must share the same surface kind and safe slope.
+const FOOT_M := 3.0
+## Number of radial footprint samples checked around each candidate landing spot.
 const FOOT_RAYS := 8
-const ROTOR_R_M := 5.345    # m, the H125's 10.69 m main rotor (Airbus), the A-Star B3 North Cascade Heli flies
-const CLEAR_M := 7.0        # m round the mast kept clear from the rotor up: the rotor and 1.65 m, for a tree's crown
-const ROPE_M := 2.5         # m a lift's ropes run off its line (r50_export.py): they have no collider for a ray to meet
-const ROTOR_OVER_DOOR_M := 2.8  # m from the door to the rotor: the H125's 3.34 m height (Rega) less the sill, an estimate
-const SKY_M := 900.0        # m over the ground a ray starts: over the tallest roof and any tree
-const BODY_RISE_M := 0.4    # m the body is lifted off the surface, testing that it fits: a 25 deg slope's rise under it, and more
-const MARK_Y_M := 4.0       # m a mark may lie off what's under the sky there, before that's something else
-const ROOF_M := 1.0         # m over the ground that a surface counts as a roof: Survival.ROOF_M
+## Main rotor radius (m), matching the Airbus H125 (10.69 m diameter).
+const ROTOR_R_M := 5.345
+## Horizontal clearance radius (m) kept free around the rotor mast, including tree-crown margin.
+const CLEAR_M := 7.0
+## Lateral buffer (m) added around ski-lift lines where uncollided haul ropes hang.
+const ROPE_M := 2.5
+## Height (m) from the door sill up to the main rotor hub, estimated from the H125's 3.34 m height.
+const ROTOR_OVER_DOOR_M := 2.8
+## Vertical offset (m) above terrain where sky-down surface rays start, clearing all roofs and trees.
+const SKY_M := 900.0
+## Lift offset (m) applied to the rider-fit test cylinder so slopes up to 25 deg do not clip its base.
+const BODY_RISE_M := 0.4
+## Maximum vertical gap (m) between a map mark and the sky-ray surface before treating it as a different surface.
+const MARK_Y_M := 4.0
+## Height (m) above terrain at which a hit surface is classified as a roof, matching `Survival.ROOF_M`.
+const ROOF_M := 1.0
 
-const CRUISE_MS := 70.0     # m/s, the H125's fast cruise of 252 km/h (Airbus): what the flight says it took
-const TIME_SQUEEZE := 30.0  # how much shorter the shot is than the flight ...
-const CRUISE_MIN_S := 2.0   # ... at least this ...
-const CRUISE_MAX_S := 6.0   # ... and at most this
-const CRUISE_CLEAR_M := 80.0  # m it flies over the highest thing on its way
-const PATH_STEP_M := 100.0  # m between the readings of that
-const PICKUP_S := 2.0       # s from the phone to on board
-const HOVER_S := 1.0        # s in the hover, in which Terrain3D builds the ground (ride.gd's SHUTTLE_PAUSE_S is 0.5)
-const HOVER_MAX_S := 3.0    # s it waits at most for something to land on
-const HOVER_SLIDE_MS := 25.0  # m/s it slides over when its second look moves the drop
-const CHECK_S := 0.8        # s into the hover it reads again, with the ground and trees built
-const PICKUP_UP_M := 5.0    # m over the rider it picks up
-const FROM_AWAY_M := 180.0  # m away it comes from
-const FROM_UP_M := 60.0     # m up
-## The ways in it tries, in order: from straight behind, then turned further round, each first at FROM_AWAY_M and
-## FROM_UP_M (18 deg down), then 45 deg and 72 deg down over the same 190 m, so the pickup keeps its PICKUP_S and speed.
+## Cruise airspeed (m/s) reported on the HUD, matching the Airbus H125 fast cruise of 252 km/h.
+const CRUISE_MS := 70.0
+## Compression factor converting real H125 flight time into on-screen cruise duration.
+const TIME_SQUEEZE := 30.0
+## Minimum on-screen cruise duration in seconds.
+const CRUISE_MIN_S := 2.0
+## Maximum on-screen cruise duration in seconds.
+const CRUISE_MAX_S := 6.0
+## Vertical clearance (m) flown above the highest obstacle sampled along the cruise path.
+const CRUISE_CLEAR_M := 80.0
+## Horizontal sampling interval (m) when finding the highest obstacle along the cruise path.
+const PATH_STEP_M := 100.0
+## Duration (s) of the approach and pickup sequence.
+const PICKUP_S := 2.0
+## Minimum hover duration (s) before release, giving Terrain3D time to build local ground collision.
+const HOVER_S := 1.0
+## Maximum hover wait (s) before forcing release even if terrain collision has not appeared.
+const HOVER_MAX_S := 3.0
+## Slide speed (m/s) used when the hover re-check adjusts the drop location.
+const HOVER_SLIDE_MS := 25.0
+## Elapsed hover time (s) at which the drop is re-checked with local ground and trees loaded.
+const CHECK_S := 0.8
+## Pickup hover height (m) above the waiting rider.
+const PICKUP_UP_M := 5.0
+## Default horizontal approach distance (m) for the pickup flight.
+const FROM_AWAY_M := 180.0
+## Default vertical approach offset (m) for the pickup flight.
+const FROM_UP_M := 60.0
+## Approach yaw offsets (deg) tried in order when choosing an unobstructed pickup path.
 const WAYS_IN_DEG := [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0]
+## Approach [horizontal, vertical] offsets (m) preserving the 190 m approach distance at 18, 45, and 72 deg descent.
 const WAYS_DOWN_M := [[FROM_AWAY_M, FROM_UP_M], [134.2, 134.2], [FROM_UP_M, FROM_AWAY_M]]
-const CABIN_R_M := 2.5      # m round the cabin kept clear on its way in: Machine's 1.6 x 1.7 x 4.2 m cabin fits in it ...
-const CABIN_NEAR_M := 5.0   # ... till this far from the pickup, which a ray finishes: the rider may stand by a wall
-const SIGHT_STEP_M := 20.0  # m between the ground's heights read under a line of sight, where its collider isn't built
-## Where the pickup is watched from: on the rider's side of the machine, ahead of the pickup along the way in, at these
-## m from it, nearest last for a narrow street, and turned off the way in by these degrees, PICKUP_CAM_UP_M over the
-## pickup; and then from over the street. A spot must see the cabin at every physics frame of the pickup.
+## Sphere-cast clearance radius (m) enclosing the 1.6 x 1.7 x 4.2 m cabin during approach checks.
+const CABIN_R_M := 2.5
+## Distance (m) from the pickup point where sphere-casting stops and a ray completes the clearance check.
+const CABIN_NEAR_M := 5.0
+## Horizontal step (m) when checking line-of-sight clearance against unbuilt terrain height data.
+const SIGHT_STEP_M := 20.0
+## Candidate camera distances (m) from the pickup point, ordered farthest to nearest for narrow streets.
 const PICKUP_CAM_M := [28.0, 22.0, 16.0]
+## Candidate camera azimuth offsets (deg) off the approach heading for pickup framing.
 const PICKUP_CAM_DEG := [40.0, -40.0, 75.0, -75.0, 10.0, -10.0]
-const PICKUP_CAM_UP_M := 2.0  # 7 m over the street
-const PICKUP_OVER_M := Vector2(10.0, 25.0)  # m back along the way in, and up
-const PICKUP_LOOK := 0.3    # of the way from the machine to the rider the pickup's camera looks at: both in frame
-const CAM_JOIN := 0.25      # of the cruise in which the camera goes from the pickup's spot to its place behind
-const CAM_BACK_M := 40.0    # m behind it the camera flies ...
-const CAM_UP_M := 16.0      # ... and over it ...
-const CAM_SIDE_M := 10.0    # ... and to one side
-const CAM_HOVER_M := 24.0   # m to one side in the hover
+## Camera height (m) above the pickup point (7 m above street level).
+const PICKUP_CAM_UP_M := 2.0
+## Fallback overhead pickup camera offset as Vector2(back_along_approach_m, up_m).
+const PICKUP_OVER_M := Vector2(10.0, 25.0)
+## Interpolation factor from helicopter cabin toward the rider for the pickup camera look target.
+const PICKUP_LOOK := 0.3
+## Fraction of the cruise during which the camera blends from the pickup position to the chase offset.
+const CAM_JOIN := 0.25
+## Cruise camera offset (m) behind the helicopter.
+const CAM_BACK_M := 40.0
+## Cruise camera offset (m) above the helicopter.
+const CAM_UP_M := 16.0
+## Cruise camera lateral offset (m) to one side of the helicopter.
+const CAM_SIDE_M := 10.0
+## Hover camera lateral offset (m) to the side of the helicopter.
+const CAM_HOVER_M := 24.0
+## Hover camera vertical offset (m) above the helicopter.
 const CAM_HOVER_UP_M := 3.0
-const CAM_CLEAR_M := 1.5    # m it stays over the ground
+## Minimum camera height (m) maintained above terrain elevation.
+const CAM_CLEAR_M := 1.5
+## Field of view (deg) used by the flight camera.
 const FOV := 60.0
+## HUD message shown when the player attempts to call the helicopter before unlocking it.
 const LOCKED := "The heli opens with the city's goal"
+## Map overlay prompt shown while choosing a helicopter drop destination.
 const PROMPT := "Pick where the heli drops you"
+## Bottom-left HUD hint shown during skippable flight phases.
 const SKIP_KEY := "Space: skip the flight"
 
+## Physics collision layer bit for solid terrain, buildings, and trees.
 const LAND := 1
+## Physics collision layer bit for water surfaces.
 const WATER := 4
 
-## A flight's phases, in order: the map up to pick on, the drop looked for, the machine in to the rider, the cruise,
-## and the hover over the drop till the door opens. Flight._enter_phase() is the one place a flight's phase is written.
+## Ordered phases of a helicopter flight, from map selection through drop release.
+## `Flight._enter_phase()` is the single writer for phase transitions.
 enum Phase { PICK, SEARCH, PICKUP, CRUISE, HOVER }
 
 
-## A phase's name in lower case, for a file or a line.
+## Returns the lowercase name of flight phase `p` for logs and screenshot filenames.
 static func phase_name(p: Phase) -> String:
 	return Phase.keys()[p].to_lower()
 
 
-## Where a drop may go on one map.
+## Locates valid helicopter drop points on the active map.
 class Finder:
+	## Map places directory from `free_ride_mode.free_places()`.
 	var places
+	## Physics space used for surface rays and clearance shape queries.
 	var space: PhysicsDirectSpaceState3D
+	## Active Terrain3D node used to query vertex spacing for slope checks.
 	var terrain: Node
-	var trees: Node             # the trees' colliders (scripts/tree_collision.gd), or null
-	var tried := 0              # places tried by the last find()
-	var cancelled := false      # the ride ended while find() looked
-	var _lifts := []            # each lift's line, [Vector2, Vector2], from its mark
+	## Streamed tree collision manager (`scripts/tree_collision.gd`), or null if absent.
+	var trees: Node
+	## Count of candidate grid spots evaluated during the most recent `find()` call.
+	var tried := 0
+	## Set to true if the flight is aborted while an asynchronous `find()` is in progress.
+	var cancelled := false
+	var _lifts := []
 	var _ray := PhysicsRayQueryParameters3D.new()
 	var _shape := PhysicsShapeQueryParameters3D.new()
 	var _cylinder := CylinderShape3D.new()
 
+	## Initializes a drop finder bound to the physics space, terrain, trees, and lift lines of `ride`.
 	func _init(ride) -> void:
 		places = ride.free_ride_mode.free_places()
 		space = ride.rider.get_world_3d().direct_space_state
@@ -107,8 +165,8 @@ class Finder:
 		_shape.collision_mask = LAND | WATER
 		_shape.shape = _cylinder
 
-	## What a ray from the sky lands on at (x, z): {y, n, kind}, with kind "ground", "roof", or "" where nobody can
-	## land: water, a lift, a tree, off the map.
+	## Casts downward from the sky at `(x, z)` and returns `{y, n, kind}`.
+	## `kind` is `"ground"`, `"roof"`, or `""` when the spot is unlandable (water, lift, tree, or off-map).
 	func top(x: float, z: float) -> Dictionary:
 		var h: float = places.world.height(x, z)
 		if is_nan(h) or h < places.sound_y:
@@ -118,7 +176,7 @@ class Finder:
 		var hit := space.intersect_ray(_ray)
 		var c: Object = hit.get("collider")
 		var water: bool = c is CollisionObject3D and (c.collision_layer & WATER) != 0
-		# Nothing built here yet but the ground: Terrain3D's collider follows the camera, and the Sound's lies under it.
+		# Terrain3D builds collision around the camera, while the Sound plane sits beneath it.
 		if hit.is_empty() or (water and Survival.CityWorld.sound_under(hit.position.y, h, places.sound_y)):
 			return {"y": h, "n": Vector3.UP, "kind": "ground"}
 		if water:
@@ -128,10 +186,13 @@ class Finder:
 			return {"y": hit.position.y, "n": hit.normal, "kind": ""}
 		return {"y": hit.position.y, "n": hit.normal, "kind": "roof" if hit.position.y > h + ROOF_M else "ground"}
 
-	## A rider can land at (x, z), and a heli hover over it, or {}: {pos, kind, slope_deg}.
+	## Tests whether `(x, z)` is safe for a rider landing and helicopter hover.
+	## Returns `{pos, kind, slope_deg}` when safe, or `{}` otherwise.
 	func safe(x: float, z: float) -> Dictionary:
 		return safe_on(x, z, top(x, z))
 
+	## Validates a pre-sampled `top()` result `t` at `(x, z)` for slope, footprint, body fit, and rotor clearance.
+	## Returns `{pos, kind, slope_deg}` when safe, or `{}` otherwise.
 	func safe_on(x: float, z: float, t: Dictionary) -> Dictionary:
 		if t.kind == "" or under_rope(x, z):
 			return {}
@@ -140,20 +201,20 @@ class Finder:
 		for i in FOOT_RAYS:
 			var a := i * TAU / FOOT_RAYS
 			var f: Dictionary = top(x + cos(a) * FOOT_M, z + sin(a) * FOOT_M)
-			if f.kind != t.kind:  # a roof's edge, a lift, water, a tree
+			if f.kind != t.kind:
 				return {}
 			steep = maxf(steep, atan(absf(f.y - y) / FOOT_M))
-		if t.kind == "ground":  # its collider may not be built yet, so its own triangles are read off its heights
+		if t.kind == "ground":
+			# Terrain collision may not be loaded yet, so check heightmap grid triangles directly.
 			steep = maxf(steep, _ground_slope(x, y, z))
 		if rad_to_deg(steep) > SAFE_SLOPE_DEG or t.n.y < cos(deg_to_rad(SAFE_SLOPE_DEG)):
 			return {}
-		# The body fits, a little off the surface, and the rotor's way down from the sky is clear.
 		if _hits(Vector3(x, y + BODY_RISE_M, z), Rider.RADIUS * 1.5, 1.7):
 			return {}
 		var rotor_y := y + DROP_M + ROTOR_OVER_DOOR_M
 		if _hits(Vector3(x, rotor_y, z), CLEAR_M, SKY_M):
 			return {}
-		# The ground has no collider until the camera's near, so its height is read round the ring too.
+		# Check terrain heights around the rotor ring in case local ground collision is unbuilt.
 		for i in FOOT_RAYS:
 			var a := i * TAU / FOOT_RAYS
 			var h: float = places.world.height(x + cos(a) * CLEAR_M, z + sin(a) * CLEAR_M)
@@ -161,7 +222,7 @@ class Finder:
 				return {}
 		return {"pos": Vector3(x, y, z), "kind": t.kind, "slope_deg": rad_to_deg(steep)}
 
-	## Whether a heli over (x, z) would have a lift's ropes through its rotor on the way down.
+	## Returns true if hovering over `(x, z)` would intersect a ski lift's haul-rope corridor.
 	func under_rope(x: float, z: float) -> bool:
 		var q := Vector2(x, z)
 		for l in _lifts:
@@ -169,8 +230,7 @@ class Finder:
 				return true
 		return false
 
-	## The slope of the steepest triangle the ground's grid could have here, rad: each way along its axes, it's the
-	## steeper leg of the two that meet at (x, z). NaN, a hole beside it, counts as too steep.
+	## Returns the steepest terrain-grid triangle slope (rad) adjacent to `(x, y, z)`, or PI / 2 near a hole.
 	func _ground_slope(x: float, y: float, z: float) -> float:
 		var s: float = terrain.vertex_spacing
 		var w: float = places.world.height(x - s, z)
@@ -181,14 +241,15 @@ class Finder:
 			return PI / 2.0
 		return atan(Vector2(maxf(absf(w - y), absf(e - y)), maxf(absf(n - y), absf(o - y))).length() / s)
 
-	## Whether anything stands in an upright cylinder from foot up.
+	## Returns true if any land or water collider overlaps an upright cylinder starting at `foot`.
 	func _hits(foot: Vector3, radius: float, height: float) -> bool:
 		_cylinder.radius = radius
 		_cylinder.height = height
 		_shape.transform = Transform3D(Basis.IDENTITY, foot + Vector3.UP * height / 2.0)
 		return not space.intersect_shape(_shape, 1).is_empty()
 
-	## The places within NEARBY_M of (x, z) with something to land on: [{x, z, top}].
+	## Samples candidate landable points on a `GRID_M` grid within `NEARBY_M` of `(x, z)`.
+	## Returns an array of `{x, z, top, m}` dictionaries.
 	func around(x: float, z: float) -> Array:
 		var out := []
 		var n := ceili(NEARBY_M / GRID_M)
@@ -203,7 +264,7 @@ class Finder:
 					out.append({"x": q.x, "z": q.y, "top": t, "m": d})
 		return out
 
-	## The first safe place of list, or {}.
+	## Returns the first candidate in `list` that passes `safe_on()`, or `{}` if none pass.
 	func first_safe(list: Array) -> Dictionary:
 		for c in list:
 			tried += 1
@@ -212,14 +273,14 @@ class Finder:
 				return d
 		return {}
 
-	## The highest safe surface within NEARBY_M of (x, z), or {}.
+	## Returns the highest safe landing surface within `NEARBY_M` of `(x, z)`, or `{}`.
 	func highest(x: float, z: float) -> Dictionary:
 		var list := around(x, z)
 		list.sort_custom(func(a, b): return a.top.y > b.top.y)
 		return first_safe(list)
 
-	## The safe surface closest to (x, z) within NEARBY_M, or {}: the same sort as what stands there at height y, a
-	## roof or the ground, if there's one of those, or else any.
+	## Returns the closest safe surface within `NEARBY_M` of `(x, z)`, preferring the same surface kind
+	## (roof or ground) as height `y` before falling back to any safe surface.
 	func closest(x: float, z: float, y: float) -> Dictionary:
 		var list := around(x, z)
 		list.sort_custom(func(a, b): return a.m < b.m)
@@ -227,7 +288,8 @@ class Finder:
 		var d := first_safe(list.filter(func(c): return c.top.kind == kind))
 		return d if not d.is_empty() else first_safe(list)
 
-	## The safe surface a pick means, or {}: spot is the node the trees' colliders follow.
+	## Asynchronously resolves a map pick `(x, z)` and optional `mark` to a safe drop dictionary, or `{}`.
+	## `spot` is positioned at each search area so streamed tree colliders populate before ray queries run.
 	func find(x: float, z: float, mark: Dictionary, spot: Node3D) -> Dictionary:
 		tried = 0
 		var at := Vector3(x, 0.0, z)
@@ -245,20 +307,16 @@ class Finder:
 			kind = mark.kind
 		else:
 			d = highest(x, z)
-		if d.is_empty():  # nothing safe near: the nearest street or piste, and what's safe round that
-			var n: Dictionary = places.nearest(at)
-			kind = n.kind
-			await _trees_at(n.pos, spot)
-			if cancelled or not is_instance_valid(spot):
-				return {}
-			d = closest(n.pos.x, n.pos.z, n.pos.y)
-		if d.is_empty():  # the first run's start, the last place known to have a rider on it
-			var first: Dictionary = places.marks[0]
-			kind = first.kind
-			await _trees_at(first.pos, spot)
-			if cancelled or not is_instance_valid(spot):
-				return {}
-			d = closest(first.pos.x, first.pos.z, first.pos.y)
+		if d.is_empty():
+			# Nothing safe nearby: fall back to the nearest street or piste, then the first run start.
+			for fallback: Dictionary in [places.nearest(at), places.marks[0]]:
+				kind = fallback.kind
+				await _trees_at(fallback.pos, spot)
+				if cancelled or not is_instance_valid(spot):
+					return {}
+				d = closest(fallback.pos.x, fallback.pos.z, fallback.pos.y)
+				if not d.is_empty():
+					break
 		if d.is_empty():
 			return {}
 		d.what = kind if kind != "" else ("roof" if d.kind == "roof" else "high ground")
@@ -266,7 +324,7 @@ class Finder:
 		d.dir = mark.get("dir", Vector3.ZERO)
 		return d
 
-	## The trees' colliders stand only round their target, and a ray sees them only after a physics frame.
+	## Moves `spot` to `p`, fills tree colliders around it, and waits two physics frames for queries to see them.
 	func _trees_at(p: Vector3, spot: Node3D) -> void:
 		spot.global_position = p
 		if trees:
@@ -277,7 +335,7 @@ class Finder:
 		await tree.physics_frame
 
 
-## The tops of a ski area's lifts, as marks on its map: the highest is named, as r50_export.py's summit view has it.
+## Appends ski-area lift top marks from the resort manifest to `places.marks`, flagging the highest as major.
 static func add_lifts(places) -> void:
 	var path := "res://resorts/%s/manifest.json" % places.key
 	if places.key == "seattle" or not FileAccess.file_exists(path):
@@ -301,9 +359,11 @@ static func add_lifts(places) -> void:
 	places.marks.append_array(tops)
 
 
-## The heli itself: an H125's size in boxes, its rotor turning, and off when the rider is out.
+## Procedural box-mesh helicopter visual modeled to H125 dimensions, with spinning rotor and departure fly-away.
 class Machine extends Node3D:
-	const BLADE_RPM := 390.0  # a game value: it only has to blur
+	## Main rotor visual spin speed in RPM.
+	const BLADE_RPM := 390.0
+	## Duration (s) of the fly-away animation after the rider drops before freeing the node.
 	const LEAVE_S := 4.0
 	var _rotor: Node3D
 	var _leaving := -1.0
@@ -315,7 +375,7 @@ class Machine extends Node3D:
 		paint.albedo_color = Color(0.72, 0.09, 0.08)
 		var dark := StandardMaterial3D.new()
 		dark.albedo_color = Color(0.08, 0.08, 0.1)
-		# The door's sill is at this node's origin; forward is -z, as look_at has it.
+		# Node origin sits at the door sill and forward is -Z to match `look_at()`.
 		_box(Vector3(1.6, 1.7, 4.2), Vector3(0.0, 0.85, 0.3), paint)
 		_box(Vector3(0.35, 0.45, 5.6), Vector3(0.0, 1.5, 4.4), paint)
 		_box(Vector3(0.12, 1.5, 0.8), Vector3(0.0, 2.0, 7.0), paint)
@@ -329,9 +389,10 @@ class Machine extends Node3D:
 		_rotor.position = Vector3(0.0, ROTOR_OVER_DOOR_M, 0.3)
 		add_child(_rotor)
 		for a in 3:
+			var angle := a * TAU / 3.0
 			var b := _box(Vector3(ROTOR_R_M, 0.04, 0.3), Vector3.ZERO, dark, _rotor)
-			b.rotation.y = a * TAU / 3.0
-			b.position = Vector3(cos(a * TAU / 3.0), 0.0, -sin(a * TAU / 3.0)) * ROTOR_R_M / 2.0
+			b.rotation.y = angle
+			b.position = Vector3(cos(angle), 0.0, -sin(angle)) * ROTOR_R_M / 2.0
 
 	func _box(size: Vector3, at: Vector3, m: Material, to: Node3D = self) -> MeshInstance3D:
 		var i := MeshInstance3D.new()
@@ -343,6 +404,7 @@ class Machine extends Node3D:
 		to.add_child(i)
 		return i
 
+	## Starts the helicopter flying away along horizontal direction `way` after dropping the rider.
 	func leave(way: Vector3) -> void:
 		_leaving = 0.0
 		_way = way
@@ -357,66 +419,76 @@ class Machine extends Node3D:
 			queue_free()
 
 
-## One flight, from the phone to the rider let go, through its Phase. ride.gd makes it as the map opens, hands it the
-## pick (go()), and ticks it in State.HELI.
+## Manages a single helicopter flight across all `Phase` states from map pick to rider release.
+## Created by `ride.gd` when the map opens, started by `go()`, and stepped by `tick()`.
 class Flight:
+	## Active ride controller (`scripts/ride.gd`).
 	var ride
+	## Drop-site finder used for the initial search and hover re-check.
 	var sky: Finder
-	var drop := {}              # what Finder found: {pos, kind, what, m, dir, slope_deg}
-	var phase := Phase.PICK     # written only by _enter_phase()
+	## Resolved drop dictionary `{pos, kind, what, m, dir, slope_deg, search_ms, tried}`.
+	var drop := {}
+	## Current flight phase, mutated only by `_enter_phase()`.
+	var phase := Phase.PICK
+	## Horizontal distance (m) from pickup point to drop point.
 	var flight_m := 0.0
-	var moved_m := 0.0          # m the hover's second look moved the drop
-	var shot := {}              # how the pickup's shot was set up: {turn_deg, down_deg, cam, seen, looks, clear, tried, sights, ms}
+	## Distance (m) the drop moved if the hover re-check relocated it.
+	var moved_m := 0.0
+	## Diagnostics describing the chosen pickup approach and camera visibility.
+	var shot := {}
+	## Temporary camera active while flying.
 	var cam: Camera3D
+	## Helicopter visual node active while flying.
 	var machine: Machine
-	var hud: Control            # the flight's line and its key, while the riding HUD is down (ride.gd's ENTER)
+	## Temporary HUD container holding the flight status line and skip prompt.
+	var hud: Control
 	var _line: Label
 	var _key: Label
 	var _t := 0.0
 	var _checked := false
-	var _spot: Node3D           # where the trees' colliders follow
-	var _from := Vector3.ZERO   # where it picks up
-	var _to := Vector3.ZERO     # the door over the drop
+	var _spot: Node3D
+	var _from := Vector3.ZERO
+	var _to := Vector3.ZERO
 	var _dir := Vector3.FORWARD
-	var _away := Vector3.ZERO   # where it comes in from
-	var _pick_cam := Vector3.ZERO  # where the pickup is watched from
-	var _pick_seen := false     # a spot was found; else the pickup's camera is the cruise's, pulled in front of what's between
+	var _away := Vector3.ZERO
+	var _pick_cam := Vector3.ZERO
+	var _pick_seen := false
 	var _cruise_y := 0.0
 	var _cruise_s := CRUISE_MIN_S
 	var _look0 := Vector3.ZERO
 	var _facing := Vector3.ZERO
 	var _pick := Vector2.ZERO
 	var _mark_dir := Vector3.ZERO
-	var _delta := 0.0
 	var _cast := PhysicsShapeQueryParameters3D.new()
 	var _ball := SphereShape3D.new()
 
+	## Creates a new flight in `Phase.PICK` bound to ride controller `r`.
 	func _init(r) -> void:
 		ride = r
 		sky = Finder.new(r)
 		_cast.shape = _ball
 		_cast.collision_mask = LAND
 
-	## The shot has begun: the machine is on its way in.
+	## Returns true once the pickup shot has begun (`Phase.PICKUP` or later).
 	func flying() -> bool:
 		return phase >= Phase.PICKUP
 
-	## From the pick {x, z, mark}: finds where it goes, then starts the shot, or gives up.
+	## Resolves map pick `p` (`{x, z, mark}`) to a safe drop and starts the flight sequence, or cancels if none exists.
 	func go(p: Dictionary) -> void:
 		_enter_phase(Phase.SEARCH)
 		var root: Node = ride.get_parent()
 		_spot = Node3D.new()
 		_spot.name = "HeliSpot"
 		root.add_child(_spot)
-		_facing = ride.free_ride_mode.free_body().heading  # the walker's, waiting on foot
+		_facing = ride.free_ride_mode.free_body().heading
 		_pick = Vector2(p.x, p.z)
 		_mark_dir = p.mark.get("dir", Vector3.ZERO)
 		var t0 := Time.get_ticks_usec()
 		var d: Dictionary = await sky.find(p.x, p.z, p.mark, _spot)
-		if sky.cancelled or not is_instance_valid(ride) or ride.heli != self:  # the ride ended while it looked
+		if sky.cancelled or not is_instance_valid(ride) or ride.heli != self:
 			for n in [_spot, hud]:
 				if is_instance_valid(n):
-					n.queue_free()  # not stopped, only no longer wanted
+					n.queue_free()
 			return
 		if d.is_empty():
 			ride.free_ride_mode.heli_failed()
@@ -436,9 +508,7 @@ class Flight:
 		_cruise_s = clampf(flight_m / CRUISE_MS / TIME_SQUEEZE, CRUISE_MIN_S, CRUISE_MAX_S)
 		_enter_phase(Phase.PICKUP)
 
-	## The one place phase is written, with what each phase starts with: its line and key; for the pickup the machine,
-	## the camera and where both go; from the cruise on the rider out of sight, aboard from the skis or on foot; for
-	## the hover the door over the drop and its second look to come.
+	## Transitions to phase `p`, updating HUD text, helicopter and camera nodes, and rider visibility.
 	func _enter_phase(p: Phase) -> void:
 		phase = p
 		_t = 0.0
@@ -467,7 +537,7 @@ class Flight:
 				_pose(_to)
 				_show("Heli: over %s, the door opens" % _about(), "")
 
-	## Where the door goes for the drop as it stands, and what it faces.
+	## Updates the hover target position, tree-collider anchor, and drop heading from `drop`.
 	func _set_drop() -> void:
 		var q: Vector3 = drop.pos
 		_to = q + Vector3.UP * DROP_M
@@ -475,14 +545,14 @@ class Flight:
 		if drop.get("dir", Vector3.ZERO) == Vector3.ZERO:
 			drop.dir = sky.places.downhill(q.x, q.z, _facing) if drop.kind == "ground" else _facing
 
-	## The line for left_m still to fly, at the H125's cruise.
+	## Formats the HUD cruise line for `left_m` remaining at H125 cruise speed.
 	func _say(left_m: float) -> String:
 		return "Heli: %.1f km to %s, %d s at 252 km/h" % [left_m / 1000.0, _about(), roundi(left_m / CRUISE_MS)]
 
 	func _about() -> String:
 		return {"run": "a run's start", "stop": "a bus stop", "gate": "an event's gate", "lift": "the top of the lift"}.get(drop.what, "the %s" % drop.what)
 
-	## The flight's line at the top, where the clock stands, and its key on the bottom line, where the legend does.
+	## Displays the top status `line` and bottom-left `key` hint on the flight HUD overlay.
 	func _show(line: String, key: String) -> void:
 		if hud == null:
 			hud = Control.new()
@@ -505,7 +575,7 @@ class Flight:
 		_line.text = line
 		_key.text = key
 
-	## The highest thing along the way, m.
+	## Returns the highest sampled surface elevation (m) along the straight line from pickup to drop.
 	func _path_top() -> float:
 		var top := maxf(_from.y, _to.y)
 		var n := maxi(ceili(flight_m / PATH_STEP_M), 1)
@@ -516,10 +586,9 @@ class Flight:
 				top = maxf(top, t.y)
 		return top
 
-	## Where it comes in from and where that's watched from. Of the ways in (WAYS_IN_DEG, WAYS_DOWN_M), the first with
-	## nothing in its cabin's way and a camera spot that sees the cabin at every physics frame of the pickup, with
-	## nothing between. With none, the way and spot that see it most, a clear way first; and with no spot at all, the
-	## cruise's place behind the pickup, pulled in front of what's between as the cruise's camera is.
+	## Picks the pickup approach vector and camera spot from `WAYS_IN_DEG` and `WAYS_DOWN_M`.
+	## Prefers an unobstructed approach with full cabin visibility at every pickup physics frame,
+	## falling back to the best visible pair or a pulled-in chase camera behind the pickup.
 	func _set_shot() -> void:
 		_away = _from - _dir * FROM_AWAY_M + Vector3.UP * FROM_UP_M
 		_pick_cam = _from + _cruise_cam()
@@ -546,8 +615,7 @@ class Flight:
 					if best == looks * 2 + 1:
 						return
 
-	## The spots a pickup coming in from away may be watched from, in PICKUP_CAM_M's and PICKUP_CAM_DEG's order,
-	## [{at, name}]: each over the ground, in the open with the pickup, and touching nothing.
+	## Returns valid pickup camera candidates `[{at, name}]` for an approach starting at `away`.
 	func _pickup_cams(away: Vector3) -> Array:
 		var come := _level(_from - away)
 		var side := come.cross(Vector3.UP)
@@ -571,8 +639,8 @@ class Flight:
 		_cast.motion = Vector3.ZERO
 		return sky.space.intersect_shape(_cast, 1).is_empty()
 
-	## At how many of the pickup's looks frames the camera at c sees the cabin coming in from away: every 4th frame from
-	## the far end first, then those between, so that a spot that misses shows it soon; it stops once it can't reach need.
+	## Counts how many of the `looks` pickup frames are visible from camera position `c`.
+	## Samples every 4th frame first to fail early once `need` frames can no longer be reached.
 	func _sees(c: Vector3, away: Vector3, looks: int, need: int) -> int:
 		var n := 0
 		var read := 0
@@ -586,8 +654,7 @@ class Flight:
 					n += 1
 		return n
 
-	## Whether the cabin can come in from away to the pickup with nothing in its way: a ball round it to CABIN_NEAR_M
-	## off, then a ray, since any way in meets what stands beside the pickup there.
+	## Checks cabin clearance from `away` to the pickup using a sphere cast until `CABIN_NEAR_M`, then a ray.
 	func _clear_way(away: Vector3) -> bool:
 		var near := _cabin(_from) + (away - _from).normalized() * CABIN_NEAR_M
 		_ball.radius = CABIN_R_M
@@ -596,8 +663,7 @@ class Flight:
 		var safe: PackedFloat32Array = sky.space.cast_motion(_cast)
 		return safe[0] >= 1.0 and _over_ground(_cabin(away), near, CABIN_R_M) and _open(near, _cabin(_from))
 
-	## Nothing between a and b: no collider, and the ground under the line, read off its heights where its collider
-	## isn't built yet.
+	## Returns true when the segment from `a` to `b` hits no land collider and stays above terrain height data.
 	func _open(a: Vector3, b: Vector3) -> bool:
 		var ray := PhysicsRayQueryParameters3D.create(a, b, LAND)
 		return sky.space.intersect_ray(ray).is_empty() and _over_ground(a, b, 0.0)
@@ -611,27 +677,25 @@ class Flight:
 				return false
 		return true
 
-	## Skips what's left of the flight, for the player who's seen it, and for a test.
+	## Skips directly from pickup or cruise into the hover phase.
 	func skip() -> void:
 		if phase == Phase.PICKUP or phase == Phase.CRUISE:
 			_enter_phase(Phase.HOVER)
 
+	## Advances the active flight animation by `delta` seconds.
 	func tick(delta: float) -> void:
 		if not flying():
 			return
 		_t += delta
-		_delta = delta
 		match phase:
 			Phase.PICKUP:
 				_pickup()
 			Phase.CRUISE:
 				_cruise()
 			Phase.HOVER:
-				_hover()
-		if phase == Phase.CRUISE:
-			_line.text = _say(Vector2(machine.global_position.x - _to.x, machine.global_position.z - _to.z).length())
+				_hover(delta)
 
-	## In from away, turning from the way it comes to the way it goes over the last of it, watched from the pickup's spot.
+	## Advances the pickup approach, turning toward the cruise heading over the final portion.
 	func _pickup() -> void:
 		var f := smoothstep(0.0, 1.0, _t / PICKUP_S)
 		_pose(_away.lerp(_from, f), _level(_from - _away).slerp(_dir, smoothstep(0.6, 1.0, f)))
@@ -654,10 +718,12 @@ class Flight:
 		_shoot(_pick_cam.lerp(q + _cruise_cam(), smoothstep(0.0, CAM_JOIN, f)), q)
 		if f >= 1.0:
 			_enter_phase(Phase.HOVER)
+		else:
+			_line.text = _say(Vector2(q.x - _to.x, q.z - _to.z).length())
 
-	func _hover() -> void:
+	func _hover(delta: float) -> void:
 		var f := smoothstep(0.0, 1.0, _t / HOVER_S)
-		_pose(machine.global_position.move_toward(_to, HOVER_SLIDE_MS * _delta))  # the second look can move it
+		_pose(machine.global_position.move_toward(_to, HOVER_SLIDE_MS * delta))
 		var at: Vector3 = machine.global_position
 		_shoot(at + _cruise_cam().lerp(_dir.cross(Vector3.UP) * CAM_HOVER_M + Vector3.UP * CAM_HOVER_UP_M, f), at + Vector3.UP * 0.5)
 		if not _checked and _t >= CHECK_S:
@@ -666,7 +732,7 @@ class Flight:
 		if _t >= HOVER_S and ((_built() and machine.global_position.distance_to(_to) < 0.1) or _t >= HOVER_MAX_S):
 			_let_go()
 
-	## With the ground and the trees here built, whether the drop still stands up, or the closest that does.
+	## Re-validates the drop after local terrain and trees finish building, sliding to the closest safe spot if needed.
 	func _look_again() -> void:
 		var q: Vector3 = drop.pos
 		if not sky.safe(q.x, q.z).is_empty():
@@ -679,7 +745,7 @@ class Flight:
 		drop.kind = d.kind
 		drop.slope_deg = d.slope_deg
 		drop.m = Vector2(d.pos.x, d.pos.z).distance_to(_pick)
-		drop.dir = _mark_dir  # a downhill read at the old place doesn't hold at the new one
+		drop.dir = _mark_dir
 		_set_drop()
 
 	func _built() -> bool:
@@ -694,12 +760,12 @@ class Flight:
 				n.queue_free()
 		ride.free_ride_mode.heli_dropped(self)
 
-	## The machine at q, facing way (the way it flies, if none).
+	## Places the helicopter at `q`, oriented along `way` (or the cruise direction `_dir` if zero).
 	func _pose(q: Vector3, way := Vector3.ZERO) -> void:
 		machine.global_position = q
 		machine.look_at(q + (way if way != Vector3.ZERO else _dir) * 10.0, Vector3.UP)
 
-	## The middle of the cabin of a machine whose door is at q.
+	## Returns the cabin center for a helicopter whose door sill is at `q`.
 	func _cabin(q: Vector3) -> Vector3:
 		return q + Vector3.UP * 0.85
 
@@ -709,7 +775,7 @@ class Flight:
 	func _cruise_cam() -> Vector3:
 		return -_dir * CAM_BACK_M + Vector3.UP * CAM_UP_M + _dir.cross(Vector3.UP) * CAM_SIDE_M
 
-	## The camera at want looking at look, pulled in front of anything between, and over the ground.
+	## Places the flight camera near `want` looking at `look`, pulled forward of obstacles and kept above ground.
 	func _shoot(want: Vector3, look: Vector3) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(look, want, LAND)
 		var hit: Dictionary = sky.space.intersect_ray(ray)
@@ -721,9 +787,9 @@ class Flight:
 		if at.distance_to(look) > 0.1:
 			cam.look_at(look, Vector3.UP)
 
-	## The ride ended with it in the air, or before: nothing of it stays.
+	## Cancels any pending search and frees all helicopter, camera, and HUD nodes immediately.
 	func stop() -> void:
-		sky.cancelled = true  # a go() still waiting on find() may or may not resume: a RefCounted's coroutines die with it
+		sky.cancelled = true
 		for n in [machine, cam, _spot, hud]:
 			if is_instance_valid(n):
 				n.queue_free()

@@ -1,9 +1,7 @@
 #!/bin/sh
-# Checks that tools/tracker.sh ready leaves out a task once a branch has taken it, and
-# every task in its lane, before any PR exists. The overnight dispatcher launches the
-# first line of ready, so a task missing here is a duplicate worker (docs/OVERNIGHT.md).
-# A taken task that is ready-for-human stays taken but leaves its lane free, so one that
-# waits on a person doesn't hold the lane all night.
+# Test tools/tracker.sh ready and taken behavior in a temporary git repository.
+# Verifies that taken tasks and busy lanes are excluded from ready, while ready-for-human
+# tasks remain listed as taken without blocking their lane for other tasks.
 set -eu
 
 src=$(cd "$(dirname "$0")/.." && pwd)

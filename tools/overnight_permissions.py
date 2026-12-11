@@ -1,14 +1,15 @@
-"""Let unattended overnight workers push their branch and open a PR (docs/OVERNIGHT.md, "Permissions").
+"""Update ~/.claude/settings.json so unattended overnight workers can push and open PRs.
 
-    python3 tools/overnight_permissions.py            show what would change
-    python3 tools/overnight_permissions.py --apply    back up ~/.claude/settings.json, then change it
+Usage:
+    python3 tools/overnight_permissions.py          Preview changes without writing.
+    python3 tools/overnight_permissions.py --apply  Back up settings.json, then apply changes.
 
-Claude Code checks deny, then ask, then allow, so an ask rule beats any allow rule. The
-blanket Bash(gh *) and Bash(git push *) asks stopped every overnight tick and worker at its
-first gh or push. This removes the blanket asks, allows a push to a night/ branch, gh pr
-create and gh pr comment, denies a push that names main (with or without git -C), and asks for the other gh
-commands that write, which Bash(gh *) used to cover. The existing denies (force push, gh pr
-merge, gh pr close, gh repo) stay. The owner runs it; an agent's sandbox can't write the file.
+Claude Code evaluates deny rules first, then ask rules, then allow rules. Blanket
+Bash(gh *) and Bash(git push *) ask rules block overnight workers on their first push
+or PR command. This script removes those blanket asks, allows pushing to night/*
+branches and creating or commenting on PRs, denies pushes targeting main, and keeps
+explicit asks on other write-capable gh commands. Existing deny rules stay intact.
+Run this manually outside the sandbox so the script can write ~/.claude/settings.json.
 """
 import json
 import os
@@ -66,6 +67,7 @@ ASK = [
 
 
 def main():
+    """Preview or apply the permission rule updates to ~/.claude/settings.json."""
     apply = "--apply" in sys.argv[1:]
     with open(PATH) as f:
         settings = json.load(f)

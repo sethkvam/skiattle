@@ -1,19 +1,13 @@
 #!/bin/sh
-# Give a git worktree the untracked data and generated files the main checkout has,
-# so it can run the pipeline, build scenes and run the headless tests.
+# Populate a git worktree with untracked data and generated assets from the main checkout.
 #
-#   tools/link_main_data.sh            # from anywhere inside the worktree
+#   tools/link_main_data.sh    Run from anywhere inside a git worktree.
 #
-# .tools (the conda environment) is symlinked. Everything else is cloned with
-# clonefile(2) (cp -c): an APFS clone takes no space until one side changes it, so
-# a worktree can rebuild its own data without touching the main checkout's. If the
-# volume can't clone, the item is symlinked instead and the script says so; it
-# never makes a full copy. Anything already in the worktree is left alone.
-#
-# On Windows, under Git Bash, `ln -s` makes a full copy without Developer Mode and GNU `cp -c` is
-# no clone, and NTFS has neither. So .tools and data/ are NTFS junctions, which need no
-# administrator and which a pipeline step writes through to the main checkout, and the generated
-# game files, a few GB, are copied (README, Windows).
+# Symlinks .tools (the conda environment) and uses copy-on-write APFS clones (cp -c) for
+# data/, game/.godot, and generated game assets so rebuilds stay isolated without using
+# extra disk space. Falls back to symlinks if cloning is unsupported. Existing paths in
+# the worktree are left untouched. On Windows under Git Bash, creates NTFS junctions for
+# .tools and data/ and copies generated game files.
 set -eu
 
 case $(uname -s) in
@@ -94,6 +88,6 @@ if [ ! -e "$here/data/out/street_spots.json" ]; then
 	echo "note: data/out/street_spots.json isn't built yet:" \
 		"(cd pipeline && ../.tools/env/bin/python 56_street_spots.py)"
 fi
-# Main's generated data can lag a baseline this branch's gate expects; say so now, not after the gate.
+# Warn early if main's generated data lags behind a baseline expected by this branch's gate.
 [ -r "$here/.tools/windows.env" ] && . "$here/.tools/windows.env"   # Windows: python3 (README)
 python3 -I "$here/tools/count_courses.py" "$here" || true
