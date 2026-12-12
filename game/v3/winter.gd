@@ -11,7 +11,7 @@ var previous := Vector3.INF
 var edges := [Vector3.INF, Vector3.INF]
 var plumes: Array[CPUParticles3D] = []
 
-func setup(city, course, stage: int, light: String) -> void:
+func setup(city, course, stage: int, light: String, street_detail := true) -> void:
 	rider = city.get_node("Ride").rider
 	terrain = city.get_node("Terrain3D")
 	if stage >= 3:
@@ -29,7 +29,7 @@ func setup(city, course, stage: int, light: String) -> void:
 	if DisplayServer.get_name() != "headless":
 		await _snow(city, light if stage >= 3 else "morning")
 	_tracks()
-	if stage >= 2:
+	if stage >= 2 and street_detail:
 		var street = preload("res://v3/street.gd").new()
 		add_child(street)
 		street.build(course, terrain, stage >= 3 and light == "dusk")

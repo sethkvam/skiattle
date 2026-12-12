@@ -1,5 +1,5 @@
 extends SceneTree
-## Isolated James Street ride. The game opens its normal menu when launched without this script.
+## Isolated James Street or Interlaken ride. The game opens its normal menu when launched without this script.
 const ROUTE := "First Hill to Smith Tower"
 var args := OS.get_cmdline_user_args()
 
@@ -16,11 +16,12 @@ func _run() -> void:
 		await physics_frame
 	var ride = city.get_node("Ride")
 	var course
+	var route := "Interlaken ravine" if "carve" in args else ROUTE
 	for c in ride.courses:
-		if c.name == ROUTE:
+		if c.name == route:
 			course = c
 	if not course:
-		push_error("Missing James Street course")
+		push_error("Missing course: " + route)
 		quit(1)
 		return
 	var stage := 5
@@ -30,7 +31,7 @@ func _run() -> void:
 	if stage > 0:
 		var winter = load("res://v3/winter.gd").new()
 		city.add_child(winter)
-		await winter.setup(city, course, stage, "morning" if "morning" in args else ("overcast" if "overcast" in args else "dusk"))
+		await winter.setup(city, course, stage, "morning" if "morning" in args else ("overcast" if "overcast" in args else "dusk"), "carve" not in args)
 	# Start on a physics boundary even when Terrain3D yielded to the renderer.
 	await physics_frame
 	ride.pick_rider("ski")
@@ -38,6 +39,8 @@ func _run() -> void:
 	if "play" in args:
 		return
 	ride.autopilot_on = true
+	if "carve" in args:
+		physics_frame.connect(_sample.bind(ride))
 	print("V3 load_ms=", Time.get_ticks_msec()-start, " length=", course.length, " adapter=", RenderingServer.get_video_adapter_name())
 	var out := OS.get_environment("V3_FRAMES")
 	if out != "":
@@ -103,3 +106,47 @@ func _hill(city, out: String) -> void:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(out.path_join("kerry.png"))
 			return
+
+var ticks := 0
+var left := 0
+var right := 0
+var brakes := 0
+var down := 0
+
+func _sample(ride: Node) -> void:
+	var r = ride.rider
+	if ride.autopilot and r.driver == ride.autopilot and "plain" not in args:
+		r.driver = Carver.new(ride.autopilot)
+	ticks += 1
+	if r.fallen:
+		down += 1
+	elif r.on_snow and not r.on_water:
+		if r.brake:
+			brakes += 1
+		elif r.steer < -0.6:
+			left += 1
+		elif r.steer > 0.6:
+			right += 1
+	if ticks % 60 == 0:
+		print("edge ",ticks/60," m=", roundi(ride.s)," kmh=",roundi(r.velocity.length()*3.6)," L=",left," R=",right," B=",brakes," down=",down)
+		left = 0
+		right = 0
+		brakes = 0
+		down = 0
+
+# Add alternating edge pressure on the open approach. Let the normal pilot
+# judge speed and take the narrow footway and the blind terrace on its own.
+class Carver:
+	var pilot
+
+	func _init(base) -> void:
+		pilot = base
+
+	func drive(r, delta: float) -> void:
+		pilot.drive(r, delta)
+		if r.brake or not r.on_snow or r.fallen:
+			return
+		var s: float = pilot.s
+		var room := smoothstep(145.0, 155.0, s) * (1.0 - smoothstep(222.0, 240.0, s))
+		if room > 0:
+			r.steer = clampf(r.steer + room * 0.95 * sin((s - 70.0) * TAU / 14.0), -1, 1)
