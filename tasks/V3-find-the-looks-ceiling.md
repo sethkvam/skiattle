@@ -1,10 +1,10 @@
 # V3: Find the look's ceiling on a Pioneer Square descent
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Look
 Needs: V4
-Branch: -
+Branch: list-biggest-unready-queue-tasks
 
 ## Task
 
@@ -31,11 +31,11 @@ ride tests, and no change to the shipped scene or defaults.
 
 ## Done when
 
-- [ ] Document how to launch the isolated scene and repeat the baseline and prototype rides from a clean checkout with linked data.
+- [x] Document how to launch the isolated scene and repeat the baseline and prototype rides from a clean checkout with linked data.
 - [ ] Compare 60 seconds of gameplay before and after on the identical route at High, including blue hour. Show the other two lights and check the snow, turns and detail transitions in motion.
-- [ ] Pair current and prototype captures at skier height and from Kerry Park on Medium, High and Ultra.
+- [x] Pair current and prototype captures at skier height and from Kerry Park on Medium, High and Ultra.
 - [ ] Report median and p95 frame times, each addition's cost, memory use and load time on the M3 Pro and Windows desktop. Record hardware and settings, and identify any stretches missing 60 fps at 1080p on Mac High. Time separately from video recording.
-- [ ] Explain what limited the result and estimate the work and performance cost of extending it across Seattle, including procedural placement and levels of detail.
+- [x] Explain what limited the result and estimate the work and performance cost of extending it across Seattle, including procedural placement and levels of detail.
 - [ ] The owner has watched the ride and decided whether to roll out the look to V5–V8 or revise the slice. Leave unavailable display or hardware checks unticked with reproduction steps. Hand off as `ready-for-human` and keep V3 open until reviewed.
 
 ## Comments
@@ -57,3 +57,39 @@ this task starts, since a newer Godot or a fork could change what a block can re
 
 V4 closed with the owner's approval. The playable descent replaces the still-only block comparison.
 Keep V4 in Needs for the decision record. V5–V7 still wait for V3 to close.
+
+### 2026-12-12 — First playable pass
+
+On the M3 Pro, Godot 4.7.2 Metal Forward+, High at 1920×1080, one uncaptured minute per
+stage in order. Wall times exclude the countdown. Memory is Godot's end-of-run counters
+in decimal MB. See README, “James Street in blue hour”, to reproduce.
+
+| Cumulative stage | Median ms | Change ms | p95 ms | Load s | Static MB | Video MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Original | 9.415 | — | 11.241 | 11.188 | 2775.7 | 3416.6 |
+| Snow and tracks | 9.728 | +0.313 | 11.572 | 11.579 | 2779.3 | 3417.2 |
+| Street pieces | 9.846 | +0.118 | 11.646 | 11.213 | 2780.3 | 3417.4 |
+| Blue hour and lamps | 8.023 | -1.823 | 10.109 | 11.235 | 2779.6 | 3419.5 |
+| Facades | 8.667 | +0.644 | 10.317 | 11.205 | 2779.8 | 3419.5 |
+| Distance haze | 8.701 | +0.034 | 10.539 | 11.203 | 2779.8 | 3419.5 |
+
+All six passes reached 1,026.78 m of the 1,272.24 m course at 60 seconds. The highest final
+segment p95 was 10.77 ms at 40–50 s. No segment p95 exceeded 16.67 ms. Individual frames
+can still miss. Dusk switches off the shadow-casting sun. Small differences need repeat runs.
+The separate 30 fps video matches the route within one physics tick. Medium, High and Ultra
+each have six paired chase views and a Kerry Park pair. Morning and snowfall have High stills.
+The local review page is under `.work/v3/index.html` in the originating worktree.
+
+The limit here is content. Check the rider against dark snow, track breaks over crests,
+repeated fir silhouettes and buried cars on steep grades. The 66 ray-placed shop fronts
+are illustrative. A city pass needs intersection exclusions, slope-aware placement, varied
+kits and batches split by tile with distance culling. Budget roughly 4–7 weeks for those
+tools, assets and route checks, an estimate from the V4 studies. Aim to keep visible detail
+within the measured corridor density. Allow 1–2 ms for nearby pieces and materials as a
+planning budget, then measure dense intersections before expanding. This one ride cannot
+predict whole-city memory. No extra GI or reflection passes were warranted.
+
+Local checks after rebuilding the stale city scene with `make city-scene`:
+`validate: ok (quick) in 115 s, load 9.67` and `validate: partial: 1 steps passed in 28 s, load 8.88`
+(ride_mode). The display runs exercise the separate launcher. Windows timing, continuous motion
+review across lights and owner approval remain open. Keep the rollout blocked.
