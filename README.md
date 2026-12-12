@@ -3725,6 +3725,14 @@ groove segments. Cars follow the curb grade and are omitted on steep or missing 
 within 23 m of the line use layered snow-covered branches scaled by the original tree transforms
 (`pipeline/treekit.py`). Distant trees keep the original mesh. This is a test of one descent, including its approach from First Hill.
 
+Each shop uses its place along the run and side of the street to pick a repeatable layout. Three to
+five bays sit under a fabric awning, a stone cornice or a smaller entrance canopy. Above street level,
+the facade colour stands in for a building ID on the merged meshes. It selects the spacing of the
+windows and the trim, so two buildings painted alike may still share a pattern. These are invented
+details. Each curb or shop drift samples a 17 by 9 grid on Terrain3D, dipping below the surface at
+the ends. The shop drifts stop short of the door. A missing height or a step over 1.2 m from the
+local plane skips that drift. These dimensions are choices for this study.
+
 To measure the first minute, omit `play` and use a timeout. Run once for each stage, one process at a time:
 
 ```sh

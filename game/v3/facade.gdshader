@@ -90,7 +90,12 @@ void fragment() {
 		float style = COLOR.a;
 		bool curtain = style > 0.75;
 		float has_win = step(0.2, style);
-		float bay = curtain ? 1.6 : 3.2;
+		// One number per building, near enough: the facade colour (tiles are merged, so there is no id).
+		float bid = hf21(COLOR.rg * 91.7 + COLOR.b * 13.1);
+		// Keep the floor spacing while varying the rhythm of the masonry bays.
+		bool warehouse = !curtain && bid < 0.36;
+		bool townhouse = !curtain && bid > 0.69;
+		float bay = curtain ? 1.6 : (warehouse ? 3.9 : (townhouse ? 2.55 : 3.2));
 		float floor_h = curtain ? 4.0 : 3.4;
 		vec3 t3 = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-6, 0.0, 0.0));
 		vec3 up3 = cross(t3, n);
@@ -103,14 +108,12 @@ void fragment() {
 		float fwm = max(fw.x, fw.y);
 		float near = clamp((0.08 - fwm) / 0.05, 0.0, 1.0);   // 1 once a cell is over ~33 px, 0 under ~12 px
 		float mid = clamp((0.6 - fwm) / 0.3, 0.0, 1.0);      // 1 over ~3 px, 0 under ~1.7 px
-		float wx = curtain ? 0.88 : 0.45;
-		float wy = curtain ? 0.72 : 0.5;
+		float wx = curtain ? 0.88 : (warehouse ? 0.74 : 0.45);
+		float wy = curtain ? 0.72 : (townhouse ? 0.64 : 0.5);
 		vec2 lo = vec2(0.5 - 0.5 * wx, 0.55 - 0.5 * wy);
 		vec2 hi = vec2(0.5 + 0.5 * wx, 0.55 + 0.5 * wy);
 		float win_far = coverage(uv.x, lo.x, hi.x, fw.x) * coverage(uv.y, lo.y, hi.y, fw.y) * has_win;
 
-		// One number per building, near enough: the facade colour (tiles are merged, so there is no id).
-		float bid = hf21(COLOR.rg * 91.7 + COLOR.b * 13.1);
 		float bidi = floor(bid * 4096.0);
 		vec3 coat = mix(mix(vec3(0.26, 0.42, 0.58), vec3(0.36, 0.52, 0.48), step(0.5, fract(bid * 7.0))), vec3(0.55, 0.45, 0.33), step(0.86, fract(bid * 13.0)));
 		coat *= mix(0.45, 1.1, fract(bid * 29.0));
@@ -249,6 +252,15 @@ void fragment() {
 		}
 
 		// ---- compose ----
+		if (has_win > 0.5 && !curtain) {
+			float band = box(f.y, 0.065, 0.13, fw.y) * mid;
+			float pier = box(f.x, 0.04, 0.10, fw.x) * mid;
+			vec3 trim = warehouse ? vec3(0.39,0.30,0.23) : vec3(0.48,0.46,0.42);
+			wall = mix(wall, trim, 0.56 * (warehouse ? pier : band));
+			wall *= 1.0 - 0.28 * box(f.y, 0.02, 0.065, fw.y) * near;
+			float ledge = box(f.y, 0.13, 0.15 + 0.024 * streak, fw.y);
+			if (!warehouse) wall = mix(wall, snow, ledge * near);
+		}
 		vec3 alb = wall;
 		float rough = wall_rough;
 		float metal = wall_metal;
