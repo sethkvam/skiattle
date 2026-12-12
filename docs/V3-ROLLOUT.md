@@ -13,10 +13,33 @@ Compare the straight, fast James Street run with Interlaken's turns, braking and
 sightlines. Use the [V4 decision](../tasks/V4-say-what-the-look-should-be.md) to judge
 the result. If one layer distracts from skiing, revise that layer before promoting it.
 
-The V3 notes record High 1080p p95 of 11.282 ms on James Street after the snow pass
-and 12.273 ms on Interlaken after the forest pass on M3 Pro. These are different scenes.
-Neither measures the combined city. The latter leaves about 1.7 ms to the 14 ms aim
-on that ride. The 500 nearby trees are a visual reference, not a per-cell allowance.
+## What the two James Street follow-ups established
+
+Use `78b7730` as the James Street visual reference. The [V3 measurements](../tasks/V3-find-the-looks-ceiling.md)
+come from separate uncaptured 60-second runs on M3 Pro, High at 1920×1080.
+
+| Route and last addition | Median ms | p95 ms |
+|---|---:|---:|
+| James Street · snow · `47ce297` | 8.361 | 11.282 |
+| James Street · shops and masonry · `d64f6b5` | 8.731 | 11.787 |
+| James Street · entrances, upper floors and roofs · `78b7730` | 8.961 | 11.643 |
+| Interlaken · forest · `501b09b` | 8.960 | 12.273 |
+
+Both latest route measurements are below the 14 ms aim. Single runs cannot isolate
+the cost of each addition or predict the combined city. Use the counts below and
+Interlaken's 500 trees to reproduce the look. Size cell budgets from measurements in V8.
+
+- **Street level.** At frame 270 of the 30 fps dusk capture, compare the café awning
+  and pendant lights with the bookshop shelves opposite. Keep projecting signs,
+  curtained hotel windows, illuminated entries and snow on the cornices. The 66 sites
+  share 23 batches. The door sits 0.55 m behind the display line. The original wall
+  stays intact and the decorative door offers no entry.
+- **Upper floors.** At frame 525 compare the brick arches, rectangular industrial
+  panes and stone surrounds. Open rails reveal the diagonal steel stairs. The demo
+  placed 15 fire-escape stacks and 25 balcony stacks. A lone landing gets a balcony.
+- **Roofline.** Inspect from above and on a downhill approach. The demo placed
+  49 groups of parapets, paired chimneys, vents and aerials. Several groups can
+  share a roof. Preserve variation without repeating equipment at every storefront.
 
 ## Recommended order after review
 
@@ -27,7 +50,7 @@ The list gives a preferred order within eligible work. It leaves the overnight q
    [V11 ski and board contact](../tasks/V11-snow-contact.md). Verify an unmarked slope
    and a restart early. These effects travel with the terrain and player.
    In the City map lane, [V14 sites](../tasks/V14-street-sites.md) can start alongside
-   V10 after V3 closes. Find out where the data supports street dressing.
+   V10 after V3 closes. Establish building, wall and roof ownership before placing props.
 2. Build [V12 cells](../tasks/V12-near-detail-cells.md), then prove them with
    [V13 trees](../tasks/V13-stream-winter-trees.md). Existing lidar transforms give
    a known count and location for every replacement. Test camera jumps before adding
@@ -40,6 +63,24 @@ The list gives a preferred order within eligible work. It leaves the overnight q
    Then prioritise [V16 ski areas](../tasks/V16-resort-winter-pass.md) over
    [V15 optional effects](../tasks/V15-optional-lighting-trials.md). Coordinate shared
    files even across lanes. Spend GPU time only on a visible, measured gap.
+
+## Architecture handoff
+
+1. **V14 supplies geometry.** Replace the 16 m route samples with stable building,
+   wall and roof IDs, usable spans, orientation, slope and clearance. Flag uncertain
+   edges. Give a roof crossing a cell boundary one owner. Preserve real entrances.
+2. **V5 supplies the window layout.** Choose finishes from original attributes before
+   tinting. Share bay width, origin, floor spacing and opening positions with V7.
+   The demo uses 3.4 m masonry floors and 4 m curtain walls. Applying the masonry
+   grid everywhere can land a balcony between windows.
+3. **V7 builds in two passes.** First place the shop and entry kits. Check projected
+   depth against the sidewalk, signs against tree crowns and neighbouring shop choices
+   across cells. Then attach stairs and balconies to supported openings and group roof
+   features by building. Skip uncertain placements independently so a missing roof
+   leaves the shop intact. Keep all additions visual.
+4. **V8 reviews the combined result.** Revisit both reference frames, an elevated
+   roof view and an off-route block. Keep silhouettes visible farther than display
+   props. Check transitions from both directions, with the new trees active.
 
 ## Handoff between agents
 

@@ -13,12 +13,16 @@ visibility and distance choices across the skier, HUD, landmarks, streets and sk
 Tune the busiest stretch first. Keep a per-layer fallback. V16 owns resort adoption.
 Do not extrapolate by adding the separate prototype timings.
 
+Use the James Street follow-ups in the [rollout plan](../docs/V3-ROLLOUT.md) as the street
+reference. Compare the combined city against the latest pass with trees and signs together.
+
 ## Touches
 
 Seattle environment, shader and provider settings, rider figure colours, HUD presentation and capture notes.
 
 ## Done when
 
+- [ ] Inspect the views at frames 270 and 525, an elevated roof view and an off-route block. Reverse across a cell boundary and check that fine props fade before roof silhouettes.
 - [ ] Compare the full capture.gd set and both V3 routes against the approved references. Check a free ride, map jump, dense block, forest and open hill in motion.
 - [ ] Record combined timing and memory against the shared targets on Mac and Windows. Document the first layer reduced on a slower preset and retest it.
 - [ ] Check unchanged traces and settings. Obtain owner approval of the combined city before resort adoption.
