@@ -3,6 +3,9 @@ extends Node3D
 const SNOW := "e5efff"
 const IRON := "263244"
 const GOLD := "ffca83"
+const LETTER := "ffe5ad"
+const SIGNS := ["CAFE", "BOOKS", "HOTEL"]
+var shop_styles := {}
 var batches := {}
 var banks := SurfaceTool.new()
 var bank_vertices := 0
@@ -130,7 +133,16 @@ func _drift(terrain, x: float, z: float, half: float, width: float, height: floa
 func _shop(site: int, terrain) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = site
+	# Bias the downhill blocks toward older, deeper shop fronts.
 	var style := rng.randi_range(0, 2)
+	if abs(site) > 760 and style == 1:
+		style = 0 if site > 0 else 2
+	# Walk each side in order. Avoid matching neighbours and mirrored shops.
+	var previous: int = shop_styles.get(site - signi(site)*16, -1)
+	var opposite: int = shop_styles.get(-site, -1)
+	while style == previous or style == opposite:
+		style = (style + 1) % SIGNS.size()
+	shop_styles[site] = style
 	var trim: String = ["884539", "245459", "514342"][style]
 	var stone: String = ["c7a47c", "aeb9bd", "a46a4f"][style]
 	var bays := 3 + style
@@ -151,12 +163,16 @@ func _shop(site: int, terrain) -> void:
 			part(Vector3(x,1.55,0.32), Vector3(pitch-0.46,1.39,0.05), "394555")
 			part(Vector3(x+pitch*0.31,1.07,0.38), Vector3(0.045,0.42,0.055), stone)
 		else:
+			_display(x, pitch, style, trim, glass == GOLD)
 			part(Vector3(x,0.13,0.33), Vector3(pitch,0.83,0.26), trim)
 			part(Vector3(x,0.6,0.39), Vector3(pitch,0.09,0.32), SNOW)
 	for i in bays+1:
 		var x := i*pitch - span/2
 		part(Vector3(x,1.26,0.3), Vector3(0.18,4.2,0.36), stone)
 		part(Vector3(x,3.0,0.35), Vector3(0.32,0.18,0.45), stone)
+		if style == 2:
+			part(Vector3(x,0.32,0.36), Vector3(0.32,1.3,0.47), stone)
+			part(Vector3(x,2.86,0.36), Vector3(0.39,0.11,0.51), trim)
 	# A sloping fabric awning, a shallow stone cornice or a projecting entry.
 	var reach := 1.45 if style == 0 else (0.55 if style == 1 else 1.2)
 	var cover := pitch + 0.52 if style == 2 else span + 0.35
@@ -168,12 +184,58 @@ func _shop(site: int, terrain) -> void:
 	for i in 5:
 		var x := cover * (i-2) / 5.0
 		part(Vector3(x,0.18,reach*0.72), Vector3(cover*0.27,rng.randf_range(0.14,0.32),reach*0.63), SNOW,"orb")
+	if style == 0:
+		for stripe in 9:
+			part(Vector3((stripe-4)*cover/9,-0.1,reach+0.055), Vector3(cover/18,0.3,0.025), LETTER)
 	frame = facade
+	# A stepped cornice and a projecting sign perpendicular to the wall.
+	part(Vector3(0,3.52,0.22), Vector3(span+0.32,0.33,0.56), stone)
+	part(Vector3(0,3.76,0.29), Vector3(span+0.55,0.15,0.71), SNOW)
+	_blade((span/2-0.34) * (-1 if entry>0 else 1), style, trim)
 	for side in [-1,1]:
 		var end: float = side * span/2
 		var gap: float = entry + side * (pitch/2 + 0.22)
 		if absf(end-gap) > 0.75:
 			_drift(terrain, (end+gap)/2, 0.7, absf(end-gap)/2, 0.84, 0.83, site+side)
+
+# Silhouettes break up the illuminated backing without transparent glass.
+func _display(x: float, pitch: float, style: int, trim: String, lit: bool) -> void:
+	var width := pitch - 0.18
+	if style == 1:
+		for row in 3:
+			var y := 0.85 + row*0.38
+			part(Vector3(x,y,0.33), Vector3(width,0.06,0.13), IRON)
+			for book in 6:
+				var h := 0.15 + 0.13*absf(sin(x*4 + row + book*2))
+				var paint: String = ["884539",IRON,trim][(book+row)%3]
+				part(Vector3(x + width*(book-2.5)/7,y+h/2,0.31), Vector3(width/10,h,0.09),paint)
+	elif style == 0:
+		part(Vector3(x,0.99,0.31), Vector3(width,0.14,0.12), trim)
+		for side in [-1,1]:
+			var at: float = x + side*width*0.23
+			part(Vector3(at,2.24,0.31), Vector3(0.025,0.47,0.04), IRON)
+			part(Vector3(at,2,0.32), Vector3(0.35,0.19,0.14), IRON,"orb")
+			part(Vector3(at,1.93,0.32), Vector3(0.23,0.08,0.12), LETTER if lit else trim)
+			part(Vector3(at,1.15,0.32), Vector3(0.17,0.2,0.1), IRON)
+	else:
+		for side in [-1,1]:
+			part(Vector3(x+side*width*0.34,1.54,0.29), Vector3(width*0.24,1.8,0.06), trim)
+		part(Vector3(x,1.54,0.34), Vector3(0.055,1.8,0.1), IRON)
+
+func _blade(x: float, style: int, trim: String) -> void:
+	var wall := frame
+	var vertical := style == 2
+	var size := Vector3(0.18,3.35,0.98) if vertical else Vector3(0.18,0.95,2.15)
+	var center := Vector3(x,5.7 if vertical else 4.58,0.56+size.z/2)
+	for side in [-1,1]:
+		part(Vector3(x,center.y+side*size.y*0.36,0.31), Vector3(0.1,0.1,0.64), IRON)
+	part(center,size,trim)
+	part(center+Vector3.UP*(size.y/2+0.055), Vector3(0.26,0.12,size.z+0.09), SNOW)
+	for side in [-1,1]:
+		frame = wall * Transform3D(Basis(Vector3.UP,side*PI/2),center)
+		part(Vector3(0,0,0.095), Vector3(size.z-0.1,size.y-0.1,0.025), IRON)
+		part(Vector3(0,0,0.115), Vector3.ONE, LETTER, SIGNS[style])
+	frame = wall
 
 # treekit.py stores conifers in t_ tiles with unit height and crown radius.
 # Copy only affected tiles. Physics reads separate trunk and bough files.
@@ -244,6 +306,15 @@ func _car(s: int) -> void:
 
 func _flush(key: String) -> void:
 	var mesh: PrimitiveMesh = BoxMesh.new()
+	var sign := key.left(-6)
+	if sign in SIGNS:
+		var letters := TextMesh.new()
+		letters.text = "H\nO\nT\nE\nL" if sign == "HOTEL" else sign
+		letters.font_size = 64
+		letters.pixel_size = 0.007 if sign == "HOTEL" else 0.0068
+		letters.depth = 0.015
+		letters.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mesh = letters
 	if key.begins_with("bough"):
 		mesh = SphereMesh.new()
 		mesh.radial_segments = 6
@@ -254,10 +325,10 @@ func _flush(key: String) -> void:
 		mesh.rings = 6
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(key.right(6))
-	if night and key.ends_with(GOLD):
+	if night and (key.ends_with(GOLD) or sign in SIGNS):
 		mat.emission_enabled = true
 		mat.emission = Color(GOLD)
-		mat.emission_energy_multiplier = 1.7
+		mat.emission_energy_multiplier = 1.45 if sign in SIGNS else 0.85
 	mesh.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

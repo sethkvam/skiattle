@@ -3735,7 +3735,15 @@ original silhouettes. Collision still uses the existing trunks and small-tree bo
 The ordinary launch never loads the experiment. The reference is the owner's V4 decision. The sky,
 snow and window shaders adapt the V4 photoreal study. All materials and street pieces are procedural.
 The shop positions come from sideways rays at the game's walls. Cars, shop types, trees and lamps are
-illustrative, with no new collisions. Repeated pieces share meshes. Each ski samples the terrain separately. The trail holds 12,000 individual
+illustrative, with no new collisions. The James Street demo uses three shop fronts. Look for
+striped café awnings and pendant lights, bookshop shelves, and vertical hotel signs above
+curtained windows. The two sides share a list of occupied sites to avoid matching shops at
+the same station or the next 16 m sample. Projecting signs share text meshes. The facade
+shader uses wall colour as a stand-in for building identity. Some warm warehouses have
+arched openings, others have square industrial panes, and narrower residential bays have
+stone surrounds. These are design choices, not a survey of businesses or historic buildings.
+
+Repeated pieces share meshes. Each ski samples the terrain separately. The trail holds 12,000 individual
 groove segments. A shaded centre between two raised lips suggests a cut in the snow. The lips
 spread under sideways load and sink out of view right under the lens on a crest. Each ski leaves
 a separate plume in world space. Its size and direction depend on speed, steering, lateral slip
