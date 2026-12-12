@@ -9,7 +9,7 @@ var terrain
 var tracks := MultiMesh.new()
 var previous := Vector3.INF
 var edges := [Vector3.INF, Vector3.INF]
-var spray := CPUParticles3D.new()
+var plumes: Array[CPUParticles3D] = []
 
 func setup(city, course, stage: int, light: String) -> void:
 	rider = city.get_node("Ride").rider
@@ -50,36 +50,94 @@ func _grain(size_m: float) -> Mesh:
 	flake.size = Vector3.ONE * size_m
 	return flake
 
+# A low centre and two uneven shoulders. The floor rides just over Terrain3D
+# so the cut reads without changing terrain heights or collision.
+func _groove() -> ArrayMesh:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var profile := [Vector2(-0.12,-0.026), Vector2(-0.074,0.027),
+		Vector2(-0.047,0.005), Vector2(-0.031,0), Vector2(0.032,0),
+		Vector2(0.05,0.008), Vector2(0.075,0.03), Vector2(0.12,-0.026)]
+	var shades := ["afc5de","eff6ff","799abc","6586ac","89a9c7","bbd4ea","f4f9ff","b3cce2"]
+	for i in profile.size():
+		for z in [-0.5,0.5]:
+			strip.set_color(Color(shades[i]))
+			strip.add_vertex(Vector3(profile[i].x,profile[i].y,z))
+		if i > 0:
+			var k := 2 * i
+			for index in [k-2,k,k-1,k-1,k,k+1]:
+				strip.add_index(index)
+	strip.generate_normals()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://v3/groove.gdshader")
+	strip.set_material(mat)
+	return strip.commit()
+
 func _tracks() -> void:
-	var groove := BoxMesh.new()
-	groove.size = Vector3(0.105,0.018,1)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("97aecb")
-	groove.material = mat
 	tracks.transform_format = MultiMesh.TRANSFORM_3D
-	tracks.mesh = groove
+	tracks.mesh = _groove()
 	tracks.instance_count = 12000
 	tracks.visible_instance_count = 0
 	var trail := MultiMeshInstance3D.new()
 	trail.multimesh = tracks
 	add_child(trail)
-	spray.mesh = _grain(0.055)
-	spray.amount = 96
-	spray.lifetime = 0.46
-	spray.direction = Vector3.UP
-	spray.spread = 65
-	spray.initial_velocity_min = 1.5
-	spray.initial_velocity_max = 4
-	spray.emitting = false
-	add_child(spray)
+	# Soft-edged powder fades as it settles. World-space particles stay behind
+	# the skis when the rider changes direction.
+	var puff := QuadMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var falloff := GradientTexture2D.new()
+	falloff.fill = GradientTexture2D.FILL_RADIAL
+	falloff.fill_from = Vector2(0.5,0.5)
+	falloff.fill_to = Vector2(1,0.5)
+	falloff.gradient = Gradient.new()
+	falloff.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+	mat.albedo_texture = falloff
+	puff.material = mat
+	for ski in 2:
+		var plume := CPUParticles3D.new()
+		plume.mesh = puff
+		plume.amount = 55
+		plume.lifetime = 0.32
+		plume.local_coords = false
+		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plume.spread = 32
+		plume.gravity = Vector3.DOWN * 9.8
+		plume.color_ramp = Gradient.new()
+		plume.color_ramp.colors = PackedColorArray([Color(0.85,0.93,1,0.27),Color(0.77,0.88,1,0)])
+		plume.emitting = false
+		add_child(plume)
+		plumes.append(plume)
 
 func _physics_process(_delta: float) -> void:
-	if not is_instance_valid(rider) or not spray.is_inside_tree():
+	if not is_instance_valid(rider) or plumes.is_empty():
 		return
 	var p: Vector3 = rider.global_position
-	spray.global_position = p
-	spray.emitting = rider.on_snow and absf(rider.steer) > 0.1 and rider.velocity.length() > 4
-	if not rider.on_snow or rider.on_water:
+	var contact: bool = rider.on_snow and not rider.on_water
+	var right: Vector3 = rider.heading.cross(Vector3.UP).normalized()
+	var speed := smoothstep(2.0, 27.0, rider.velocity.length())
+	var slip: float = rider.velocity.dot(right)
+	var load_factor := clampf(absf(slip)*0.24 + absf(rider.steer)*0.7, 0.0, 1.0)
+	if rider.brake:
+		load_factor = 1.0
+	for ski in 2:
+		var plume := plumes[ski]
+		plume.emitting = contact and speed > 0.01
+		if not plume.emitting:
+			continue
+		var side := -1.0 if ski == 0 else 1.0
+		var force := speed * (0.21 + load_factor * clampf(0.75 + side * slip * 0.15,0.4,1.0))
+		plume.global_position = p + right * side * 0.19 - rider.heading * 0.38 + Vector3.UP * 0.06
+		plume.direction = (right * side * (0.44 + force) + Vector3.UP - rider.heading * 0.25).normalized()
+		plume.initial_velocity_min = 0.55 + force * 1.5
+		plume.initial_velocity_max = 1.0 + force * 4.2
+		plume.scale_amount_min = 0.025 + force * 0.07
+		plume.scale_amount_max = 0.09 + force * 0.42
+	if not contact:
 		previous = Vector3.INF
 		edges.fill(Vector3.INF)
 		return
@@ -88,7 +146,6 @@ func _physics_process(_delta: float) -> void:
 		return
 	if step.length() > 2.0:
 		edges.fill(Vector3.INF)
-	var right: Vector3 = rider.heading.cross(Vector3.UP).normalized()
 	for ski in 2:
 		var tip := p + right * (-0.19 if ski == 0 else 0.19)
 		tip.y = terrain.data.get_height(tip) + 0.025
@@ -103,7 +160,9 @@ func _physics_process(_delta: float) -> void:
 		if i >= tracks.instance_count:
 			break
 		var basis := Basis.looking_at(d, Vector3.UP)
-		basis.z *= d.length() + 0.04
+		basis.x *= 0.9 + 0.26 * load_factor
+		basis.y *= 0.85 + 0.55 * speed * load_factor
+		basis.z *= d.length() + 0.025
 		tracks.set_instance_transform(i, Transform3D(basis, (tip + from) * 0.5))
 		tracks.visible_instance_count = i + 1
 	previous = p
@@ -216,6 +275,7 @@ func _snow(scene: Node3D, light: String) -> void:
 	// photoreal look: the snow's surface (snow.gdshaderinc)
 	pr_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
+	ALBEDO *= pr_wind_snow(pr_wpos.xz, pr_footprint);
 	NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * pr_snow_bump(pr_wpos, pr_footprint));
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.3;
