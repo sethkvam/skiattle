@@ -42,11 +42,17 @@ func build(course, terrain, dusk: bool) -> void:
 				last = Vector3.INF
 				continue
 			frame = Transform3D(Basis.looking_at(across, Vector3.UP), curb)
-			part(Vector3.ZERO, Vector3(6,1.05,1.9), SNOW, "orb")
-			if (s/16 + side) % 3 == 0:
-				_car(s)
-			else:
-				_tree()
+			var upright := frame
+			var axle := frame.basis.x * 2.0
+			var rise: float = terrain.data.get_height(curb + axle) - terrain.data.get_height(curb - axle)
+			if is_finite(rise) and absf(rise) < 1.6:
+				frame.basis = frame.basis.rotated(frame.basis.z, atan2(rise, 4.0))
+				part(Vector3.ZERO, Vector3(6,1.05,1.9), SNOW, "orb")
+				if (s/16 + side) % 3 == 0 and absf(rise) < 1.1:
+					_car(s)
+			frame = upright
+			if (s/16 + side) % 3 != 0:
+				_tree(s * side)
 			var top := curb + Vector3.UP * 6.0
 			part(Vector3(0,3,0), Vector3(0.12,6,0.12), IRON)
 			part(Vector3(0,5.8,0.6), Vector3(0.12,0.12,1.3), IRON)
@@ -67,6 +73,7 @@ func build(course, terrain, dusk: bool) -> void:
 				frame = Transform3D(Basis.looking_at(top-last,Vector3.UP), (top+last)/2)
 				part(Vector3.ZERO, Vector3(0.035,0.035,top.distance_to(last)), IRON)
 			last = top
+	_nearby_conifers(course, terrain.get_parent().get_node("Trees"))
 	for key in batches:
 		_flush(key)
 	print("V3 shop fronts=", shops, " batches=", batches.size())
@@ -81,12 +88,64 @@ func _shop(s: int) -> void:
 	part(Vector3(0,3.35,0.72), Vector3(6.45,0.14,1.55), SNOW)
 	part(Vector3(-2,0,0.4), Vector3(3.4,1,1.5), SNOW, "orb")
 
-func _tree() -> void:
-	part(Vector3(-2,1.7,0), Vector3(0.24,3.4,0.24), "493737")
-	for i in 3:
-		var width := 2.5-i*0.5
-		part(Vector3(-2,2+i,0), Vector3(width,2.4,width), "204343", "fir")
-		part(Vector3(-2,2.29+i,0), Vector3(width*0.94,2.1,width*0.94), SNOW, "fir")
+# treekit.py stores conifers in t_ tiles with unit height and crown radius.
+# Copy only affected tiles. Physics reads separate trunk and bough files.
+func _nearby_conifers(course, trees: Node3D) -> void:
+	var corridor := AABB(course.points[0], Vector3.ZERO)
+	for p in course.points:
+		corridor = corridor.expand(p)
+	corridor = corridor.grow(35)
+	var count := 0
+	for tile in trees.get_children():
+		if not tile.name.begins_with("t_") or not tile.get_aabb().intersects(corridor):
+			continue
+		var source: MultiMesh = tile.multimesh
+		var keep: Array[Transform3D] = []
+		for i in source.instance_count:
+			var pose := source.get_instance_transform(i)
+			var p := pose.origin
+			if not corridor.has_point(p) or course.locate(p).dist > 23:
+				keep.append(pose)
+				continue
+			frame = pose
+			_tree(hash(p), true)
+			count += 1
+		if keep.size() == source.instance_count:
+			continue
+		var distant := MultiMesh.new()
+		distant.mesh = source.mesh
+		distant.transform_format = MultiMesh.TRANSFORM_3D
+		distant.instance_count = keep.size()
+		for i in keep.size():
+			distant.set_instance_transform(i, keep[i])
+		tile.multimesh = distant
+	print("V3 lidar crowns=", count)
+
+func _tree(site: int, lidar := false) -> void:
+	# Separate local seed so decoration never advances the game's random stream.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = site
+	var height := rng.randf_range(3.4, 6.6)
+	var offset := Vector3(rng.randf_range(-2.9,-1.7),0,0)
+	if lidar:
+		frame.basis = frame.basis * Basis.from_scale(Vector3(1.0/(height*0.26),1.0/height,1.0/(height*0.26)))
+		offset = Vector3.ZERO
+	var trunk := frame
+	part(offset + Vector3.UP * height * 0.38, Vector3(0.19,height*0.94,0.19), "493737")
+	for level in 7:
+		var t := level / 7.0
+		var radius := height * lerpf(0.26,0.055,t)
+		var phase := rng.randf_range(0,TAU)
+		for twig in 5:
+			var angle := phase + TAU * twig / 5.0
+			var reach := radius * rng.randf_range(0.75,1.13)
+			var at := offset + Vector3.UP * height * (0.26 + t * 0.75)
+			var branch := Basis(Vector3.UP,angle) * Basis(Vector3.RIGHT,0.22)
+			frame = trunk * Transform3D(branch,at)
+			var center := Vector3(0,0,reach * 0.42)
+			part(center, Vector3(radius*0.8,0.38,reach*1.32), "204343", "bough")
+			part(center + Vector3.UP*0.13, Vector3(radius*0.76,0.29,reach*1.24), SNOW, "bough")
+	frame = trunk
 
 func _car(s: int) -> void:
 	part(Vector3(0,0.6,0.85), Vector3(4.5,0.87,1.85), "743541" if s%32 == 8 else IRON)
@@ -98,15 +157,14 @@ func _car(s: int) -> void:
 
 func _flush(key: String) -> void:
 	var mesh: PrimitiveMesh = BoxMesh.new()
+	if key.begins_with("bough"):
+		mesh = SphereMesh.new()
+		mesh.radial_segments = 6
+		mesh.rings = 2
 	if key.begins_with("orb"):
 		mesh = SphereMesh.new()
 		mesh.radial_segments = 12
 		mesh.rings = 6
-	elif key.begins_with("fir"):
-		mesh = CylinderMesh.new()
-		mesh.top_radius = 0
-		mesh.height = 1
-		mesh.radial_segments = 10
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(key.right(6))
 	if night and key.ends_with(GOLD):

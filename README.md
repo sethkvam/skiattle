@@ -3720,8 +3720,10 @@ camera. P hands the ride to the pilot. Add `morning` or `overcast` after `play` 
 The ordinary launch never loads the experiment. The reference is the owner's V4 decision. The sky,
 snow and window shaders adapt the V4 photoreal study. All materials and street pieces are procedural.
 The shop positions come from sideways rays at the game's walls. Cars, shop types, trees and lamps are
-illustrative, with no new collisions. Repeated pieces share meshes. The tracks last for the first
-6,000 pairs of groove segments. This is a test of one descent, including its approach from First Hill.
+illustrative, with no new collisions. Repeated pieces share meshes. Each ski samples the terrain separately. The trail holds 12,000 individual
+groove segments. Cars follow the curb grade and are omitted on steep or missing ground. Conifers
+within 23 m of the line use layered snow-covered branches scaled by the original tree transforms
+(`pipeline/treekit.py`). Distant trees keep the original mesh. This is a test of one descent, including its approach from First Hill.
 
 To measure the first minute, omit `play` and use a timeout. Run once for each stage, one process at a time:
 

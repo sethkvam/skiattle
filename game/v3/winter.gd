@@ -8,6 +8,7 @@ var rider
 var terrain
 var tracks := MultiMesh.new()
 var previous := Vector3.INF
+var edges := [Vector3.INF, Vector3.INF]
 var spray := CPUParticles3D.new()
 
 func setup(city, course, stage: int, light: String) -> void:
@@ -78,25 +79,35 @@ func _physics_process(_delta: float) -> void:
 	var p: Vector3 = rider.global_position
 	spray.global_position = p
 	spray.emitting = rider.on_snow and absf(rider.steer) > 0.1 and rider.velocity.length() > 4
-	if not rider.on_snow:
+	if not rider.on_snow or rider.on_water:
 		previous = Vector3.INF
+		edges.fill(Vector3.INF)
 		return
-	p.y = terrain.data.get_height(p) + 0.035
-	if not p.is_finite():
-		previous = Vector3.INF
+	var step := p - previous
+	if step.length() < 0.22:
 		return
-	var d := p - previous
-	if d.length() < 0.32:
-		return
-	if d.length() < 2 and tracks.visible_instance_count + 2 <= tracks.instance_count:
+	if step.length() > 2.0:
+		edges.fill(Vector3.INF)
+	var right: Vector3 = rider.heading.cross(Vector3.UP).normalized()
+	for ski in 2:
+		var tip := p + right * (-0.19 if ski == 0 else 0.19)
+		tip.y = terrain.data.get_height(tip) + 0.025
+		var from: Vector3 = edges[ski]
+		edges[ski] = tip
+		if not tip.is_finite() or not from.is_finite():
+			continue
+		var d := tip - from
+		if Vector2(d.x, d.z).length() < 0.01 or d.length() > 2.0:
+			continue
+		var i := tracks.visible_instance_count
+		if i >= tracks.instance_count:
+			break
 		var basis := Basis.looking_at(d, Vector3.UP)
-		basis.z *= d.length() + 0.05
-		for side in [-0.19, 0.19]:
-			var xform := Transform3D(basis, p - d * 0.5 + basis.x * side)
-			var i := tracks.visible_instance_count
-			tracks.set_instance_transform(i, xform)
-			tracks.visible_instance_count = i + 1
+		basis.z *= d.length() + 0.04
+		tracks.set_instance_transform(i, Transform3D(basis, (tip + from) * 0.5))
+		tracks.visible_instance_count = i + 1
 	previous = p
+
 
 func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 	env.background_mode = Environment.BG_SKY
@@ -126,7 +137,12 @@ func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 		sun.visible = false   # the arch is too broad to cast the sharp shadows a DirectionalLight3D gives
 		sun.light_angular_distance = 0.0
 		env.ambient_light_energy = 1.0
-		env.tonemap_exposure = 1.3
+		env.tonemap_exposure = 1.45
+		# Cool skylight keeps the rider readable between lamps.
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("879cd5")
+		env.ambient_light_sky_contribution = 0.42
+		env.ambient_light_energy = 1.15
 		env.fog_light_color = Color(0.05, 0.07, 0.12)
 		env.fog_density = 3.0e-5
 		env.fog_aerial_perspective = 0.85

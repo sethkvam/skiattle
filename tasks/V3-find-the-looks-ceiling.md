@@ -93,3 +93,17 @@ Local checks after rebuilding the stale city scene with `make city-scene`:
 `validate: ok (quick) in 115 s, load 9.67` and `validate: partial: 1 steps passed in 28 s, load 8.88`
 (ride_mode). The display runs exercise the separate launcher. Windows timing, continuous motion
 review across lights and owner approval remain open. Keep the rollout blocked.
+
+### 2026-12-12 — Second playable pass
+
+Each groove follows its own terrain samples. Cars follow the curb pitch, with steep sites skipped.
+17 nearby lidar conifers use layered crowns. The blue-hour fill makes the rider easier to see and
+reduces the contrast around the lamps. Check that tradeoff and the remaining regular branch shapes.
+
+The local `.work/v3b/Four-views.mp4` has first and second dusk passes above morning and overcast.
+All three new recordings have 1,800 frames each. Sampled frames at 10, 30 and 50 seconds. Continuous
+owner review and Windows timing remain open. The preset pairs above are from the first pass.
+On the same Mac at High, the separate 60 s dusk run reached 1,026.78 m again. Load 10.245 s,
+median 7.868 ms, p95 11.127 ms, highest segment p95 11.527 ms, static 2,782 MB and video
+3,420 MB. One run per version cannot establish a speedup. Quick gate passed in 92 s
+(`validate: ok (quick) in 92 s, load 5.67`). The final crown change was exercised in the display runs.
