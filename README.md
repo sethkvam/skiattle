@@ -3725,6 +3725,13 @@ the footway to itself. Each second the log counts grounded ticks with more than 
 right (L/R), braking ticks on snow (B, counted separately) and ticks fallen (down). Add `plain` to
 compare the stock pilot on the same route, or use `carve play` to ski it yourself.
 
+On Interlaken at stage 2 or higher, the demo dresses trees within 80 m of points sampled
+every 8 m along the run. It reuses each lidar tree's position, yaw, height and crown scale.
+Three evergreen meshes carry twelve tiers of drooping boughs with snow on their upper faces.
+Three bare winter crowns fork into finer twigs. Stands share meshes in 96 m cells so the camera
+can cull them around bends. The crowns stay fixed through the ride. Farther trees keep their
+original silhouettes. Collision still uses the existing trunks and small-tree boughs.
+
 The ordinary launch never loads the experiment. The reference is the owner's V4 decision. The sky,
 snow and window shaders adapt the V4 photoreal study. All materials and street pieces are procedural.
 The shop positions come from sideways rays at the game's walls. Cars, shop types, trees and lamps are
