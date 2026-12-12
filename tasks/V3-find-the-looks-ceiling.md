@@ -107,3 +107,18 @@ On the same Mac at High, the separate 60 s dusk run reached 1,026.78 m again. Lo
 median 7.868 ms, p95 11.127 ms, highest segment p95 11.527 ms, static 2,782 MB and video
 3,420 MB. One run per version cannot establish a speedup. Quick gate passed in 92 s
 (`validate: ok (quick) in 92 s, load 5.67`). The final crown change was exercised in the display runs.
+
+### 2026-12-12 — Third playable pass
+
+James Street now has 66 shop fronts with three canopy treatments and varied bay counts, and
+175 terrain-fitted drifts (44,800 triangles). Upper floors take their window pattern from the
+facade colour. The layouts illustrate a possible streetscape. They can repeat and do not
+reconstruct the actual businesses. Check door clearance and the edge of the banks on steep grades.
+
+The local `.work/v3c/Four-views.mp4` pairs second and third dusk passes above the new morning
+and overcast rides. All five logged positions per recording matched the previous blue-hour pass.
+The separate M3 Pro High benchmark reached 1,026.78 m after 60 s. Load 10.385 s, median 8.125 ms,
+p95 11.414 ms, highest segment p95 11.791 ms, static 2,809 MB and video 3,421 MB. The change
+from pass two is within a fraction of a millisecond in this sample. No repeated timing trials.
+Quick gate passed (`validate: ok (quick) in 100 s, load 7.55`). The final drift colour adjustment
+was checked in the display runs. Windows timing and owner review remain open.

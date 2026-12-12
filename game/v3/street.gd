@@ -4,6 +4,9 @@ const SNOW := "e5efff"
 const IRON := "263244"
 const GOLD := "ffca83"
 var batches := {}
+var banks := SurfaceTool.new()
+var bank_vertices := 0
+var bank_count := 0
 var night := false
 var frame := Transform3D.IDENTITY
 
@@ -15,6 +18,7 @@ func part(at: Vector3, size: Vector3, paint: String, kind := "box") -> void:
 
 func build(course, terrain, dusk: bool) -> void:
 	night = dusk
+	banks.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var space := get_world_3d().direct_space_state
 	var shops := 0
 	for side in [-1, 1]:
@@ -34,7 +38,7 @@ func build(course, terrain, dusk: bool) -> void:
 				foot.y = terrain.data.get_height(foot)
 				if foot.is_finite() and absf(foot.y-center.y) < 2.5:
 					frame = Transform3D(Basis.looking_at(-hit.normal, Vector3.UP), foot)
-					_shop(s)
+					_shop(s * side, terrain)
 					shops += 1
 			var curb := center + across * minf(width-2.2, 8.5)
 			curb.y = terrain.data.get_height(curb)
@@ -47,7 +51,7 @@ func build(course, terrain, dusk: bool) -> void:
 			var rise: float = terrain.data.get_height(curb + axle) - terrain.data.get_height(curb - axle)
 			if is_finite(rise) and absf(rise) < 1.6:
 				frame.basis = frame.basis.rotated(frame.basis.z, atan2(rise, 4.0))
-				part(Vector3.ZERO, Vector3(6,1.05,1.9), SNOW, "orb")
+				_drift(terrain, 0.0, 0.0, 4.8 + sin(s * 0.7), 1.45, 0.64, s * side)
 				if (s/16 + side) % 3 == 0 and absf(rise) < 1.1:
 					_car(s)
 			frame = upright
@@ -74,19 +78,102 @@ func build(course, terrain, dusk: bool) -> void:
 				part(Vector3.ZERO, Vector3(0.035,0.035,top.distance_to(last)), IRON)
 			last = top
 	_nearby_conifers(course, terrain.get_parent().get_node("Trees"))
+	if bank_vertices:
+		banks.generate_normals()
+		var snow := StandardMaterial3D.new()
+		snow.vertex_color_use_as_albedo = true
+		snow.roughness = 0.86
+		var drifts := MeshInstance3D.new()
+		drifts.mesh = banks.commit()
+		drifts.material_override = snow
+		add_child(drifts)
+	print("V3 drift triangles=", bank_count * 256)
 	for key in batches:
 		_flush(key)
 	print("V3 shop fronts=", shops, " batches=", batches.size())
 
-func _shop(s: int) -> void:
-	part(Vector3(0,1.6,0.08), Vector3(6,3.8,0.2), IRON)
-	for x in [-2,0,2]:
-		part(Vector3(x,1.6,0.2), Vector3(1.82,2.5,0.08), GOLD if x else "394555")
-		part(Vector3(x,2.36,0.27), Vector3(1.9,0.08,0.09), IRON)
-		part(Vector3(x,1.6,0.26), Vector3(0.06,2.5,0.08), IRON)
-	part(Vector3(0,3.1,0.72), Vector3(6.4,0.4,1.5), "813d38" if s%32 == 8 else "245459")
-	part(Vector3(0,3.35,0.72), Vector3(6.45,0.14,1.55), SNOW)
-	part(Vector3(-2,0,0.4), Vector3(3.4,1,1.5), SNOW, "orb")
+# Sample both the crest and feet of a windrow on the actual terrain. The ends
+# taper under the surface. Skip broken ground instead of spanning a drop.
+func _drift(terrain, x: float, z: float, half: float, width: float, height: float, seed_value: int) -> void:
+	var start := bank_vertices
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var phase := seed_value * 0.37
+	for i in 17:
+		var u := i / 8.0 - 1.0
+		var along := x + half * u
+		var bend := 0.12 * sin(phase + along * 1.4)
+		var crest := height * (0.88 + 0.19 * sin(phase + along) + 0.09 * cos(3.1 * along))
+		for j in 9:
+			var v := j / 4.0 - 1.0
+			var point := frame * Vector3(along, 0, z + bend + v * width)
+			var ground: float = terrain.data.get_height(point)
+			if not is_finite(ground) or absf(ground - point.y) > 1.2:
+				return
+			var profile := (1.0 - v*v) * (1.0 - 0.32*v)
+			var depth := crest * (1.0 - u*u*u*u) * profile
+			point.y = ground - 0.09 + depth
+			# Cool the shallow toe into the street snow and keep the crest bright.
+			colors.append(Color("8faddb").lerp(Color(SNOW), smoothstep(0.09, 0.72, depth)))
+			points.append(point)
+	for i in points.size():
+		banks.set_color(colors[i])
+		banks.add_vertex(points[i])
+	bank_vertices += points.size()
+	bank_count += 1
+	for i in 16:
+		for j in 8:
+			var k := start + i*9 + j
+			for index in [k,k+9,k+1, k+1,k+9,k+10]:
+				banks.add_index(index)
+
+func _shop(site: int, terrain) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = site
+	var style := rng.randi_range(0, 2)
+	var trim: String = ["884539", "245459", "514342"][style]
+	var stone: String = ["c7a47c", "aeb9bd", "a46a4f"][style]
+	var bays := 3 + style
+	var span := rng.randf_range(5.6, 7.4)
+	var pitch := span / bays
+	var door := rng.randi_range(0, bays - 1)
+	var entry := (door + 0.5) * pitch - span/2
+	var facade := frame
+	part(Vector3(0,1.15,0.09), Vector3(span,4.4,0.2), IRON)
+	for i in bays:
+		var x := (i + 0.5) * pitch - span/2
+		var glass := "384553" if i == door or rng.randf() < 0.22 else GOLD
+		part(Vector3(x,1.65,0.21), Vector3(pitch-0.18,2.55,0.07), glass)
+		part(Vector3(x,2.47,0.27), Vector3(pitch,0.09,0.12), trim)
+		part(Vector3(x,2.72,0.27), Vector3(0.055,0.47,0.1), IRON)
+		if i == door:
+			part(Vector3(x,1.1,0.26), Vector3(pitch-0.23,2.6,0.08), trim)
+			part(Vector3(x,1.55,0.32), Vector3(pitch-0.46,1.39,0.05), "394555")
+			part(Vector3(x+pitch*0.31,1.07,0.38), Vector3(0.045,0.42,0.055), stone)
+		else:
+			part(Vector3(x,0.13,0.33), Vector3(pitch,0.83,0.26), trim)
+			part(Vector3(x,0.6,0.39), Vector3(pitch,0.09,0.32), SNOW)
+	for i in bays+1:
+		var x := i*pitch - span/2
+		part(Vector3(x,1.26,0.3), Vector3(0.18,4.2,0.36), stone)
+		part(Vector3(x,3.0,0.35), Vector3(0.32,0.18,0.45), stone)
+	# A sloping fabric awning, a shallow stone cornice or a projecting entry.
+	var reach := 1.45 if style == 0 else (0.55 if style == 1 else 1.2)
+	var cover := pitch + 0.52 if style == 2 else span + 0.35
+	var pivot := Vector3(entry if style == 2 else 0.0,3.27,0.1)
+	frame = facade * Transform3D(Basis(Vector3.RIGHT,0.25 if style == 0 else 0.0),pivot)
+	part(Vector3(0,0,reach/2), Vector3(cover,0.2,reach), trim)
+	part(Vector3(0,-0.1,reach), Vector3(cover,0.3,0.1), trim)
+	part(Vector3(0,0.14,reach/2), Vector3(cover+0.06,0.13,reach+0.07), SNOW)
+	for i in 5:
+		var x := cover * (i-2) / 5.0
+		part(Vector3(x,0.18,reach*0.72), Vector3(cover*0.27,rng.randf_range(0.14,0.32),reach*0.63), SNOW,"orb")
+	frame = facade
+	for side in [-1,1]:
+		var end: float = side * span/2
+		var gap: float = entry + side * (pitch/2 + 0.22)
+		if absf(end-gap) > 0.75:
+			_drift(terrain, (end+gap)/2, 0.7, absf(end-gap)/2, 0.84, 0.83, site+side)
 
 # treekit.py stores conifers in t_ tiles with unit height and crown radius.
 # Copy only affected tiles. Physics reads separate trunk and bough files.
