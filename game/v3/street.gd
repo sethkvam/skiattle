@@ -5,6 +5,9 @@ const IRON := "263244"
 const GOLD := "ffca83"
 const LETTER := "ffe5ad"
 const SIGNS := ["CAFE", "BOOKS", "HOTEL"]
+var escapes := 0
+var balconies := 0
+var roofs := 0
 var shop_styles := {}
 var batches := {}
 var banks := SurfaceTool.new()
@@ -42,6 +45,7 @@ func build(course, terrain, dusk: bool) -> void:
 				if foot.is_finite() and absf(foot.y-center.y) < 2.5:
 					frame = Transform3D(Basis.looking_at(-hit.normal, Vector3.UP), foot)
 					_shop(s * side, terrain)
+					_upper(space, s * side)
 					shops += 1
 			var curb := center + across * minf(width-2.2, 8.5)
 			curb.y = terrain.data.get_height(curb)
@@ -93,6 +97,7 @@ func build(course, terrain, dusk: bool) -> void:
 	print("V3 drift triangles=", bank_count * 256)
 	for key in batches:
 		_flush(key)
+	print("V3 escape stacks=", escapes, " balcony stacks=", balconies, " roofs=", roofs)
 	print("V3 shop fronts=", shops, " batches=", batches.size())
 
 # Sample both the crest and feet of a windrow on the actual terrain. The ends
@@ -155,6 +160,8 @@ func _shop(site: int, terrain) -> void:
 	for i in bays:
 		var x := (i + 0.5) * pitch - span/2
 		var glass := "384553" if i == door or rng.randf() < 0.22 else GOLD
+		# Leave the entry behind the line of display windows.
+		frame = facade.translated_local(Vector3(0,0,0 if i == door else 0.55))
 		part(Vector3(x,1.65,0.21), Vector3(pitch-0.18,2.55,0.07), glass)
 		part(Vector3(x,2.47,0.27), Vector3(pitch,0.09,0.12), trim)
 		part(Vector3(x,2.72,0.27), Vector3(0.055,0.47,0.1), IRON)
@@ -162,19 +169,25 @@ func _shop(site: int, terrain) -> void:
 			part(Vector3(x,1.1,0.26), Vector3(pitch-0.23,2.6,0.08), trim)
 			part(Vector3(x,1.55,0.32), Vector3(pitch-0.46,1.39,0.05), "394555")
 			part(Vector3(x+pitch*0.31,1.07,0.38), Vector3(0.045,0.42,0.055), stone)
+			for side in [-1,1]:
+				part(Vector3(x+side*(pitch/2-0.10),1.1,0.54), Vector3(0.16,2.86,0.79), stone)
+			part(Vector3(x,2.49,0.6),Vector3(pitch,0.16,0.88),trim)
+			part(Vector3(x,2.39,0.65),Vector3(pitch*0.52,0.035,0.1),GOLD)
+			part(Vector3(x,0.015,0.68),Vector3(pitch,0.15,1.02),stone)
 		else:
 			_display(x, pitch, style, trim, glass == GOLD)
 			part(Vector3(x,0.13,0.33), Vector3(pitch,0.83,0.26), trim)
 			part(Vector3(x,0.6,0.39), Vector3(pitch,0.09,0.32), SNOW)
+	frame = facade
 	for i in bays+1:
 		var x := i*pitch - span/2
-		part(Vector3(x,1.26,0.3), Vector3(0.18,4.2,0.36), stone)
-		part(Vector3(x,3.0,0.35), Vector3(0.32,0.18,0.45), stone)
+		part(Vector3(x,1.26,0.46), Vector3(0.18,4.2,0.96), stone)
+		part(Vector3(x,3.0,0.55), Vector3(0.32,0.18,1.02), stone)
 		if style == 2:
-			part(Vector3(x,0.32,0.36), Vector3(0.32,1.3,0.47), stone)
-			part(Vector3(x,2.86,0.36), Vector3(0.39,0.11,0.51), trim)
+			part(Vector3(x,0.32,0.56), Vector3(0.32,1.3,1.06), stone)
+			part(Vector3(x,2.86,0.56), Vector3(0.39,0.11,1.09), trim)
 	# A sloping fabric awning, a shallow stone cornice or a projecting entry.
-	var reach := 1.45 if style == 0 else (0.55 if style == 1 else 1.2)
+	var reach := 1.45 if style == 0 else (1.05 if style == 1 else 1.2)
 	var cover := pitch + 0.52 if style == 2 else span + 0.35
 	var pivot := Vector3(entry if style == 2 else 0.0,3.27,0.1)
 	frame = facade * Transform3D(Basis(Vector3.RIGHT,0.25 if style == 0 else 0.0),pivot)
@@ -189,14 +202,119 @@ func _shop(site: int, terrain) -> void:
 			part(Vector3((stripe-4)*cover/9,-0.1,reach+0.055), Vector3(cover/18,0.3,0.025), LETTER)
 	frame = facade
 	# A stepped cornice and a projecting sign perpendicular to the wall.
-	part(Vector3(0,3.52,0.22), Vector3(span+0.32,0.33,0.56), stone)
-	part(Vector3(0,3.76,0.29), Vector3(span+0.55,0.15,0.71), SNOW)
+	part(Vector3(0,3.52,0.46), Vector3(span+0.32,0.33,1.04), stone)
+	part(Vector3(0,3.76,0.53), Vector3(span+0.55,0.15,1.19), SNOW)
 	_blade((span/2-0.34) * (-1 if entry>0 else 1), style, trim)
 	for side in [-1,1]:
 		var end: float = side * span/2
 		var gap: float = entry + side * (pitch/2 + 0.22)
 		if absf(end-gap) > 0.75:
 			_drift(terrain, (end+gap)/2, 0.7, absf(end-gap)/2, 0.84, 0.83, site+side)
+
+# Ray tests use the existing city only. All additions are visual.
+func _supported(space: PhysicsDirectSpaceState3D, y: float, half: float) -> bool:
+	for x in [-half,0.0,half]:
+		var p := frame * Vector3(x,y,0)
+		var out := frame.basis.z
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p+out*1.9,p-out*0.3))
+		if hit.is_empty() or hit.normal.dot(out) < 0.98 or p.distance_to(hit.position) > 0.18:
+			return false
+	return true
+
+func _upper(space: PhysicsDirectSpaceState3D, site: int) -> void:
+	var wall := frame
+	var height := 0.0
+	# Check both sides of the parapet and the setback mechanical enclosure.
+	for offset in [Vector2(-3,-0.45),Vector2(3,-0.45),Vector2(-2,-4),Vector2(2,-4)]:
+		var p := wall * Vector3(offset.x,0,offset.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*180,p))
+		if hit.is_empty() or hit.normal.y < 0.98:
+			return
+		var h: float = hit.position.y - wall.origin.y
+		if h < 5 or (height > 0 and absf(height-h) > 0.18):
+			return
+		height = h
+	if not _supported(space,height-0.6,3.0):
+		return
+	frame = wall.translated_local(Vector3.UP*height)
+	_roof(site)
+	roofs += 1
+	frame = wall
+	var escape: bool = shop_styles[site] == 0
+	var half := 2.4 if escape else 1.84
+	# Follow the world-space sill grid in facade.gdshader. Clear blade signs.
+	var y := ceilf((wall.origin.y+7.65-0.95)/3.4)*3.4+0.95-wall.origin.y
+	# A single floor gets a complete balcony instead of an empty stairwell.
+	escape = escape and y+5.75 < height and _supported(space,y+3.4,half)
+	var count := 0
+	while y+2.35 < height and count < 6 and _supported(space,y,half):
+		frame = wall.translated_local(Vector3.UP*y)
+		_landing(half,escape)
+		if escape and count > 0:
+			_stairs(1 if count%2 else -1)
+		frame = wall
+		y += 3.4
+		count += 1
+	if count:
+		if escape:
+			escapes += 1
+		else:
+			balconies += 1
+
+func _roof(site: int) -> void:
+	var kind := posmod(hash(site),3)
+	part(Vector3(0,0.28,-0.13),Vector3(6.8,0.68,0.42),IRON)
+	part(Vector3(0,0.66,-0.11),Vector3(6.94,0.18,0.57),SNOW)
+	if kind == 0:
+		for x in [-1.3,0.8]:
+			part(Vector3(x,1.14,-2),Vector3(0.92,2.4,0.94),"884539")
+			part(Vector3(x,2.34,-2),Vector3(1.14,0.18,1.13),IRON)
+			part(Vector3(x,2.48,-2),Vector3(1.18,0.16,1.2),SNOW)
+	else:
+		var h := 2.85 if kind == 1 else 1.45
+		part(Vector3(0,h/2,-2.52),Vector3(3.6,h,2.7),"514342")
+		part(Vector3(0,h+0.08,-2.52),Vector3(3.86,0.23,2.89),SNOW)
+		for i in 5:
+			part(Vector3(0,0.47+i*0.17,-1.12),Vector3(2.69,0.09,0.16),IRON)
+		if kind == 1:
+			part(Vector3(1.2,2.9,-2.8),Vector3(0.09,5.9,0.09),IRON)
+			for i in 3:
+				part(Vector3(1.2,4.85+i*0.36,-2.8),Vector3(1.6-i*0.3,0.06,0.06),IRON)
+
+func _landing(half: float, escape: bool) -> void:
+	var paint := IRON if escape else "aeb9bd"
+	var depth := 1.64 if escape else 1.32
+	# Split steel platforms leave a central stairwell.
+	for side in [-1,1]:
+		if escape:
+			part(Vector3(side*1.96,0,depth/2),Vector3(0.9,0.15,depth),IRON)
+		else:
+			part(Vector3(side*half/2,0,depth/2),Vector3(half,0.23,depth),paint)
+			part(Vector3(side*half/2,0.15,depth/2),Vector3(half,0.12,depth),SNOW)
+		# Open rail ends keep the diagonal flights readable from the chase camera.
+		for bar in 5:
+			part(Vector3(side*half,0.56,depth*bar/5),Vector3(0.07,1.08,0.055),IRON)
+		part(Vector3(side*half,1.06,depth/2),Vector3(0.1,0.11,depth),IRON)
+		var landing := frame
+		frame = landing * Transform3D(Basis(Vector3.RIGHT,-0.54),Vector3(side*(half-0.23),-0.46,0.56))
+		part(Vector3.ZERO,Vector3(0.11,0.13,1.42),IRON)
+		frame = landing
+		part(Vector3(side*half,1.16,depth/2),Vector3(0.13,0.12,depth),SNOW)
+	part(Vector3(0,0.04,depth),Vector3(half*2,0.19,0.12),paint)
+	part(Vector3(0,1.04,depth),Vector3(half*2,0.09,0.1),IRON)
+	part(Vector3(0,1.13,depth),Vector3(half*2,0.1,0.13),SNOW)
+	for i in 13:
+		part(Vector3(half*(i/6.0-1.0),0.54,depth),Vector3(0.055,1.04,0.065),IRON)
+
+func _stairs(direction: int) -> void:
+	var landing := frame
+	for step in 16:
+		var t := step/16.0
+		part(Vector3(direction*(1.54-3.08*t),-3.4*t,0.78),Vector3(0.24,0.085,1.02),IRON)
+	for z in [0.29,1.27]:
+		frame = landing * Transform3D(Basis(Vector3.BACK,direction*atan2(3.4,3.08)),Vector3(0,-1.78,z))
+		part(Vector3.ZERO,Vector3(4.64,0.15,0.09),IRON)
+	frame = landing
 
 # Silhouettes break up the illuminated backing without transparent glass.
 func _display(x: float, pitch: float, style: int, trim: String, lit: bool) -> void:

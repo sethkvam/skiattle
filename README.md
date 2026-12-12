@@ -3743,6 +3743,14 @@ shader uses wall colour as a stand-in for building identity. Some warm warehouse
 arched openings, others have square industrial panes, and narrower residential bays have
 stone surrounds. These are design choices, not a survey of businesses or historic buildings.
 
+The James Street shop windows project 0.55 m in front of the door line. Returned jambs,
+lit soffits and thresholds give the entrances depth without cutting the collision wall.
+Four downward rays check for a level roof and three wall samples check each landing.
+The demo adds snow-capped parapets, paired chimneys or rooftop plant with occasional
+aerials. Up to six levels of balconies or steel stairs follow the 3.4 m masonry grid.
+These pieces are decorative. They can miss individual windows, particularly on glass
+buildings, and give the rider no new footholds.
+
 Repeated pieces share meshes. Each ski samples the terrain separately. The trail holds 12,000 individual
 groove segments. A shaded centre between two raised lips suggests a cut in the snow. The lips
 spread under sideways load and sink out of view right under the lens on a crest. Each ski leaves
