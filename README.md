@@ -3717,6 +3717,14 @@ SKIATTLE_PRESET=high godot --path game --resolution 1920x1080 -s res://v3/descen
 
 This loads Seattle with scratch saves, selects skis and starts First Hill to Smith Tower in the chase
 camera. P hands the ride to the pilot. Add `morning` or `overcast` after `play` for low sun or snowfall.
+
+For a minute of linked turns and braking, replace `play` with `carve`. This takes Interlaken Drive East
+into the ravine without the James Street shop and traffic props. The demo adds a 14 m steering cycle
+between 145 and 240 m along the line, easing in and out. The pilot still picks braking points and has
+the footway to itself. Each second the log counts grounded ticks with more than 60% steering left or
+right (L/R), braking ticks on snow (B, counted separately) and ticks fallen (down). Add `plain` to
+compare the stock pilot on the same route, or use `carve play` to ski it yourself.
+
 The ordinary launch never loads the experiment. The reference is the owner's V4 decision. The sky,
 snow and window shaders adapt the V4 photoreal study. All materials and street pieces are procedural.
 The shop positions come from sideways rays at the game's walls. Cars, shop types, trees and lamps are

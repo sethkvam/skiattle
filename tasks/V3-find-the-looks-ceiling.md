@@ -139,3 +139,20 @@ High at 1080p on M3 Pro, separate uncaptured run, 1,026.78 m after 60 s. Load 10
 median 8.361 ms, p95 11.282 ms, highest segment p95 11.685 ms, static 2,810 MB and video
 3,421 MB. Excluded an earlier timing run that overlapped recording. One run per revision
 cannot resolve the small cost difference. Gate: `validate: ok (quick) in 101 s, load 10.10`.
+
+### Interlaken snow stress test (12 December)
+
+Replace `play` with `carve` in the README's V3 command. The 60 s High dusk capture at
+1080p and 30 fps follows the ravine for 621 of 644 m. No fallen ticks. Its 60 one-second
+samples match the headless stage 0 carve run for rounded distance, speed and input counts.
+Earlier steering patterns led to falls on the approach. Keep the extra steering within
+145–240 m, clear of the narrow footway. The standard pilot supplies all braking.
+
+At 18–24 s the demo recorded 57 left and 101 right ticks past 60% steering on snow
+with brakes released, against zero in either direction for `carve plain` (headless).
+Speed fell from 61 to 35 km/h at 25–30 s. The minute includes 1,132 braking ticks
+at 60 Hz. These are input counts, not measured edge angles. Reviewed sampled frames
+for the twin cuts, lean and powder. The trees still use the game's simple geometry.
+This second course supplements the James Street review. No new timing claim.
+
+Gate: `validate: ok (quick) in 107 s, load 9.71`.
