@@ -197,3 +197,22 @@ All five logged positions match the previous James Street dusk capture. Both mov
 contain 1,800 frames. Uncaptured High 1080p on M3 Pro, 60 s to 1,026.78 m. Load 10.220 s,
 median 8.731 ms, p95 11.787 ms, highest segment p95 12.137 ms, static 2,811 MB and
 video 3,422 MB. One pass does not establish the incremental cost.
+
+### James Street entrances, upper floors and roofs (12 December)
+
+Use the standard stage 5 dusk command. At frame 525 the approach shows open steel
+stairs to the right and snow on the balconies opposite. The original solid end
+panels obscured the flights. The final version uses open bars and diagonal braces.
+A single supported level gets a balcony instead of a stair opening.
+
+The 66 shop sites yielded 15 fire-escape stacks, 25 balcony stacks and 49 roof
+placements. Several sites can share one roof. Inspected eight elevated views of
+the new parapets, chimneys, vents and aerials. The 60 s High recording and the
+previous storefront pass match at all five logged positions, 1,800 frames each.
+The shop surround projects toward the sidewalk to form a recess. No collision
+or walkable interior was added. Individual bays are illustrative and may miss
+windows. Corner clearance and full building identity remain for V14 and V7.
+
+High 1080p on M3 Pro without capture, one minute. Load 9.955 s, median 8.961 ms,
+p95 11.643 ms, highest segment p95 11.845 ms, static 2,813 MB and video 3,422 MB.
+Gate: `validate: ok (quick) in 94 s, load 8.06`. Windows and owner review remain open.
