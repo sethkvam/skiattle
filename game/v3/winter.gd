@@ -29,6 +29,8 @@ func setup(city, course, stage: int, light: String, street_detail := true) -> vo
 	if DisplayServer.get_name() != "headless":
 		await _snow(city, light if stage >= 3 else "morning")
 	_tracks()
+	if stage >= 2 and not street_detail:
+		preload("res://v3/forest.gd").new().build(course, city.get_node("Trees"))
 	if stage >= 2 and street_detail:
 		var street = preload("res://v3/street.gd").new()
 		add_child(street)

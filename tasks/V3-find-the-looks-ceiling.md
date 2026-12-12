@@ -156,3 +156,18 @@ for the twin cuts, lean and powder. The trees still use the game's simple geomet
 This second course supplements the James Street review. No new timing claim.
 
 Gate: `validate: ok (quick) in 107 s, load 9.71`.
+
+### Interlaken forest (12 December)
+
+The ravine now gets a separate forest pass at stage 2 and up. On this Seattle build it
+replaces 240 evergreens and 260 bare trees near the route. The 60 s High dusk recording
+matches the previous 60 one-second input summaries and all six logged positions exactly.
+Checked the approach, both edges of the linked turns and the opening onto the skyline
+at frames 320, 590, 664 and 1330. Snow breaks into separate boughs and the skyline shows
+through the forks. Close tips are still angular. Only the Interlaken demo has this pass.
+The default game and the original James Street slice keep their own trees.
+
+Gate: `validate: ok (quick) in 107 s, load 8.76`.
+
+Uncaptured High 1080p on M3 Pro, one minute at dusk. Load 10.343 s, median 8.960 ms,
+p95 12.273 ms, highest segment p95 12.677 ms. Windows remains unmeasured.
