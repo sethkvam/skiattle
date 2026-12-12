@@ -3706,6 +3706,41 @@ cost 2 s and nothing else. The climbing pose and the plank on the back are check
 chase camera's lines past the plank (H2, The rider's figure); nobody has seen H2's carry on a display yet. At a ski area there's nothing to climb, since no building there has the
 facade shader.
 
+### James Street in blue hour (V3, separate experiment)
+
+In a fresh worktree follow “Running it” below, starting with `tools/link_main_data.sh`. Check
+`tools/check_scenes.py` and follow its rebuild command if needed. With a display, from the checkout root:
+
+```sh
+SKIATTLE_PRESET=high godot --path game --resolution 1920x1080 -s res://v3/descent.gd -- play
+```
+
+This loads Seattle with scratch saves, selects skis and starts First Hill to Smith Tower in the chase
+camera. P hands the ride to the pilot. Add `morning` or `overcast` after `play` for low sun or snowfall.
+The ordinary launch never loads the experiment. The reference is the owner's V4 decision. The sky,
+snow and window shaders adapt the V4 photoreal study. All materials and street pieces are procedural.
+The shop positions come from sideways rays at the game's walls. Cars, shop types, trees and lamps are
+illustrative, with no new collisions. Repeated pieces share meshes. The tracks last for the first
+6,000 pairs of groove segments. This is a test of one descent, including its approach from First Hill.
+
+To measure the first minute, omit `play` and use a timeout. Run once for each stage, one process at a time:
+
+```sh
+for n in 0 1 2 3 4 5; do
+  SKIATTLE_PRESET=high timeout 200 godot --path game --resolution 1920x1080 -s res://v3/descent.gd -- stage="$n"
+done
+```
+
+Stage 0 is the original. Each next stage adds snow and tracks, street pieces, lighting, facade materials,
+then distant haze. The log gives the load time to the countdown, wall frame times after the first three
+seconds, ten-second intervals, and Godot's static and video memory counters at the end. These counters
+can overlap on unified memory. Repeat runs before treating a small difference as an effect's cost.
+
+For stills set `V3_FRAMES` to a fresh absolute directory, add `--fixed-fps 60` before `--` and
+`stills` after it. Compare stages 0 and 5 with `SKIATTLE_PRESET` set to medium, high and ultra.
+Each run saves six chase views and Kerry Park from `captures.json`. For video use `--fixed-fps 30`
+and omit `stills` to save 1,800 JPEGs. Encode at 30 fps. Keep capture separate from timing.
+
 ## Graphics settings
 
 **Settings: graphics and sound**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
