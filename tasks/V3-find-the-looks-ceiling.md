@@ -122,3 +122,20 @@ p95 11.414 ms, highest segment p95 11.791 ms, static 2,809 MB and video 3,421 MB
 from pass two is within a fraction of a millisecond in this sample. No repeated timing trials.
 Quick gate passed (`validate: ok (quick) in 100 s, load 7.55`). The final drift colour adjustment
 was checked in the display runs. Windows timing and owner review remain open.
+
+### 2026-12-12 — Fourth playable pass, snow
+
+Each ski draws a shaded cross-section, with raised lips and a separate powder plume. Shallow
+wind ridges give a speed reference in the shade. The near-camera fade sinks the lips on crests.
+Watch for seams on sharp transitions and judge the sense of speed. James Street is mostly straight,
+so the recording gives limited evidence for sustained carving or braking. The effects are visual.
+
+Local review files in `.work/v3snow/` are `Ski-detail.mp4` (third pass left, fourth right)
+and `Four-views.mp4` (the same pair above morning and overcast). Both are 60 s at 30 fps.
+All five logged positions in each light matched the third dusk pass. Sampled the recordings
+including the 97 km/h crest. Owner review in motion and Windows timing remain open.
+
+High at 1080p on M3 Pro, separate uncaptured run, 1,026.78 m after 60 s. Load 10.044 s,
+median 8.361 ms, p95 11.282 ms, highest segment p95 11.685 ms, static 2,810 MB and video
+3,421 MB. Excluded an earlier timing run that overlapped recording. One run per revision
+cannot resolve the small cost difference. Gate: `validate: ok (quick) in 101 s, load 10.10`.

@@ -3721,7 +3721,14 @@ The ordinary launch never loads the experiment. The reference is the owner's V4 
 snow and window shaders adapt the V4 photoreal study. All materials and street pieces are procedural.
 The shop positions come from sideways rays at the game's walls. Cars, shop types, trees and lamps are
 illustrative, with no new collisions. Repeated pieces share meshes. Each ski samples the terrain separately. The trail holds 12,000 individual
-groove segments. Cars follow the curb grade and are omitted on steep or missing ground. Conifers
+groove segments. A shaded centre between two raised lips suggests a cut in the snow. The lips
+spread under sideways load and sink out of view right under the lens on a crest. Each ski leaves
+a separate plume in world space. Its size and direction depend on speed, steering, lateral slip
+and braking. Both effects stop in the air and on water. They leave the terrain and grip unchanged.
+Wind ripples and grains stay fixed on the ground, fading with distance. The chase camera keeps
+its normal speed response.
+
+Cars follow the curb grade and are omitted on steep or missing ground. Conifers
 within 23 m of the line use layered snow-covered branches scaled by the original tree transforms
 (`pipeline/treekit.py`). Distant trees keep the original mesh. This is a test of one descent, including its approach from First Hill.
 

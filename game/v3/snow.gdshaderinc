@@ -80,3 +80,16 @@ float pr_glints(vec3 wp, vec3 n, vec3 h, float footprint) {
 	// Past a few metres a pixel holds many crystals: fewer, dimmer sparks.
 	return g / (1.0 + footprint * 25.0);
 }
+
+// World-anchored broken wind ridges give the eye a moving reference in shade.
+// Fade fine grains first to avoid sparkling bands at grazing angles.
+vec3 pr_wind_snow(vec2 p, float pixel) {
+	vec2 wind = vec2(dot(p, vec2(0.8,-0.6)), dot(p, vec2(0.6,0.8)));
+	float swell = pr_noised(wind * vec2(0.42,0.73)).z;
+	vec3 ridge = pr_noised(wind * vec2(0.95,5.2) + vec2(0.0,2.7*swell));
+	float flecks = pr_noised(p * 15.0).z - 0.5;
+	float drift = (swell-0.5) * 0.19 * (1.0-smoothstep(0.09,0.52,pixel));
+	drift += (ridge.z-0.5 + ridge.y*0.31) * 0.14 * (1.0-smoothstep(0.025,0.13,pixel));
+	drift += flecks * 0.15 * (1.0-smoothstep(0.008,0.052,pixel));
+	return vec3(1.0) + drift * vec3(1.1,1.0,0.72);
+}
