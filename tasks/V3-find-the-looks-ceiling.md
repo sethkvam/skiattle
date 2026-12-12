@@ -178,3 +178,22 @@ p95 12.273 ms, highest segment p95 12.677 ms. Windows remains unmeasured.
 comparisons now. The rollout still waits for the open checks above. V10 and V11
 own snow, V12 and V13 own streaming and trees, V14 supplies sites to V7, and V8
 reviews the combined city before the optional lighting and resort passes.
+
+### James Street shop fronts and masonry (12 December)
+
+The stage 5 dusk ride now uses 23 street batches for the same 66 shop sites (18 before).
+Compare frames 270 and 525 of a fixed 30 fps capture. The first shows different shops on
+opposite sides. The second shows segmental arches on the brick side and square panes on
+the pale side. Selecting arches after tinting the wall made the pale buildings too similar,
+so the final shader reads the original vertex colour. Street signs use shared TextMesh
+geometry and the displays use opaque silhouettes. Branches can obscure the hotel sign.
+V14 and V7 still need to check clearance and replace the route samples with real sites.
+The facade shader is shared with the Interlaken demo. The normal game is unchanged.
+
+Quick passed in 101 s before the final colour threshold change. The display capture tests
+the final shader directly. Windows and owner motion review remain open.
+
+All five logged positions match the previous James Street dusk capture. Both movies
+contain 1,800 frames. Uncaptured High 1080p on M3 Pro, 60 s to 1,026.78 m. Load 10.220 s,
+median 8.731 ms, p95 11.787 ms, highest segment p95 12.137 ms, static 2,811 MB and
+video 3,422 MB. One pass does not establish the incremental cost.

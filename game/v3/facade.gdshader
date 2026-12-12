@@ -129,6 +129,13 @@ void fragment() {
 		// ---- wall ----
 		float sat = (max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b))) / max(max(base.r, max(base.g, base.b)), 1e-3);
 		float brick = curtain ? 0.0 : smoothstep(0.3, 0.5, sat) * step(base.b, base.r);
+		// Colour stays tied to the building across tile boundaries.
+		if (warehouse && has_win > 0.5) {
+			base = mix(base, vec3(0.31,0.115,0.071), 0.48);
+			brick = 1.0;
+		} else if (townhouse && has_win > 0.5) {
+			base = mix(base, vec3(0.54,0.42,0.29), 0.32);
+		}
 		vec3 wall = base;
 		float wall_rough = 0.88;
 		vec2 tilt = vec2(0.0);
@@ -180,6 +187,18 @@ void fragment() {
 		vec2 f2 = f + vf.xy / vf.z * recess / vec2(bay, floor_h);
 		float open = box(f.x, lo.x, hi.x, fw.x) * box(f.y, lo.y, hi.y, fw.y) * has_win;
 		float through = box(f2.x, lo.x, hi.x, fw.x) * box(f2.y, lo.y, hi.y, fw.y);
+		// Segmental brick arches. Use the same curve at the face and the
+		// recessed glazing so the underside is visible on oblique approaches.
+		if (warehouse && has_win > 0.5 && COLOR.r > COLOR.b * 1.12) {
+			float dx = (f.x - 0.5) / (wx * 0.5);
+			float dx2 = (f2.x - 0.5) / (wx * 0.5);
+			float crown = hi.y - 0.135 * dx * dx;
+			float aa = max(fw.y + abs(dx) * fw.x * 0.73, 0.0001);
+			open *= 1.0 - smoothstep(crown-aa, crown+aa, f.y);
+			through *= 1.0 - smoothstep(-aa, aa, f2.y-hi.y+0.135*dx2*dx2);
+			float arch = box(f.y-crown,0.0,0.059,aa) * box(dx,-1.12,1.12,fw.x*3.0);
+			wall = mix(wall, vec3(0.56,0.38,0.24), arch*near);
+		}
 		float glass_near = open * through;
 		float reveal = open * (1.0 - through);
 		float glass_w = mix(win_far, glass_near, near);
@@ -191,6 +210,10 @@ void fragment() {
 		if (!curtain) {
 			float bar = abs(f2.x - 0.5) * bay;
 			frame = max(frame, 1.0 - smoothstep(0.025 - fw.x * bay, 0.025 + fw.x * bay, bar));
+		}
+		if (warehouse) {
+			float muntin = min(abs(abs(f2.x-0.5)-0.185)*bay, abs(f2.y-0.57)*floor_h);
+			frame = max(frame, 1.0-smoothstep(0.018,0.035+fwm*bay,muntin));
 		}
 		frame *= glass_near * near;
 		vec3 frame_col = mix(vec3(0.03, 0.03, 0.035), vec3(0.55, 0.54, 0.50), step(0.6, bid));
@@ -253,6 +276,11 @@ void fragment() {
 
 		// ---- compose ----
 		if (has_win > 0.5 && !curtain) {
+			if (townhouse) {
+				float casing = box(f.x,lo.x-0.049,hi.x+0.049,fw.x) * box(f.y,lo.y-0.04,hi.y+0.065,fw.y);
+				float lintel = box(f.x,lo.x-0.08,hi.x+0.08,fw.x) * box(f.y,hi.y+0.04,hi.y+0.096,fw.y);
+				wall = mix(wall,vec3(0.63,0.54,0.42),max(casing*0.72,lintel)*near);
+			}
 			float band = box(f.y, 0.065, 0.13, fw.y) * mid;
 			float pier = box(f.x, 0.04, 0.10, fw.x) * mid;
 			vec3 trim = warehouse ? vec3(0.39,0.30,0.23) : vec3(0.48,0.46,0.42);
