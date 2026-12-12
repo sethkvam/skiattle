@@ -171,3 +171,10 @@ Gate: `validate: ok (quick) in 107 s, load 8.76`.
 
 Uncaptured High 1080p on M3 Pro, one minute at dusk. Load 10.343 s, median 8.960 ms,
 p95 12.273 ms, highest segment p95 12.677 ms. Windows remains unmeasured.
+
+### 2026-12-12 — Rollout handoff
+
+[Map-wide plan and agent briefs](../docs/V3-ROLLOUT.md). V9 can prepare portable
+comparisons now. The rollout still waits for the open checks above. V10 and V11
+own snow, V12 and V13 own streaming and trees, V14 supplies sites to V7, and V8
+reviews the combined city before the optional lighting and resort passes.

@@ -1,39 +1,34 @@
-# V6: Light the city
+# V6: Carry blue hour and weather across Seattle
 
 State: open
 Status: blocked
 Lane: Look
-Needs: V3
+Needs: V10, V5
 Branch: -
 
 ## Task
 
-Use the lighting Godot already has. SDFGI, VoxelGI, volumetric fog, reflections, and 4.7's HDR output and `AreaLight3D`
-(see V3's comment for what's new). Today only Ultra turns on any indirect light, as screen-space SSIL, and the default
-High has none. Snow is the game's main surface and reflects a lot of light, so bounce light should show more here than
-in most games.
-
-Find what holds up at this scale. Dynamic light across a whole city is the likeliest place for Godot to fall short of
-Lumen, in an agent's untested judgement from 2026-11-03, so measure that: SDFGI's reach over a map this size, light leaking
-through thin walls and flat-shaded boxes, and the cost on the owner's M3 Pro under Metal. Add a new preset or settings
-where it earns them, and keep Medium as `test_settings.gd` expects it unless the test says otherwise.
-
-No rider, autopilot or collider changes, so no ride may move.
+Share the sky, sun, fog, window emission and snow response from game/v3/winter.gd
+with normal Seattle rendering. Keep the existing time and preset controls authoritative.
+Use blue hour as the reference and retain distinct morning and overcast looks. Restore
+prior environment state on exit. Preserve Medium and existing defaults. V15 owns optional trials.
 
 ## Touches
 
-`game/assets/environment.tres`, `game/scripts/settings.gd`, `game/scripts/settings_screen.gd`, `game/tools/test_settings.gd`,
-README (Graphics settings).
+game/assets/environment.tres, sky and lighting shaders, game/scripts/settings.gd, settings_screen.gd and game/tools/test_settings.gd.
 
 ## Done when
 
-- [ ] Each of SDFGI, VoxelGI, volumetric fog, reflections, HDR output and `AreaLight3D` is tried, with its cost and captures in the README, and a kept-or-rejected reason.
-- [ ] `tools/bench.gd` on the Mac and the desktop stays under 16.7 ms at p95 on the preset V4 names.
-- [ ] `test_settings.gd` passes, and a full `tools/ride_trace.sh` is byte-identical to `main`.
-- [ ] The owner has looked at it on a display.
+- [ ] Pass settings including repeated changes of preset, light and scene. Verify no duplicate sun, weather emitter or material mutation across maps.
+- [ ] Pair both descents and Kerry Park in all three lights. Check snow contrast, warm windows, skyline separation, rider visibility and HUD readability.
+- [ ] Record shared performance and trace checks. Obtain owner display review.
 
 ## Comments
 
 ### 2026-11-03
 
 Filed from the owner's notes. It waits on V3, so it runs only after the owner has chosen to stay in Godot.
+
+### 2026-12-12
+
+Rescoped after the two V3 rides. Follow the [shared rollout checks](../docs/V3-ROLLOUT.md).
