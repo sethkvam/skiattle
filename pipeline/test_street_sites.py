@@ -78,6 +78,11 @@ got = lay(rows(HOUSE))
 check("a plain wall takes two sites", len(got.sites) == 2 and not got.rejects)
 q = min(got.sites, key=lambda q: q["at"][0])
 check("a site stands on its wall, on the ground, in the Godot frame", q["at"] == [15.2, 50.0, -9.0] and q["normal"] == [0.0, 1.0])
+check("its face is the wall's own normal", q["face"] == [0.0, 1.0])
+# A wall that bends by 6 cm in its middle is one wall, whose sites look one way; each has the normal of its own edge.
+bent = sorted(lay(rows(Polygon([(10, 9), (20, 8.94), (30, 9), (30, 20), (10, 20)]))).sites, key=lambda q: q["at"][0])
+check("a site on a wall that bends has the normal of the edge it stands on, to 8 decimals",
+      [q["normal"] for q in bent] == [[0.0, 1.0]] * 2 and [q["face"] for q in bent] == [[-0.00599989, 0.999982], [0.00599989, 0.999982]])
 check("its clearance runs to the kerb", q["clearance_m"] == 5.0 and not q["uncertain"])
 check("it carries the building's identity",
       (q["building_id"], q["building_class"], q["facade_rgba"], q["building"], q["street"]) == (101, 3, [142, 86, 68, 128], "retail", "residential"))

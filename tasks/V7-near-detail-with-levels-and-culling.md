@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V12, V14, V5
-Branch: -
+Branch: feat/v7-street-detail-culling
 
 ## Task
 
@@ -39,8 +39,8 @@ game/v3/street.gd, street provider, game/assets/ kits, visual scene setup, a pro
 ## Done when
 
 - [ ] Check opposite and adjacent shops, tree-obscured signs, door clearance, landing alignment and duplicate roof fixtures across a seam. Inspect from above and at skiing speed.
-- [ ] Test cell re-entry and seams for stable placement, no duplicate instances and no dressing of excluded sites. Missing data falls back to plain facades. The test is a step of `tools/validate.sh`.
-- [ ] In the same test, check draw batches per cell, the lamp cap at a dense junction, and lamps and windows through a change of light in both directions. Report the draw calls per cell.
+- [x] Test cell re-entry and seams for stable placement, no duplicate instances and no dressing of excluded sites. Missing data falls back to plain facades. The test is a step of `tools/validate.sh`.
+- [x] In the same test, check draw batches per cell, the lamp cap at a dense junction, and lamps and windows through a change of light in both directions. Report the draw calls per cell.
 - [ ] Compare three streets close up and at 300 m. Record a fast approach, reversal and a free ride across a junction. Check doors, drift clipping, sightlines and popping.
 - [ ] Report peak active instances, shared performance and trace checks. Obtain owner review on a ride.
 
@@ -57,3 +57,49 @@ Rescoped after the two V3 rides. Follow the [shared rollout checks](../docs/V3-R
 ### 2026-12-12 — Contract locked
 
 Instance colours, the lamp cap, V6's light mode and openings from V14's fields are approved. The curb trees are out.
+
+### 2026-12-12 — Built, headless
+
+`game/scripts/street_detail.gd` is the provider and `game/scripts/street_kits.gd` the kits. `seattle.gd` attaches it to the V12 cells.
+README, "Street kits (V7)", has the rules, the figures and the limits. The test is `game/tools/test_street_detail.gd`, the
+`street_detail` step of `tools/validate.sh` (city mode, 15 to 18 s).
+
+The second and third boxes rest on that test:
+
+- **Re-entry, seams, exclusions.** The first place's 29 cells come back the same to the bit after three other places. No site ID is in
+  two tile files and no piece stands twice. Uncertain sites have nothing at their foot. Without the data nothing is registered.
+- **Draw calls.** At most 6 a cell: 5 in 37,817 of the city's 51,280 cells, 6 in 3,637. That is before shadows and fading.
+- **Lamps.** At most 8 lights, the nearest, at the junction and among 64 lamps put in one cell. Windows, signs and lamps follow a `light` in
+  `Settings.values` and `Settings.changed` both ways.
+
+Rides: the city's 21 runs on skis and on the board are byte-identical to f5435c8's with the cells forced on.
+
+**V14's data gained a field.** A site's `normal` is its whole wall's, straightened by up to 0.1 m, and the shader counts windows
+from each edge's own normal. Fronts worked out from `normal` were off the drawn windows by 0.56 m at the 95th percentile and 1.9 m at
+most, and 172 of 2,890 had an edge inside a window. `57_street_sites.py` now also writes `face`, that edge's normal. With it
+the slip is 0 at the 95th percentile, and 11 of the 2,890 still have an edge in a window, mostly where a tower stands flush on its podium. The
+sites, their IDs and every other field are as they were, and `format_version` stays 1. **Sites built before this have no
+`face`:** the kits then fall back on `normal`, and the `street_detail` step fails and says to run `make city FROM=57` (about 95 s).
+The main checkout needs that run after the merge in any case.
+
+For a display and the owner, so these boxes stay open:
+
+- Nobody has seen this in the game. CPU renders on the building meshes and the terrain showed the fronts, porches, signs, fire escapes and lamps
+  on their walls and on the ground. Look at the three shaders, the fades, popping and drift clipping.
+- **The lamp cap, 8, is a choice and not a measurement.** The task asks for one from a dense junction's timing. `LAMP_CAP` in `street_detail.gd`.
+- Signs aren't checked against tree crowns. V14 doesn't look at trees either.
+- Frame time at High and Ultra, close up and at 300 m, and the fast approach, reversal and free ride.
+
+`game/v3/winter.gd` turns the cells off while the V3 study runs, so its street isn't drawn twice.
+
+Left out: V3's windrows, overhead wires, cars and benches.
+
+Checks, on an M3 Pro, with no display:
+
+- `tools/validate.sh quick`: `validate: ok (quick) in 118 s, load 11.48`.
+- `tools/validate.sh --only visual_cells,facades,street_detail`: `validate: partial: 3 steps passed in 34 s, load 9.36`.
+- `tools/validate.sh --only snow,settings,start_check,free_ride,walker`: `validate: partial: 5 steps passed in 213 s, load 15.91`.
+- `tools/check_copies.py`: 67 copies in 73 places. `tools/tracker.sh check`: `tracker: ok (128 tasks)`. `check_scenes.py`: ok.
+- `tools/ride_trace.sh diff`: `same` for `city_ski.trace` and `city_snowboard.trace`, 21 of 21 each.
+- The test was run on broken copies too, and failed each time: no wait for a worker's task, no wait in `cancel()`, no cap on the lamps, empty cells
+  left holding a slot, and uncertain sites dressed.
