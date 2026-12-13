@@ -123,11 +123,13 @@ ZONES = {
     "street_spot": S.spot_zones({"spots": [{"kind": "ledge", "line": [[12.0, 50.0, -6.0], [15.0, 50.0, -6.0]]}]}),
     "feature": S.feature_zones({"features": [{"frame": {"origin": [14.0, 50.0, 0.0], "heading_deg": 0.0}, "across": [-2.0, 2.0],
                                               "profile": [[0.0, 50.0], [6.0, 52.0]]}]}, []),
-    "bus_stop": S.stop_zones({"routes": [{"seattle_xz": [12.0, -3.0]}]}),
+    "bus_stop": S.stop_zones({"routes": [{"seattle_xz": [12.0, 6.6]}]}),    # 14 m from the first front: maps.gd's STOP_RADIUS is 15
     "course": S.course_zones([COURSE]),
 }
 for reason, zone in ZONES.items():
     rejects_one(f"{reason} from its file", reason, lay(rows(HOUSE), zone))
+got = lay(rows(HOUSE), S.stop_zones({"routes": [{"seattle_xz": [12.0, 8.6]}]}))     # 16 m from it
+check("a bus stop 16 m from a front, past maps.gd's boarding radius, leaves it alone", got.reject_counts["bus_stop"] == 0 and len(got.sites) == 2)
 rejects_one("a skatepark, a point with an area", "street_spot",
             lay(rows(HOUSE), S.spot_zones({"spots": [{"kind": "skatepark", "area_m2": 50.0, "line": [[12.0, 50.0, -2.5]]}]})))
 rejects_one("the way up to a secret door, beyond the door's own ring", "secret_door",
@@ -162,6 +164,11 @@ rejects_one("a corner building", "intersection", got)
 check("the stretch away from the junction stays", got.sites[0]["at"][0] > 20)
 
 # --- the wall and the ground
+FLUSH = box(16, 9, 26, 15)    # a tier standing on the wall, over its second stretch's middle (24.8) and not its first (15.2)
+got = lay(rows(HOUSE, FLUSH, is_part={1: True}, top={1: 90.0}))
+check("a taller tier flush on the wall lifts the wall's top where it stands, and only there",
+      sorted((q["at"][0], q["wall_top_y"]) for q in got.sites) == [(15.2, 60.0), (24.8, 90.0)])
+check("a tier set back from the wall does not", [q["wall_top_y"] for q in lay(rows(HOUSE, TIER, is_part={1: True}, top={1: 90.0})).sites] == [60.0, 60.0])
 rejects_one("a short wall", "short_wall", lay(rows(HOUSE, box(40, 9, 44, 20))), sites=2)
 rejects_one("a corner a neighbour's bay covers", "unsupported_corner", lay(rows(HOUSE, box(28.4, 5, 30, 8.9))))
 rejects_one("a corner whose ground falls below the wall", "unsupported_corner",
@@ -190,7 +197,8 @@ check("overlapping outlines leave no two sites in one place", len({tuple(q["at"]
 # --- cells: both sides of zero, on a seam, and one owner each
 row = [box(x, 9, x + 12, 20) for x in (-70, -6, 58, 122)]
 got = lay(rows(*row))
-cells = S.shards(got)
+cells = S.cells_of(got)
+tiles = S.shards(got)
 check("a site on a seam belongs to the cell it starts", S.cell_of(64.0, 0.0) == (1, 0) and S.cell_of(-0.01, -64.0) == (-1, -1)
       and S.cell_of(0.0, -0.01) == (0, -1))
 check("the middles on x = -64, 0, 64 and 128 fall in cells -1, 0, 1 and 2",
@@ -200,6 +208,15 @@ check("each site and roof is in one file", len(names) == len(set(names)) == len(
 check("a roof over a seam names both cells and is owned by the one its middle is in",
       all(len(q["cells"]) == 2 and list(S.cell_of(q["at"][0], q["at"][2])) in q["cells"] for q in got.roofs))
 check("a site finds its roof where it says", all(q["roof"] in {r["id"] for r in cells[tuple(q["roof_cell"])]["roofs"]} for q in got.sites))
+check("tiles are 16 cells square, on both sides of zero", S.tile_of((15, 15)) == (0, 0) and S.tile_of((16, -16)) == (1, -1)
+      and S.tile_of((-1, -17)) == (-1, -2) and S.SHARD_M == 1024.0)
+check("these cells are in two tiles, each cell keyed cx,cz with all its sites and roofs",
+      sorted(tiles) == [(-1, -1), (0, -1)] and tiles[(-1, -1)]["cells"].keys() == {"-1,-1"}
+      and tiles[(0, -1)]["cells"].keys() == {"0,-1", "1,-1", "2,-1"}
+      and sum(len(c["sites"]) + len(c["roofs"]) for t in tiles.values() for c in t["cells"].values()) == 8)
+check("a tile carries V12's grid contract whole, and its own format version apart",
+      all(t["grid"] == {"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"} and t["format_version"] == 1
+          and "schema_version" not in t and "cell_m" not in t for t in tiles.values()))
 
 # --- the same input in another order, its rings begun at another corner
 many = [HOUSE, TIER, *row[:2], box(50, 9, 56, 20), box(80, 9, 100, 20), box(80.5, 9, 100.5, 20)]
@@ -215,16 +232,22 @@ two = lay(b, {k: v[::-1] for k, v in zones.items()}, streets=SimpleNamespace(lin
 
 
 def files_of(got):
-    cells = S.shards(got)
-    return {c: S.dump(v) for c, v in cells.items()} | {"index": S.dump(S.index_of(got, cells, {"b": "2", "a": "1"}, S.CLASS_CODES)), "bad": S.dump(got.rejects)}
+    tiles = S.shards(got)
+    return {c: S.dump(v) for c, v in tiles.items()} | {"index": S.dump(S.index_of(got, tiles, {"b": "2", "a": "1"}, S.CLASS_CODES)), "bad": S.dump(got.rejects)}
 
 
 check("reordered input gives the same files, byte for byte", files_of(one) == files_of(two) and len(one.sites) > 4 and len(one.rejects) > 2)
 index = json.loads(files_of(one)["index"])
 check("the index accounts for every candidate", index["candidates"] == index["sites"] + sum(index["reject_counts"].values())
       and set(index["reject_counts"]) == set(S.REASONS) and set(index["roof_reject_counts"]) == set(S.ROOF_REASONS))
-check("and carries the contract", (index["schema_version"], index["cell_m"], index["origin"]["crs"], index["origin"]["easting"], index["origin"]["northing"])
-      == (1, 64, "EPSG:32610", ORIGIN_E, ORIGIN_N) and list(index["sources"]) == ["a", "b"] and sum(index["class_counts"].values()) == index["sites"])
+check("and carries V12's grid contract under `grid`, the UTM origin apart, and its own format version",
+      (index["grid"], index["origin"]["crs"], index["origin"]["easting"], index["origin"]["northing"], index["format_version"], index["shard_m"], index["tile_cells"])
+      == ({"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}, "EPSG:32610", ORIGIN_E, ORIGIN_N, 1, 1024, 16)
+      and "schema_version" not in index and "cell_m" not in index and list(index["sources"]) == ["a", "b"]
+      and sum(index["class_counts"].values()) == index["sites"])
+check("the index lists each tile with its cells, sites and roofs", index["cells"] == sum(t[2] for t in index["tiles"])
+      and sum(t[3] for t in index["tiles"]) == index["sites"] and sum(t[4] for t in index["tiles"]) == index["roofs"]
+      and [t[:2] for t in index["tiles"]] == sorted(t[:2] for t in index["tiles"]))
 
 # --- writing: never through a link into another checkout
 with tempfile.TemporaryDirectory() as tmp:
@@ -235,14 +258,30 @@ with tempfile.TemporaryDirectory() as tmp:
     (mine / "assets").mkdir(parents=True)
     out = mine / "assets" / "street_sites"
     out.symlink_to(main / "assets" / "street_sites")
-    S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine)
+    done = S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine)
     check("a linked folder becomes this checkout's own", not out.is_symlink() and (out / "index.json").exists())
     check("and the main checkout's is untouched", [p.name for p in (main / "assets" / "street_sites").iterdir()] == ["index.json"]
           and (main / "assets" / "street_sites" / "index.json").read_text() == "main's")
+    names = sorted(p.name for p in out.iterdir())
+    check("it holds tile files, the index and a .gdignore so Godot imports none of it",
+          names == sorted([".gdignore", "index.json", *(f"tile_{x}_{z}.json" for x, z in S.shards(one))]) and (out / ".gdignore").read_bytes() == b""
+          and done.tiles == done.written == len(S.shards(one)) > 1 and done.kept == done.removed == 0)
+    check("its tile files are the bytes dump() makes, with no carriage returns", all(
+        (out / f"tile_{x}_{z}.json").read_bytes() == S.dump(v).encode() and b"\r" not in (out / f"tile_{x}_{z}.json").read_bytes() for (x, z), v in S.shards(one).items()))
+    check("the files read back as the grid the game checks", json.loads((out / "index.json").read_text())["grid"]
+          == json.loads((out / f"tile_{next(iter(S.shards(one)))[0]}_{next(iter(S.shards(one)))[1]}.json").read_text())["grid"])
     before = {p.name: p.read_bytes() for p in out.iterdir()}
+    stamp = {p.name: p.stat().st_mtime_ns for p in out.glob("tile_*.json")}
     (out / "cell_99_99.json").write_text("stale")
-    S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine)
-    check("a second write gives the same files and clears the stale one", {p.name: p.read_bytes() for p in out.iterdir()} == before)
+    (out / "tile_99_99.json").write_text("stale")
+    again = S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine)
+    check("a second write gives the same files and clears the stale ones", {p.name: p.read_bytes() for p in out.iterdir()} == before
+          and (again.written, again.kept, again.removed) == (0, done.tiles, 2))
+    check("and leaves a tile whose bytes are unchanged unwritten", {p.name: p.stat().st_mtime_ns for p in out.glob("tile_*.json")} == stamp)
+    first = next(iter(S.shards(one)))
+    (out / f"tile_{first[0]}_{first[1]}.json").write_text("changed")
+    check("a tile that differs is written again", S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine).written == 1
+          and {p.name: p.read_bytes() for p in out.iterdir()} == before)
     (tmp / "linked").mkdir()
     (tmp / "linked" / "assets").symlink_to(main / "assets")
     try:
@@ -250,6 +289,22 @@ with tempfile.TemporaryDirectory() as tmp:
         check("a linked parent folder stops the write", False)
     except SystemExit:
         check("and leaves the main checkout alone", (main / "assets" / "street_sites" / "index.json").read_text() == "main's")
+
+# --- a source path under a data/ that is a link or junction to another disk (a worktree's, or the symlink fallback)
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp).resolve()
+    (tmp / "main" / "data" / "out").mkdir(parents=True)
+    (tmp / "main" / "data" / "out" / "buildings.gpkg").write_text("x")
+    (tmp / "mine").mkdir()
+    (tmp / "mine" / "data").symlink_to(tmp / "main" / "data")
+    (tmp / "mine" / "pipeline").mkdir()
+    (tmp / "mine" / "pipeline" / "57.py").write_text("x")
+    check("a file under a linked data/ is named from the checkout's root, not from where the link leads",
+          S.rel(tmp / "mine" / "data" / "out" / "buildings.gpkg", tmp / "mine") == "data/out/buildings.gpkg")
+    check("a file whose folder is a link to elsewhere, and a plain one, likewise",
+          S.rel(tmp / "mine" / "pipeline" / "57.py", tmp / "mine") == "pipeline/57.py"
+          and S.rel(tmp / "mine" / "data" / "out" / "buildings.gpkg", tmp / "main") == "data/out/buildings.gpkg")
+    check("one outside the checkout is named by where it is", S.rel(tmp / "elsewhere.txt", tmp / "mine") == (tmp / "elsewhere.txt").as_posix())
 
 # --- identity: docs/V3-ROLLOUT.md, "Building attributes", and pipeline/building_id.py once V5 lands
 TOP_WAY = 1568982153                                 # the highest OSM way in buildings.gpkg, from the rollout plan

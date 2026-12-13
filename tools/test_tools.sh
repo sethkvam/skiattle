@@ -228,9 +228,9 @@ python3 -I tools/check_copies.py >"$work/copies" || check "the pipeline's copies
 copies=$work/copies_tree
 mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies/game/riders"
 cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py pipeline/secret_library.py pipeline/secret_suzzallo.py \
-	pipeline/secret_needle.py pipeline/market.py \
+	pipeline/secret_needle.py pipeline/market.py pipeline/57_street_sites.py \
 	"$copies/pipeline/"
-cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd "$copies/game/scripts/"
+cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd game/scripts/maps.gd "$copies/game/scripts/"
 cp game/tools/test_runs.gd "$copies/game/tools/"
 cp game/riders/*.tres "$copies/game/riders/"
 python3 -I tools/check_copies.py "$copies" >"$work/copies" || check "a copy of the files reads the same" false
