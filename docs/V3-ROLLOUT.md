@@ -140,6 +140,8 @@ building tile (349,720 vertices). Every colour and UV came back from Godot uncha
   `game/assets/street_sites/`. The scene, heights and collision stay byte for byte as they were. The 64 m cells are packed
   16 by 16 into 1,024 m tiles, `tile_<tx>_<tz>.json` with `tx = floor(cx / 16)`, beside `index.json` and an empty `.gdignore`
   that keeps Godot from importing them.
+- **Openings come from a site's `face` (V14, V7).** `normal` is the whole wall's and turns a kit. `face` is the normal of the mesh's
+  own edge at the site, which the shader counts windows along, so give `facade_layout.gd` that one.
 - **The index answers `has_cell()` (V14, V7).** Its `tiles` are `[tx, tz, cells, sites, roofs, mask]`. `mask` is 256 bits as 64
   lowercase hex digits, most significant first, with bit `(cz - tz * 16) * 16 + (cx - tx * 16)` set for each cell that has a
   site or a roof. V7 keeps the masks in memory and opens a tile only to build one of its cells.

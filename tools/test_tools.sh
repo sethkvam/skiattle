@@ -231,7 +231,7 @@ mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies
 cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py pipeline/secret_library.py pipeline/secret_suzzallo.py \
 	pipeline/secret_needle.py pipeline/market.py pipeline/building_id.py pipeline/90_preview.py pipeline/57_street_sites.py \
 	"$copies/pipeline/"
-cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd game/scripts/facade_layout.gd game/scripts/maps.gd \
+cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd game/scripts/facade_layout.gd game/scripts/maps.gd game/scripts/street_kits.gd \
 	"$copies/game/scripts/"
 cp game/shaders/building.gdshader "$copies/game/shaders/"
 cp game/tools/test_runs.gd "$copies/game/tools/"

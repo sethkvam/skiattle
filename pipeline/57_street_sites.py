@@ -288,6 +288,31 @@ def candidates(b, streets):
     return SimpleNamespace(**{f: v[~hidden] for f, v in vars(s).items()}), solid
 
 
+def faces(b, s):
+    """The normal of the footprint's own edge behind each stretch's middle, in plan. A wall here may bend by FLAT_M, and
+    `out` is the whole wall's; the mesh has every edge, and the shader counts an edge's windows along its own normal
+    from the world's origin, so 3 ten-thousandths of a radian between the two are 0.3 m of window 1 km out."""
+    out = s.out.copy()
+    used = np.unique(s.row)
+    poly = [(i, p) for i in used for p in getattr(b.geometry[i], "geoms", [b.geometry[i]])]
+    if not poly:
+        return out
+    rings = shapely.get_exterior_ring(shapely.orient_polygons(np.array([p for _, p in poly], object)))
+    c, k = shapely.get_coordinates(rings, return_index=True)
+    same = (k[:-1] == k[1:]) & (np.hypot(*(c[1:] - c[:-1]).T) > 0.01)
+    p, q, row = c[:-1][same], c[1:][same], np.array([i for i, _ in poly])[k[:-1][same]]
+    d = (q - p) / np.hypot(*(q - p).T)[:, None]
+    normal = np.column_stack([d[:, 1], -d[:, 0]])
+    edges, at = shapely.linestrings(np.stack([p, q], 1)), shapely.points(s.m)
+    i, e = shapely.STRtree(edges).query(at, predicate="dwithin", distance=FLAT_M + 0.05)
+    ok = (row[e] == s.row[i]) & (np.einsum("ij,ij->i", normal[e], s.out[i]) > 0.9)
+    i, e = i[ok], e[ok]
+    order = np.lexsort((normal[e][:, 1], normal[e][:, 0], np.round(shapely.distance(edges[e], at[i]), 6), i))   # the nearest
+    i, first = np.unique(i[order], return_index=True)
+    out[i] = normal[e[order][first]]
+    return out
+
+
 def free_circle(g):
     """The centre and radius of a circle inside a polygon: round its centroid if that has nearly the room of the
     largest one, which in a long roof could sit anywhere along it."""
@@ -422,7 +447,7 @@ def build(b, streets, roads, zones, ground, sea_y=-np.inf, sidewalks=()):
                       "radius_m": round(radius, 2),
                       "area_m2": round(float(b.geometry[r].area), 1), "free_m2": round(float(area), 1),
                       "tier": bool(b.parent[r] >= 0), "cells": span})
-    sites = []
+    sites, face = [], faces(b, s)
     for i in np.nonzero(fine)[0]:
         r = s.row[i]
         roof, roof_cell = roof_of.get(r, (None, None))
@@ -432,7 +457,8 @@ def build(b, streets, roads, zones, ground, sea_y=-np.inf, sidewalks=()):
             "wall": ids[i].rsplit("/", 1)[0], "wall_xz": [round(float(v), 2) + 0.0 for v in (s.p[i][0], -s.p[i][1], s.q[i][0], -s.q[i][1])],
             "roof": roof, "roof_cell": list(roof_cell) if roof_cell else None,
             "at": [round(float(v), 2) + 0.0 for v in (s.m[i][0], foot[1][i], -s.m[i][1])],
-            "normal": [round(float(v), 4) + 0.0 for v in (s.out[i][0], -s.out[i][1])], "width_m": round(float(s.width[i]), 2),
+            "normal": [round(float(v), 4) + 0.0 for v in (s.out[i][0], -s.out[i][1])],
+            "face": [round(float(v), 8) + 0.0 for v in (face[i][0], -face[i][1])], "width_m": round(float(s.width[i]), 2),
             "wall_top_y": round(float(top[i]), 2), "slope_along": round(float(along[i]), 3) + 0.0,
             "slope_out": round(float(away[i]), 3) + 0.0, "clearance_m": round(float(clear[i]), 2),
             "sidewalk_m": None if np.isnan(pave[i]) else round(float(pave[i]), 2),

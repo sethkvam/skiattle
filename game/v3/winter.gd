@@ -13,10 +13,9 @@ var tracks := MultiMesh.new()
 var previous := Vector3.INF
 var edges := [Vector3.INF, Vector3.INF]
 var plumes: Array[CPUParticles3D] = []
-## The map's SnowSurface node, the parameters it had before this study changed them, and whether this study attached it.
+## The map's SnowSurface node, which this study attaches if there is none, and the parameters it had before.
 var snow
 var map_snow := {}
-var brought_snow := false
 ## The game's own tracks (scripts/snow_contact.gd), which stand down while this study lays V3's.
 var contact
 ## The map's CityLight node, which stands aside for this study's own light.
@@ -25,6 +24,8 @@ var map_light
 var flakes: CPUParticles3D
 ## The sun's own direction, which overcast keeps and the other lights turn away from.
 var sun_basis
+## The game's street kits (scripts/street_detail.gd), which stand down while this study is here.
+var street_kits
 
 func setup(city, course, stage: int, light: String, street_detail := true) -> void:
 	rider = city.get_node("Ride").rider
@@ -33,9 +34,16 @@ func setup(city, course, stage: int, light: String, street_detail := true) -> vo
 	map_light = city.get_node_or_null(CityLight.NODE)
 	if map_light:
 		map_light.hold_day()
-	if stage >= 2 and city.has_node("VisualCells"):
-		# The study plants its own crowns in the tiles, so the map's streamed ones (task V13) leave, before any frame passes.
-		preload("res://scripts/winter_trees.gd").detach(city.get_node("VisualCells"))
+	var cells = city.get_node_or_null("VisualCells")
+	if cells:
+		# This study dresses a street of its own and, from stage 2, plants its own crowns in the tiles. So the game's street
+		# kits (V7) stand down until it leaves, and its streamed crowns (V13) leave for good, before any frame passes. At
+		# stage 1 the trees are the game's.
+		street_kits = cells.get_node_or_null("StreetDetail")
+		if street_kits:
+			street_kits.stood_down = true
+		if stage >= 2:
+			preload("res://scripts/winter_trees.gd").detach(cells)
 	if stage >= 3:
 		# Keep the selected preset's occlusion and indirect lighting.
 		var env: Environment = city.get_node("Environment").environment.duplicate()
@@ -246,11 +254,10 @@ func _facades(scene: Node3D, light: String) -> void:
 
 # The map's snow surface (scripts/snow_surface.gd), dressing every terrain pixel as this study did before the
 # snow_mask, whatever the graphics preset: it attaches one on Low and Medium, where seattle.gd doesn't, and pins it so
-# Settings leaves it be. When this node leaves, the map's parameters go back on and the pin comes off, and a surface this
-# study attached goes too unless the preset now wants one.
+# Settings leaves it be. When this node leaves, the map's parameters go back on and the pin comes off, and the surface
+# goes too unless the preset now wants one, whichever of the two attached it: Settings passed over it while it was pinned.
 func _snow(scene: Node3D, light: String) -> void:
 	if snow == null:
-		brought_snow = scene.get_node_or_null(SnowSurface.NODE) == null
 		snow = SnowSurface.attach(scene)
 		map_snow = snow.params.duplicate()
 		snow.pinned = true  # the study wears the snow on Low and Medium too: Settings leaves a pinned surface be
@@ -261,10 +268,12 @@ func _snow(scene: Node3D, light: String) -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(contact):
 		contact.stood_down = false
+	if is_instance_valid(street_kits):
+		street_kits.stood_down = false
 	if is_instance_valid(snow):
 		snow.pinned = false
 		snow.set_light_params(map_snow)
-		if brought_snow and not _preset_wants_snow(snow):
+		if not _preset_wants_snow(snow):
 			# The map is in the middle of letting this node go, and can't let another go until it has.
 			_detach_snow.call_deferred(snow)
 	if is_instance_valid(flakes):
