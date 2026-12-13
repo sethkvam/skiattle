@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V3, V9
-Branch: feat/v12-near-detail-cells
+Branch: fix/v12-visual-cells-review
 
 ## Task
 
@@ -57,3 +57,26 @@ What V13 and V7 should know:
 - 128 m cells weren't measured: the contract locks 64.
 - The camera swap was tested with three plain cameras. The game has no spectator camera yet.
 - A `WorkerThreadPool` task nobody waits for crashes Godot 4.7.2 as it quits.
+
+### 2026-12-12 — Review fixes
+
+Nine findings fixed on `fix/v12-visual-cells-review`, from a817a7f:
+
+1. The test counted `made` on worker threads without a lock; the counter is now under a `Mutex`.
+2. `mismatch()` checks a `grid` dictionary when a header has one, for V14's `index.json` with its own `schema_version` and
+   CRS origin; `metadata()` stays flat at schema 1. A test covers both shapes and the mismatches.
+3. The teardown rules (nodes under `VisualCells` or `queue_free()`; wait for worker tasks in `cancel()` too) are in
+   `visual_cells.gd` and the README, and a test quits with eight 80 ms tasks in flight.
+4. A NaN or infinite camera position is skipped and its time carried to the next good frame.
+5. With `max_resident` binding, a held cell is ranked `HOLD_M` (32 m) nearer, so a camera dithering over a tie swaps nothing.
+6. `is_settled()` is true when the node is off or has no provider.
+7. A jump is more than 64 m plus 200 m/s of the frame, so a long hitch at 25 m/s isn't one.
+8. The test asserts `peak_queued` (0 < peak <= 64) and no longer only prints it.
+9. `request_replan()` is public.
+
+Checks, with each run's last line:
+
+- `tools/validate.sh quick`, `tools/validate.sh --only visual_cells` and `tools/tracker.sh check`: see the PR's checks.
+- `test_visual_cells.gd`: 12 runs in a row and 18 more, six at a time, all PASS. With `HOLD_M` at 0 the dithering test fails
+  (96 built, 96 taken down), so it does test fix 5.
+- No display run, and no ride code touched, so no `make rides`.

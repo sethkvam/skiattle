@@ -6,7 +6,10 @@
 #     are the ones a brute-force scan says;
 #   - hysteresis, prefetch ahead of travel, a jump there and back while builds run, and the cap on held cells;
 #   - ten times as many far cells: the same cells touched, bytes and work;
-#   - a worker thread's answers, real cameras swapped in the viewport, the graphics presets, and leaving the tree.
+#   - a worker thread's answers, real cameras swapped in the viewport, the graphics presets, and leaving the tree,
+#     also with 80 ms worker tasks in flight that the provider waits for in cancel();
+#   - a camera frame that isn't a number, a long frame that isn't a jump, request_replan(), is_settled() when off, and
+#     a tight cap with the camera dithering over a tie.
 #   godot --headless --path game --script res://tools/test_visual_cells.gd
 extends SceneTree
 
@@ -16,6 +19,7 @@ const SettingsScript = preload("res://scripts/settings.gd")
 const DT := 1.0 / 60.0
 const BYTES := 1000  # what each fixture cell says it weighs
 const LATE := 7  # updates a build takes
+const QUEUED_MAX := 64  # most cells a plan may queue on these paths: twice the 32 the path was measured to need
 
 var _ok := true
 
@@ -28,13 +32,20 @@ class Fixture extends VisualCells.Provider:
 	var threaded := false
 	var stops := false  # cancel() really stops the build
 	var shown := {}  # cell -> its node: the distant visual is up everywhere else
-	var made := 0
+	var made := 0  # nodes made, counted under `lock`: workers make them too
 	var freed := 0
+	var lock := Mutex.new()
+	var delay_ms := 0  # how long a worker task takes before it answers
+	var header := {}  # metadata() answers this when it isn't empty
+	var joins := false  # cancel() waits for the task, then lets its answer come late, as a provider has to
 	var asked := 0  # has_cell() calls
 	var built := []  # cells in the order build() was called
 	var wrong := PackedStringArray()
 	var jobs := []  # [updates left, ticket]
 	var tasks := {}  # generation -> worker task, until its answer is in
+
+	func metadata() -> Dictionary:
+		return header if not header.is_empty() else VisualCells.metadata()
 
 	func has_cell(cell: Vector2i) -> bool:
 		asked += 1
@@ -43,13 +54,20 @@ class Fixture extends VisualCells.Provider:
 	func build(ticket: VisualCells.Ticket) -> void:
 		built.append(ticket.cell)
 		if threaded:
-			tasks[ticket.generation] = WorkerThreadPool.add_task(func() -> void: ticket.finish(_node(ticket), BYTES))
+			tasks[ticket.generation] = WorkerThreadPool.add_task(func() -> void:
+				if delay_ms > 0:
+					OS.delay_msec(delay_ms)
+				ticket.finish(_node(ticket), BYTES))
 		elif late == 0:
 			ticket.finish(_node(ticket), BYTES)
 		else:
 			jobs.append([late, ticket])
 
 	func cancel(ticket: VisualCells.Ticket) -> bool:
+		if joins and tasks.has(ticket.generation):
+			WorkerThreadPool.wait_for_task_completion(tasks[ticket.generation])
+			tasks.erase(ticket.generation)
+			return false  # the task answered before it ended: that answer is on its way to discard()
 		if stops:
 			jobs = jobs.filter(func(j: Array) -> bool: return j[1] != ticket)
 		return stops
@@ -87,7 +105,9 @@ class Fixture extends VisualCells.Provider:
 			j[1].finish(_node(j[1]), BYTES)
 
 	func _node(ticket: VisualCells.Ticket) -> Node3D:
+		lock.lock()
 		made += 1
+		lock.unlock()
 		var n := Node3D.new()
 		n.set_meta("cell", ticket.cell)
 		n.set_meta("generation", ticket.generation)
@@ -120,10 +140,13 @@ func _run() -> void:
 	_hysteresis_and_prefetch()
 	_stale()
 	_cap()
+	_cap_hold()
 	_far_cells()
 	await _threads()
 	await _cameras()
 	_disabled()
+	_bad_frames()
+	_replan_and_settled()
 	await _leaving()
 	print("RESULT: %s" % ("PASS" if _ok else "FAIL"))
 	quit(0 if _ok else 1)
@@ -243,6 +266,29 @@ func _contract() -> void:
 	_check("distances with no band, no reach or too far: %d of 3 refused; a name is taken once" % no,
 			no == 3 and yes and not cells.add_provider(&"p", Fixture.new()))
 	cells.free()
+	# A file with a header of its own keeps the contract's four keys under "grid".
+	var index := {"schema_version": 7, "crs": {"origin_xz": [-10240.0, -16384.0]}, "grid": VisualCells.metadata(), "tiles": 890}
+	var index_read: Dictionary = JSON.parse_string(JSON.stringify(index))
+	var wrong := 0
+	var tries := [["cell_m", 128.0], ["origin_xz", [64.0, 0.0]], ["units", "ft"], ["schema_version", 2]]
+	for o: Array in tries:
+		var bad := index.duplicate(true)
+		bad.grid[o[0]] = o[1]
+		wrong += int(VisualCells.mismatch(bad).begins_with("grid: "))
+	var no_units := index.duplicate(true)
+	no_units.grid.erase("units")
+	var flat_beside := head.duplicate()  # a flat header with a stray grid key that isn't one
+	flat_beside["grid"] = "x"
+	var lone := {"schema_version": 7, "origin_xz": [-10240.0, -16384.0]}  # a file's own keys, and no grid
+	var nested := VisualCells.mismatch(index) == "" and VisualCells.mismatch(index_read) == "" and VisualCells.metadata() == head
+	_check("an index.json-shaped header with the contract under grid: accepted, also after JSON, whatever its own schema_version and origin; %d of %d wrong grids, a grid with no units, a grid that isn't a dictionary and a header with no grid all refused" % [wrong, tries.size()],
+			nested and wrong == tries.size() and VisualCells.mismatch(no_units).begins_with("grid: no units")
+			and VisualCells.mismatch(flat_beside) != "" and VisualCells.mismatch(lone) != "")
+	var carried_cells := VisualCells.new()
+	var carried := Fixture.new()
+	carried.header = index
+	_check("a provider whose header is index-shaped registers", carried_cells.add_provider(&"index", carried))
+	carried_cells.free()
 
 
 ## Updates along `points` at `speed` m/s and returns what broke, after each update, of the rules that always hold.
@@ -326,7 +372,8 @@ func _path() -> void:
 	_check("over it all, one owner a cell, one visual up and every budget kept: %d breaks %s; peaks %d held, %d pending, %d queued, %.0f kB; work %.3f ms at worst"
 			% [broken.size(), broken.slice(0, 3), s.cells.stats.peak_held, s.cells.stats.peak_pending, s.cells.stats.peak_queued,
 			s.cells.stats.peak_resident_bytes / 1000.0, s.cells.stats.max_update_usec / 1000.0],
-			broken.is_empty() and s.cells.stats.peak_pending == s.cells.max_pending)
+			broken.is_empty() and s.cells.stats.peak_pending == s.cells.max_pending
+			and s.cells.stats.peak_queued > 0 and s.cells.stats.peak_queued <= mini(s.cells.max_resident, QUEUED_MAX))
 	s.world.free()
 
 
@@ -430,18 +477,46 @@ func _cap() -> void:
 	_ride(s, [Vector2(332, 32)], 25.0)
 	_settle(s)
 	_check("a cap of 12: %d cells held at most, the nearest ones, before and after a move of 300 m" % s.cells.stats.peak_held,
-			s.cells.stats.peak_held == 12 and first and _nearest(f, Vector2(332, 32)))
+			s.cells.stats.peak_held == 12 and first and _nearest(f, Vector2(332, 32), 16.0 + VisualCells.HOLD_M))
 	s.world.free()
 
 
-## True if no cell left out is nearer than one shown (by more than a plan may be stale).
-func _nearest(f: Fixture, at: Vector2) -> bool:
+## With the cap binding and the camera dithering over a tie, the cells held stay: nothing is built or taken down.
+func _cap_hold() -> void:
+	var f := Fixture.new()
+	var s := _setup(f, Vector2.ZERO)  # a corner of four cells: ties all round, and 10 holds only some of the ring of 8
+	s.cells.max_resident = 10
+	s.cells.prefetch_s = 0.0
+	_settle(s)
+	var start := f.shown.size()
+	_ride(s, [Vector2(-10, 0), Vector2(10, 0)], 25.0)  # one pass to find the cells for both ends
+	_settle(s)
+	var builds: int = s.cells.stats.builds
+	var evicts: int = s.cells.stats.evicts
+	var plans: int = s.cells.stats.plans
+	var broken := PackedStringArray()
+	for i in 12:
+		broken.append_array(_ride(s, [Vector2(-10, 0), Vector2(10, 0), Vector2(0, -10), Vector2(0, 10)], 25.0))
+	_check("a cap of 10 with the camera dithering 10 m over a tie, %d plans: %d cells built, %d taken down, %d held"
+			% [s.cells.stats.plans - plans, s.cells.stats.builds - builds, s.cells.stats.evicts - evicts, f.shown.size()],
+			start == 10 and s.cells.stats.plans - plans >= 12 and s.cells.stats.builds == builds and s.cells.stats.evicts == evicts
+			and f.shown.size() == 10 and broken.is_empty())
+	# Walking on still swaps them: a cell nearer by more than the hold wins.
+	s.cells.max_resident = 12
+	_ride(s, [Vector2(400, 0)], 25.0)
+	_settle(s)
+	_check("and walking 400 m on, the cells follow: the nearest 12 held again", f.shown.size() == 12 and _nearest(f, Vector2(400, 0), 16.0 + VisualCells.HOLD_M))
+	s.world.free()
+
+
+## True if no cell left out is nearer than one shown (by more than `slack`: a plan may be stale, and held cells win ties).
+func _nearest(f: Fixture, at: Vector2, slack := 16.0) -> bool:
 	var furthest := 0.0
 	for c: Vector2i in f.shown:
 		furthest = maxf(furthest, _distance(at, c))
 	for cz in range(-4, 5):
 		for cx in range(-6, 12):
-			if not f.shown.has(Vector2i(cx, cz)) and _distance(at, Vector2i(cx, cz)) < furthest - 16.0:
+			if not f.shown.has(Vector2i(cx, cz)) and _distance(at, Vector2i(cx, cz)) < furthest - slack:
 				return false
 	return f.shown.size() == 12
 
@@ -601,6 +676,29 @@ func _leaving() -> void:
 	_check("and with %d builds on worker threads: %d nodes made, %d freed" % [f.built.size(), f.made, f.freed],
 			f.made == f.built.size() and f.made == f.freed and f.shown.is_empty() and f.tasks.is_empty())
 
+	# Quitting with 80 ms worker tasks in flight, a provider that waits for them in cancel().
+	f = Fixture.new()
+	f.threaded = true
+	f.joins = true
+	f.delay_ms = 80
+	s = _setup(f, Vector2(32, 32))
+	for i in 6:
+		s.cells.update(DT)
+	var in_flight := f.tasks.size()
+	var pending: int = s.cells.max_pending
+	var t0 := Time.get_ticks_msec()
+	s.world.free()
+	var took := Time.get_ticks_msec() - t0
+	var waited := f.tasks.is_empty()
+	for i in 300:
+		await process_frame
+		if f.freed == f.made:
+			break
+	_check("quitting with %d 80 ms worker tasks in flight: left the tree in %d ms, every task waited for, %d nodes made and %d freed"
+			% [in_flight, took, f.made, f.freed],
+			in_flight == pending and took < 2000 and waited and f.made == f.built.size() and f.made == f.freed
+			and f.shown.is_empty() and f.wrong.is_empty())
+
 	# Taken out of the tree and put back, as a scene change that keeps the map would.
 	f = Fixture.new()
 	s = _setup(f, Vector2(32, 32))
@@ -625,4 +723,106 @@ func _leaving() -> void:
 	_step(s)
 	_check("a provider removed with cells queued builds no more: %d built, %d freed" % [f.built.size(), f.freed],
 			s.cells.camera() == null and f.built.size() == s.cells.max_builds_per_frame and f.freed == f.made)
+	s.world.free()
+
+
+func _bad_frames() -> void:
+	# A camera frame with no position (NaN, then infinity) is skipped, and the next good one carries on.
+	var f := Fixture.new()
+	var s := _setup(f, Vector2(32, 32))
+	_settle(s)
+	_ride(s, [Vector2(600, 32)], 25.0)
+	var before: Vector2 = s.cells.velocity
+	var good: Vector3 = s.probe.position
+	var builds: int = s.cells.stats.builds
+	for bad: Vector3 in [Vector3(NAN, 50.0, 32.0), Vector3(good.x, 50.0, INF), Vector3(NAN, 50.0, NAN)]:
+		s.probe.position = bad
+		_step(s)
+	var held: Vector2 = s.cells.velocity
+	s.probe.position = good + Vector3(25.0 * DT * 4.0, 0.0, 0.0)
+	_step(s)
+	var after: Vector2 = s.cells.velocity
+	var broken := _ride(s, [Vector2(1000, 32)], 25.0)
+	var running: Vector2 = s.cells.velocity
+	_settle(s)
+	var st: Dictionary = s.cells.stats
+	_check("three camera frames that aren't numbers: velocity %.1f, %.1f and then %.1f m/s, still finite and still running at %.1f; normal streaming resumes, %d jumps, %d bad frames counted"
+			% [before.x, held.x, after.x, running.x, st.jumps, st.bad_frames],
+			before.is_finite() and absf(before.x - 25.0) < 2.0 and held == before and after.is_finite() and absf(after.x - 25.0) < 4.0
+			and absf(running.x - 25.0) < 2.0 and st.bad_frames == 3 and st.jumps == 0 and builds > 0 and broken.is_empty() and _right_cells(s))
+	# Not a number from the first frame on: nothing is planned, and nothing breaks.
+	s.world.free()
+	f = Fixture.new()
+	s = _setup(f, Vector2(NAN, 50.0))
+	for i in 5:
+		_step(s)
+	var idle: bool = f.built.is_empty() and s.cells.velocity == Vector2.ZERO and s.cells.stats.bad_frames == 5
+	s.probe.position = Vector3(32.0, 50.0, 32.0)
+	_settle(s)
+	_check("a camera that starts with no position builds nothing until it has one, and then fills", idle and _right_cells(s))
+	s.world.free()
+
+	# A long frame is not a jump: 75 m in a 3 s hitch is 25 m/s. A teleport still is one, however long the frame.
+	f = Fixture.new()
+	s = _setup(f, Vector2(32, 32))
+	_settle(s)
+	_ride(s, [Vector2(600, 32)], 25.0)
+	var jumps: int = s.cells.stats.jumps
+	s.probe.position.x += 75.0
+	s.cells.update(3.0)
+	var hitch: Vector2 = s.cells.velocity
+	var same: int = s.cells.stats.jumps
+	s.probe.position.x += 5000.0
+	s.cells.update(3.0)
+	var teleported: int = s.cells.stats.jumps
+	s.probe.position.x += 100.0
+	s.cells.update(DT)  # 100 m in one 60 Hz frame is 6 km/s
+	_check("75 m over a 3 s frame: velocity %.1f m/s and %d jumps; 5 km in one is a jump, and so is 100 m in a 60 Hz frame (%d)"
+			% [hitch.x, same - jumps, s.cells.stats.jumps - jumps],
+			absf(hitch.x - 25.0) < 2.0 and same == jumps and teleported == jumps + 1 and s.cells.stats.jumps == jumps + 2)
+	s.world.free()
+
+
+func _replan_and_settled() -> void:
+	# request_replan() has a provider whose answers changed built, without anyone else's cells being cleared.
+	var f := Fixture.new()
+	f.cells = {Vector2i(0, 0): true}
+	var s := _setup(f, Vector2(32, 32))
+	var other := Fixture.new()
+	other.parent = s.cells
+	other.cells = {Vector2i(1, 0): true}
+	s.cells.add_provider(&"other", other)
+	var unsettled: bool = not s.cells.is_settled()
+	_settle(s)
+	f.cells[Vector2i(0, 1)] = true  # something new in reach, and a camera that hasn't moved
+	for i in 30:
+		_step(s)
+	var missed: bool = not f.shown.has(Vector2i(0, 1)) and s.cells.is_settled()
+	var evicts: int = s.cells.stats.evicts
+	s.cells.request_replan()
+	var asked: bool = not s.cells.is_settled()
+	_settle(s)
+	_check("request_replan(): a cell that was added is built without moving the camera, and nothing else is taken down or rebuilt (%d built, %d taken down)"
+			% [f.built.size() + other.built.size(), s.cells.stats.evicts],
+			unsettled and missed and asked and f.shown.has(Vector2i(0, 1)) and f.shown.has(Vector2i(0, 0)) and other.shown.has(Vector2i(1, 0))
+			and f.built.size() == 2 and other.built.size() == 1 and s.cells.stats.evicts == evicts and f.freed == 0 and other.freed == 0)
+	s.world.free()
+
+	# is_settled() with nothing to wait for: no provider, or switched off.
+	var bare: Node3D = VisualCells.new()
+	var none: bool = bare.is_settled()
+	bare.free()
+	f = Fixture.new()
+	s = _setup(f, Vector2(32, 32))
+	var waiting: bool = not s.cells.is_settled()
+	s.cells.set_mode(VisualCells.Mode.OFF)
+	var off: bool = s.cells.is_settled()
+	for i in 5:
+		_step(s)
+	var still_off: bool = s.cells.is_settled()
+	s.cells.set_mode(VisualCells.Mode.ON)
+	var again: bool = not s.cells.is_settled()
+	_settle(s)
+	_check("is_settled(): true with no provider and when off, however long; false while there is a plan to carry out",
+			none and waiting and off and still_off and again)
 	s.world.free()

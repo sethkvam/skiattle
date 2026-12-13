@@ -14,6 +14,15 @@ extends Node3D
 ## Each update looks only at the cells in a window around the camera and at the ones it holds, never at a list of
 ## the city's cells, so its work doesn't grow with the map. Attached by `seattle.gd`. Adds no colliders and reads nothing
 ## but the camera, so it can't move a ride.
+##
+## Two teardown rules for providers, because leaving the tree calls `evict` and `discard` for every cell at once, and
+## stops builds that are still running:
+##  1. Parent a provider's nodes under this node (`VisualCells`), or free them with `queue_free()` in `evict` and
+##     `discard`. Never `free()` a child of the map's root from them: the root is in the middle of leaving the tree.
+##  2. A provider that starts `WorkerThreadPool` tasks waits for each one (`wait_for_task_completion()`) in `cancel()`
+##     as well as in `activate` and `discard`. A build the camera left is cancelled, and when `cancel()` returns true,
+##     or the answer is a null result, neither `activate` nor `discard` is called for it. The provider waits for such a
+##     task itself, or Godot 4.7.2 crashes on quitting.
 
 ## Version of the coordinate contract in `metadata()`. Raise it when a key would name different ground.
 const SCHEMA_VERSION := 1
@@ -35,8 +44,14 @@ const CELLS_PER_TILE := 16
 const NODE := "VisualCells"
 ## Furthest `unload_m` a provider may ask for (m). It bounds the window a plan looks at.
 const MAX_RADIUS_M := 512.0
-## A camera that moves further than this (m) in one update has jumped: its velocity is forgotten.
+## A camera that moves further than this (m) in one update, plus `JUMP_SPEED_MPS` for each second the update covers,
+## has jumped: its velocity is forgotten.
 const JUMP_M := CELL_M
+## Speed (m/s) a camera may fly at and still not have jumped. A long frame's travel is no jump.
+const JUMP_SPEED_MPS := 200.0
+## Rank bonus (m) of a cell already held, when `max_resident` leaves out some of the cells that are wanted. A held cell
+## stays until another is nearer by more than this, so a camera dithering over a tie doesn't swap them back and forth.
+const HOLD_M := CELL_M * 0.5
 ## Time constant (s) of the velocity estimate, long enough to even out frames with no physics tick in them.
 const VELOCITY_SMOOTH_S := 0.25
 ## Environment variable that sets `mode` for one run: `on` or `off`.
@@ -86,7 +101,7 @@ var stats := {
 	"frame_touched": 0, "frame_builds": 0, "frame_activations": 0, "frame_evicts": 0,
 	"max_frame_touched": 0, "last_update_usec": 0, "max_update_usec": 0,
 	"plans": 0, "touched": 0, "builds": 0, "activations": 0, "evicts": 0, "empties": 0, "cancels": 0,
-	"stale": 0, "over_cap": 0, "jumps": 0, "camera_changes": 0,
+	"stale": 0, "over_cap": 0, "jumps": 0, "camera_changes": 0, "bad_frames": 0,
 }
 
 var _indices := {}    # StringName -> provider index
@@ -102,6 +117,7 @@ var _camera_id := 0
 var _at := Vector2.ZERO
 var _planned_at := Vector2.ZERO
 var _planned_ahead := Vector2.ZERO
+var _lost_s := 0.0    # seconds of frames whose camera position wasn't finite, counted in with the next good one
 
 
 ## What one kind of detail shows in a cell. Extend it (`extends "res://scripts/visual_cells.gd".Provider`) and
@@ -127,13 +143,14 @@ class Provider extends RefCounted:
 
 	## Starts building `ticket.cell`. Answer once with `ticket.finish()`, before returning, in a later frame or from a
 	## worker thread. Touch nothing on screen yet. A provider that starts a `WorkerThreadPool` task has to wait for it
-	## (`wait_for_task_completion()`) once its answer reaches `activate` or `discard`: Godot 4.7.2 crashes on quitting
-	## with such a task never waited for.
+	## (`wait_for_task_completion()`) in `activate` and `discard`, and in `cancel()`: a cancelled build, or one that
+	## answers null, never reaches the first two. Godot 4.7.2 crashes on quitting with such a task never waited for.
 	func build(ticket: Ticket) -> void:
 		ticket.finish()
 
-	## Asks for `_ticket`'s build to stop. Return true if it has and no answer will come. False means it runs on
-	## and will still call `finish()`; until then it counts against `max_pending`.
+	## Asks for `_ticket`'s build to stop. Return true if it has and no answer will come, after waiting for any
+	## `WorkerThreadPool` task of it. False means it runs on and will still call `finish()`; until then it counts
+	## against `max_pending`, and the answer goes to `discard`. It is also called as the node leaves the tree.
 	func cancel(_ticket: Ticket) -> bool:
 		return false
 
@@ -141,11 +158,12 @@ class Provider extends RefCounted:
 	func activate(_cell: Vector2i, _payload: Variant) -> void:
 		pass
 
-	## Brings the cell's distant visual back and frees `_payload`.
+	## Brings the cell's distant visual back and frees `_payload`, with `queue_free()` unless its parent is the
+	## `VisualCells` node. It is also called as the node leaves the tree.
 	func evict(_cell: Vector2i, _payload: Variant) -> void:
 		pass
 
-	## Frees a `_payload` that was never shown.
+	## Frees a `_payload` that was never shown, by the same rule as `evict`, and waits for its task.
 	func discard(_cell: Vector2i, _payload: Variant) -> void:
 		pass
 
@@ -206,9 +224,20 @@ static func metadata() -> Dictionary:
 	return CONTRACT.duplicate(true)
 
 
-## Says how `other`, a header like `metadata()`'s, disagrees with this contract, or "" if it doesn't. Further keys are
-## ignored, and numbers may come as JSON's floats.
+## Says how `other`, a header like `metadata()`'s, disagrees with this contract, or "" if it doesn't. A file with a
+## header of its own (V14's `index.json`, with its own file `schema_version` and CRS origin) keeps the contract's four
+## keys in a `grid` dictionary, and that is what is checked; its other keys are the file's. Without a `grid`, the keys
+## are read from `other` itself. Further keys are ignored, and numbers may come as JSON's floats.
 static func mismatch(other: Dictionary) -> String:
+	if other.has("grid"):
+		if not other.grid is Dictionary:
+			return "grid is not a dictionary"
+		var why := _mismatch_keys(other.grid)
+		return "grid: " + why if why != "" else ""
+	return _mismatch_keys(other)
+
+
+static func _mismatch_keys(other: Dictionary) -> String:
 	for key: String in CONTRACT:
 		if not other.has(key):
 			return "no %s" % key
@@ -349,8 +378,18 @@ func active_cells(id: StringName) -> Array[Vector2i]:
 	return out
 
 
-## Returns true when the last plan is carried out: nothing to build, show or take down.
+## Asks for the cells to be planned again on the next update, as when a provider's `has_cell()` answers have changed.
+## It builds, cancels and takes down nothing itself: cells that are still wanted stay as they are, and so do other
+## providers'.
+func request_replan() -> void:
+	_dirty = true
+
+
+## Returns true when the last plan is carried out: nothing to build, show or take down. A node that is off, or has no
+## provider, has nothing to wait for, so it is always settled.
 func is_settled() -> bool:
+	if not enabled or _providers.is_empty():
+		return true
 	return not _dirty and _queue.is_empty() and _leaving.is_empty() and stats.pending == 0
 
 
@@ -366,8 +405,8 @@ func update(delta: float) -> void:
 	var cam := camera()
 	if cam:
 		var ahead := _follow(cam, delta)
-		if _dirty or _at.distance_to(_planned_at) > replan_m or ahead.distance_to(_planned_ahead) > replan_m:
-			_plan(ahead)
+		if _camera_id != 0 and (_dirty or _at.distance_to(_planned_at) > replan_m or ahead.distance_to(_planned_ahead) > replan_m):
+			_plan(ahead)  # not before the camera has had one good position
 	_take_down()
 	_start_builds()
 	_show_finished()
@@ -388,6 +427,7 @@ func clear() -> void:
 	_forget_dropped()
 	velocity = Vector2.ZERO
 	_camera_id = 0
+	_lost_s = 0.0
 	_dirty = true
 
 
@@ -404,12 +444,21 @@ func _refresh() -> void:
 
 
 # Updates the position and velocity from the camera and returns the point it is heading for. A different camera or a
-# jump starts the velocity again, so neither reads as speed.
+# jump starts the velocity again, so neither reads as speed. A frame whose camera position isn't a number changes
+# nothing, and its time is counted in with the next good frame, so the velocity never sees the gap as speed.
 func _follow(cam: Node3D, delta: float) -> Vector2:
-	var p := Vector2(cam.global_position.x, cam.global_position.z)
+	var pos := cam.global_position
+	if not (is_finite(pos.x) and is_finite(pos.z)):
+		stats.bad_frames += 1
+		if is_finite(delta) and delta > 0.0:
+			_lost_s += delta
+		return _heading()
+	var p := Vector2(pos.x, pos.z)
+	var dt := (delta if is_finite(delta) and delta > 0.0 else 0.0) + _lost_s
+	_lost_s = 0.0
 	var moved := p - _at
 	var known := _camera_id != 0
-	var jumped := known and moved.length() > JUMP_M
+	var jumped := known and moved.length() > JUMP_M + JUMP_SPEED_MPS * dt
 	if jumped:
 		stats.jumps += 1
 	if known and cam.get_instance_id() != _camera_id:
@@ -417,10 +466,16 @@ func _follow(cam: Node3D, delta: float) -> Vector2:
 		velocity = Vector2.ZERO
 	elif jumped or not known:
 		velocity = Vector2.ZERO
-	elif delta > 0.0:
-		velocity = velocity.lerp(moved / delta, 1.0 - exp(-delta / VELOCITY_SMOOTH_S))
+	elif dt > 0.0:
+		var to := velocity.lerp(moved / dt, 1.0 - exp(-dt / VELOCITY_SMOOTH_S))
+		velocity = to if to.is_finite() else Vector2.ZERO
 	_camera_id = cam.get_instance_id()
 	_at = p
+	return _heading()
+
+
+# The point the camera is heading for, `prefetch_s` ahead along its velocity.
+func _heading() -> Vector2:
 	return _at + (velocity * prefetch_s).limit_length(prefetch_max_m)
 
 
@@ -432,7 +487,8 @@ func _plan(ahead: Vector2) -> void:
 	_dirty = false
 	stats.plans += 1
 	var touched := 0
-	var wanted := []  # [0 inside load_m or 1 only ahead, distance from the camera, key]
+	var wanted := []  # [0 inside load_m, 1 only ahead, 2 held and in no one's reach; rank (m); key]
+	var in_reach := {}
 	for index: int in _providers:
 		var provider: Provider = _providers[index]
 		var reach := Vector2(provider.load_m, provider.load_m)
@@ -444,37 +500,36 @@ func _plan(ahead: Vector2) -> void:
 				var cell := Vector2i(cx, cz)
 				var near := distance_to_cell(_at, cell)
 				if minf(near, distance_to_cell(ahead, cell)) < provider.load_m and provider.has_cell(cell):
-					wanted.append([0 if near < provider.load_m else 1, near, Vector3i(cx, cz, index)])
-	wanted.sort()  # by distance, then by key, so the order never depends on how the window was walked
-	if wanted.size() > max_resident:
-		stats.over_cap += wanted.size() - max_resident
-		wanted.resize(max_resident)
+					var key := Vector3i(cx, cz, index)
+					in_reach[key] = true
+					# A held cell is ranked HOLD_M nearer than it is, so the cap swaps cells only for ones clearly nearer.
+					wanted.append([0 if near < provider.load_m else 1, near - (HOLD_M if _slots.has(key) else 0.0), key])
 
-	_queue.clear()
-	var keep := {}
-	for w: Array in wanted:
-		keep[w[2]] = true
-		if not _slots.has(w[2]):
-			_queue.append(w[2])
-
-	# Held cells inside the hysteresis band stay, unless wanted ones need their places: then the furthest go.
+	# Held cells past unload_m go. The rest stay while there is room, after the wanted ones.
 	_leaving.clear()
-	var spare := []
 	for key: Vector3i in _slots.keys():
 		touched += 1
-		if keep.has(key):
+		if in_reach.has(key):
 			continue
 		var t: Ticket = _slots[key]
 		var near := distance_to_cell(_at, t.cell)
 		if minf(near, distance_to_cell(ahead, t.cell)) > t.provider.unload_m:
 			_release(t)
 		else:
-			spare.append([near, key])
-	var over := _slots.size() - _leaving.size() + _queue.size() - max_resident
-	if over > 0:
-		spare.sort()
-		for i in mini(over, spare.size()):
-			_release(_slots[spare[-1 - i][1]])
+			wanted.append([2, near - HOLD_M, key])
+	wanted.sort()  # by distance, then by key, so the order never depends on how the window was walked
+	if wanted.size() > max_resident:
+		for w: Array in wanted.slice(max_resident):
+			if w[0] < 2:
+				stats.over_cap += 1
+			if _slots.has(w[2]):
+				_release(_slots[w[2]])
+		wanted.resize(max_resident)
+
+	_queue.clear()
+	for w: Array in wanted:
+		if not _slots.has(w[2]):
+			_queue.append(w[2])
 	stats.frame_touched = touched
 	stats.peak_queued = maxi(stats.peak_queued, _queue.size())
 
