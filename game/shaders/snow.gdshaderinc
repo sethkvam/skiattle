@@ -1,5 +1,8 @@
-// V4 look development, direction "photoreal": a snow surface and its light, spliced into Terrain3D's
-// generated shader by look.gd (the terrain's own height, colour-map and texture code is left as it is).
+// The snow's surface (V4's "photoreal" study, the V3 descents, then all of Seattle in task V10).
+// scripts/snow_surface.gd splices it into a copy of Terrain3D's generated shader, ahead of fragment(), and appends
+// snow_light.gdshaderinc after it. The terrain's own height, colour-map and texture code stays as generated.
+// Another shader can have the same snow: include this file before its fragment(), write the four varyings there, and
+// include snow_light.gdshaderinc after it.
 //
 // What a snowpack does that a white Lambert plane doesn't, and what stands in for it here:
 //   - light enters, scatters and leaves a few centimetres away, losing red on the way (ice absorbs red:
@@ -14,9 +17,25 @@
 uniform float pr_glint = 1.0;      // glint strength; 0 turns them off
 uniform float pr_micro = 1.0;      // micro-normal strength
 uniform vec3 pr_sss : source_color = vec3(0.55, 0.78, 1.0);
+uniform float pr_everywhere = 0.0; // 1 dresses every pixel whatever its colour, as the V3 descents did
 
-varying vec3 pr_wpos;
-varying float pr_footprint;
+varying vec3 pr_wpos;        // world position, metres
+varying float pr_footprint;  // the pixel's size on the ground, metres
+varying float pr_snow;       // snow_mask: 1 on snow, 0 on ground that keeps its own look
+varying float pr_specular;   // fragment()'s SPECULAR, which light() can't read
+
+// snow_mask: how much of the ground is snow, from Terrain3D's colour map (linear, before the texture and macro
+// variation). Snow is bright in every channel and no warmer than grey. The exporters' colours
+// (pipeline/50_export_engine.py, pipeline/r50_export.py and the landmarks' ground_paint):
+//   1: SNOW, both GROOMED, and BARE. BARE is snow under leafless crowns, greyed by their twigs from afar, so it takes the
+//      snow's grain and light and keeps its grey from the colour map.
+//   0: too dark for snow: both CANOPY, ROCK, ROAD, the brick, granite, dirt, dock and fountain-liner paints;
+//      too warm for snow: SHORE and the Quad's fallen petals.
+// A vertex between two colours blends, so the snow thins out over the 2 m to its edge.
+// game/tools/test_snow.gd evaluates this return line against every one of those colours; keep it one expression of c.
+float pr_snow_mask(vec3 c) {
+	return smoothstep(0.38, 0.52, min(c.r, min(c.g, c.b))) * (1.0 - smoothstep(0.08, 0.20, 1.0 - c.b / max(c.r, 0.001)));
+}
 
 // Integer hashes of lattice points: the map is 20 km across, and a float hash of coordinates that large
 // bands (it showed as corduroy across the snow).

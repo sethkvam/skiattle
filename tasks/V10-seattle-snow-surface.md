@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V3, V9
-Branch: -
+Branch: feat/v10-seattle-snow-surface
 
 ## Task
 
@@ -31,10 +31,10 @@ game/tools/ splice test and tools/validate.sh.
 
 ## Done when
 
-- [ ] A focused headless test, its own step in `tools/validate.sh`, covers the splice (one include after repeated setup), teardown, a missing anchor, no generated shader and the original material, parameters included, on every fallback. The settings step passes.
-- [ ] Check `snow_mask` against each named colour of both exporters, and on a display compare a beach, a wooded park, a landmark plaza and a ski area's rock and road before and after.
+- [x] A focused headless test, its own step in `tools/validate.sh`, covers the splice (one include after repeated setup), teardown, a missing anchor, no generated shader and the original material, parameters included, on every fallback. The settings step passes.
+- [x] Check `snow_mask` against each named colour of both exporters, and on a display compare a beach, a wooded park, a landmark plaza and a ski area's rock and road before and after.
 - [ ] Compare shade, crest, distant shimmer and a region seam on James Street and a free ride outside V3 in morning, dusk and overcast. Record the incremental cost.
-- [ ] Check a scene switch leaves other maps unchanged. Terrain height and collision data are identical.
+- [x] Check a scene switch leaves other maps unchanged. Terrain height and collision data are identical.
 
 ## Comments
 
@@ -45,3 +45,41 @@ Filed from the [V3 rollout plan](../docs/V3-ROLLOUT.md). Follow its checks for t
 ### 2026-12-12 — Contract locked
 
 The colour-map mask, the borrowed material and the gate's splice test are approved.
+
+### 2026-12-12 — Built, third box open
+
+Seattle now wears the snow on every run and in free-ride: `seattle.gd` attaches `scripts/snow_surface.gd`, which splices
+`shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` (moved from `game/v3/`) into a deep copy of the terrain's
+material. README, "Seattle's snow (V10)", has the mask's limits, the pictures' numbers and the frame times.
+
+**`BARE` is snow.** It is the greyed snow under leafless crowns, and a skier rides over it as snow, so it takes the full
+grain and light and keeps its grey from the colour map. `SHORE` and the Quad's petals are nearly as bright and stay out on
+their warmth. The Interlaken ravine and the other wooded parks would otherwise switch between two kinds of snow at every crown.
+
+**For V6 and V11.** `SnowSurface.attach(map)` returns the map's one surface. `apply_light("day" | "morning" | "dusk" |
+"overcast")` picks the V3 study's values and `set_light_params()` sets any of `PARAMS`. Another shader gets the same snow from
+the two includes (the note at the top of `snow.gdshaderinc`). `pr_snow_diffuse()` and `pr_snow_specular()` read no varyings.
+
+**A `light()` replaces the engine's for the whole terrain**, so the ground outside the mask uses a copy of Godot 4.7.2's
+Burley and GGX terms. A Godot upgrade should repeat the mask-at-0 comparison.
+
+Checks, on an M3 Pro:
+
+- `test_snow.gd` passes in about 15 s. It fails with a shallow copy, with no restore, and with a mask that lets the shore in.
+- Display, High, 1920 × 1080, eleven still views: mask held at 0 against the built material, and the V3 reference against
+  the old splice, are each within 1 of 255, but for one pixel in each of two views in the first. Looked at a beach on the
+  Sound, a wooded slope, Red Square, and Baker's rock and road.
+- `v3/descent.gd -- stage=5` on the display rides James Street to 1,026.6 m in its minute, with no script or shader error.
+- `tools/ride_trace.sh` on the city, ski and snowboard, before and after: both traces the same byte for byte, 21 of 21
+  runs each. Heights at 81 points are equal with the snow on and off. Baker keeps its own material after Seattle closes.
+
+**Open.** The third box: production has only `day` until V6, so James Street and a free ride outside V3 have not been
+compared in morning, dusk and overcast, and nobody has judged distant shimmer in motion. One region seam was looked at, in
+`day`, and shows no line. The still views cost roughly 0 to 1.5 ms on High and under 1 ms on Low, on a busy machine; the
+moving passes with `tools/v3_compare.py --production` and Windows have not run.
+
+**For the owner.** Every preset gets the snow, Low and Medium too. `docs/V3-ROLLOUT.md` says those two keep `day`, "the
+look as built"; that is kept for the sky and sun, but their ground now has the grain. If they should keep the plain ground,
+attach by preset.
+
+`Needs: V3` stays, and V3 is still open, so this stays `blocked` and merges to the rollout branch only.
