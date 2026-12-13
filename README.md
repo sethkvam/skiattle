@@ -4678,7 +4678,7 @@ video memory in MB:
 | Low, day | 5.0, 7.1, 7.1 | 5.9, 8.3, 8.4 | 2,781 | 3,438 |
 
 High holds the 14 ms aim at the median and 16.7 ms at p95 on both routes in all four lights. At the blue hour it is level with the
-V3 study's own runs (8.96 and 8.96 ms at the median). Ultra passes with one ten-second stretch at 17.0 ms. The sun's shadows make the day
+V3 study's own runs (8.96 and 8.96 ms at the median). Ultra passes at the blue hour with one ten-second stretch at 17.0 ms; by day it doesn't (V15, below). The sun's shadows make the day
 dearer than the blue hour, which has none. Loading took 10.6 to 11.2 s.
 
 Counted frame by frame on six more High rides, by day and at the blue hour, 4 to 24 frames of each minute ran over 16.7 ms and 0 to 3 over
@@ -4743,6 +4743,87 @@ Known limits:
   beside the near crowns, as in Volunteer Park.
 - **One machine, one night.** The two passes at the blue hour differ by 0.2 ms. The layers' costs are single readings, and taking away the tracks or the
   rooms read anywhere from 0.1 ms faster to 0.2 ms slower, so take less than 0.2 ms as none. Metal reports no GPU time, so these are whole frames.
+
+### Optional lighting, measured (V15)
+
+V15 tried six effects the game doesn't have over V8's finished look, on Ultra, the one preset that could take them. **None was kept, and
+nothing in the game changed.** Glow is the one worth having. It needs about 0.4 ms that Ultra doesn't have on its slowest route.
+
+**The defects,** ranked from Ultra's stills in all four lights (James Street, the ravine, the roofs, East Olive Way and Kerry Park):
+
+1. At the blue hour, lamps and shop windows are flat cream shapes. Nothing spreads from them, so they don't look lit.
+2. Lit shops throw no light on the snow in front of them. Only the lamps do.
+3. The bay is a flat violet sheet from the roofs: no towers and no lights in it.
+4. Shaded streets are evenly blue by day, with no light off the sunlit walls.
+5. Haze is the same everywhere, with no cone under a lamp.
+
+**Each effect over the same stopped frame,** at the blue hour on an M3 Pro at 1920 × 1080: the median frame with it on, less the mean of off before
+and off after. "Moved" is the picture's RMSE in 255 levels against off, where two pictures without any effect are 0.3 to 0.8 apart.
+
+| Effect, and the defect it is for | James Street, ms | Ravine, ms | Kerry Park, ms | Video memory | Moved: James Street, ravine, Kerry Park | What it did |
+|---|---|---|---|---|---|---|
+| Glow (1) | +0.5 | +0.4 | +0.2 | +27 MB | 5.8, 0.9, 0.8 | Halos on lamps, shops and bright rooms |
+| Glow, two levels, bilinear (1) | +0.3 | +0.3 | +0.3 | +27 MB | 6.2, 0.9, 0.8 | The same to the eye |
+| Volumetric fog, 128 m (5) | +0.4 | +0.3 | +0.3 | +18 MB | 8.6, 5.5, 13.8 | No cones; turns the violet skyline blue |
+| Screen-space reflections (3) | +1.0 | +1.0 | +1.2 | 0 to +14 MB | 1.0, 0.6, 1.0 | The bay stays flat; patches on a few towers |
+| Area lights in up to 8 shop windows (2) | +3.2 | 0.0 | 0.0 | 0 | 4.5, 0.5, 0.8 | Warm snow by the shops; costs only where there are some |
+| SDFGI (4) | +2.7 | +2.2 | +1.5 | +341 MB | 67, 96, 0.8 | Streets go nearly black: it replaces the blue hour's own skylight |
+| VoxelGI, one 200 m box (4) | +4.5 | — | — | +547 MB | 27 | Walls and doorways darken, with 0.78 m cells |
+
+**Glow was ridden,** since it answers the first defect for the least. V3's minute on each route in real time, off, on, on and off, twice over, with no
+other Godot drawing. Each figure is the mean of four passes, in ms; the frame is 16.67 ms:
+
+| Route, blue hour | | Median | p95 | Worst ten seconds' p95 | Frames over 16.7 ms |
+|---|---|---|---|---|---|
+| James Street | off | 13.21 | 14.95 | 15.46 | 20 |
+| | glow | 13.77 | 15.31 | 15.66 | 27 |
+| Interlaken | off | 13.64 | 16.39 | 16.87 | 141 |
+| | glow | 14.07 | **16.74** | 17.16 | 225 |
+| Interlaken, again | off | 13.66 | 16.43 | 16.89 | 137 |
+| | glow, two levels | 13.97 | 16.63 | 17.22 | 195 |
+
+Static memory was the same with and without, 2,709 MB in the ravine and 2,712 MB on James Street. Video memory went from 3,674 to 3,701 MB in the ravine, and
+Godot kept the 27 MB after glow went off. The two-level glow was ridden on Interlaken only.
+
+**Why it was turned down.** Glow missed the frame on Interlaken in all four passes (16.72 to 16.77 ms). The two-level one made it by 0.04 ms, less than the
+0.1 ms between V8's reading of the same ride (16.5 ms) and this one, and pushed another 58 frames of the minute over. The cost is spent where glow doesn't show: in the ravine and from
+Kerry Park the picture moves hardly more than it does by itself. By day it changes nothing, and in the morning it turns the sun's glints on the towers into white flares, so it would
+be for the blue hour alone. It also softens the goods in the shop windows. In ten seconds of film on James Street the picture changed no more from frame to
+frame with it than without (16.2 and 16.3 levels), and three pairs of frames showed no artifact.
+
+**The others are deferred:**
+
+- **Volumetric fog** costs what glow does and takes the colour out of the skyline. One setting was tried. A thinner fog with brighter lamps could
+  draw cones, and should cost the same, since the haze is worked out over the same grid.
+- **Reflections** need what they reflect to be [on the screen](https://docs.godotengine.org/en/4.7/classes/class_environment.html), and from the roofs the bay's
+  towers mostly aren't. 1 ms for a few patches.
+- **Area lights** put Godot's [extra cost on every object](https://docs.godotengine.org/en/4.7/classes/class_arealight3d.html) as soon as one is in view. Widening V7's pool of
+  plain lamps to the shops is the cheaper thing to try. It wasn't tried here.
+- **SDFGI** would need the blue hour lit again from scratch, and is out of the budget before that.
+- **VoxelGI** has to be baked where it stands: 3.5 s for one box. The map is 20 × 30 km and its near detail comes and goes with the camera.
+
+**Other hardware.** The same six were turned on with Godot's lesser renderers forced on this Mac (`--rendering-method mobile` and `gl_compatibility`). Fog,
+reflections and SDFGI did nothing there, a picture 0.00 different, with one warning each and no error. Glow and the area lights do draw on both, in their own way, so a
+glow that shipped would have to ask `RenderingServer.get_current_rendering_method()` first. **No machine that lacks Forward+ was tried, and nothing ran on the RTX 4070 SUPER of
+`your-desktop`,** which may well have the room this Mac lacks.
+
+**What would change the answer.** 0.5 ms off Ultra's ravine, or Windows figures good enough to offer glow as a choice that no preset turns on. Its
+numbers are ready in `EFFECTS` in `tools/trial_light.gd`.
+
+Found on the way, and left alone:
+
+- **Ultra by day is far over the frame.** V8 timed Ultra at the blue hour only. By day, with no effect added, James Street takes 17.2 ms at the median and 23.4 at p95, and
+  Interlaken 20.7 and 27.0 (two passes each). The blue hour has no sun and so no shadows to draw. High by day is inside (V8, above).
+- **The Compatibility renderer draws the tracks black,** and the bare trees' bark nearly so. Godot falls back to it on a machine with no Vulkan, Metal or Direct3D 12.
+
+```
+$G --path game --script res://tools/trial_light.gd                                      # every effect but VoxelGI, six views, about 8 min
+$G --path game --script res://tools/trial_light.gd -- --effects glow --ride ravine --passes 2     # 8 min; nothing else on the GPU
+$G --fixed-fps 60 --path game --script res://tools/trial_light.gd -- --effects glow --film james
+$G --rendering-method mobile --path game --script res://tools/trial_light.gd -- --views james_525
+```
+
+`G` is as in "Running the bench and the captures", below. Nothing in the game loads the tool, and its saves and settings go to a scratch folder.
 
 ### The ground at 1 m
 
