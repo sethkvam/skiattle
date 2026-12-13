@@ -1,5 +1,5 @@
 extends Node
-## The player's tracks and powder on Seattle's snow (task V11).
+## The player's tracks and powder on Seattle's and the ski areas' snow (tasks V11, V16).
 ##
 ## Each physics tick, after the rider's own (`process_physics_priority`), reads the rider and lays what the planks cut
 ## since the last one: two grooves behind skis, one as wide as the plank behind a board. It writes nothing to the rider
@@ -9,7 +9,7 @@ extends Node
 ## overwritten. Each lies on the plane the rider stands on (`global_position`, `ground_normal`), not on the terrain's
 ## height, so tracks follow bridges, piers, roofs and built features.
 ##
-## `ride_setup.gd` attaches one to the `Ride` node on the Seattle map. It draws while the graphics settings want the snow
+## `ride_setup.gd` attaches one to every map's `Ride` node. It draws while the graphics settings want the snow
 ## surface (`Settings.wants_snow_surface()`: High and Ultra) and frees its meshes and particles when they don't. Rivals,
 ## ghosts and other players leave no tracks.
 ##
@@ -92,11 +92,8 @@ var _state := -1
 var _clean := true              # nothing laid or thrown since forget()
 
 
-## Adds the tracks to `on_ride` once its rider exists, on the Seattle map only (the ski areas are task V16). Returns the
-## node, or null on another map.
+## Adds the tracks to `on_ride` once its rider exists, and returns the node.
 static func attach(on_ride: Node) -> Node:
-	if String(on_ride.get_parent().get_meta("map_key", "seattle")) != "seattle":
-		return null
 	var contact: Node = load("res://scripts/snow_contact.gd").new()
 	contact.name = NODE
 	contact.ride = on_ride
@@ -153,7 +150,7 @@ func _enter_tree() -> void:
 	_settings = get_node_or_null("/root/Settings")
 	if _settings:
 		_settings.changed.connect(_refresh)
-	# seattle.gd gives the map its light before the ride is set up. A rider without a map keeps the day.
+	# seattle.gd and resort.gd give the map its light before the ride is set up. A rider without a map keeps the day.
 	_city_light = ride.get_parent().get_node_or_null(CityLight.NODE) if ride else null
 	if _city_light:
 		_city_light.lit.connect(apply_light)

@@ -1,12 +1,17 @@
 extends Node
-## Seattle's snow surface: grain, wind ridges, glints and the light inside the pack (task V10).
+## The snow's surface in Seattle and at the ski areas: grain, wind ridges, glints and the light inside the pack (tasks
+## V10, V16).
 ##
-## Splices `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into a copy of the map's
+## Splices `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into the shader of the map's
 ## Terrain3D material. The shader's `pr_snow_mask()` reads the terrain's colour map, so the shore, the
-## canopy, the painted plazas, rock and roads keep the colour and shading the map was built with.
-## Only the material changes; terrain heights, collision and the scene file stay as built.
+## canopy, the painted plazas, rock and roads keep the colour and shading the map was built with: the ski areas'
+## `ROCK`, `ROAD` and `CANOPY` (`pipeline/r50_export.py`) as well as Seattle's.
+## Only the material's shader changes; terrain heights, collision and the scene file stay as built. The terrain keeps the
+## material it wears, because Terrain3D builds its collision body anew for another one. A new body can take another place in
+## Jolt's order, and a ride that touches the ground and a built feature in one tick can then part by a millimetre
+## (README, "The winter pass (V16)").
 ##
-## `seattle.gd` attaches one per map. The map's own material goes back on when this node leaves the
+## `seattle.gd` and `resort.gd` attach one per map. The material goes back to what it was when this node leaves the
 ## tree, and whenever Terrain3D's generated shader no longer matches the splice.
 
 ## Node name assigned to the `SnowSurface` instance under the map root.
@@ -54,8 +59,8 @@ var params := PARAMS.duplicate()
 ## True while a study (the V3 descents) needs the snow whatever the graphics preset says: `Settings` leaves a
 ## pinned surface on the map.
 var pinned := false
-# The map's own Terrain3DMaterial while the copy stands in for it, else null.
-var _original: Resource
+# The override the map's material had before the snow, `[enabled, shader]`, while it wears the snow, else empty.
+var _was := []
 
 
 ## Returns the surface on map `root`, adding one for its `Terrain3D` node the first time. Returns null on
@@ -74,7 +79,7 @@ static func attach(root: Node) -> Node:
 	return surface
 
 
-## Removes the surface from map `root`, which puts the terrain's own material back. Does nothing on a map without one.
+## Removes the surface from map `root`, which puts the terrain's material back as it was. Does nothing on a map without one.
 static func detach(root: Node) -> void:
 	var on := root.get_node_or_null(NODE)
 	if on:
@@ -101,7 +106,7 @@ static func splice_shader_code(code: String) -> String:
 
 ## True while the terrain wears the snow.
 func is_dressed() -> bool:
-	return _original != null
+	return not _was.is_empty()
 
 
 ## Sets any of `PARAMS` on the snow, now and each time it is dressed.
@@ -142,28 +147,30 @@ func _exit_tree() -> void:
 func _dress() -> void:
 	if is_dressed() or not is_instance_valid(terrain) or terrain.material == null:
 		return
-	_original = terrain.material
-	# A deep copy: a shallow one shares its dictionary of shader parameters with the original.
-	var copy: Resource = _original.duplicate(true)
-	terrain.material = copy
-	copy.shader_override_enabled = true  # Terrain3D writes its generated shader into shader_override
-	var generated: Shader = copy.shader_override
+	var material: Resource = terrain.material
+	_was = [material.shader_override_enabled, material.shader_override]
+	material.shader_override_enabled = true  # Terrain3D writes its generated shader into shader_override
+	var generated: Shader = material.shader_override
 	var code := splice_shader_code(generated.code) if generated else ""
 	if code == "":
-		push_error("snow surface: %s; the terrain keeps its own material" % ("Terrain3D's shader has changed and the splice doesn't fit it"
+		push_error("snow surface: %s; the terrain keeps its own shader" % ("Terrain3D's shader has changed and the splice doesn't fit it"
 				if generated else "Terrain3D generated no shader"))
 		_restore()
 		return
 	var spliced := Shader.new()
 	spliced.code = code
-	copy.shader_override = spliced
+	material.shader_override = spliced
 	set_light_params(params)
 
 
 func _restore() -> void:
-	if _original != null and is_instance_valid(terrain):
-		# Terrain3D's meshes point at the copy until the assignment has moved them off it.
-		var copy: Resource = terrain.material
-		terrain.material = _original
-		copy = null
-	_original = null
+	if is_dressed() and is_instance_valid(terrain):
+		var material: Resource = terrain.material
+		material.shader_override_enabled = _was[0]
+		material.shader_override = _was[1]
+		# The scene file's own copy of this material outlives the map, so the snow's parameters leave it too.
+		var all: Dictionary = material.get("_shader_parameters").duplicate()
+		for key in PARAMS:
+			all.erase(StringName(key))
+		material.set("_shader_parameters", all)
+	_was = []

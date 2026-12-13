@@ -1,6 +1,7 @@
 extends "res://scripts/visual_cells.gd".Provider
-## Seattle's winter trees near the camera (task V13): a `VisualCells` provider that draws the lidar trees of a 64 m cell as
-## detailed crowns, then middle ones, in place of the kilometre tiles' 36 and 57 triangle meshes.
+## Winter trees near the camera, in Seattle and at the ski areas (tasks V13, V16): a `VisualCells` provider that draws the
+## lidar trees of a 64 m cell as detailed crowns, then middle ones, in place of the kilometre tiles' 36 and 57 triangle
+## meshes. The ski areas' trees are all conifers.
 ##
 ## A tree keeps the transform the pipeline gave it, so its foot, height, crown width and yaw are the tile's. Nothing is
 ## planted, and `TreeCollision` is neither read nor changed. Its stable ID is its place in its tile's file (`trees_in()`),
@@ -50,10 +51,14 @@ const TILE_SHADER = preload("res://shaders/tree_tile.gdshader")
 ## index tasks started.
 var stats := {"trees": 0, "batches": 0, "triangles": 0, "tiles_marked": 0, "tiles_indexed": 0, "mask_writes": 0, "tile_loads": 0}
 
+## This map's share of `NEAR_BAND` and `FAR_BAND`, given to `attach()`: under 1 where the woods are too dense to draw crowns
+## as far as in the city.
+var reach := 1.0
+
 var _cells: Node3D        # the VisualCells this is registered with
 var _trees: Node3D        # the map's tree tiles
 var _grove: Grove         # freed by detach(), or with the map
-var _tiles := {}          # tile -> Tile, every tile of the city that has trees
+var _tiles := {}          # tile -> Tile, every tile of the map that has trees
 var _index := {}          # tile -> TileJob, finished
 var _loading := {}        # tile -> true, while its job runs
 var _asked := 0           # rises with every has_cell(), to drop the tile asked for longest ago
@@ -194,13 +199,15 @@ class Grove extends Node3D:
 
 ## Registers the trees of `trees` (the map's `t_<i>_<j>` and `d_<i>_<j>` tiles) with `cells`, and returns the provider, or
 ## null if the tiles don't lie on the cells' grid. `origin_xz` is the north-west corner the tiles' names count from.
-static func attach(cells: Node3D, trees: Node3D, origin_xz: Vector2) -> VisualCells.Provider:
+## `at_reach` sets `reach`.
+static func attach(cells: Node3D, trees: Node3D, origin_xz: Vector2, at_reach := 1.0) -> VisualCells.Provider:
 	var corner := (origin_xz - VisualCells.ORIGIN_XZ) / VisualCells.TILE_M
 	if corner != corner.round():
 		push_warning("winter trees: tiles from %s don't lie on the cells' grid, so the near crowns stay off" % origin_xz)
 		return null
 	var provider: VisualCells.Provider = load("res://scripts/winter_trees.gd").new()
 	provider._set_up(cells, trees, Vector2i(corner))
+	provider._set_reach(at_reach)
 	if not cells.add_provider(ID, provider):
 		provider._grove.free()
 		return null
@@ -223,18 +230,17 @@ static func detach(cells: Node3D) -> void:
 
 
 ## The share of a tree's pixels that the detailed crown, the middle crown and the tile's own mesh draw, `distance` metres from
-## the camera to its foot, in a cell that is `up` or not. They add up to 1. The shaders have the same sum.
-static func shares(distance: float, up: bool) -> Vector3:
+## the camera to its foot, in a cell that is `up` or not, on a map with `at_reach`. They add up to 1. The shaders have the
+## same sum.
+static func shares(distance: float, up: bool, at_reach := 1.0) -> Vector3:
 	if not up:
 		return Vector3(0.0, 0.0, 1.0)
-	var past_near := smoothstep(NEAR_BAND.x, NEAR_BAND.y, distance)
-	var past_far := smoothstep(FAR_BAND.x, FAR_BAND.y, distance)
+	var past_near := smoothstep(NEAR_BAND.x * at_reach, NEAR_BAND.y * at_reach, distance)
+	var past_far := smoothstep(FAR_BAND.x * at_reach, FAR_BAND.y * at_reach, distance)
 	return Vector3(1.0 - past_near, past_near - past_far, past_far)
 
 
 func _init() -> void:
-	load_m = LOAD_M
-	unload_m = UNLOAD_M
 	for level in 2:
 		_crown_materials.append(_material(CROWN_SHADER))
 	_crown_materials[TreeCrowns.Level.MIDDLE].set_shader_parameter("middle", true)
@@ -244,9 +250,17 @@ func _init() -> void:
 func _material(shader: Shader) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	mat.set_shader_parameter("near_band", NEAR_BAND)
-	mat.set_shader_parameter("far_band", FAR_BAND)
 	return mat
+
+
+# The bands and the distances the cells come and go at, which keep their lead over the far band.
+func _set_reach(to: float) -> void:
+	reach = to
+	load_m = FAR_BAND.y * to + LOAD_M - FAR_BAND.y
+	unload_m = load_m + UNLOAD_M - LOAD_M
+	for mat: ShaderMaterial in _crown_materials + [_tile_material]:
+		mat.set_shader_parameter("near_band", NEAR_BAND * to)
+		mat.set_shader_parameter("far_band", FAR_BAND * to)
 
 
 func _set_up(cells: Node3D, trees: Node3D, corner: Vector2i) -> void:
@@ -256,7 +270,7 @@ func _set_up(cells: Node3D, trees: Node3D, corner: Vector2i) -> void:
 	_grove.name = NODE
 	_grove.done = _on_job
 	for node in trees.get_children():
-		var at := String(node.name).split("_")  # t_<i>_<j> or d_<i>_<j> (tools/build_scene.gd)
+		var at := String(node.name).split("_")  # t_<i>_<j> or d_<i>_<j> (tools/build_scene.gd, build_resort_scene.gd)
 		if at.size() != 3 or not at[0] in ["t", "d"] or not node is MultiMeshInstance3D:
 			continue
 		var file := String(node.multimesh.resource_path).get_basename() + ".bin"
@@ -320,7 +334,8 @@ func is_marked(cell: Vector2i) -> bool:
 	return tile != null and tile.rows[cell.y & 15] >> (cell.x & 15) & 1 == 1
 
 
-## The cell's crowns, made here and now from the tile's index: at most 51 trees, so there is no task to wait for.
+## The cell's crowns, made here and now from the tile's index: at most 51 trees in Seattle and 79 at the ski areas, so
+## there is no task to wait for.
 func build(ticket: VisualCells.Ticket) -> void:
 	var key := VisualCells.tile_of(ticket.cell)
 	var index: TileJob = _index.get(key)
@@ -354,7 +369,7 @@ func build(ticket: VisualCells.Ticket) -> void:
 			# Past its band every tree of the node is a point, so the node goes too. The renderer measures to the centre of the
 			# box, which is round these trees alone, so a batch goes as its own last tree does.
 			var band := NEAR_BAND if level == TreeCrowns.Level.DETAILED else FAR_BAND
-			node.visibility_range_end = band.y + box.size.length() * 0.5
+			node.visibility_range_end = band.y * reach + box.size.length() * 0.5
 			# The middle crown casts the shadow of both levels, at a thirteenth of the detailed conifer's triangles.
 			if level == TreeCrowns.Level.DETAILED:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

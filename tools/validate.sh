@@ -333,6 +333,12 @@ if [ "$mode" = all ]; then
 	# Every layer of the look at once (task V8): the trees and the street kits streaming together on both V3 routes, the
 	# order things fade in, every preset in every light, and Seattle, Baker and Seattle again with nothing left over: about 47 s.
 	run_godot one_look 300 --script res://tools/test_one_look.gd
+	# The winter pass on the ski areas (task V16): the ground, the trees, the tracks and the presets of each, on a round of
+	# Seattle, Baker, Stevens, Crystal and Seattle with nothing left over: about 40 s. Then its six rides again on Low, which
+	# has none of the pass: the ride runs can't see it, because test_runs.gd takes the Ride node out.
+	run_godot resort_winter 300 --script res://tools/test_resort_winter.gd -- --trace "$logdir/resort_winter_on.trace"
+	run_godot resort_winter_off 300 --script res://tools/test_resort_winter.gd -- --off --trace "$logdir/resort_winter_off.trace"
+	run_step resort_winter_same same_ride resort_winter "the winter pass"
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
 	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
