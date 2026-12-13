@@ -12,7 +12,9 @@ extends Node
 ## (README, "The winter pass (V16)").
 ##
 ## `seattle.gd` and `resort.gd` attach one per map. The material goes back to what it was when this node leaves the
-## tree, and whenever Terrain3D's generated shader no longer matches the splice.
+## tree, and whenever Terrain3D's generated shader no longer matches the splice. Every instance of a map's scene wears the
+## one material the scene file holds, so surfaces that overlap share it: the first puts the snow on, the last to leave
+## takes it off, and the parameters set last hold for all of them.
 
 ## Node name assigned to the `SnowSurface` instance under the map root.
 const NODE := "SnowSurface"
@@ -59,8 +61,12 @@ var params := PARAMS.duplicate()
 ## True while a study (the V3 descents) needs the snow whatever the graphics preset says: `Settings` leaves a
 ## pinned surface on the map.
 var pinned := false
-# The override the map's material had before the snow, `[enabled, shader]`, while it wears the snow, else empty.
-var _was := []
+# The terrain's material while this surface has the snow on it, else null. Held here because the terrain can be freed first.
+var _worn: Resource
+
+# The materials that wear the snow, by instance ID: how many surfaces each has (`count`), and what it was before the first
+# of them: its override (`enabled`, `shader`) and those of `PARAMS` it had set (`params`).
+static var _dressed := {}
 
 
 ## Returns the surface on map `root`, adding one for its `Terrain3D` node the first time. Returns null on
@@ -106,7 +112,7 @@ static func splice_shader_code(code: String) -> String:
 
 ## True while the terrain wears the snow.
 func is_dressed() -> bool:
-	return not _was.is_empty()
+	return _worn != null
 
 
 ## Sets any of `PARAMS` on the snow, now and each time it is dressed.
@@ -117,7 +123,7 @@ func set_light_params(changes: Dictionary) -> void:
 			continue
 		params[key] = changes[key]
 		if is_dressed():
-			terrain.material.set_shader_param(key, changes[key])
+			_worn.set_shader_param(key, changes[key])
 
 
 ## Sets the snow for one of `LIGHTS` by name: every parameter a light changes goes back to its `PARAMS` value first,
@@ -147,10 +153,15 @@ func _exit_tree() -> void:
 func _dress() -> void:
 	if is_dressed() or not is_instance_valid(terrain) or terrain.material == null:
 		return
-	var material: Resource = terrain.material
-	_was = [material.shader_override_enabled, material.shader_override]
-	material.shader_override_enabled = true  # Terrain3D writes its generated shader into shader_override
-	var generated: Shader = material.shader_override
+	_worn = terrain.material
+	var id := _worn.get_instance_id()
+	if _dressed.has(id):
+		_dressed[id].count += 1
+		set_light_params(params)
+		return
+	_dressed[id] = _built_state(_worn)
+	_worn.shader_override_enabled = true  # Terrain3D writes its generated shader into shader_override
+	var generated: Shader = _worn.shader_override
 	var code := splice_shader_code(generated.code) if generated else ""
 	if code == "":
 		push_error("snow surface: %s; the terrain keeps its own shader" % ("Terrain3D's shader has changed and the splice doesn't fit it"
@@ -159,18 +170,40 @@ func _dress() -> void:
 		return
 	var spliced := Shader.new()
 	spliced.code = code
-	material.shader_override = spliced
+	_worn.shader_override = spliced
 	set_light_params(params)
 
 
+# What `material` goes back to when its last surface leaves. An override that has the snow in it already, as a copy of a
+# dressed material does, is no built state: that one goes back to Terrain3D's own shader, without the snow's parameters.
+static func _built_state(material: Resource) -> Dictionary:
+	var shader: Shader = material.shader_override
+	if shader and (shader.code.contains(SURFACE_INCLUDE) or shader.code.contains(LIGHT_INCLUDE)):
+		return {"count": 1, "enabled": false, "shader": null, "params": {}}
+	var had := {}
+	var all: Dictionary = material.get("_shader_parameters")
+	for key in PARAMS:
+		if all.has(StringName(key)):
+			had[StringName(key)] = all[StringName(key)]
+	return {"count": 1, "enabled": material.shader_override_enabled, "shader": shader, "params": had}
+
+
 func _restore() -> void:
-	if is_dressed() and is_instance_valid(terrain):
-		var material: Resource = terrain.material
-		material.shader_override_enabled = _was[0]
-		material.shader_override = _was[1]
-		# The scene file's own copy of this material outlives the map, so the snow's parameters leave it too.
-		var all: Dictionary = material.get("_shader_parameters").duplicate()
-		for key in PARAMS:
-			all.erase(StringName(key))
-		material.set("_shader_parameters", all)
-	_was = []
+	if not is_dressed():
+		return
+	var material := _worn
+	_worn = null
+	var id := material.get_instance_id()
+	var built: Dictionary = _dressed[id]
+	built.count -= 1
+	if built.count > 0:
+		return
+	_dressed.erase(id)
+	material.shader_override_enabled = built.enabled
+	material.shader_override = built.shader
+	# The scene file's own copy of this material outlives the map, so the snow's parameters leave it too.
+	var all: Dictionary = material.get("_shader_parameters").duplicate()
+	for key in PARAMS:
+		all.erase(StringName(key))
+	all.merge(built.params)
+	material.set("_shader_parameters", all)

@@ -84,11 +84,11 @@ Checks, on an M3 Pro, run again after the review's fixes on `chore/v3-rollout-re
 - `tools/validate.sh --only survival`: `validate: partial: 1 steps passed in 199 s, load 5.25` (`survival: PASS in 198.6s`).
 - `tools/validate.sh --only one_look,street_detail,ride_mode,settings,snow,snow_contact`: `validate: partial: 6 steps passed in 127 s, load 4.79`.
 - From the earlier, pre-review run (the review's fixes touch `street_detail.gd`, `hud.gd`, `capture_look.gd` and two tests):
-- `tools/validate.sh --only settings,snow,visual_cells,walker,facades,snow_contact,snow_contact_off,snow_contact_same,winter_trees,tree_collision_city,city_light,street_detail,capture_riders,secrets,free_ride,one_look`:
-  `validate: partial: 16 steps passed in 332 s, load 4.65`.
-- `one_look` also passed under `SKIATTLE_PRESET=low SKIATTLE_LIGHT=day` beside 24 busy processes, in 80.7 s. It failed, as it should, with the cap cut to 90, the powder unhooked from the light and a stray
-  listener on Settings.
-- `tools/ride_trace.sh diff` against f4400d8, cells forced on: `same` for `city_ski.trace` and `city_snowboard.trace`, 21 of 21 each.
+  - `tools/validate.sh --only settings,snow,visual_cells,walker,facades,snow_contact,snow_contact_off,snow_contact_same,winter_trees,tree_collision_city,city_light,street_detail,capture_riders,secrets,free_ride,one_look`:
+    `validate: partial: 16 steps passed in 332 s, load 4.65`.
+  - `one_look` also passed under `SKIATTLE_PRESET=low SKIATTLE_LIGHT=day` beside 24 busy processes, in 80.7 s. It failed, as it should, with the cap cut to 90, the powder unhooked from the light and a stray
+    listener on Settings.
+  - `tools/ride_trace.sh diff` against f4400d8, cells forced on: `same` for `city_ski.trace` and `city_snowboard.trace`, 21 of 21 each.
 - After the review: `tools/check_copies.py`: `check_copies: the pipeline's and the shaders' 67 copies of the game's numbers match it in 73 places`. `python3 -I tools/check_scenes.py`:
   `scenes: ok, each built from the files beside it (Seattle 21, baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.03 s`. `tools/test_tools.sh`: `test_tools: all pass`. `tools/tracker.sh check`: `tracker: ok (128 tasks)`.
 - Arrivals, from `one_look`: 113 cells of kits came up on James Street and 40 in the ravine, and the most of any batch Godot drew on the frame its cell came up was 0.000 on both;

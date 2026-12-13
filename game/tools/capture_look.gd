@@ -101,7 +101,10 @@ func _run() -> void:
 
 # Makes the folder `out`. One under captures/ is kept from Godot's importer.
 func _folder(out: String) -> bool:
-	DirAccess.make_dir_recursive_absolute(out)
+	var made := DirAccess.make_dir_recursive_absolute(out)
+	if made != OK:
+		push_error("capture_look: can't make the folder %s (%s)" % [out, error_string(made)])
+		return false
 	if out.begins_with("res://"):
 		var ignore := FileAccess.open("res://captures/.gdignore", FileAccess.WRITE)
 		if ignore == null:

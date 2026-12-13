@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Baker
 Needs: V8
-Branch: feat/resort-winter-pass-v16
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -71,3 +71,20 @@ Checks, on an M3 Pro, on the final code (last lines):
 - `tools/check_copies.py`: `check_copies: the pipeline's and the shaders' 67 copies of the game's numbers match it in 73 places`. `python3 -I tools/check_scenes.py`:
   `scenes: ok, each built from the files beside it (Seattle 21, baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.04 s`. `tools/tracker.sh check`: `tracker: ok (128 tasks)`.
 - The player's saves hash the same before and after the display runs.
+
+### 2026-12-13 — Reviewed and merged into the rollout branch
+
+- `snow_surface.gd` holds the material it dressed, so freeing the terrain first no longer leaves snow on the scene file's material. It also counts the surfaces on each
+  material: two instances of one map share it, and the snow now stays until the last of them leaves, in either order. `test_snow.gd` checks both and fails on the old code.
+- `test_resort_winter.gd` asserts each area's reach: 1.0 at Baker and Stevens, 0.6 at Crystal.
+- Crystal's tree shadows change from crown to cone at 99 m with no dither. It is in the README's known limits; nobody has looked for it in motion.
+
+Boxes 1 and 3 stay open, as above. Checks on `chore/v3-rollout-review` with V15 and V16 merged, on an M3 Pro (last lines):
+
+- `tools/validate.sh --only settings,snow,visual_cells,walker,facades,snow_contact,snow_contact_off,snow_contact_same,winter_trees,tree_collision_city,tree_collision_baker,tree_collision_stevens,tree_collision_crystal,city_light,street_detail,capture_riders,secrets,free_ride,one_look,resort_winter,resort_winter_off,resort_winter_same`:
+  `validate: partial: 22 steps passed in 377 s, load 5.64`.
+- `SKIATTLE_PRESET=low tools/validate.sh --only snow,resort_winter,one_look`: `validate: partial: 3 steps passed in 90 s, load 5.55`.
+- `tools/validate.sh quick`: `validate: ok (quick) in 105 s, load 5.63`.
+- `tools/check_copies.py`: `check_copies: the pipeline's and the shaders' 67 copies of the game's numbers match it in 73 places`. `python3 -I tools/check_scenes.py`:
+  `scenes: ok, each built from the files beside it (Seattle 21, baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.04 s`. `tools/test_tools.sh`: `test_tools: all pass`.
+  `tools/tracker.sh check`: `tracker: ok (128 tasks)`.

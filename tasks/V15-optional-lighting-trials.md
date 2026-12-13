@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Look
 Needs: V8
-Branch: feat/v15-optional-lighting-trials
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -42,7 +42,8 @@ Glow on the rides, at the blue hour on an M3 Pro at 1920 × 1080, with no other 
 | Interlaken | off, on | 13.64, 14.07 | 16.39, **16.74** | 141, 225 |
 | Interlaken, two-level glow | off, on | 13.66, 13.97 | 16.43, 16.63 | 137, 195 |
 
-Glow takes 27 MB of video memory and no static memory. The candidates, best first:
+Glow takes 27 MB of video memory and no static memory. James Street's four glow medians spread over 0.7 ms while the machine's load went from 4.5 to 16.3, so the
+decision rests on Interlaken's, which stay within 0.1 ms. The candidates, best first:
 
 1. **Glow**: lamps and shops look lit. Turned down on cost, and it shows in the streets at the blue hour only.
 2. **Area lights in shop windows**: warm snow by the shops, for 3.2 ms on James Street. V7's pool of plain lamps is the cheaper thing to widen.
@@ -76,3 +77,13 @@ Checks, on an M3 Pro (last lines):
 - `tools/tracker.sh check`: `tracker: ok (128 tasks)`.
 - `capture_look.gd -- --views james_525 --lights dusk`, after the split: `capture_look: done in 21.1s, res://captures/look`.
 - The player's saves hash the same before and after the display runs.
+
+### 2026-12-13 — Reviewed and merged into the rollout branch
+
+- `trial_light.gd` ends at its first failure with an error and exit code 1. Before, a picture that wouldn't save still ended in `done` and 0. Forced headless with stand-ins for the display:
+  a missing picture, an unsaved PNG and JPEG, a folder that can't be made, a missing run and a missing environment each exit 1, and a still and a film that work exit 0.
+- `--effects voxelgi` is refused with `--ride` and `--film`: it crashed there, and its one box would be left behind by the ride.
+- The stills' video memory is now taken against off before. They read 0 for glow, which keeps its buffers; the README's 27 MB came from the rides. On a display,
+  `trial_light.gd -- --effects glow --views james_525` now reads `video   +27 MB` and exits 0, and the player's saves hash the same before and after.
+
+Box 2 stays open, as above. The branch's checks with V15 and V16 merged are in [V16](V16-resort-winter-pass.md).
