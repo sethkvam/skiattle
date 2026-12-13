@@ -8,8 +8,8 @@
 #   - The fades, worked out from the nodes that are up, at the rider's height and 45 m over it: fine props are gone before
 #     the fronts, the glass and the roofs' own pieces, and those before the buildings and the trees' distant tiles.
 #   - Arrivals: on the frame a cell of kits comes up, how much of each of its batches Godot would draw from the camera as it
-#     is then. Zero on both rides. Flown again 45 m up, it is measured and reported, not asserted: a camera higher than
-#     the kits' fades allow for (`StreetDetail.VIEWER_M`) can see a tower's roof pieces part-way in.
+#     is then. Zero on both rides. Flown again 45 m up it may be at most ROOF_ARRIVAL: a camera higher than the kits' fades
+#     allow for (`StreetDetail.VIEWER_M`) can see a tower's roof pieces part-way in, but never whole, as they were before V8.
 #   - Every graphics preset in every light, switched live with the cells up: each layer on or off, and all in one light.
 #   - The HUD's bars and the survival arrow, readable over anything from a black wall to sunlit snow.
 #   - Seattle, Baker and Seattle again by bus: every layer of the first Seattle freed, nothing left listening to Settings,
@@ -39,6 +39,9 @@ const ROOF_M := 45.0
 const SEEN_M := {StreetDetail.PROVIDER: 160.0, WinterTrees.ID: 180.0}
 const TRIP_S := 180.0
 const ROOF_FLIGHT := "from a roof"
+## The most of a batch that may show as its cell comes up on that flight. It reads 0.000; with the fades measured from the
+## ground the roof pieces read 1.000.
+const ROOF_ARRIVAL := 0.5
 ## Sunlit groomed snow by day as the display shows it: the middle of it in a still from James Street.
 const SUNLIT_SNOW := Color8(197, 210, 230)
 
@@ -381,7 +384,8 @@ func _arrival_checks() -> void:
 		_check("every batch of kits arrives from nothing on %s (%s)" % [run, _worst_line(run)],
 				got.cells > 0 and got.worst.values().all(func(v: float) -> bool: return v <= 0.0))
 	var roof: Dictionary = _arrivals.get(ROOF_FLIGHT, {"cells": 0, "worst": {}})
-	_check("and %.0f m up on %s, measured and not held to zero (%s)" % [ROOF_M, RUNS[0], _worst_line(ROOF_FLIGHT)], roof.cells > 0)
+	_check("and %.0f m up on %s at most %.1f of any (%s)" % [ROOF_M, RUNS[0], ROOF_ARRIVAL, _worst_line(ROOF_FLIGHT)],
+			roof.cells > 0 and roof.worst.values().all(func(v: float) -> bool: return v <= ROOF_ARRIVAL))
 
 
 func _fade_checks() -> void:

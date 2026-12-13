@@ -5,6 +5,9 @@
 #     shader whose anchors are missing, doubled, or already lit;
 #   - a small Terrain3D dressed, undressed and dressed again: the terrain wears the same material throughout, which comes
 #     back as it was, parameters included, and the V3 study's changes to the snow leave with it;
+#   - two instances of one map scene at once, which share its material: the snow stays until the second of them leaves, in
+#     either order, and then the material is as built; also with the terrain freed before its surface, and for a copy of a
+#     dressed material, whose override is no built state;
 #   - the fallbacks: no generated shader, or a changed one, leaves the map's material as it was;
 #   - Seattle dressed by seattle.gd on High and Ultra and plain on Low and Medium, switched live between them: the map's
 #     material comes back as it was, Terrain3D's collision body is the one it entered with, the surface's parameters go on again, a custom mix follows its shadow tier, and the
@@ -72,6 +75,7 @@ func _run() -> void:
 	var code: String = await _terrain_checks()
 	_splice_checks(code)
 	_fallback_checks(code)
+	await _overlap_checks()
 	await _map_checks()
 	print("snow: %s, %.1fs" % ["PASS" if _ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if _ok else 1)
@@ -231,6 +235,74 @@ func _fallback_checks(code: String) -> void:
 	var empty := Node3D.new()
 	_check("a map with no terrain gets no surface", SnowSurface.attach(empty) == null and empty.get_child_count() == 0)
 	empty.free()
+
+
+## Two instances of one small map scene, dressed together: they wear the one material its file holds.
+func _overlap_checks() -> void:
+	var packed := _packed_map()
+	for first in 2:
+		var maps := [packed.instantiate(), packed.instantiate()]
+		var own: Resource = maps[0].get_node("Terrain3D").material
+		for map: Node in maps:
+			get_root().add_child(map)
+		await process_frame
+		# One of the snow's own names, saved with the map. set_shader_param() ignores a name the plain shader doesn't have.
+		var saved: Dictionary = own.get("_shader_parameters").duplicate()
+		saved[&"pr_glint"] = 0.5
+		own.set("_shader_parameters", saved)
+		var before := _state(own)
+		var surfaces := maps.map(func(map: Node) -> Node: return SnowSurface.attach(map))
+		var both: bool = before.params.get("pr_glint") == 0.5 and maps[1].get_node("Terrain3D").material == own and surfaces.all(func(s: Node) -> bool: return s.is_dressed()) \
+				and _includes(own) == [1, 1] and _param(own, "pr_glint") == 1.0
+		SnowSurface.detach(maps[first])
+		var other: Node = surfaces[1 - first]
+		var kept: bool = other.is_dressed() and own.shader_override_enabled and _includes(own) == [1, 1] and other.apply_light("dusk") \
+				and is_equal_approx(_param(own, "pr_glint"), 0.07)
+		# The first one back and gone again, over the other's snow.
+		SnowSurface.attach(maps[first])
+		SnowSurface.detach(maps[first])
+		kept = kept and other.is_dressed() and _includes(own) == [1, 1]
+		SnowSurface.detach(maps[1 - first])
+		_check("two instances of one map, the %s leaving first: one splice for both, the snow stays on the other, then the material as built" % ["first", "second"][first],
+				both and kept and _state(own) == before)
+		for map: Node in maps:
+			map.free()
+
+	var map: Node = packed.instantiate()
+	get_root().add_child(map)
+	await process_frame
+	var own: Resource = map.get_node("Terrain3D").material
+	var before := _state(own)
+	var surface := SnowSurface.attach(map)
+	var copy: Resource = own.duplicate(true)
+	map.get_node("Terrain3D").free()
+	surface.set_light_params({"pr_glint": 0.2})
+	map.free()
+	_check("its terrain freed before the surface: the material as built", _state(own) == before)
+
+	map = packed.instantiate()
+	map.get_node("Terrain3D").material = copy
+	get_root().add_child(map)
+	await process_frame
+	surface = SnowSurface.attach(map)
+	var dressed: bool = surface.is_dressed() and _includes(copy) == [1, 1]
+	map.free()
+	_check("a copy of a dressed material: dressed, then Terrain3D's own shader and none of the snow's parameters", dressed and not copy.shader_override_enabled
+			and copy.shader_override == null and SnowSurface.PARAMS.keys().all(func(key: String) -> bool: return _param(copy, key) == null))
+
+
+## A map scene with a bare terrain in it.
+func _packed_map() -> PackedScene:
+	var map := Node3D.new()
+	var terrain := Terrain3D.new()
+	terrain.name = "Terrain3D"
+	terrain.material = Terrain3DMaterial.new()
+	map.add_child(terrain)
+	terrain.owner = map
+	var packed := PackedScene.new()
+	packed.pack(map)
+	map.free()
+	return packed
 
 
 ## Whatever the player's saved settings or SKIATTLE_PRESET say, Seattle loads here on High, and nothing is saved over them.

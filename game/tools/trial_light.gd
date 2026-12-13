@@ -3,9 +3,12 @@
 # Needs a real display and nothing else on the GPU:
 #   godot --path game --script res://tools/trial_light.gd -- --effects glow
 # At each view of capture_look.gd: the ride stops once, then each effect goes on and off again over that one frame. Writes
-# <view>_<light>_off.png and _<effect>.png to captures/trial, and prints the median and p95 frame, the memory it took, and how
-# far the picture moved (RMSE of 255 levels) beside how far two pictures without the effect are apart.
-#   -- --effects glow,fog            only these of EFFECTS (default: all but voxelgi, which bakes one box round the camera first)
+# <view>_<light>_off.png and _<effect>.png to captures/trial, and prints the median and p95 frame, the video memory over the
+# picture just before (Godot keeps some after an effect goes off, so a later effect that shares it reads less: try one at a
+# time for its memory), and how far the picture moved (RMSE of 255 levels) beside how far two pictures without the effect are apart.
+# Anything it can't do, from a wrong argument to a picture that won't save, ends the run there with an error and exit code 1.
+#   -- --effects glow,fog            only these of EFFECTS (default: all but voxelgi, which bakes one box round the camera first
+#                                    and so is for stills only)
 #   -- --views james_525,ravine_300  only these of capture_look.gd's VIEWS
 #   -- --lights dusk,day             only these lights (default: dusk)
 #   -- --preset high                 another preset (default: ultra)
@@ -59,58 +62,79 @@ var _voxels: VoxelGI
 
 
 func _run() -> void:
-	if DisplayServer.get_name() == "headless":
-		print("trial_light: needs a display")
-		quit(1)
-		return
+	quit(0 if await _trial() else 1)
+
+
+# The whole run. False, with an error printed, as soon as any part of it fails; _run() alone quits.
+func _trial() -> bool:
+	var args := OS.get_cmdline_user_args()
 	var effects := _arg("--effects", "glow,glow_lite,fog,ssr,sdfgi,area").split(",")
 	var views := _arg("--views", ",".join(VIEWS.keys())).split(",")
 	var lights := _arg("--lights", "dusk").split(",")
 	var preset := _arg("--preset", "ultra")
 	var out := _arg("--out", "res://captures/trial")
 	var ride := _arg("--ride", _arg("--film", ""))
+	var rides := "--ride" in args or "--film" in args
 	for row in [[effects, EFFECTS.keys(), "effect"], [views, VIEWS.keys(), "view"], [lights, CityLight.LIGHTS.keys(), "light"],
-			[[preset], SettingsScript.PRESET_NAMES, "preset"], [[ride], ["", "james", "ravine"], "ride"]]:
+			[[preset], SettingsScript.PRESET_NAMES, "preset"], [[ride] if rides else [], ["james", "ravine"], "ride"]]:
 		for name in row[0]:
 			if not name in row[1]:
-				push_error("trial_light: no %s %s (%s)" % [row[2], name, ", ".join(row[1])])
-				quit(1)
-				return
+				push_error("trial_light: no %s '%s' (%s)" % [row[2], name, ", ".join(row[1])])
+				return false
+	if rides and "voxelgi" in effects:
+		push_error("trial_light: voxelgi bakes one box where the camera stands, so it can't go with --ride or --film")
+		return false
+	if DisplayServer.get_name() == "headless":
+		push_error("trial_light: needs a display")
+		return false
 	if not _folder(out):
-		quit(1)
-		return
+		return false
 	await _open(preset, lights[0])
+	var env := _env()
+	if env == null:
+		return false
 	for effect in EFFECTS:
 		for key in EFFECTS[effect]:
-			_plain[key] = _env().get(key)
+			_plain[key] = env.get(key)
 	process_frame.connect(_light_shops)
 	print("trial_light: %s, %s, %s preset, %s" % [RenderingServer.get_video_adapter_name(),
 			RenderingServer.get_current_rendering_method(), preset, root.size])
 	for light in lights:
 		_use(preset, light)
-		if ride == "":
+		if not rides:
 			for view in views:
-				await _stills(effects, light, view, out)
+				if not await _stills(effects, light, view, out):
+					return false
 			continue
 		for effect in effects:
-			if "--film" in OS.get_cmdline_user_args():
-				await _film(effect, light, ride, out)
+			if "--film" in args:
+				if not await _film(effect, light, ride, out):
+					return false
 				continue
 			for i in int(_arg("--passes", "1")):
 				for on in [false, true, true, false]:
-					await _ride_pass(effect, light, ride, on)
+					if not await _ride_pass(effect, light, ride, on):
+						return false
 	print("trial_light: done")
-	quit()
+	return true
 
 
+# The map's own environment, or null with an error when it has none.
 func _env() -> Environment:
-	return _city.get_children().filter(func(n: Node) -> bool: return n is WorldEnvironment)[0].environment
+	var found := _city.get_children().filter(func(n: Node) -> bool: return n is WorldEnvironment and n.environment != null)
+	if found.is_empty():
+		push_error("trial_light: the city has no WorldEnvironment with an environment")
+		return null
+	return found[0].environment
 
 
-# Turns an effect on or off. Off puts back what was there.
-func _put(effect: String, on: bool) -> void:
+# Turns an effect on or off. Off puts back what was there. False when the map has no environment to put it on.
+func _put(effect: String, on: bool) -> bool:
+	var env := _env()
+	if env == null:
+		return false
 	for key in EFFECTS[effect]:
-		_env().set(key, EFFECTS[effect][key] if on else _plain[key])
+		env.set(key, EFFECTS[effect][key] if on else _plain[key])
 	if effect == "glow_lite":
 		RenderingServer.environment_glow_set_use_bicubic_upscale(not on)
 	if effect == "area":
@@ -136,40 +160,56 @@ func _put(effect: String, on: bool) -> void:
 			var t0 := Time.get_ticks_msec()
 			_voxels.bake(_city)
 			print("    voxelgi baked in %.1f s, %.2f m cells" % [(Time.get_ticks_msec() - t0) / 1000.0, VOXEL_BOX.x / 256.0])
-		else:
+		elif is_instance_valid(_voxels):
 			_voxels.free()
+	return true
 
 
 # ---- stills
 
-func _stills(effects: PackedStringArray, light: String, view: String, out: String) -> void:
+func _stills(effects: PackedStringArray, light: String, view: String, out: String) -> bool:
 	_freeze(false)
 	if not await _stand(VIEWS[view]):
-		quit(1)
-		return
+		return false
 	var off := await _shot("%s_%s_off" % [view, light], out)
+	if off.is_empty():
+		return false
 	for effect in effects:
-		_put(effect, true)
+		if not _put(effect, true):
+			return false
 		var on := await _shot("%s_%s_%s" % [view, light, effect], out)
+		if on.is_empty():
+			return false
 		var lit := _shops.filter(func(l: AreaLight3D) -> bool: return l.visible).size()
-		_put(effect, false)
+		if not _put(effect, false):
+			return false
 		var again := await _shot("", out)
+		if again.is_empty():
+			return false
 		var moved: Dictionary = off.image.compute_image_metrics(on.image, false)
 		var noise: Dictionary = off.image.compute_image_metrics(again.image, false)
 		print("  %-11s %-8s %-7s frame off %6.2f  on %6.2f  off %6.2f  (%+5.2f ms)  p95 %6.2f  %6.2f  %6.2f  video %+5.0f MB  static %+5.1f MB  moved %5.2f  noise %5.2f%s" % [
 				view, light, effect, off.frame, on.frame, again.frame, on.frame - (off.frame + again.frame) / 2.0, off.p95, on.p95, again.p95,
-				on.video - again.video, on.static - again.static, moved.root_mean_squared, noise.root_mean_squared,
+				on.video - off.video, on.static - again.static, moved.root_mean_squared, noise.root_mean_squared,
 				"  %d shop lights" % lit if lit > 0 else ""])
 		off = again
+	return true
 
 
-# A picture once everything has settled, saved as `file` if it has a name, then the frame times and the memory.
+# A picture once everything has settled, saved as `file` if it has a name, then the frame times and the memory. Empty, with
+# an error, when the window gives no picture or it can't be saved.
 func _shot(file: String, out: String) -> Dictionary:
 	await _settle()
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	if file != "" and image.save_png(out.path_join(file + ".png")) != OK:
-		push_error("trial_light: can't save %s in %s" % [file, out])
+	if image == null:
+		push_error("trial_light: the window gave no image for %s" % (file if file != "" else "the picture after an effect"))
+		return {}
+	if file != "":
+		var error := image.save_png(out.path_join(file + ".png"))
+		if error != OK:
+			push_error("trial_light: can't save %s.png in %s (%s)" % [file, out, error_string(error)])
+			return {}
 	var shot := await _time()
 	shot["image"] = image
 	shot["video"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
@@ -179,14 +219,20 @@ func _shot(file: String, out: String) -> Dictionary:
 
 # ---- rides
 
-func _set_off(route: String) -> void:
+# Starts the ride on `route` under the autopilot. False when the city doesn't have the run.
+func _set_off(route: String) -> bool:
 	var name := JAMES if route == "james" else RAVINE
+	var found: Array = _ride.courses.filter(func(c) -> bool: return c.name == name)
+	if found.is_empty():
+		push_error("trial_light: the city has no run %s" % name)
+		return false
 	_freeze(false)
 	_ride.hud.visible = true
 	_ride.rider.visible = true
 	_ride.pick_rider("ski")
-	_ride.start_run(_ride.courses.filter(func(c) -> bool: return c.name == name)[0])
+	_ride.start_run(found[0])
 	_ride.autopilot_on = true
+	return true
 
 
 # V3's turns on the ravine, as v3/descent.gd rides it.
@@ -195,9 +241,9 @@ func _carve() -> void:
 		_ride.rider.driver = Descent.Carver.new(_ride.autopilot)
 
 
-func _ride_pass(effect: String, light: String, route: String, on: bool) -> void:
-	_put(effect, on)
-	_set_off(route)
+func _ride_pass(effect: String, light: String, route: String, on: bool) -> bool:
+	if not _put(effect, on) or not _set_off(route):
+		return false
 	var start := Engine.get_physics_frames()
 	if route == "ravine":
 		physics_frame.connect(_carve)
@@ -226,16 +272,19 @@ func _ride_pass(effect: String, light: String, route: String, on: bool) -> void:
 			all.filter(func(ms: float) -> bool: return ms > 1000.0 / 60.0).size(), all.filter(func(ms: float) -> bool: return ms > 1000.0 / 30.0).size(),
 			all.size(), OS.get_static_memory_usage() / 1048576.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0, _ride.rider.global_position])
-	_put(effect, false)
+	return _put(effect, false)
 
 
-func _film(effect: String, light: String, route: String, out: String) -> void:
+func _film(effect: String, light: String, route: String, out: String) -> bool:
 	var eyes := [[], []]
 	for on in [false, true]:
-		_put(effect, on)
-		_set_off(route)
+		if not _put(effect, on) or not _set_off(route):
+			return false
 		var dir := out.path_join("film_%s_%s_%s" % [route, light, effect if on else "off"])
-		DirAccess.make_dir_recursive_absolute(dir)
+		var made := DirAccess.make_dir_recursive_absolute(dir)
+		if made != OK:
+			push_error("trial_light: can't make the folder %s (%s)" % [dir, error_string(made)])
+			return false
 		var start := Engine.get_physics_frames()
 		var tick := 0
 		while tick < FILM_TICKS.y:
@@ -243,13 +292,23 @@ func _film(effect: String, light: String, route: String, out: String) -> void:
 			tick = Engine.get_physics_frames() - start
 			if tick >= FILM_TICKS.x and tick % 2 == 0:
 				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_jpg(dir.path_join("%04d.jpg" % ((tick - FILM_TICKS.x) / 2)), 0.92)
+				var file := dir.path_join("%04d.jpg" % ((tick - FILM_TICKS.x) / 2))
+				var image := root.get_texture().get_image()
+				if image == null:
+					push_error("trial_light: the window gave no image for %s" % file)
+					return false
+				var error := image.save_jpg(file, 0.92)
+				if error != OK:
+					push_error("trial_light: can't save %s (%s)" % [file, error_string(error)])
+					return false
 				eyes[int(on)].append(root.get_camera_3d().global_position)
-		_put(effect, false)
+		if not _put(effect, false):
+			return false
 	var parted := 0.0
 	for i in mini(eyes[0].size(), eyes[1].size()):
 		parted = maxf(parted, eyes[0][i].distance_to(eyes[1][i]))
 	print("  film %s %s %s: %d and %d frames, the cameras %.3f m apart at most" % [effect, light, route, eyes[0].size(), eyes[1].size(), parted])
+	return true
 
 
 func _time() -> Dictionary:

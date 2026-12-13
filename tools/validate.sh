@@ -335,7 +335,8 @@ if [ "$mode" = all ]; then
 	run_godot one_look 300 --script res://tools/test_one_look.gd
 	# The winter pass on the ski areas (task V16): the ground, the trees, the tracks and the presets of each, on a round of
 	# Seattle, Baker, Stevens, Crystal and Seattle with nothing left over: about 40 s. Then its six rides again on Low, which
-	# has none of the pass: the ride runs can't see it, because test_runs.gd takes the Ride node out.
+	# has none of the pass. The ride runs can't compare the two: test_runs.gd takes out only the Ride node, and the tracks with
+	# it, while resort.gd still attaches the snow's surface and the crowns on the preset the run has.
 	run_godot resort_winter 300 --script res://tools/test_resort_winter.gd -- --trace "$logdir/resort_winter_on.trace"
 	run_godot resort_winter_off 300 --script res://tools/test_resort_winter.gd -- --off --trace "$logdir/resort_winter_off.trace"
 	run_step resort_winter_same same_ride resort_winter "the winter pass"

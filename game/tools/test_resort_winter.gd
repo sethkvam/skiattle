@@ -29,6 +29,8 @@ const StreetDetail = preload("res://scripts/street_detail.gd")
 const DT := 1.0 / 60.0
 ## Each area and a run of it that goes through its trees.
 const RUNS := {"baker": "Nosedive", "stevens": "Outerlimits", "crystal": "I-5"}
+## How far each area's crowns reach, as a share of Seattle's distances: `CROWN_REACH` in resort.gd.
+const REACH := {"baker": 1.0, "stevens": 1.0, "crystal": 0.6}
 const RIDE_KINDS := ["ski", "snowboard"]
 const RIDE_S := 12
 ## Each profile's tracks and the width (m) of what cuts them, as rider_figure.gd builds it.
@@ -355,9 +357,9 @@ func _tree_checks(key: String, line: Curve3D) -> void:
 	# The three drawings have to change over at the same distances, or a tree is drawn twice or not at all in between.
 	var bands := _trees._crown_materials.map(func(m: ShaderMaterial) -> Array: return [m.get_shader_parameter("near_band"), m.get_shader_parameter("far_band")])
 	var want := [WinterTrees.NEAR_BAND * _trees.reach, WinterTrees.FAR_BAND * _trees.reach]
-	_check("  the crowns reach %.0f %% as far as Seattle's: middle ones from %.0f m, the tile's own by %.0f m, one distance in every shader, and cells from %.0f m" % [
-			_trees.reach * 100.0, want[0].x, want[1].y, _trees.load_m],
-			bands == [want, want] and _trees._tile_material.get_shader_parameter("far_band") == want[1] and _trees.load_m > want[1].y + _cells.replan_m
+	_check("  the crowns reach %.0f %% as far as Seattle's, as this area's should (%.0f %%): middle ones from %.0f m, the tile's own by %.0f m, one distance in every shader, and cells from %.0f m" % [
+			_trees.reach * 100.0, REACH[key] * 100.0, want[0].x, want[1].y, _trees.load_m],
+			_trees.reach == REACH[key] and bands == [want, want] and _trees._tile_material.get_shader_parameter("far_band") == want[1] and _trees.load_m > want[1].y + _cells.replan_m
 			and _trees.unload_m > _trees.load_m)
 
 	# Down the run faster than the autopilot rides it: how near the nearest cell still to come ever was.
