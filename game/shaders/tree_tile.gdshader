@@ -1,6 +1,6 @@
 // A kilometre tile of lidar trees with some of its 64 m cells handed to streamed crowns (scripts/winter_trees.gd, task
 // V13). In a marked cell only the trees past the far band are drawn. Everywhere else the tile looks as it does with the
-// painted StandardMaterial3D of seattle.gd, which goes back on when the last cell is unmarked.
+// painted StandardMaterial3D of seattle.gd and resort.gd, which goes back on when the last cell is unmarked.
 shader_type spatial;
 
 #include "res://shaders/tree_levels.gdshaderinc"

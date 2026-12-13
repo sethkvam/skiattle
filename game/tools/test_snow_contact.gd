@@ -8,8 +8,8 @@
 #   - The game's random numbers left alone by a ride with a respawn, a landing and a crash in it.
 #   - The settings switched live, and the node out of the tree and back.
 #   - Seattle, through the Ride node: a seeded ride on skis and on the board with a respawn in it, then the cut against the
-#     collision under it on a side slope, a bridge, a pier, a roof and a kicker; fresh snow at each start; another map's
-#     root; the V3 study, which lays its own; the powder's colour in each of the map's lights.
+#     collision under it on a side slope, a bridge, a pier, a roof and a kicker; fresh snow at each start; the V3 study,
+#     which lays its own; the powder's colour in each of the map's lights. The ski areas are tools/test_resort_winter.gd's.
 # `-- --trace <file>` writes the two rides' state every tick at full precision. With `--off` it frees the tracks first and
 # stops after the rides: tools/validate.sh compares the two files, so tracks that wrote to the rider or the ride fail.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_snow_contact.gd
@@ -361,12 +361,6 @@ func _seattle(trace: String, off: bool) -> void:
 		_light_checks(city, contact)
 		await _surface_checks(city, ride)
 		await _study_checks(city, ride, contact)
-		var elsewhere := Node3D.new()
-		elsewhere.set_meta("map_key", "baker")
-		var other := Node.new()
-		elsewhere.add_child(other)
-		_check("Baker gets none until V16", SnowContact.attach(other) == null and other.get_child_count() == 0)
-		elsewhere.free()
 	city.free()
 	_check("Seattle closed: Settings has no track connected to it", _settings.changed.get_connections().all(func(c): return not c.callable.get_object() is SnowContact))
 

@@ -3,13 +3,13 @@ extends Node
 ## with the rooms lit, the snow's glints and the falling snow that go with it.
 ##
 ## Every map gets one, and with it a copy of its own of `assets/environment.tres`, which all the maps share. `seattle.gd`
-## attaches it as the map loads, `Settings.apply_map()` attaches one to any other map, and `apply_map()` calls `apply()`
-## after every change of a setting. `day` is the map as built: each property a light changes goes back to the
+## and `resort.gd` attach it as the map loads, `Settings.apply_map()` attaches one to any other map, and `apply_map()`
+## calls `apply()` after every change of a setting. `day` is the map as built: each property a light changes goes back to the
 ## shared environment's value before the next light sets its own, so nothing is left over from the last one. `lit` says when
 ## the light changes, for what has lamps or windows of its own (`street_detail.gd`).
 ##
-## Only Seattle changes with the setting. The ski areas keep their day until V16. The map's shared environment and the
-## sun it was built with go back on when this node leaves the tree.
+## Only Seattle changes with the setting. The ski areas keep their own mountain day and sky (V16). The map's shared
+## environment and the sun it was built with go back on when this node leaves the tree.
 
 ## Emitted with the light now on the map each time one is put there: by a setting, and by `hold_day()`, which puts the day on.
 signal lit(light: String)
