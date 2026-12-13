@@ -17,10 +17,17 @@ var map_snow := {}
 var brought_snow := false
 ## The sun's own direction, which overcast keeps and the other lights turn away from.
 var sun_basis
+## The map's near-detail cells and the mode they had: this study builds a street of its own, so the game's kits (V7) go.
+var near_cells
+var near_mode := 0
 
 func setup(city, course, stage: int, light: String, street_detail := true) -> void:
 	rider = city.get_node("Ride").rider
 	terrain = city.get_node("Terrain3D")
+	near_cells = city.get_node_or_null("VisualCells")
+	if near_cells:
+		near_mode = near_cells.mode
+		near_cells.set_mode(near_cells.Mode.OFF)
 	if stage >= 3:
 		# Keep the selected preset's occlusion and indirect lighting.
 		var env: Environment = city.get_node("Environment").environment.duplicate()
@@ -290,6 +297,8 @@ func _snow(scene: Node3D, light: String) -> void:
 	await scene.get_tree().process_frame  # the frame this step has always taken: the ride starts on the same tick
 
 func _exit_tree() -> void:
+	if is_instance_valid(near_cells) and near_cells.is_inside_tree():
+		near_cells.set_mode(near_mode)
 	if is_instance_valid(snow):
 		snow.pinned = false
 		snow.set_light_params(map_snow)

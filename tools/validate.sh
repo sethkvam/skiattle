@@ -298,6 +298,9 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot walker 600 --script res://tools/test_walker.gd
 	# Every building's class and ID, and the window layout the shader, the walker and the street kits share (task V5).
 	run_godot facades 300 --script res://tools/test_facades.gd
+	# The street kits on V14's sites (task V7): what each site gets, four places in Seattle against the drawn windows, the cap on
+	# the lamps, the lights both ways, and leaving in the middle of builds: about 17 s, 5 s of it Seattle's load.
+	run_godot street_detail 300 --script res://tools/test_street_detail.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
