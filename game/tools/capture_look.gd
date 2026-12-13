@@ -68,7 +68,12 @@ func _run() -> void:
 				return
 	DirAccess.make_dir_recursive_absolute(out)
 	if out.begins_with("res://"):
-		FileAccess.open("res://captures/.gdignore", FileAccess.WRITE).close()
+		var ignore := FileAccess.open("res://captures/.gdignore", FileAccess.WRITE)
+		if ignore == null:
+			push_error("capture_look: can't write res://captures/.gdignore (%s)" % error_string(FileAccess.get_open_error()))
+			quit(1)
+			return
+		ignore.close()
 	_settings = root.get_node("Settings")
 	_settings.path = Scratch.saves().path_join("settings.json")
 	_use(preset, lights[0])
@@ -95,7 +100,12 @@ func _run() -> void:
 			await _settle()
 			await RenderingServer.frame_post_draw
 			var file := out.path_join("%s_%s.png" % [view, light])
-			if root.get_texture().get_image().save_png(file) != OK:
+			var image := root.get_texture().get_image()
+			if image == null:
+				push_error("capture_look: the window gave no image for " + file)
+				quit(1)
+				return
+			if image.save_png(file) != OK:
 				push_error("capture_look: can't save " + file)
 				quit(1)
 				return
@@ -129,9 +139,12 @@ func _stand(view: Dictionary) -> bool:
 	_ride.hud.visible = rides
 	_ride.rider.visible = rides
 	if rides:
-		var course = _ride.courses.filter(func(c) -> bool: return c.name == view.run)[0]
+		var found: Array = _ride.courses.filter(func(c) -> bool: return c.name == view.run)
+		if found.is_empty():
+			push_error("capture_look: the city has no run %s" % view.run)
+			return false
 		_ride.pick_rider("ski")
-		_ride.start_run(course)
+		_ride.start_run(found[0])
 		_ride.autopilot_on = true
 		var start := Engine.get_physics_frames()
 		while Engine.get_physics_frames() - start < int(view.tick):
@@ -142,7 +155,11 @@ func _stand(view: Dictionary) -> bool:
 	var eye := Vector3.ZERO
 	var to := Vector3.ZERO
 	if view.has("shot"):
-		var shots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json")).filter(func(s) -> bool: return s.file == view.shot)
+		var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://captures.json"))
+		if not listed is Array:
+			push_error("capture_look: res://captures.json is missing or isn't a list of shots")
+			return false
+		var shots: Array = listed.filter(func(s) -> bool: return s is Dictionary and s.get("file") == view.shot)
 		if shots.is_empty():
 			push_error("capture_look: captures.json has no %s" % view.shot)
 			return false

@@ -7,6 +7,9 @@
 #   - It turns back 200 m past a cell's edge, then paces 12 m either side of one: no cell is rebuilt for the pacing.
 #   - The fades, worked out from the nodes that are up, at the rider's height and 45 m over it: fine props are gone before
 #     the fronts, the glass and the roofs' own pieces, and those before the buildings and the trees' distant tiles.
+#   - Arrivals: on the frame a cell of kits comes up, how much of each of its batches Godot would draw from the camera as it
+#     is then. Zero on both rides. Flown again 45 m up, it is measured and reported, not asserted: a camera higher than
+#     the kits' fades allow for (`StreetDetail.VIEWER_M`) can see a tower's roof pieces part-way in.
 #   - Every graphics preset in every light, switched live with the cells up: each layer on or off, and all in one light.
 #   - The HUD's bars and the survival arrow, readable over anything from a black wall to sunlit snow.
 #   - Seattle, Baker and Seattle again by bus: every layer of the first Seattle freed, nothing left listening to Settings,
@@ -35,17 +38,27 @@ const ROOF_M := 45.0
 ## of the crowns' hand-over to their tile.
 const SEEN_M := {StreetDetail.PROVIDER: 160.0, WinterTrees.ID: 180.0}
 const TRIP_S := 180.0
+const ROOF_FLIGHT := "from a roof"
 ## Sunlit groomed snow by day as the display shows it: the middle of it in a still from James Street.
 const SUNLIT_SNOW := Color8(197, 210, 230)
 
-## Counts the errors the engine and the scripts log. Warnings don't count.
+## Counts the errors the engine and the scripts log. Warnings don't count. The engine may call it from any thread.
 class Errors extends Logger:
-	var said := []
+	var _said := []
+	var _lock := Mutex.new()
 
 	func _log_error(function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool,
 			error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
 		if error_type != ERROR_TYPE_WARNING:
-			said.append("%s: %s" % [function, rationale if rationale != "" else code])
+			_lock.lock()
+			_said.append("%s: %s" % [function, rationale if rationale != "" else code])
+			_lock.unlock()
+
+	func said() -> Array:
+		_lock.lock()
+		var copy := _said.duplicate()
+		_lock.unlock()
+		return copy
 
 
 var _ok := true
@@ -60,6 +73,10 @@ var _again: Array[float] = []   # how far off (m) each cell was that came back, 
 var _builds_before := 0
 var _late := {}                 # provider -> the nearest (m) a cell still to come has been, since the same
 var _worst_fade := {}           # batch that should outlast FINE -> the most FINE has shown more of itself than it
+var _active := {}               # keys of the cells of kits that were up a frame ago
+var _arrivals := {}             # flight -> {"cells": how many came up, "worst": batch -> the most of it drawn as its cell did}
+var _flight := ""               # what _watch() files arrivals under, or "" for none
+var _fades_looked_at := true    # whether _fly() takes the fades' order from the nodes as it goes
 
 
 func _initialize() -> void:
@@ -88,8 +105,10 @@ func _run() -> void:
 	_hud_checks()
 	for run: String in RUNS:
 		await _ride(run)
+	await _ride_roof()
 	await _turn_back()
 	_fade_checks()
+	_arrival_checks()
 	await _matrix()
 	print("  (%.1fs)" % ((Time.get_ticks_msec() - t0) / 1000.0))
 
@@ -98,7 +117,8 @@ func _run() -> void:
 	var names := first.keys()
 	first.clear()
 	await _trip(maps, gone, names, nodes, orphans, listeners)
-	_check("no engine or script error in any of it %s" % [_errors.said], _errors.said.is_empty())
+	var said := _errors.said()
+	_check("no engine or script error in any of it %s" % [said], said.is_empty())
 	OS.remove_logger(_errors)
 	_eye.free()
 	print("one look: %s, %.1fs" % ["PASS" if _ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
@@ -169,6 +189,7 @@ func _watch_from_here() -> void:
 	_again.clear()
 	_builds_before = _cells.stats.builds
 	_late = {StreetDetail.PROVIDER: INF, WinterTrees.ID: INF}
+	_active = _street_cells_up()
 	_cells.stats.over_cap = 0
 	_cells.stats.peak_held = _cells._slots.size()
 
@@ -184,10 +205,38 @@ func _watch() -> void:
 		if _cells._slots[key].state != VisualCells.State.ACTIVE:
 			waiting.append(key)
 	_held = _keys()
+	_note_arrivals()
 	for key: Vector3i in waiting:
 		for id in _late:
 			if _cells._indices[id] == key.z:
 				_late[id] = minf(_late[id], VisualCells.distance_to_cell(at, Vector2i(key.x, key.y)))
+
+
+# The cells of kits that are up, by key.
+func _street_cells_up() -> Dictionary:
+	var up := {}
+	var street: int = _cells._indices[StreetDetail.PROVIDER]
+	for key: Vector3i in _cells._slots:
+		if key.z == street and _cells._slots[key].state == VisualCells.State.ACTIVE:
+			up[key] = true
+	return up
+
+
+# Files, under the flight, how much of each batch of a cell that came up since the last frame Godot draws from the real
+# camera now: the arrival the player could see.
+func _note_arrivals() -> void:
+	var now := _street_cells_up()
+	if _flight != "":
+		var got: Dictionary = _arrivals.get_or_add(_flight, {"cells": 0, "worst": {}})
+		var kits: Node = _cells.get_node(StreetDetail.NODE)
+		for key: Vector3i in now:
+			var cell := kits.get_node_or_null("street_%d_%d" % [key.x, key.y]) if not _active.has(key) else null
+			if cell == null:
+				continue
+			got.cells += 1
+			for mmi: MultiMeshInstance3D in cell.get_children():
+				got.worst[mmi.name] = maxf(got.worst.get(mmi.name, 0.0), _share(mmi, _eye.global_position))
+	_active = now
 
 
 # The keys alone: the tickets hold their provider, which has to be gone with the map.
@@ -210,7 +259,7 @@ func _fly(line: Curve3D, from: float, to: float, speed: float, up := EYE_M) -> v
 		_eye.global_position = line.sample_baked(s) + Vector3.UP * up
 		await _frame()
 		_watch()
-		if Engine.get_process_frames() % 20 == 0:
+		if _fades_looked_at and Engine.get_process_frames() % 20 == 0:
 			_look_at_fades()
 
 
@@ -234,7 +283,9 @@ func _ride(run: String) -> void:
 	await _stand_at(line.sample_baked(0.0) + Vector3.UP * EYE_M)
 	_cells.stats.max_update_usec = 0
 	var t0 := Time.get_ticks_msec()
+	_flight = run
 	await _fly(line, 0.0, length, RIDE_MPS)
+	_flight = ""
 	var trees: int = _cells.active_cells(WinterTrees.ID).size()
 	var streets: int = _cells.active_cells(StreetDetail.PROVIDER).size()
 	_check("%s, %.0f m at %.0f m/s with both kinds (%d of trees and %d of kits up at the end): at most %d of %d cells held, %d turned away" % [
@@ -245,6 +296,17 @@ func _ride(run: String) -> void:
 	_check("  each up before it can be seen: the last to come was %s" % [_late_line()],
 			_late.keys().all(func(id) -> bool: return _late[id] >= SEEN_M[id]))
 	print("    (the slowest update %.1f ms, %.1fs)" % [_cells.stats.max_update_usec / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0])
+
+
+# The first run again with the camera ROOF_M up, over the downtown towers: where a tower's roof pieces are nearest the eye.
+func _ride_roof() -> void:
+	var line := _line(RUNS[0])
+	await _stand_at(line.sample_baked(0.0) + Vector3.UP * ROOF_M)
+	_flight = ROOF_FLIGHT
+	_fades_looked_at = false
+	await _fly(line, 0.0, line.get_baked_length(), RIDE_MPS, ROOF_M)
+	_fades_looked_at = true
+	_flight = ""
 
 
 func _late_line() -> String:
@@ -304,6 +366,22 @@ func _look_at_fades() -> void:
 				var other := cell.get_node_or_null(batch) as MultiMeshInstance3D
 				if other:
 					_worst_fade[batch] = maxf(_worst_fade.get(batch, -INF), shown - _share(other, from))
+
+
+func _worst_line(flight: String) -> String:
+	var got: Dictionary = _arrivals.get(flight, {"cells": 0, "worst": {}})
+	return "%d cells up, the most of any batch drawn as its cell came up: %s" % [got.cells,
+			", ".join(got.worst.keys().map(func(b: String) -> String: return "%s %.3f" % [b, got.worst[b]]))]
+
+
+# What each batch of a cell of kits showed on the frame the cell came up, from the camera as it was.
+func _arrival_checks() -> void:
+	for run: String in RUNS:
+		var got: Dictionary = _arrivals.get(run, {"cells": 0, "worst": {}})
+		_check("every batch of kits arrives from nothing on %s (%s)" % [run, _worst_line(run)],
+				got.cells > 0 and got.worst.values().all(func(v: float) -> bool: return v <= 0.0))
+	var roof: Dictionary = _arrivals.get(ROOF_FLIGHT, {"cells": 0, "worst": {}})
+	_check("and %.0f m up on %s, measured and not held to zero (%s)" % [ROOF_M, RUNS[0], _worst_line(ROOF_FLIGHT)], roof.cells > 0)
 
 
 func _fade_checks() -> void:
@@ -379,9 +457,9 @@ func _hud_checks() -> void:
 	for bar: ProgressBar in [hud.progress, hud.health_bar, _city.get_node("Ride").scoring._bar]:
 		var track: Color = bar.get_theme_stylebox("background").bg_color * bar.modulate
 		var fill: Color = bar.get_theme_stylebox("fill").bg_color * bar.modulate
-		for behind: Color in [Color.BLACK, SUNLIT_SNOW]:
+		for behind: Color in [Color.BLACK, SUNLIT_SNOW, Color.WHITE]:
 			least = minf(least, _contrast(behind.blend(track).blend(fill), behind.blend(track)))
-	_check("the HUD's bars: filled from empty by %.1f:1 at least over a black wall and sunlit snow (WCAG 2.2's 3:1 for a graphic)" % least, least >= 3.0)
+	_check("the HUD's bars: filled from empty by %.1f:1 at least over a black wall, sunlit snow and pure white (WCAG 2.2's 3:1 for a graphic)" % least, least >= 3.0)
 	var lines: Array = hud.arrow.find_children("*", "Line2D", false, false)
 	var off := _contrast(hud.arrow.color, lines[0].default_color) if lines else 1.0
 	_check("the survival arrow has a dark line all round, %.1f:1 against it" % off,

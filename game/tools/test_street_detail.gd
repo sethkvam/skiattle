@@ -371,7 +371,7 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 	var instances := 0
 	var most := 0
 	var plain := 0      # batches without instance colours
-	var reach := 0.0    # how far over the ground a batch's fade ends, from a camera at its foot (m)
+	var reach := 0.0    # how far over the ground a batch's fade ends, from a camera VIEWER_M up (m)
 	var copies := 0
 	var astray := 0     # pieces whose cell is another's
 	var seen := {}
@@ -384,7 +384,7 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 			here += mm.instance_count
 			var slant := mmi.visibility_range_end + mmi.visibility_range_end_margin
 			var middle := mmi.global_transform * mm.custom_aabb.get_center()
-			reach = maxf(reach, sqrt(slant * slant - pow(maxf(middle.y - terrain.data.get_height(middle), 0.0), 2.0)))
+			reach = maxf(reach, sqrt(slant * slant - pow(maxf(middle.y - terrain.data.get_height(middle) - StreetDetail.VIEWER_M, 0.0), 2.0)))
 			plain += 0 if mm.use_colors else 1
 			var b := mm.buffer
 			var stride := b.size() / mm.instance_count
