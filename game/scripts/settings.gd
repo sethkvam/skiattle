@@ -26,6 +26,7 @@ extends Node
 ## Preloaded solar position helper, also read by `settings_screen.gd` for display metadata.
 const Sun = preload("res://scripts/sun.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
+const SnowSurface = preload("res://scripts/snow_surface.gd")
 const SettingsScreen = preload("res://scripts/settings_screen.gd")
 
 ## Emitted after apply() updates the window, audio buses, renderer, and loaded maps.
@@ -96,6 +97,10 @@ const SHADOW := {
 	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.015, 0.06, 0.25],
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.53},
 }
+## Shadow tiers at which Seattle's ground wears the snow surface (task V10). It follows the shadow setting, as the
+## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
+## Medium keep the plain ground as built.
+const SNOW_SURFACE_SHADOWS := ["high", "ultra"]
 ## Screen-space ambient occlusion quality tiers mapping to RenderingServer quality and resolution.
 const AO := {
 	"low": {"quality": RenderingServer.ENV_SSAO_QUALITY_LOW, "half": true},
@@ -169,6 +174,11 @@ static func matching_preset(v: Dictionary) -> String:
 		if PRESETS[p].keys().all(func(k: String) -> bool: return option_index(k, v.get(k)) == option_index(k, PRESETS[p][k])):
 			return p
 	return "custom"
+
+
+## Returns true when settings `v` give Seattle's ground the snow surface.
+static func wants_snow_surface(v: Dictionary) -> bool:
+	return v.get("shadows") in SNOW_SURFACE_SHADOWS
 
 
 ## Returns the index of `value` in `OPTIONS[key]`, or -1 if invalid.
@@ -332,6 +342,20 @@ func apply_map(root: Node) -> void:
 	for we in root.find_children("*", "WorldEnvironment", false, false):
 		if we.environment:
 			_apply_environment(we.environment)
+	_apply_snow_surface(root)
+
+
+# Seattle's snow surface follows the preset: attached on High and Ultra, detached on Low and Medium, which puts the
+# terrain's own material back. A study that needs the snow whatever the preset (v3/winter.gd) pins its surface.
+func _apply_snow_surface(root: Node) -> void:
+	if String(root.get_meta("map_key", "seattle")) != "seattle" or root.get_node_or_null("Terrain3D") == null:
+		return
+	if wants_snow_surface(values):
+		SnowSurface.attach(root)
+		return
+	var on := root.get_node_or_null(SnowSurface.NODE)
+	if on != null and not on.pinned:
+		SnowSurface.detach(root)
 
 
 func _apply_sun(light: DirectionalLight3D, map_key: String) -> void:

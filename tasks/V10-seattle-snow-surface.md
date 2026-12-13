@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V3, V9
-Branch: feat/v10-seattle-snow-surface
+Branch: fix/v10-snow-surface-review
 
 ## Task
 
@@ -78,8 +78,38 @@ compared in morning, dusk and overcast, and nobody has judged distant shimmer in
 `day`, and shows no line. The still views cost roughly 0 to 1.5 ms on High and under 1 ms on Low, on a busy machine; the
 moving passes with `tools/v3_compare.py --production` and Windows have not run.
 
-**For the owner.** Every preset gets the snow, Low and Medium too. `docs/V3-ROLLOUT.md` says those two keep `day`, "the
-look as built"; that is kept for the sky and sun, but their ground now has the grain. If they should keep the plain ground,
-attach by preset.
+**For the owner.** Settled in the review below: Low and Medium keep the plain ground, as `docs/V3-ROLLOUT.md` says.
 
 `Needs: V3` stays, and V3 is still open, so this stays `blocked` and merges to the rollout branch only.
+
+### 2026-12-12 — Review fixes
+
+- **Presets.** The surface follows the shadow setting: `Settings.SNOW_SURFACE_SHADOWS` is `["high", "ultra"]`.
+  `seattle.gd` attaches it only then, and `Settings.apply_map()` attaches or frees it as the preset changes, which puts the
+  map's own material back by identity in `_exit_tree()`. `v3/winter.gd` still dresses stage 5 on every preset: it attaches
+  its own surface and pins it (`SnowSurface.pinned`), so a preset change leaves it until the study leaves. README, "Seattle's
+  snow (V10)", no longer carves out Low and Medium. `test_snow.gd` switches Seattle Low, Medium, High, Ultra, Low, High, checks
+  the original material (object and parameters) and the uniforms each time, a Low preset with each shadow tier, and the
+  pinned surface.
+- **Lamps.** `snow_light.gdshaderinc` tints the penumbra blue for a directional light only (`LIGHT_IS_DIRECTIONAL`), so V7's
+  omni and spot lights no longer ring blue at the edge of their pool, and the snow's specular is scaled by `SPECULAR_AMOUNT`
+  as the ground's is. Headless compiles no shader: look at a street lamp on a display (still open, with the third box).
+- **Mask at 0.** `pr_snow_scale` (default 1) multiplies `pr_snow`; set it to 0 to repeat the mask-at-0 parity check with no
+  shader edit. README documents the check.
+- **Lights reset.** `apply_light()` puts every parameter a light changes back to its `PARAMS` value before applying the
+  light's, keeping `pr_everywhere` and `pr_snow_scale`. Tested: a changed `pr_sss` returns on `day`.
+- **No drift in the paints.** `test_snow.gd` reads every `NAME = (r, g, b)` of `50_export_engine.py` and `r50_export.py`
+  and every `[list(NAME),` a pipeline module hands over as `ground_paint`, and fails on one that its tables don't classify,
+  or on a pipeline file that writes `ground_paint` and isn't listed in `PAINTERS`.
+- **Nits.** The snow step's timeout is 300 s. One snow include without the other is a splice failure, not a second copy
+  (tested). `snow_surface.gd.uid` and `test_snow.gd.uid` are committed, as most scripts' are.
+
+Checks, last lines as run:
+
+- `tools/validate.sh quick`: `validate: ok (quick) in 137 s, load 5.80`
+- `tools/validate.sh --only settings`: `validate: partial: 1 steps passed in 17 s, load 5.59`
+- `tools/validate.sh --only settings,snow`: `validate: partial: 2 steps passed in 33 s, load 4.84`
+- `tools/test_tools.sh`: `test_tools: all pass`; `tools/tracker.sh check`: `tracker: ok (128 tasks)`
+
+The third box stays open. The frame cost in the README is measured with the surface forced on Low; Low and Medium no longer
+ship it.

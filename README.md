@@ -3962,13 +3962,24 @@ colour: paler at the zenith, bright toward the sun, darker away from it.
 
 ### Seattle's snow (V10)
 
-Seattle's ground wears the snow of the V3 descents on every run and in free-ride: fine grain, broken wind ridges, glints
-and light that comes back blue from inside the pack. `scripts/seattle.gd` attaches one `scripts/snow_surface.gd` as the
-map loads. It copies the terrain's `Terrain3DMaterial` with its parameters, has Terrain3D write out its shader, and
+On High and Ultra, Seattle's ground wears the snow of the V3 descents on every run and in free-ride: fine grain, broken
+wind ridges, glints and light that comes back blue from inside the pack. Low and Medium keep the plain ground the map was
+built with. `scripts/seattle.gd` attaches one `scripts/snow_surface.gd` as the map loads when the preset asks for it
+(below). It copies the terrain's `Terrain3DMaterial` with its parameters, has Terrain3D write out its shader, and
 splices `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into that copy. The pattern is fixed to world
 coordinates, so it runs through Terrain3D's region edges, and each layer fades out before it falls under a couple of
 pixels. Heights, collision and the scene file are unchanged. The map's own material goes back on when the map closes, or
 at once, with an error in the log, if a later Terrain3D writes a shader the splice doesn't fit.
+
+**Presets.** The surface follows the shadow setting: `Settings.SNOW_SURFACE_SHADOWS` is `["high", "ultra"]`, as the
+tighter High and Ultra shadow cascades are, so a custom mix of settings behaves the same whichever preset it began from (a
+Low preset with High shadows has the snow, a High preset with Medium shadows does not). `Settings.apply_map()` attaches
+the surface on those tiers and, on Low and Medium, frees it, which puts the terrain's own material back (the same object,
+parameters as they were) in `_exit_tree()`. A preset change in the settings screen does this live; a surface attached
+again starts from the `PARAMS` defaults. `v3/winter.gd` (the V3 descents, stage 5) wears the snow on every preset: it
+attaches the surface itself and pins it, so `Settings` leaves it through a preset change until the study leaves. The ski
+areas have no surface until V16. `game/tools/test_snow.gd` switches Seattle Low, Medium, High, Ultra, Low and High and checks
+the material's identity and the parameters each time.
 
 **Where there is snow.** `pr_snow_mask()` reads the terrain's colour map, which holds the exporters' flat colours. Snow is
 bright in all three channels and no warmer than grey, so the mask rises from 0 to 1 as the darkest channel goes from 0.38
@@ -3995,6 +4006,18 @@ attached by hand, compared with the map's own material:
 - On a beach on the Sound, at Red Square and beside Baker's road and rock, the sand, brick, granite, canopy, rock and
   asphalt stay as built and the snow round them changes.
 
+**Repeating the mask-at-0 check.** `pr_snow_scale` multiplies `pr_snow` after the mask and `pr_everywhere`, so
+`surface.set_light_params({"pr_snow_scale": 0.0})` gives the built ground's look through the spliced shader, with no edit
+to a shader (the V3 study's `pr_everywhere` is scaled to 0 too). Compare that view with the same view on Low, which has
+the map's own material, after a Godot or Terrain3D upgrade, since the `light()` for the ground outside the mask is a
+copy of Godot 4.7.2's. Every pixel should be within 1 of 255. `apply_light()` leaves `pr_snow_scale` and `pr_everywhere`
+as they are, so the check survives a change of light.
+
+**Lamps.** The blue of light that has travelled through the pack tints a sun's terminator and the edge of its shadow. A
+lamp's `ATTENUATION` is distance falloff, so `snow_light.gdshaderinc` applies that tint to a directional light only
+(`LIGHT_IS_DIRECTIONAL`), and street lamps (V7) light the snow without a blue ring at the edge of their pool. The snow's
+specular is scaled by `SPECULAR_AMOUNT`, as the ground's is.
+
 Median frame times at four still views, 300 frames each, the map's own material and the snow in turn three times, with
 other work on the machine (load 6.5 to 8.4). The middle of the three:
 
@@ -4006,10 +4029,12 @@ other work on the machine (load 6.5 to 8.4). The middle of the three:
 | Snow filling the frame, from eye height | 11.56 ms | 12.52 ms | 5.99 ms | 6.49 ms |
 
 The passes of one view differ by up to 1.5 ms, so read this as roughly 0 to 1.5 ms on High and under 1 ms on Low.
-Metal gives Godot no GPU timer here, and no moving ride has been timed.
+Metal gives Godot no GPU timer here, and no moving ride has been timed. The "Low, snow" column is the surface forced
+on for the measurement, which Low and Medium don't ship; it is what a custom Low mix with High shadows pays.
 
 `set_light_params()` sets the glints, the grain and the tint inside the pack, and `apply_light()` picks one of `day`,
-`morning`, `dusk` and `overcast`, the V3 study's values with `day` as `morning`. The shipped game has only `day` until V6
+`morning`, `dusk` and `overcast`, the V3 study's values with `day` as `morning`. A light first resets the parameters
+lights change to their `PARAMS` defaults, so going from a modified tint back to `day` restores it. The shipped game has only `day` until V6
 adds the others. The ski areas keep their plain snow until V16. Known limits: the grain covers the terrain alone, so
 roofs, decks, bridges and built features keep their flat snow, and the colour map's 2 m steps still show at the edge of a
 plaza or a road.

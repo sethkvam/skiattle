@@ -18,6 +18,7 @@ uniform float pr_glint = 1.0;      // glint strength; 0 turns them off
 uniform float pr_micro = 1.0;      // micro-normal strength
 uniform vec3 pr_sss : source_color = vec3(0.55, 0.78, 1.0);
 uniform float pr_everywhere = 0.0; // 1 dresses every pixel whatever its colour, as the V3 descents did
+uniform float pr_snow_scale = 1.0; // multiplies the whole snow; 0 leaves the built ground, to repeat the mask-at-0 check
 
 varying vec3 pr_wpos;        // world position, metres
 varying float pr_footprint;  // the pixel's size on the ground, metres

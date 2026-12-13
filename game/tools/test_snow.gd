@@ -6,12 +6,17 @@
 #   - a small Terrain3D dressed, undressed and dressed again: the map's own material comes back as it was, parameters
 #     included, and the V3 study's changes to the snow leave with it;
 #   - the fallbacks: no generated shader, or a changed one, leaves the map's material on;
-#   - Seattle dressed by seattle.gd with its heights as they were, then a second Seattle and Baker unchanged.
+#   - Seattle dressed by seattle.gd on High and Ultra and plain on Low and Medium, switched live between them: the map's own
+#     material comes back by identity, the surface's parameters go on again, a custom mix follows its shadow tier, and the
+#     V3 study's pinned surface stays through a preset change;
+#   - every colour a pipeline module paints on the ground is classified in this file, so a new one can't go unchecked;
+#   - Seattle's heights as they were, then a second Seattle and Baker unchanged.
 # Headless compiles no shader: look at the snow on a display after changing one.
 #   godot --headless --path game --script res://tools/test_snow.gd
 extends SceneTree
 
 const SnowSurface = preload("res://scripts/snow_surface.gd")
+const SettingsScript = preload("res://scripts/settings.gd")
 const Winter = preload("res://v3/winter.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
@@ -29,6 +34,9 @@ const NOT_SNOW := {
 ## Colman Dock's deck, the one ground paint written as a literal.
 const DOCK_FILE := "waterfront.py"
 const DOCK := "(?m)^    paint = \\[\\[\\[(\\d+), (\\d+), (\\d+)\\]"
+
+## Pipeline files that write `ground_paint`; a new one has to be added here, and its colours to the tables above.
+const PAINTERS := ["50_export_engine.py", "campus.py", "fremont.py", "gasworks.py", "seattle_center.py", "waterfront.py", "west_seattle.py"]
 
 var _ok := true
 
@@ -60,6 +68,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	_mask_checks()
+	_paint_checks()
 	var code: String = await _terrain_checks()
 	_splice_checks(code)
 	_fallback_checks(code)
@@ -79,6 +88,37 @@ func _mask_checks() -> void:
 			for key in group[0][file]:
 				_mask_check(mask, "%s %s" % [file, key], _find("(?m)^%s = \\((\\d+), (\\d+), (\\d+)\\)" % key, text), group[1])
 	_mask_check(mask, "%s Colman Dock" % DOCK_FILE, _find(DOCK, _pipeline(DOCK_FILE)), 0.0)
+
+
+## Every named colour the exporters define or a module hands them as `ground_paint` is in SNOW or NOT_SNOW above, so
+## _mask_checks() has classified it. A module that paints a colour nobody classified would otherwise be dressed or left
+## plain by whatever the mask happens to make of it.
+func _paint_checks() -> void:
+	var known := {}
+	for group in [SNOW, NOT_SNOW]:
+		for file in group:
+			for key in group[file]:
+				known[key] = true
+	var constant := RegEx.create_from_string("(?m)^([A-Z][A-Z_0-9]*) = \\(\\d+, \\d+, \\d+\\)")
+	var painted := RegEx.create_from_string("\\[list\\(([A-Z][A-Z_0-9]*)\\),")
+	var missing := []
+	var unlisted := []
+	for file in DirAccess.get_files_at(ProjectSettings.globalize_path("res://").path_join("../pipeline")):
+		if not file.ends_with(".py"):
+			continue
+		var text := _pipeline(file)
+		if file in [CITY, AREAS]:
+			for m in constant.search_all(text):
+				if not known.has(m.get_string(1)):
+					missing.append("%s %s" % [file, m.get_string(1)])
+		if text.contains("ground_paint"):
+			if not file in PAINTERS:
+				unlisted.append(file)
+			for m in painted.search_all(text):
+				if not known.has(m.get_string(1)):
+					missing.append("%s %s" % [file, m.get_string(1)])
+	_check("every ground colour of both exporters and the modules is classified (missing: %s)" % [missing], missing.is_empty())
+	_check("every pipeline file that writes ground_paint is one the check reads (not listed: %s)" % [unlisted], unlisted.is_empty())
 
 
 func _mask_check(mask: Expression, what: String, rgb: RegExMatch, want: float) -> void:
@@ -115,6 +155,13 @@ func _terrain_checks() -> String:
 			and _includes(terrain.material) == [1, 1] and _param(terrain.material, "bias_distance") == 321.0)
 	_check("attached again: the same surface", SnowSurface.attach(map) == surface and map.get_child_count() == 2)
 
+	surface.set_light_params({"pr_sss": Color(1, 0, 0), "pr_snow_scale": 0.5, "pr_everywhere": 0.25})
+	_check("day puts back the tint a light changed and leaves the scale and the study's setting alone", surface.apply_light("day")
+			and _param(terrain.material, "pr_sss") == SnowSurface.PARAMS.pr_sss and _param(terrain.material, "pr_snow_scale") == 0.5
+			and _param(terrain.material, "pr_everywhere") == 0.25 and surface.params.pr_sss == SnowSurface.PARAMS.pr_sss)
+	surface.set_light_params({"pr_snow_scale": 1.0, "pr_everywhere": 0.0})
+	_check("dusk, then day: the glints come back", surface.apply_light("dusk") and _param(terrain.material, "pr_glint") == 0.07
+			and surface.apply_light("day") and _param(terrain.material, "pr_glint") == 1.0)
 	_check("overcast: fewer glints", surface.apply_light("overcast") and _param(terrain.material, "pr_glint") == 0.1)
 	_check("a light or parameter it doesn't know changes nothing", not surface.apply_light("noon")
 			and not _sets(surface, {"pr_nonsense": 1.0}) and _param(terrain.material, "pr_glint") == 0.1)
@@ -149,6 +196,12 @@ func _splice_checks(code: String) -> void:
 	_check("nothing Terrain3D wrote is lost", once.replace(SnowSurface.SURFACE_INCLUDE + "\n\n", "").replace("\n" + SnowSurface.DRESS, "")
 			.replace("\n" + SnowSurface.LIGHT_INCLUDE + "\n", "") == code)
 	_check("spliced again: unchanged", SnowSurface.splice_shader_code(once) == once)
+	_check("one include without the other: no splice, not a second copy", SnowSurface.splice_shader_code(once.replace(SnowSurface.LIGHT_INCLUDE, "")) == ""
+			and SnowSurface.splice_shader_code(once.replace(SnowSurface.SURFACE_INCLUDE, "")) == ""
+			and SnowSurface.splice_shader_code(code + "\n" + SnowSurface.SURFACE_INCLUDE) == ""
+			and SnowSurface.splice_shader_code(code + "\n" + SnowSurface.LIGHT_INCLUDE) == "")
+	_check("pr_snow_scale scales the mask in the dressing and is declared by the include", SnowSurface.DRESS.contains("* pr_snow_scale;")
+			and FileAccess.get_file_as_string("res://shaders/snow.gdshaderinc").contains("uniform float pr_snow_scale = 1.0;"))
 	for anchor in [SnowSurface.FRAGMENT, SnowSurface.COLOR_MAP, SnowSurface.TAIL]:
 		_check("no \"%s\", or two: no splice" % anchor.strip_edges(), SnowSurface.splice_shader_code(code.replace(anchor, "")) == ""
 				and SnowSurface.splice_shader_code(code + anchor) == "")
@@ -193,6 +246,8 @@ func _map_checks() -> void:
 	var surface := city.get_node_or_null(SnowSurface.NODE)
 	if not _check("seattle.gd dresses Seattle", surface != null and surface.is_dressed() and _includes(terrain.material) == [1, 1]):
 		return
+	await _preset_checks(city, own, before)
+	surface = city.get_node(SnowSurface.NODE)
 	var dressed := _heights(terrain)
 	surface.free()
 	await process_frame
@@ -210,6 +265,47 @@ func _map_checks() -> void:
 	_check("Baker keeps its own material", baker.get_node_or_null(SnowSurface.NODE) == null
 			and not baker.get_node("Terrain3D").material.shader_override_enabled)
 	baker.free()
+
+
+## Seattle, loaded on High, switched live by the preset: plain on Low and Medium with the map's own material back (the
+## same object, as it was), dressed again with its parameters on High and Ultra, a custom mix by its shadow tier, and a
+## surface the V3 study pinned through a change, until the study leaves. Ends on High, as it began (not saved to disk).
+func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
+	var settings = get_root().get_node("Settings")
+	var terrain: Terrain3D = city.get_node("Terrain3D")
+	var rows := [["low", false], ["medium", false], ["high", true], ["ultra", true], ["low", false], ["high", true]]
+	for row in rows:
+		settings.values = SettingsScript.preset_values(row[0])
+		settings.apply()
+		var on: Node = city.get_node_or_null(SnowSurface.NODE)
+		var plain: bool = terrain.material == own and _state(own) == before
+		_check("%s: %s" % [row[0], "the snow surface, one of each include and its parameters on" if row[1] else "plain ground, the map's own material as it was"],
+				(on != null and on.is_dressed() and terrain.material != own and _includes(terrain.material) == [1, 1]
+				and _param(terrain.material, "pr_glint") == 1.0 and _param(terrain.material, "pr_snow_scale") == 1.0
+				and _param(terrain.material, "pr_sss") == SnowSurface.PARAMS.pr_sss) if row[1] else (on == null and plain))
+	for tier in ["low", "medium", "high", "ultra"]:
+		var mix := SettingsScript.preset_values("low")
+		mix.shadows = tier
+		settings.values = mix
+		settings.apply()
+		_check("a Low preset with %s shadows: %s" % [tier, "snow" if tier in ["high", "ultra"] else "plain"],
+				(city.get_node_or_null(SnowSurface.NODE) != null) == (tier in ["high", "ultra"]))
+	settings.values = SettingsScript.preset_values("low")
+	settings.apply()
+	var winter := Winter.new()
+	city.add_child(winter)
+	await winter._snow(city, "dusk")
+	var study: Node = city.get_node_or_null(SnowSurface.NODE)
+	_check("V3 stage 5 on Low: the snow, every pixel", study != null and study.is_dressed() and _param(terrain.material, "pr_everywhere") == 1.0)
+	settings.apply()
+	_check("and a preset change leaves it", city.get_node_or_null(SnowSurface.NODE) == study and study.is_dressed())
+	winter.free()
+	settings.apply()
+	_check("until the study leaves: plain ground again", city.get_node_or_null(SnowSurface.NODE) == null and terrain.material == own and _state(own) == before)
+	settings.values = SettingsScript.preset_values("high")
+	settings.apply()
+	var back: Node = city.get_node_or_null(SnowSurface.NODE)
+	_check("High: dressed again", back != null and back.is_dressed() and _param(terrain.material, "pr_everywhere") == 0.0)
 
 
 ## Terrain heights every 1.5 km across the city, as one array.
