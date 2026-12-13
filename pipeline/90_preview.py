@@ -9,6 +9,8 @@ Godot's filmic tonemap. The look is approximate. The camera and geometry are
 exact, so this is the check that every view is clear before anyone renders it.
 
 usage: 90_preview.py [scale] [file ...]   -> data/out/preview/<file>
+       90_preview.py --sites x,z,radius[,name] ...   -> data/out/preview/sites_<name>.png: the street sites
+           (57_street_sites.py) round a Godot point, over the same geometry seen from above, and their counts
 """
 import json
 import math
@@ -36,6 +38,13 @@ DECIDUOUS_RANGE = 1600.0             # and for the bare deciduous ones
 SHADOW_RANGE = 3000.0                # build_scene.gd directional_shadow_max_distance
 TERRAIN, SOUND, LAKE, BUILDING, BRIDGE, LANDMARK, TREE, BACKDROP = range(8)
 R_EFF = 6371000.0 / (1 - 0.13)       # Earth radius with standard refraction (backdrop.gdshader)
+# The window grid, by the names in game/scripts/facade_layout.gd (tools/check_copies.py keeps them equal).
+WINDOWS_OVER, CURTAIN_OVER = 0.2, 0.75
+FLOOR_M, CURTAIN_FLOOR_M = 3.4, 4.0
+BAY_M, CURTAIN_BAY_M = 3.2, 1.6
+OPEN_W, CURTAIN_OPEN_W = 0.45, 0.88
+OPEN_H, CURTAIN_OPEN_H = 0.5, 0.72
+OPEN_MID = 0.55
 
 
 def srgb_to_linear(c):
@@ -298,20 +307,24 @@ def pulse_coverage(x, a, b, w):
 
 
 def facade(pos, n, rgba, footprint):
-    """Wall albedo, roughness and metallic per hit, mirroring building.gdshader."""
+    """Wall albedo and window share per hit: the far tone of building.gdshader's plain wall and curtain wall.
+
+    The finishes of a building's class and ID (brick, stone, their bays, coated glass: task V5) aren't drawn: every
+    wall keeps its facade colour, with the landmarks' window grid and panes."""
     style = rgba[:, 3] / 255.0
+    curtain = style > CURTAIN_OVER
     wall = srgb_to_linear(rgba[:, :3] / 255.0)
     t = np.column_stack([-n[:, 2], n[:, 0]])
     t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
-    bay = np.where(style > 0.75, 1.6, 3.2)
-    floor_h = np.where(style > 0.75, 4.0, 3.4)
+    bay = np.where(curtain, CURTAIN_BAY_M, BAY_M)
+    floor_h = np.where(curtain, CURTAIN_FLOOR_M, FLOOR_M)
     u = (pos[:, 0] * t[:, 0] + pos[:, 2] * t[:, 1]) / bay
     v = pos[:, 1] / floor_h
-    wx = np.where(style > 0.75, 0.88, 0.45)
-    wy = np.where(style > 0.75, 0.72, 0.5)
+    wx = np.where(curtain, CURTAIN_OPEN_W, OPEN_W)
+    wy = np.where(curtain, CURTAIN_OPEN_H, OPEN_H)
     cu = pulse_coverage(u, 0.5 - wx / 2, 0.5 + wx / 2, footprint / bay)
-    cv = pulse_coverage(v, 0.55 - wy / 2, 0.55 + wy / 2, footprint / floor_h)
-    win = np.where(style > 0.2, cu * cv, 0.0)
+    cv = pulse_coverage(v, OPEN_MID - wy / 2, OPEN_MID + wy / 2, footprint / floor_h)
+    win = np.where(style > WINDOWS_OVER, cu * cv, 0.0)
     glass = srgb_to_linear(np.array([0.13, 0.17, 0.22]))
     alb = wall * (1 - win[:, None]) + glass * win[:, None]
     return alb, win
@@ -395,8 +408,92 @@ def render(scene, look, shot, scale):
     return img, stats
 
 
+# ---------------------------------------------------------------- sites ------
+
+def site_plan(scene, x, z, r, px=1400):
+    """A square of the city from straight above, north up, with the street sites drawn on it: green walls took a
+    site (yellow where its clearance is uncertain), red ones were turned down, blue rings are the roofs' free
+    circles, and the grey grid is the cells. Returns the image and {what: count} over the square."""
+    from collections import Counter
+    from PIL import ImageDraw
+    folder = GAME / "assets" / "street_sites"
+    index = json.loads((folder / "index.json").read_text())
+    cell, per_tile, tiles = index["grid"]["cell_m"], index["tile_cells"], {}
+    scene.build(np.array([x, 0.0, z]))
+    u = (np.arange(px) + 0.5) / px * 2 - 1
+    X, Z = np.meshgrid(x + r * u, z + r * u)
+    d = np.tile(np.array([[0.0, -1.0, 0.0]]), (px * px, 1))
+    t, prim, n = scene.cast(np.column_stack([X.ravel(), np.full(px * px, 3000.0), Z.ravel()]), d)
+    g = np.where(np.isfinite(t), scene.G[prim], SOUND)
+    j = np.clip(((X.ravel() - scene.ip[0]) / scene.sp).round().astype(int), 0, scene.color.shape[1] - 1)
+    i = np.clip(((Z.ravel() - scene.ip[1]) / scene.sp).round().astype(int), 0, scene.color.shape[0] - 1)
+    rgb = scene.color[i, j].astype(float)
+    rgb[g == BUILDING] = (150, 152, 158)
+    rgb[np.isin(g, [LANDMARK, BRIDGE])] = (186, 160, 130)
+    rgb[np.isin(g, [SOUND, LAKE])] = (71, 97, 112)
+    rgb *= np.clip(0.62 + 0.45 * (n @ np.array([-0.45, 0.77, -0.45])), 0.45, 1.0)[:, None]
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8).reshape(px, px, 3))
+    draw, s = ImageDraw.Draw(img), px / (2 * r)
+
+    def at(a, b):
+        return (a - x + r) * s, (b - z + r) * s
+
+    def wall(a, b, nx, nz, w, colour):
+        h = w / 2 - 0.3
+        draw.line([at(a - nz * h, b + nx * h), at(a + nz * h, b - nx * h)], fill=colour, width=4)
+        draw.line([at(a, b), at(a + 3 * nx, b + 3 * nz)], fill=colour, width=2)
+
+    lo = [int((c - r) // cell) for c in (x, z)]
+    hi = [int((c + r) // cell) for c in (x, z)]
+    for k in range(lo[0], hi[0] + 1):
+        draw.line([at(k * cell, z - r), at(k * cell, z + r)], fill=(120, 124, 132))
+    for k in range(lo[1], hi[1] + 1):
+        draw.line([at(x - r, k * cell), at(x + r, k * cell)], fill=(120, 124, 132))
+
+    def inside(a, b):
+        return abs(a - x) <= r and abs(b - z) <= r
+
+    count, rejects = Counter(), PREVIEW / "street_sites_rejects.json"
+    if rejects.exists():
+        for a, b, why, w, nx, nz in json.loads(rejects.read_text()):
+            if inside(a, b):
+                count[why] += 1
+                wall(a, b, nx, nz, w, (214, 48, 49))
+    else:
+        print("no street_sites_rejects.json: run 57_street_sites.py --rejects ../data/out/preview/street_sites_rejects.json", flush=True)
+    for cx in range(lo[0], hi[0] + 1):
+        for cz in range(lo[1], hi[1] + 1):
+            t = (cx // per_tile, cz // per_tile)
+            if t not in tiles:
+                f = folder / f"tile_{t[0]}_{t[1]}.json"
+                tiles[t] = json.loads(f.read_text())["cells"] if f.exists() else {}
+            got = tiles[t].get(f"{cx},{cz}", {"sites": [], "roofs": []})
+            for q in got["roofs"]:
+                if inside(q["at"][0], q["at"][2]):
+                    count["roofs"] += 1
+                    (a, b), w = at(q["at"][0], q["at"][2]), q["radius_m"] * s
+                    draw.ellipse([a - w, b - w, a + w, b + w], outline=(40, 110, 200), width=2)
+            for q in got["sites"]:
+                if inside(q["at"][0], q["at"][2]):
+                    count["sites"] += 1
+                    count["uncertain"] += q["uncertain"]
+                    wall(q["at"][0], q["at"][2], *q["normal"], q["width_m"], (214, 170, 20) if q["uncertain"] else (20, 140, 60))
+    return img, dict(count.most_common())
+
+
 def main():
     args = sys.argv[1:]
+    if args[:1] == ["--sites"]:
+        scene = Scene()
+        scene.trees = []            # their crowns would hide the walls
+        PREVIEW.mkdir(parents=True, exist_ok=True)
+        for k, spot in enumerate(args[1:]):
+            x, z, r, *name = spot.split(",")
+            f = PREVIEW / f"sites_{name[0] if name else k}.png"
+            img, count = site_plan(scene, float(x), float(z), float(r))
+            img.save(f)
+            print(f"{f.name}: {count}", flush=True)
+        return
     scale = float(args.pop(0)) if args and args[0].replace(".", "").isdigit() else 0.5
     shots = json.loads((GAME / "captures.json").read_text())
     if args:

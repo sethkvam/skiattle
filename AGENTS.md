@@ -57,6 +57,7 @@ Check `tools/` before writing a script for one of these; each is one agents kept
 - **Data lives only in the main checkout.** A worktree starts empty; run
   `tools/link_main_data.sh` first. `game/manifest.json` paths point at the main checkout.
   `make library` builds the Central Library's inside on a built city, and the gate fails without it.
+  `make city FROM=57` (about 80 s) builds the street kits' sites in `game/assets/street_sites/`, and the `street_detail` step fails without them.
 - **A scene must match the files it was built from.** `tools/check_scenes.py` runs before
   the gate's first ride, quick mode included, and fails on a `.tscn` with no `built_from` stamp, on an input
   that moved, or on a manifest behind its baseline. Its last line is the one command to run: for no

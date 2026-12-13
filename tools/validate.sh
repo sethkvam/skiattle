@@ -105,12 +105,12 @@ run_step() { # run_step <name> <command...>: a step that isn't Godot
 	echo "    $name in $(elapsed "$t0")"
 }
 
-sound_same() { # the rides with and without the sound layer, frame for frame
-	if ! cmp "$logdir/sound_on.trace" "$logdir/sound_off.trace"; then
-		echo "validate: the sound layer moved the ride: $logdir/sound_on.trace against sound_off.trace"
+same_ride() { # same_ride <trace> <what>: the rides with and without it, <trace>_on.trace and <trace>_off.trace, frame for frame
+	if ! cmp "$logdir/$1_on.trace" "$logdir/$1_off.trace"; then
+		echo "validate: $2 moved the ride: $logdir/$1_on.trace against $1_off.trace"
 		return 1
 	fi
-	echo "ride trace the same with and without sound: $(wc -l <"$logdir/sound_on.trace" | tr -d ' ') frames"
+	echo "ride trace the same with and without $2: $(wc -l <"$logdir/$1_on.trace" | tr -d ' ') frames"
 }
 
 run_godot() { # run_godot <name> <timeout-s> <args...>
@@ -254,6 +254,8 @@ run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot contracts 120 --script res://tools/test_contracts.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
+# The near-detail cells round the camera on a made-up provider, with no map loaded (task V12): about 1 s.
+run_godot visual_cells 120 --script res://tools/test_visual_cells.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# Every city course must pass (test_runs.gd exits 1 on any failure): 12 hand-picked runs,
@@ -294,6 +296,14 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot map_labels 300 --script res://tools/test_map_labels.gd
 	run_godot puget_sound 300 --script res://tools/test_puget_sound.gd
 	run_godot walker 600 --script res://tools/test_walker.gd
+	# Every building's class and ID, and the window layout the shader, the walker and the street kits share (task V5).
+	run_godot facades 300 --script res://tools/test_facades.gd
+	# The streamed winter crowns on Seattle's own tree tiles (task V13): who draws each tree, the hand-over on a ride through
+	# Interlaken, the presets and leaving with tasks running: about 25 s, most of it Seattle's load.
+	run_godot winter_trees 300 --script res://tools/test_winter_trees.gd
+	# The street kits on V14's sites (task V7): what each site gets, four places in Seattle against the drawn windows, the cap on
+	# the lamps, the lights both ways, and leaving in the middle of builds: about 17 s, 5 s of it Seattle's load.
+	run_godot street_detail 300 --script res://tools/test_street_detail.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
@@ -308,11 +318,33 @@ if [ "$mode" = all ]; then
 		run_godot "tree_collision_$area" 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe_$area.json"
 	done
 	run_godot settings 300 --script res://tools/test_settings.gd
+	# Seattle's snow surface (task V10): the mask on the exporters' colours, the splice, its teardown and its fallbacks,
+	# and the preset switch: about 20 s, most of it loading Seattle and Baker. The timeout leaves room for a loaded machine.
+	run_godot snow 300 --script res://tools/test_snow.gd
+	# The player's tracks and powder (task V11): the six profiles, the ring and the settings on a rider set by hand, the
+	# cut on Seattle's slopes, bridges, piers, roofs and a kicker, then the same two rides through the Ride node with the
+	# tracks gone: about 20 s each. The ride runs can't see the tracks: test_runs.gd takes the Ride node out.
+	run_godot snow_contact 300 --script res://tools/test_snow_contact.gd -- --trace "$logdir/snow_contact_on.trace"
+	run_godot snow_contact_off 300 --script res://tools/test_snow_contact.gd -- --off --trace "$logdir/snow_contact_off.trace"
+	run_step snow_contact_same same_ride snow_contact "the tracks"
+	# Seattle's light (task V6): every light on every preset, the snowfall under four cameras, the V3 study over each light,
+	# and the environment the maps share left alone by Seattle and Baker: about 20 s, half of it loading them.
+	run_godot city_light 300 --script res://tools/test_city_light.gd
+	# Every layer of the look at once (task V8): the trees and the street kits streaming together on both V3 routes, the
+	# order things fade in, every preset in every light, and Seattle, Baker and Seattle again with nothing left over: about 47 s.
+	run_godot one_look 300 --script res://tools/test_one_look.gd
+	# The winter pass on the ski areas (task V16): the ground, the trees, the tracks and the presets of each, on a round of
+	# Seattle, Baker, Stevens, Crystal and Seattle with nothing left over: about 40 s. Then its six rides again on Low, which
+	# has none of the pass. The ride runs can't compare the two: test_runs.gd takes out only the Ride node, and the tracks with
+	# it, while resort.gd still attaches the snow's surface and the crowns on the preset the run has.
+	run_godot resort_winter 300 --script res://tools/test_resort_winter.gd -- --trace "$logdir/resort_winter_on.trace"
+	run_godot resort_winter_off 300 --script res://tools/test_resort_winter.gd -- --off --trace "$logdir/resort_winter_off.trace"
+	run_step resort_winter_same same_ride resort_winter "the winter pass"
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
 	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
 	run_godot sound_off 300 --script res://tools/test_sound.gd -- --no-sound --trace "$logdir/sound_off.trace"
-	run_step sound_same sound_same
+	run_step sound_same same_ride sound "the sound layer"
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
 	run_godot resort_events 900 --script res://tools/test_resort_events.gd
 	run_godot heli 600 --script res://tools/test_heli.gd

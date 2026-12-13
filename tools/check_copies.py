@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Verify that numeric constants copied into the pipeline match the game's definitions.
+"""Verify that numeric constants copied into the pipeline and the shaders match the game's definitions.
 
 Usage:
     python3 -I tools/check_copies.py [root]
 
 Pipeline scripts cannot import GDScript directly, so shared physics and geometry
 constants (such as course elevation offset, landing thresholds, climb pace, floor snap,
-and elevator settle time) are copied by name. This script parses both sides as text
-without launching Godot and exits with status 1 if any copy diverges from the game.
+and elevator settle time) are copied by name. A shader cannot import it either, so
+building.gdshader holds copies of the window grid and finishes in facade_layout.gd (V5).
+This script parses both sides as text without launching Godot and exits with status 1
+if any copy diverges from the game.
 Pass an alternate checkout path as root when testing against modified copies.
 """
 import ast
@@ -16,8 +18,10 @@ import os
 import re
 import sys
 
-# (pipeline file, its name for the copy, the game's file or files, the game's name). A game glob of profiles means
-# every riding profile (riders/*.tres but the skins), which all push and glide alike.
+FACADE = "game/scripts/facade_layout.gd"
+
+# (the copy's file, its name for the copy, the game's file or files, the game's name). A game glob of profiles means
+# every riding profile (riders/*.tres but the skins), which all push and glide alike. A dotted name is a dict's entry.
 COPIES = [
     ("pipeline/51_runs.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
     ("pipeline/r40_runs.py", "LINE_OVER_M", "game/scripts/course.gd", "LINE_OVER_M"),
@@ -32,13 +36,34 @@ COPIES = [
     ("pipeline/51_runs.py", "CLIMB_V", "game/scripts/rider.gd", "CLIMB_V"),
     ("pipeline/r40_runs.py", "CLIMB_V", "game/scripts/rider.gd", "CLIMB_V"),
     ("pipeline/51_runs.py", "START_M", "game/tools/test_runs.gd", "START_M"),
+    ("pipeline/57_street_sites.py", "STOP_M", "game/scripts/maps.gd", "STOP_RADIUS"),
+    ("pipeline/57_street_sites.py", "DEPTH_M", "game/scripts/street_kits.gd", "DEPTH_M"),
     ("pipeline/r40_runs.py", "PUSH_MS2", "game/riders/*.tres", "skate"),
     ("pipeline/r40_runs.py", "MU_GLIDE", "game/riders/*.tres", "mu_glide"),
+    ("pipeline/building_id.py", "CLASS_CODES.landmark", FACADE, "CLASS_LANDMARK"),
+    ("pipeline/building_id.py", "CLASS_CODES.blank", FACADE, "CLASS_BLANK"),
+    ("pipeline/building_id.py", "CLASS_CODES.house", FACADE, "CLASS_HOUSE"),
+    ("pipeline/building_id.py", "CLASS_CODES.midrise", FACADE, "CLASS_MIDRISE"),
+    ("pipeline/building_id.py", "CLASS_CODES.curtain", FACADE, "CLASS_CURTAIN"),
+    ("pipeline/building_id.py", "CLASS_BITS", FACADE, "CLASS_BITS"),
+    ("pipeline/building_id.py", "LOW_BITS", FACADE, "LOW_BITS"),
 ]
+# The CPU preview draws the plain wall and the curtain wall; the shader draws every finish.
+PREVIEW_FACADE = ["WINDOWS_OVER", "CURTAIN_OVER", "FLOOR_M", "CURTAIN_FLOOR_M", "BAY_M", "CURTAIN_BAY_M",
+                  "OPEN_W", "CURTAIN_OPEN_W", "OPEN_H", "CURTAIN_OPEN_H", "OPEN_MID"]
+SHADER_FACADE = PREVIEW_FACADE + [
+    "CLASS_BLANK", "CLASS_HOUSE", "CLASS_MIDRISE", "CLASS_CURTAIN", "CLASS_BITS", "LOW_BITS",
+    "FINISH_NEUTRAL", "FINISH_PAINTED", "FINISH_BRICK", "FINISH_STONE", "FINISH_GLASS", "BRICK_BELOW", "STONE_OVER",
+    "BRICK_BAY_M", "STONE_BAY_M", "BRICK_OPEN_W", "STONE_OPEN_H", "ARCH_DROP", "ARCH_RED", "MIX_A", "MIX_B"]
+COPIES += [("pipeline/90_preview.py", name, FACADE, name) for name in PREVIEW_FACADE]
+COPIES += [("game/shaders/building.gdshader", name, FACADE, name) for name in SHADER_FACADE]
 
 
 def python_numbers(path):
-    """Return top-level numeric literal assignments in a Python file as a name-to-float map."""
+    """Return top-level numeric literal assignments in a Python file as a name-to-float map.
+
+    A dict of them, such as CLASS_CODES = {"house": 2}, gives CLASS_CODES.house.
+    """
     with open(path, encoding="utf-8") as f:
         tree = ast.parse(f.read(), path)
     out = {}
@@ -50,9 +75,23 @@ def python_numbers(path):
             if isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple):
                 pairs = list(zip(target.elts, node.value.elts))
             for t, v in pairs:
-                if isinstance(t, ast.Name) and isinstance(v, ast.Constant) and isinstance(v.value, (int, float)):
-                    out[t.id] = float(v.value)
+                if not isinstance(t, ast.Name):
+                    continue
+                entries = [(t.id, v)]
+                if isinstance(v, ast.Dict):
+                    entries = [(f"{t.id}.{k.value}", e) for k, e in zip(v.keys, v.values) if isinstance(k, ast.Constant)]
+                for name, e in entries:
+                    if isinstance(e, ast.Constant) and isinstance(e.value, (int, float)):
+                        out[name] = float(e.value)
     return out
+
+
+def shader_numbers(path):
+    """Return the numeric literal constants of a Godot shader, leaving expressions out as game_numbers() does."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    pattern = r"(?m)^const (?:float|int|uint) (\w+) = (-?[0-9.]+(?:e-?[0-9]+)?)u?;\s*(?://.*)?$"
+    return {m.group(1): float(m.group(2)) for m in re.finditer(pattern, text)}
 
 
 def game_numbers(path):
@@ -77,7 +116,7 @@ def game_files(root, spec):
 
 
 def main():
-    """Compare every configured pipeline constant against its game source and report mismatches."""
+    """Compare every configured copy against its game source and report mismatches."""
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
     bad = []
     seen = 0
@@ -89,7 +128,7 @@ def main():
         return cache[rel]
 
     for py, py_name, game_spec, game_name in COPIES:
-        mine = numbers(py, python_numbers).get(py_name)
+        mine = numbers(py, shader_numbers if py.endswith(".gdshader") else python_numbers).get(py_name)
         if mine is None:
             bad.append(f"{py} has no number {py_name}: its copy of {game_name} ({game_spec}) is gone or not a literal")
             continue
@@ -107,9 +146,9 @@ def main():
     for line in bad:
         print("check_copies: " + line)
     if bad:
-        print(f"check_copies: {len(bad)} of the pipeline's copies of the game's numbers are off")
+        print(f"check_copies: {len(bad)} of the copies of the game's numbers are off")
         return 1
-    print(f"check_copies: the pipeline's {len(COPIES)} copies of the game's numbers match it in {seen} places")
+    print(f"check_copies: the pipeline's and the shaders' {len(COPIES)} copies of the game's numbers match it in {seen} places")
     return 0
 
 

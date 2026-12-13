@@ -1,7 +1,8 @@
 #!/bin/sh
-# Integration test suite for CLI tools under tools/ (runs without Godot or map data).
+# Integration test suite for CLI tools under tools/ (runs without Godot or map data; needs .tools/env).
 # Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
-# and check_copies.py using synthetic fixtures and a stub Godot binary.
+# check_copies.py, v3_compare.py and the pipeline's building_id.py and 57_street_sites.py using synthetic fixtures and
+# a stub Godot binary.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -209,6 +210,8 @@ rc=0
 tools/pipeline.sh city --from nope --dry-run >"$work/p" 2>&1 || rc=$?
 check "an unknown step exits 2 and lists them" test "$rc" -eq 2
 check "the list of steps shows" says "$work/p" '51_runs.py'
+tools/pipeline.sh city --from 57 --dry-run >"$work/p"
+check "the street sites are a step of their own, after the scene" test "$(cat "$work/p")" = 'cd pipeline && ../.tools/env/bin/python 57_street_sites.py'
 
 # --- tools/count_courses.py
 fake=$work/fake
@@ -224,11 +227,13 @@ check "an area at its baseline passes" says "$work/cc" 'baker: 2 courses, baseli
 # --- tools/check_copies.py: this checkout, then a copy of what it reads with one side changed alone (task I10)
 python3 -I tools/check_copies.py >"$work/copies" || check "the pipeline's copies match the game on this checkout" false
 copies=$work/copies_tree
-mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies/game/riders"
+mkdir -p "$copies/pipeline" "$copies/game/scripts" "$copies/game/tools" "$copies/game/riders" "$copies/game/shaders"
 cp pipeline/51_runs.py pipeline/r40_runs.py pipeline/r41_banked_slalom.py pipeline/secret_library.py pipeline/secret_suzzallo.py \
-	pipeline/secret_needle.py pipeline/market.py \
+	pipeline/secret_needle.py pipeline/market.py pipeline/building_id.py pipeline/90_preview.py pipeline/57_street_sites.py \
 	"$copies/pipeline/"
-cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd "$copies/game/scripts/"
+cp game/scripts/course.gd game/scripts/rider.gd game/scripts/secrets.gd game/scripts/facade_layout.gd game/scripts/maps.gd game/scripts/street_kits.gd \
+	"$copies/game/scripts/"
+cp game/shaders/building.gdshader "$copies/game/shaders/"
 cp game/tools/test_runs.gd "$copies/game/tools/"
 cp game/riders/*.tres "$copies/game/riders/"
 python3 -I tools/check_copies.py "$copies" >"$work/copies" || check "a copy of the files reads the same" false
@@ -253,6 +258,26 @@ rc=0
 python3 -I tools/check_copies.py "$copies" >"$work/copies" || rc=$?
 check "a game constant turned into an expression exits 1" test "$rc" -eq 1
 check "it reads as no number" says "$work/copies" "course.gd has no number LINE_OVER_M"
+cp game/scripts/course.gd "$copies/game/scripts/"
+sed 's/^const float BRICK_BAY_M = 3\.9;/const float BRICK_BAY_M = 4.2;/' game/shaders/building.gdshader >"$copies/game/shaders/building.gdshader"
+sed 's/"house": 2,/"house": 5,/' pipeline/building_id.py >"$copies/pipeline/building_id.py"
+rc=0
+python3 -I tools/check_copies.py "$copies" >"$work/copies" || rc=$?
+check "a shader and a class code changed alone exit 1" test "$rc" -eq 1
+check "it names the shader's number" says "$work/copies" "building.gdshader's BRICK_BAY_M is 4.2 but game/scripts/facade_layout.gd's BRICK_BAY_M is 3.9"
+check "it names the class code" says "$work/copies" "building_id.py's CLASS_CODES.house is 5 but"
+check "it names nothing else" says "$work/copies" "^check_copies: 2 of the copies"
+
+# --- tools/v3_compare.py (task V9): saved-pass fixtures for the parser and the comparison, and the whole command line
+# against a stub Godot that prints what game/v3/descent.gd prints (a timeout, a script error, a short recording)
+python3 -I tools/test_v3_compare.py >"$work/v3_compare" 2>&1 || { cat "$work/v3_compare" >&2; check "v3_compare's tests pass" false; }
+
+# --- pipeline/building_id.py (task V5): tiers, parts, nested outlines, reordered rows, the range guard and the UV encoding,
+# on fixtures. It needs the pipeline's numpy and geopandas, so it runs in the conda environment, as the gate's returnkit does.
+.tools/env/bin/python -I pipeline/test_building_id.py >"$work/building_id" 2>&1 || { cat "$work/building_id" >&2; check "building_id's tests pass" false; }
+
+# --- pipeline/57_street_sites.py (task V14): made-up streets, buildings and roofs, one fixture for each rule
+.tools/env/bin/python -I pipeline/test_street_sites.py >"$work/street_sites" 2>&1 || { cat "$work/street_sites" >&2; check "the street sites' tests pass" false; }
 
 [ "$failed" -eq 0 ] || { echo "test_tools: failed; files in $work" >&2; exit 1; }
 rm -rf "$work"

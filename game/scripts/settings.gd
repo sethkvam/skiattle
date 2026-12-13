@@ -2,23 +2,26 @@ extends Node
 ## Graphics and audio settings autoload ("Settings").
 ##
 ## Manages window configuration, 3D render scale and upscaler, anti-aliasing, shadow quality,
-## ambient occlusion, indirect lighting, sky model, and audio bus volumes, with Low, Medium, High,
-## and Ultra graphics presets. Settings persist in `user://settings.json` and are presented in
+## ambient occlusion, indirect lighting, sky model, Seattle's light, and audio bus volumes, with Low,
+## Medium, High, and Ultra graphics presets. Settings persist in `user://settings.json` and are presented in
 ## `scripts/settings_screen.gd`.
 ##
 ## All settings apply dynamically at runtime to the window, root viewport, audio buses, and every
-## map scene's `Sun` and `WorldEnvironment` nodes as scenes enter the tree. Scene files and
-## `assets/environment.tres` are never modified on disk. Solar direction is computed per map by
-## `scripts/sun.gd`.
+## map scene's `Sun` and `WorldEnvironment` nodes as scenes enter the tree. `scripts/city_light.gd` gives
+## each map its own copy of `assets/environment.tres`, so neither that file nor the resource the maps share
+## is ever changed. Solar direction is computed per map by `scripts/sun.gd`.
 ##
 ## The Medium preset matches the baseline look of the built scenes (full resolution, 4x MSAA, four
 ## shadow cascades over 3 km, procedural sky, and no ambient occlusion). High and Ultra add tighter
-## shadow cascades, screen-space ambient occlusion, physical sky scattering, and indirect lighting.
+## shadow cascades, screen-space ambient occlusion, physical sky scattering, and indirect lighting, and light
+## Seattle for the blue hour.
 ##
 ## Environment variable overrides:
 ## - `SKIATTLE_PRESET=<low|medium|high|ultra>` applies that preset for the current run without
 ##   overwriting the saved file. Any setting edited in the UI during an overridden run patches only
 ##   the modified keys over the file's existing values.
+## - `SKIATTLE_LIGHT=<day|dusk|morning|overcast>` applies that light for the current run, over the saved file's or
+##   `SKIATTLE_PRESET`'s, and leaves the file alone in the same way. An unknown light is ignored with a warning.
 ## - `SKIATTLE_WINDOW=<windowed|fullscreen|exclusive_fullscreen>` overrides window mode for the run
 ##   (useful when headless or automated captures require exact 1920x1080 dimensions without desktop
 ##   taskbar clamping).
@@ -26,6 +29,8 @@ extends Node
 ## Preloaded solar position helper, also read by `settings_screen.gd` for display metadata.
 const Sun = preload("res://scripts/sun.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
+const SnowSurface = preload("res://scripts/snow_surface.gd")
+const CityLight = preload("res://scripts/city_light.gd")
 const SettingsScreen = preload("res://scripts/settings_screen.gd")
 
 ## Emitted after apply() updates the window, audio buses, renderer, and loaded maps.
@@ -57,6 +62,7 @@ const OPTIONS := {
 	"ao": ["off", "low", "medium", "high"],
 	"ssil": [false, true],
 	"sky": ["procedural", "physical"],
+	"light": ["day", "dusk", "morning", "overcast"],
 	"volume_master": VOLUMES,
 	"volume_effects": VOLUMES,
 	"volume_wind": VOLUMES,
@@ -73,13 +79,13 @@ const MUTED_DB := -80.0
 ## Graphics setting bundles for each named preset.
 const PRESETS := {
 	"low": {"render_scale": 0.67, "upscaler": "fsr", "msaa": "off", "taa": false, "screen_aa": "fxaa",
-			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "sky": "procedural"},
+			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "sky": "procedural", "light": "day"},
 	"medium": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": false, "screen_aa": "off",
-			"shadows": "medium", "shadow_distance": 3000.0, "ao": "off", "ssil": false, "sky": "procedural"},
+			"shadows": "medium", "shadow_distance": 3000.0, "ao": "off", "ssil": false, "sky": "procedural", "light": "day"},
 	"high": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": false, "screen_aa": "off",
-			"shadows": "high", "shadow_distance": 3000.0, "ao": "medium", "ssil": false, "sky": "physical"},
+			"shadows": "high", "shadow_distance": 3000.0, "ao": "medium", "ssil": false, "sky": "physical", "light": "dusk"},
 	"ultra": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": true, "screen_aa": "off",
-			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "sky": "physical"},
+			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "sky": "physical", "light": "dusk"},
 }
 ## Directional shadow quality tiers: atlas size in pixels, cascade split mode, normalized cascade
 ## split distances, split blending, soft filter quality, and solar angular diameter in degrees
@@ -95,6 +101,22 @@ const SHADOW := {
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "angular": 0.0},
 	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.015, 0.06, 0.25],
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.53},
+}
+## Shadow tiers at which a map's ground wears the snow surface (tasks V10, V16). It follows the shadow setting, as the
+## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
+## Medium keep the plain ground as built.
+const SNOW_SURFACE_SHADOWS := ["high", "ultra"]
+## Shadow tiers at which a light brings its falling snow (task V6), by the same rule. Its sky, sun, haze and lit windows are
+## every preset's; Low and Medium light flat panes (`FACADE_DETAIL`), which costs no draw call.
+const LIGHT_EFFECTS_SHADOWS := ["high", "ultra"]
+## What the city's buildings (`shaders/building.gdshader`, task V5) spend on their windows, by shadow quality, which is what
+## separates the presets' frame budgets: the room behind each pane (`interiors`, one ray against a box per pixel of a near
+## window) and each pane's tilt (`pane_wobble`). Low and Medium keep the built scenes' flat windows; High and Ultra turn both on.
+const FACADE_DETAIL := {
+	"low": {"interiors": 0.0, "pane_wobble": 0.0},
+	"medium": {"interiors": 0.0, "pane_wobble": 0.0},
+	"high": {"interiors": 1.0, "pane_wobble": 1.0},
+	"ultra": {"interiors": 1.0, "pane_wobble": 1.0},
 }
 ## Screen-space ambient occlusion quality tiers mapping to RenderingServer quality and resolution.
 const AO := {
@@ -129,7 +151,8 @@ const WINDOW_MODE := {"windowed": Window.MODE_WINDOWED, "fullscreen": Window.MOD
 var path := PATH
 ## Active dictionary of validated setting keys and values.
 var values := {}
-## Result of the most recent load: "ok", "missing", "unreadable", or "env".
+## Result of the most recent load: "ok", "missing", "unreadable", or "env" when SKIATTLE_PRESET or SKIATTLE_LIGHT set
+## part of `values`, which `_save_change()` then keeps out of the file.
 var load_status := ""
 ## Solar position dictionary last computed by `Sun.for_map()` for the active map, plus its `map` key.
 var sun := {}
@@ -145,7 +168,7 @@ func _ready() -> void:
 
 
 ## Loads startup settings, honoring `SKIATTLE_PRESET` when set to a valid preset name or reading
-## from `path` otherwise.
+## from `path` otherwise, then puts `SKIATTLE_LIGHT` over either.
 func load_initial() -> void:
 	var forced := OS.get_environment("SKIATTLE_PRESET").to_lower()
 	if forced in PRESET_NAMES:
@@ -153,6 +176,19 @@ func load_initial() -> void:
 		load_status = "env"
 	else:
 		load_file()
+	var light := forced_light()
+	if light != "":
+		values.light = light
+		load_status = "env"
+
+
+## Returns the light `SKIATTLE_LIGHT` asks for, or "" when it is unset or names none of `OPTIONS.light`.
+static func forced_light() -> String:
+	var light := OS.get_environment("SKIATTLE_LIGHT").to_lower()
+	if light != "" and not light in OPTIONS.light:
+		push_warning("settings: no light %s in SKIATTLE_LIGHT (%s)" % [light, ", ".join(OPTIONS.light)])
+		return ""
+	return light
 
 
 ## Returns a complete settings dictionary for `preset_name` combined with display and sound defaults.
@@ -171,6 +207,16 @@ static func matching_preset(v: Dictionary) -> String:
 	return "custom"
 
 
+## Returns true when settings `v` give a map's ground the snow surface.
+static func wants_snow_surface(v: Dictionary) -> bool:
+	return v.get("shadows") in SNOW_SURFACE_SHADOWS
+
+
+## Returns true when settings `v` pay for a light's falling snow.
+static func wants_light_effects(v: Dictionary) -> bool:
+	return v.get("shadows") in LIGHT_EFFECTS_SHADOWS
+
+
 ## Returns the index of `value` in `OPTIONS[key]`, or -1 if invalid.
 ## Numeric choices compare approximately so integers and JSON floats match cleanly.
 static func option_index(key: String, value) -> int:
@@ -187,7 +233,7 @@ static func option_index(key: String, value) -> int:
 
 ## Loads `path` into `values` and updates `load_status`.
 ## Missing or unreadable files fall back to DEFAULT_PRESET, and invalid individual keys fall back
-## to their default preset value.
+## to their default preset value, except the light (`read_file()`).
 func load_file() -> void:
 	var read := read_file(path)
 	values = read.values
@@ -195,7 +241,8 @@ func load_file() -> void:
 
 
 ## Reads and validates a settings JSON file at `p`, returning `{values, status}` where `status` is
-## "ok", "missing", or "unreadable".
+## "ok", "missing", or "unreadable". A file with no light, as every one saved before V6, or an unknown one takes the
+## light of the preset it names, and the day for a custom mix, so a saved Medium stays Medium.
 static func read_file(p: String) -> Dictionary:
 	var v := preset_values(DEFAULT_PRESET)
 	# Call WholeFile.read_json() before file_exists() so an interrupted rename temp file is recovered.
@@ -204,6 +251,8 @@ static func read_file(p: String) -> Dictionary:
 		return {"values": v, "status": "missing"}
 	if not (d is Dictionary and d.get("values") is Dictionary):
 		return {"values": v, "status": "unreadable"}
+	var named = d.get("preset")
+	v.light = PRESETS[named].light if named is String and PRESETS.has(named) else "day"
 	for key in OPTIONS:
 		var i := option_index(key, d.values.get(key))
 		if i >= 0:
@@ -223,8 +272,8 @@ func _write(v: Dictionary) -> bool:
 	return true
 
 
-# Saves updated settings to disk. Under SKIATTLE_PRESET, only the keys explicitly changed by the
-# player are patched onto the file's existing values so the temporary preset never overwrites disk.
+# Saves updated settings to disk. Under SKIATTLE_PRESET or SKIATTLE_LIGHT, only the keys explicitly changed by the
+# player are patched onto the file's existing values so the temporary ones never overwrite disk.
 func _save_change(keys: Array) -> bool:
 	if load_status != "env":
 		return save_file()
@@ -321,17 +370,43 @@ static func resolution_size(res: String) -> Vector2i:
 	return Vector2i(int(p[0]), int(p[1]))
 
 
-## Applies solar orientation, shadow cascades, and environment settings to a loaded map scene root.
+## The building shader's `interiors` and `pane_wobble` for the current shadow quality (FACADE_DETAIL).
+func facade_detail() -> Dictionary:
+	return FACADE_DETAIL.get(values.get("shadows", ""), FACADE_DETAIL.medium)
+
+
+## Applies solar orientation, shadow cascades, and environment settings to a loaded map scene root, the
+## building shader's detail to a root that has one (`seattle.gd`), and then the light over all of them.
 ## Ignores unsaved scenes (empty `scene_file_path`) so scene-builder tools are unaffected.
 func apply_map(root: Node) -> void:
 	if root.scene_file_path == "":
 		return
+	var city_light := CityLight.attach(root)  # first, for the map's own copy of the environment
 	var light := root.get_node_or_null("Sun") as DirectionalLight3D
 	if light:
 		_apply_sun(light, String(root.get_meta("map_key", "seattle")))
 	for we in root.find_children("*", "WorldEnvironment", false, false):
 		if we.environment:
 			_apply_environment(we.environment)
+	_apply_snow_surface(root)
+	if root.has_method("set_facade_detail"):
+		root.set_facade_detail(facade_detail())
+	if city_light:
+		city_light.apply(values.light, wants_light_effects(values))
+
+
+# A map's snow surface, Seattle's or a ski area's, follows the preset: attached on High and Ultra, detached on Low and
+# Medium, which puts the terrain's material back as it was. A study that needs the snow whatever the preset (v3/winter.gd)
+# pins its surface.
+func _apply_snow_surface(root: Node) -> void:
+	if root.get_node_or_null("Terrain3D") == null:
+		return
+	if wants_snow_surface(values):
+		SnowSurface.attach(root)
+		return
+	var on := root.get_node_or_null(SnowSurface.NODE)
+	if on != null and not on.pinned:
+		SnowSurface.detach(root)
 
 
 func _apply_sun(light: DirectionalLight3D, map_key: String) -> void:

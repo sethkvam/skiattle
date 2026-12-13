@@ -1,0 +1,209 @@
+extends Node
+## The snow's surface in Seattle and at the ski areas: grain, wind ridges, glints and the light inside the pack (tasks
+## V10, V16).
+##
+## Splices `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into the shader of the map's
+## Terrain3D material. The shader's `pr_snow_mask()` reads the terrain's colour map, so the shore, the
+## canopy, the painted plazas, rock and roads keep the colour and shading the map was built with: the ski areas'
+## `ROCK`, `ROAD` and `CANOPY` (`pipeline/r50_export.py`) as well as Seattle's.
+## Only the material's shader changes; terrain heights, collision and the scene file stay as built. The terrain keeps the
+## material it wears, because Terrain3D builds its collision body anew for another one. A new body can take another place in
+## Jolt's order, and a ride that touches the ground and a built feature in one tick can then part by a millimetre
+## (README, "The winter pass (V16)").
+##
+## `seattle.gd` and `resort.gd` attach one per map. The material goes back to what it was when this node leaves the
+## tree, and whenever Terrain3D's generated shader no longer matches the splice. Every instance of a map's scene wears the
+## one material the scene file holds, so surfaces that overlap share it: the first puts the snow on, the last to leave
+## takes it off, and the parameters set last hold for all of them.
+
+## Node name assigned to the `SnowSurface` instance under the map root.
+const NODE := "SnowSurface"
+const SURFACE_INCLUDE := "#include \"res://shaders/snow.gdshaderinc\""
+const LIGHT_INCLUDE := "#include \"res://shaders/snow_light.gdshaderinc\""
+## Where the splice goes in Terrain3D 1.0's generated shader. Each must appear exactly once.
+const FRAGMENT := "void fragment()"
+const COLOR_MAP := "vec4 color_map ="
+const TAIL := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
+## The end of fragment(): snow over what Terrain3D decided, in proportion to the mask.
+const DRESS := """
+	// Snow surface (scripts/snow_surface.gd)
+	pr_snow = max(pr_snow_mask(color_map.rgb), pr_everywhere) * pr_snow_scale;
+	pr_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
+	if (pr_snow > 0.0) {
+		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_wpos.xz, pr_footprint), pr_snow);
+		NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * pr_snow_bump(pr_wpos, pr_footprint) * pr_snow);
+		ROUGHNESS = mix(ROUGHNESS, 0.7, pr_snow);
+		SPECULAR = mix(SPECULAR, 0.3, pr_snow);
+	}
+	pr_specular = SPECULAR;
+"""
+## The surface's shader parameters and their values with no light applied: glint strength, strength of the
+## grain's normals, the tint of light that has travelled through the pack, 1 to dress every surface whatever
+## its colour (the V3 reference does), and a scale on the whole snow: 0 repeats the mask-at-0 comparison with the
+## map's built ground (README, "Seattle's snow (V10)").
+const PARAMS := {"pr_glint": 1.0, "pr_micro": 1.0, "pr_sss": Color(0.55, 0.78, 1.0), "pr_everywhere": 0.0,
+		"pr_snow_scale": 1.0}
+## The parameters a light leaves alone: they belong to the study or the check that set them, not to the light.
+const KEPT := ["pr_everywhere", "pr_snow_scale"]
+## What each light changes. Crystals mirror a sun, so the glints nearly go without one.
+const LIGHTS := {
+	"day": {"pr_glint": 1.0},
+	"morning": {"pr_glint": 1.0},
+	"dusk": {"pr_glint": 0.07},
+	"overcast": {"pr_glint": 0.1},
+}
+
+## The map's Terrain3D node.
+var terrain: Node
+## Shader parameters in force. Change them through `set_light_params()` or `apply_light()`.
+var params := PARAMS.duplicate()
+## True while a study (the V3 descents) needs the snow whatever the graphics preset says: `Settings` leaves a
+## pinned surface on the map.
+var pinned := false
+# The terrain's material while this surface has the snow on it, else null. Held here because the terrain can be freed first.
+var _worn: Resource
+
+# The materials that wear the snow, by instance ID: how many surfaces each has (`count`), and what it was before the first
+# of them: its override (`enabled`, `shader`) and those of `PARAMS` it had set (`params`).
+static var _dressed := {}
+
+
+## Returns the surface on map `root`, adding one for its `Terrain3D` node the first time. Returns null on
+## a map with no terrain.
+static func attach(root: Node) -> Node:
+	var on := root.get_node_or_null(NODE)
+	if on:
+		return on
+	var t := root.get_node_or_null("Terrain3D")
+	if t == null:
+		return null
+	var surface: Node = load("res://scripts/snow_surface.gd").new()
+	surface.name = NODE
+	surface.terrain = t
+	root.add_child(surface)
+	return surface
+
+
+## Removes the surface from map `root`, which puts the terrain's material back as it was. Does nothing on a map without one.
+static func detach(root: Node) -> void:
+	var on := root.get_node_or_null(NODE)
+	if on:
+		on.get_parent().remove_child(on)
+		on.free()
+
+
+## Returns Terrain3D's generated shader `code` with the snow spliced in: `code` itself when it already has
+## the snow, or "" when an anchor is missing or ambiguous, or when it has one include and not the other.
+static func splice_shader_code(code: String) -> String:
+	var has_surface := code.contains(SURFACE_INCLUDE)
+	if has_surface != code.contains(LIGHT_INCLUDE):
+		return ""
+	if has_surface:
+		return code
+	for anchor in [FRAGMENT, COLOR_MAP, TAIL]:
+		if code.count(anchor) != 1:
+			return ""
+	if code.contains("void light()"):
+		return ""
+	return code.replace(TAIL, TAIL + "\n" + DRESS).replace(FRAGMENT, SURFACE_INCLUDE + "\n\n" + FRAGMENT) \
+			+ "\n" + LIGHT_INCLUDE + "\n"
+
+
+## True while the terrain wears the snow.
+func is_dressed() -> bool:
+	return _worn != null
+
+
+## Sets any of `PARAMS` on the snow, now and each time it is dressed.
+func set_light_params(changes: Dictionary) -> void:
+	for key in changes:
+		if not PARAMS.has(key):
+			push_warning("snow surface: no parameter %s" % key)
+			continue
+		params[key] = changes[key]
+		if is_dressed():
+			_worn.set_shader_param(key, changes[key])
+
+
+## Sets the snow for one of `LIGHTS` by name: every parameter a light changes goes back to its `PARAMS` value first,
+## so a light never inherits the last one's. `KEPT` stay as they are. Returns false, changing nothing, for a light it
+## doesn't know.
+func apply_light(light: String) -> bool:
+	if not LIGHTS.has(light):
+		push_warning("snow surface: no light %s" % light)
+		return false
+	var next := {}
+	for key in PARAMS:
+		if not key in KEPT:
+			next[key] = PARAMS[key]
+	next.merge(LIGHTS[light], true)
+	set_light_params(next)
+	return true
+
+
+func _enter_tree() -> void:
+	_dress()
+
+
+func _exit_tree() -> void:
+	_restore()
+
+
+func _dress() -> void:
+	if is_dressed() or not is_instance_valid(terrain) or terrain.material == null:
+		return
+	_worn = terrain.material
+	var id := _worn.get_instance_id()
+	if _dressed.has(id):
+		_dressed[id].count += 1
+		set_light_params(params)
+		return
+	_dressed[id] = _built_state(_worn)
+	_worn.shader_override_enabled = true  # Terrain3D writes its generated shader into shader_override
+	var generated: Shader = _worn.shader_override
+	var code := splice_shader_code(generated.code) if generated else ""
+	if code == "":
+		push_error("snow surface: %s; the terrain keeps its own shader" % ("Terrain3D's shader has changed and the splice doesn't fit it"
+				if generated else "Terrain3D generated no shader"))
+		_restore()
+		return
+	var spliced := Shader.new()
+	spliced.code = code
+	_worn.shader_override = spliced
+	set_light_params(params)
+
+
+# What `material` goes back to when its last surface leaves. An override that has the snow in it already, as a copy of a
+# dressed material does, is no built state: that one goes back to Terrain3D's own shader, without the snow's parameters.
+static func _built_state(material: Resource) -> Dictionary:
+	var shader: Shader = material.shader_override
+	if shader and (shader.code.contains(SURFACE_INCLUDE) or shader.code.contains(LIGHT_INCLUDE)):
+		return {"count": 1, "enabled": false, "shader": null, "params": {}}
+	var had := {}
+	var all: Dictionary = material.get("_shader_parameters")
+	for key in PARAMS:
+		if all.has(StringName(key)):
+			had[StringName(key)] = all[StringName(key)]
+	return {"count": 1, "enabled": material.shader_override_enabled, "shader": shader, "params": had}
+
+
+func _restore() -> void:
+	if not is_dressed():
+		return
+	var material := _worn
+	_worn = null
+	var id := material.get_instance_id()
+	var built: Dictionary = _dressed[id]
+	built.count -= 1
+	if built.count > 0:
+		return
+	_dressed.erase(id)
+	material.shader_override_enabled = built.enabled
+	material.shader_override = built.shader
+	# The scene file's own copy of this material outlives the map, so the snow's parameters leave it too.
+	var all: Dictionary = material.get("_shader_parameters").duplicate()
+	for key in PARAMS:
+		all.erase(StringName(key))
+	all.merge(built.params)
+	material.set("_shader_parameters", all)
