@@ -225,7 +225,12 @@ void fragment() {
 		if (near > 0.0 && interiors > 0.5) {
 			vec3 size = vec3(bay, floor_h, curtain ? 6.0 : 4.5);
 			vec3 o = vec3(f2.x * bay, f2.y * floor_h, 0.0);
-			vec3 tt = vec3(vf.x > 0.0 ? size.x - o.x : -o.x, vf.y > 0.0 ? size.y - o.y : -o.y, size.z) / vec3(vf.x == 0.0 ? 1e-4 : vf.x, vf.y == 0.0 ? 1e-4 : vf.y, vf.z);
+			// Distance along the ray to the side wall, the floor or ceiling, and the back wall. A ray that runs
+			// parallel to a pair of faces never reaches them, so it takes the far distance and loses the min().
+			vec3 tt = vec3(
+					abs(vf.x) < 1e-4 ? 1e6 : (vf.x > 0.0 ? size.x - o.x : -o.x) / vf.x,
+					abs(vf.y) < 1e-4 ? 1e6 : (vf.y > 0.0 ? size.y - o.y : -o.y) / vf.y,
+					size.z / vf.z);
 			float th = min(tt.x, min(tt.y, tt.z));
 			vec3 hit = o + vf * th;
 			vec3 surf;

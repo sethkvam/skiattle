@@ -3715,7 +3715,7 @@ In a fresh worktree follow “Running it” below, starting with `tools/link_mai
 SKIATTLE_PRESET=high godot --path game --resolution 1920x1080 -s res://v3/descent.gd -- play
 ```
 
-This loads Seattle with scratch saves, selects skis and starts First Hill to Smith Tower in the chase
+This loads Seattle with scratch saves and settings, selects skis and starts First Hill to Smith Tower in the chase
 camera. P hands the ride to the pilot. Add `morning` or `overcast` after `play` for low sun or snowfall.
 
 For a minute of linked turns and braking, replace `play` with `carve`. This takes Interlaken Drive East
@@ -3780,7 +3780,8 @@ done
 ```
 
 Stage 0 is the original. Each next stage adds snow and tracks, street pieces, lighting, facade materials,
-then distant haze. The log gives the load time to the countdown, wall frame times after the first three
+then distant haze. Each run logs its position at physics ticks 600, 1200, 1800, 2400, 3000 and 3600, so two
+logs of one route compare line by line, timed or recorded. The log gives the load time to the countdown, wall frame times after the first three
 seconds, ten-second intervals, and Godot's static and video memory counters at the end. These counters
 can overlap on unified memory. Repeat runs before treating a small difference as an effect's cost.
 
