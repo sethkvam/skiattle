@@ -32,9 +32,9 @@ const FIND_S := 6.0
 ## Horizontal margin in pixels between the run picker, menu notices column, and screen edge.
 const MENU_GAP := 24.0
 ## Track behind every HUD bar, and the colour of a bar's filled part. The fill stands at least 3:1 off the track, WCAG
-## 2.2's minimum for a graphic (1.4.11), over anything from black to the day's sunlit snow. The theme's
-## translucent greys stood 2.1 to 2.7:1 over Seattle's snow (task V8).
-const BAR_TRACK := Color(0.05, 0.06, 0.08, 0.7)
+## 2.2's minimum for a graphic (1.4.11), over anything from black to white, the most a bright morning's snow can reach.
+## The theme's translucent greys stood 2.1 to 2.7:1 over Seattle's snow (task V8).
+const BAR_TRACK := Color(0.05, 0.06, 0.08, 0.8)
 const BAR_FILL := Color(0.95, 0.97, 1.0, 0.9)
 ## Fill of the survival health bar.
 const HEALTH_FILL := Color(1.0, 0.4, 0.34)

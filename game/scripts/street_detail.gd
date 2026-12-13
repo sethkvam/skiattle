@@ -32,6 +32,9 @@ const CLASS_CODES := {
 	"curtain": FacadeLayout.CLASS_CURTAIN,
 }
 
+## The height (m) over the ground the kits' fades allow a viewer: a rider on a crest, the chase camera, a balcony.
+const VIEWER_M := 20.0
+
 ## Most parsed tiles kept. The cells round a camera are in four at most, and the ones ahead of it in two more.
 const TILES_KEPT := 6
 
@@ -39,6 +42,11 @@ const TILES_KEPT := 6
 ## distance is to the middle of what the batch covers, which is never nearer than the cell's edge. A cell is first built as
 ## its edge comes within the provider's `load_m`, 160 m. So the two add up to no more than that, and every piece fades in
 ## from nothing. Shapes against the sky go last.
+##
+## A tall batch's middle is far over the street, so its fade is set by the slant to there. The slant is taken from `VIEWER_M`
+## up and not from the ground, so a camera anywhere from the ground to that height, over a hill's shoulder or the chase
+## camera's own height, finds a tower's roof pieces still at nothing as their cell comes up. A camera higher than that, on
+## a roof, can see a tower's roof pieces part-way in at that moment (V8, README "One look across Seattle").
 const RANGES: Array[Vector2] = [Vector2(140, 20), Vector2(85, 15), Vector2(140, 20), Vector2(110, 20), Vector2(110, 20), Vector2(140, 20)]
 ## The batches that cast shadows. Each is drawn again for every shadow cascade it is in.
 const SHADOWED := [Kits.Batch.FORM, Kits.Batch.ROOF]
@@ -349,8 +357,8 @@ func _show(cell: Vector2i, pile: Kits.Pile) -> Node3D:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch in SHADOWED else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		# Godot measures to the middle of what the batch covers. A tower's roof has its middle far over the street, so both
-		# ends of the fade are the slants to there from the ground.
-		var over := _height_over_ground(pile.origin + covers.get_center(), covers.size.y / 2.0)
+		# ends of the fade are the slants to there from a viewer `VIEWER_M` up, who is nearer it than one on the ground.
+		var over := maxf(_height_over_ground(pile.origin + covers.get_center(), covers.size.y / 2.0) - VIEWER_M, 0.0)
 		var near := Vector2(RANGES[batch].x - RANGES[batch].y, over).length()
 		var far := Vector2(RANGES[batch].x + RANGES[batch].y, over).length()
 		mmi.visibility_range_end = (near + far) / 2.0
