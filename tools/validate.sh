@@ -330,6 +330,9 @@ if [ "$mode" = all ]; then
 	# Seattle's light (task V6): every light on every preset, the snowfall under four cameras, the V3 study over each light,
 	# and the environment the maps share left alone by Seattle and Baker: about 20 s, half of it loading them.
 	run_godot city_light 300 --script res://tools/test_city_light.gd
+	# Every layer of the look at once (task V8): the trees and the street kits streaming together on both V3 routes, the
+	# order things fade in, every preset in every light, and Seattle, Baker and Seattle again with nothing left over: 42 s.
+	run_godot one_look 300 --script res://tools/test_one_look.gd
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
 	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"

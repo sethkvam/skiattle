@@ -365,6 +365,7 @@ func _shown(detail: Node3D) -> Array:
 # 4. What stands round the camera now.
 func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 	var up := _shown(detail)
+	var terrain: Node = current_scene.get_node("Terrain3D")
 	var draws := 0
 	var most_draws := 0
 	var instances := 0
@@ -382,7 +383,8 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 			var mm := mmi.multimesh
 			here += mm.instance_count
 			var slant := mmi.visibility_range_end + mmi.visibility_range_end_margin
-			reach = maxf(reach, sqrt(slant * slant - pow(mm.custom_aabb.size.y / 2.0, 2.0)))
+			var middle := mmi.global_transform * mm.custom_aabb.get_center()
+			reach = maxf(reach, sqrt(slant * slant - pow(maxf(middle.y - terrain.data.get_height(middle), 0.0), 2.0)))
 			plain += 0 if mm.use_colors else 1
 			var b := mm.buffer
 			var stride := b.size() / mm.instance_count
@@ -407,7 +409,6 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 	_check("  colliders: none", cells.find_children("*", "CollisionObject3D", true, false).is_empty() and cells.find_children("*", "CollisionShape3D", true, false).is_empty()
 			and cells.find_children("*", "CollisionPolygon3D", true, false).is_empty())
 	var off := 0.0
-	var terrain := current_scene.get_node("Terrain3D")
 	for cell: Vector2i in detail._lamps:
 		var dealt: Dictionary = detail.provider.tiles.cells(VisualCells.tile_of(cell))["%d,%d" % [cell.x, cell.y]]
 		for head: Vector3 in detail._lamps[cell]:
