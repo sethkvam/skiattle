@@ -699,6 +699,102 @@ Known limits:
   in it moves if the finder moves that end across a 2 m line.
 - **The city's goal reads it** (task Q2). Ski areas have no spots, so their picker shows no count and their goals ask for none.
 
+### Street sites
+
+Where a wall can carry a shop front or a porch, and a roof a chimney, is data beside the city, for the near-street detail
+to come (tasks V14 and V7). Nothing in the game reads it yet. `pipeline/57_street_sites.py` (95 to 146 s)
+runs last in `make city` and writes only `game/assets/street_sites/`: one JSON file per 1,024 m tile (16 by 16 of the 64 m
+cells), `index.json` and an empty `.gdignore`, which keeps Godot from importing the folder's JSON as resources. It is generated
+data like the building tiles, so git ignores it: `make city FROM=57` builds it alone. A run leaves alone each file whose bytes
+are already there. Seattle has 222,475 sites on 140,920 buildings, and 141,178 roofs, in 51,290 cells packed into 396 tiles:
+130.2 MB, 125 MB on an APFS disk.
+
+**A candidate** is a stretch of outside wall whose middle looks straight at a street, within 24 m and 28° (the reach of V3's
+ray), with no building between. A wall is cut into stretches of 8 to 16 m, `CORNER_M` (0.4 m) short of its corners. The walls
+are the ones `50_export_engine.py` extrudes, the ground is the engine's, and the streets, kerbs, paths, gates and entrances are
+OSM's. Each of the 460,379 candidates is a site or is counted once, under the first of these that rules it out:
+
+| Reason | Candidates | The rule |
+|---|---|---|
+| `replaced_row` | 614 | A row in the manifest's `replaced_building_rows`: a landmark stands there instead |
+| `hanging` | 766 | `HANGING`: a roof on posts, a carport or a skybridge |
+| `upper_tier` | 2,851 | A part with at least 80 % of its plan inside a wider footprint: its wall shows only over the lower roof |
+| `facade_landmark`, `landmark_model` | 5, 8 | Within 3 m of a landmark's walls: the `_facade` nodes, and the other models |
+| `secret_door`, `secret_hole` | 5, 4 | Within 6 m of a door in `secrets.json`, 3 m of the last 15 m of line to it, or 3 m of a hole or lowered vertex |
+| `street_spot` | 604 | Within 2 m of a spot's line, or on a skatepark's area |
+| `feature`, `bus_stop` | 0, 4 | Within 2 m of a built feature, or 15 m of a stop in `buses.json`: `STOP_RADIUS`, `game/scripts/maps.gd:22`, where the game offers the bus (`tools/check_copies.py` keeps the two equal). No feature comes that close; no site's middle is within 15.6 m of one of the 3 stops |
+| `course` | 189 | Within 6 m of a course's line, the width `groom` levels and blends |
+| `gate`, `entrance` | 150, 1,600 | Within 3 m of an OSM gate, or 1.5 m of an OSM entrance |
+| `intersection` | 2,639 | Within 1.5 m of a crossing, or inside the corner of a junction's pavement and 3 m past it |
+| `path`, `barrier`, `water` | 891, 233, 13 | On a footpath (a sidewalk is not one), stairs or a cycleway; on a fence or wall; on water or at the Sound's level |
+| `missing_data` | 440 | No ground there: all are off the map's edge |
+| `short_wall` | 153,984 | Under 4 m between corners. Pieces under 2 m aren't candidates |
+| `unsupported_corner` | 2,113 | Another building in the 1.6 m in front of it, or an end where the ground falls below the wall's foot |
+| `narrow_sidewalk` | 21,114 | Under 2.82 m to the kerb: V3's deepest piece (1.6 m) and the 48 in (1.22 m) that [PROWAG R302.2](https://www.access-board.gov/prowag/technical.html) keeps clear for walking |
+| `steep` | 47,639 | Over 40 % on the engine's ground, along the wall or away from it: V3's limit for a drift, 1.6 m over 4 m |
+| `low_wall` | 2,037 | Under 3 m of wall over the ground at its higher end, counting a taller tier flush on the wall (`wall_top_y`) |
+| `duplicate` | 1 | Within 1 m of another site that faces the same way |
+
+**Four places**, as squares round a Godot point (x, z), from `90_preview.py --sites`:
+
+| Place | Sites (uncertain) | Turned down | Roofs |
+|---|---|---|---|
+| James Street, 2nd to 5th Avenue: 300 m round (60, −780) | 98 (15) | 143: 38 steep, 26 upper tiers, 26 replaced, 25 narrow, 13 entrances, 7 intersections, 8 others | 20 |
+| Houses, 19th Avenue East and East Harrison Street: 180 m round (1806, −2850) | 23 (4) | 35: 15 short, 8 steep, 7 narrow, 5 others | 20 |
+| A dense junction, 4th Avenue and Pine Street: 260 m round (−460, −1685) | 138 (40) | 60: 24 narrow, 16 upper tiers, 10 entrances, 5 paths, 4 intersections, 1 short | 22 |
+| A park's edge, Cal Anderson Park: 300 m round (920, −2345) | 101 (17) | 51: 32 short, 13 upper tiers, 2 entrances, 2 steep, 2 others | 27 |
+
+**The files.** Metres in the Godot frame (x east, y up, z south), from the origin `index.json` gives in EPSG:32610. A site or
+roof has one owner, the cell its `at` falls in: `floor(x / 64)`, `floor(z / 64)`, so −0.01 is in cell −1 and 64 in cell 1.
+A cell's tile is `floor(cell / 16)` on each axis, the 1,024 m tiles of the trees and V12's `VisualCells.tile_of()`. A tile
+file, `tile_<tx>_<tz>.json`, holds `format_version`, `grid`, `tile` and `cells`, which maps `"cx,cz"` to `{"sites": [], "roofs": []}`
+for each cell in the tile that has either. `grid` is V12's coordinate contract
+(`VisualCells.CONTRACT`), written whole into every tile and `index.json`, so `VisualCells.mismatch(file)` reads it from a `grid`
+key: `schema_version` 1, `cell_m` 64.0, `origin_xz` [0.0, 0.0] and `units` "m". The layout of these files has its own
+`format_version` (1), apart from the grid's `schema_version`; the UTM origin stays under `origin`.
+
+| A site's field | What it is |
+|---|---|
+| `id`, `wall`, `roof` | Names made from the building's ID and the wall's or roof's place, so the order of the input doesn't change them. `roof` is null where that roof has no room, and `roof_cell` is the cell that owns it, often another one |
+| `building_id`, `building_class`, `facade_rgba` | What the mesh carries: V5's 31-bit ID and class code (`class_codes` in the index), and the wall's colour with its style in the alpha |
+| `building`, `street` | OSM's `building` value and the class of the street it looks at, to tell a shop from a house |
+| `at`, `normal`, `width_m` | The middle of the stretch at the wall's foot, the way out of the wall (x, z), and the length usable |
+| `wall_xz`, `wall_top_y` | The whole wall's ends (x, z, x, z) and the y of the highest roof on the wall at the stretch's middle: the building's own, or a taller tier standing flush on that wall |
+| `slope_along`, `slope_out` | Rise over run of the engine's ground: from `wall_xz`'s first end to its second, and away from the wall |
+| `clearance_m`, `sidewalk_m` | To the nearest kerb, up to 12 m, and to a mapped sidewalk's middle, null where none is within 12 m (100,695 sites) |
+| `uncertain` | The clearance is within 1.5 m of the limit, as far as the lidar and OSM can differ (`config.py`): 12,245 sites |
+
+A roof has `id`, `building_id`, `building_class`, `at` (the middle of a free circle, at the roof's y), `radius_m`, `area_m2`,
+`free_m2` (1 m in from its edge and clear of the tiers on it), `tier` and every cell it covers, `cells` (60,495 cover more than
+one). Only buildings with a site have them. 455 had under 12 m² free, 97 the hillside comes through or within 0.3 m of, and 7
+are tiers `30_buildings.py` cut twice. `index.json` has `format_version`, `grid`, `shard_m` (1,024) and `tile_cells` (16), the
+origin, the counts, `cells` (the number of them) and `tiles` as `[tx, tz, cells, sites, roofs]`, and the SHA-256 of every file
+read. It is written last, so a folder with an index is whole.
+
+**For V7.** Read the index first. Where it is missing, or `VisualCells.mismatch(index)` or its `format_version` or origin isn't
+what is expected, dress nothing and leave the plain facades. A tile that isn't listed has no sites, and neither has a cell that
+isn't in its tile's `cells`. Treat a null as unknown and leave out what needs it: a site without a `roof` keeps its shop front.
+
+**Checked.** `test_street_sites.py` (in `tools/test_tools.sh`, 2 s, no city data) breaks one rule at a time on a wall with
+room for two sites and expects one to stay. It also covers a roof over a seam, both sides of zero, the tiles the cells pack
+into, a stepped building and the wall a flush tier lifts, a stop 14 m and 16 m from a front, shuffled rows, a source under a
+`data/` that is a link or junction, and a folder that is a link into the main checkout (the link goes, the main checkout's files
+stay; a second write leaves unchanged files unwritten and clears stale ones). On the
+map, a separate script read the files back: no site is nearer than its limit to any door, hole, spot, stop or course, or to
+a built feature's footprint (4.2 m at the closest), and none has a replaced or hanging row behind it. Two builds gave the
+same bytes, and `seattle.tscn`, `heights.exr`, the terrain and the building, tree, spot and feature files hashed the same
+before and after. Against the meshes V5's branch had exported by then, the ID, class and colour were right at all 222,351
+sites with a wall vertex to compare, 3,080 of them on buildings with setbacks; 42 had none.
+
+Known limits:
+
+- **Most doors aren't mapped.** OSM has 3,588 entrances for the whole city, so a site can cover a real door nobody has mapped.
+- **Kerbs are worked out,** from the street's class (`ROAD_WIDTH`, as the export paints them) or 10 ft a lane where that is
+  wider, since few streets have a tagged width. `uncertain` marks the clearances that could be wrong for it.
+- **Trees, poles and parked cars aren't looked at.** V7 checks its signs against the crowns.
+- **Steep is the game's steep.** The 3× relief turns down walls on James Street that a real shop stands on.
+- **Only the two bus stops in `buses.json` are kept clear,** not the 3,190 OSM maps.
+
 ### Built features
 
 The terrain gives the city's runs no kickers, berms or big air, so `pipeline/features.py` (~20 s) designs
@@ -5928,6 +6024,7 @@ cd pipeline
 ../.tools/env/bin/python walk_stairs.py          # stairways for walking them -> game/stairs.json (0.2 s)
 cd .. && godot --headless --path game --import
 godot --headless --path game --script res://tools/build_scene.gd   # -> game/seattle.tscn, places the street spots
+(cd pipeline && ../.tools/env/bin/python 57_street_sites.py)   # walls and roofs for street detail -> game/assets/street_sites/ (~2 min)
 # verification
 (cd pipeline && ../.tools/env/bin/python 65_checkpoints.py)
 godot --headless --path game --script res://tools/verify_engine.gd
@@ -5957,6 +6054,8 @@ godot --headless --path game --script res://tools/probe_spots.gd   # street spot
 (cd pipeline && for s in 60_verify_alignment 62_verify_towers 64_verify_models 75_photo_match 82_verify_composition 85_capture_points 80_verify_report 70_overview_map; do ../.tools/env/bin/python $s.py; done)
 (cd pipeline && ../.tools/env/bin/python 57_verify_street_spots.py)   # street spot samples on full-density returns -> data/out/street_spot_samples/, scored with street_spot_labels.json, ~30 s
 (cd pipeline && ../.tools/env/bin/python 90_preview.py)   # CPU previews of the capture views -> data/out/preview/
+(cd pipeline && ../.tools/env/bin/python 57_street_sites.py --rejects ../data/out/preview/street_sites_rejects.json && \
+  ../.tools/env/bin/python 90_preview.py --sites 60,-780,150,james 1806,-2850,90,houses -460,-1685,130,junction 920,-2345,150,park)   # the street sites from above, taken and turned down
 ```
 
 Screenshots need a display. They can't be rendered headless:
