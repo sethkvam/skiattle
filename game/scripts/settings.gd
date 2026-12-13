@@ -102,7 +102,7 @@ const SHADOW := {
 	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.015, 0.06, 0.25],
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.53},
 }
-## Shadow tiers at which Seattle's ground wears the snow surface (task V10). It follows the shadow setting, as the
+## Shadow tiers at which a map's ground wears the snow surface (tasks V10, V16). It follows the shadow setting, as the
 ## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
 ## Medium keep the plain ground as built.
 const SNOW_SURFACE_SHADOWS := ["high", "ultra"]
@@ -207,7 +207,7 @@ static func matching_preset(v: Dictionary) -> String:
 	return "custom"
 
 
-## Returns true when settings `v` give Seattle's ground the snow surface.
+## Returns true when settings `v` give a map's ground the snow surface.
 static func wants_snow_surface(v: Dictionary) -> bool:
 	return v.get("shadows") in SNOW_SURFACE_SHADOWS
 
@@ -395,10 +395,11 @@ func apply_map(root: Node) -> void:
 		city_light.apply(values.light, wants_light_effects(values))
 
 
-# Seattle's snow surface follows the preset: attached on High and Ultra, detached on Low and Medium, which puts the
-# terrain's own material back. A study that needs the snow whatever the preset (v3/winter.gd) pins its surface.
+# A map's snow surface, Seattle's or a ski area's, follows the preset: attached on High and Ultra, detached on Low and
+# Medium, which puts the terrain's material back as it was. A study that needs the snow whatever the preset (v3/winter.gd)
+# pins its surface.
 func _apply_snow_surface(root: Node) -> void:
-	if String(root.get_meta("map_key", "seattle")) != "seattle" or root.get_node_or_null("Terrain3D") == null:
+	if root.get_node_or_null("Terrain3D") == null:
 		return
 	if wants_snow_surface(values):
 		SnowSurface.attach(root)

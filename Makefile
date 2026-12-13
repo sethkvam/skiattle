@@ -30,7 +30,7 @@ RUNS ?=
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 .PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo underground needle resorts resort-runs osm fetch-crystal \
-	quick rides gate gate-city physics runs verify previews play editor captures resort-captures bench \
+	quick rides gate gate-city physics runs verify previews play editor captures resort-captures winter-captures bench \
 	tasks env data
 
 help: ## this list
@@ -164,6 +164,9 @@ captures: ## the city's capture views -> game/captures/
 
 resort-captures: ## the ski areas' capture views, for AREAS
 	$(GODOT) --path game --script res://tools/capture_resorts.gd $(if $(AREAS),-- $(AREAS))
+
+winter-captures: ## the ski areas' winter pass on High and Medium, for AREAS -> game/captures/resort_winter/
+	$(GODOT) --fixed-fps 60 --path game --script res://tools/capture_resorts.gd -- --winter $(AREAS)
 
 bench: ## frame times on the bench's paths, per preset
 	$(GODOT) --path game --script res://tools/bench.gd

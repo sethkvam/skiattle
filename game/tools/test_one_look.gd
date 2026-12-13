@@ -13,7 +13,7 @@
 #   - Every graphics preset in every light, switched live with the cells up: each layer on or off, and all in one light.
 #   - The HUD's bars and the survival arrow, readable over anything from a black wall to sunlit snow.
 #   - Seattle, Baker and Seattle again by bus: every layer of the first Seattle freed, nothing left listening to Settings,
-#     and the second with as many nodes as the first.
+#     and the second with as many nodes as the first. tools/test_resort_winter.gd makes the whole round of the ski areas.
 # Headless draws nothing: tools/capture_look.gd takes the same city's stills and timings on a display.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_one_look.gd
 extends SceneTree
@@ -487,8 +487,9 @@ func _trip(maps: Node, gone: Array, names: Array, nodes: int, orphans: float, li
 		await process_frame
 	var left := range(gone.size()).filter(func(i: int) -> bool: return gone[i].get_ref() != null).map(func(i: int) -> String: return names[i])
 	_check("in Baker, every layer of Seattle is freed (left: %s)" % [left], left.is_empty())
-	var theirs := ["Ride/" + SnowContact.NODE, VisualCells.NODE + "/" + StreetDetail.NODE].filter(func(p: String) -> bool: return _city.get_node_or_null(p) != null)
-	_check("  which keeps its day, with no tracks and no kits of its own (has: %s)" % [theirs], _city.get_node(CityLight.NODE).light == "day" and theirs.is_empty())
+	var theirs := _layers().keys().filter(func(l: String) -> bool: return _layers()[l] != null)
+	_check("  which has the layers the ski areas share, in its own day, and none of the street kits (has: %s)" % ", ".join(theirs),
+			_city.get_node(CityLight.NODE).light == "day" and theirs == ["light", "snow surface", "tracks and powder", "near cells", "winter trees"])
 	_check("  and no orphan nodes are left behind (%d, then %d)" % [orphans, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)],
 			Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans)
 	maps.board({"key": "seattle", "title": "Seattle", "scene": maps.seattle_scene} if maps.departures().is_empty() else maps.departures()[0])
