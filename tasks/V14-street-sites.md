@@ -50,7 +50,7 @@ fixtures, the gate and a small overlay in pipeline/90_preview.py.
 - [x] Test a shared roof across cells, a stepped roof, an unsupported corner and a narrow sidewalk. Reject only the affected detail and report why.
 - [x] Synthetic corner, steep grade, missing data, doorway and tile-boundary cases reject unsafe sites and yield no duplicates. Repeated and reordered input gives identical output. The fixtures run in `tools/validate.sh` or `tools/test_tools.sh`.
 - [x] One fixture for each exclusion above rejects its site and counts it. On the real map, no site lies on an excluded row, door, spot, feature, stop or course.
-- [ ] `building_id`, `building_class` and `facade_rgba` match the exported mesh on a sample of buildings, including one with setbacks and one that spans tiles.
+- [x] `building_id`, `building_class` and `facade_rgba` match the exported mesh on a sample of buildings, including one with setbacks and one that spans tiles. Checked on all of them: 222,428 of 222,428 sites (100 %) and 141,158 of 141,158 roofs (100 %) against the merged V5 meshes.
 - [x] Show James Street, a residential street, a dense junction and a park with accepted and rejected sites. Report coverage, bytes, build time and data provenance.
 - [x] Document schema, coordinate units, ownership and fallback for V7. `seattle.tscn`, `heights.exr` and the collision files are byte-identical before and after.
 
@@ -127,7 +127,7 @@ Merged into `chore/v3-rollout-review` with V10, V12 and V5, and built again ther
 - **A mask for each tile.** `index.json`'s `tiles` are `[tx, tz, cells, sites, roofs, mask]`, 256 bits as 64 hex digits, so V7's
   `has_cell()` needs only the index. README "Street sites" gives the bit order. `test_street_sites.py` checks every bit on its
   fixtures. On the map, 51,290 bits are set and none of the 101,376 disagrees with its tile's file.
-- **The fourth box stays open.** Checked against the meshes of the merged export, at the wall within 0.15 m of each site's middle:
+- **The fourth box was open here** (closed under "Buried walls" below). Checked against the meshes of the merged export, at the wall within 0.15 m of each site's middle:
   - `building_id`: in the tiles for all 222,475 sites and all 141,178 roofs, and right at each of the 222,444 walls found.
   - ID, class and colour together: 222,436 sites, with 3,256 on buildings of several rows and 9,558 on ones whose roof crosses a tile's edge.
   - 8 sites have the wrong `facade_rgba`, and 31 have no wall that near.
@@ -138,3 +138,20 @@ Merged into `chore/v3-rollout-review` with V10, V12 and V5, and built again ther
 - **Checks on the merge, for all four tasks.** `tools/validate.sh --only settings,snow,visual_cells,walker,facades`: `validate: partial: 5
   steps passed in 127 s, load 5.45`. `tools/validate.sh quick`: `validate: ok (quick) in 139 s, load 6.44`. `tools/test_tools.sh`:
   `test_tools: all pass`. `check_scenes.py`: ok. `tools/tracker.sh check`: `tracker: ok (128 tasks)`. No display ran.
+
+### 2026-12-12 — Buried walls
+
+Closes the fourth box. On `chore/v3-rollout-review`, built again from the merged V5 export.
+
+- **The rule.** `57_street_sites.py` turns down a candidate whose own footprint's roof is at or under the highest ground at its
+  foot (`buried_wall`, before `wall_top_y`'s lift), so a taller tier on the same line no longer carries it through `low_wall`. A wall
+  whose own roof stands over the ground keeps the lift. `test_street_sites.py` builds both: a roof the ground buries under a taller
+  flush tier (both stretches rejected as `buried_wall`) and the flush-tier fixture over flat ground (lift kept).
+- **Counts.** 460,379 candidates: 222,428 sites (12,240 uncertain) on 140,910 buildings, and 141,158 roofs (60,484 across cells), in
+  51,280 cells and 396 tiles, 130.2 MB, 101.7 s. Rejected: `buried_wall` 262, `low_wall` 1,822 (from 2,037), the rest as before. 47
+  sites are gone, 4 more than the 43 found, from walls whose own roof is under the ground at one end or the middle. 20 roofs are
+  gone with them. The four places still read 98, 23, 138 and 101 sites and 20, 20, 22 and 27 roofs.
+- **Against the meshes (V5, all of them).** Sites: a wall within 0.15 m, facing the site's way, at its height: 222,428 of 222,428;
+  `building_id` 222,428; class 222,428; colour 222,428; all three on one wall triangle 222,428 (100 %). Roofs: a mesh roof within
+  0.15 m of the roof's height under its middle 141,158 of 141,158, ID and class 141,158 (100 %). The script was run from the
+  scratchpad (it parses `game/assets/buildings/*.glb`, 4,775,090 wall and 1,835,820 roof triangles, 12 s) and isn't kept.
