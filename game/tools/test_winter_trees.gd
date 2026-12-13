@@ -1,12 +1,14 @@
 # Headless check of the streamed winter trees (scripts/winter_trees.gd, task V13) on the city's own tree tiles:
 #   - real tiles sorted by cell: every transform of the file once, in its cell, with its own ID and crown, and empty cells;
 #   - the three levels: their shares of a tree add up to one at every distance, with the swap past the reach of a late cell;
+#     and the detailed crowns against the V3 study's own (v3/forest.gd), vertex for vertex;
 #   - Seattle at Interlaken, Kinnear Park, First Hill's street trees, woods off every course and open water: each tree
 #     within 300 m drawn by exactly one owner, counted from the nodes themselves, and the batches within their bound;
 #   - the distant trees up until the crowns that replace them are, on every update of a ride through Interlaken and back,
 #     three times: no cell swapped where its trees are near enough to change, no MultiMesh written, only changed tiles' masks
 #     written, none by a still camera, and the same counts after each loop;
-#   - Low, Medium, switching off and detach(): the tiles wear their own materials again and no crown is left;
+#   - Low, Medium, switching off and detach(), with tasks running and without: the tiles wear their own materials again and no
+#     crown is left;
 #   - TreeCollision the same with the crowns up and without them;
 #   - the map leaving with tasks running, at once and after 1 to 8 updates, and the process quitting with tasks running.
 # Headless parses the shaders but draws nothing: look at the trees on a display after changing a shader or a crown.
@@ -16,7 +18,9 @@ extends SceneTree
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
 const TreeCrowns = preload("res://scripts/tree_crowns.gd")
+const Forest = preload("res://v3/forest.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
+const Scratch = preload("res://tools/scratch.gd")
 
 const DT := 1.0 / 60.0
 const CORNER := Vector2(-10240, -16384)  # where the tiles' names count from
@@ -45,6 +49,15 @@ var _late := 0      # cells swapped with the camera near enough to see it
 var _broken := {}   # rule -> times broken
 
 
+## Counts the errors the engine prints while it listens.
+class Errors extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool,
+			error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		count += int(error_type != ERROR_TYPE_WARNING)
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -59,13 +72,14 @@ func _run() -> void:
 	_index()
 	_leaving()
 	var settings := get_root().get_node("Settings")
-	settings.values = SettingsScript.preset_values("high")  # applied with the map and never saved
+	settings.path = Scratch.saves().path_join("settings.json")  # so nothing here saves over the player's own
+	settings.values = SettingsScript.preset_values("high")
 	_city = load("res://seattle.tscn").instantiate()
 	get_root().add_child(_city)
 	_cells = _city.get_node(VisualCells.NODE)
 	_cells.get_node("StreetDetail").stood_down = true  # the cells' counts below are the trees' alone
 	_trees = _city.get_node("Trees")
-	_provider = _cells._providers.values()[0]
+	_provider = _cells.provider(WinterTrees.ID)
 	_probe = Node3D.new()
 	_city.add_child(_probe)
 	_cells.target = _probe
@@ -92,7 +106,6 @@ func _check(what: String, good: bool) -> bool:
 	return good
 
 
-## The grove of the provider that is registered now: a detached one's is still in the tree until the frame ends.
 func _grove() -> Node3D:
 	return _provider._grove
 
@@ -133,6 +146,19 @@ func _levels() -> void:
 	_check("crowns, conifers then broadleaves: detailed %s and middle %s triangles; all inside the unit tree (%.3f)"
 			% [counts.slice(0, 6), counts.slice(6), wide],
 			same and wide <= 1.0001 and counts.slice(6).all(func(n: int) -> bool: return n >= 300 and n <= 500))
+	var study := Forest.new()
+	var unlike := []
+	for group in WinterTrees.GROUPS:
+		var kind := group / TreeCrowns.VARIANTS
+		var crown := group % TreeCrowns.VARIANTS
+		var ours := ArrayMesh.new()  # through a mesh, which stores colours and normals in fewer bits
+		ours.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, crowns.arrays(kind, crown, TreeCrowns.Level.DETAILED))
+		var a := ours.surface_get_arrays(0)
+		var b := study._crown(kind == TreeCrowns.Kind.CONIFER, crown).surface_get_arrays(0)
+		for what in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX]:
+			if a[what].is_empty() or a[what] != b[what]:
+				unlike.append([group, what])
+	_check("the detailed crowns are the V3 study's: the same vertices, normals, colours and triangles (unlike: %s)" % [unlike], unlike.is_empty())
 	for shader: Shader in [WinterTrees.CROWN_SHADER, WinterTrees.TILE_SHADER]:
 		var named: Array = shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
 		_check("%s parses" % shader.resource_path.get_file(), "near_band" in named and "far_band" in named)
@@ -192,12 +218,18 @@ func _index() -> void:
 					var at := Vector2i(((Vector2(foot.x, foot.z) - CORNER - Vector2(tile) * 1024.0) / 64.0).floor())
 					wrong += int(seen.has(Vector2i(kind, id)) or row != raw[kind].slice(id * 12, id * 12 + 12)
 							or at != Vector2i(cell % 16, cell / 16) or posmod(hash(foot), 3) != group % TreeCrowns.VARIANTS
-							or not job.box(cell).grow(0.01).has_point(foot))
+							or not job.box(cell * WinterTrees.GROUPS + group).grow(0.01).encloses(_round(row)))
 					seen[Vector2i(kind, id)] = true
 		trees += seen.size()
 		wrong += int(seen.size() != (raw[0].size() + raw[1].size()) / 12 or job.first[-1] != seen.size())
 	_check("%d tiles sorted by cell, and the fullest again with one kind and with none: %d trees, each once, in its cell, as the file and the tile's MultiMesh have it; %d empty cells; %d wrong; %.1f ms for the slowest, on a worker in play"
 			% [names.size(), trees, empty, wrong, worst / 1000.0], wrong == 0 and empty > 256 and trees > 5000)
+
+
+## The box round one tree of a tile's file: its foot, its height and its crown's unit circle.
+func _round(row: PackedFloat32Array) -> AABB:
+	var wide := Vector3(row[0], 0.0, row[8]).length()
+	return AABB(Vector3(row[3] - wide, row[7], row[11] - wide), Vector3(2.0 * wide, row[5], 2.0 * wide))
 
 
 func _file(prefix: String, tile: Vector2i) -> String:
@@ -591,4 +623,18 @@ func _presets(settings: Node, own: Dictionary) -> void:
 func _detach(own: Dictionary) -> void:
 	WinterTrees.detach(_cells)
 	_check("detach(): no crowns, every tile its own again, and the trees asked for no more",
-			_grove().get_child_count() == 0 and _unlike(own, true) == 0 and not _cells.is_processing())
+			_cells.get_node_or_null(WinterTrees.NODE) == null and _unlike(own, true) == 0 and not _cells.is_processing())
+	# Again with the crowns and the index still being made: every task is waited for, once.
+	var errors := Errors.new()
+	OS.add_logger(errors)
+	_provider = WinterTrees.attach(_cells, _trees, CORNER)
+	_go(PLACES["Interlaken"])
+	_cells.update(DT)
+	var jobs: Array = _grove().jobs.values()
+	WinterTrees.detach(_cells)
+	OS.remove_logger(errors)
+	var left := jobs.filter(func(job: RefCounted) -> bool:
+		return job.arrays.size() != 2 if job is WinterTrees.CrownJob else job.ids.is_empty()).size()
+	_check("detach() with %d tasks running: %d not waited for, %d errors, nothing left under the cells" % [jobs.size(), left, errors.count],
+			jobs.size() >= 2 and left == 0 and errors.count == 0 and _cells.get_node_or_null(WinterTrees.NODE) == null
+			and _unlike(own, true) == 0)

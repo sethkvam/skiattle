@@ -5,10 +5,14 @@ extends Node
 ## Every map gets one, and with it a copy of its own of `assets/environment.tres`, which all the maps share. `seattle.gd`
 ## attaches it as the map loads, `Settings.apply_map()` attaches one to any other map, and `apply_map()` calls `apply()`
 ## after every change of a setting. `day` is the map as built: each property a light changes goes back to the
-## shared environment's value before the next light sets its own, so nothing is left over from the last one.
+## shared environment's value before the next light sets its own, so nothing is left over from the last one. `lit` says when
+## the light changes, for what has lamps or windows of its own (`street_detail.gd`).
 ##
 ## Only Seattle changes with the setting. The ski areas keep their day until V16. The map's shared environment and the
 ## sun it was built with go back on when this node leaves the tree.
+
+## Emitted with the light now on the map each time one is put there: by a setting, and by `hold_day()`, which puts the day on.
+signal lit(light: String)
 
 const Sun = preload("res://scripts/sun.gd")
 const SnowSurface = preload("res://scripts/snow_surface.gd")
@@ -80,20 +84,29 @@ const SUNS := {
 ## The sun's properties a light may change, read off the map as built so that the next light starts from them.
 const SUN_PROPERTIES := ["visible", "light_color", "light_energy", "shadow_opacity"]
 ## `[lit_fraction, lit_energy]` for `seattle.gd`'s `set_facade_light()`: at dusk most flats and many office floors have a
-## light on, and in the morning one room in twenty has, and it barely shows.
+## light on, and in the morning one room in twenty has, and it barely shows. It is two numbers for the facade shader, on
+## every preset: Low and Medium light the flat pane and draw no room behind it (`Settings.FACADE_DETAIL`).
 const ROOMS := {"dusk": [0.30, 1.5], "morning": [0.05, 0.12]}
-## The same for every other light, and for Low and Medium in any light: no room glows.
+## The same for every other light: no room glows.
 const DARK_ROOMS := [0.05, 0.0]
 
 ## The light that snows.
 const SNOWS := "overcast"
 ## Flakes in the air at once, and the half-extents (m) of the box they start in, whose middle is `FLAKES_UP_M` over the
-## camera. In `FLAKE_LIFE_S` a flake falls the height of the box, which carries it as far below the camera.
+## camera and `FLAKES_AHEAD_M` before a level one, where they are seen (the study's is 12 m before it). In `FLAKE_LIFE_S` a
+## flake falls the height of the box, which carries it as far below the camera.
 const FLAKES := 2400
 const FLAKE_BOX := Vector3(18.0, 6.0, 18.0)
 const FLAKES_UP_M := 6.0
+const FLAKES_AHEAD_M := 6.0
 const FLAKE_LIFE_S := 5.0
-const FLAKE_M := 0.033
+## A flake's width (m), soft to nothing at its edge, so it reads as about half of that.
+const FLAKE_M := 0.05
+## Unshaded, and as bright as the overcast sky at its horizon (`_sky()`'s colour there, 1.6 times over): a flake shows
+## against a wall and the trees and melts into the sky.
+const FLAKE_COLOUR := Color(0.77, 0.78, 0.80)
+## A flake nearer the camera than the first (m) isn't drawn, and it fades in up to the second, so none fills the view.
+const FLAKES_CLEAR_M := Vector2(0.6, 1.5)
 ## Their acceleration (m/s²): a light fall, with a breath of wind from the west.
 const FLAKE_PULL := Vector3(0.4, -1.0, 0.0)
 
@@ -123,7 +136,7 @@ static func attach(root: Node) -> Node:
 	return on
 
 
-## Puts `to`, one of `LIGHTS`, on the map. `effects` is whether the preset has the lit rooms and the falling snow
+## Puts `to`, one of `LIGHTS`, on the map. `effects` is whether the preset has the falling snow
 ## (`Settings.wants_light_effects()`). Returns false, changing nothing, for a light it doesn't know and while `held`.
 func apply(to: String, effects: bool) -> bool:
 	if not LIGHTS.has(to):
@@ -137,12 +150,13 @@ func apply(to: String, effects: bool) -> bool:
 	_light_sky(to)
 	_light_sun(to)
 	if _map.has_method("set_facade_light"):
-		var rooms: Array = ROOMS.get(to, DARK_ROOMS) if effects else DARK_ROOMS
+		var rooms: Array = ROOMS.get(to, DARK_ROOMS)
 		_map.set_facade_light(rooms[0], rooms[1])
 	var snow := _map.get_node_or_null(SnowSurface.NODE)
 	if snow and not snow.pinned:
 		snow.apply_light(to)
 	_let_it_snow(effects and to == SNOWS)
+	lit.emit(to)
 	return true
 
 
@@ -263,8 +277,8 @@ func _sky(of: String) -> Sky:
 	return sky
 
 
-# Starts or stops the falling snow. The flakes keep the world's axes round the camera, so they fall straight down and a
-# turn of the head sweeps past them. They travel with the camera, whichever one that is, and collide with nothing.
+# Starts or stops the falling snow. The flakes keep the world's axes round the camera, so they fall straight down. They
+# travel with the camera, whichever one that is, and collide with nothing.
 func _let_it_snow(on: bool) -> void:
 	set_process(on)
 	if not on:
@@ -276,9 +290,7 @@ func _let_it_snow(on: bool) -> void:
 		return
 	_flakes = CPUParticles3D.new()
 	_flakes.name = "Snowfall"
-	var flake := BoxMesh.new()
-	flake.size = Vector3.ONE * FLAKE_M
-	_flakes.mesh = flake
+	_flakes.mesh = _flake_mesh()
 	_flakes.amount = FLAKES
 	_flakes.lifetime = FLAKE_LIFE_S
 	_flakes.preprocess = FLAKE_LIFE_S  # it is snowing already
@@ -294,7 +306,37 @@ func _let_it_snow(on: bool) -> void:
 	_follow_camera()
 
 
+# One flake: a quad that faces the camera, soft at its edge, gone from just before the lens.
+static func _flake_mesh() -> Mesh:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.albedo_color = FLAKE_COLOUR
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = FLAKES_CLEAR_M.x
+	mat.distance_fade_max_distance = FLAKES_CLEAR_M.y
+	var falloff := GradientTexture2D.new()
+	falloff.fill = GradientTexture2D.FILL_RADIAL
+	falloff.fill_from = Vector2(0.5, 0.5)
+	falloff.fill_to = Vector2(1.0, 0.5)
+	falloff.gradient = Gradient.new()
+	falloff.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	mat.albedo_texture = falloff
+	var flake := QuadMesh.new()
+	flake.size = Vector2.ONE * FLAKE_M
+	flake.material = mat
+	return flake
+
+
+# Keeps the snowfall over the camera, and a little before it: less as it looks up or down, so a tilt doesn't swing the box
+# round. Under the roof of a secret building (secrets.gd) there is none.
 func _follow_camera() -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera and _flakes:
-		_flakes.global_position = camera.global_position + Vector3.UP * FLAKES_UP_M
+	if not camera or not _flakes:
+		return
+	var ahead := (-camera.global_basis.z.normalized()).slide(Vector3.UP)
+	_flakes.global_position = camera.global_position + Vector3.UP * FLAKES_UP_M + ahead * FLAKES_AHEAD_M
+	var secrets := _map.get_node_or_null("Secrets")
+	_flakes.visible = not (secrets and secrets.is_indoors(camera.global_position))

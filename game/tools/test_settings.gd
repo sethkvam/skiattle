@@ -194,6 +194,7 @@ func _light_checks() -> void:
 	want.light = "overcast"
 	off = _differ(_saved_values(), want)
 	_check("  and a light picked there applies and is saved (differ: %s)" % [off], off.is_empty() and settings.values.light == "overcast")
+	settings.load_file()  # an ordinary run again: the rest of this test is not under SKIATTLE_LIGHT
 
 
 ## Saves `values` with `light` in place of theirs (null for none) as a file naming `preset`, and returns the preset and
@@ -318,6 +319,11 @@ func _facade_checks(scene: Node3D) -> void:
 	_check("a city starting under Low has interiors %s and pane_wobble %s" % [mats[0].get_shader_parameter("interiors"),
 			mats[0].get_shader_parameter("pane_wobble")], mats.all(func(x: ShaderMaterial) -> bool:
 				return x.get_shader_parameter("interiors") == 0.0 and x.get_shader_parameter("pane_wobble") == 0.0))
+	settings.use_preset("medium")
+	settings.set_value("light", "dusk")
+	var lit: Array = mats.map(func(x: ShaderMaterial) -> Array:
+		return ["lit_fraction", "lit_energy", "interiors"].map(func(u: String) -> float: return x.get_shader_parameter(u)))
+	_check("Medium at the blue hour: windows lit on both materials, and no room drawn behind them %s" % [lit], lit == [[0.3, 1.5, 0.0], [0.3, 1.5, 0.0]])
 	scene.set_facade_light(0.3, 2.0)
 	_check("set_facade_light() sets lit_fraction and lit_energy on both materials", mats.all(func(x: ShaderMaterial) -> bool:
 		return is_equal_approx(x.get_shader_parameter("lit_fraction"), 0.3) and is_equal_approx(x.get_shader_parameter("lit_energy"), 2.0)))

@@ -191,12 +191,11 @@ class Spot extends RefCounted:
 		top = (minf(site.wall_top_y, site.roof_y) if roofed else float(site.wall_top_y)) - at.y
 		clear = site.clearance_m
 
-	## V5's window grid on a site's wall, as the shader draws it there: from the normal of the mesh's own face, which a site
-	## has in `face`. `normal` is the whole wall's, up to 0.1 m of bends straightened, and puts windows up to 1.9 m out.
+	## V5's window grid on a site's wall, as the shader draws it there: from the normal of the mesh's own face, the site's
+	## `face`. `normal` is the whole wall's, up to 0.1 m of bends straightened, and would put windows up to 1.9 m out.
 	static func wall_of(site: Dictionary) -> FacadeLayout.Wall:
 		var c: Array = site.facade_rgba
-		var face: Array = site.get("face", site.normal)  # sites written before V7 have none
-		var normal := Vector3(face[0], 0.0, face[1]).normalized()
+		var normal := Vector3(site.face[0], 0.0, site.face[1]).normalized()
 		return FacadeLayout.wall(int(site.building_class), int(site.building_id), Color8(int(c[0]), int(c[1]), int(c[2]), int(c[3])),
 				Vector3(site.at[0], site.at[1], site.at[2]), FacadeLayout.stored_normal(normal))
 

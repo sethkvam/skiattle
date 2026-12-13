@@ -353,6 +353,11 @@ func remove_provider(id: StringName) -> void:
 	_refresh()
 
 
+## Returns the provider registered under `id`, or null.
+func provider(id: StringName) -> Provider:
+	return _providers.get(_indices.get(id))
+
+
 ## Sets `mode`. Turning detail off takes every cell down at once and leaves the distant visuals.
 func set_mode(to: Mode) -> void:
 	mode = to

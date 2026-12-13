@@ -1,21 +1,25 @@
 # Headless check of the street kits (scripts/street_detail.gd and street_kits.gd, task V7) on V14's sites and the real city:
-#   1. index.json through VisualCells.mismatch(), and indexes that must be refused; no data, refused data and a tile
-#      file that is gone each leave the plain facades and no error;
+#   1. index.json through VisualCells.mismatch(), and indexes that must be refused, one written before its sites had a `face`
+#      among them; no data, refused data and a tile file that is gone each leave the plain facades and no error;
 #   2. has_cell() against every cell of a tenth of the tile files, and its answers read no file; the tile store under
 #      eight threads, and what it keeps;
 #   3. what those tiles' sites were dealt: nothing at the foot of an uncertain one, different shops side by side, lamps clear of
 #      each other and of the courses, and nothing low past the 1.6 m that V14 found clear;
 #   4. seattle.tscn at James Street, a block of houses, a dense junction and the edge of Cal Anderson Park: instance colours,
-#      no colliders, draw calls and instances in bounds, no piece twice, no cell held for nothing, lamps on the terrain;
+#      no colliders, draw calls and instances in bounds, no piece twice, no cell held for nothing, lamps on the terrain, and
+#      every fade over before a cell can come up;
 #   5. fronts, doors, balconies and fire escapes against the window grid the facade shader draws, worked from the walls of the
 #      building meshes themselves;
 #   6. the same cell after leaving it and coming back, to the bit;
-#   7. the lights: both ways, through Settings.changed and by hand, and never more than LAMP_CAP of them, the nearest;
+#   7. the lights: through the setting, under a study that holds the day and by hand, and never more than LAMP_CAP of them,
+#      the nearest;
 #   8. cells called off in the middle of their builds, a world freed with builds running, and quitting with some running:
-#      the process ends with them in flight, so a crash there fails the step by its exit code.
+#      the process ends with them in flight, so a crash there fails the step by its exit code;
+#   9. the winter trees and the kits together, which share the cells' one cap: each place settles with both up.
 #   godot --headless --path game --script res://tools/test_street_detail.gd
 extends SceneTree
 
+const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const StreetDetail = preload("res://scripts/street_detail.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
@@ -117,15 +121,19 @@ func _fallbacks() -> void:
 	s.world.free()
 
 	var good := {
-		"format_version": 1.0, "grid": VisualCells.metadata(), "shard_m": 1024.0, "tile_cells": 16.0,
+		"format_version": 2.0, "grid": VisualCells.metadata(), "shard_m": 1024.0, "tile_cells": 16.0,
 		"origin": {"easting": 550240.0, "northing": 5271616.0}, "class_codes": StreetDetail.CLASS_CODES.duplicate(),
 		"tiles": [[0, 0, 1, 1, 0, "1".lpad(64, "0")]],
 	}
-	var wrong := [null, [], {}, good.merged({"format_version": 2}, true), good.merged({"grid": {}}, true), good.merged({"shard_m": 512}, true),
+	var entry: Array = good.tiles[0].slice(0, 5)
+	var wrong := [null, [], {}, good.merged({"format_version": 1}, true), good.merged({"grid": {}}, true), good.merged({"shard_m": 512}, true),
 			good.merged({"origin": {"easting": 550240.0, "northing": 0.0}}, true), good.merged({"class_codes": {"blank": 1}}, true),
-			good.merged({"tiles": null}, true), good.merged({"grid": VisualCells.metadata().merged({"cell_m": 32.0}, true)}, true)]
+			good.merged({"tiles": null}, true), good.merged({"grid": VisualCells.metadata().merged({"cell_m": 32.0}, true)}, true),
+			good.merged({"tiles": [entry]}, true), good.merged({"tiles": good.tiles + [entry + ["1".lpad(63, "0")]]}, true),
+			good.merged({"tiles": [entry + ["x".lpad(64, "0")]]}, true)]
 	var whys := wrong.map(func(index: Variant) -> String: return StreetDetail.index_problem(index))
 	_check("%d indexes refused, each with a reason, and the good one isn't" % whys.size(), not "" in whys and StreetDetail.index_problem(good) == "")
+	_check("  files from before V7: \"%s\"; a short mask: \"%s\"" % [whys[3], whys[11]], "make city FROM=57" in whys[3] and "make city FROM=57" in whys[11])
 
 	# An index whose one tile isn't there: its cell turns out to have nothing, and lets go of its place.
 	_write(tmp.path_join("index.json"), JSON.stringify(good))
@@ -135,7 +143,7 @@ func _fallbacks() -> void:
 	_check("a tile file that is gone: its cell is asked for (%s), shows nothing and isn't held" % said,
 			said and s.detail.problem == "" and not s.detail.provider.has_cell(Vector2i.ZERO) and s.cells._slots.is_empty() and s.detail.get_child_count() == 0)
 	s.world.free()
-	_write(tmp.path_join("index.json"), "{\"format_version\": 1")
+	_write(tmp.path_join("index.json"), "{\"format_version\": 2")
 	s = _world(tmp, Vector2(32, 32))
 	_check("a broken index: \"%s\"" % s.detail.problem, s.detail.problem != "" and s.detail.provider == null)
 	s.world.free()
@@ -315,6 +323,9 @@ func _city(t0: int) -> void:
 	for shader: String in ["street_glass", "street_sign", "street_snow"]:
 		var names := (load("res://shaders/%s.gdshader" % shader) as Shader).get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
 		_check("%s.gdshader compiles, with its uniforms %s" % [shader, names], ("toe" if shader == "street_snow" else "lit") in names)
+	var load_m: float = detail.provider.load_m
+	_check("every fade ends by the %.0f m a cell can come up at: %s" % [load_m, StreetDetail.RANGES],
+			StreetDetail.RANGES.size() == Kits.Batch.size() and StreetDetail.RANGES.all(func(r: Vector2) -> bool: return r.x + r.y <= load_m))
 	WinterTrees.detach(cells)  # the cells' counts below are the kits' alone
 	var probe := Node3D.new()
 	current_scene.add_child(probe)
@@ -337,6 +348,7 @@ func _city(t0: int) -> void:
 	_check("%d tiles kept, %d read; the slowest took %.0f ms; the longest update of the cells %.1f ms" % [detail.provider.tiles.kept(),
 			detail.provider.tiles.parses, detail.provider.tiles.slowest_usec / 1000.0, cells.stats.max_update_usec / 1000.0],
 			detail.provider.tiles.kept() <= StreetDetail.TILES_KEPT)
+	await _with_trees(cells, probe)
 	await _leaving(cells, detail, probe)
 	print("street detail: %s in %.1fs" % ["PASS" if _failed == 0 else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if _failed == 0 else 1)  # with the builds _leaving() left running
@@ -358,6 +370,7 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 	var instances := 0
 	var most := 0
 	var plain := 0      # batches without instance colours
+	var reach := 0.0    # how far over the ground a batch's fade ends, from a camera at its foot (m)
 	var copies := 0
 	var astray := 0     # pieces whose cell is another's
 	var seen := {}
@@ -368,6 +381,8 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 		for mmi: MultiMeshInstance3D in cell.get_children():
 			var mm := mmi.multimesh
 			here += mm.instance_count
+			var slant := mmi.visibility_range_end + mmi.visibility_range_end_margin
+			reach = maxf(reach, sqrt(slant * slant - pow(mm.custom_aabb.size.y / 2.0, 2.0)))
 			plain += 0 if mm.use_colors else 1
 			var b := mm.buffer
 			var stride := b.size() / mm.instance_count
@@ -388,6 +403,7 @@ func _place(place: String, cells: Node3D, detail: Node3D, ms: int) -> void:
 	_check("  at most %d draw calls and %d instances in a cell" % [most_draws, most], most_draws <= DRAWS_MAX and most <= CELL_INSTANCES_MAX
 			and instances <= INSTANCES_MAX and cells.stats.resident_bytes <= BYTES_MAX)
 	_check("  batches without instance colours: %d; pieces there twice: %d" % [plain, copies], plain == 0 and copies == 0)
+	_check("  the furthest fade ends %.2f m away over the ground" % reach, reach > 0.0 and reach < detail.provider.load_m + 0.01)
 	_check("  colliders: none", cells.find_children("*", "CollisionObject3D", true, false).is_empty() and cells.find_children("*", "CollisionShape3D", true, false).is_empty()
 			and cells.find_children("*", "CollisionPolygon3D", true, false).is_empty())
 	var off := 0.0
@@ -457,7 +473,7 @@ func _grid(detail: Node3D) -> void:
 						if not sites.has(id):
 							sites[id] = []
 						sites[id].append(site)
-	var n := {"faces": true, "walls": 0, "lost": 0, "kinds": 0, "slip": 0.0, "fronts": 0, "doors": 0, "landings": 0, "off": 0, "far": 0.0, "bands": 0}
+	var n := {"walls": 0, "lost": 0, "kinds": 0, "slip": 0.0, "fronts": 0, "doors": 0, "landings": 0, "off": 0, "far": 0.0, "bands": 0}
 	var todo := {}
 	for id: int in sites:
 		for site: Dictionary in sites[id]:
@@ -480,7 +496,6 @@ func _grid(detail: Node3D) -> void:
 					if todo.has(site.id) and _spans(site, at[i], at[corners[c + 1]], at[corners[c + 2]], normals[i]):
 						todo.erase(site.id)
 						n.walls += 1
-						n.faces = n.faces and site.has("face")
 						var mine := Kits.Spot.wall_of(site)
 						var drawn := FacadeLayout.wall(FacadeLayout.class_of(last), FacadeLayout.id_of(last), a[Mesh.ARRAY_COLOR][i], at[i], normals[i])
 						n.kinds += 0 if mine.finish == drawn.finish and mine.bay_m == drawn.bay_m and mine.floor_m == drawn.floor_m and mine.windows == drawn.windows else 1
@@ -488,8 +503,8 @@ func _grid(detail: Node3D) -> void:
 	n.lost = todo.size()
 	_check("%d of %d dressed sites have their wall in a building mesh" % [n.walls, n.walls + n.lost], n.walls > 100 and n.lost == 0)
 	_check("walls whose bays, floors or finish the kits have wrong: %d" % n.kinds, n.kinds == 0)
-	_check("%d fronts on whole bays, %d doors between two windows and %d landings under whole ones: %d off by more than %.2f m (the most is %.3f m)%s"
-			% [n.fronts, n.doors, n.landings, n.off, SAME_M, n.far, "" if n.faces else "; these sites have no face, so %s" % REBUILD], n.fronts > 20 and n.doors > 10 and n.landings > 20 and n.off == 0)
+	_check("%d fronts on whole bays, %d doors between two windows and %d landings under whole ones: %d off by more than %.2f m (the most is %.3f m)"
+			% [n.fronts, n.doors, n.landings, n.off, SAME_M, n.far], n.fronts > 20 and n.doors > 10 and n.landings > 20 and n.off == 0)
 	_check("cornices across a row of windows: %d" % n.bands, n.bands == 0)
 
 
@@ -580,25 +595,30 @@ func _back(cells: Node3D, detail: Node3D, probe: Node3D, seen: Dictionary) -> vo
 			gone and same > 20 and changed == 0)
 
 
-# 7. V6's setting, as it will say it: a value in Settings.values and its signal.
+# 7. The light as the settings screen sets it, and as the V3 study holds it.
 func _switch(detail: Node3D) -> void:
 	print("Lights")
 	var settings := get_root().get_node("Settings")
-	var had: Variant = settings.values.get("light")
+	var had: Dictionary = settings.values.duplicate()
 	var said := []
-	for light: String in ["day", "dusk", "overcast", "morning", "day"]:
-		settings.values["light"] = light
-		settings.changed.emit()
+	for light: String in ["day", "dusk", "overcast", "morning", "dusk", "day"]:
+		settings.set_value("light", light)
 		var lit: float = detail._glass.get_shader_parameter("lit")
 		said.append([light, detail.lamps_lit, lit, detail._sign.get_shader_parameter("lit"), detail.lights_on() > 0])
-	if had == null:
-		settings.values.erase("light")
-	else:
-		settings.values["light"] = had
-	settings.changed.emit()
-	_check("through Settings.changed, windows, signs and lamps together: %s" % str(said), said.all(func(s: Array) -> bool:
-		var on: bool = s[0] in ["dusk", "morning"]
+	_check("by the light setting, windows, signs and lamps together, at dusk alone: %s" % str(said), said.all(func(s: Array) -> bool:
+		var on: bool = s[0] == "dusk"
 		return s[1] == on and s[2] == (1.0 if on else 0.0) and s[3] == s[2] and s[4] == on))
+	_check("  for every light there is: %s" % [StreetDetail.LIGHTS.keys()], StreetDetail.LIGHTS.has_all(CityLight.LIGHTS.keys()))
+	settings.set_value("light", "dusk")
+	var city_light: Node = current_scene.get_node(CityLight.NODE)
+	city_light.hold_day()
+	var held: bool = not detail.lamps_lit and detail.lights_on() == 0
+	settings.set_value("ao", "high")  # a change of any setting puts the light on again, unless the day is held
+	held = held and not detail.lamps_lit and detail.lights_on() == 0
+	city_light.release()
+	_check("off while a study holds the day, through a change of setting, and on again after it", held and detail.lamps_lit and detail.lights_on() > 0)
+	settings.values = had
+	settings.apply()
 	detail.set_lamps_lit(true)
 	var refused: bool = not detail.apply_light("noon") and detail.lamps_lit
 	detail.set_lamps_lit(false)
@@ -623,7 +643,7 @@ func _crowd(detail: Node3D) -> void:
 		var now := {}
 		for l in detail.get_children():
 			if l is OmniLight3D and l.visible:
-				now[l.position] = l.light_energy
+				now[l.global_position] = l.light_energy
 		most = maxi(most, now.size())
 		var near := Array(heads).map(func(h: Vector3) -> float: return h.distance_to(at))
 		near.sort()
@@ -638,6 +658,29 @@ func _crowd(detail: Node3D) -> void:
 	_check("64 lamps in one cell: %d lights on, from a pool of %d, the nearest at each of 400 steps, and none changes by more than %.0f %% of its energy in a step"
 			% [most, pool, 100.0 * jump / StreetDetail.LAMP_ENERGY], most == StreetDetail.LAMP_CAP and pool == StreetDetail.LAMP_CAP and missed == 0
 			and jump < StreetDetail.LAMP_ENERGY * 0.1)
+
+
+# 9. The trees and the kits as the game has them, under the cells' one cap on what is up.
+func _with_trees(cells: Node3D, probe: Node3D) -> void:
+	print("With the winter trees")
+	var trees := WinterTrees.attach(cells, current_scene.get_node("Trees"), current_scene.get_node("TreeCollision").origin_xz)
+	cells.stats.peak_held = 0
+	for place: String in PLACES:
+		var xz: Vector2 = PLACES[place]
+		probe.position = Vector3(xz.x, 0.0, xz.y)
+		_to_ground(probe)
+		var over: int = cells.stats.over_cap
+		for i in 5000:  # the trees' index and crowns come from worker threads the cells don't know of
+			OS.delay_msec(1)
+			await process_frame
+			if i > 2 and trees._grove.jobs.is_empty() and cells.is_settled():
+				break
+		var kits: int = cells.active_cells(ID).size()
+		var crowns: int = cells.active_cells(WinterTrees.ID).size()
+		_check("%s: %d cells of kits and %d of trees up, %d left out by the cap of %d" % [place, kits, crowns, cells.stats.over_cap - over, cells.max_resident],
+				kits > 10 and crowns > 10 and cells.is_settled() and cells._slots.size() == kits + crowns and cells.stats.over_cap == over)
+	print("  at most %d cells held at once" % cells.stats.peak_held)
+	WinterTrees.detach(cells)
 
 
 # 8. The camera leaves in the middle of builds, worlds go with builds running, and so does this process.

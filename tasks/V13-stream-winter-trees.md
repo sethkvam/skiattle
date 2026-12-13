@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Look
 Needs: V12
-Branch: feat/v13-stream-winter-trees
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -80,3 +80,13 @@ Checks, with each run's last line:
 - The test fails as it should with the join on leaving removed and with the mark never cleared.
 - **`capture_riders` fails, and it fails on f5435c8 too** (2 of 2 runs each way): `seattle.gd`'s `set_facade_detail()` (V5) is called by
   Settings before the map's `_ready()` has made the materials, so it logs a script error. Not fixed here.
+
+### 2026-12-12 — Reviewed and merged to the rollout branch
+
+- **A box for each batch.** `custom_aabb` and the visibility range go by a batch's own trees and not its whole cell's. At Interlaken 61
+  detailed and 158 middle batches are in reach, from 92 and 187. The shadow passes cull by the same boxes; their draws haven't
+  been counted again.
+- **`detach()` waits for running tasks once.** It freed the crowns' node with tasks running and waited for each twice, which Godot
+  logs as `Invalid Task ID`. The test counts the engine's errors there now.
+- **The detailed crowns are compared with `v3/forest.gd`'s meshes** in the test: vertices, normals, colours and triangles.
+- **`capture_riders` passes** on the merged branch, where `seattle.gd` waits for its materials.

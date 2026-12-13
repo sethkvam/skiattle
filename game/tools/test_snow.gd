@@ -308,6 +308,17 @@ func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 	winter.free()
 	await process_frame
 	_check("until the study leaves: plain ground again, with no preset change", city.get_node_or_null(SnowSurface.NODE) == null and terrain.material == own and _state(own) == before)
+	settings.values = SettingsScript.preset_values("high")
+	settings.apply()
+	winter = Winter.new()
+	city.add_child(winter)
+	await winter._snow(city, "dusk")
+	settings.values = SettingsScript.preset_values("low")
+	settings.apply()
+	winter.free()
+	await process_frame
+	_check("a study begun on High, over the map's own surface, that leaves on Low: plain ground", city.get_node_or_null(SnowSurface.NODE) == null
+			and terrain.material == own and _state(own) == before)
 	winter = Winter.new()
 	city.add_child(winter)
 	await winter._snow(city, "dusk")

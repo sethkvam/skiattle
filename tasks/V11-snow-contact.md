@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Look
 Needs: V10
-Branch: feat/v11-snow-contact-tracks
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -84,6 +84,16 @@ Checks, on an M3 Pro:
 
 **Open.** The third box. On a display, compare skis and the board on Interlaken and a second descent, close and from far, with a
 pause and a restart, and take `tools/v3_compare.py --production` before and after. Look at the burst on a landing, whose sizes are choices,
-and at the faint line between two of a board's wide grooves in the sun. Headless can't read a particle or a MultiMesh, so the
-test sees the emitters restarted and off after a move, not an empty sky. `ride_setup.gd` is on the ride reviewer's list
-(`.claude/agents/ride-reviewer.md`), and that review has not run: this task's brief allowed no subagents.
+and at where two of a board's wide grooves meet in the sun. Headless can't read a particle or a MultiMesh, so the
+test sees the emitters restarted and off after a move, not an empty sky.
+
+### 2026-12-12 — Reviewed and merged to the rollout branch
+
+- **Ride review:** `ride-reviewer` read the branch (`ride_setup.gd` is on its list) and signed it off: APPROVE.
+- **Replay seek:** the game has no replay to seek in, so that break in the task has nothing to test. A replay added later has to
+  go through `place()` or move the rider over 2 m in a tick, and the track breaks by itself.
+- **Wide grooves overlap more.** The overlap of two grooves grows with the width of the floor, 2.5 cm for a ski's and 5.2 cm for a
+  board's, so the outer edge stays closed on a bend. The test bends all six profiles 14° a groove each way; with the old overlap
+  a board's left a 20 mm gap.
+- **Test.** The game's random numbers are also checked over a respawn, a landing and a crash, and the pier's grooves now start past
+  the shore end, where the ground stands flush with its deck: 52 of 52 and 26 of 26 lie on the pier.

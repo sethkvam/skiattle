@@ -126,7 +126,8 @@ building tile (349,720 vertices). Every colour and UV came back from Godot uncha
 - **Light is a setting (V6).** `settings.gd` gains `"light": ["day", "dusk", "morning", "overcast"]`, with a
   `SKIATTLE_LIGHT` override for one run. Low and Medium default to `day`, the look as built. High and Ultra default to `dusk`,
   V4's blue hour. Each map instance gets its own copy of `WorldEnvironment.environment`. Snowfall follows the
-  active camera, including the free camera.
+  active camera, including the free camera. Whatever has lamps of its own (V7) follows the map's `CityLight` node and its `lit`
+  signal, not the setting: the node says day while a study holds the map's light.
 - **Snow only where there is snow (V10).** An explicit `snow_mask` from Terrain3D's colour map keeps the shore, canopy,
   plazas, rock and roads as they are. The terrain's own material goes back on when the snow leaves.
 - **Contact follows the rider's ground (V11).** Tracks sit on `rider.global_position` and `rider.ground_normal`, so they
@@ -141,7 +142,8 @@ building tile (349,720 vertices). Every colour and UV came back from Godot uncha
   16 by 16 into 1,024 m tiles, `tile_<tx>_<tz>.json` with `tx = floor(cx / 16)`, beside `index.json` and an empty `.gdignore`
   that keeps Godot from importing them.
 - **Openings come from a site's `face` (V14, V7).** `normal` is the whole wall's and turns a kit. `face` is the normal of the mesh's
-  own edge at the site, which the shader counts windows along, so give `facade_layout.gd` that one.
+  own edge at the site, which the shader counts windows along, so give `facade_layout.gd` that one. Sites have it since
+  `format_version` 2, and the game refuses older files.
 - **The index answers `has_cell()` (V14, V7).** Its `tiles` are `[tx, tz, cells, sites, roofs, mask]`. `mask` is 256 bits as 64
   lowercase hex digits, most significant first, with bit `(cz - tz * 16) * 16 + (cx - tx * 16)` set for each cell that has a
   site or a roof. V7 keeps the masks in memory and opens a tile only to build one of its cells.

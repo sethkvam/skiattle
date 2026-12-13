@@ -5,7 +5,8 @@
 #     drop, a lift, a pause and a profile switch: nothing laid where no plank cuts snow, no groove across a break, and
 #     the plumes off.
 #   - The ring past two wraps: the slots in turn, the same 12,000 grooves, 16 vertices and 42 indices each.
-#   - The settings switched live, the node out of the tree and back, and the game's random numbers left alone.
+#   - The game's random numbers left alone by a ride with a respawn, a landing and a crash in it.
+#   - The settings switched live, and the node out of the tree and back.
 #   - Seattle, through the Ride node: a seeded ride on skis and on the board with a respawn in it, then the cut against the
 #     collision under it on a side slope, a bridge, a pier, a roof and a kicker; fresh snow at each start; another map's
 #     root; the V3 study, which lays its own.
@@ -149,6 +150,9 @@ func _plank_checks(rider: CharacterBody3D, contact: Node, kind: String) -> void:
 	_check("  no groove across a pop, the air, water, a grind, a wall ride, a crash, or any move but riding (joined: %s)" % [bad], bad.is_empty())
 
 	rider.profile = plank
+	var open := _widest_seam(rider, contact)
+	_check("  a hard bend, 14° a groove: each runs %.1f mm past the next one's start on the outside" % (-open * 1000.0), open < 0.0)
+
 	# A pause stops the powder where it is, and the track goes on from where it was.
 	_go(rider, contact, 30)
 	var before := _cuts.size()
@@ -166,6 +170,28 @@ func _plank_checks(rider: CharacterBody3D, contact: Node, kind: String) -> void:
 	_check("  a plume for each track, more powder in a turn and under the brake than running straight (%.1f, %.1f, %.1f m/s)" % [turning, braking, contact.plumes[0].initial_velocity_max],
 			contact.plumes[0].emitting and contact.plumes[1].emitting == (lanes == 2) and turning > contact.plumes[0].initial_velocity_max
 			and braking > contact.plumes[0].initial_velocity_max)
+
+
+## The widest gap (m, under 0 where they overlap) between the floors of one groove and the next, on the outside of a bend of
+## 0.25 rad a groove, right and then left. The floor's outer edge is where shaders/groove.gdshader puts it.
+func _widest_seam(rider: Node, contact: Node) -> float:
+	var widest := -INF
+	for bend in [-0.25, 0.25]:
+		contact.forget()
+		_cuts.clear()
+		for i in 20:
+			rider.heading = rider.heading.rotated(rider.ground_normal, bend)
+			rider.steer = -signf(bend)
+			rider.global_position += (rider.heading as Vector3).slide(rider.ground_normal).normalized() * 0.25
+			contact.follow()
+		var lanes := 1 + int(_cuts[1].lane)
+		for i in _cuts.size() - lanes:
+			var a: Dictionary = _cuts[i]
+			var b: Dictionary = _cuts[i + lanes]
+			var edge: float = signf(bend) * (SnowContact.FLOOR_HALF_M + a.spread)
+			var gap: Vector3 = b.at * Vector3(edge, 0.0, 0.5) - a.at * Vector3(edge, 0.0, -0.5)
+			widest = maxf(widest, gap.dot(-(a.at.basis.z + b.at.basis.z).normalized()))
+	return widest
 
 
 ## Rides, does `what`, rides on: true if nothing was laid during it, the plumes stopped, and no groove joins the two
@@ -234,7 +260,7 @@ func _ring_checks(rider: CharacterBody3D, contact: Node) -> void:
 	_check("a hundred ticks: as many grooves drawn as laid (%d)" % _cuts.size(), tracks.visible_instance_count == _cuts.size())
 	seed(42)
 	_go(rider, contact, int(2.2 * most / 2.0), 20.0, {"steer": 0.05})
-	_check("the game's random numbers: none used", randi() == _first_random(42))
+	_check("the game's random numbers: none used by the tracks", randi() == _first_random(42))
 	var in_turn := range(_cuts.size()).all(func(i): return _cuts[i].slot == i % most)
 	_check("%d grooves, over two wraps: the slots in turn, the oldest overwritten" % _cuts.size(), _cuts.size() > 2 * most and in_turn)
 	_check("and no more drawn: %d grooves of %d vertices and %d indices, %d nodes" % [tracks.visible_instance_count, mesh[Mesh.ARRAY_VERTEX].size(), mesh[Mesh.ARRAY_INDEX].size(), contact.get_child_count()],
@@ -244,6 +270,19 @@ func _ring_checks(rider: CharacterBody3D, contact: Node) -> void:
 	rider.landings.append({"efh": 1.5})
 	_go(rider, contact, 1)
 	_check("a landing throws a burst, once", contact.burst.emitting and not _second_burst(rider, contact))
+	# Each of these restarts an emitter, which draws its seed from the game's random numbers unless it has its own.
+	seed(42)
+	rider.place(rider.global_position + Vector3(5.0, 0.0, 0.0), Vector3.FORWARD)
+	_go(rider, contact, 10, 20.0)
+	var restarted := contact.plumes[0].emitting as bool
+	_go(rider, contact, 10, 20.0, {"on_snow": false})
+	rider.landings.append({"efh": 1.5})
+	_go(rider, contact, 10, 20.0)
+	restarted = restarted and contact.burst.emitting
+	_go(rider, contact, 10, 20.0, {"fallen": true})
+	rider.place(rider.global_position, Vector3.FORWARD)
+	_go(rider, contact, 10, 20.0)
+	_check("  nor by a respawn, a landing's burst, and a crash and its respawn", restarted and randi() == _first_random(42))
 	contact.clear()
 	_cuts.clear()
 	_go(rider, contact, 3, 20.0)
@@ -382,7 +421,8 @@ func _surface_checks(city: Node3D, ride: Node) -> void:
 	var up_kicker := Vector3(sin(deg_to_rad(119.126)), 0.0, -cos(deg_to_rad(119.126)))
 	for row in [["a side slope", _side_slope(city), Vector3.ZERO, 8.0, ""],
 			["a bridge", Vector3(339.146, 53.93, 433.788), Vector3(-0.7976, 0.0, -0.6006), 6.0, "bridges"],
-			["a pier", Vector3(-3868.286, 7.542, -3534.904), Vector3(0.0, 0.0, -1.0), 8.0, "piers"],
+			# Past z -3539, where the ground it stands flush with at its shore end falls away under it.
+			["a pier", Vector3(-3868.286, 7.543, -3545.0), Vector3(0.0, 0.0, -1.0), 8.0, "piers"],
 			["a roof", Vector3(-7388.639, 16.727, -7282.063), Vector3(-0.842, 0.0, 0.539), 6.0, "Buildings"],
 			["a kicker", lip - up_kicker * 8.0, up_kicker, 13.0, "Features"]]:
 		var at: Vector3 = row[1]

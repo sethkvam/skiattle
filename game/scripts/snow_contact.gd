@@ -35,6 +35,11 @@ const LIFT_M := 0.025
 const SKI_X := 0.13
 ## Width of the plank the groove mesh is drawn for (m): rider_profile.gd's ski.
 const SKI_WIDTH_M := 0.09
+## Half the width of that groove's floor and lips (m), the crests of groove_mesh()'s profile: shaders/groove.gdshader moves
+## them out by the spread. How far a groove runs on past its step (m), so that the next one leaves no gap on the outside of
+## a turn: V3's for a ski's, and as much more for a wider floor, whose edge swings further.
+const FLOOR_HALF_M := 0.074
+const OVERLAP_M := 0.025
 ## The planks that cut one track, and their widths (m) in rider_figure.gd's build(). `plank_size` is the skis' alone.
 const BOARD_WIDTH_M := {"snowboard": 0.25, "splitboard": 0.25, "snowskate": 0.216}
 ## Ticks after the rider (0) and before the sound (1000).
@@ -54,6 +59,7 @@ var trail: MultiMeshInstance3D
 var plumes: Array[CPUParticles3D] = []
 var burst: CPUParticles3D
 
+var _powder: Array[CPUParticles3D] = []  # the plumes and the burst together
 var _settings: Node
 var _head := 0                  # the slot the next groove takes
 var _bounds := AABB()           # round every groove so far, for culling
@@ -101,7 +107,7 @@ func forget() -> void:
 	if _clean:
 		return
 	_clean = true
-	for p in _emitters():
+	for p in _powder:
 		p.restart()  # drops the particles in flight, and starts it emitting
 		p.emitting = false
 
@@ -147,7 +153,7 @@ func follow(held := false) -> void:
 	_at = p
 	_clock = rider.clock
 	_profile = rider.profile
-	for e in _emitters():
+	for e in _powder:
 		e.speed_scale = 0.0 if held else 1.0
 	if held:
 		return
@@ -204,7 +210,7 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 	var basis := Basis.looking_at(d, up)
 	basis.x *= size.x
 	basis.y *= size.y
-	basis.z *= d.length() + 0.025  # a little over, so the next one leaves no gap on the outside of a turn
+	basis.z *= d.length() + OVERLAP_M * (FLOOR_HALF_M + spread) / FLOOR_HALF_M
 	var at := Transform3D(basis, (from + to) * 0.5)
 	var tracks := trail.multimesh
 	tracks.set_instance_transform(_head, at)
@@ -249,13 +255,6 @@ func _land(foot: Vector3, n: Vector3, efh: float) -> void:
 	burst.restart()
 
 
-func _emitters() -> Array[CPUParticles3D]:
-	var all := plumes.duplicate()
-	if burst:
-		all.append(burst)
-	return all
-
-
 # Puts the tracks up or takes them down, as the settings and `stood_down` have it.
 func _refresh() -> void:
 	if not is_inside_tree():
@@ -284,6 +283,7 @@ func _put_up() -> void:
 	burst = _emitter("Burst", puff, 90, 0.6, 65.0, 13)
 	burst.one_shot = true
 	burst.explosiveness = 0.9
+	_powder.assign(plumes + [burst])
 	_landings = rider.landings.size() if is_instance_valid(rider) else 0
 	_at = Vector3.INF
 	clear()
@@ -296,6 +296,7 @@ func _take_down() -> void:
 	trail = null
 	burst = null
 	plumes.clear()
+	_powder.clear()
 	_clean = true
 	clear()
 

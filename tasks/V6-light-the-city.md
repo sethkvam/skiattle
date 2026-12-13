@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V10, V5
-Branch: feat/v6-light-the-city
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -101,8 +101,8 @@ owner to judge; a small round unshaded flake would be a change to `_let_it_snow(
 
 - Both descents and Kerry Park in dusk, morning and overcast (`SKIATTLE_LIGHT`, or Light on the settings screen): snow
   contrast, warm windows, the skyline, the rider and the HUD's text against a dusk street.
-- Whether Medium at the blue hour, with its windows dark, is worth offering.
-- The snowfall in motion. Flakes travel with the camera, so they don't streak, and it snows inside the secret buildings.
+- Whether Medium at the blue hour is worth offering.
+- The snowfall in motion. Flakes travel with the camera, so they don't streak.
 - `tools/v3_compare.py --production --light dusk` (and `morning`, `overcast`, `day`) on the Mac and on `your-desktop`.
 
 `Needs:` stay open, so this stays `blocked` and merges to the rollout branch only.
@@ -113,3 +113,17 @@ Checks, last lines as run:
 - `tools/validate.sh --only settings,snow,facades,city_light`: `validate: partial: 4 steps passed in 61 s, load 7.67`
 - `tools/validate.sh --only tracker,tools` (with `tools/test_tools.sh`): `validate: partial: 2 steps passed in 34 s, load 12.99`
 - `tools/tracker.sh check`: `tracker: ok (128 tasks)`
+
+### 2026-12-12 — Reviewed and merged to the rollout branch
+
+These replace what the choices above say of them:
+
+- **Windows light up on every preset.** Medium and Low at the blue hour and in the morning have lit flat panes: two values in the
+  facade shader and no draw call. Only the falling snow still goes by `LIGHT_EFFECTS_SHADOWS`.
+- **Flakes are soft unshaded quads,** 5 cm wide and as bright as the overcast sky at its horizon. None is drawn within 0.6 m of the
+  lens, and their box stands 6 m before a level camera. No display has drawn them yet.
+- **No snow inside the secret buildings.** `Secrets.is_indoors()` looks straight up for the building's own ceiling. The Underground's
+  ramps and the Space Needle's deck count as outdoors.
+- **`CityLight.lit`** says when the map's light changes. V7's lamps follow it, at the blue hour alone, and stay off while a study
+  holds the day.
+- **`bench.gd` records the light** each pass wore.

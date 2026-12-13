@@ -312,7 +312,7 @@ Street (below). It comes from the building's class and ID, so it is the same on 
 
 Masonry floors are 3.4 m. Windows show a room behind the glass up close, flat panes further off and their mean tone at
 distance. A brick wall's openings are arched where the red of its facade colour is over 1.12 times its blue, before any
-tint. The rooms' lights come on at dusk and in the morning on High and Ultra (Seattle's light, below); `seattle.gd` keeps both
+tint. The rooms' lights come on at dusk and in the morning (Seattle's light, below); `seattle.gd` keeps both
 materials and `set_facade_light(lit_fraction, lit_energy)` sets them without walking a mesh. The hand-modelled landmarks (the 15 `_facade`
 meshes) have a material of their own with `landmark` on: their own wall colours and panes at every distance, flat as before
 V5, and no tints, arches, brick, sills, recess, reveal, frame, sash bar, room or pane tilt.
@@ -708,7 +708,7 @@ Known limits:
 ### Street sites
 
 Where a wall can carry a shop front or a porch, and a roof a chimney, is data beside the city (task V14), which the street
-kits ("Street kits (V7)", below) read as the game runs. `pipeline/57_street_sites.py` (91 to 146 s)
+kits ("Street kits (V7)", below) read as the game runs. `pipeline/57_street_sites.py` (80 to 146 s)
 runs last in `make city` and writes only `game/assets/street_sites/`: one JSON file per 1,024 m tile (16 by 16 of the 64 m
 cells), `index.json` and an empty `.gdignore`, which keeps Godot from importing the folder's JSON as resources. It is generated
 data like the building tiles, so git ignores it: `make city FROM=57` builds it alone. A run leaves alone each file whose bytes
@@ -738,7 +738,7 @@ OSM's. Each of the 460,379 candidates is a site or is counted once, under the fi
 | `unsupported_corner` | 2,113 | Another building in the 1.6 m in front of it, or an end where the ground falls below the wall's foot |
 | `narrow_sidewalk` | 21,114 | Under 2.82 m to the kerb: V3's deepest piece (1.6 m) and the 48 in (1.22 m) that [PROWAG R302.2](https://www.access-board.gov/prowag/technical.html) keeps clear for walking |
 | `steep` | 47,639 | Over 40 % on the engine's ground, along the wall or away from it: V3's limit for a drift, 1.6 m over 4 m |
-| `buried_wall` | 262 | The roof of the footprint the wall was cut from is at or under the ground at its foot, so only a taller part on it shows, up to 0.6 m off the wall's line and in a colour and sometimes an ID of its own. Judged before `wall_top_y`'s lift below |
+| `buried_wall` | 262 | The roof of the footprint the wall was cut from is at or under the highest ground at its foot, at an end or in the middle, so there only a taller part on it shows, up to 0.6 m off the wall's line and in a colour and sometimes an ID of its own. Judged before `wall_top_y`'s lift below |
 | `low_wall` | 1,822 | Under 3 m of wall over the ground at its higher end, counting a taller tier flush on the wall (`wall_top_y`) |
 | `duplicate` | 1 | Within 1 m of another site that faces the same way |
 
@@ -758,7 +758,7 @@ file, `tile_<tx>_<tz>.json`, holds `format_version`, `grid`, `tile` and `cells`,
 for each cell in the tile that has either. `grid` is V12's coordinate contract
 (`VisualCells.CONTRACT`), written whole into every tile and `index.json`, so `VisualCells.mismatch(file)` reads it from a `grid`
 key: `schema_version` 1, `cell_m` 64.0, `origin_xz` [0.0, 0.0] and `units` "m". The layout of these files has its own
-`format_version` (1), apart from the grid's `schema_version`; the UTM origin stays under `origin`.
+`format_version` (2, since each site has `face`), apart from the grid's `schema_version`; the UTM origin stays under `origin`.
 
 | A site's field | What it is |
 |---|---|
@@ -791,8 +791,9 @@ mask[63 - (b >> 2)].hex_to_int() >> (b & 3) & 1
 The last digit is cells 0 to 3 of the first row, and the first digit is cells 12 to 15 of the last. A digit at a time is needed
 because the whole number is four times as wide as a GDScript `int`. The 396 masks have 51,280 bits set, one for each cell.
 
-**For V7.** Read the index first. Where it is missing, or `VisualCells.mismatch(index)` or its `format_version` or origin isn't
-what is expected, dress nothing and leave the plain facades. A tile that isn't listed has no sites, and neither has a cell
+**For V7.** Read the index first. Where it is missing, or `VisualCells.mismatch(index)`, its `format_version`, its origin or the
+shape of a tile's entry isn't what is expected, dress nothing and leave the plain facades. Sites from before V7 (`format_version`
+1) are refused with a warning that names `make city FROM=57`. A tile that isn't listed has no sites, and neither has a cell
 whose mask bit is 0: keep the masks in memory, keyed by tile, and answer `has_cell()` from them. Treat a null as unknown and
 leave out what needs it: a site without a `roof` keeps its shop front.
 
@@ -821,8 +822,8 @@ Known limits:
 - **Trees, poles and parked cars aren't looked at,** here or by the street kits, so a crown can stand before a sign.
 - **Steep is the game's steep.** The 3× relief turns down walls on James Street that a real shop stands on.
 - **A wall the hill has buried is left out,** not dressed: `buried_wall` turned down 262 candidates, 47 of them sites that
-  `low_wall` had kept. A wall whose own roof is above the ground only at its ends or middle is kept, and so is the lift of
-  `wall_top_y` where that roof shows.
+  `low_wall` had kept. One whose own roof is under the ground only at its ends or only in its middle is left out with them, and
+  the lift of `wall_top_y` is for a wall whose own roof stands over the ground all along it.
 - **Only the two bus stops in `buses.json` are kept clear,** not the 3,190 OSM maps.
 
 ### Built features
@@ -4082,7 +4083,7 @@ difference, and `add_provider()` refuses a provider whose header has one. A file
 checks that dictionary (its message begins `grid:`) and ignores the file's other keys; a flat header is checked directly.
 `metadata()` itself stays flat and at schema 1. 128 m cells, the task's alternative, were not tried.
 
-**A provider** extends `VisualCells.Provider` and registers with `add_provider(&"trees", provider)`:
+**A provider** extends `VisualCells.Provider` and registers with `add_provider(&"trees", provider)`; `provider(&"trees")` returns it:
 
 | Method | When | What it does |
 |---|---|---|
@@ -4210,30 +4211,34 @@ last one leaving gives the tile its own material back, so Low, Medium and a map 
 **The work.** The crowns' meshes (about 30 ms of work) and each tile's trees sorted by cell (4.8 ms for the fullest, 4,519
 trees) are made on worker threads from the files beside the tiles, the first time a plan asks. `has_cell()` is a table
 lookup, and answers no until they are ready, when the provider asks for a new plan. At most 8 tiles stay indexed. A cell's own
-build has no task: it slices the sorted buffer into at most 12 batches. The `WinterTrees` node under `VisualCells` owns the
+build has no task: it slices the sorted buffer into at most 12 batches. Each batch has the box of its own trees, which the camera
+and the shadow cascades cull by, and it goes a band's end past that box. The `WinterTrees` node under `VisualCells` owns the
 tasks and waits for each one before it leaves the tree.
 
 What `test_winter_trees.gd` found, headless, on 2026-12-12:
 
 | Standing at | Trees within 300 m | Cells, trees with crowns | Batches | In reach before the frustum: detailed, middle, triangles | Middle crowns that cast |
 |---|---:|---|---:|---|---:|
-| Interlaken | 1,210 | 42, 789 | 462 | 92, 187, 1.71 M | 0.38 M triangles |
-| Kinnear Park | 939 | 43, 522 | 386 | 67, 157, 0.68 M | 0.25 M |
-| First Hill's street trees | 821 | 43, 503 | 328 | 73, 150, 0.83 M | 0.24 M |
-| The densest conifers, off every course (6816, -12384) | 1,521 | 45, 1,090 | 348 | 80, 154, 4.35 M | 0.53 M |
+| Interlaken | 1,210 | 42, 789 | 462 | 61, 158, 1.38 M | 0.38 M triangles |
+| Kinnear Park | 939 | 43, 522 | 386 | 47, 121, 0.54 M | 0.25 M |
+| First Hill's street trees | 821 | 43, 503 | 328 | 52, 127, 0.68 M | 0.24 M |
+| The densest conifers, off every course (6816, -12384) | 1,521 | 45, 1,090 | 348 | 60, 137, 4.10 M | 0.53 M |
+
+With one box for a whole cell, as first built, 92 detailed and 187 middle batches were in reach at Interlaken.
 
 Along the Interlaken ravine's line and back at 40, 25 and 25 m/s (16,093 updates), each of 1,802 cells up or down wrote one
 mask, in its own tile and no other, with the camera never nearer than 180 m. At most 4 tiles were marked. The cells, trees,
 batches, bytes and nodes were the same after the second and third loop: 55 cells, 668 trees, 480 batches and 64 kB of
 transforms. A still camera writes nothing. The slowest updates of three runs took 0.8 to 6.5 ms on a busy machine.
 
-A display run on the M3 Pro (High, 1920 × 1080, a still camera, 2026-12-12, other work on the machine) compiled the shaders with
-no error. With the crowns on, what it drew went from 97 to 258 draws at Interlaken and from 71 to 154 in the densest
+A display run on the M3 Pro (High, 1920 × 1080, a still camera, 2026-12-12, other work on the machine, one box a cell) compiled the
+shaders with no error. With the crowns on, what it drew went from 97 to 258 draws at Interlaken and from 71 to 154 in the densest
 conifers; the shadow passes went from 315 to 1,060 draws and 8.5 to 9.8 M triangles, and from 173 to 323 and 4.2 to 4.8 M.
 Frames there sat at 6.9 ms, the display's 144 Hz cap, with the crowns, without them and without the dither, in 28 of 32
 short samples; the other four took 8.3 to 9.5 ms. In an earlier and busier minute the same views took 15.7 to 19.3 ms with crowns and 6.9 to 16.6 ms without. Neither is a benchmark of a moving run.
 
-The V3 study plants its own crowns from its stage 2 on, so `v3/winter.gd` calls `WinterTrees.detach()` first.
+The V3 study plants its own crowns from its stage 2 on, so `v3/winter.gd` calls `WinterTrees.detach()` first, which waits for the
+tasks still running and leaves nothing behind.
 
 Known limits:
 
@@ -4273,9 +4278,11 @@ found clear unless it is over 2.1 m up ([PROWAG R402.2](https://www.access-board
 
 **Draw calls.** A cell is at most six `MultiMeshInstance3D` nodes: painted boxes, fine boxes, glass, snow, letters and roof pieces.
 Each tint is an instance colour, so a paint costs no batch; V3 made 23 on James Street. Of the 51,280 cells 37,817 need five,
-3,637 six, 9,241 fewer and 585 have nothing to show and give their place back. Each batch fades out at its own distance, the
-fine boxes round 85 m and the shapes against the sky round 172 m, so none is drawn at the 192 m where a cell is first built.
-Only the painted boxes and the roof pieces cast shadows.
+3,637 six, 9,241 fewer and 585 have nothing to show and give their place back. Each batch fades out at its own distance over the
+ground: the fine boxes from 70 to 100 m, snow and letters from 90 to 130 m, and the painted boxes, glass and roof pieces from 120 to 160 m.
+A cell is first built as its edge comes within 160 m, so every piece fades in from nothing. The distance is to the middle of a
+batch as seen from its foot. From the air, level with the middle of a tall one, the fade ends a little further out: 3 m for a
+batch 60 m tall. Only the painted boxes and the roof pieces cast shadows.
 
 **What a camera has round it**, at `load_m` 160, still, headless:
 
@@ -4285,6 +4292,8 @@ Only the painted boxes and the roof pieces cast shadows.
 | Houses on Capitol Hill (1806, −2850) | 25 | 3,341, 750 | 107 | 25 | 0.21 MB |
 | A junction downtown (−460, −1685) | 30 | 28,023, 2,240 | 179 | 46 | 1.80 MB |
 | The edge of Cal Anderson Park (920, −2345) | 26 | 7,385, 1,026 | 121 | 41 | 0.47 MB |
+
+The cells' cap of 160 is shared with the winter trees (V13). With both up these places hold 76 cells at most, and none is left out.
 
 The fullest cell of the city has 3,663 pieces. Moving, the cells ahead are up too: from the junction to the houses on Capitol Hill,
 2.5 km at 25 m/s, at most 46 cells, 41,892 pieces and 2.7 MB at once. The cells' update takes 9 µs of a frame at the median, 0.13 ms
@@ -4301,9 +4310,10 @@ frame for the rest of it: 32 ms at most over 40 jumps three frames apart.
 
 **Lights.** Windows, signs and lamp heads glow by one uniform on two shared materials, and the nearest lamps get a real light
 from a pool of `LAMP_CAP` (8) `OmniLight3D` nodes, without shadows, 11 m in range and only within 70 m. A light fades in over the last
-14 m, or as its lamp becomes one of the nearest eight. `StreetDetail.apply_light(mode)` has them off in `day` and `overcast` and on
-in `dusk` and `morning`, and `set_lamps_lit(on)` sets them by hand. The node follows `Settings.changed` and reads
-`values.light`, taking `day` while there is none, so V6's setting drives it without a change here.
+14 m, or as its lamp becomes one of the nearest eight. They are on at the blue hour alone, as in V3: the morning's sun is bright
+enough without them. The node takes its light from the map's `CityLight` ("Seattle's light", below), which signals `lit` at each
+change of the setting. While a study holds the map's day, that is day, so the lamps stay off too. `set_lamps_lit(on)` sets them
+by hand.
 
 **In the V3 study** (`v3/winter.gd`) the kits stand down (`StreetDetail.stood_down`), since it builds a street of its own, and
 come back when it leaves. The winter trees stay at its stage 1 and go from stage 2, where it plants its own.
@@ -4491,7 +4501,8 @@ the rider is, the snow's normal, the speed, the steering and the brake, and writ
 **The cut.** One metre of groove is a 16-vertex strip, the V3 descents' own: a shaded floor between two raised lips. A
 MultiMesh draws up to 12,000 of them, V3's count, each at least 0.22 m long: 1.3 km of a pair of
 skis' track at the shortest, 2.6 km of a board's. V3 stopped when they ran out. This is a ring, and the oldest groove makes room for
-the newest. `shaders/groove.gdshader` widens the floor and leaves the lips as they are, so one mesh serves every plank:
+the newest. Two grooves in a row overlap, by V3's 2.5 cm for a ski's and in proportion to its width for a wider floor, 5.2 cm for a
+board's, which keeps the outer edge closed on a bend of up to 17° a groove. `shaders/groove.gdshader` widens the floor and leaves the lips as they are, so one mesh serves every plank:
 
 | Profile | Tracks | Width | Where it comes from |
 |---|---|---|---|
@@ -4525,14 +4536,15 @@ none laid. The V3 study (`v3/winter.gd`) draws its own tracks from the same mesh
 
 Known limits: rivals, ghosts and other players leave no tracks, and the ski areas have none until V16. Whatever the rider
 stands on that isn't water takes the cut, an indoor floor included. A groove is straight, so on a tight bend the lips show a small step
-between two, and a wide board's floor can show a faint line there. The colours are V3's and don't change with the light until V6. Frame times
-on a moving ride have not been taken.
+between two. The colours are V3's in every light: the grooves are lit like the snow beside them, and the powder is unshaded, so it
+is as bright at the blue hour as by day. Frame times on a moving ride have not been taken.
 
 ### Seattle's light (V6)
 
 **Light** on the settings screen picks one of four looks for Seattle, and each applies at once. `day` is the game as it
-was. The other three are the V3 study's (`v3/winter.gd`), number for number: High and Ultra start at the blue hour, V4's
-choice of look, and Low and Medium in the day. `scripts/city_light.gd` holds them all.
+was. The other three have the environment, sky and sun of the V3 study (`v3/winter.gd`), number for number. The lit rooms are
+the study's too, but for overcast, where it lit 18 % of them and the game none, and the flakes are the game's own. High and Ultra
+start at the blue hour, V4's choice of look, and Low and Medium in the day. `scripts/city_light.gd` holds them all.
 
 | | Day | Blue hour (`dusk`) | Morning | Overcast |
 |---|---|---|---|---|
@@ -4540,13 +4552,15 @@ choice of look, and Low and Medium in the day. `scripts/city_light.gd` holds the
 | Sun | NOAA's, 14:00 | below the horizon: no light, no shadows | 19.7° up from 109° on the grid | NOAA's direction at a quarter of the energy, shadows half as dark |
 | Film curve, exposure | filmic, 1.0 | AgX, 1.45 | AgX, 0.8 | AgX, 1.35 |
 | Haze, per metre | 0.000007 | 0.00018, violet | 0.000014 | 0.00006 |
-| Rooms lit (High, Ultra) | none | 30 % at 1.5 | 5 % at 0.12 | none |
+| Rooms lit | none | 30 % at 1.5 | 5 % at 0.12 | none |
+| Street lamps, shop windows and signs (High, Ultra) | off | on | off | off |
 | Glints on the snow (High, Ultra) | full | 7 % | full | 10 % |
 | Falling snow (High, Ultra) | none | none | none | 2,400 flakes |
 
-**Presets.** The rooms, the glints and the falling snow follow the shadow setting, as the snow surface and the window
-rooms do (`Settings.LIGHT_EFFECTS_SHADOWS`). Pick the blue hour on Medium and the sky, sun and haze change, with the
-windows dark. The sun's shadows and its width stay the preset's in every light, where the study sets the width itself.
+**Presets.** The glints, the street kits' lamps and the falling snow (`Settings.LIGHT_EFFECTS_SHADOWS`) follow the shadow setting,
+as the snow surface, the near-detail cells and the window rooms do. The sky, the sun, the haze and the lit windows are every
+preset's. Pick the blue hour on Medium and the windows light up as flat panes, with no room drawn behind them: two values in the
+facade shader and no draw call. The sun's shadows and its width stay the preset's in every light, where the study sets the width itself.
 The Sky setting is the day's, and the ski areas'.
 
 **Saved settings.** The light is saved with the rest, and changing it makes a preset Custom. A file saved before V6 has no light:
@@ -4560,10 +4574,13 @@ written into the copy they share. Now each map has a `CityLight` node holding a 
 putting every property a light can touch back to the shared file's value, so day after any other light is the same day.
 When the node leaves the tree the map's built environment and sun go back on.
 
-**Falling snow.** One `CPUParticles3D` keeps a 36 x 12 x 36 m box of 3.3 cm flakes over whichever camera the viewport is using:
-the chase camera, the free camera, the rifle's scope or the helicopter's. It keeps the world's axes, so flakes fall straight
-down however the camera tilts, and a turn sweeps past them. It moves after the cameras have, collides with nothing and
-casts no shadow.
+**Falling snow.** One `CPUParticles3D` keeps a 36 x 12 x 36 m box of flakes over whichever camera the viewport is using, and 6 m
+before it (the study's box is 12 m before its camera): the chase camera, the free camera, the rifle's scope or the helicopter's.
+It keeps the world's axes, so flakes fall straight down however the camera tilts. It moves after the cameras have, collides with
+nothing and casts no shadow. A flake is a soft round quad, 5 cm to where it fades out, unshaded and as bright as the overcast
+sky at its horizon, so it shows against walls and trees and melts into the sky. None is drawn within 0.6 m of the lens, and they
+fade in to 1.5 m. Inside a secret building there are none: `secrets.gd`'s `is_indoors()` looks straight up from the camera for a
+ceiling of the building's own. The Underground's open ramps and the Space Needle's deck count as outdoors.
 
 **The V3 study** asks the map to hold its day (`hold_day()`) before it lights anything, and gives the light back when it leaves.
 Its environment, sky, sun, snow parameters and snowfall at stages 1, 3 and 5, in its three lights on Medium, High and Ultra, are the
@@ -4572,14 +4589,16 @@ same as on the commit before V6, read from a headless run of each.
 Known limits:
 
 - **Seen in ten stills, not yet in motion.** The checks read every value back headless, and Kerry Park and James Street were
-  drawn once in each light on High, and at dusk on Medium. The owner has yet to judge the looks, the rider and the HUD
+  drawn once in each light on High, and at dusk on Medium. That was before the soft flakes, the street lamps and Medium's lit
+  windows, which nobody has seen on a display. The owner has yet to judge the looks, the rider and the HUD
   against a dusk street, or the snow falling at speed. No frame has been timed. The study's own descents at dusk (above) are
   the nearest measurement.
-- **Flakes are plain boxes,** the study's. In a still, the ones near the camera read as grey cubes against the pale sky.
 - **The morning isn't a time of day.** The sun's direction is the study's, chosen for how it rakes the streets. On 20 Feb
   the sun stands 19.7° up at about 9:27, from 132° on the grid, 23° further south (`sun.gd`).
-- **The blue hour has no street lamps until V7.** The sky and the windows are all that lights a street.
-- **It snows indoors.** The flakes go where the camera goes, into the secret buildings and under a deck or a bridge too.
+- **The blue hour on Low and Medium has no street lamps.** They come with the street kits (V7), which those presets don't have, so
+  the sky and the windows are all that lights a street.
+- **Snow goes by where the camera is.** It falls under a deck or a bridge, and from inside a secret building none falls past the
+  windows.
 - **Flakes travel with the camera.** They drift past a skier at a standstill as at 20 m/s, with no streaks.
 - **The ski areas keep their day** whatever the setting, until V16.
 
@@ -4631,7 +4650,7 @@ The bench flies three stops: the Elliott Bay waterfront from Pier 66 to Colman D
 towers; the Kerry Park view, panning 12° either way; and Crystal Mountain's base lodge, rising 40 m toward
 the summit. At each stop it runs Medium, Low, High, Ultra and Medium again, for 10 s each after 120
 frames to settle. The two Medium passes show any slowdown from heat. It writes frame and GPU p50 and p95
-per preset and stop, and over all stops, to `game/bench/`. Headless it only checks that the path runs.
+per preset and stop, with the light the map wore, and over all stops, to `game/bench/`. Headless it only checks that the path runs.
 The captures and the bench wear the preset's light, so High's are at the blue hour: add `SKIATTLE_LIGHT=day` to compare with
 a set from before V6.
 
@@ -4782,11 +4801,11 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Seattle is loaded on High whatever the saved settings or `SKIATTLE_PRESET` say. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's own material back with its parameters every time; heights equal; Baker untouched | ✅ exact |
-| Tracks and powder (`test_snow_contact.gd`, task V11), read from the signal each groove sends, since headless Godot keeps no MultiMesh data: all six profiles on a rider set by hand, through a pop, the air, water, a grind, a wall ride, a crash, a walk, a respawn, a helicopter drop, a bus, a lift, a pause and a profile switch; the ring past two wraps; the four presets switched live; the node out of the tree and back; on Seattle, the cut against the collision on a side slope, a bridge, a pier, a roof and a kicker, and the V3 study; then two rides through the `Ride` node with the tracks on and off (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | Two tracks or one at the plank's width; no groove laid off the snow or across a move; 26,598 grooves in 12,000 slots, 4 nodes throughout; none on Low and Medium; -0.004 to 0.030 m over the collision; the ride's trace identical over 3,962 ticks | ✅ the trace to the last digit |
-| Seattle's light (`test_city_light.gd`, task V6; the setting itself in `test_settings.gd`): every light on every preset switched live on one loaded Seattle, reading back the environment, sky, sun, rooms, glints and snowfall, then seven changes in another order; the snowfall under the game's chase and free cameras and two others standing for the scope's and the helicopter's; the V3 study set up as its launcher does in its three lights over three of the map's; Baker beside Seattle, the light leaving and coming back, and a second Seattle; each preset's light, files with no light or an unknown one, and `SKIATTLE_LIGHT` alone and over a preset. Headless draws nothing, so the picture needs a display | 16 of 16 pairs of light and preset, one sun and at most one snowfall in each; day the same after the other three; the snowfall 6 m over the viewport's camera at all 10 places, and gone with the light, the preset and the map; the city's dusk, morning and overcast equal the study's on every property of the environment, sky and sun but the sun's width; the study the same over each light; `environment.tres` as it was after every step | ✅ every value read back |
+| Tracks and powder (`test_snow_contact.gd`, task V11), read from the signal each groove sends, since headless Godot keeps no MultiMesh data: all six profiles on a rider set by hand, through a pop, the air, water, a grind, a wall ride, a crash, a walk, a respawn, a helicopter drop, a bus, a lift, a pause and a profile switch; a hard bend either way; the ring past two wraps; the game's random numbers over a ride, a respawn, a landing and a crash; the four presets switched live; the node out of the tree and back; on Seattle, the cut against the collision on a side slope, a bridge, a pier, a roof and a kicker, and the V3 study; then two rides through the `Ride` node with the tracks on and off (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | Two tracks or one at the plank's width; no groove laid off the snow or across a move; each groove 3 to 7 mm past the next one's start on the outside of a bend of 14° a groove; no random number drawn; 26,598 grooves in 12,000 slots, 4 nodes throughout; none on Low and Medium; -0.004 to 0.030 m over the collision; the ride's trace identical over 3,962 ticks | ✅ the trace to the last digit |
+| Seattle's light (`test_city_light.gd`, task V6; the setting itself in `test_settings.gd`): every light on every preset switched live on one loaded Seattle, reading back the environment, sky, sun, rooms, glints and snowfall, then seven changes in another order; the snowfall under the game's chase and free cameras and two others standing for the scope's and the helicopter's, and at the lamps and doors of each secret building; the V3 study set up as its launcher does in its three lights over three of the map's; Baker beside Seattle, the light leaving and coming back, and a second Seattle; each preset's light, files with no light or an unknown one, and `SKIATTLE_LIGHT` alone and over a preset. Headless draws nothing, so the picture needs a display | 16 of 16 pairs of light and preset, one sun and at most one snowfall in each; day the same after the other three; the snowfall 6 m over the viewport's camera and 6 m before a level one at all 10 places, none in the Central Library, Suzzallo or the Underground, and gone with the light, the preset and the map; the city's dusk, morning and overcast equal the study's on every property of the environment, sky and sun but the sun's width; the study the same over each light; `environment.tres` as it was after every step | ✅ every value read back |
 | Near-detail cells (`test_visual_cells.gd`, task V12), on a made-up provider whose builds come late: keys on both sides of zero and on cell and tile edges; a path over a tile's corner, back, round it and a 5.7 km jump, with each update checked; where it stops, the cells up against a brute-force scan; a jump away and back with builds running; ten times the far cells; three cameras swapped in the viewport; each preset; the node leaving the tree with builds running, also eight 80 ms worker tasks in flight; a header with the contract under `grid`; camera frames that aren't numbers; a long frame that isn't a jump; `request_replan()`; a cell its provider no longer has; `is_settled()` when off; a tight cap with the camera dithering over a tie, and over `load_m`; V14's `index.json` and its masks, where the checkout has built them | One owner a cell, one of its two visuals up and every budget kept after every update; no cell rebuilt in five laps round the corner; 8 of 8 late answers thrown away; the queue stays within 64 cells; the far cells change no count; Low, Medium and leaving free every node; no cell built or taken down while dithering | ✅ |
-| Winter trees (`test_winter_trees.gd`, task V13), on Seattle's own tiles: five tiles sorted by cell against their files and `MultiMesh`es, also with one kind or none; the levels' shares at every 0.1 m to 400 m; at Interlaken, Kinnear, First Hill, woods off every course and open water, who draws each tree within 300 m, counted from the nodes' own buffers, masks and materials, on the jump's frame and once settled; Interlaken's line there and back at 40, 25 and 25 m/s with each update checked; each preset; `TreeCollision` with the crowns and without; a map that leaves the tree after 0 to 8 updates; quitting with tasks running | 25,204 trees once each, in their cell, with the file's transform; 0 of 4,491 trees drawn other than once; 0 cells swapped within 180 m; 0 `MultiMesh`es written; at most 12 batches a cell; the same counts after the last two loops; the tiles' own materials back in the frame of the switch; every task waited for | ✅ |
-| Street kits (`test_street_detail.gd`, task V7), on V14's sites: no index, refused ones and a tile file that is gone; the masks against a tenth of the tile files; the tile store under eight threads; those tiles' 22,995 sites dealt and dressed one by one; then four places in `seattle.tscn`, their fronts, doors and landings against the windows `facade_layout.gd` gives for the building meshes' own vertices; the first place again after the others; the lights through `Settings.changed` and by hand; 64 lamps in one cell; 40 jumps, six worlds freed and the process quitting, each with builds running | Nothing is registered and nothing fails without the data. 10,240 of 10,240 cells as the masks say. No uncertain site has a piece at its foot, none of 491 pairs of neighbours is alike, and the lowest piece past 1.6 m is 2.54 m over the ground. At most 6 draw calls in a cell, instance colours on every batch, no collider, no piece twice. 214 fronts, 50 doors and 496 landings are 0.000 m off the drawn windows. 29 of 29 cells come back the same to the bit. 8 lights at most, always the nearest, and none changes by over 5 % in a 0.25 m step. Every worker task is waited for. In 15 to 18 s | ✅ headless; the look, the fades and the frame time are for a person at a display |
+| Winter trees (`test_winter_trees.gd`, task V13), on Seattle's own tiles: five tiles sorted by cell against their files and `MultiMesh`es, also with one kind or none; the levels' shares at every 0.1 m to 400 m; the detailed crowns against the V3 study's own meshes; at Interlaken, Kinnear, First Hill, woods off every course and open water, who draws each tree within 300 m, counted from the nodes' own buffers, masks and materials, on the jump's frame and once settled; Interlaken's line there and back at 40, 25 and 25 m/s with each update checked; each preset; `TreeCollision` with the crowns and without; a map that leaves the tree after 0 to 8 updates; `detach()` and quitting with tasks running | Six crowns the study's, vertex for vertex; 25,204 trees once each, in their cell, with the file's transform; 0 of 4,491 trees drawn other than once; 0 cells swapped within 180 m; 0 `MultiMesh`es written; at most 12 batches a cell; the same counts after the last two loops; the tiles' own materials back in the frame of the switch; every task waited for, once | ✅ |
+| Street kits (`test_street_detail.gd`, task V7), on V14's sites: no index, refused ones and a tile file that is gone; the masks against a tenth of the tile files; the tile store under eight threads; those tiles' 22,995 sites dealt and dressed one by one; then four places in `seattle.tscn`, their fronts, doors and landings against the windows `facade_layout.gd` gives for the building meshes' own vertices; the first place again after the others; the lights by the setting, under a study that holds the day and by hand; 64 lamps in one cell; the four places with the winter trees up too; 40 jumps, six worlds freed and the process quitting, each with builds running | Nothing is registered and nothing fails without the data. 10,240 of 10,240 cells as the masks say. No uncertain site has a piece at its foot, none of 491 pairs of neighbours is alike, and the lowest piece past 1.6 m is 2.54 m over the ground. At most 6 draw calls in a cell, instance colours on every batch, no collider, no piece twice. Every fade ends by the 160 m a cell can come up at. 76 cells at most with the trees, of 160. 214 fronts, 50 doors and 496 landings are 0.000 m off the drawn windows. 29 of 29 cells come back the same to the bit. 8 lights at most, always the nearest, and none changes by over 5 % in a 0.25 m step. Every worker task is waited for. In 15 to 18 s | ✅ headless; the look, the fades and the frame time are for a person at a display |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. With E held at a wall whose collider is not built, no ride; a trunk standing 6 cm proud of a wall's face ridden past and landed; a wall's end where something unbuilt turns 20° in, the ride ends; something unbuilt across the wall at 11 m/s, a crash. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
