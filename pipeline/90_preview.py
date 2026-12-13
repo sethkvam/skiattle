@@ -406,7 +406,8 @@ def site_plan(scene, x, z, r, px=1400):
     from collections import Counter
     from PIL import ImageDraw
     folder = GAME / "assets" / "street_sites"
-    cell = json.loads((folder / "index.json").read_text())["cell_m"]
+    index = json.loads((folder / "index.json").read_text())
+    cell, per_tile, tiles = index["grid"]["cell_m"], index["tile_cells"], {}
     scene.build(np.array([x, 0.0, z]))
     u = (np.arange(px) + 0.5) / px * 2 - 1
     X, Z = np.meshgrid(x + r * u, z + r * u)
@@ -451,8 +452,11 @@ def site_plan(scene, x, z, r, px=1400):
         print("no street_sites_rejects.json: run 57_street_sites.py --rejects ../data/out/preview/street_sites_rejects.json", flush=True)
     for cx in range(lo[0], hi[0] + 1):
         for cz in range(lo[1], hi[1] + 1):
-            f = folder / f"cell_{cx}_{cz}.json"
-            got = json.loads(f.read_text()) if f.exists() else {"sites": [], "roofs": []}
+            t = (cx // per_tile, cz // per_tile)
+            if t not in tiles:
+                f = folder / f"tile_{t[0]}_{t[1]}.json"
+                tiles[t] = json.loads(f.read_text())["cells"] if f.exists() else {}
+            got = tiles[t].get(f"{cx},{cz}", {"sites": [], "roofs": []})
             for q in got["roofs"]:
                 if inside(q["at"][0], q["at"][2]):
                     count["roofs"] += 1

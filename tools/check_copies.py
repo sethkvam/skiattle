@@ -32,6 +32,7 @@ COPIES = [
     ("pipeline/51_runs.py", "CLIMB_V", "game/scripts/rider.gd", "CLIMB_V"),
     ("pipeline/r40_runs.py", "CLIMB_V", "game/scripts/rider.gd", "CLIMB_V"),
     ("pipeline/51_runs.py", "START_M", "game/tools/test_runs.gd", "START_M"),
+    ("pipeline/57_street_sites.py", "STOP_M", "game/scripts/maps.gd", "STOP_RADIUS"),
     ("pipeline/r40_runs.py", "PUSH_MS2", "game/riders/*.tres", "skate"),
     ("pipeline/r40_runs.py", "MU_GLIDE", "game/riders/*.tres", "mu_glide"),
 ]

@@ -15,9 +15,11 @@ A **roof** is the flat top of a building row that has a site, or of a tier on on
 sits, clear of its edge and of the tiers standing on it.
 
 Every site and roof has one owner, the 64 m cell its `at` falls in: floor(x / 64), floor(z / 64) in the Godot
-frame (x east, z south, metres from the world origin). A roof that crosses cells lists the others in `cells`.
-README, "Street sites", gives the schema. `--rejects` also writes the rejected candidates, for
-90_preview.py's overlay; nothing else is written outside game/assets/street_sites/.
+frame (x east, z south, metres from the world origin). A roof that crosses cells lists the others in `cells`. The cells are
+packed 16 by 16 into 1,024 m tile files, tile_<tx>_<tz>.json, so a city is hundreds of files and not tens of thousands; the
+grid header of the index and of every tile is V12's contract (VisualCells.mismatch()). game/assets/street_sites/ holds a
+.gdignore: Godot doesn't import it. README, "Street sites", gives the schema. `--rejects` also writes the rejected
+candidates, for 90_preview.py's overlay; nothing else is written outside game/assets/street_sites/.
 
 The building ID and class come from pipeline/building_id.py (V5), which writes them into the meshes. Without
 that file the copies below give the same ones, and test_street_sites.py compares the two when it is there.
@@ -37,6 +39,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+import shapely.ops
 from scipy.spatial import cKDTree
 
 from config import CRS, ORIGIN_E, ORIGIN_N, OUT, ROOT, WORK, XMIN, YMAX, engine_y, structure_top
@@ -48,8 +51,13 @@ except ModuleNotFoundError as err:
         raise
     shared_id = None
 
-SCHEMA_VERSION = 1
-CELL_M = 64
+FORMAT_VERSION = 1      # of these files' layout: raise it when a field changes meaning
+# The grid every cell-keyed file shares (V12's VisualCells.CONTRACT, which mismatch() checks key by key): written whole into
+# index.json and into the header of every tile file. Its schema_version is the contract's, not this layout's.
+GRID = {"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}
+CELL_M = GRID["cell_m"]
+TILE_CELLS = 16         # cells along a tile's side: VisualCells.CELLS_PER_TILE
+SHARD_M = CELL_M * TILE_CELLS   # 1,024 m, the tree tiles' side: VisualCells.TILE_M
 SITES = ROOT / "game" / "assets" / "street_sites"
 
 # The walls.
@@ -78,7 +86,7 @@ APPROACH_W = 3.0       # ... kept clear this far to each side
 HOLE_M = 3.0           # m round a terrain hole's or a lowered vertex
 SPOT_M = 2.0           # m round a street spot's line
 FEATURE_M = 2.0        # m round a built feature
-STOP_M = 8.0           # m round a bus stop
+STOP_M = 15.0          # m round a bus stop: game/scripts/maps.gd:22 STOP_RADIUS, where the game offers the bus (tools/check_copies.py)
 LANDMARK_M = 3.0       # m round a modelled landmark's walls
 LANDMARK_LOW_M = 6.0   # m over the ground: a landmark's parts above this don't stand in a front's way
 GATE_M, ENTRANCE_M, BARRIER_M = 3.0, 1.5, 0.3
@@ -208,6 +216,11 @@ def line_xz(xz):
 
 def cell_of(x, z):
     return int(np.floor(x / CELL_M)), int(np.floor(z / CELL_M))
+
+
+def tile_of(cell):
+    """The tile file a cell is in: floor(cell / TILE_CELLS) on each axis, as VisualCells.tile_of()."""
+    return cell[0] // TILE_CELLS, cell[1] // TILE_CELLS
 
 
 def tag(other, key):
@@ -406,6 +419,14 @@ def build(b, streets, roads, zones, ground, sea_y=-np.inf, sidewalks=()):
     walk = ground(*(s.m + OUT_M * s.out).T)
     along, away = (foot[2] - foot[0]) / s.width, (walk - foot[1]) / (OUT_M - FOOT_M)
     top, bottom = b.top[s.row], b.bottom[s.row]
+    # A tier standing flush on the wall carries it up: the highest roof on the wall at the stretch's middle.
+    flush = np.nonzero((b.parent >= 0) & ~b.hanging & ~b.replaced)[0]
+    if len(flush):
+        top = top.copy()
+        hit, ti = shapely.STRtree(b.geometry[flush]).query(shapely.points(s.m), predicate="dwithin", distance=FLAT_M)
+        ti = flush[ti]
+        own = b.root[ti] == s.row[hit]
+        np.maximum.at(top, hit[own], b.top[ti[own]])
     known = np.isfinite(foot).all(0) & np.isfinite(walk) & np.isfinite(top) & np.isfinite(bottom)
     rule("water", known & (np.minimum(foot.min(0), walk) < sea_y + SHORE_M))
     rule("missing_data", ~known)
@@ -510,27 +531,38 @@ def dump(x):
     return json.dumps(x, separators=(",", ":"), allow_nan=False) + "\n"
 
 
-def shards(got):
-    """{(cx, cz): the cell's file}: each site and roof in the cell its `at` falls in, and no other."""
+def cells_of(got):
+    """{(cx, cz): {"sites": [...], "roofs": [...]}}: each site and roof in the cell its `at` falls in, and no other."""
     out = {}
     for kind in ("sites", "roofs"):
         for q in getattr(got, kind):
-            c = cell_of(q["at"][0], q["at"][2])
-            out.setdefault(c, {"schema_version": SCHEMA_VERSION, "cell": list(c), "cell_m": CELL_M, "sites": [], "roofs": []})[kind].append(q)
+            out.setdefault(cell_of(q["at"][0], q["at"][2]), {"sites": [], "roofs": []})[kind].append(q)
     return out
 
 
-def index_of(got, cells, sources, codes):
+def shards(got):
+    """{(tx, tz): a tile's file}: the cells of one 1,024 m tile, keyed "cx,cz" in the order of the cells, under the grid."""
+    out = {}
+    for c, v in sorted(cells_of(got).items()):
+        t = tile_of(c)
+        out.setdefault(t, {"format_version": FORMAT_VERSION, "grid": GRID, "tile": list(t), "cells": {}})["cells"][f"{c[0]},{c[1]}"] = v
+    return out
+
+
+def index_of(got, tiles, sources, codes):
     names = {v: k for k, v in codes.items()}
     per = Counter(names[q["building_class"]] for q in got.sites)
     return {
-        "schema_version": SCHEMA_VERSION, "cell_m": CELL_M, "units": "metres",
+        "format_version": FORMAT_VERSION, "grid": GRID, "shard_m": SHARD_M, "tile_cells": TILE_CELLS,
         "origin": {"crs": CRS, "easting": ORIGIN_E, "northing": ORIGIN_N, "axes": "x east, y up, z south"},
-        "cell_key": "floor(x / cell_m), floor(z / cell_m) of at", "class_codes": codes,
+        "cell_key": "floor(x / cell_m), floor(z / cell_m) of at; a tile is floor(cell / tile_cells) and holds its cells as \"cx,cz\"",
+        "class_codes": codes,
         "sites": len(got.sites), "roofs": len(got.roofs), "candidates": len(got.sites) + sum(got.reject_counts.values()),
         "class_counts": {k: per[k] for k in codes}, "uncertain": sum(q["uncertain"] for q in got.sites),
         "reject_counts": got.reject_counts, "roof_reject_counts": got.roof_reject_counts, "sources": dict(sorted(sources.items())),
-        "cells": [[*c, len(cells[c]["sites"]), len(cells[c]["roofs"])] for c in sorted(cells)]}
+        "cells": sum(len(v["cells"]) for v in tiles.values()),
+        "tiles": [[*t, len(v["cells"]), sum(len(c["sites"]) for c in v["cells"].values()), sum(len(c["roofs"]) for c in v["cells"].values())]
+                  for t, v in sorted(tiles.items())]}
 
 
 def own_folder(folder, root=ROOT):
@@ -546,19 +578,29 @@ def own_folder(folder, root=ROOT):
 
 
 def write(got, sources, codes, folder=SITES, root=ROOT):
-    """The shards, then the index, so a folder with an index is a whole one. Returns the bytes written."""
+    """The tiles, then the index, so a folder with an index is a whole one. A file whose bytes are already there is left
+    alone, and a file no longer in the layout (an older `cell_*.json`, a tile gone) is removed. `.gdignore` keeps
+    Godot from importing the JSON as resources. Returns {bytes, tiles, written, kept, removed}."""
     own_folder(folder, root)
     (folder / "index.json").unlink(missing_ok=True)
-    cells = shards(got)
-    files = {f"cell_{x}_{z}.json": dump(v) for (x, z), v in cells.items()}
-    for old in folder.glob("cell_*.json"):
+    (folder / ".gdignore").touch()
+    tiles = shards(got)
+    files = {f"tile_{x}_{z}.json": dump(v).encode() for (x, z), v in tiles.items()}
+    removed = 0
+    for old in (*folder.glob("cell_*.json"), *folder.glob("tile_*.json")):
         if old.name not in files or old.is_symlink():
             old.unlink()
-    for f, text in files.items():
-        (folder / f).write_text(text)
-    index = dump(index_of(got, cells, sources, codes))
-    (folder / "index.json").write_text(index)
-    return sum(map(len, files.values())) + len(index)
+            removed += 1
+    written = 0
+    for f, data in files.items():
+        path = folder / f
+        if not (path.is_file() and path.read_bytes() == data):
+            path.write_bytes(data)
+            written += 1
+    index = dump(index_of(got, tiles, sources, codes)).encode()
+    (folder / "index.json").write_bytes(index)
+    return SimpleNamespace(bytes=sum(map(len, files.values())) + len(index), tiles=len(files), written=written,
+                           kept=len(files) - written, removed=removed)
 
 
 # ---------------------------------------------------------------- inputs -----
@@ -680,6 +722,18 @@ def terrain(path):
     return ground
 
 
+def rel(p, root=ROOT):
+    """`p` as a path from `root`, with forward slashes, for a folder that may be a link or junction to another disk
+    (a worktree's `data/`): where `p` lies under `root` as written it goes by that, else by where it leads."""
+    p, root = Path(p), Path(root)
+    for a, b in ((p, root), (p.resolve(), root.resolve())):
+        try:
+            return a.relative_to(b).as_posix()
+        except ValueError:
+            pass
+    return p.resolve().as_posix()
+
+
 def sha256(f):
     with open(f, "rb") as h:
         return hashlib.file_digest(h, "sha256").hexdigest()
@@ -699,7 +753,7 @@ def main(argv=None):
                                ("features", game / "features.json"), ("buses", game / "resorts" / "buses.json"),
                                ("spots", OUT / "street_spots.json"))}
     need = [*files.values(), OUT / "buildings.gpkg", WORK / "osm.gpkg", OUT / "engine" / "heights.exr"]
-    gone = [str(p.relative_to(ROOT)) for p in need if not p.exists()]
+    gone = [rel(p) for p in need if not p.exists()]
     if gone:
         raise SystemExit("57_street_sites: missing " + ", ".join(gone) + " (tools/link_main_data.sh, or make city)")
     data = {k: json.loads(p.read_text()) for k, p in files.items()}
@@ -726,15 +780,14 @@ def main(argv=None):
     t = time.time()
     code = [p for p in (Path(__file__), *(Path(__file__).with_name(f) for f in ("50_export_engine.py", "building_id.py", "config.py")))
             if p.exists()]
-    sources = {str(p.resolve().relative_to(ROOT)): sha256(p) for p in need + glbs + code}
+    sources = {rel(p): sha256(p) for p in need + glbs + code}
     step(f"{len(sources)} sources hashed", t)
     t = time.time()
-    size = write(got, sources, codes)
+    out = write(got, sources, codes)
     if args.rejects:
         args.rejects.parent.mkdir(parents=True, exist_ok=True)
         args.rejects.write_text(dump(got.rejects))
-    cells = shards(got)
-    step(f"{len(cells)} cells, {size / 1e6:.1f} MB", t)
+    step(f"{out.tiles} tiles ({out.written} written, {out.kept} unchanged, {out.removed} removed), {out.bytes / 1e6:.1f} MB", t)
     total = len(got.sites) + len(got.rejects)
     print(f"{total} candidates -> {len(got.sites)} sites ({100 * len(got.sites) / max(total, 1):.0f} %, "
           f"{sum(q['uncertain'] for q in got.sites)} uncertain) and {len(got.roofs)} roofs "
