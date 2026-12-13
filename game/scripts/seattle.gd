@@ -4,13 +4,14 @@ extends Node3D
 ## Applies shared materials and visibility fade distances to meshes imported from the lidar pipeline
 ## (buildings, landmarks, water surfaces, backdrop mountains, and tree tiles), then attaches the
 ## secret indoor locations via `scripts/secrets.gd`, the near-detail cell manager
-## (`scripts/visual_cells.gd`), which idles until a provider registers, and, on High and Ultra, the
-## snow's surface via `scripts/snow_surface.gd` (`Settings.apply_map()` attaches and detaches it as
-## the preset changes).
+## (`scripts/visual_cells.gd`) with the winter crowns near the camera (`scripts/winter_trees.gd`),
+## and, on High and Ultra, the snow's surface via `scripts/snow_surface.gd` (`Settings.apply_map()`
+## attaches and detaches it as the preset changes).
 
 const Secrets = preload("res://scripts/secrets.gd")
 const SnowSurface = preload("res://scripts/snow_surface.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
+const WinterTrees = preload("res://scripts/winter_trees.gd")
 
 ## Maximum visibility range in metres for low-rise building tiles before fading out.
 const LOW_BUILDING_RANGE := 3500.0
@@ -95,7 +96,7 @@ func _ready() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	if settings and settings.wants_snow_surface(settings.values):
 		SnowSurface.attach(self)
-	VisualCells.attach(self)
+	WinterTrees.attach(VisualCells.attach(self), $Trees, $TreeCollision.origin_xz)
 
 
 ## The building shaders, ordinary and landmark.
