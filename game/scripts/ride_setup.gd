@@ -37,6 +37,8 @@ const RunPicker = preload("res://scripts/run_picker.gd")
 const Secrets = preload("res://scripts/secrets.gd")
 ## Grind and wall spot discovery tracker.
 const SpotBook = preload("res://scripts/spot_book.gd")
+## The player's tracks and powder on Seattle's snow.
+const SnowContact = preload("res://scripts/snow_contact.gd")
 ## Survival mode data and city world adapter.
 const Survival = preload("res://scripts/survival.gd")
 ## Survival ride mode helper for level-up choice actions.
@@ -126,6 +128,7 @@ static func setup(ride) -> void:
 	ride.lobby = Lobby.new(ride)
 	ride.hud.add_child(ride.lobby)
 	setup_goals(ride)
+	SnowContact.attach(ride)
 	ride.maps = ride.get_node_or_null("/root/Maps")
 	if ride.maps:
 		ride.maps.setup(root)
