@@ -26,6 +26,8 @@ extends CharacterBody3D
 
 ## Preloaded articulated figure script used to visualize the walker with the plank carried on its back.
 const RiderFigure = preload("res://scripts/rider_figure.gd")
+## Window grid of every facade, shared with the building shader: the holds a climb goes by.
+const FacadeLayout = preload("res://scripts/facade_layout.gd")
 
 ## Path to the exported stairway polyline metadata for Seattle.
 const STAIRS_FILE := "res://stairs.json"
@@ -163,8 +165,10 @@ var falls := 0
 var relief := 1.0
 ## Loaded stairway spatial index for the current map, or `null` when the map has no stairs.
 var stairs: Stairs
-## Facade classifier caching vertex-alpha lookups for building meshes.
+## Facade classifier caching wall lookups for building meshes.
 var facades := Facades.new()
+## Window grid of the wall climbed now or last (a plain one until the first climb).
+var wall := FacadeLayout.wall(FacadeLayout.CLASS_LANDMARK, 0, Color(1.0, 1.0, 1.0, 0.5), Vector3.ZERO, Vector3.BACK)
 ## Cumulative vertical meters climbed on facades since the last [method place] call.
 var climbed_m := 0.0
 ## Count of window sills and lintels climbed past since the last [method place] call.
@@ -342,59 +346,70 @@ class Stairs:
 		return [xz[k].lerp(xz[k + 1], clampf((s - along[k]) / span, 0.0, 1.0)), (xz[k + 1] - xz[k]).normalized()]
 
 
-## Classifies building wall styles from mesh vertex alpha (matching `building.gdshader`) and locates
-## climbable window sills, lintels, and bay centers. Building meshes are spatially indexed on first read.
+## Finds the building wall a ray hit and reads its identity from the mesh, as `building.gdshader` does:
+## openings from the vertex colour's alpha, class and ID from the UV. Its window grid is [FacadeLayout]'s.
+## Building meshes are spatially indexed on first read.
 class Facades:
 	## Wall surface classification returned by [method style_at] and [method classify].
 	enum { NOT_A_FACADE, BLANK, PUNCHED, CURTAIN }
 	## Resource path identifying meshes rendered with the procedural building facade shader.
 	const SHADER := "res://shaders/building.gdshader"
-	## Vertex alpha threshold above which the building shader draws a smooth glass curtain wall.
-	const CURTAIN_OVER := 0.75
-	## Vertex alpha threshold at or above which the building shader draws punched windows.
-	const WINDOWS_OVER := 0.2
 	## Absolute normal Y threshold above which a triangle is treated as a roof rather than a wall.
 	const ROOF_NY := 0.6
 	## Horizontal grid cell size in meters used to index wall triangles per mesh.
 	const CELL_M := 16.0
 	## Half-depth probe margin in meters along the surface normal when matching a ray hit to a triangle.
 	const READ_M := 0.2
-	## Floor-to-floor vertical spacing in meters matching the building shader's window grid.
-	const FLOOR_M := 3.4
-	## Horizontal window bay spacing in meters matching the building shader's window grid.
-	const BAY_M := 3.2
-	## Fractional floor height of a punched window sill.
-	const SILL := 0.30
-	## Fractional floor height of a punched window lintel.
-	const LINTEL := 0.80
 
-	var _tiles := {}             # MeshInstance3D instance_id -> [{v, c, i, cells}] per surface
+	var _tiles := {}             # MeshInstance3D instance_id -> [{v, n, c, uv, i, cells}] per surface
 
 	## Returns the facade style enum for a physics ray [param hit] dictionary.
 	func style_at(hit: Dictionary) -> int:
-		var mi = hit.collider.get_parent() if hit.collider is Node else null
-		if not mi is MeshInstance3D:
+		var mi := _facade_hit(hit)
+		if mi == null:
 			return NOT_A_FACADE
-		var mat := mi.material_override as ShaderMaterial
-		if mat == null or mat.shader == null or mat.shader.resource_path != SHADER:
-			return NOT_A_FACADE
-		var id: int = mi.get_instance_id()
+		var at := _corner(mi, hit)
+		return BLANK if at.is_empty() else classify(at[0].c[at[1]].a)
+
+	## Returns the window grid of the wall a physics ray [param hit], or `null` where it isn't a facade's.
+	func wall_at(hit: Dictionary) -> FacadeLayout.Wall:
+		var mi := _facade_hit(hit)
+		if mi == null:
+			return null
+		var at := _corner(mi, hit)
+		if at.is_empty():
+			return null
+		var s: Dictionary = at[0]
+		var k: int = at[1]
+		var uv: Vector2 = s.uv[k] if not s.uv.is_empty() else Vector2.ZERO  # landmarks carry none
+		return FacadeLayout.wall(FacadeLayout.class_of(uv), FacadeLayout.id_of(uv), s.c[k], hit.position,
+				mi.global_transform.basis * s.n[k])
+
+	## Maps a building vertex color [param alpha] value to `BLANK`, `PUNCHED`, or `CURTAIN`.
+	static func classify(alpha: float) -> int:
+		if alpha > FacadeLayout.CURTAIN_OVER:
+			return CURTAIN
+		return PUNCHED if alpha >= FacadeLayout.WINDOWS_OVER else BLANK
+
+	# Returns the hit mesh if it wears the building shader, or null.
+	func _facade_hit(hit: Dictionary) -> MeshInstance3D:
+		var mi := (hit.collider.get_parent() if hit.collider is Node else null) as MeshInstance3D
+		var mat := (mi.material_override if mi else null) as ShaderMaterial
+		return mi if mat and mat.shader and mat.shader.resource_path == SHADER else null
+
+	# Returns [surface, vertex index] of a corner of the wall triangle hit, or [] if none matches.
+	func _corner(mi: MeshInstance3D, hit: Dictionary) -> Array:
+		var id := mi.get_instance_id()
 		if not _tiles.has(id):
 			_tiles[id] = _read(mi.mesh)
 		var to_mesh: Transform3D = mi.global_transform.affine_inverse()
 		var p: Vector3 = to_mesh * hit.position
 		var n: Vector3 = (to_mesh.basis * hit.normal).normalized()
 		for s in _tiles[id]:
-			var a := _alpha(s, p, n)
-			if a >= 0.0:
-				return classify(a)
-		return BLANK
-
-	## Maps a building vertex color [param alpha] value to `BLANK`, `PUNCHED`, or `CURTAIN`.
-	static func classify(alpha: float) -> int:
-		if alpha > CURTAIN_OVER:
-			return CURTAIN
-		return PUNCHED if alpha >= WINDOWS_OVER else BLANK
+			var k := _wall_vertex(s, p, n)
+			if k >= 0:
+				return [s, k]
+		return []
 
 	func _read(mesh: Mesh) -> Array:
 		var out := []
@@ -404,6 +419,7 @@ class Facades:
 				continue
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 			var cells := {}
 			for t in idx.size() / 3:
 				var p0 := v[idx[3 * t]]
@@ -422,11 +438,11 @@ class Facades:
 						if not cells.has(c):
 							cells[c] = PackedInt32Array()
 						cells[c].append(t)
-			out.append({"v": v, "c": a[Mesh.ARRAY_COLOR], "i": idx, "cells": cells})
+			out.append({"v": v, "n": a[Mesh.ARRAY_NORMAL], "c": a[Mesh.ARRAY_COLOR], "uv": uv, "i": idx, "cells": cells})
 		return out
 
-	# Returns the vertex alpha of the wall triangle at local point `p` facing `n`, or -1.0 if none matches.
-	func _alpha(s: Dictionary, p: Vector3, n: Vector3) -> float:
+	# Returns the first vertex of the wall triangle at local point `p` facing `n`, or -1 if none matches.
+	func _wall_vertex(s: Dictionary, p: Vector3, n: Vector3) -> int:
 		var v: PackedVector3Array = s.v
 		var idx: PackedInt32Array = s.i
 		var from := p + n * READ_M
@@ -434,27 +450,8 @@ class Facades:
 		for t in ts:
 			var hit = Geometry3D.ray_intersects_triangle(from, -n, v[idx[3 * t]], v[idx[3 * t + 1]], v[idx[3 * t + 2]])
 			if hit != null and from.distance_to(hit) < 2.0 * READ_M:
-				return s.c[idx[3 * t]].a
-		return -1.0
-
-	## Returns the world Y height in meters of the next window sill or lintel above [param y].
-	static func hold_over(y: float) -> float:
-		var v := y / FLOOR_M
-		var f := floorf(v)
-		var at := v - f
-		if at < SILL:
-			return (f + SILL) * FLOOR_M
-		if at < LINTEL:
-			return (f + LINTEL) * FLOOR_M
-		return (f + 1.0 + SILL) * FLOOR_M
-
-	## Returns the horizontal offset vector from [param p] along a wall with normal [param n] to the
-	## center of the nearest punched-window bay.
-	static func to_bay(p: Vector3, n: Vector3) -> Vector3:
-		var t := Vector2(-n.z, n.x).normalized()  # horizontal tangent matching building.gdshader
-		var u := Vector2(p.x, p.z).dot(t) / BAY_M
-		var off := (floorf(u) + 0.5 - u) * BAY_M
-		return Vector3(t.x, 0.0, t.y) * off
+				return idx[3 * t]
+		return -1
 
 
 func _ready() -> void:
@@ -834,11 +831,12 @@ func _mantle(delta: float) -> void:
 func _start_climb(face: Dictionary, n: Vector3) -> void:
 	_wall_n = n
 	_style_y = global_position.y
+	wall = facades.wall_at(face)
 	_enter(Mode.CLIMB)
 	var to: Vector3 = face.position + n * (RADIUS + WALL_GAP_M)
 	to.y = global_position.y
 	# Align horizontally to the nearest window bay center if the wall continues there.
-	var bay := Facades.to_bay(to, n)
+	var bay := wall.to_bay(to)
 	var there := _cast(to + bay + Vector3.UP * CHEST_Y_M, to + bay + Vector3.UP * CHEST_Y_M - n * WALL_REACH_M)
 	if not there.is_empty() and _flat(there.normal).dot(n) > 0.95 and _fits(to + bay + Vector3.UP * 0.5, true):
 		to += bay
@@ -883,6 +881,7 @@ func _climb(delta: float, pressed: bool) -> void:
 		if facades.style_at(hit) != Facades.PUNCHED:
 			refused.emit("No holds from here on")
 			return
+		wall = facades.wall_at(hit)
 	var nn := _flat(hit.normal)
 	var off: Vector3 = hit.position + nn * (RADIUS + WALL_GAP_M)
 	to.x = off.x
@@ -891,7 +890,7 @@ func _climb(delta: float, pressed: bool) -> void:
 	if not _fits(to + Vector3.UP * 0.5, true):
 		refused.emit("No room to climb on")
 		return
-	var over := Facades.hold_over(y)
+	var over := wall.hold_over(y)
 	if to.y >= over and y < over:
 		holds_passed += 1
 	climbed_m += step.y
@@ -1038,9 +1037,9 @@ func _pose_figure(delta: float) -> void:
 	if p.climbing:
 		# Alternate left and right hands across successive window sill and lintel holds.
 		var y := global_position.y
-		var lead := Facades.hold_over(y + 0.4)
-		var even := int(floorf(lead / (Facades.FLOOR_M / 2.0))) % 2 == 0
-		var reach := lead - y
+		var lead := wall.hold_over(y + 0.4)
+		var even := int(floorf(lead / (wall.floor_m / 2.0))) % 2 == 0
+		var reach := minf(lead - y, ARM_REACH_M)  # a tall opening's lintel is held once it's in reach
 		var other := maxf(reach - 0.45, 0.6)
 		p.hold_l = reach if even else other
 		p.hold_r = other if even else reach

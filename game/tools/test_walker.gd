@@ -575,8 +575,8 @@ func _climb_to_roof(ride: Node, wall: Dictionary) -> Dictionary:
 	await _seconds(0.3)
 	var ok := _check("climbed %.1f m in %.1f s, %.2f m/min against the cited %.2f" % [climbed, climbed_s, climbed / climbed_s * 60.0, Walker.CLIMB_M_MIN],
 			absf(climbed / climbed_s - Walker.CLIMB_MS) < Walker.CLIMB_MS * 0.02)
-	var floors: float = climbed / Walker.Facades.FLOOR_M
-	ok = _check("%d holds on the way, two to a %.1f m floor (%.1f floors)" % [holds, Walker.Facades.FLOOR_M, floors], absf(holds - floors * 2.0) <= 1.5) and ok
+	var floors: float = climbed / w.wall.floor_m
+	ok = _check("%d holds on the way, two to a %.1f m floor (%.1f floors)" % [holds, w.wall.floor_m, floors], absf(holds - floors * 2.0) <= 1.5) and ok
 	ok = _check("the leading hand %.2f m from its hold" % lead, lead < 0.3) and ok
 	ok = _check("over the edge in a mantle, on the roof at %.1f m, %.2f m under its top" % [w.global_position.y, wall.top - w.global_position.y],
 			w.mode == Walker.Mode.WALK and w.is_on_floor() and absf(w.global_position.y - wall.top) < 1.0) and ok

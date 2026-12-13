@@ -1,6 +1,8 @@
 """Export the true-scale master data to the Godot/Terrain3D project.
 
 usage: 50_export_engine.py [exaggeration] [tower_scale]
+       50_export_engine.py --buildings-only    the ordinary buildings' glbs alone (under a minute), at the last
+                                               export's scales and with the rows its landmarks replaced
 
 Godot frame (metres): x = east, y = up, z = south, origin at config.ORIGIN_E/N.
 Terrain3D vertices sit exactly on the 2 m grid E = XMIN + 2j, N = YMAX - 2i
@@ -15,7 +17,8 @@ the Space Needle. Trees keep their true height.
 
 Writes (data/out/engine/):  heights.exr (engine y: Terrain3D imports it at scale 1),
 color.png, manifest.json; and into game/assets/: glb meshes (buildings with
-facade colour and style in the vertex colours, bridges, piers, Space Needle,
+facade colour and style in the vertex colours and their class and ID in the UVs
+(building_id.py), bridges, piers, Space Needle,
 Great Wheel, Volunteer Park water tower, the venues and statues (venues.py), the
 landmark modules in LANDMARKS, lakes), and the trees (treekit.py: a conifer and a
 bare deciduous mesh, per-tile instance buffers in Godot's MultiMesh layout and
@@ -55,8 +58,9 @@ from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT
                     WORK, XMAX, SHORE_BAND_M, PUGET_MSL, engine_y, structure_scale, structure_top,
                     XMIN, YMAX, YMIN)
 from lidarkit import pier_deck  # noqa: E402
-from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, merge, polygon_mesh, prism,  # noqa: E402
-                     wall_panel)
+from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, merge, pin_import,  # noqa: E402
+                     polygon_mesh, prism, wall_panel)
+import building_id  # noqa: E402
 import campus  # noqa: E402
 import downtown  # noqa: E402
 import fauntleroy  # noqa: E402
@@ -261,14 +265,14 @@ NAMED = {"Smith Tower": ((232, 228, 216), 128), "Columbia Center": ((48, 52, 58)
 
 
 def facade(b):
-    """(n, 4) uint8 facade colour + style per building row."""
+    """(n, 4) uint8 facade colour + style per building row, and its class's code (building_id.CLASS_CODES)."""
     from matplotlib.colors import to_rgb
     rng = np.random.default_rng(7)
-    out = np.zeros((len(b), 4), np.uint8)
+    out, codes = np.zeros((len(b), 4), np.uint8), np.zeros(len(b), np.int64)
     for i, (name, kind, h, colour, material) in enumerate(zip(b["name"], b.building, b.height, b.colour, b.material)):
         if name in NAMED:
             rgb, style = NAMED[name]
-            out[i] = (*rgb, style)
+            out[i], codes[i] = (*rgb, style), building_id.CLASS_CODES["landmark"]
             continue
         cls = "curtain" if h >= 45 and kind not in HOUSES else "house" if kind in HOUSES and h < 15 else \
             "blank" if kind in SHEDS else "midrise"
@@ -283,8 +287,8 @@ def facade(b):
                 rgb = tuple(int(round(255 * c)) for c in to_rgb(colour.strip().replace(" ", "")))
             except ValueError:
                 pass
-        out[i] = (*rgb, style)
-    return out
+        out[i], codes[i] = (*rgb, style), building_id.CLASS_CODES[cls]
+    return out, codes
 
 
 # Open below: OSM building=roof and =carport are roofs on posts (fuel-station and market canopies,
@@ -294,33 +298,46 @@ def facade(b):
 HANGING = {"roof": 1.0, "carport": 1.0, "bridge": 5.0}
 
 
+# Godot's importer quantises a mesh's UVs to 16 bits when it compresses its attributes, which it does for a mesh
+# without tangents: every building ID would come back changed. force_disable_compression keeps TEXCOORD_0 a float32
+# (building_id.py), and test_facades.gd reads it back. ensure_tangents stays on: its tangents (4 of a vertex's 32 bytes)
+# are a known cost of Godot 4.7.2, not something to turn off.
+BUILDING_IMPORT = {"meshes/force_disable_compression": "true"}
+
+
 def building_tiles(b, k, tower_scale, modelled):
-    """modelled: rows (bool array) that venues.py rebuilds; they and the water tower are left out."""
+    """modelled: rows (bool array) that venues.py rebuilds; they and the water tower are left out. Every vertex of
+    a building carries its class and ID (building_id.encode); a canopy's fascia is a blank wall, so that is its class."""
     files = []
     b = b.assign(tx=np.floor((b.centroid.x - XMIN) / MESH_TILE).astype(int),
                  ty=np.floor((YMAX - b.centroid.y) / MESH_TILE).astype(int))
     b["top"] = structure_top(b.base.to_numpy(), b.uphill.to_numpy(), b.height.to_numpy(), k, tower_scale)
-    fac = facade(b)
+    fac, codes = facade(b)
+    ids = building_id.building_ids(b, building_id.part_outlines())
     b = b[(b.osm_way_id != WATER_TOWER_WAY) & ~modelled]  # after facade() so other buildings' colours don't shift
     for (tx, ty), grp in b.groupby(["tx", "ty"]):
         out = {}
         for label, sel in (("tall", grp.height >= TALL), ("low", grp.height < TALL)):
-            parts = []
+            parts, uvs = [], []
             for geom, base, top, i, kind, h in zip(grp.geometry[sel], grp.base[sel], grp.top[sel], grp.index[sel],
                                                    grp.building[sel], grp.height[sel]):
                 polys = geom.geoms if isinstance(geom, MultiPolygon) else [geom]
                 depth = HANGING.get(kind)
+                hangs = depth is not None and h > depth + 2.0
+                cls = building_id.CLASS_CODES["blank"] if hangs and kind != "bridge" else codes[i]
                 for p in polys:
-                    if depth is not None and h > depth + 2.0:
+                    uvs.append(building_id.encode(ids[i], cls))
+                    if hangs:
                         blank = (*fac[i][:3], 0) if kind != "bridge" else fac[i]
                         bottom = top - structure_scale(h, tower_scale) * depth
                         parts.append(join(prism(p, bottom, top, blank, (*SNOW, 255), floor=(*fac[i][:3], 0))))
                     else:
                         parts.append(polygon_mesh(p, engine_y(base, k) - 2.0, top, fac[i], (*SNOW, 255)))
-            out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts)
+            out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts, uvs)
         for label in ("tall", "low"):
             f = ASSETS / "buildings" / f"{label}_{tx}_{ty}.glb"
             if export_glb({kk: v for kk, v in out.items() if f"_{label}_" in kk}, f):
+                pin_import(f, BUILDING_IMPORT)
                 files.append({"path": f"res://assets/buildings/{f.name}", "kind": label})
     return files
 
@@ -795,7 +812,22 @@ def water_bodies(water, levels, k):
 
 # ---------------------------------------------------------------- main -------
 
+def buildings_only():
+    """Write the ordinary buildings' glbs again and nothing else: the manifest names the same files, at the scales and
+    without the rows its export left out."""
+    t0 = time.time()
+    m = json.loads((ROOT / "game" / "manifest.json").read_text())
+    b = gpd.read_file(OUT / "buildings.gpkg")
+    left_out = np.zeros(len(b), bool)
+    left_out[m["replaced_building_rows"]] = True
+    files = building_tiles(b, m["exaggeration"], m["tower_scale"], left_out)
+    assert files == m["buildings"], "the manifest lists other building tiles: this data needs the whole export (make city FROM=50)"
+    print(f"{len(b)} buildings -> {len(files)} glb tiles in {time.time()-t0:.0f}s; now make import city-scene")
+
+
 def main():
+    if sys.argv[1:] == ["--buildings-only"]:
+        return buildings_only()
     k = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
     tower_scale = float(sys.argv[2]) if len(sys.argv) > 2 else 2.0
     t0 = time.time()

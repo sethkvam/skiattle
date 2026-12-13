@@ -101,6 +101,15 @@ const SHADOW := {
 ## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
 ## Medium keep the plain ground as built.
 const SNOW_SURFACE_SHADOWS := ["high", "ultra"]
+## What the city's buildings (`shaders/building.gdshader`, task V5) spend on their windows, by shadow quality, which is what
+## separates the presets' frame budgets: the room behind each pane (`interiors`, one ray against a box per pixel of a near
+## window) and each pane's tilt (`pane_wobble`). Low and Medium keep the built scenes' flat windows; High and Ultra turn both on.
+const FACADE_DETAIL := {
+	"low": {"interiors": 0.0, "pane_wobble": 0.0},
+	"medium": {"interiors": 0.0, "pane_wobble": 0.0},
+	"high": {"interiors": 1.0, "pane_wobble": 1.0},
+	"ultra": {"interiors": 1.0, "pane_wobble": 1.0},
+}
 ## Screen-space ambient occlusion quality tiers mapping to RenderingServer quality and resolution.
 const AO := {
 	"low": {"quality": RenderingServer.ENV_SSAO_QUALITY_LOW, "half": true},
@@ -331,7 +340,13 @@ static func resolution_size(res: String) -> Vector2i:
 	return Vector2i(int(p[0]), int(p[1]))
 
 
-## Applies solar orientation, shadow cascades, and environment settings to a loaded map scene root.
+## The building shader's `interiors` and `pane_wobble` for the current shadow quality (FACADE_DETAIL).
+func facade_detail() -> Dictionary:
+	return FACADE_DETAIL.get(values.get("shadows", ""), FACADE_DETAIL.medium)
+
+
+## Applies solar orientation, shadow cascades, and environment settings to a loaded map scene root, and the
+## building shader's detail to a root that has one (`seattle.gd`).
 ## Ignores unsaved scenes (empty `scene_file_path`) so scene-builder tools are unaffected.
 func apply_map(root: Node) -> void:
 	if root.scene_file_path == "":
@@ -343,6 +358,8 @@ func apply_map(root: Node) -> void:
 		if we.environment:
 			_apply_environment(we.environment)
 	_apply_snow_surface(root)
+	if root.has_method("set_facade_detail"):
+		root.set_facade_detail(facade_detail())
 
 
 # Seattle's snow surface follows the preset: attached on High and Ultra, detached on Low and Medium, which puts the

@@ -296,6 +296,8 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot map_labels 300 --script res://tools/test_map_labels.gd
 	run_godot puget_sound 300 --script res://tools/test_puget_sound.gd
 	run_godot walker 600 --script res://tools/test_walker.gd
+	# Every building's class and ID, and the window layout the shader, the walker and the street kits share (task V5).
+	run_godot facades 300 --script res://tools/test_facades.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
