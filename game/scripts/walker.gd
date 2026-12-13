@@ -1,172 +1,243 @@
 extends CharacterBody3D
-## Off the skis (task C1): in a free-ride the rider steps out of its bindings, carries the plank on its back,
-## and walks, climbs and clicks back in anywhere, a roof included.
+## On-foot movement controller allowing a free-ride player to step out of their bindings, carry their
+## plank on their back, walk streets and stairs, climb punched-window facades, mantle ledges, and
+## click back into their bindings anywhere with footing.
 ##
-## ride.gd swaps this body in for the rider: the rider stays paused and hidden, and the camera, the trees'
-## colliders, the map and the free-ride's session follow this instead. It has the same capsule and its soles
-## at its origin, so a click-in leaves the rider where the walker stood, at a standstill.
+## `ride.gd` swaps this body in for the rider while keeping the rider paused and hidden. The chase
+## camera, tree colliders, map overlay, and free-ride session follow this node instead. Because it
+## shares the rider's capsule dimensions with its soles at the origin, clicking back in places the
+## rider smoothly at a standstill where the walker stood.
 ##
-## Each physics frame a driver sets move (+ ahead, or up a wall), turn (+ right, or along a wall) and act: the
-## keys (Keys), or RandomWalk. Then one of four modes moves the body:
-##   - WALK: on what's underfoot at the pace in boots, by Tobler's rule for the slope as it really is. Falling
-##     off something is met like a rider's landing, and past EFH_CRASH it puts the walker down for a moment;
-##   - STAIRS: along a stairway of game/stairs.json at the stair rate, in steps. The 3x relief makes a
-##     stairway's ground up to 63 degrees, too steep to stand on, so this follows the line and reads the ground;
-##   - CLIMB: up a punched-window facade at the climbing rate, in metres, so a tower's stretch changes only how
-##     many metres there are. Curtain walls and blank walls refuse it (Facades);
-##   - MANTLE: onto a ledge up to arm's reach over the soles, from the ground or off the top of a climb.
-## _enter() is the one way between the modes, and does each one's entry and exit (task I8). A lock holds the keys
-## whatever the mode: stepping out of the bindings, clicking into them and down after a fall, each for a time
-## (Lock). A press of Space is the key going down, read before a lock takes the keys, so one held through a lock
-## presses nothing when it lifts.
+## Each physics frame, [member driver] populates [member move] (forward or up a wall), [member turn]
+## (right or laterally along a wall), and [member act] (climb, mantle, or let go). One of four
+## movement modes in [enum Mode] then steps the body:
+##   - `WALK`: grounded movement at ski-boot pace scaled by Tobler's hiking function on the true
+##     ground slope. Falls above [constant EFH_CRASH_M] knock the walker down temporarily.
+##   - `STAIRS`: follows stairway polylines from `stairs.json` at stair-climbing pace, bypassing
+##     steeply exaggerated terrain slopes.
+##   - `CLIMB`: ascends punched-window building facades in world meters, refusing smooth glass
+##     curtain walls and blank walls (classified via [Facades]).
+##   - `MANTLE`: climbs onto a ledge or roof within arm's reach above the soles.
+##
+## All mode transitions pass through `_enter()`, which centralizes exit and entry invariants.
+## Temporary control locks ([enum Lock]) suppress movement input during binding transitions and fall
+## recovery. Edge-triggered presses of [member act] are sampled before locks zero inputs, so holding
+## the action key through a lock never fires a spurious action when control returns.
 
+## Preloaded articulated figure script used to visualize the walker with the plank carried on its back.
 const RiderFigure = preload("res://scripts/rider_figure.gd")
 
-const STAIRS_FILE := "res://stairs.json"  # pipeline/walk_stairs.py
+## Path to the exported stairway polyline metadata for Seattle.
+const STAIRS_FILE := "res://stairs.json"
+## Standard gravity in m/s^2 for falls and equivalent fall height calculations.
 const G := 9.81
-const RADIUS := 0.3             # m, the rider's capsule (rider.gd) ...
-const HEIGHT := 1.7             # ... and its height
+## Collision capsule radius in meters, matching the rider body.
+const RADIUS := 0.3
+## Collision capsule height in meters, matching the rider body.
+const HEIGHT := 1.7
 
-## Walking in ski boots: 4.0 km/h, Lasshofer et al. (2022, Front. Sports Act. Living 4:886025), touring boots
-## on skis at 1.5 mmol/L of blood lactate on 8 to 24 % treadmill grades. Nothing published gives a pace for
-## walking on a street in alpine boots.
+## Level walking speed in ski boots in m/s (4.0 km/h, Lasshofer et al. 2022, Front. Sports Act.
+## Living 4:886025, measured for touring boots at 1.5 mmol/L blood lactate on 8 to 24 percent grades).
 const WALK_MS := 4.0 / 3.6
-const BACK_SHARE := 0.6         # of the pace walking backwards, a game value
-const ACCEL := 8.0              # m/s² the pace comes and goes at, a game value: a stride or two
-const TURN_RATE := 2.0          # rad/s on the keys, a game value
-## Tobler's hiking function (Tobler 1993, NCGIA Tech. Report 93-1): W = 6 exp(-3.5 |S + 0.05|) km/h on a grade
-## S. Only its share of the pace on the flat is used, at the true grade, the ground's over the map's relief.
+## Speed multiplier applied when walking backward.
+const BACK_SHARE := 0.6
+## Horizontal ground acceleration in m/s^2 when starting or stopping a walk.
+const ACCEL := 8.0
+## Yaw turning speed in rad/s when turning on foot.
+const TURN_RATE := 2.0
+## Exponential slope decay constant for Tobler's hiking function (Tobler 1993, NCGIA Tech. Report 93-1).
 const TOBLER_K := 3.5
+## Grade offset of peak walking speed in Tobler's hiking function (a 5 percent downhill grade).
 const TOBLER_S0 := 0.05
-const RELIEF_SEATTLE := 3.0     # the city's ground is 3x (README, Vertical exaggeration); a ski area's is true
-const STRIDE_M := 0.7           # m a step, for the figure
+## Vertical exaggeration factor of the Seattle city map, divided out when computing true ground grade.
+const RELIEF_SEATTLE := 3.0
+## Distance traveled in meters per walking step cycle for the visual gait.
+const STRIDE_M := 0.7
 
-## Up and down stairs: 92 to 95 steps a minute, the self-preferred pace up 13 and 31 floors, held for 9 to 15
-## minutes (Halder 2020, The Fight on the Flights, Lund University), in ordinary shoes.
+## Stairway climbing cadence in steps per minute (92 to 95 steps/min self-preferred pace on 13 to 31
+## floors, Halder 2020, The Fight on the Flights, Lund University).
 const STAIR_STEPS_MIN := 93.5
-const STAIR_CATCH_M := 2.5      # m from a stairway's line that walking along it takes it: its width, and a margin
-const STAIR_CONE := 0.7         # the most off its line, as a cosine (45 degrees), that does
-const STAIR_LEFT_M := 2.0       # m of it that must be left ahead, or it's the way off it
-const STAIR_Y_M := 1.5          # m over or under its ground that isn't on it: a roof over it, a bridge
-const STAIR_SIDE_M := 0.45      # m to the side of the line, which may be the rail
-const STAIR_WAIT_S := 3.0       # s before a stairway that stopped it can be taken again
+## Maximum horizontal distance in meters from a stairway centerline to engage [constant Mode.STAIRS].
+const STAIR_CATCH_M := 2.5
+## Minimum heading alignment cosine (roughly 45 degrees) required to enter or remain on a stairway.
+const STAIR_CONE := 0.7
+## Minimum remaining distance in meters along a stairway required to engage it.
+const STAIR_LEFT_M := 2.0
+## Maximum vertical gap in meters between the walker and stairway ground to avoid catching from bridges or roofs.
+const STAIR_Y_M := 1.5
+## Lateral offset in meters to either side of a stairway centerline when walking flights.
+const STAIR_SIDE_M := 0.45
+## Cooldown in seconds before re-entering stairs after an obstacle blocks both sides of a flight.
+const STAIR_WAIT_S := 3.0
 
-## Up a wall: 508 m in 92 minutes, Alex Honnold up Taipei 101 with no rope on 2026-01-25 (CNN), in climbing shoes.
-## That's the most this figure can be, with boots on and the plank on the back. Alain Robert took nearly four
-## hours, in the wet with an injured elbow (Climbing magazine), about 2.1 m/min.
+## Vertical facade climbing rate in meters per minute (508 m in 92 min, Alex Honnold's free solo of
+## Taipei 101, 2026-01-25, used as an upper bound compared with Alain Robert's ~2.1 m/min wet ascent).
 const CLIMB_M_MIN := 508.0 / 92.0
+## Vertical facade climbing speed in m/s derived from [constant CLIMB_M_MIN].
 const CLIMB_MS := CLIMB_M_MIN / 60.0
-const WALL_REACH_M := 0.8       # m ahead of the capsule's middle that a wall can be taken hold of
-const WALL_GAP_M := 0.05        # m the capsule hangs off the wall
-const CHEST_Y_M := 1.2          # m over the soles where the wall in front is read
-const STYLE_EVERY_M := 0.2      # m climbed between reads of the wall's style
+## Forward ray reach in meters from the capsule center to detect a climbable or mantleable wall.
+const WALL_REACH_M := 0.8
+## Clearance gap in meters between the capsule surface and the climbed wall face.
+const WALL_GAP_M := 0.05
+## Height in meters above the soles where forward wall rays and facade style checks are cast.
+const CHEST_Y_M := 1.2
+## Vertical climb interval in meters between facade style re-checks when climbing upward.
+const STYLE_EVERY_M := 0.2
 
-## Standing reach: the shoulder's height and the arm, as fractions of stature by Drillis and Contini (1966),
-## the figure's own bones. 2.2 m at its 1.75 m.
+## Maximum overhead reach in meters above the soles, derived from Drillis and Contini (1966) proportions
+## on [constant RiderFigure.H] (about 2.2 m at 1.75 m stature).
 const ARM_REACH_M := RiderFigure.H * 0.818 + RiderFigure.UPPER_ARM + RiderFigure.FOREARM + RiderFigure.HAND_LENGTH
-const MANTLE_S := 1.5           # s to get up onto a ledge, a game value
-const MANTLE_RISE := 0.7        # the share of that going up, then across
-const MANTLE_DEPTHS: Array[float] = [0.6, 0.35, 0.15]  # m past the face to stand: a roof, a ledge, a wall's top
-const MIN_LEDGE_M := 0.3        # m over the soles below which there's nothing to mantle: the step takes it
-const SKY_M := 800.0            # m over a ledge a ray looks down from, over the tallest thing on any map
-const STEP_UP_M := 0.5          # m, the highest ledge walked up without a hand (rider.gd's STEP_UP)
-const BINDINGS_S := 2.0         # s to step out of the bindings or click into them, a game value
-const EFH_CRASH_M := 3.0        # m of fall that puts the walker down: rider.gd's EFH_CRASH
-const DOWN_S := 2.0             # s down, rider.gd's SLIDE_MAX_S
-const WADE_M := 0.5             # m of water over the soles that's too deep to walk: sunk, for the session
-const WATER_EVERY := 6          # frames between looks for water
+## Duration in seconds of a ledge or roof mantle transition.
+const MANTLE_S := 1.5
+## Fraction of [constant MANTLE_S] spent rising vertically before stepping horizontally onto the ledge.
+const MANTLE_RISE := 0.7
+## Candidate horizontal depths in meters past a wall face probed for flat standing room when mantling.
+const MANTLE_DEPTHS: Array[float] = [0.6, 0.35, 0.15]
+## Minimum ledge height in meters above the soles eligible for mantling (lower edges use step-up).
+const MIN_LEDGE_M := 0.3
+## Overhead ray origin height in meters used for open-sky and deep-water probes.
+const SKY_M := 800.0
+## Maximum vertical curb height in meters stepped over automatically while walking.
+const STEP_UP_M := 0.5
+## Time in seconds spent stepping out of or clicking back into bindings.
+const BINDINGS_S := 2.0
+## Equivalent fall height in meters above which a landing knocks the walker down.
+const EFH_CRASH_M := 3.0
+## Recovery duration in seconds spent down after a hard fall.
+const DOWN_S := 2.0
+## Water depth in meters above the soles that counts as sunk for the free-ride session.
+const WADE_M := 0.5
+## Physics frame cadence between deep-water probes and stairway catch checks.
+const WATER_EVERY := 6
+## Physics collision layer bitmask for terrain, buildings, and solid props.
 const LAND_LAYER := 1
-const WATER_LAYER := 4          # rider.gd's
+## Physics collision layer bitmask for lakes and Puget Sound water surfaces.
+const WATER_LAYER := 4
 
-## What a free-ride's heart reads (Biathlon.Heart), a share of the way from rest to maximum. On stairs Halder's
-## climbers peaked at 83 to 85 % of maximum heart rate, about 0.75 of the way from Biathlon.HR_REST; game values
-## otherwise.
+## Normalized cardiovascular effort reported to the heart-rate model while walking on flat ground.
 const WALK_EFFORT := 0.2
+## Normalized cardiovascular effort while climbing stairs (Halder 2020 climbers peaked around 83 to 85 percent HR max).
 const STAIR_EFFORT := 0.75
+## Normalized cardiovascular effort while climbing or mantling a building facade.
 const CLIMB_EFFORT := 0.65
 
+## Active locomotion state of the walker.
 enum Mode { WALK, STAIRS, CLIMB, MANTLE }
-## What holds the walker where it stands, its keys let go, for a time: FREE holds nothing; STEPPING_OUT and CLICKING_IN
-## are BINDINGS_S in the bindings, DOWN is DOWN_S after a fall. The last a lock is set to wins: a hard landing while
-## clicking in calls the click-in off.
+
+## Temporary input lock state suppressing player controls while a timed transition finishes.
+## Setting a new lock supersedes any active lock, so a hard fall cancels an in-progress click-in.
 enum Lock { FREE, STEPPING_OUT, CLICKING_IN, DOWN }
 
-## A reason this walker can't do what was asked ("Too smooth to climb"), for the HUD.
+## Emitted when a requested climb, mantle, or stairway action cannot proceed, carrying a HUD message.
 signal refused(why: String)
-## In the bindings, where it stands: ride.gd swaps the rider back in.
+## Emitted once [constant Lock.CLICKING_IN] finishes so the game can swap the rider back in.
 signal clicked_in
 
-var mode := Mode.WALK           # _enter() alone writes it
+## Current movement mode, updated exclusively through `_enter()`.
+var mode := Mode.WALK
+## Current input lock state.
 var lock := Lock.FREE
+## Active control source whose `drive(walker, delta)` runs each physics tick (such as [Keys] or [RandomWalk]).
 var driver: Object = null
+## Forward/backward movement input in `[-1, 1]`, or vertical climb input on a wall.
 var move := 0.0
+## Steering input in `[-1, 1]`, positive right, or lateral traverse input on a wall.
 var turn := 0.0
+## Action button state used to climb walls, mantle ledges, or let go while climbing.
 var act := false
+## Riding profile carried on the walker's back.
 var profile: Resource
+## Articulated visual figure child node with back-carried equipment.
 var figure: RiderFigure
+## Current horizontal unit facing direction.
 var heading := Vector3.FORWARD
-var sunk := false               # in over the knees: the session puts it back, as a sunk rider
-var fallen: bool:               # down after a fall, for the figure
+## True when submerged deeper than [constant WADE_M], signaling the session to reset the walker.
+var sunk := false
+## True while down recovering from a hard fall ([constant Lock.DOWN]).
+var fallen: bool:
 	get:
 		return lock == Lock.DOWN
+## Number of hard falls suffered since the last [method place] call.
 var falls := 0
-var relief := 1.0               # of the map's ground
-var stairs: Stairs              # of the map, or null
+## Vertical relief exaggeration factor of the active map (`3.0` on Seattle, `1.0` on ski areas).
+var relief := 1.0
+## Loaded stairway spatial index for the current map, or `null` when the map has no stairs.
+var stairs: Stairs
+## Facade classifier caching vertex-alpha lookups for building meshes.
 var facades := Facades.new()
-var climbed_m := 0.0            # m gained on walls since place()
-var holds_passed := 0           # sills and lintels passed since place()
-var stairs_taken: Array = []    # [{name, steps, t}]: every stairway walked to its end since place()
+## Cumulative vertical meters climbed on facades since the last [method place] call.
+var climbed_m := 0.0
+## Count of window sills and lintels climbed past since the last [method place] call.
+var holds_passed := 0
+## Completed stairways since the last [method place] call, as dictionaries `{name, steps, t}`.
+var stairs_taken: Array = []
+## Number of mantles initiated since the last [method place] call.
 var mantles := 0
 
 var _terrain: Node
-var _was_act := false           # act as the driver last set it, before any lock
-var _lock_s := 0.0              # s left of the lock
+var _was_act := false           # previous frame act state sampled before locks clear inputs
+var _lock_s := 0.0              # seconds remaining in the current lock
 var _air_s := 0.0
-var _stair := {}                # the flight being walked ...
-var _stair_s := 0.0             # ... m along its line ...
-var _stair_sign := 1.0          # ... going this way along it ...
-var _stair_side := 1.0          # ... on this side of its line ...
-var _stair_t := 0.0             # ... for this long
-var _stair_wait_s := 0.0        # s until a stairway can be taken again, after one stopped it (STAIR_WAIT_S)
-var _wall_n := Vector3.ZERO     # the wall being climbed
-var _style_y := INF             # where its style was last read
+var _stair := {}                # active stairway flight dictionary
+var _stair_s := 0.0             # arc-length distance in meters along the active flight
+var _stair_sign := 1.0          # travel direction along the active flight (+1 or -1)
+var _stair_side := 1.0          # lateral side of the stairway centerline (+1 or -1)
+var _stair_t := 0.0             # active moving time spent on the current flight
+var _stair_wait_s := 0.0        # cooldown remaining before catching another stairway
+var _wall_n := Vector3.ZERO     # outward horizontal normal of the wall currently climbed
+var _style_y := INF             # height where facade style was last checked
 var _mantle_from := Vector3.ZERO
 var _mantle_to := Vector3.ZERO
 var _mantle_t := 0.0
-var _phase := 0.0               # rad, the figure's stride
+var _phase := 0.0               # visual stride phase in radians
 var _pose_state := RiderFigure.Pose.new()
 var _fit := PhysicsShapeQueryParameters3D.new()
 var _ray := PhysicsRayQueryParameters3D.new()
 
 
-## Keys and pad: W/S (or the triggers) walk, or go up and down a wall; A/D turn, or go along it; Space climbs,
-## mantles, or lets go.
+## Player keyboard and gamepad driver for on-foot movement.
+##
+## Maps `ride_tuck`/`ride_brake` to forward walk or climb up/down, `ride_left`/`ride_right` to
+## turning or lateral wall traversal, and `ride_jump` to climbing, mantling, or letting go.
 class Keys:
+	## Reads current player input actions and writes them onto walker [param w].
 	func drive(w, _delta: float) -> void:
 		w.move = Input.get_axis("ride_brake", "ride_tuck")
 		w.turn = Input.get_axis("ride_left", "ride_right")
 		w.act = Input.is_action_pressed("ride_jump")
 
 
-## A walk with nowhere to go: it holds a random way for some seconds, and takes a wall it walks into as it
-## comes, climbing what it can for a while before letting go. Seeded, so a test repeats.
+## Seeded autonomous wandering driver used by autopilot mode and headless stress tests.
+##
+## Holds random headings for several seconds, probes obstacles to climb or mantle when stuck, and
+## releases walls after a bounded climbing duration.
 class RandomWalk:
+	## Minimum time in seconds to hold a chosen heading before turning.
 	const HOLD_MIN_S := 3.0
+	## Maximum time in seconds to hold a chosen heading before turning.
 	const HOLD_MAX_S := 12.0
-	const STUCK_MS := 0.2     # m/s under which it counts as stuck
-	const STUCK_S := 1.0      # s stuck before it tries the wall in front ...
-	const GIVE_UP_S := 2.5    # ... and before it turns away from it
+	## Horizontal speed threshold in m/s below which the walker is considered blocked.
+	const STUCK_MS := 0.2
+	## Seconds spent blocked before pressing action to attempt a climb or mantle.
+	const STUCK_S := 1.0
+	## Seconds spent blocked before turning around to try another direction.
+	const GIVE_UP_S := 2.5
+	## Minimum duration in seconds to climb before releasing a facade.
 	const CLIMB_MIN_S := 30.0
+	## Maximum duration in seconds to climb before releasing a facade.
 	const CLIMB_MAX_S := 180.0
+
 	var _rng := RandomNumberGenerator.new()
 	var _way := Vector3.ZERO
 	var _hold := 0.0
 	var _stuck := 0.0
 	var _climb_s := 0.0
 
+	## Creates a deterministic random-walk driver seeded with [param seed_value].
 	func _init(seed_value: int) -> void:
 		_rng.seed = seed_value
 
+	## Advances the autonomous steering logic and writes controls onto walker [param w].
 	func drive(w, delta: float) -> void:
 		w.act = false
 		w.move = 1.0
@@ -197,12 +268,15 @@ class RandomWalk:
 		_hold = _rng.randf_range(HOLD_MIN_S, HOLD_MAX_S)
 
 
-## The map's stairways: where one is, its count of steps and the way along it.
+## Spatial grid index over city stairway polylines loaded from JSON.
 class Stairs:
+	## Spatial hash grid cell size in meters.
 	const CELL_M := 16.0
-	var flights: Array = []     # [{name, steps, xz (PackedVector2Array), along (m at each point), length}]
-	var _cells := {}            # Vector2i -> [[flight, segment]]
+	## Parsed stairway flights, each a dictionary `{name, steps, xz, along, length}`.
+	var flights: Array = []
+	var _cells := {}            # Vector2i -> [[flight_index, segment_index]]
 
+	## Loads stairway polylines from JSON [param file] and indexes every segment into grid cells.
 	func _init(file: String) -> void:
 		if not FileAccess.file_exists(file):
 			return
@@ -238,7 +312,8 @@ class Stairs:
 	func _cell(p: Vector2) -> Vector2i:
 		return Vector2i(floori(p.x / CELL_M), floori(p.y / CELL_M))
 
-	## The nearest stairway to (x, z) within reach m: {flight, s (m along it), way (along it), m}, or {}.
+	## Finds the closest stairway segment within [param reach] meters of XZ point [param at].
+	## Returns `{flight, s, way, m}` or an empty dictionary when none is in range.
 	func near(at: Vector2, reach: float) -> Dictionary:
 		var best := {}
 		var low := reach
@@ -256,7 +331,8 @@ class Stairs:
 						best = {"flight": f, "s": f.along[fk[1]] + a.distance_to(q), "way": (b - a).normalized(), "m": m}
 		return best
 
-	## The point s m along a flight, and the way along it there.
+	## Samples position and unit horizontal tangent `[xz_point, tangent]` at arc length [param s]
+	## meters along flight [param f].
 	static func at_s(f: Dictionary, s: float) -> Array:
 		var along: PackedFloat32Array = f.along
 		var xz: PackedVector2Array = f.xz
@@ -266,28 +342,41 @@ class Stairs:
 		return [xz[k].lerp(xz[k + 1], clampf((s - along[k]) / span, 0.0, 1.0)), (xz[k + 1] - xz[k]).normalized()]
 
 
-## What a wall is, read from the building mesh's vertex alpha as building.gdshader reads it, and where the
-## windows in a punched facade put its holds. The first read in a tile files its walls by where they are.
+## Classifies building wall styles from mesh vertex alpha (matching `building.gdshader`) and locates
+## climbable window sills, lintels, and bay centers. Building meshes are spatially indexed on first read.
 class Facades:
+	## Wall surface classification returned by [method style_at] and [method classify].
 	enum { NOT_A_FACADE, BLANK, PUNCHED, CURTAIN }
+	## Resource path identifying meshes rendered with the procedural building facade shader.
 	const SHADER := "res://shaders/building.gdshader"
-	const CURTAIN_OVER := 0.75   # the shader's `style > 0.75`
-	const WINDOWS_OVER := 0.2    # its `step(0.2, style)`
-	const ROOF_NY := 0.6         # its `n.y > 0.6`: snow, not a wall
+	## Vertex alpha threshold above which the building shader draws a smooth glass curtain wall.
+	const CURTAIN_OVER := 0.75
+	## Vertex alpha threshold at or above which the building shader draws punched windows.
+	const WINDOWS_OVER := 0.2
+	## Absolute normal Y threshold above which a triangle is treated as a roof rather than a wall.
+	const ROOF_NY := 0.6
+	## Horizontal grid cell size in meters used to index wall triangles per mesh.
 	const CELL_M := 16.0
-	const READ_M := 0.2          # m off the wall a triangle can be and still be the one a ray hit
-	## The shader's punched window, in metres of the world: a window 0.5 of the floor high, centred at 0.55 of
-	## it, and 0.45 of the bay wide in the middle of a bay.
+	## Half-depth probe margin in meters along the surface normal when matching a ray hit to a triangle.
+	const READ_M := 0.2
+	## Floor-to-floor vertical spacing in meters matching the building shader's window grid.
 	const FLOOR_M := 3.4
+	## Horizontal window bay spacing in meters matching the building shader's window grid.
 	const BAY_M := 3.2
+	## Fractional floor height of a punched window sill.
 	const SILL := 0.30
+	## Fractional floor height of a punched window lintel.
 	const LINTEL := 0.80
-	var _tiles := {}             # the mesh's instance id -> {v, c, i, cells} for each surface
 
-	## The style of the wall a ray hit: hit is what intersect_ray returns.
+	var _tiles := {}             # MeshInstance3D instance_id -> [{v, c, i, cells}] per surface
+
+	## Returns the facade style enum for a physics ray [param hit] dictionary.
 	func style_at(hit: Dictionary) -> int:
 		var mi = hit.collider.get_parent() if hit.collider is Node else null
-		if not mi is MeshInstance3D or not _is_facade(mi):
+		if not mi is MeshInstance3D:
+			return NOT_A_FACADE
+		var mat := mi.material_override as ShaderMaterial
+		if mat == null or mat.shader == null or mat.shader.resource_path != SHADER:
 			return NOT_A_FACADE
 		var id: int = mi.get_instance_id()
 		if not _tiles.has(id):
@@ -301,14 +390,11 @@ class Facades:
 				return classify(a)
 		return BLANK
 
+	## Maps a building vertex color [param alpha] value to `BLANK`, `PUNCHED`, or `CURTAIN`.
 	static func classify(alpha: float) -> int:
 		if alpha > CURTAIN_OVER:
 			return CURTAIN
 		return PUNCHED if alpha >= WINDOWS_OVER else BLANK
-
-	static func _is_facade(mi: MeshInstance3D) -> bool:
-		var m := mi.material_override as ShaderMaterial
-		return m != null and m.shader != null and m.shader.resource_path == SHADER
 
 	func _read(mesh: Mesh) -> Array:
 		var out := []
@@ -339,7 +425,7 @@ class Facades:
 			out.append({"v": v, "c": a[Mesh.ARRAY_COLOR], "i": idx, "cells": cells})
 		return out
 
-	## The alpha of the wall triangle at p (in the mesh's frame) facing n, or -1.
+	# Returns the vertex alpha of the wall triangle at local point `p` facing `n`, or -1.0 if none matches.
 	func _alpha(s: Dictionary, p: Vector3, n: Vector3) -> float:
 		var v: PackedVector3Array = s.v
 		var idx: PackedInt32Array = s.i
@@ -351,7 +437,7 @@ class Facades:
 				return s.c[idx[3 * t]].a
 		return -1.0
 
-	## The sill or lintel next over y, m of the world: two to a floor.
+	## Returns the world Y height in meters of the next window sill or lintel above [param y].
 	static func hold_over(y: float) -> float:
 		var v := y / FLOOR_M
 		var f := floorf(v)
@@ -362,9 +448,10 @@ class Facades:
 			return (f + LINTEL) * FLOOR_M
 		return (f + 1.0 + SILL) * FLOOR_M
 
-	## How far along a wall facing n the middle of the nearest window's bay is from p.
+	## Returns the horizontal offset vector from [param p] along a wall with normal [param n] to the
+	## center of the nearest punched-window bay.
 	static func to_bay(p: Vector3, n: Vector3) -> Vector3:
-		var t := Vector2(-n.z, n.x).normalized()  # the shader's
+		var t := Vector2(-n.z, n.x).normalized()  # horizontal tangent matching building.gdshader
 		var u := Vector2(p.x, p.z).dot(t) / BAY_M
 		var off := (floorf(u) + 0.5 - u) * BAY_M
 		return Vector3(t.x, 0.0, t.y) * off
@@ -378,7 +465,7 @@ func _ready() -> void:
 	cs.shape = shape
 	cs.position.y = HEIGHT / 2.0
 	add_child(cs)
-	floor_max_angle = deg_to_rad(55.0)  # as the rider's
+	floor_max_angle = deg_to_rad(55.0)  # matches the rider body
 	floor_snap_length = 0.6
 	floor_stop_on_slope = true
 	floor_block_on_wall = false
@@ -386,7 +473,7 @@ func _ready() -> void:
 	max_slides = 6
 	safe_margin = 0.02
 	collision_layer = 2
-	collision_mask = LAND_LAYER  # water is walked into: see _look_for_water()
+	collision_mask = LAND_LAYER  # water is walked into and probed separately in _look_for_water()
 	var fit := CapsuleShape3D.new()
 	fit.radius = RADIUS - 0.02
 	fit.height = HEIGHT - 0.1
@@ -396,14 +483,16 @@ func _ready() -> void:
 	stop()
 
 
-## Which map this is: "seattle" has stairways and its relief.
+## Configures terrain reference, vertical relief scale, and stairway index for [param map_key].
+## `"seattle"` enables stairways and 3x relief scaling, while other maps use true 1x terrain relief.
 func setup(map_key: String) -> void:
 	_terrain = get_parent().get_node_or_null("Terrain3D")
 	relief = RELIEF_SEATTLE if map_key == "seattle" else 1.0
 	stairs = Stairs.new(STAIRS_FILE) if map_key == "seattle" else null
 
 
-## Off the plank where the rider stood, moving as it moved, in its boots after BINDINGS_S.
+## Activates the walker where the rider stepped out at [param pos], inheriting [param facing],
+## initial velocity [param v], and back-carried equipment from [param prof] after [constant BINDINGS_S].
 func step_out(pos: Vector3, facing: Vector3, v: Vector3, prof: Resource) -> void:
 	if profile != prof or figure == null:
 		_build_figure(prof)
@@ -415,14 +504,17 @@ func step_out(pos: Vector3, facing: Vector3, v: Vector3, prof: Resource) -> void
 	driver = Keys.new()
 
 
-## Starts clicking in, if it's up, on dry land and on something to stand on: "" or why not. clicked_in says when
-## it's done. On a stairway it steps off the steps to see; refused, it is back on them where it was.
+## Begins clicking back into bindings if upright on dry, solid footing.
+##
+## Returns an empty string on success (emitting [signal clicked_in] after [constant BINDINGS_S]), or
+## a refusal reason for the HUD. When called on a stairway, temporarily tests for walkable ground
+## underneath and restores the stairway state if the slope is too steep to stand on.
 func click_in() -> String:
 	if lock == Lock.CLICKING_IN:
 		return ""
 	if lock == Lock.DOWN:
 		return "Down: up again in a moment"
-	if sunk:  # as rider.can_step_out() asks for dry land
+	if sunk:  # requires dry land just like stepping out does
 		return "Too deep to click in"
 	if mode == Mode.STAIRS:
 		var at := global_position
@@ -431,14 +523,14 @@ func click_in() -> String:
 		if not is_on_floor():
 			global_position = at
 			velocity = v
-			_enter(Mode.STAIRS)  # the flight, where it is along it and its time on it are as they were
+			_enter(Mode.STAIRS)  # preserves the flight, arc length, and elapsed stair time
 	if mode != Mode.WALK or not is_on_floor():
 		return "Nothing to stand on here to click in"
 	_lock(Lock.CLICKING_IN, BINDINGS_S)
 	return ""
 
 
-## Out of the game until the rider steps out again.
+## Deactivates and hides the walker and disables its collision until the rider steps out again.
 func stop() -> void:
 	visible = false
 	set_physics_process(false)
@@ -447,12 +539,12 @@ func stop() -> void:
 	_lock(Lock.FREE, 0.0)
 
 
-## Standing at pos, with nothing under way.
+## Teleports the walker to [param pos] facing [param facing], resetting velocity, locks, and counters.
 func place(pos: Vector3, facing: Vector3) -> void:
 	collision_layer = 2
 	collision_mask = LAND_LAYER
 	global_position = pos
-	heading = Vector3(facing.x, 0.0, facing.z).normalized()
+	heading = _flat(facing)
 	velocity = Vector3.ZERO
 	sunk = false
 	_lock(Lock.FREE, 0.0)
@@ -473,13 +565,10 @@ func place(pos: Vector3, facing: Vector3) -> void:
 		_pose_figure(1.0)
 
 
-## The one way into a mode: the old mode's exit, then the new one's entry. What a mode starts from (the flight and where
-## along it, the wall, the ledge) its caller sets first.
-##   - out of STAIRS: the speed is the walk's in plan, and no more than its pace;
-##   - into WALK: the floor that is under it now (_find_floor()). Walking reads is_on_floor() first thing, which a climb
-##     or a mantle would otherwise leave as it was at the wall's foot: a walker that let go 5 m up walked its first
-##     frame as if on the ground;
-##   - into CLIMB or MANTLE: at a standstill. A mantle counts, and goes from where the walker is.
+# Single transition funnel between movement modes, handling exit cleanup and entry invariants:
+#   - Exiting STAIRS clamps planar velocity to walking speed.
+#   - Entering WALK refreshes is_on_floor() so releasing a climb starts in air rather than stale ground.
+#   - Entering CLIMB or MANTLE stops velocity, and MANTLE records its starting point and increments mantles.
 func _enter(to: Mode) -> void:
 	if mode == Mode.STAIRS and to != Mode.STAIRS:
 		velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(WALK_MS)
@@ -496,13 +585,13 @@ func _enter(to: Mode) -> void:
 			mantles += 1
 
 
-## Holds the keys for s, or with FREE lets go. One timer counts every lock.
+# Activates a timed control lock, or clears it with Lock.FREE.
 func _lock(what: Lock, s: float) -> void:
 	lock = what
 	_lock_s = s
 
 
-## Meets what's under it now: is_on_floor() and its normal are otherwise from wherever it last moved.
+# Performs a short downward probe so is_on_floor() and the floor normal reflect the current position.
 func _find_floor() -> void:
 	var v := velocity
 	velocity = Vector3.DOWN
@@ -510,13 +599,14 @@ func _find_floor() -> void:
 	velocity = v
 
 
-## Between the keys and a random walk, for P.
+## Toggles [member driver] between [Keys] and a [RandomWalk] seeded with [param seed_value].
+## Returns `true` when autonomous walking is now active.
 func toggle_pilot(seed_value: int) -> bool:
 	driver = Keys.new() if driver is RandomWalk else RandomWalk.new(seed_value)
 	return driver is RandomWalk
 
 
-## How hard this is, for the free-ride's heart (FreeRide.Session.tick).
+## Returns normalized physical exertion in `[0, 1]` for the free-ride heart-rate simulation.
 func effort() -> float:
 	var flat := Vector2(velocity.x, velocity.z).length()
 	match mode:
@@ -527,7 +617,7 @@ func effort() -> float:
 	return WALK_EFFORT * minf(flat / WALK_MS, 1.0)
 
 
-## What the HUD says it's doing.
+## Returns a concise status string describing the walker's current lock, mode, and controls for the HUD.
 func status() -> String:
 	match lock:
 		Lock.STEPPING_OUT:
@@ -608,7 +698,7 @@ func _walk(delta: float, pressed: bool) -> void:
 		_land(v_in)
 
 
-## The fall's equivalent height is the rider's: the speed into what it landed on, squared over 2g.
+# Evaluates landing impact via equivalent fall height and knocks the walker down past EFH_CRASH_M.
 func _land(v: Vector3) -> void:
 	var into := maxf(-v.dot(get_floor_normal()), 0.0)
 	_air_s = 0.0
@@ -618,13 +708,13 @@ func _land(v: Vector3) -> void:
 		velocity = Vector3.ZERO
 
 
-## Tobler's share of the pace on the flat, going along way on a floor with normal n, at the true grade.
+# Returns Tobler's speed multiplier along `way` on a floor with normal `n`, using the true ground grade.
 func _slope_share(n: Vector3, way: Vector3) -> float:
 	var grade := -(n.x * way.x + n.z * way.z) / maxf(n.y, 0.1) / relief
 	return exp(-TOBLER_K * (absf(grade + TOBLER_S0) - TOBLER_S0))
 
 
-## Over a step low enough not to need a hand, as the rider steps up a ledge (rider.gd's _step_up).
+# Automatically steps up curbs lower than STEP_UP_M without requiring a mantle action.
 func _step_up(motion: Vector3) -> bool:
 	var h := Vector3(motion.x, 0.0, motion.z)
 	if h.length() < 0.003:
@@ -648,9 +738,14 @@ func _step_up(motion: Vector3) -> bool:
 	return false
 
 
-## Space: mantle what's in front if it's within reach, or climb it if it has holds. Says why not otherwise.
+# Handles the action key on foot: mantles a reachable ledge or starts climbing a punched facade.
 func _take_hold() -> bool:
-	var face := _face_ahead(global_position, heading)
+	var face := {}
+	for y in [CHEST_Y_M, 0.5]:
+		var hit := _cast(global_position + Vector3.UP * y, global_position + Vector3.UP * y + heading * WALL_REACH_M)
+		if not hit.is_empty() and hit.normal.y < 0.5:
+			face = hit
+			break
 	if face.is_empty():
 		refused.emit("Nothing here to climb")
 		return false
@@ -672,17 +767,7 @@ func _take_hold() -> bool:
 	return false
 
 
-## The wall ahead of a body at p facing way, at the chest or the knee: what intersect_ray gives, or {}.
-func _face_ahead(p: Vector3, way: Vector3) -> Dictionary:
-	for y in [CHEST_Y_M, 0.5]:
-		var hit := _cast(p + Vector3.UP * y, p + Vector3.UP * y + way * WALL_REACH_M)
-		if not hit.is_empty() and hit.normal.y < 0.5:
-			return hit
-	return {}
-
-
-## A ray on the land's layer. The buildings' colliders are one-sided: a ray or a body from inside one passes out
-## through its walls, whatever the query asks for.
+# Casts a ray against the active collision mask, excluding this walker body.
 func _cast(from: Vector3, to: Vector3) -> Dictionary:
 	_ray.from = from
 	_ray.to = to
@@ -690,8 +775,8 @@ func _cast(from: Vector3, to: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
-## Where to stand on top of a wall met at face, its normal n, from soles at y: up to arm's reach over them,
-## with room to stand there and a clear way up and over. Vector3.INF if there's none.
+# Finds a clear standing point on top of a wall met at `face` (normal `n`) within arm's reach above `y`,
+# or returns Vector3.INF if no open-sky ledge with headroom exists.
 func _ledge(face: Vector3, n: Vector3, y: float) -> Vector3:
 	var over := y + ARM_REACH_M
 	for depth in MANTLE_DEPTHS:
@@ -699,21 +784,21 @@ func _ledge(face: Vector3, n: Vector3, y: float) -> Vector3:
 		var hit := _cast(Vector3(q.x, over + 0.05, q.z), Vector3(q.x, y + MIN_LEDGE_M, q.z))
 		if hit.is_empty() or hit.normal.y < cos(floor_max_angle):
 			continue
-		# On a pitched roof the capsule's round foot touches it uphill of its soles.
+		# On a pitched roof the rounded capsule bottom contacts uphill of the soles.
 		var top: Vector3 = hit.position + Vector3.UP * (RADIUS * (1.0 / hit.normal.y - 1.0) + 0.05)
-		if not _fits(top) or _under_something(top):
+		# Require open sky above the ledge so lower roofs running inside taller buildings are rejected.
+		if not _fits(top) or not _cast(top + Vector3.UP * SKY_M, top + Vector3.UP * HEIGHT).is_empty():
 			continue
 		var here := Vector3(global_position.x, top.y + HEIGHT - 0.1, global_position.z)
 		if not _cast(global_position + Vector3.UP * (HEIGHT - 0.1), here).is_empty():
-			continue  # a balcony or an overhang over the head
+			continue  # balcony or overhang overhead
 		if not _cast(here, top + Vector3.UP * (HEIGHT - 0.1)).is_empty():
 			continue
 		return top
 	return Vector3.INF
 
 
-## Whether the capsule, a touch smaller, has room with its soles at p. Going along a line of its own, a stairway
-## or a wall, only what's built counts: not the bumps in a 3x ramp, nor a stairway's own rail.
+# Checks whether a slightly shrunk capsule fits at `p`, optionally ignoring terrain bumps and rails.
 func _fits(p: Vector3, built_only := false) -> bool:
 	_fit.transform = Transform3D(Basis.IDENTITY, p + Vector3.UP * (HEIGHT / 2.0))
 	_fit.exclude = [get_rid()]
@@ -722,12 +807,6 @@ func _fits(p: Vector3, built_only := false) -> bool:
 			continue
 		return false
 	return true
-
-
-## Whether anything is over p. A lower part's roof can run on inside the taller part beside it, where nothing
-## would stop the body, so a ledge has to be under open sky. That turns down a ledge under a bridge too.
-func _under_something(p: Vector3) -> bool:
-	return not _cast(p + Vector3.UP * SKY_M, p + Vector3.UP * HEIGHT).is_empty()
 
 
 func _flat(v: Vector3) -> Vector3:
@@ -758,7 +837,7 @@ func _start_climb(face: Dictionary, n: Vector3) -> void:
 	_enter(Mode.CLIMB)
 	var to: Vector3 = face.position + n * (RADIUS + WALL_GAP_M)
 	to.y = global_position.y
-	# To the middle of a bay, where the windows are, if the wall goes on that far.
+	# Align horizontally to the nearest window bay center if the wall continues there.
 	var bay := Facades.to_bay(to, n)
 	var there := _cast(to + bay + Vector3.UP * CHEST_Y_M, to + bay + Vector3.UP * CHEST_Y_M - n * WALL_REACH_M)
 	if not there.is_empty() and _flat(there.normal).dot(n) > 0.95 and _fits(to + bay + Vector3.UP * 0.5, true):
@@ -769,13 +848,13 @@ func _start_climb(face: Dictionary, n: Vector3) -> void:
 	heading = -n
 
 
-## One frame on the wall. Over the top it mantles; off the holds, the ground or the wall's end, it stops.
+# Advances one physics frame of facade climbing, mantling over roofs or stopping at wall boundaries.
 func _climb(delta: float, pressed: bool) -> void:
 	if pressed:
-		_let_go()
+		velocity = _wall_n * 0.5  # push slightly away from the wall on release
+		_enter(Mode.WALK)
 		return
 	var n := _wall_n
-	velocity = Vector3.ZERO
 	var y := global_position.y
 	if move > 0.1:
 		var face := _cast(global_position + Vector3.UP * CHEST_Y_M, global_position + Vector3.UP * CHEST_Y_M - n * WALL_REACH_M)
@@ -784,7 +863,7 @@ func _climb(delta: float, pressed: bool) -> void:
 		if top != Vector3.INF:
 			_start_mantle(top)
 			return
-	var side := n.cross(Vector3.UP)  # + right, looking at the wall
+	var side := n.cross(Vector3.UP)  # + right when facing the wall
 	var step := Vector3.UP * move * CLIMB_MS * delta - side * turn * CLIMB_MS * delta
 	if step.length() < 1e-6:
 		return
@@ -821,13 +900,7 @@ func _climb(delta: float, pressed: bool) -> void:
 	global_position = to
 
 
-## Off the wall with a push away from it, onto whatever is under it: the ground at the wall's foot, or the air.
-func _let_go() -> void:
-	velocity = _wall_n * 0.5
-	_enter(Mode.WALK)
-
-
-## Takes the stairway it's walking along, if it's on its ground with enough of it left that way.
+# Engages Mode.STAIRS when walking closely aligned along a stairway with enough flight remaining.
 func _catch_stairs() -> bool:
 	if stairs == null or _stair_wait_s > 0.0 or Engine.get_physics_frames() % WATER_EVERY != 0:
 		return false
@@ -844,7 +917,7 @@ func _catch_stairs() -> bool:
 	if left < STAIR_LEFT_M:
 		return false
 	var at: Array = Stairs.at_s(near.flight, near.s)
-	var side := Vector3(at[1].y, 0.0, -at[1].x)  # to the right of the line's way
+	var side := Vector3(at[1].y, 0.0, -at[1].x)  # right of the flight's forward tangent
 	var from_line := Vector3(p.x - at[0].x, 0.0, p.z - at[0].y)
 	_stair_side = 1.0 if from_line.dot(side) >= 0.0 else -1.0
 	var to := _stair_point(near.flight, near.s, _stair_side, p.y)
@@ -860,7 +933,7 @@ func _catch_stairs() -> bool:
 	return true
 
 
-## The place s m along a flight, to one side of its line, on its ground (or at y where there's none).
+# Samples a world position at arc length `s` along flight `f`, offset to `side_sign` on the ground.
 func _stair_point(f: Dictionary, s: float, side_sign: float, y: float) -> Vector3:
 	var at: Array = Stairs.at_s(f, s)
 	var side := Vector3(at[1].y, 0.0, -at[1].x) * side_sign * STAIR_SIDE_M
@@ -871,7 +944,7 @@ func _stair_point(f: Dictionary, s: float, side_sign: float, y: float) -> Vector
 	return q
 
 
-## q's height, or the ground's where that's higher.
+# Clamps `q.y` so it never drops below the terrain height at `(q.x, q.z)`.
 func _over_ground(q: Vector3) -> float:
 	var h := _ground_height(q)
 	return q.y if is_nan(h) else maxf(q.y, h)
@@ -899,9 +972,9 @@ func _walk_stairs(delta: float) -> void:
 	s = clampf(s, 0.0, f.length)
 	var from := global_position
 	var to := _stair_point(f, s, _stair_side, from.y)
-	var walked := to - from  # this frame's way along the steps: a swap to the line's far side below adds none to it
+	var walked := to - from  # track forward stair motion only, excluding any lateral lane swap below
 	if not _fits(to + Vector3.UP * 0.5, true):
-		# Round it on the far side of the line, or give up on these steps for a moment.
+		# Try the opposite side of the stairway centerline, or leave stairs on cooldown if both sides are blocked.
 		to = _stair_point(f, s, -_stair_side, from.y)
 		if not _fits(to + Vector3.UP * 0.5, true):
 			refused.emit("Something's in the way on these steps")
@@ -912,8 +985,7 @@ func _walk_stairs(delta: float) -> void:
 		figure.ease_by(from - to)
 	_stair_s = s
 	global_position = to
-	# The swap is 0.9 m across in a frame, 54 m/s, which the chase camera, the HUD's km/h and the figure's stride
-	# would read as speed. The figure eases across it instead.
+	# Use `walked` instead of `to - from` so a single-frame lane swap does not spike camera or HUD speed.
 	velocity = walked / delta
 	_phase += PI * STAIR_STEPS_MIN / 60.0 * delta * going
 	if ended:
@@ -921,18 +993,15 @@ func _walk_stairs(delta: float) -> void:
 		_leave_stairs()
 
 
-## Back to walking from a stairway: its ramp may be steeper than a floor, so the capsule is lifted clear of it
-## and let down onto what's there.
+# Exits Mode.STAIRS by lifting clear of the exaggerated ramp and settling onto walkable terrain.
 func _leave_stairs() -> void:
 	global_position += Vector3.UP * 0.35
 	move_and_collide(Vector3.DOWN * 0.6)
 	_enter(Mode.WALK)
 
 
-## Too deep to walk in a lake's or the Sound's collider: on this layer a walker has no footing, so it goes on
-## down, and the session counts it sunk. The look comes down from SKY_M over the soles, not from the head: a ray
-## that starts under a water's surface doesn't meet it, and a walker off a dock's end is soon deeper than it is
-## tall, 21 m under the Sound at the Fauntleroy dock (task O1).
+# Probes downward from SKY_M against the water layer so a walker submerged deep off a dock is still
+# detected as sunk (rays starting below the water plane would miss one-sided water colliders).
 func _look_for_water() -> void:
 	_ray.collision_mask = WATER_LAYER
 	var hit := _cast(global_position + Vector3.UP * SKY_M, global_position)
@@ -952,7 +1021,7 @@ func _build_figure(prof: Resource) -> void:
 	figure.carry_plank(true)
 
 
-## Hands the figure this frame's state, the plank on its back.
+# Populates the visual figure pose for walking, stair climbing, facade climbing, or falling.
 func _pose_figure(delta: float) -> void:
 	if figure == null:
 		return
@@ -967,7 +1036,14 @@ func _pose_figure(delta: float) -> void:
 	p.climbing = mode == Mode.CLIMB or mode == Mode.MANTLE
 	p.step_lift = 0.0
 	if p.climbing:
-		_pose_holds(p)
+		# Alternate left and right hands across successive window sill and lintel holds.
+		var y := global_position.y
+		var lead := Facades.hold_over(y + 0.4)
+		var even := int(floorf(lead / (Facades.FLOOR_M / 2.0))) % 2 == 0
+		var reach := lead - y
+		var other := maxf(reach - 0.45, 0.6)
+		p.hold_l = reach if even else other
+		p.hold_r = other if even else reach
 	else:
 		if mode == Mode.WALK:
 			_phase += PI * flat / STRIDE_M * delta
@@ -975,14 +1051,3 @@ func _pose_figure(delta: float) -> void:
 		p.stride = clampf(flat / WALK_MS, 0.0, 1.0) * STRIDE_M / 2.0
 		p.step_lift = 0.12 if mode == Mode.WALK else 0.3
 	figure.pose(p, delta)
-
-
-## The next hold in reach goes to one hand, the other a little under it, turn about as the holds go by.
-func _pose_holds(p: RiderFigure.Pose) -> void:
-	var y := global_position.y
-	var lead := Facades.hold_over(y + 0.4)
-	var even := int(floorf(lead / (Facades.FLOOR_M / 2.0))) % 2 == 0
-	var reach := lead - y
-	var other := maxf(reach - 0.45, 0.6)
-	p.hold_l = reach if even else other
-	p.hold_r = other if even else reach

@@ -1,126 +1,129 @@
 extends Resource
-## What the rider stands on: the numbers that tell a pair of skis from a snowboard.
+## Equipment profile defining the handling, friction, drag, and appearance of a plank.
 ##
-## rider.gd keeps the body (its mass, how it jumps, spins, falls and gets up) and reads the
-## plank's part from its `profile`: gliding and braking friction, drag areas, how fast the edges
-## take out sideways speed, how much of that a carve hands back, the turn rates, the push when
-## slow, how it planes on water, how a switch landing is taken, and the stance, which tells a
-## board's heelside from its toeside and names its spins frontside or backside. The profiles are
-## riders/ski.tres, riders/snowboard.tres, riders/splitboard.tres and riders/snowskate.tres; the
-## README ("Rider profiles") gives each number's source. Skis and the splitboard each have a second
-## profile for the walk up, riders/ski_skins.tres and riders/splitboard_skins.tres ("Skins and the
-## splitboard").
+## The rider body (mass, jumping, spinning, landings, and crashes) lives in rider.gd.
+## Equipment-specific properties live in profile resources under game/riders/
+## (ski.tres, snowboard.tres, splitboard.tres, snowskate.tres) plus touring variants
+## (ski_skins.tres, splitboard_skins.tres).
 
-## "ski", "snowboard", "splitboard", "snowskate" or "skins": which figure rider_figure.gd builds.
+## Equipment category used by rider_figure.gd to build the visual rig:
+## "ski", "snowboard", "splitboard", "snowskate", or "skins".
 @export var kind := "ski"
+## Display name shown in menus and the HUD.
 @export var name := "Skis"
 
 @export_group("Stance")
-## 0: facing forward, both feet side by side (skis). +1: regular, left foot forward, the chest
-## towards the right edge; -1: goofy. The board's heelside edge is the one behind the heels.
+## Facing direction: 0 for forward-facing skis, +1 for regular (left foot forward, chest
+## toward the right edge), or -1 for goofy. A board's heelside edge is behind the heels.
 @export var stance := 0
-## How far the body turns from across the plank towards its nose, degrees: a boarder rides with
-## the shoulders open, not square across the board.
+## Degrees the upper body opens from across the plank toward its nose.
 @export var shoulder_open_deg := 0.0
 
 @export_group("Snow")
-## Gliding friction of the base on packed snow.
+## Base gliding friction coefficient on packed snow.
 @export var mu_glide := 0.035
-## Added by a skidded stop with the edge across the travel.
+## Extra friction coefficient added during a skidded braking stop.
 @export var mu_brake := 0.65
-## Added when the plank travels fully sideways without braking.
+## Extra friction coefficient added when sliding fully sideways without braking.
 @export var mu_skid := 0.35
 
 @export_group("Grinds")
-## Sliding friction of the base on a steel rail, and on a concrete ledge.
+## Sliding friction coefficient on a steel rail.
 @export var mu_steel := 0.2
+## Sliding friction coefficient on a concrete ledge.
 @export var mu_concrete := 0.3
 
 @export_group("Air")
-## Drag area (m²) standing, and tucked.
+## Aerodynamic drag area (m²) when standing upright.
 @export var cda_up := 0.5
+## Aerodynamic drag area (m²) when tucked.
 @export var cda_tuck := 0.22
 
 @export_group("Edges")
-## 1/s: the rate the edges take out sideways speed. Skis use `grip` on both sides; a board's
-## toeside edge has `grip` and its heelside `grip_heel`.
+## Lateral grip rate (1/s) for removing sideways velocity. Skis use grip on both edges,
+## while boards use grip on the toeside edge and grip_heel on the heelside edge.
 @export var grip := 10.0
+## Lateral grip rate (1/s) for a board's heelside edge.
 @export var grip_heel := 10.0
-## The most the edges hold, as a share of the load on the snow: the friction of the base across the
-## plank. Past it a side slope or a turn slides the plank out. Steel edges bite into anything this
-## game calls a floor, so skis and the board never reach it.
+## Maximum lateral force the edges can hold as a multiple of normal load on the snow.
+## Steel edges use a large value so they never break loose on normal slopes.
 @export var edge_hold := 1.0e9
-## Share of the energy the edges take out that a clean carve turns along the plank.
+## Fraction of laterally removed kinetic energy redirected along the plank during a clean carve.
 @export var carve := 0.75
-## rad/s the plank turns at walking pace, and at rider.gd's TURN_V.
+## Turn rate (rad/s) at walking speed.
 @export var turn_slow := 2.6
+## Turn rate (rad/s) at rider.gd's TURN_V reference speed.
 @export var turn_fast := 0.85
-## The share of the speed kept when a landing comes down backwards: skis are brought round at a
-## cost; a twin-tip board rides on switch.
+## Fraction of speed retained on a backward (switch) landing. Skis pivot back forward
+## at a speed cost, whereas twin-tip boards ride away switch.
 @export var switch_keep := 0.7
-## Whether landing backwards leaves the rider riding switch (tail first) instead of turning round.
+## If true, landing backward flips the rider into switch stance instead of pivoting forward.
 @export var rides_switch := false
 
 @export_group("Pushing")
-## m/s² of push (skating, or a skateboard push) below `skate_max`.
+## Forward push acceleration (m/s²) applied below skate_max.
 @export var skate := 2.0
+## Maximum speed (m/s) reached by pushing in runs and events.
 @export var skate_max := 6.0
-## What skate_max is in a free-ride, at a cross-country pace (README, Free-ride and cross-country). 0: no
-## such pace, and skate_max stands.
+## Maximum pushing speed (m/s) in free-ride cross-country mode. Zero uses skate_max.
 @export var xc_skate_max := 0.0
 
 @export_group("Water")
-## m/s: the slowest speed the plank planes at, trimmed at `trim_max` (rad); the wetted area (m²)
-## and its skin friction coefficient.
+## Minimum speed (m/s) required to plane across water without sinking.
 @export var v_plane := 6.0
+## Maximum planing trim angle (rad) at v_plane.
 @export var trim_max := 0.21
+## Wetted planing surface area (m²).
 @export var wet_area := 0.2
+## Hydrodynamic skin friction coefficient on the wetted base.
 @export var cf_wet := 0.004
 
 @export_group("Deck")
-## No bindings: the deck turns apart from the rider in the air and has to be caught (rider.gd).
+## If true, the deck has no bindings and spins independently during air flick tricks.
 @export var deck_free := false
 
 @export_group("Touring")
-## The same plank with skins on: a profile's path, or "" for a plank nobody can walk up on.
+## Resource path to the matching climbing-skins profile, or empty if unsupported.
 @export var skins_path := ""
-## On a skins profile, the plank it rides on with them off. Being set is what makes this one a skins profile.
+## Resource path to the downhill riding profile when this resource is a skins profile.
 @export var ride_path := ""
-## On skins: Munter's rate, km/h of level ground an hour, with each 100 m of height counting as 1 km.
+## Munter touring rate (km/h horizontal equivalent, with 100 m climb equal to 1 km).
 @export var skin_rate := 4.0
-## On skins: the pitch (degrees) the nap holds a plank on, and past which it slips back.
+## Maximum uphill pitch (degrees) the climbing-skin nap holds before slipping back.
 @export var skin_hold_deg := 30.0
-## On skins: seconds of play that changing over takes, either way.
+## Duration (seconds) required to transition between riding and skins.
 @export var change_s := 2.0
 
 @export_group("Look")
-## Two planks' width and length (m), for the figure.
+## Plank width and length (m) used by rider_figure.gd.
 @export var plank_size := Vector2(0.09, 1.7)
+## Primary plank color.
 @export var plank_color := Color(0.96, 0.80, 0.10)
+## Rider jacket color.
 @export var jacket_color := Color(0.86, 0.22, 0.12)
-## The grabs: held with tuck, with brake, and plain.
+## Grab trick name when grab is held together with tuck.
 @export var grab_tuck := "Tip grab"
+## Grab trick name when grab is held together with brake.
 @export var grab_brake := "Tail grab"
+## Default grab trick name when grab is held alone.
 @export var grab_plain := "Safety"
 
 
+## Returns true if this profile represents a touring setup with climbing skins attached.
 func on_skins() -> bool:
 	return ride_path != ""
 
 
-## The pace on skins (m/s along the plank) by the Munter method, for a plank with this sine of its
-## pitch. Over a metre along the plank, cos pitch m of level ground count (cos pitch) / 1000 and sin
-## pitch m of height (sin pitch) / 100, and skin_rate of those go by in an hour. Pitched down, the
-## level part alone counts: the walk's own pace, and gravity may add to it.
+## Returns the uphill touring speed (m/s along the plank) using the Munter method for a
+## given sine of pitch. Negative (downhill) pitches use the level walking pace.
 func skin_pace(rise: float) -> float:
 	var up := maxf(rise, 0.0)
 	return skin_rate / 3.6 / (sqrt(1.0 - up * up) + 10.0 * up)
 
 
-## The name of a spin of `halves` half turns, `sign` + to the right (clockwise from above), taken
-## with the chest towards `chest` (+1 the right edge, -1 the left, 0 forward: skis). A board's spin
-## is frontside when the chest leads it round (a regular rider spinning left) and backside when the
-## back does.
+## Formats a spin trick name for halves half-turns with spin direction sign (+1 clockwise
+## from above) and chest orientation (+1 right edge, -1 left edge, 0 forward for skis).
+## Board spins are frontside when the chest leads and backside when the back leads.
 func spin_name(halves: int, sign: float, chest: int) -> String:
 	var deg := str(halves * 180)
 	if chest == 0:
@@ -128,8 +131,8 @@ func spin_name(halves: int, sign: float, chest: int) -> String:
 	return ("Frontside " if sign * chest < 0.0 else "Backside ") + deg
 
 
-## A wall ride's name, with the wall on side (+1 the right) and the chest towards `chest`: on a board,
-## frontside with the chest to the wall and backside with the back to it.
+## Formats a wallride trick name for a wall on side (+1 right, -1 left) and chest
+## orientation (+1 right, -1 left, 0 skis).
 func wall_ride_name(side: int, chest: int) -> String:
 	if chest == 0:
 		return "Wallride"

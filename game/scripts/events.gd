@@ -1,61 +1,75 @@
 extends RefCounted
-## Events: a course on the map plus a format (task L1, docs/GAME_LOOP.md), read from
-## res://events.json. ride.gd rides them; this file holds the formats' rules, the cross bracket and
-## the career file, which need no map, and the ground a heat's riders ride on away from the camera.
+## Event definitions, scoring rules, knockout brackets, off-camera ground strips,
+## and career persistence.
 ##
-##   - timed: a run against the clock. Every run in the menu is one; as an event (the Exterminator) it
-##     has medals by time.
-##   - cross: one timed qualification run seeds a knockout (FIS ICR 5501.1.1). Heats are HEAT
-##     riders and the first THROUGH of each go on (ICR 5102.1.2.1, 5502.1), down to a big and a small
-##     final (ICR 5702.1). Medals go by place in the big final. The rider's opponents are rivals
-##     (scripts/rivals.gd).
-##   - race: a run against three rivals, with SSX's finish order: the places as riders cross the line,
-##     and the rest by how far they got. Medals go by place.
-##   - slopestyle: the better of 2 runs counts (ICR 3502.1).
-##   - big_air: the best 2 of 3 jumps count, and the two must be different tricks (ICR 3502.3.1).
-##   - freeride: one run down a face from a start gate to a finish arch, with no line to follow and
-##     no reset for leaving one.
-##   - biathlon: three loops, a bout on the range after each of the first two and a penalty loop per
-##     target left standing, against the clock (scripts/biathlon.gd). Medals by time.
-##   - banked_slalom: the Legendary Banked Slalom's finals: two timed runs and the faster counts; missing
-##     a gate disqualifies the run (lbs.mtbaker.us race rules). Medals by time, best results per rider.
-##   - survival: ride while zombies come in growing waves and the guns fire on their own, until they
-##     kill you (scripts/survival.gd). Medals by time survived.
-## The judged formats take each run's score from a hook, the simulated judges of scripts/judging.gd, and
-## give medals by the event's thresholds, as SSX Tricky's Showoff does (on Garibaldi gold is 55,000
-## points, silver 40,000 and bronze 25,000): here on the judges' 0-100, or 0-200 for big air's two jumps.
+## Events pair a course on the map with a competition format loaded from
+## res://events.json. This script holds all format rules, cross knockout logic,
+## career save management, and terrain heightmap strips for off-camera rivals.
+##
+## Supported event formats:
+##   - timed: single run against the clock with time-based medals.
+##   - cross: timed qualification seeding a knockout bracket (FIS ICR 5501.1.1).
+##     Heats of HEAT riders advance their top THROUGH finishers (ICR 5102.1.2.1,
+##     5502.1) down to a big final and small final (ICR 5702.1). Medals go by
+##     big-final place against rival bots (scripts/rivals.gd).
+##   - race: single run against three rivals, ordered by finish line crossing
+##     and then distance reached. Medals go by place.
+##   - slopestyle: best of 2 judged runs counts (ICR 3502.1).
+##   - big_air: best 2 of 3 jumps with distinct tricks count (ICR 3502.3.1).
+##   - freeride: single judged run from start gate to finish arch with no fixed
+##     course line or off-course reset.
+##   - biathlon: three ski loops with two five-shot bouts and penalty laps for
+##     misses (scripts/biathlon.gd). Medals go by total time.
+##   - banked_slalom: two timed runs where the faster counts and any missed gate
+##     disqualifies the run (Mt. Baker Legendary Banked Slalom rules).
+##   - survival: endless ride under escalating zombie waves with automatic guns
+##     (scripts/survival.gd). Medals go by survival time.
+##
+## Judged formats accept scores from a callable hook (scripts/judging.gd) and
+## award medals against event thresholds on the 0 to 100 judge scale (0 to 200
+## for big air's two counted jumps).
 
 const Bests = preload("res://scripts/bests.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
-const FILE := "res://events.json"
-const HEAT := 4
-const THROUGH := 2
-const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2, "timed": 1}
-const SLALOM_HALF_W := 5.0  # m either side of the line a slalom's gate counts through: the banks' half-width (a game value; the rules give none)
-const MEDALS := ["gold", "silver", "bronze"]
-const PLAYER := "you"
-const GROUND_CHUNK := 16  # terrain cells a side per heightmap of ground_strip(), as Terrain3D's own
-const FORM_S := 1.0       # s, one standard deviation of a rival's form in a heat nobody rides on the map (a game value)
 
-## The career file; ride.gd's save_dir sets it.
+## Resource path to the default events configuration JSON file.
+const FILE := "res://events.json"
+## Number of riders per heat in a ski/board cross knockout bracket.
+const HEAT := 4
+## Number of top finishers advancing from each cross heat.
+const THROUGH := 2
+## Default number of runs per multi-run or single-run event format.
+const RUNS := {"slopestyle": 2, "big_air": 3, "freeride": 1, "banked_slalom": 2, "timed": 1}
+## Lateral half-width in metres around the course line that counts as clearing a slalom gate.
+const SLALOM_HALF_W := 5.0
+## Medal tier names ordered from highest to lowest.
+const MEDALS := ["gold", "silver", "bronze"]
+## Rider ID representing the local player in brackets and fields.
+const PLAYER := "you"
+## Terrain cells per side for each collision heightmap chunk in ground_strip().
+const GROUND_CHUNK := 16
+## Standard deviation in seconds of a rival's random day-of-race form in simulated heats.
+const FORM_S := 1.0
+
+## Active file path for the player's career JSON save. Overridden by ride.gd's save_dir.
 static var career_path := "user://career.json"
 
 
-## events.json: {about, venues, cross_field, about_rivals, rivals, race_rivals, events}.
+## Loads and parses an events JSON file, returning a default empty structure on failure.
+## Expected top-level keys: about, venues, cross_field, about_rivals, rivals, race_rivals, events.
 static func load_file(path := FILE) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	return d if d is Dictionary else {"venues": {}, "cross_field": {}, "events": []}
 
 
-## The cross's field: the rider, then its rivals (events.json's roster, as many as cross_field's riders leave
-## room for).
+## Builds the cross competition field: the player followed by rivals up to cfg.riders (default 16).
 static func field(cfg: Dictionary, rivals: Array) -> Array:
 	var out := [{"id": PLAYER, "name": "You"}]
 	out.append_array(rivals.slice(0, int(cfg.get("riders", 16)) - 1))
 	return out
 
 
-## The stretch of course c from arc length s0 to s1, as a course of its own.
+## Extracts the sub-course of course c spanning arc lengths s0 to s1, preserving skim windows.
 static func slice(c, s0: float, s1: float):
 	var o = c.get_script().new()
 	o.name = c.name
@@ -73,12 +87,12 @@ static func slice(c, s0: float, s1: float):
 	return o
 
 
-## Ground along course c, within half_w m of its line, for riders away from the camera: Terrain3D
-## builds its collision only within 64 m of the camera, and a heat's other riders get further off
-## than that. Heightmaps of GROUND_CHUNK cells a side, from the terrain's own heights, cover every
-## chunk near the line. Terrain3D splits its cells along the other diagonal from Godot's
-## HeightMapShape3D, so each one is mirrored in x, which lays it exactly on Terrain3D's collision
-## (by ray, 0.000 m apart where both are). A chunk with a hole in the terrain is left out.
+## Builds a StaticBody3D of terrain heightmap chunks covering within half_w metres of course c.
+##
+## Terrain3D only generates collision within 64 m of the camera, which leaves
+## distant heat rivals without ground. Each GROUND_CHUNK-cell HeightMapShape3D
+## is mirrored along X to match Terrain3D's cell diagonal split exactly. Chunks
+## containing terrain holes (NaN heights) are omitted.
 static func ground_strip(terrain: Node, c, half_w: float) -> StaticBody3D:
 	var vs: float = terrain.vertex_spacing
 	var size := GROUND_CHUNK * vs
@@ -123,9 +137,8 @@ static func ground_strip(terrain: Node, c, half_w: float) -> StaticBody3D:
 	return body
 
 
-## Riders ranked by the best of their runs, as slopestyle counts them (ICR 3502.1); a tie goes to
-## the better of their other runs. scores: {rider: [score, ...]}. Returns [{rider, score, runs}],
-## the best first.
+## Ranks riders by their highest single run score, breaking ties by subsequent runs (ICR 3502.1).
+## scores maps rider name to an Array of run scores. Returns [{rider, score, runs}] best first.
 static func rank_best_of(scores: Dictionary) -> Array:
 	var out := []
 	for r in scores:
@@ -139,9 +152,9 @@ static func rank_best_of(scores: Dictionary) -> Array:
 	return out
 
 
-## The jumps that count in big air: the best two whose tricks differ (ICR 3502.3.1). jumps:
-## [{trick, score}]. Returns {score, counted: [indices]}; with no two different tricks only the
-## best jump counts.
+## Computes the big air total from the best two jumps with distinct tricks (ICR 3502.3.1).
+## jumps is an Array of {trick, score}. Returns {score, counted: [indices]}.
+## When no two jumps have different tricks, only the single highest-scoring jump counts.
 static func best_two_different(jumps: Array) -> Dictionary:
 	var best := -INF
 	var counted := []
@@ -158,8 +171,8 @@ static func best_two_different(jumps: Array) -> Dictionary:
 	return {"score": best if not counted.is_empty() else 0.0, "counted": counted}
 
 
-## Riders ranked by big air's count; a tie goes to the better best jump. jumps: {rider: [{trick,
-## score}, ...]}. Returns [{rider, score, counted}], the best first.
+## Ranks riders by big air's best-two-different total, breaking ties by highest individual jump.
+## jumps maps rider name to an Array of {trick, score}. Returns [{rider, score, counted}] best first.
 static func rank_big_air(jumps: Dictionary) -> Array:
 	var out := []
 	for r in jumps:
@@ -174,7 +187,7 @@ static func rank_big_air(jumps: Dictionary) -> Array:
 	return out
 
 
-## Whether score list a (each list best first) ranks ahead of b; equal lists go by name.
+## Returns true if descending score list a ranks ahead of b, breaking full ties alphabetically.
 static func _ahead(a: Array, b: Array, name_a: String, name_b: String) -> bool:
 	for i in maxi(a.size(), b.size()):
 		var x: float = a[i] if i < a.size() else -INF
@@ -184,12 +197,12 @@ static func _ahead(a: Array, b: Array, name_a: String, name_b: String) -> bool:
 	return name_a < name_b
 
 
-## A cross's medal by place in the big final, or "".
+## Returns the medal earned for a 1-based podium finish place (1 = gold, 2 = silver, 3 = bronze), or "".
 static func medal_for_place(place: int) -> String:
 	return MEDALS[place - 1] if place >= 1 and place <= MEDALS.size() else ""
 
 
-## A judged event's medal by its thresholds ({gold, silver, bronze} points), or "".
+## Returns the highest medal met by score against {gold, silver, bronze} point thresholds, or "".
 static func medal_for_score(score: Variant, medals: Dictionary) -> String:
 	if score == null:
 		return ""
@@ -199,7 +212,7 @@ static func medal_for_score(score: Variant, medals: Dictionary) -> String:
 	return ""
 
 
-## A timed event's medal by its limits ({gold, silver, bronze} s), or "".
+## Returns the highest medal met by elapsed time t against {gold, silver, bronze} second limits, or "".
 static func medal_for_time(t: float, limits: Dictionary) -> String:
 	for m in MEDALS:
 		if limits.has(m) and t <= float(limits[m]):
@@ -207,44 +220,53 @@ static func medal_for_time(t: float, limits: Dictionary) -> String:
 	return ""
 
 
-## A survival event's medal by the time survived ({gold, silver, bronze} s), or "".
+## Returns the highest medal met by survival duration t against {gold, silver, bronze} second thresholds, or "".
 static func medal_for_survival(t: float, limits: Dictionary) -> String:
-	for m in MEDALS:
-		if limits.has(m) and t >= float(limits[m]):
-			return m
-	return ""
+	return medal_for_score(t, limits)
 
 
+## Formats positive integer n as an English ordinal string (e.g. "1st", "2nd", "3rd", "11th").
 static func ordinal(n: int) -> String:
 	if n % 100 in [11, 12, 13]:
 		return "%dth" % n
 	return "%d%s" % [n, {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
 
 
-## Medals and best results, per event, in a JSON file: {"medals": {id: "gold" | "silver" |
-## "bronze"}, "best": {id: {place, qualification_s, time_s, score, survived_s, kills, level}}, each of them, and each medal,
-## clean or assisted by scripts/bests.gd, "tricks":
-## {name: true} landed in a judged event, which the judges' progression reads, "grudges": {rival id: times the rider has knocked it down},
-## "goals": {goal id, or profile_<kind>: {t: when it was met (Unix s)}}, which scripts/goals.gd keeps (task Q2), "driven":
-## {map/run key: the fastest time on the run the keys drove all of, with no missed gate}, which the timed goals read}.
+## Persistent player career record stored as an atomic JSON file.
+##
+## Tracks per-event medals and bests (clean and assisted via scripts/bests.gd),
+## landed judged tricks for progression scoring, rival grudge counts, completed
+## career goals and unlocked profiles (scripts/goals.gd), player-driven timed run
+## bests, and discovered street spots (scripts/spot_book.gd).
 class Career:
-	var goals := {}   # the goals met and the profiles opened (scripts/goals.gd): id -> {t}
-	var driven := {}  # "<map>/<best_key>" -> s: a timed run's fastest with no autopilot (timed_ride.gd), for the goals
-	var found := {}  # the spot book (scripts/spot_book.gd): Spots.key_of -> {t: when it was found (Unix s), how: "grind", "wall" or "pass"}
+	## Completed goals and unlocked profiles: id -> {t: unix_timestamp}.
+	var goals := {}
+	## Fastest manually driven timed runs (no autopilot): "<map>/<best_key>" -> seconds.
+	var driven := {}
+	## Discovered spot book entries: spot_key -> {t: unix_timestamp, how: "grind" | "wall" | "pass"}.
+	var found := {}
+	## File path on disk for this career save.
 	var path := ""
+	## Best medals per event ID (and assisted category keys via Bests).
 	var medals := {}
+	## Best metrics per event ID: {place, qualification_s, time_s, score, survived_s, kills, level}.
 	var best := {}
+	## Landed judged trick names (name -> true) used by judges to score progression.
 	var tricks := {}
+	## Knockdown counts held by rivals: rival_id -> knock_count.
 	var grudges := {}
-	var note := ""        # what the load found wrong with the file, for the menu to say (run_picker.gd); "" when nothing was
-	var dirty := false    # changed since the file was last written
-	var writes := 0       # times the file has been written, which the tests count
-	var _held := false    # a file that isn't whole and couldn't be moved aside: nothing writes over it
-	var _queued := false  # a write is on its way, once this physics step has returned
+	## User-facing warning if loading found a damaged or unreadable file, or "" when clean.
+	var note := ""
+	## True when in-memory state has unsaved changes.
+	var dirty := false
+	## Total number of completed atomic writes during this Career instance's lifetime.
+	var writes := 0
+	var _held := false    # True when a damaged or locked file could not be moved aside, blocking overwrites.
+	var _queued := false  # True when a deferred flush is scheduled for the end of this step.
 
-	## A file that isn't a whole save isn't a new career: it goes aside as <path>.bad, for a person to rescue, and the career
-	## starts empty and says so. If it won't open it may be whole and only held, and if it can't be moved it is still in the
-	## way, so either way it stays and this session saves nothing rather than write over it.
+	## Loads the career file at p if present and valid.
+	## If an existing file is corrupt, moves it aside as <path>.bad and starts fresh with a warning.
+	## If it cannot be read or moved aside, enters read-only held mode to avoid overwriting user data.
 	func _init(p: String) -> void:
 		path = p
 		var d = WholeFile.read_json(path)
@@ -267,20 +289,20 @@ class Career:
 				note = "Your career file was damaged, so this is a new career. The damaged file is kept as %s" % ProjectSettings.globalize_path(kept)
 			push_warning("career: %s" % note)
 
-	## Marks the career changed. It is written once, after this physics step: a grind's find comes inside the rider's tick
-	## (spot_book.gd), and two finds in a step write once.
+	## Marks the career dirty and schedules a single deferred flush after the current step.
+	## Multiple saves within the same physics tick coalesce into one disk write.
 	func save() -> void:
 		dirty = true
 		if _queued:
 			return
 		_queued = true
-		var write := func() -> void:  # a lambda that uses self keeps its RefCounted: a career dropped with a save due lives to write it
+		var write := func() -> void:  # Capturing self keeps the RefCounted alive until the deferred flush runs.
 			_queued = false
 			flush()
 		write.call_deferred()
 
-	## Writes now if anything has changed: for leaving the map or quitting (ride.gd's _exit_tree), and for tests. Returns whether
-	## the file holds the career. If not, the last whole save is still there, and the next save or flush tries again.
+	## Immediately writes pending changes to disk atomically if dirty.
+	## Returns true if the file on disk reflects the current state, or false if held or write failed.
 	func flush() -> bool:
 		if not dirty:
 			return true
@@ -293,8 +315,8 @@ class Career:
 		writes += 1
 		return true
 
-	## Keeps t as the fastest the keys drove the run under key ("<map>/<best_key>"), if it is, and saves it: a run that
-	## meets no goal still counts toward every run's. Returns whether it was.
+	## Records time t under driven key ("<map>/<best_key>") if faster than the stored best, and saves.
+	## Returns true if a new fastest manually driven time was recorded.
 	func drove(key: String, t: float) -> bool:
 		if t >= float(driven.get(key, INF)):
 			return false
@@ -302,11 +324,12 @@ class Career:
 		save()
 		return true
 
-	## The knocks rival id holds against the rider.
+	## Returns the number of knockdowns rival id holds against the player.
 	func grudge(id: String) -> int:
 		return int(grudges.get(id, 0))
 
-	## Keeps medal for event id if it beats the one kept. Returns whether it did.
+	## Records medal for event id in its assist category if it improves on the stored medal.
+	## Returns true if the medal was updated.
 	func award(id: String, medal: String, assists := []) -> bool:
 		var at := Bests.key_in(id, Bests.category(assists))
 		var i := MEDALS.find(medal)
@@ -318,7 +341,7 @@ class Career:
 			medals[Bests.HOW_PREFIX + id] = assists.duplicate()
 		return true
 
-	## The better of event id's two medals, whichever way it was won: what a later goal asks of the career.
+	## Returns the higher medal held for event id across clean and assisted categories, or "".
 	func best_medal(id: String) -> String:
 		var clean := MEDALS.find(medals.get(id, ""))
 		var assisted := MEDALS.find(medals.get(Bests.key_in(id, Bests.ASSISTED), ""))
@@ -326,7 +349,7 @@ class Career:
 			return ""
 		return MEDALS[mini(clean if clean >= 0 else MEDALS.size(), assisted if assisted >= 0 else MEDALS.size())]
 
-	## Event id's medals, each labelled: "   Gold clean   Gold assisted (web)".
+	## Returns formatted medal badges for event id across all categories (e.g. "   Gold clean   Gold assisted (web)").
 	func medal_line(id: String) -> String:
 		var out := ""
 		for cat in Bests.CATEGORIES:
@@ -335,16 +358,15 @@ class Career:
 				out += "   " + said
 		return out
 
-	## Event id's medal in one category, labelled as medal_line() labels it ("Gold clean", "Gold assisted (web)"), or "".
-	## The run picker shows it beside the bests of the same category (task U2).
+	## Returns the formatted medal badge for event id in category cat (e.g. "Gold clean"), or "".
 	func medal_text(id: String, cat: String) -> String:
 		var medal: String = medals.get(Bests.key_in(id, cat), "")
 		if medal == "":
 			return ""
 		return medal.capitalize() + Bests.tag(Bests.how(medals, id) if cat == Bests.ASSISTED else [])
 
-	## Keeps value as event id's best `key` in the category these assists make it, if it beats the one kept there:
-	## lower, or higher if higher_better. Returns whether it did.
+	## Stores value as event id's best metric for key and assists if it beats the current record.
+	## Compares lower-is-better unless higher_better is true. Returns true if updated.
 	func keep(id: String, key: String, value: float, higher_better := false, assists := []) -> bool:
 		var b: Dictionary = best.get(id, {})
 		if not Bests.keep(b, key, assists, value, higher_better):
@@ -353,30 +375,37 @@ class Career:
 		return true
 
 
-## A judged event under way: its runs (big air: jumps), each scored by the hook, a Callable that
-## takes the run ({event, run, time_s, landings, crashes, trick}) and gives its score, or null.
+## Active judged event tracker (slopestyle, big air, or freeride).
+## Delegates per-run scoring to a hook callable that accepts a run summary
+## dictionary and returns a numeric score or null.
 class Judged:
+	## Event format identifier ("slopestyle", "big_air", or "freeride").
 	var format := ""
+	## Total number of runs or jumps required to complete the event.
 	var needed := 1
-	var runs: Array = []  # [{score (or null), trick, assists}]
+	## Recorded runs: Array of {score (float or null), trick, assists}.
+	var runs: Array = []
+	## Scoring callable invoked by add() for each completed run.
 	var hook: Callable
 
+	## Creates a Judged tracker for format fmt using score_hook to score each run.
 	func _init(fmt: String, score_hook: Callable) -> void:
 		format = fmt
 		needed = RUNS.get(fmt, 1)
 		hook = score_hook
 
-	## Scores a run by the hook and keeps it. Returns the score, or null.
+	## Scores run via hook, appends the result to runs, and returns the score or null.
 	func add(run: Dictionary) -> Variant:
 		var score = hook.call(run)
 		runs.append({"score": score, "trick": String(run.get("trick", "")), "assists": run.get("assists", [])})
 		return score
 
+	## Returns true once at least needed runs have been recorded.
 	func done() -> bool:
 		return runs.size() >= needed
 
-	## The event's score so far: big air's best 2 different tricks, else the best run; null while
-	## the hook has scored none.
+	## Returns the overall event score so far, or null if no run has produced a score.
+	## Uses best two distinct tricks for big_air and best single run for all other formats.
 	func result() -> Variant:
 		var scored := []
 		for r in runs:
@@ -384,16 +413,14 @@ class Judged:
 				scored.append({"trick": r.trick, "score": float(r.score)})
 		if scored.is_empty():
 			return null
-		if format == "big_air":  # an inner class sees the outer constants, not its functions
+		if format == "big_air":  # Inner classes cannot call outer static functions directly.
 			return load("res://scripts/events.gd").best_two_different(scored).score
-		var top := -INF
-		for r in scored:
-			top = maxf(top, r.score)
-		return top
+		return _top(scored)
 
-	## The event's two results (scripts/bests.gd), by the runs that count for each: {clean, assisted, how}, null where
-	## it has none. Clean counts only clean runs. Assisted is the best result any assisted run counts in: its own run,
-	## or on a big air a pair with it in. So a clean run's score is never filed as assisted because of a wasted later run.
+	## Computes separate clean and assisted event totals: {clean, assisted, how}.
+	## Clean counts only unassisted runs. Assisted is the highest result that includes at
+	## least one assisted run (either solo, or paired with another jump in big_air), so a
+	## clean score is never downgraded by an unrelated assisted attempt.
 	func by_category() -> Dictionary:
 		var clean := []
 		var assisted := []
@@ -429,22 +456,27 @@ class Judged:
 		return top
 
 
-## A race whose best timed run counts, as the Legendary Banked Slalom's finals do: each run has its time and
-## the gates it missed, and a run that missed one doesn't count.
+## Multi-run timed race tracker (such as banked slalom) where the fastest clean run counts.
+## Runs with one or more missed gates are disqualified and excluded from best().
 class TimedRuns:
+	## Number of timed runs required to finish the event.
 	var needed := 2
-	var runs: Array = []  # [{time_s, missed}]
+	## Recorded runs: Array of {time_s, missed}.
+	var runs: Array = []
 
+	## Creates a TimedRuns tracker requiring n runs.
 	func _init(n: int) -> void:
 		needed = n
 
+	## Records a completed run's elapsed time_s and missed gate count.
 	func add(time_s: float, missed: int) -> void:
 		runs.append({"time_s": time_s, "missed": missed})
 
+	## Returns true once at least needed runs have been recorded.
 	func done() -> bool:
 		return runs.size() >= needed
 
-	## The fastest run that missed no gate, or INF when none did.
+	## Returns the fastest time_s among runs with zero missed gates, or INF if all were disqualified.
 	func best() -> float:
 		var top := INF
 		for r in runs:
@@ -453,42 +485,51 @@ class TimedRuns:
 		return top
 
 
-## A cross's knockout. The qualification seeds the field (ICR 5501.1.1). The first round's heats
-## spread the seeds as a knockout draw does, the best two meeting only in the big final, and each
-## heat's lanes go by seed. The first THROUGH of each heat go on (ICR 5502.1); the two semifinals
-## feed a big final, places 1-4, and a small final, places 5-8 (ICR 5702.1). Riders out before the
-## semifinals are placed after them by their place in their heat, then by seed. A heat the rider
-## isn't in goes by qualification time and each rider's form on the day, FORM_S; a draw splits ties.
+## Ski/board cross knockout tournament bracket.
+##
+## Qualification times seed the field (ICR 5501.1.1). First-round heats spread
+## seeds so the top two meet only in the big final, with lane order set by seed.
+## The top THROUGH finishers per heat advance (ICR 5502.1), feeding a big final
+## (places 1 to 4) and small final (places 5 to 8) after the semifinals (ICR 5702.1).
+## Eliminated earlier-round riders are ranked by round reached, heat place, and
+## seed. Unridden heats resolve using qualification time plus FORM_S day form.
 class Bracket:
-	var riders := {}         # id -> the rider's entry in field(): a rival's, or {id, name}
-	var times := {}          # id -> qualification time (s), INF for none
-	var seeds: Array = []    # ids, the fastest first
-	var rounds: Array = []   # [{name, finals, heats: [{name, riders: [ids by seed], order: [ids]}]}]
-	var places: Array = []   # ids, first to last, once the finals are decided
-	var _draw := {}          # id -> the draw that splits equal times
+	## Map from rider ID to its field entry dictionary.
+	var riders := {}
+	## Map from rider ID to qualification time in seconds (INF if unrecorded).
+	var times := {}
+	## Rider IDs ordered from fastest seed to slowest.
+	var seeds: Array = []
+	## Tournament rounds: [{name, finals, heats: [{name, riders: [ids], order: [ids]}]}].
+	var rounds: Array = []
+	## Final overall standings (rider IDs, first to last) once the finals conclude.
+	var places: Array = []
+	var _draw := {}          # Deterministic tie-break draw value per rider ID.
 	var _rng := RandomNumberGenerator.new()
 
+	## Initializes the bracket for field using draw_seed for deterministic tie-breaks and simulated heats.
 	func _init(field: Array, draw_seed: int) -> void:
 		_rng.seed = draw_seed
 		for r in field:
 			riders[r.id] = r
 			_draw[r.id] = _rng.randf()
 
-	## Seeds the field by qualification time ({id: s}; missing or INF is none) and draws the first round.
+	## Seeds all riders from qualification times ({id: seconds}) and creates the opening round heats.
 	func seed_from(qual: Dictionary) -> void:
 		times = {}
 		for id in riders:
 			times[id] = float(qual.get(id, INF))
 		seeds = riders.keys()
-		seeds.sort_custom(_faster)
+		seeds.sort_custom(func(a: String, b: String) -> bool:
+				return times[a] < times[b] or times[a] == times[b] and _draw[a] < _draw[b])
 		var h := seeds.size() / HEAT
 		var heats := []
-		for k in _draw_order(h):  # heat k holds seeds k, 2h+1-k, 2h+k and 4h+1-k
+		for k in _draw_order(h):  # Heat k holds seeds k, 2h+1-k, 2h+k, and 4h+1-k.
 			heats.append({"name": "", "riders": [seeds[k - 1], seeds[2 * h - k], seeds[2 * h + k - 1],
 					seeds[4 * h - k]], "order": []})
 		rounds = [_round(heats)]
 
-	## The heat of the current round that rider id rides in, or {}.
+	## Returns the current-round heat dictionary containing rider id, or {} if none or finished.
 	func heat_of(id: String) -> Dictionary:
 		if rounds.is_empty() or over():
 			return {}
@@ -497,17 +538,19 @@ class Bracket:
 				return heat
 		return {}
 
+	## Returns the active round dictionary.
 	func current() -> Dictionary:
 		return rounds[-1]
 
+	## Returns true once final standings have been determined.
 	func over() -> bool:
 		return not places.is_empty()
 
-	## A heat ridden on the map: its finishing order.
+	## Records the finishing order of a heat ridden on the map.
 	func record(heat: Dictionary, order: Array) -> void:
 		heat.order = order.duplicate()
 
-	## A heat nobody rides on the map: in order of qualification time and each rider's form on the day.
+	## Simulates a heat not ridden on the map using qualification time plus Gaussian FORM_S variance.
 	func resolve(heat: Dictionary) -> void:
 		var form := {}
 		for id in heat.riders:
@@ -516,8 +559,8 @@ class Bracket:
 		order.sort_custom(func(a, b): return form[a] < form[b] or form[a] == form[b] and _draw[a] < _draw[b])
 		heat.order = order
 
-	## Once every heat of the current round has its order: draws the next round, or after the
-	## finals sets the places. Returns false once the places are set.
+	## Advances the bracket after all heats in the current round have finishing orders.
+	## Builds the next round (or populates places after the finals). Returns false once finished.
 	func advance() -> bool:
 		var r: Dictionary = rounds[-1]
 		if r.finals:
@@ -543,6 +586,7 @@ class Bracket:
 			rounds.append(_round(heats))
 		return true
 
+	## Returns the 1-based overall finishing place of rider id, or 0 if not yet placed.
 	func place_of(id: String) -> int:
 		return places.find(id) + 1
 
@@ -553,7 +597,7 @@ class Bracket:
 			heats[i].name = name if h == 1 else "%s %d" % [name, i + 1]
 		return {"name": name, "finals": h == 1, "heats": heats}
 
-	## Riders out before the semifinals, the latest round first: by place in their heat, then by seed.
+	# Orders riders eliminated before the semifinals: latest round first, then heat place, then seed.
 	func _out_early() -> Array:
 		var out := []
 		for ri in range(rounds.size() - 1, -1, -1):
@@ -574,11 +618,7 @@ class Bracket:
 		out.sort_custom(func(a, b): return seeds.find(a) < seeds.find(b))
 		return out
 
-	func _faster(a: String, b: String) -> bool:
-		return times[a] < times[b] or times[a] == times[b] and _draw[a] < _draw[b]
-
-	## The heats' top seeds in draw order, so that heats 2i and 2i+1 meet in the next round:
-	## 1, 4, 2, 3 for four heats.
+	# Returns top-seed indices in knockout draw order so heats 2i and 2i+1 meet next (e.g. [1, 4, 2, 3]).
 	static func _draw_order(h: int) -> Array:
 		var order := [1]
 		while order.size() < h:

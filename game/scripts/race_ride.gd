@@ -1,11 +1,14 @@
 extends "res://scripts/ride_mode.gd"
-## A cross and a race (task P4, out of scripts/ride.gd), with the others on the course. A cross seeds a bracket from a timed
-## qualification run, which FIS rides one at a time while the field rides it unseen alongside, and races heats of four
-## against rivals (scripts/rivals.gd), with the heat's places on the HUD; a race rides a run against three rivals to a finish
-## order, SSX's way. The rivals ride racing lines read once a line (rival_lines()), over a ground strip laid along it for
-## riders away from the camera, and a touch knocks down whichever went into the other slower. ride.gd keeps the list of
-## riders on the course (ride.others), which its holds switch and its count starts; this file fills it, follows it and reads
-## the results from it.
+## Ride mode for bracketed ski/board cross and single-stage rival races.
+##
+## Cross events start with a timed qualification run against an unseen field to
+## seed a 16-rider bracket, followed by four-rider elimination heats. Race
+## events pit the player directly against three rivals for finish order. Rivals
+## follow cached racing lines ([code]rivals.gd[/code]) over a collision ground
+## strip built along the course so distant bots stay grounded away from the
+## camera. [code]ride.gd[/code] holds the active [code]ride.others[/code] array
+## for holds and countdown release while this mode populates, tracks, and scores
+## them.
 
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -13,18 +16,25 @@ const Rivals = preload("res://scripts/rivals.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Bests = preload("res://scripts/bests.gd")
 
-const GROUND_HALF_W := 64.0 # m either side of a cross's line that has ground for every rider (past OFF_RESET_M)
-const OUT_S := 10.0         # s another rider may stand still before it is out of the heat (test_runs.gd's ABANDON_S)
+## Half-width in meters of the collision ground strip built along the course
+## (extends past [code]ride.OFF_RESET_M[/code] so off-line riders remain supported).
+const GROUND_HALF_W := 64.0
+## Seconds a rival may stay nearly stationary before being eliminated from the
+## stage.
+const OUT_S := 10.0
 
-var bracket                    # Events.Bracket of the cross being ridden
-var heat: Dictionary = {}      # the bracket's heat being ridden
-var _riding := ""              # the stage the riders on the course are riding (ride.stage moves on first)
+## Active [code]Events.Bracket[/code] for a cross event, or null during a race.
+var bracket
+## Current heat dictionary from [member bracket], or empty outside heats.
+var heat: Dictionary = {}
+var _riding := ""              # stage currently active on the course (ride.stage advances first)
 var _ground: StaticBody3D
-var _pool: Array = []          # Rider nodes for the others, made once
-var _lines := {}               # a line's name and range (_lines_key()) -> its Rivals.Lines, one set a line for the session
+var _pool: Array = []          # reusable rival Rider nodes allocated on demand
+var _lines := {}               # course signature -> cached Rivals.Lines for this session
 
 
-## A cross's bracket and its qualification first, or a race; either over a ground strip along its line.
+## Initializes the cross bracket or single race stage, builds the collision
+## ground strip along the ridden segment, and returns that line.
 func start(e: Dictionary, c):
 	var line = ridden_line(e, c)
 	if e.format == "cross":
@@ -33,16 +43,20 @@ func start(e: Dictionary, c):
 		ride.stage = "qualification"
 	else:
 		ride.stage = "race"
-	_lay_ground(line)
+	if ride.terrain:
+		_ground = Events.ground_strip(ride.terrain, line, GROUND_HALF_W)
+		ride.get_parent().add_child(_ground)
 	return line
 
 
-## The field placed for the stage: unseen on a qualification, in lanes at a heat's or a race's start.
+## Populates [code]ride.others[/code] for the current stage: hidden field
+## riders during qualification, or visible opponents in starting lanes for
+## heats and races.
 func start_stage() -> void:
 	_riding = ride.stage
 	match ride.stage:
 		"qualification":
-			# FIS rides it one at a time. The rivals ride it unseen alongside: the field's times.
+			# Qualification runs one at a time visually while rivals run unseen alongside for field times.
 			for id in bracket.riders:
 				if id != Events.PLAYER:
 					_add_other(bracket.riders[id], 0.0, false)
@@ -57,7 +71,7 @@ func start_stage() -> void:
 			_add_lanes(field)
 
 
-## The field side by side at the start, in lanes left to right: the rider where it's among them.
+# Places the player and rivals side by side across the starting lanes.
 func _add_lanes(field: Array) -> void:
 	var lanes: Array = rival_lines().lanes(field.size())
 	for i in field.size():
@@ -67,27 +81,23 @@ func _add_lanes(field: Array) -> void:
 			_add_other(field[i], lanes[i], true)
 
 
-## The racing lines of the course being ridden, read once a line: by its name and range, not the course, as a sliced line
-## (Events.slice()) is a new course on every start. Their readings look through the ground strip laid for this start,
-## not the one laid when they were first read, which end() has freed since. P's autopilot on a rival's terms reads them
-## too (ride.gd's new_autopilot()).
+## Returns the cached [code]Rivals.Lines[/code] for [code]ride.course[/code],
+## keyed by course name, endpoints, and length so sliced courses reuse their
+## lines while updating raycast exclusions for the active ground strip.
 func rival_lines():
-	var key := _lines_key(ride.course)
+	var c = ride.course
+	var a: Vector3 = c.points[0]
+	var b: Vector3 = c.points[-1]
+	var key := "%s %.1f %.1f %.1f %.1f %.1f" % [c.name, a.x, a.z, b.x, b.z, c.length]
 	if not _lines.has(key):
-		_lines[key] = Rivals.Lines.new(ride.course, ride.get_parent(), ride.rider.get_world_3d().direct_space_state, through_ground())
+		_lines[key] = Rivals.Lines.new(c, ride.get_parent(), ride.rider.get_world_3d().direct_space_state, through_ground())
 	var lines = _lines[key]
 	lines.look_through(through_ground())
 	return lines
 
 
-## A line's name and where it runs: its ends, and its length. A slice of a run is the same line every time it is cut.
-static func _lines_key(c) -> String:
-	var a: Vector3 = c.points[0]
-	var b: Vector3 = c.points[-1]
-	return "%s %.1f %.1f %.1f %.1f %.1f" % [c.name, a.x, a.z, b.x, b.z, c.length]
-
-
-## The event's ground strip, for what reads the snow: the terrain gives its heights, and truer.
+## Returns the RID exclusion list containing the temporary ground strip, if
+## present, so snow queries sample the underlying terrain directly.
 func through_ground() -> Array[RID]:
 	var out: Array[RID] = []
 	if _ground:
@@ -95,21 +105,14 @@ func through_ground() -> Array[RID]:
 	return out
 
 
-## Ground for riders away from the camera, along the line the event rides.
-func _lay_ground(line) -> void:
-	if ride.terrain:
-		_ground = Events.ground_strip(ride.terrain, line, GROUND_HALF_W)
-		ride.get_parent().add_child(_ground)
-
-
-## A rival on the course, off m right of the line at the start. seen: it rides with the rider, and can touch it. Seen, its
-## name tag is on the HUD (scripts/name_tags.gd), in the grudge's colour if it starts the stage holding one.
+# Spawns or reuses a pooled rival rider at lateral offset off meters from the
+# start line. Visible rivals can collide with the player and show name tags.
 func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 	var others: Array = ride.others
 	if others.size() == _pool.size():
 		var n: CharacterBody3D = Rider.new()
 		n.name = "Rider%d" % (_pool.size() + 2)
-		n.profile = ride.profiles[0]  # the others ride skis whatever the rider picked: their limits were measured on skis (README, Ghosts and rivals)
+		n.profile = ride.profiles[0]  # rivals always ski because their speed limits are tuned on skis
 		ride.get_parent().add_child(n)
 		n.set_physics_process(false)
 		_pool.append(n)
@@ -131,8 +134,9 @@ func _add_other(rival: Dictionary, off: float, seen: bool) -> void:
 			"t": 0.0, "still": 0.0, "done": false, "finish": INF, "touched": -INF, "grudge": grudge})
 
 
-## The others' progress: in at the finish, out of the heat after OUT_S standing still or past
-## the course's time limit (Course.time_limit()), and back on the line, as the rider is, after straying off it.
+## Advances all active rivals along the course, resolves body checks against
+## visible rivals, removes finished or stalled bots, and respawns stray bots at
+## their last checkpoint.
 func follow_others(delta: float) -> void:
 	var course = ride.course
 	for o in ride.others:
@@ -157,7 +161,8 @@ func follow_others(delta: float) -> void:
 			o.s = back
 
 
-## Rival o is in, or out: off the course, as courses end in front of buildings it would meet at racing speed.
+# Disables and hides a rival once it finishes or is eliminated so it does not
+# run into obstacles past the finish line.
 func _take_off(o: Dictionary) -> void:
 	o.done = true
 	o.rider.driver = null
@@ -165,13 +170,13 @@ func _take_off(o: Dictionary) -> void:
 	o.rider.visible = false
 
 
-## The rider and rival o, if they touch: whichever goes into the other faster knocks it down, and a rival you
-## knock down holds it against you from the next stage on (Rivals.touch()).
+# Resolves player-rival contact: the faster incoming rider knocks the other
+# down, and knocking down a rival increments its grudge for future stages.
 func _touch(o: Dictionary) -> void:
 	var rider: CharacterBody3D = ride.rider
 	if ride.clock - o.touched < Rivals.KNOCK_AGAIN_S:
 		return
-	var who: String = Rivals.touch(rider, o.rider, o.bot.grudge)  # what it started with: a knock counts from the next stage
+	var who: String = Rivals.touch(rider, o.rider, o.bot.grudge)  # uses starting grudge, new knock applies next stage
 	if who == "":
 		return
 	o.touched = ride.clock
@@ -190,18 +195,16 @@ func _touch(o: Dictionary) -> void:
 
 
 func _all_others_in() -> bool:
-	for o in ride.others:
-		if not o.done:
-			return false
-	return true
+	return ride.others.all(func(o): return o.done)
 
 
-## A heat the others have all finished: the rider is last, wherever it is.
+## Returns true in a cross heat once every rival has already finished, ending
+## the player's heat in last place.
 func out() -> bool:
 	return _riding == "heat" and _all_others_in()
 
 
-## The heat's riders in order: in at the finish by time, then the rest by how far along they are.
+# Returns rider IDs ordered by finish time first, then furthest arc length.
 func _heat_order() -> Array:
 	var rows := [{"id": Events.PLAYER, "finish": ride.player_finish, "s": ride.s}]
 	for o in ride.others:
@@ -210,10 +213,18 @@ func _heat_order() -> Array:
 	return rows.map(func(r): return r.id)
 
 
-## The heat's places under the speed, in a heat or a race; nothing otherwise.
-func _update_positions(h) -> void:
+func _other(id: String) -> Dictionary:
+	for o in ride.others:
+		if o.id == id:
+			return o
+	return {}
+
+
+## Updates the standard event HUD [param h] and displays live standings during
+## heats and races.
+func hud(h) -> void:
+	super.hud(h)
 	if not _riding in ["heat", "race"] or ride.active_event.is_empty():
-		h.positions.text = ""
 		return
 	var lines := []
 	var order := _heat_order()
@@ -224,22 +235,7 @@ func _update_positions(h) -> void:
 	h.positions.text = "\n".join(PackedStringArray(lines))
 
 
-func _other(id: String) -> Dictionary:
-	for o in ride.others:
-		if o.id == id:
-			return o
-	return {}
-
-
-## The line's HUD, with the heat's places.
-func hud(h) -> void:
-	h.run_line("%s: %s" % [ride.active_event.name, stage_name()])
-	h.progress_line()
-	h.ghost_gap()
-	_update_positions(h)
-	h.update_trick()
-
-
+## Returns the HUD label for the current qualification, heat, or rival race.
 func stage_name() -> String:
 	match ride.stage:
 		"qualification":
@@ -251,12 +247,13 @@ func stage_name() -> String:
 	return ""
 
 
-## A cross races: its qualification and heats spend the meter, as SSX Tricky's Race does.
+## Enables boost meter charging during cross events and disables it for plain
+## rival races.
 func score_mode() -> String:
 	return "race" if ride.active_event.format == "cross" else ""
 
 
-## The rider is in; the others still riding hold the result.
+## Waits at the finish line until all rivals have finished or been eliminated.
 func waits() -> bool:
 	if _all_others_in():
 		return false
@@ -264,6 +261,8 @@ func waits() -> bool:
 	return true
 
 
+## Evaluates the completed qualification, heat, or race stage and returns true
+## when the event is finished.
 func result() -> bool:
 	match ride.stage:
 		"qualification":
@@ -275,12 +274,13 @@ func result() -> bool:
 	return false
 
 
-## The pause's Restart: the stage again.
+## Restarts the current stage (rather than the whole bracket) on pause-menu
+## Restart.
 func restart() -> void:
 	ride.start_stage()
 
 
-## The field seeded by the qualification: each rider's own time. The heats come next: the event goes on.
+# Seeds the cross bracket from qualification times and prepares the first heat.
 func _qualified() -> bool:
 	var player_finish: float = ride.player_finish
 	var times := {Events.PLAYER: player_finish}
@@ -300,13 +300,13 @@ func _qualified() -> bool:
 	return false
 
 
-## Keeps a qualification time if it is the best of its category, by what this stage used.
+# Records qualification time t in the career file under its assist category.
 func _keep_qualification(t: float) -> void:
 	ride.career.keep(ride.active_event.id, "qualification_s", t, false, ride.scoring.assists())
 
 
-## The heat into the bracket, the other heats of the round decided, and the next round drawn. A
-## rider who is out sees the rest of the bracket decided without them. Returns whether the bracket is over.
+# Records heat order in the bracket, resolves remaining heats in the round, and
+# either advances to the player's next heat or awards the final placement.
 func _heat_ridden() -> bool:
 	var order := _heat_order()
 	bracket.record(heat, order)
@@ -334,8 +334,7 @@ func _heat_ridden() -> bool:
 	return true
 
 
-## A race's finish order, SSX's way: the places as they crossed the line, the rest by how far they got. Medals
-## go by place, and the best place and time are kept. A race is one stage: it is over.
+# Records single-stage rival race finish order, best time, and medal.
 func _race_ridden() -> bool:
 	var player_finish: float = ride.player_finish
 	var order := _heat_order()
@@ -355,8 +354,7 @@ func _race_ridden() -> bool:
 	return true
 
 
-## The ground strip freed, and the bracket and the heat let go (end_event() cleared them on every end; only this file's
-## events set them).
+## Frees the collision ground strip and clears bracket and heat state.
 func end() -> void:
 	if _ground:
 		_ground.queue_free()

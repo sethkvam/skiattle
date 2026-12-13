@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Each ski area's courses on disk against its baseline in tools/validate.sh.
+"""Compare each ski area's course count on disk against its baseline in validate.sh.
 
-  tools/count_courses.py [checkout]    default: the checkout this script is in
+Usage:
+    tools/count_courses.py [checkout]
 
-The gate rides an area last, so a checkout whose data lags a baseline (main's Baker did, K3, S7 and
-Z1) only fails after a quarter of an hour. tools/link_main_data.sh runs this. Exit 1 when an area is
-under its baseline. It counts files and reads no scene; tools/check_scenes.py, task G2, is the gate's
-own check of a scene against its data.
+The checkout path defaults to the repository containing this script.
+Exits with status 1 if any ski area has fewer courses than its baseline.
+Called by tools/link_main_data.sh to catch stale data before running the gate.
 """
 import json
 import re
@@ -14,7 +14,8 @@ import sys
 from pathlib import Path
 
 
-def main(root):
+def main(root: Path) -> int:
+    """Check every ski area manifest against the baselines in tools/validate.sh."""
     gate = (root / "tools/validate.sh").read_text()
     short = 0
     for key, want in re.findall(r"^baseline_(\w+)=(\d+)$", gate, re.M):

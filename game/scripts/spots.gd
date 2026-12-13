@@ -1,63 +1,75 @@
 extends Node3D
-## The street spots of pipeline/56_street_spots.py, placed on the engine's ground.
+## Builds and stores Seattle's street spots from `pipeline/56_street_spots.py` on the engine terrain.
 ##
-## Built once by tools/build_scene.gd (build()) and saved as res://assets/spots/spots.scn:
-##   - rails (stairway handrails and OSM handrails): a 5 cm bar RAIL_H over the ground on posts, a
-##     StaticBody3D in the "rail" group;
-##   - ledges and walls: a concrete box along the wall, in the "ledge" group. A free-standing
-##     wall stands its measured height over the ground; a retaining wall's line is on its upper
-##     side, so its box is flush with the upper ground and drops to the lower;
-##   - banks: a slab from the bank's top to its foot, in the "bank" group;
-##   - walls OSM puts on a bridge or deck are left out: the lidar's height for them is the deck's;
-##   - stair sets without a rail and skateparks: markers only (the terrain is the stairs), in the
-##     "stairs" and "skatepark" groups;
-##   - gaps, wallrides, banks to walls and roof drops: markers only, in groups of their own. The terrain,
-##     the wall spot or the building is the thing itself, so they add no collider and can't move a ride;
-##   - a plaza ledge the finder found as a row of separate blocks (broken): a marker too, in the "ledge"
-##     group. Its line runs across the gaps between the blocks, so a box along it would be no ledge there.
-## Every spot carries its id, kind, name, OSM ids and exported line as metadata ("line": the
-## pipeline's line in the Godot frame), the line it was placed on ("placed": the top of the rail
-## or ledge, one array per piece), and its drop and pitch measured on the engine ground. The 3×
-## relief steepens stairs and banks; a spot steeper on the engine ground than anyone rides is
-## placed but flagged: meta "rideable" false and "why".
-## Colliders are on layer 1 (the rider's) and SPOT_LAYER, so a query can find spots alone.
+## Constructed during scene building by `tools/build_scene.gd` (`build()`) and packed into
+## `res://assets/spots/spots.scn`. Spot geometry and grouping by kind:
+##   - Rails (stairway and OSM handrails): 5 cm bar `RAIL_H` above ground on posts as a `StaticBody3D`
+##     in group `"rail"`.
+##   - Ledges and walls: concrete box along the wall in group `"ledge"`. Free-standing walls rise
+##     their measured height above ground, while retaining walls sit flush with upper ground and drop
+##     to the lower side.
+##   - Banks: angled slab from top to foot in group `"bank"`.
+##   - Bridge or deck walls: omitted because lidar elevation reflects the bridge deck.
+##   - Rail-less stair sets, skateparks, gaps, wallrides, bank-to-walls, roof drops, and broken
+##     plaza-block ledges: marker-only `Node3D`s in their respective groups with no added collider.
+##
+## Every spot node carries metadata for `spot_id`, `kind`, `spot_name`, `osm_ids`, `from`, exported
+## `line`, placed top line `placed`, and engine-ground drop and pitch metrics. Spots steeper than the
+## rideable limit on the 3x relief terrain are still placed but flagged with `rideable = false` and
+## a `why` explanation. Spot colliders occupy physics layer 1 and `SPOT_LAYER`.
 
-const KEY_ROUND_M := 2.0  # m a key's place is rounded to: 3 m and 5 m each give two ledges the same key on S8's spots
+## Grid rounding increment (m) for coordinate-based fallback spot keys. Finer than 3 m avoids key collisions.
+const KEY_ROUND_M := 2.0
+## Physics collision layer bit dedicated to street spot colliders alongside layer 1.
 const SPOT_LAYER := 8
-const RAIL_H := 0.9          # m, handrail top over the stair nosings: 34–38 in (IBC 1014.2)
-const RAIL_W := 0.05         # m, a 1¼–2 in round grip (IBC 1014.3.1), as a square bar
-const POST_EVERY := 2.0      # m between rail posts
+## Handrail top height (m) above stair nosings, matching the 34 to 38 in IBC 1014.2 range.
+const RAIL_H := 0.9
+## Square bar width (m) representing a 1.25 to 2 in round handrail grip (IBC 1014.3.1).
+const RAIL_W := 0.05
+## Spacing (m) between vertical handrail support posts.
+const POST_EVERY := 2.0
+## Square post cross-section width (m) for handrail supports.
 const POST_W := 0.04
-const LEDGE_W := 0.4         # m, ledges up to LEDGE_M[1] (1.2 m, 56_street_spots.py)
+## Box thickness (m) for street ledges up to 1.2 m tall.
+const LEDGE_W := 0.4
+## Box thickness (m) for free-standing and retaining walls.
 const WALL_W := 0.3
-const RETAIN_LIP := 0.05     # m, a retaining wall's coping over the upper ground
-const BANK_T := 0.3          # m, slab thickness
-const BURY := 0.3            # m, colliders reach this far under the lowest ground beside them
-## Steepest pitch a rail, stair set or ledge is still slid at: no stair is steeper. The steepest
-## the US codes allow is 7¾ in risers on 10 in treads (IRC R311.7.5), 37.8°.
+## Coping height (m) a retaining wall protrudes above its upper ground line.
+const RETAIN_LIP := 0.05
+## Slab thickness (m) for built bank meshes.
+const BANK_T := 0.3
+## Depth (m) colliders extend below the lowest adjacent ground height to avoid floating edges.
+const BURY := 0.3
+## Steepest rideable pitch (deg) for rails, stairs, and ledges, above the 37.8 deg US stair code maximum (IRC R311.7.5).
 const MAX_SLIDE_DEG := 40.0
-## Steepest bank still ridden as a bank: a skatepark bank tops out near 45°; steeper is a wallride.
+## Steepest pitch (deg) still classified as a rideable bank before becoming a wallride.
 const MAX_BANK_DEG := 45.0
-const PITCH_M := 4.0         # m, pitch is the steepest over chords this long (two 2 m grid cells)
-const SIMPLIFY_M := 0.05     # m, the most a placed line strays from its dense profile
-## A spot within CLEAR_M of a hand-picked run's line (in plan), and between BAND_DOWN under the
-## line and BAND_UP over it, is cut back from the run: the autopilot keeps within 2.7 m of the line.
+## Chord length (m) over which steepest pitch is evaluated (two 2 m terrain grid cells).
+const PITCH_M := 4.0
+## Maximum deviation (m) allowed when simplifying placed spot polylines via Ramer-Douglas-Peucker.
+const SIMPLIFY_M := 0.05
+## Horizontal clearance radius (m) kept free around hand-picked run lines (autopilot stays within 2.7 m).
 const CLEAR_M := 3.0
+## Vertical clearance (m) below a hand-picked run line inside which spot geometry is trimmed back.
 const BAND_DOWN := 0.5
+## Vertical clearance (m) above a hand-picked run line inside which spot geometry is trimmed back.
 const BAND_UP := 2.2
+## Minimum remaining segment length (m) kept after trimming a spot around a run line.
 const MIN_PIECE_M := 1.0
+## Visibility draw distance (m) for street spot meshes before fading out.
 const DRAW_M := 600.0
 
+## Vertex colors by built geometry spot kind.
 const COLOURS := {"rail": Color8(70, 76, 84), "ledge": Color8(167, 163, 154),
 		"wall": Color8(150, 146, 138), "bank": Color8(180, 176, 168)}
+## Scene group name assigned to each spot kind.
 const GROUPS := {"rail": "rail", "ledge": "ledge", "wall": "ledge", "bank": "bank",
 		"stairs": "stairs", "skatepark": "skatepark", "gap": "gap", "wallride": "wallride",
 		"bank_to_wall": "bank_to_wall", "roof_drop": "roof_drop"}
 
 
-## street_spots.json in this checkout's data/out, beside game/.
-## The smallest of a spot's OSM ids, 0 if it has none. A way's id outlasts a rebuild, where spot_id, a place in
-## a list sorted by height, doesn't.
+## Returns the smallest OSM way ID stored in spot node `n`'s `"osm_ids"` metadata, or 0 if none exist.
+## OSM IDs remain stable across rebuilds, whereas `spot_id` depends on height-sorted export order.
 static func osm_id(n: Node) -> int:
 	var ids: Array = n.get_meta("osm_ids", [])
 	var low := 0
@@ -66,9 +78,9 @@ static func osm_id(n: Node) -> int:
 	return low
 
 
-## What anything kept across rebuilds calls a spot: its kind and its OSM id. A spot with no OSM id, and a
-## plaza's ledge, which shares its plaza's, adds its nearer end rounded to KEY_ROUND_M (the line's other end if
-## the finder reverses it): the place is all that tells them apart. test_spot_book.gd checks the keys are unique.
+## Returns a rebuild-stable persistent identifier for spot node `n` in the form `"kind:osm_id"`.
+## Spots without an OSM ID and plaza ledges (which share their plaza's OSM ID) append their canonical
+## line endpoint rounded to `KEY_ROUND_M` to stay unique regardless of polyline direction.
 static func key_of(n: Node) -> String:
 	var id := osm_id(n)
 	var key := "%s:%d" % [n.get_meta("kind"), id]
@@ -85,12 +97,13 @@ static func _key_end(p: Vector3) -> Vector2i:
 	return Vector2i(roundi(p.x / KEY_ROUND_M) * int(KEY_ROUND_M), roundi(p.z / KEY_ROUND_M) * int(KEY_ROUND_M))
 
 
+## Returns the filesystem path to `data/out/street_spots.json` adjacent to `game/`.
 static func data_path() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("../data/out/street_spots.json").simplify_path()
 
 
-## street_spots.json, without the spots that have no height (Python writes NaN, which isn't JSON, for the
-## skatepark outside the lidar): they are left out, as the README says.
+## Parses `street_spots.json`, replacing non-standard JSON `NaN` tokens with `null` and filtering out
+## spots that lack valid lidar elevation on any line point.
 static func load_data() -> Dictionary:
 	var re := RegEx.create_from_string("(?<=[\\[,:\\s])NaN(?=[\\],}\\s])")
 	var sj: Dictionary = JSON.parse_string(re.sub(FileAccess.get_file_as_string(data_path()), "null", true))
@@ -99,9 +112,8 @@ static func load_data() -> Dictionary:
 	return sj
 
 
-## Places spots (the "spots" array of street_spots.json) on the terrain's heights. courses: the
-## manifest's courses; spots are cut back from the hand-picked ones. Returns {node, report}: node
-## is a Spots node (this script) owning everything under it, ready to pack.
+## Builds a packable `Spots` root node from exported `spots`, terrain height `data`, and manifest `courses`.
+## Geometry overlapping hand-picked runs is trimmed back. Returns `{"node": Node3D, "report": Dictionary}`.
 static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "Spots"
@@ -115,7 +127,8 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 			"skipped": [], "ground_minus_line_m": []}
 	for s: Dictionary in spots:
 		var kind: String = s.kind
-		if kind in ["ledge", "wall"] and s.get("on_structure", false):
+		var on_structure: bool = s.get("on_structure", false)
+		if kind in ["ledge", "wall"] and on_structure:
 			rep.skipped.append({"id": s.id, "kind": kind, "why": "on a bridge or deck: its height is the deck's"})
 			continue
 		var line := PackedVector3Array()
@@ -124,9 +137,10 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 		var g := PackedFloat32Array()
 		for p in line:
 			var h := data.get_height(Vector3(p.x, 0, p.z))
-			# On a deck or terrace OSM puts on a structure the pipeline read the lidar surface.
-			g.append(p.y if is_nan(h) or s.get("on_structure", false) else h)
-			rep.ground_minus_line_m.append(g[g.size() - 1] - p.y)
+			# Keep lidar elevation when OSM placed a feature on a deck or structure.
+			var gy: float = p.y if is_nan(h) or on_structure else h
+			g.append(gy)
+			rep.ground_minus_line_m.append(gy - p.y)
 		var node: Node3D
 		var m := {}
 		match "marker" if s.get("broken", false) else kind:
@@ -144,7 +158,7 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 				var res := _bank(s, line, g, mat)
 				node = res.node
 				m = res.metrics
-			_:  # stairs, skatepark, a row of blocks, and the kinds that mark what's already there
+			_:
 				node = Node3D.new()
 				node.position = Vector3(line[0].x, g[0], line[0].z)
 				if kind == "stairs":
@@ -164,14 +178,15 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 			node.set_meta(k, m[k])
 		root.add_child(node)
 		rep.placed[kind] = rep.placed.get(kind, 0) + 1
-		if m.has("rideable") and not m.rideable:
-			node.set_meta("why", "steeper than %d° on the engine ground (%.0f°)" % [
-					MAX_BANK_DEG if kind == "bank" else MAX_SLIDE_DEG, m.engine_deg])
-			rep.unrideable[kind] = rep.unrideable.get(kind, 0) + 1
-			if m.true_deg <= (MAX_BANK_DEG if kind == "bank" else MAX_SLIDE_DEG):
-				rep.unrideable_by_exaggeration[kind] = rep.unrideable_by_exaggeration.get(kind, 0) + 1
-		elif m.has("rideable"):
-			node.set_meta("why", "")
+		if m.has("rideable"):
+			if m.rideable:
+				node.set_meta("why", "")
+			else:
+				var limit := MAX_BANK_DEG if kind == "bank" else MAX_SLIDE_DEG
+				node.set_meta("why", "steeper than %d° on the engine ground (%.0f°)" % [limit, m.engine_deg])
+				rep.unrideable[kind] = rep.unrideable.get(kind, 0) + 1
+				if m.true_deg <= limit:
+					rep.unrideable_by_exaggeration[kind] = rep.unrideable_by_exaggeration.get(kind, 0) + 1
 	_own(root, root)
 	var d := PackedFloat32Array(rep.ground_minus_line_m)
 	d.sort()
@@ -180,7 +195,7 @@ static func build(spots: Array, data: Terrain3DData, courses: Array) -> Dictiona
 	return {"node": root, "report": rep}
 
 
-## Drop and pitch of a profile: line in plan, heights g.
+## Computes drop, steepest chord pitch, and mean pitch for plan polyline `line` with heights `g`.
 static func _profile_metrics(line: PackedVector3Array, g: PackedFloat32Array) -> Dictionary:
 	var plan := 0.0
 	var steep := 0.0
@@ -196,13 +211,13 @@ static func _profile_metrics(line: PackedVector3Array, g: PackedFloat32Array) ->
 		if j >= line.size():
 			break
 		steep = maxf(steep, rad_to_deg(atan2(absf(g[i] - g[j]), along[j] - along[i])))
-	if plan < PITCH_M:  # shorter than a chord: its overall pitch
+	if plan < PITCH_M:
 		steep = rad_to_deg(atan2(absf(g[0] - g[g.size() - 1]), maxf(plan, 0.01)))
 	return {"engine_drop_m": snappedf(g[0] - g[g.size() - 1], 0.01), "steepest_deg": snappedf(steep, 0.1),
 			"mean_deg": snappedf(rad_to_deg(atan2(absf(g[0] - g[g.size() - 1]), maxf(plan, 0.01))), 0.1)}
 
 
-## The steepest pitch along a spot's true (lidar) profile, as _profile_metrics measures the engine's.
+## Computes the steepest pitch along a spot's unexaggerated lidar UTM profile.
 static func _true_deg(s: Dictionary) -> float:
 	var line := PackedVector3Array()
 	var h := PackedFloat32Array()
@@ -221,6 +236,7 @@ static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Arr
 	var top := PackedFloat32Array()
 	var bottom := PackedFloat32Array()
 	var w := RAIL_W if bar else (LEDGE_W if kind == "ledge" else WALL_W)
+	var over_ground: float = RAIL_H if bar else (RETAIN_LIP if retaining else float(s.height_m))
 	for i in n:
 		var side := _side(line, i)
 		var lo := g[i]
@@ -229,15 +245,14 @@ static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Arr
 			var h := data.get_height(Vector3(q.x, 0, q.z))
 			if not is_nan(h):
 				lo = minf(lo, h)
-		top.append(g[i] + (RAIL_H if bar else (RETAIN_LIP if retaining else float(s.height_m))))
+		top.append(g[i] + over_ground)
 		bottom.append(lo - BURY)
 	var m := _profile_metrics(line, g)
 	m.true_deg = _true_deg(s)
 	m.engine_deg = m.steepest_deg
 	m.rideable = m.steepest_deg <= MAX_SLIDE_DEG
 	m.width_m = w
-	m.height_over_ground_m = RAIL_H if bar else (RETAIN_LIP if retaining else float(s.height_m))
-	# Pieces clear of the runs.
+	m.height_over_ground_m = over_ground
 	var keep := []
 	var run_hit := ""
 	for i in n:
@@ -268,7 +283,7 @@ static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Arr
 		for a in kept.size():
 			var i: int = kept[a]
 			pts.append(Vector3(line[i].x, top[i], line[i].z))
-			# The lowest ground under this stretch, so the box is buried all along it.
+			# Use the lowest ground height across neighboring simplified vertices so boxes stay buried.
 			var lo := bottom[i]
 			var i0: int = kept[maxi(a - 1, 0)]
 			var i1: int = kept[mini(a + 1, kept.size() - 1)]
@@ -286,10 +301,7 @@ static func _linear(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Arr
 				if since >= POST_EVERY or k == idx.size() - 1:
 					since = 0.0
 					_post(faces, Vector3(line[i].x, top[i] - RAIL_W, line[i].z), bottom[i])
-		var top_line := PackedVector3Array()
-		for p in pts:
-			top_line.append(p)
-		placed.append(top_line)
+		placed.append(pts)
 	if faces.is_empty():
 		return {}
 	m.placed = placed
@@ -304,7 +316,7 @@ static func _bank(s: Dictionary, line: PackedVector3Array, g: PackedFloat32Array
 	var plan := Vector2(t.x - b.x, t.z - b.z)
 	var length := maxf(plan.length(), 0.5)
 	var width := clampf(float(s.area_m2) / length, 2.0, 10.0)
-	var side := Vector3(plan.y, 0, -plan.x).normalized() * width / 2.0  # _perp of top -> foot
+	var side := Vector3(plan.y, 0, -plan.x).normalized() * width / 2.0
 	var faces := PackedVector3Array()
 	_tube(faces, PackedVector3Array([t, b]), PackedFloat32Array([t.y - BANK_T, b.y - BANK_T]), 0.0, side)
 	var deg := rad_to_deg(atan2(t.y - b.y, length))
@@ -344,10 +356,9 @@ static func _body(faces: PackedVector3Array, colour: Color, mat: Material) -> St
 	return body
 
 
-## Boxes along pts (their top centreline), down to bots, w wide: one per segment, square to it, each
-## running half a width past the joints so neighbours overlap at a bend. (A mitred sweep twists on a
-## steep pitch: a corner moved along the line moves up or down with it.) A fixed side vector
-## (a bank's slab, a post) replaces the perpendicular when given.
+## Appends extruded box triangles along top centerline `pts` down to heights `bots` with width `w`.
+## Each segment extends half a width past interior joints to overlap cleanly at bends without miter twist.
+## Pass `fixed_side` for slabs or posts that use a constant half-width vector instead of segment perpendiculars.
 static func _tube(faces: PackedVector3Array, pts: PackedVector3Array, bots: PackedFloat32Array, w: float,
 		fixed_side := Vector3.ZERO) -> void:
 	for i in pts.size() - 1:
@@ -381,17 +392,17 @@ static func _tube(faces: PackedVector3Array, pts: PackedVector3Array, bots: Pack
 
 static func _post(faces: PackedVector3Array, at: Vector3, foot: float) -> void:
 	var h := POST_W / 2.0
-	var x := Vector3(-h, 0, 0)  # _perp of +z, as _tube expects
+	var x := Vector3(-h, 0, 0)
 	var z := Vector3(0, 0, h)
 	_tube(faces, PackedVector3Array([at - z, at + z]), PackedFloat32Array([foot, foot]), 0.0, x)
 
 
-## a, b, c, d anticlockwise seen from outside; Godot's front faces are clockwise.
+## Appends two clockwise front-facing triangles from outward counter-clockwise quad corners `a, b, c, d`.
 static func _quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	faces.append_array([a, c, b, a, d, c])
 
 
-## Horizontal unit vector across line at i.
+## Returns a horizontal unit vector perpendicular to `line` at vertex `i`.
 static func _side(line: PackedVector3Array, i: int) -> Vector3:
 	var n := line.size()
 	var a := Vector3.ZERO
@@ -417,7 +428,7 @@ static func _length(line: PackedVector3Array, idx) -> float:
 	return total
 
 
-## Ramer–Douglas–Peucker on (plan, top) over the indices idx: the ones to keep.
+## Simplifies vertices `idx` along `(line.x, top, line.z)` using iterative Ramer-Douglas-Peucker within `SIMPLIFY_M`.
 static func _simplify(line: PackedVector3Array, top: PackedFloat32Array, idx: Array) -> Array:
 	var pts := PackedVector3Array()
 	for i in idx:
@@ -451,7 +462,7 @@ static func _own(node: Node, owner_node: Node) -> void:
 		_own(c, owner_node)
 
 
-## The hand-picked runs' lines in 8 m cells, for "is this point on a run?".
+## Spatial hash of hand-picked run centerlines in 8 m cells for trimming overlapping street spots.
 class _RunGrid:
 	const CELL := 8.0
 	var cells := {}
@@ -473,7 +484,7 @@ class _RunGrid:
 							cells[key] = []
 						cells[key].append([a, b, c.name])
 
-	## The run p blocks (a collider from bottom to top at p's plan position), or "".
+	## Returns the name of a hand-picked run blocked by a vertical span `[bottom, top]` at `p`, or `""`.
 	func blocking(p: Vector3, bottom: float, top: float) -> String:
 		var key := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
 		for seg in cells.get(key, []):

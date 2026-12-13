@@ -1,26 +1,36 @@
 extends "res://scripts/ride_mode.gd"
-## A freeride (task P4, out of scripts/ride.gd): a judged event that rides a face from a start gate to a finish arch, with
-## no line to keep to, judged the Freeride World Tour's way. Straying from the line puts nobody back; only falling out of
-## the map does, to the gate, and R starts the run again there. Its judges and its runs are scripts/judged_ride.gd's, which
-## this file asks for them, so the ride has one panel and one set of runs whichever judged event it rides, as it did.
+## Ride mode for judged freeride events on an open mountain face.
+##
+## Unlike line-based courses, freeride riders may pick any route from the start
+## gate to the finish arch without off-course resets. Falling well below the
+## finish arch or pressing R restarts from the gate. Judging panels and run
+## records are shared with [code]judged_ride.gd[/code].
 
 const Course = preload("res://scripts/course.gd")
 
-const FINISH_HALF_W := 20.0 # m either side of a freeride's finish arch that counts as through it
-const ARCH_Y_M := 15.0      # m over or under the arch that counts as through it
+## Half-width in meters of the finish arch trigger plane.
+const FINISH_HALF_W := 20.0
+## Vertical tolerance in meters above or below the finish arch center.
+const ARCH_Y_M := 15.0
 
-var arch := Vector3.ZERO      # the finish arch, on the snow, and the way through it
+## World position of the finish arch on the snow.
+var arch := Vector3.ZERO
+## Horizontal forward direction passing through the finish arch.
 var arch_dir := Vector3.FORWARD
+## Snow elevation at the start gate, used to display vertical descent progress.
 var gate_y := 0.0
 
 
-## The judges and the runs, judged_ride.gd's; the whole line, for the autopilot, as the arch ends the run.
+## Initializes judging state through [code]ride.judged_ride[/code] and returns
+## the full course [param c] so the autopilot can reference it while the arch
+## determines the actual finish.
 func start(e: Dictionary, c):
 	ride.judged_ride.start(e, c)
 	return c
 
 
-## No checkpoints on a face: the run starts at the gate, and the arch is placed where the event puts it.
+## Places the rider at the start gate and records gate elevation and finish arch
+## geometry.
 func start_stage() -> void:
 	var course = ride.course
 	var gate: float = ride.active_event.get("gate_s_m", 0.0)
@@ -32,60 +42,66 @@ func start_stage() -> void:
 	arch_dir = course.direction_at(arch_s)
 
 
-## A freeride ends through the arch: across its plane, within FINISH_HALF_W of it and ARCH_Y_M of its height. Takes the
-## frame from the line's checkpoints, gates and finish.
+## Checks finish-arch crossing and out-of-bounds falls, bypassing standard
+## course checkpoints and off-line resets.
 func follow(_delta: float, _at: Dictionary) -> bool:
 	var d: Vector3 = ride.rider.global_position - arch
 	if d.dot(arch_dir) >= 0.0 and absf(d.dot(arch_dir.cross(Vector3.UP))) <= FINISH_HALF_W and absf(d.y) <= ARCH_Y_M:
 		ride.finish()
-		return true
-	if ride.rider.global_position.y < arch.y - 60.0:
+	elif ride.rider.global_position.y < arch.y - 60.0:
 		ride.start_stage()
-		return true
-	ride.hud.middle.text = ""
+	else:
+		ride.hud.middle.text = ""
 	return true
 
 
-## R: no checkpoints on a face, so the run starts again at the gate.
+## Restarts the run from the start gate, since freeride faces have no
+## checkpoints.
 func reset() -> void:
 	ride.start_stage()
 
 
-## The pause's Restart: the run again.
+## Restarts the current run from the start gate on pause-menu Restart.
 func restart() -> void:
 	ride.start_stage()
 
 
+## Delegates run scoring and medal evaluation to [code]ride.judged_ride[/code].
 func result() -> bool:
 	return ride.judged_ride.result()
 
 
+## Returns the current run label from [code]ride.judged_ride[/code].
 func stage_name() -> String:
 	return ride.judged_ride.stage_name()
 
 
+## Creates a judging watch through [code]ride.judged_ride[/code].
 func watch():
 	return ride.judged_ride.watch()
 
 
-## A face has no line to keep to, so the judges' watch doesn't follow s.
+## Returns false because freeride faces have no centerline to restrict ground
+## reuse.
 func watches_s() -> bool:
 	return false
 
 
-## The event's own: a freeride ends somewhere else on its line than the run it is on.
+## Returns an event-specific ghost key because the freeride gate and arch differ
+## from the underlying course endpoints.
 func ghost_key() -> String:
 	return "%s [%s]" % [ride.active_event.id, ride.profile.name]
 
 
-## A face has no line to mark: the gate and the arch.
+## Places only the start and finish banners into marker container [param m].
 func markers(m) -> void:
 	var course = ride.course
 	m.banner(course, ride.active_event.get("gate_s_m", 0.0), "START", Color(0.1, 0.6, 0.2))
 	m.banner(course, ride.active_event.get("arch_s_m", course.length), "FINISH", Color(0.85, 0.1, 0.1), FINISH_HALF_W)
 
 
-## The line's HUD, with how far down the face in place of how far along a line.
+## Updates the riding HUD [param h] using vertical descent from the start gate
+## to the finish arch instead of arc-length distance.
 func hud(h) -> void:
 	h.run_line("%s: %s" % [ride.active_event.name, stage_name()])
 	var down := clampf(gate_y - ride.rider.global_position.y, 0.0, gate_y - arch.y)
@@ -96,6 +112,6 @@ func hud(h) -> void:
 	h.update_trick()
 
 
-## The runs and the judges let go, judged_ride.gd's.
+## Clears shared judging state in [code]ride.judged_ride[/code].
 func end() -> void:
 	ride.judged_ride.end()
