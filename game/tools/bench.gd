@@ -5,7 +5,7 @@
 #   crystal_base  Crystal Mountain's base lodge (where the bus stops), rising 40 m toward the summit
 # Medium runs first and again last, so heat (a throttling laptop) shows as the two Medium passes
 # drifting apart. Vsync is off and the window windowed at --res (1920x1080), whatever the settings
-# file says; the file is not changed.
+# file says; the file is not changed. Each preset has its own light; SKIATTLE_LIGHT sets one for them all.
 #
 # On a display (the numbers that count):
 #   /Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/bench.gd [-- --res 1920x1080]
@@ -96,6 +96,8 @@ func _run() -> void:
 			v.window_mode = "windowed"
 			v.resolution = res
 			v.vsync = false
+			if Settings.forced_light() != "":
+				v.light = Settings.forced_light()
 			_settings.values = v
 			_settings.apply()
 			var pass_ := await _fly(stop, p, cam, terrain, path, vp_rid)
