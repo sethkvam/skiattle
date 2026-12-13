@@ -12,6 +12,7 @@ import shapely
 import trimesh
 from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient
+from trimesh.visual import TextureVisuals
 
 from config import ORIGIN_E, ORIGIN_N
 
@@ -137,18 +138,40 @@ def polygon_mesh(poly, z_bottom, z_top, wall_rgb, roof_rgb):
     return join(prism(poly, z_bottom, z_top, wall_rgb, roof_rgb)) if poly.area > 1e-9 else None
 
 
-def merge(parts):
-    parts = [p for p in parts if p is not None]
-    if not parts:
+def merge(parts, uvs=None):
+    """Mesh parts -> one Trimesh (None if empty). uvs: one (u, v) per part, which every vertex of it
+    carries as Godot's UV (a building's identity, building_id.encode)."""
+    keep = [i for i, p in enumerate(parts) if p is not None]
+    if not keep:
         return None
     vs, fs, cs, n = [], [], [], 0
-    for v, f, c in parts:
+    for i in keep:
+        v, f, c = parts[i]
         vs.append(v)
         fs.append(f + n)
         c = np.asarray(c)
         cs.append(c if c.shape[1] == 4 else np.hstack([c, np.full((len(c), 1), 255)]))
         n += len(v)
-    return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), vertex_colors=np.vstack(cs).astype(np.uint8), process=False)
+    uv = None if uvs is None else np.repeat(np.asarray([uvs[i] for i in keep], float), [len(v) for v in vs], axis=0)
+    return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False, **painted(np.vstack(cs).astype(np.uint8), uv))
+
+
+def painted(rgba, uv=None):
+    """Trimesh arguments for vertices with colours (uint8) and, where there are any, Godot UVs. trimesh
+    writes both only from a texture visual that holds the colours as an attribute, and it writes 1 - v."""
+    if uv is None:
+        return {"vertex_colors": rgba}
+    visual = TextureVisuals(uv=np.column_stack([uv[:, 0], 1.0 - uv[:, 1]]))
+    visual.vertex_attributes["color"] = rgba
+    return {"visual": visual}
+
+
+def paint_of(m):
+    """(colours, Godot UVs or None) of a mesh made with painted()."""
+    if not isinstance(m.visual, TextureVisuals):
+        return m.visual.vertex_colors, None
+    uv = m.visual.uv
+    return m.visual.vertex_attributes["color"], np.column_stack([uv[:, 0], 1.0 - uv[:, 1]])
 
 
 def flat_shaded(m):
@@ -162,9 +185,20 @@ def flat_shaded(m):
     corners = np.column_stack([faces.reshape(-1), np.repeat(q, 3, axis=0)])
     key, first, inv = np.unique(corners, axis=0, return_index=True, return_inverse=True)
     vi = key[:, 0]
-    out = trimesh.Trimesh(m.vertices[vi], inv.reshape(-1, 3), vertex_colors=m.visual.vertex_colors[vi],
-                          vertex_normals=np.repeat(fn, 3, axis=0)[first], process=False)
+    rgba, uv = paint_of(m)
+    out = trimesh.Trimesh(m.vertices[vi], inv.reshape(-1, 3), vertex_normals=np.repeat(fn, 3, axis=0)[first],
+                          process=False, **painted(rgba[vi], None if uv is None else uv[vi]))
     return out
+
+
+def strip_materials(tree):
+    """Take the placeholder material off a glTF tree whose meshes carry UVs: the game dresses them itself, and
+    with a material trimesh would read the glb back without the vertex colours that 90_preview.py reads."""
+    for key in ("materials", "textures", "images", "samplers"):
+        tree.pop(key, None)
+    for mesh in tree["meshes"]:
+        for primitive in mesh["primitives"]:
+            primitive.pop("material", None)
 
 
 def export_glb(meshes, path):
@@ -176,9 +210,37 @@ def export_glb(meshes, path):
             scene.add_geometry(flat_shaded(m), node_name=name, geom_name=name)
     if scene.geometry:
         path.parent.mkdir(parents=True, exist_ok=True)
-        scene.export(path, include_normals=True)
+        with_uv = any(isinstance(m.visual, TextureVisuals) for m in scene.geometry.values())
+        scene.export(path, include_normals=True, **({"tree_postprocessor": strip_materials} if with_uv else {}))
         return True
     return False
+
+
+def pin_import(glb, params):
+    """Make Godot import `glb` with `params` ({"meshes/force_disable_compression": "true"}), whatever the importer's
+    defaults say and whether or not the file has an .import yet. Godot fills in every option the file leaves out, and
+    reimports a glb whose .import changed. An existing file keeps its other lines. Returns whether anything changed."""
+    path = glb.with_name(glb.name + ".import")
+    lines = path.read_text().splitlines() if path.exists() else ['[remap]', '', 'importer="scene"', 'type="PackedScene"']
+    if "[params]" not in lines:
+        lines += ["", "[params]", ""]
+    changed = False
+    for key, value in params.items():
+        want = f"{key}={value}"
+        at = lines.index("[params]") + 1
+        end = next((i for i in range(at, len(lines)) if lines[i].startswith("[")), len(lines))
+        have = [i for i in range(at, end) if lines[i].startswith(key + "=")]
+        if have and lines[have[0]] != want:
+            lines[have[0]] = want
+            changed = True
+        elif not have:
+            while end > at and lines[end - 1] == "":
+                end -= 1
+            lines.insert(end, want)
+            changed = True
+    if changed or not path.exists():
+        path.write_text("\n".join(lines) + "\n")
+    return changed
 
 
 def lathe(ax_e, ax_n, rows, apex=None, seg=48):

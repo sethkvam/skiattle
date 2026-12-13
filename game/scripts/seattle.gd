@@ -20,9 +20,21 @@ const TREE_RANGE := 2600.0
 const DECIDUOUS_RANGE := 1600.0
 
 
+## The materials on the ordinary buildings and on the hand-modelled landmarks' `_facade` walls, kept so that
+## `set_facade_detail()` and `set_facade_light()` change the shader's uniforms without walking any mesh.
+var _building: ShaderMaterial
+var _landmark: ShaderMaterial
+
+
 func _ready() -> void:
 	var building := ShaderMaterial.new()
 	building.shader = load("res://shaders/building.gdshader")
+	# Landmarks modelled by hand keep their own wall colours and openings: no brick or stone tints, no arches.
+	var landmark := building.duplicate() as ShaderMaterial
+	landmark.set_shader_parameter("landmark", true)
+	_building = building
+	_landmark = landmark
+	use_settings_facade_detail()  # the preset's detail from the first frame, before Settings applies anything to the map
 	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
 	painted.vertex_color_use_as_albedo = true
 	painted.vertex_color_is_srgb = true
@@ -68,7 +80,7 @@ func _ready() -> void:
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
 		elif path.contains("_facade"):  # landmark walls carrying the procedural window grid
-			mi.material_override = building
+			mi.material_override = landmark
 		elif path.contains("backdrop"):
 			mi.material_override = backdrop
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -84,6 +96,35 @@ func _ready() -> void:
 	if settings and settings.wants_snow_surface(settings.values):
 		SnowSurface.attach(self)
 	VisualCells.attach(self)
+
+
+## The building shaders, ordinary and landmark.
+func building_materials() -> Array[ShaderMaterial]:
+	return [_building, _landmark]
+
+
+## Sets the building shader's `interiors` and `pane_wobble` (0 or 1) on both materials: what Settings gives
+## each preset (`facade_detail()`).
+func set_facade_detail(detail: Dictionary) -> void:
+	for mat in building_materials():
+		for key in ["interiors", "pane_wobble"]:
+			if detail.has(key):
+				mat.set_shader_parameter(key, float(detail[key]))
+
+
+## Sets `set_facade_detail()` from the Settings autoload's current preset, if it has loaded.
+func use_settings_facade_detail() -> void:
+	var settings := get_node_or_null("/root/Settings")
+	if settings != null and settings.has_method("facade_detail") and not settings.values.is_empty():
+		set_facade_detail(settings.facade_detail())
+
+
+## Sets how many rooms have their lights on and how brightly they shine, on both materials. `lit_energy` is 0 until
+## V6 lights the city; it needs no walk over the meshes.
+func set_facade_light(lit_fraction: float, lit_energy: float) -> void:
+	for mat in building_materials():
+		mat.set_shader_parameter("lit_fraction", lit_fraction)
+		mat.set_shader_parameter("lit_energy", lit_energy)
 
 
 # Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).
