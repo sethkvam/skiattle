@@ -168,6 +168,12 @@ got = lay(rows(HOUSE, FLUSH, is_part={1: True}, top={1: 90.0}))
 check("a taller tier flush on the wall lifts the wall's top where it stands, and only there",
       sorted((q["at"][0], q["wall_top_y"]) for q in got.sites) == [(15.2, 60.0), (24.8, 90.0)])
 check("a tier set back from the wall does not", [q["wall_top_y"] for q in lay(rows(HOUSE, TIER, is_part={1: True}, top={1: 90.0})).sites] == [60.0, 60.0])
+# The ground at 62 buries the footprint's own roof (60) while the tier flush on its second stretch (90) would lift wall_top_y to 90
+# and let low_wall pass: both stretches are rejected as buried_wall. The test above shows the lift on the same wall over flat 50 ground.
+got = lay(rows(HOUSE, FLUSH, is_part={1: True}, top={1: 90.0}), ground=lambda x, n: np.full(np.broadcast(np.asarray(x, float), np.asarray(n, float)).shape, 62.0))
+found = {k: v for k, v in got.reject_counts.items() if v}
+check(f"a wall whose own roof the ground buries is rejected under a taller flush tier, not lifted (got {found}, {len(got.sites)} sites)",
+      found == {"upper_tier": 1, "buried_wall": 2} and not got.sites)
 rejects_one("a short wall", "short_wall", lay(rows(HOUSE, box(40, 9, 44, 20))), sites=2)
 rejects_one("a corner a neighbour's bay covers", "unsupported_corner", lay(rows(HOUSE, box(28.4, 5, 30, 8.9))))
 rejects_one("a corner whose ground falls below the wall", "unsupported_corner",

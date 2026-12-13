@@ -104,8 +104,8 @@ GATES = {"gate", "lift_gate", "swing_gate", "sliding_gate", "entrance"}
 ROW_REASONS = ("replaced_row", "hanging", "upper_tier")
 ZONES = ("facade_landmark", "landmark_model", "secret_door", "secret_hole", "street_spot", "feature", "bus_stop", "course",
          "gate", "entrance", "intersection", "path", "barrier", "water")
-REASONS = ROW_REASONS + ZONES + ("missing_data", "short_wall", "unsupported_corner", "narrow_sidewalk", "steep", "low_wall",
-                                 "duplicate")
+REASONS = ROW_REASONS + ZONES + ("missing_data", "short_wall", "unsupported_corner", "narrow_sidewalk", "steep", "buried_wall",
+                                 "low_wall", "duplicate")
 ROOF_REASONS = ("duplicate", "small", "buried")
 
 
@@ -357,6 +357,9 @@ def build(b, streets, roads, zones, ground, sea_y=-np.inf, sidewalks=()):
         clear[i] = dist
     rule("narrow_sidewalk", clear < DEPTH_M + WALK_M)
     rule("steep", np.maximum(np.abs(along), np.abs(away)) > STEEP)
+    # The footprint the wall was cut from has its roof under the ground there: only a taller part shows, up to FLAT_M or more off
+    # the line, with a colour and sometimes an ID of its own, so no site of this wall can match the mesh. Judged before the lift.
+    rule("buried_wall", b.top[s.row] <= foot.max(0))
     rule("low_wall", top - np.maximum(foot[0], foot[2]) < WALL_MIN_M)
 
     pave = np.full(len(why), np.nan)

@@ -712,7 +712,7 @@ to come (tasks V14 and V7). Nothing in the game reads it yet. `pipeline/57_stree
 runs last in `make city` and writes only `game/assets/street_sites/`: one JSON file per 1,024 m tile (16 by 16 of the 64 m
 cells), `index.json` and an empty `.gdignore`, which keeps Godot from importing the folder's JSON as resources. It is generated
 data like the building tiles, so git ignores it: `make city FROM=57` builds it alone. A run leaves alone each file whose bytes
-are already there. Seattle has 222,475 sites on 140,920 buildings, and 141,178 roofs, in 51,290 cells packed into 396 tiles:
+are already there. Seattle has 222,428 sites on 140,910 buildings, and 141,158 roofs, in 51,280 cells packed into 396 tiles:
 130.3 MB, 125 MB on an APFS disk.
 
 **A candidate** is a stretch of outside wall whose middle looks straight at a street, within 24 m and 28° (the reach of V3's
@@ -738,7 +738,8 @@ OSM's. Each of the 460,379 candidates is a site or is counted once, under the fi
 | `unsupported_corner` | 2,113 | Another building in the 1.6 m in front of it, or an end where the ground falls below the wall's foot |
 | `narrow_sidewalk` | 21,114 | Under 2.82 m to the kerb: V3's deepest piece (1.6 m) and the 48 in (1.22 m) that [PROWAG R302.2](https://www.access-board.gov/prowag/technical.html) keeps clear for walking |
 | `steep` | 47,639 | Over 40 % on the engine's ground, along the wall or away from it: V3's limit for a drift, 1.6 m over 4 m |
-| `low_wall` | 2,037 | Under 3 m of wall over the ground at its higher end, counting a taller tier flush on the wall (`wall_top_y`) |
+| `buried_wall` | 262 | The roof of the footprint the wall was cut from is at or under the ground at its foot, so only a taller part on it shows, up to 0.6 m off the wall's line and in a colour and sometimes an ID of its own. Judged before `wall_top_y`'s lift below |
+| `low_wall` | 1,822 | Under 3 m of wall over the ground at its higher end, counting a taller tier flush on the wall (`wall_top_y`) |
 | `duplicate` | 1 | Within 1 m of another site that faces the same way |
 
 **Four places**, as squares round a Godot point (x, z), from `90_preview.py --sites`:
@@ -767,12 +768,12 @@ key: `schema_version` 1, `cell_m` 64.0, `origin_xz` [0.0, 0.0] and `units` "m". 
 | `at`, `normal`, `width_m` | The middle of the stretch at the wall's foot, the way out of the wall (x, z), and the length usable |
 | `wall_xz`, `wall_top_y` | The whole wall's ends (x, z, x, z) and the y of the highest roof on the wall at the stretch's middle: the building's own, or a taller tier standing flush on that wall |
 | `slope_along`, `slope_out` | Rise over run of the engine's ground: from `wall_xz`'s first end to its second, and away from the wall |
-| `clearance_m`, `sidewalk_m` | To the nearest kerb, up to 12 m, and to a mapped sidewalk's middle, null where none is within 12 m (100,695 sites) |
-| `uncertain` | The clearance is within 1.5 m of the limit, as far as the lidar and OSM can differ (`config.py`): 12,245 sites |
+| `clearance_m`, `sidewalk_m` | To the nearest kerb, up to 12 m, and to a mapped sidewalk's middle, null where none is within 12 m (100,688 sites) |
+| `uncertain` | The clearance is within 1.5 m of the limit, as far as the lidar and OSM can differ (`config.py`): 12,240 sites |
 
 A roof has `id`, `building_id`, `building_class`, `at` (the middle of a free circle, at the roof's y), `radius_m`, `area_m2`,
-`free_m2` (1 m in from its edge and clear of the tiers on it), `tier` and every cell it covers, `cells` (60,495 cover more than
-one). Only buildings with a site have them. 455 had under 12 m² free, 97 the hillside comes through or within 0.3 m of, and 7
+`free_m2` (1 m in from its edge and clear of the tiers on it), `tier` and every cell it covers, `cells` (60,484 cover more than
+one). Only buildings with a site have them. 453 had under 12 m² free, 97 the hillside comes through or within 0.3 m of, and 7
 are tiers `30_buildings.py` cut twice. `index.json` has `format_version`, `grid`, `shard_m` (1,024) and `tile_cells` (16), the
 origin, the counts, `cells` (the number of them) and `tiles` as `[tx, tz, cells, sites, roofs, mask]`, and the SHA-256 of every
 file read. It is written last, so a folder with an index is whole.
@@ -787,7 +788,7 @@ mask[63 - (b >> 2)].hex_to_int() >> (b & 3) & 1
 ```
 
 The last digit is cells 0 to 3 of the first row, and the first digit is cells 12 to 15 of the last. A digit at a time is needed
-because the whole number is four times as wide as a GDScript `int`. The 396 masks have 51,290 bits set, one for each cell.
+because the whole number is four times as wide as a GDScript `int`. The 396 masks have 51,280 bits set, one for each cell.
 
 **For V7.** Read the index first. Where it is missing, or `VisualCells.mismatch(index)` or its `format_version` or origin isn't
 what is expected, dress nothing and leave the plain facades. A tile that isn't listed has no sites, and neither has a cell
@@ -805,12 +806,11 @@ same bytes, and `seattle.tscn`, `heights.exr`, the terrain and the building, tre
 before and after.
 
 **Against the building meshes** (V5's export and these sites from one checkout, 2026-12-12), each site's middle was looked up
-among the mesh walls within 0.15 m that face its way and stand at its height. All 222,475 sites name a building that is in the
-tiles, and all 141,178 roofs a building and class that are. 222,436 sites have a wall there with their ID, class and colour,
-3,256 of them on buildings of several rows (setbacks and parts) and 9,558 on buildings whose roof crosses a tile's edge. 39
-don't: 8 have the ID and class but another colour, and 31 have no wall that near. At all 39 the ground is higher than the roof
-of the footprint the site was cut from, and what stands there is a taller part, up to 0.6 m off that line, with a colour of its
-own and on two of them an ID of its own. `wall_top_y` counts that part; `facade_rgba` and `at` are still the buried wall's (Known limits).
+among the mesh walls within 0.15 m that face its way and stand at its height (from its foot up). All 222,428 sites have a wall
+there with their ID, class and colour (100 %), 3,256 of them on buildings of several rows (setbacks and parts) and 9,558 on
+buildings whose roof crosses a tile's edge, and under every one of the 141,158 roofs there is a mesh roof within 0.15 m of
+its height with its ID and class (100 %). Before `buried_wall`, 39 of 222,475 sites didn't match: 8 with the ID and class but
+another colour and 31 with no wall that near, all on a footprint whose own roof the ground had buried.
 
 Known limits:
 
@@ -819,8 +819,9 @@ Known limits:
   wider, since few streets have a tagged width. `uncertain` marks the clearances that could be wrong for it.
 - **Trees, poles and parked cars aren't looked at.** V7 checks its signs against the crowns.
 - **Steep is the game's steep.** The 3× relief turns down walls on James Street that a real shop stands on.
-- **43 sites are on a wall the hill has buried.** The footprint's own roof is at or under `at`'s y, and only a taller part on it shows.
-  39 of them don't meet a mesh wall of their colour (above). V14 has still to reject them or give them the tier's wall.
+- **A wall the hill has buried is left out,** not dressed: `buried_wall` turned down 262 candidates, 47 of them sites that
+  `low_wall` had kept. A wall whose own roof is above the ground only at its ends or middle is kept, and so is the lift of
+  `wall_top_y` where that roof shows.
 - **Only the two bus stops in `buses.json` are kept clear,** not the 3,190 OSM maps.
 
 ### Built features
