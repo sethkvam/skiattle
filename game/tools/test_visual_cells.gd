@@ -9,13 +9,15 @@
 #   - a worker thread's answers, real cameras swapped in the viewport, the graphics presets, and leaving the tree,
 #     also with 80 ms worker tasks in flight that the provider waits for in cancel();
 #   - a camera frame that isn't a number, a long frame that isn't a jump, request_replan(), is_settled() when off, and
-#     a tight cap with the camera dithering over a tie.
+#     a tight cap with the camera dithering over a tie, and over load_m;
+#   - V14's index.json and its masks, where this checkout has built the street sites.
 #   godot --headless --path game --script res://tools/test_visual_cells.gd
 extends SceneTree
 
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
 
+const SITES := "res://assets/street_sites"  # V14's, generated
 const DT := 1.0 / 60.0
 const BYTES := 1000  # what each fixture cell says it weighs
 const LATE := 7  # updates a build takes
@@ -141,6 +143,7 @@ func _run() -> void:
 	_stale()
 	_cap()
 	_cap_hold()
+	_cap_hold_at_load()
 	_far_cells()
 	await _threads()
 	await _cameras()
@@ -289,6 +292,41 @@ func _contract() -> void:
 	carried.header = index
 	_check("a provider whose header is index-shaped registers", carried_cells.add_provider(&"index", carried))
 	carried_cells.free()
+	_street_sites()
+
+
+## The index V14 wrote for this checkout, where there is one: its header is this contract, each tile's mask holds as many
+## cells as the tile says, and a tile's own cells are the ones its mask names. Generated data, so a checkout without it passes.
+func _street_sites() -> void:
+	if not FileAccess.file_exists(SITES.path_join("index.json")):
+		print("no street sites built here (make city FROM=57): their header isn't checked")
+		return
+	var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SITES.path_join("index.json")))
+	var why := VisualCells.mismatch(index)
+	var cells := 0
+	var bad := 0
+	for t: Array in index.tiles:
+		var mask: String = t[5]
+		var on := 0
+		for bit in 256:
+			on += _masked(mask, bit)
+		cells += on
+		bad += int(on != int(t[2]) or mask.length() != 64)
+	var first: Array = index.tiles[0]
+	var tile: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SITES.path_join("tile_%d_%d.json" % [first[0], first[1]])))
+	for dz in 16:
+		for dx in 16:
+			var cell := Vector2i(int(first[0]) * 16 + dx, int(first[1]) * 16 + dz)
+			bad += int(tile.cells.has("%d,%d" % [cell.x, cell.y]) != (_masked(first[5], dz * 16 + dx) == 1)
+					or VisualCells.tile_of(cell) != Vector2i(int(first[0]), int(first[1])))
+	_check("the street sites' index: mismatch() \"%s\", and \"%s\" for a tile; %d cells in %d tiles' masks, %d wrong"
+			% [why, VisualCells.mismatch(tile), cells, index.tiles.size(), bad],
+			why == "" and VisualCells.mismatch(tile) == "" and cells == int(index.cells) and bad == 0)
+
+
+## Bit `bit` of a street-site tile's mask, as README "Street sites" gives its order.
+func _masked(mask: String, bit: int) -> int:
+	return mask[63 - (bit >> 2)].hex_to_int() >> (bit & 3) & 1
 
 
 ## Updates along `points` at `speed` m/s and returns what broke, after each update, of the rules that always hold.
@@ -506,6 +544,35 @@ func _cap_hold() -> void:
 	_ride(s, [Vector2(400, 0)], 25.0)
 	_settle(s)
 	_check("and walking 400 m on, the cells follow: the nearest 12 held again", f.shown.size() == 12 and _nearest(f, Vector2(400, 0), 16.0 + VisualCells.HOLD_M))
+	s.world.free()
+
+
+## The same with the cap binding at `load_m` itself: a 10 m dither carries cells over that distance and back, and held
+## cells keep their place in the band up to `unload_m`.
+func _cap_hold_at_load() -> void:
+	var f := Fixture.new()
+	f.load_m = 160.0
+	f.unload_m = 224.0
+	var a := Vector2(27, 32)
+	var b := Vector2(37, 32)
+	var s := _setup(f, a)
+	s.cells.max_resident = 28
+	s.cells.prefetch_s = 0.0
+	_settle(s)
+	var start := f.shown.duplicate()
+	var crossed := 0
+	for c: Vector2i in start:
+		crossed += int(_distance(a, c) < f.load_m and _distance(b, c) >= f.load_m)
+	var builds: int = s.cells.stats.builds
+	var plans: int = s.cells.stats.plans
+	var broken := PackedStringArray()
+	for i in 12:
+		broken.append_array(_ride(s, [b, a], 25.0))
+	var st: Dictionary = s.cells.stats
+	_check("a cap of 28 with the camera dithering 10 m, %d of its cells crossing load_m, %d plans: %d cells built, %d taken down, %d cancelled"
+			% [crossed, st.plans - plans, st.builds - builds, st.evicts, st.cancels],
+			start.size() == 28 and crossed > 0 and st.plans - plans >= 12 and st.builds == builds and st.evicts == 0 and st.cancels == 0
+			and f.shown == start and broken.is_empty())
 	s.world.free()
 
 
@@ -760,6 +827,14 @@ func _bad_frames() -> void:
 	s.probe.position = Vector3(32.0, 50.0, 32.0)
 	_settle(s)
 	_check("a camera that starts with no position builds nothing until it has one, and then fills", idle and _right_cells(s))
+	# A minute without a position counts as LOST_MAX_S: coming back 2 km away is a jump, not a minute's travel.
+	s.probe.position = Vector3(NAN, 50.0, 32.0)
+	for i in 60:
+		s.cells.update(1.0)
+	s.probe.position = Vector3(2032.0, 50.0, 32.0)
+	_step(s)
+	_check("2 km on after 60 s without a position: %d jump, velocity %.1f m/s" % [s.cells.stats.jumps, s.cells.velocity.length()],
+			s.cells.stats.jumps == 1 and s.cells.velocity == Vector2.ZERO)
 	s.world.free()
 
 	# A long frame is not a jump: 75 m in a 3 s hitch is 25 m/s. A teleport still is one, however long the frame.
@@ -806,6 +881,11 @@ func _replan_and_settled() -> void:
 			% [f.built.size() + other.built.size(), s.cells.stats.evicts],
 			unsettled and missed and asked and f.shown.has(Vector2i(0, 1)) and f.shown.has(Vector2i(0, 0)) and other.shown.has(Vector2i(1, 0))
 			and f.built.size() == 2 and other.built.size() == 1 and s.cells.stats.evicts == evicts and f.freed == 0 and other.freed == 0)
+	f.cells.erase(Vector2i(0, 1))  # and one the provider no longer has goes, though the camera stands beside it
+	s.cells.request_replan()
+	_settle(s)
+	_check("and a held cell the provider no longer has is taken down, alone", f.shown.keys() == [Vector2i(0, 0)] and f.freed == 1
+			and other.shown.has(Vector2i(1, 0)) and s.cells.stats.evicts == evicts + 1)
 	s.world.free()
 
 	# is_settled() with nothing to wait for: no provider, or switched off.

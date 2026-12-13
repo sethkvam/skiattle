@@ -132,9 +132,17 @@ building tile (349,720 vertices). Every colour and UV came back from Godot uncha
 - **Contact follows the rider's ground (V11).** Tracks sit on `rider.global_position` and `rider.ground_normal`, so they
   work on bridges, piers, roofs and built features. They wrap in a ring and never stop at a full buffer.
 - **Cells are 64 m (V12).** `floor(x / 64)` on world X and Z lines up with the 1,024 m tree tiles and `TreeCollision`'s
-  64 m cells. 128 m also divides a tile and may be used if V12 measures it faster. V3's 96 m stands don't divide one.
-- **Sites are a file beside the city (V14).** `pipeline/57_street_sites.py` runs after the export and writes only
-  `game/assets/street_sites/`. The scene, heights and collision stay byte for byte as they were.
+  64 m cells. V3's 96 m stands don't divide one.
+- **One grid header, under `grid` (V12, V14).** Every file keyed by cell carries
+  `"grid": {"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}`, and a reader refuses it unless
+  `VisualCells.mismatch(file)` is empty. A file's own layout version (`format_version`) and CRS origin stay outside `grid`.
+- **Sites are files beside the city (V14).** `pipeline/57_street_sites.py` runs after the export and writes only
+  `game/assets/street_sites/`. The scene, heights and collision stay byte for byte as they were. The 64 m cells are packed
+  16 by 16 into 1,024 m tiles, `tile_<tx>_<tz>.json` with `tx = floor(cx / 16)`, beside `index.json` and an empty `.gdignore`
+  that keeps Godot from importing them.
+- **The index answers `has_cell()` (V14, V7).** Its `tiles` are `[tx, tz, cells, sites, roofs, mask]`. `mask` is 256 bits as 64
+  lowercase hex digits, most significant first, with bit `(cz - tz * 16) * 16 + (cx - tx * 16)` set for each cell that has a
+  site or a roof. V7 keeps the masks in memory and opens a tile only to build one of its cells.
 
 ## Handoff between agents
 

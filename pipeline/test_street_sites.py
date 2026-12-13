@@ -13,7 +13,6 @@ from types import SimpleNamespace
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))                       # -I leaves this folder off the path
 
-import geopandas as gpd
 import numpy as np
 import shapely
 import trimesh
@@ -23,7 +22,7 @@ spec = importlib.util.spec_from_file_location("street_sites", HERE / "57_street_
 S = importlib.util.module_from_spec(spec)
 sys.modules["street_sites"] = S
 spec.loader.exec_module(S)
-from config import CRS, ORIGIN_E, ORIGIN_N
+from config import ORIGIN_E, ORIGIN_N
 
 failures = []
 
@@ -233,7 +232,7 @@ two = lay(b, {k: v[::-1] for k, v in zones.items()}, streets=SimpleNamespace(lin
 
 def files_of(got):
     tiles = S.shards(got)
-    return {c: S.dump(v) for c, v in tiles.items()} | {"index": S.dump(S.index_of(got, tiles, {"b": "2", "a": "1"}, S.CLASS_CODES)), "bad": S.dump(got.rejects)}
+    return {c: S.dump(v) for c, v in tiles.items()} | {"index": S.dump(S.index_of(got, tiles, {"b": "2", "a": "1"})), "bad": S.dump(got.rejects)}
 
 
 check("reordered input gives the same files, byte for byte", files_of(one) == files_of(two) and len(one.sites) > 4 and len(one.rejects) > 2)
@@ -249,6 +248,21 @@ check("the index lists each tile with its cells, sites and roofs", index["cells"
       and sum(t[3] for t in index["tiles"]) == index["sites"] and sum(t[4] for t in index["tiles"]) == index["roofs"]
       and [t[:2] for t in index["tiles"]] == sorted(t[:2] for t in index["tiles"]))
 
+# The mask: each tile's 256 cells, every bit against the cells its file has, read the way README tells V7 to.
+packed = S.shards(one)
+wrong = []
+for tx, tz, *_, mask in index["tiles"]:
+    for cz in range(tz * 16, tz * 16 + 16):
+        for cx in range(tx * 16, tx * 16 + 16):
+            bit = (cz - tz * 16) * 16 + (cx - tx * 16)
+            if bool(int(mask[63 - bit // 4], 16) >> bit % 4 & 1) != (f"{cx},{cz}" in packed[tx, tz]["cells"]):
+                wrong.append((cx, cz))
+check("each tile's mask is 64 lowercase hex digits, every one of its 256 bits right", not wrong and len(index["tiles"]) > 1 and all(
+    len(t) == 6 and len(t[5]) == 64 and set(t[5]) <= set("0123456789abcdef") and int(t[5], 16).bit_count() == t[2] for t in index["tiles"]))
+check("the mask's corners, worked by hand, on both sides of zero", S.cell_mask((0, 0), ["0,0"]) == "0" * 63 + "1"
+      and S.cell_mask((0, 0), ["15,0", "0,1"]) == "0" * 59 + "18000" and S.cell_mask((-1, -1), ["-1,-1"]) == "8" + "0" * 63
+      and S.cell_mask((-1, 0), ["-16,0", "-13,0"]) == "0" * 63 + "9" and S.cell_mask((2, -3), []) == "0" * 64)
+
 # --- writing: never through a link into another checkout
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp).resolve()
@@ -258,7 +272,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (mine / "assets").mkdir(parents=True)
     out = mine / "assets" / "street_sites"
     out.symlink_to(main / "assets" / "street_sites")
-    done = S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine)
+    done = S.write(one, {"a": "1"}, out, mine)
     check("a linked folder becomes this checkout's own", not out.is_symlink() and (out / "index.json").exists())
     check("and the main checkout's is untouched", [p.name for p in (main / "assets" / "street_sites").iterdir()] == ["index.json"]
           and (main / "assets" / "street_sites" / "index.json").read_text() == "main's")
@@ -274,18 +288,18 @@ with tempfile.TemporaryDirectory() as tmp:
     stamp = {p.name: p.stat().st_mtime_ns for p in out.glob("tile_*.json")}
     (out / "cell_99_99.json").write_text("stale")
     (out / "tile_99_99.json").write_text("stale")
-    again = S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine)
+    again = S.write(one, {"a": "1"}, out, mine)
     check("a second write gives the same files and clears the stale ones", {p.name: p.read_bytes() for p in out.iterdir()} == before
           and (again.written, again.kept, again.removed) == (0, done.tiles, 2))
     check("and leaves a tile whose bytes are unchanged unwritten", {p.name: p.stat().st_mtime_ns for p in out.glob("tile_*.json")} == stamp)
     first = next(iter(S.shards(one)))
     (out / f"tile_{first[0]}_{first[1]}.json").write_text("changed")
-    check("a tile that differs is written again", S.write(one, {"a": "1"}, S.CLASS_CODES, out, mine).written == 1
+    check("a tile that differs is written again", S.write(one, {"a": "1"}, out, mine).written == 1
           and {p.name: p.read_bytes() for p in out.iterdir()} == before)
     (tmp / "linked").mkdir()
     (tmp / "linked" / "assets").symlink_to(main / "assets")
     try:
-        S.write(one, {}, S.CLASS_CODES, tmp / "linked" / "assets" / "street_sites", tmp / "linked")
+        S.write(one, {}, tmp / "linked" / "assets" / "street_sites", tmp / "linked")
         check("a linked parent folder stops the write", False)
     except SystemExit:
         check("and leaves the main checkout alone", (main / "assets" / "street_sites" / "index.json").read_text() == "main's")
@@ -306,37 +320,5 @@ with tempfile.TemporaryDirectory() as tmp:
           and S.rel(tmp / "mine" / "data" / "out" / "buildings.gpkg", tmp / "main") == "data/out/buildings.gpkg")
     check("one outside the checkout is named by where it is", S.rel(tmp / "elsewhere.txt", tmp / "mine") == (tmp / "elsewhere.txt").as_posix())
 
-# --- identity: docs/V3-ROLLOUT.md, "Building attributes", and pipeline/building_id.py once V5 lands
-TOP_WAY = 1568982153                                 # the highest OSM way in buildings.gpkg, from the rollout plan
-check("a way's ID is the way", S.building_id("52781661", (0, 0)) == 52781661 and S.building_id(TOP_WAY, (0, 0)) == TOP_WAY)
-fixed = S.building_id(float("nan"), (550240.4, 5271616.2))
-check("a row without one gets the same 31 bits each time, above every way", fixed == 0x60000000 | (S.zlib.crc32(b"550240,5271616") & 0x1FFFFFFF)
-      and fixed == S.building_id(None, (550239.9, 5271615.8)) and TOP_WAY < 0x60000000 <= fixed < 1 << 31)
-for bid in (TOP_WAY, fixed, (1 << 31) - 1):
-    for code in S.CLASS_CODES.values():
-        u, v = np.float32(bid & 0xFFFF), np.float32((bid >> 16) << 3 | code)
-        check(f"ID {bid} and class {code} fit two float32 channels", (int(v) >> 3 << 16 | int(u), int(v) & 7) == (bid, code))
-
-
-def at(g):
-    return shapely.transform(g, lambda c: c + [ORIGIN_E, ORIGIN_N])
-
-
-# a footprint and its tier; a relation's and its tier; an outline's two parts; another relation
-frame = gpd.GeoDataFrame({
-    "osm_way_id": ["7", "7", None, None, "21", "22", None], "is_part": [False, True, False, True, True, True, False],
-    "base": [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 2.5], "uphill": [1.5, 1.5, 2.5, 2.5, 3.5, 3.5, 2.5],
-    "geometry": [at(g) for g in (box(0, 0, 9, 9), box(2, 2, 5, 5), box(20, 0, 29, 9), box(22, 2, 25, 5), box(40, 0, 44, 9), box(44, 0, 49, 9),
-                                 box(60, 0, 69, 9))]}, crs=CRS)
-outlines = gpd.GeoDataFrame({"osm_way_id": ["20"], "geometry": [at(box(39, -1, 50, 10))]}, crs=CRS)
-ids = S.building_ids(frame, outlines)
-check("a building's tiers and parts share its ID", ids[0] == ids[1] == 7 and ids[2] == ids[3] >= 0x60000000 and ids[4] == ids[5] == 20)
-check("and no two buildings do", len(set(ids)) == 4)
-if S.shared_id:
-    rule = S.shared_id
-    check("building_id.py has the same classes", rule.CLASS_CODES == S.CLASS_CODES)
-    check("and gives the same IDs", list(rule.building_ids(frame, outlines)) == list(ids))
-
-print(f"test_street_sites: {'all pass' if not failures else f'{len(failures)} failed'}"
-      f" ({'compared with' if S.shared_id else 'no'} building_id.py)")
+print(f"test_street_sites: {'all pass' if not failures else f'{len(failures)} failed'}")
 sys.exit(1 if failures else 0)

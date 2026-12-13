@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: City map
 Needs: V3
-Branch: fix/v14-street-sites-review
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -105,7 +105,8 @@ Branch `fix/v14-street-sites-review`, from `feat/v14-street-sites` at 9dc605a.
   is a link into the main checkout is replaced by the checkout's own before anything is written.
 - **A `data/` that is a link or junction.** Source paths are named from the checkout's root as written, and by where they lead only
   where that fails, so a worktree's linked `data/` no longer raises `ValueError` at the hashing step. A test builds one.
-- **Bus stops: 15 m, not 8.** `STOP_M` is `maps.gd:22`'s `STOP_RADIUS`; `tools/check_copies.py` now keeps the two equal (17 copies).
+- **Bus stops: 15 m, not 8.** `STOP_M` is `maps.gd:22`'s `STOP_RADIUS`; `tools/check_copies.py` now keeps the two equal (one of the
+  66 copies it checks, in 72 places, once V5's are merged).
   4 candidates now fail as `bus_stop`, and no site's middle is within 15.6 m of one of the 3 stops.
 - **`wall_top_y`.** It is the highest roof on the wall at the stretch's middle, so a taller tier standing flush on it counts; a tier
   set back doesn't. `low_wall` reads the same height (2,122 to 2,037). `shapely.ops` is imported where `substring` uses it.
@@ -116,3 +117,24 @@ Branch `fix/v14-street-sites-review`, from `feat/v14-street-sites` at 9dc605a.
   98 sites, houses 23, the junction 138, Cal Anderson Park 101.
 - **Checks.** `tools/test_tools.sh`: "test_tools: all pass". `tools/tracker.sh check`: "tracker: ok (128 tasks)".
   `tools/validate.sh quick`: "validate: ok (quick) in 149 s, load 8.93". Nothing a ride reads has changed, so no ride runs.
+
+### 2026-12-12 — Wave 1 integration
+
+Merged into `chore/v3-rollout-review` with V10, V12 and V5, and built again there after V5's export (100.9 s).
+
+- **One rule for the ID.** The copy of `building_id.py` is gone: the step imports V5's, and the tests of the rule are V5's
+  `test_building_id.py`. The counts are the same as under "Review fixes": 222,475 sites, 141,178 roofs, 51,290 cells, 396 tiles.
+- **A mask for each tile.** `index.json`'s `tiles` are `[tx, tz, cells, sites, roofs, mask]`, 256 bits as 64 hex digits, so V7's
+  `has_cell()` needs only the index. README "Street sites" gives the bit order. `test_street_sites.py` checks every bit on its
+  fixtures. On the map, 51,290 bits are set and none of the 101,376 disagrees with its tile's file.
+- **The fourth box stays open.** Checked against the meshes of the merged export, at the wall within 0.15 m of each site's middle:
+  - `building_id`: in the tiles for all 222,475 sites and all 141,178 roofs, and right at each of the 222,444 walls found.
+  - ID, class and colour together: 222,436 sites, with 3,256 on buildings of several rows and 9,558 on ones whose roof crosses a tile's edge.
+  - 8 sites have the wrong `facade_rgba`, and 31 have no wall that near.
+- **Why.** On 43 sites the ground is at or over the roof of the footprint the site was cut from. `low_wall` keeps them because
+  `wall_top_y` counts a taller tier standing flush on the wall. The tier is what shows, up to 0.6 m off the line, with its
+  own colour and on two sites its own ID. 4 of the 43 match because the tier has the same colour; the other 39 are the 8 and the 31. Either reject a site whose own wall
+  is under the ground, which loses 43, or cut it from the tier's wall. Then run the comparison again and tick the box.
+- **Checks on the merge, for all four tasks.** `tools/validate.sh --only settings,snow,visual_cells,walker,facades`: `validate: partial: 5
+  steps passed in 127 s, load 5.45`. `tools/validate.sh quick`: `validate: ok (quick) in 139 s, load 6.44`. `tools/test_tools.sh`:
+  `test_tools: all pass`. `check_scenes.py`: ok. `tools/tracker.sh check`: `tracker: ok (128 tasks)`. No display ran.

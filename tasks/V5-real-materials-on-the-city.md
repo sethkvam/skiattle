@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Look
 Needs: V3, V9
-Branch: fix/v5-building-facade-review
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -145,3 +145,14 @@ passed in 105 s`. `tools/test_tools.sh`: `test_tools: all pass`. `check_copies.p
 `(cd pipeline && ../.tools/env/bin/python 50_export_engine.py --buildings-only) && make import city-scene`, about 3 minutes,
 and so does any worktree cloned before that: the export also writes each tile's `.import`, and the import applies it. Without it every building shows as a neutral wall and `facades` fails with
 that command.
+
+### 2026-12-12 — Wave 1 integration
+
+Merged into `chore/v3-rollout-review` with V10, V12 and V14, and the buildings exported again from the merge (58 s).
+
+- **Distinct building IDs after the review's fixes: 274,826 in the 236 tiles, of 274,966 over the 276,295 rows.** Both are what they were
+  before: joining nested outlines moved no count on this map. 392 of the IDs in the tiles are made from a centroid.
+- **Headroom.** The highest OSM way here, 1,568,982,153, is 2.6 % below `ASSIGNED` (0x60000000). The README says what happens when a newer
+  extract passes it.
+- `test_facades.gd` points `Settings.path` at its scratch folder, as `test_settings.gd` does.
+- `check_copies.py` reads 66 copies in 72 places with V14's.

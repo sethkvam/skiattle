@@ -21,8 +21,8 @@ grid header of the index and of every tile is V12's contract (VisualCells.mismat
 .gdignore: Godot doesn't import it. README, "Street sites", gives the schema. `--rejects` also writes the rejected
 candidates, for 90_preview.py's overlay; nothing else is written outside game/assets/street_sites/.
 
-The building ID and class come from pipeline/building_id.py (V5), which writes them into the meshes. Without
-that file the copies below give the same ones, and test_street_sites.py compares the two when it is there.
+The building ID and class come from pipeline/building_id.py and 50_export_engine.py's facade() (V5), which the export writes
+into the meshes.
 """
 import argparse
 import hashlib
@@ -42,14 +42,8 @@ import shapely
 import shapely.ops
 from scipy.spatial import cKDTree
 
+from building_id import CLASS_CODES, building_ids, part_outlines
 from config import CRS, ORIGIN_E, ORIGIN_N, OUT, ROOT, WORK, XMIN, YMAX, engine_y, structure_top
-
-try:
-    import building_id as shared_id   # V5's, once it lands
-except ModuleNotFoundError as err:
-    if err.name != "building_id":
-        raise
-    shared_id = None
 
 FORMAT_VERSION = 1      # of these files' layout: raise it when a field changes meaning
 # The grid every cell-keyed file shares (V12's VisualCells.CONTRACT, which mismatch() checks key by key): written whole into
@@ -117,83 +111,6 @@ ROOF_REASONS = ("duplicate", "small", "buried")
 
 # Where a circle's ground is read: its centre, and eight points each at half its radius and on it.
 RING = np.array([(0.0, 0.0)] + [(k * np.cos(a), k * np.sin(a)) for k in (0.5, 1.0) for a in np.arange(8) * np.pi / 4])
-
-
-# ---------------------------------------------------------------- identity ---
-
-# The rule of pipeline/building_id.py (V5), word for word where it matters, for a checkout without that file.
-
-CLASS_CODES = {"landmark": 0, "blank": 1, "house": 2, "midrise": 3, "curtain": 4}
-ASSIGNED = 0x60000000   # an ID made from a centroid: above every OSM way so far, and still 31 bits
-ID_END = 1 << 31
-
-
-def way_number(osm_way_id):
-    try:
-        way = int(osm_way_id)
-    except (TypeError, ValueError):    # None, NaN, ""
-        return None
-    return way if way > 0 else None
-
-
-def building_id(osm_way_id, centroid):
-    """A building's 31-bit ID: its OSM way, or without one (a relation's) ASSIGNED and the low 29 bits of the
-    CRC-32 of its centroid (east, north in config.CRS) rounded to the metre."""
-    way = way_number(osm_way_id)
-    if way is None:
-        key = "%d,%d" % (round(float(centroid[0])), round(float(centroid[1])))
-        return ASSIGNED | (zlib.crc32(key.encode()) & (ASSIGNED ^ (ID_END - 1)))
-    if way >= ID_END:
-        raise ValueError(f"OSM way {way} needs more than 31 bits")
-    return way
-
-
-def part_outlines():
-    """The OSM building outlines that hold a building:part, largest first."""
-    import geopandas as gpd
-    src = {"layer": "multipolygons", "columns": ["osm_way_id", "building"]}
-    parts = gpd.read_file(WORK / "osm.gpkg", where="other_tags LIKE '%\"building:part\"%'", **src)
-    around = parts.geometry.representative_point()
-    g = gpd.read_file(WORK / "osm.gpkg", where="building IS NOT NULL", mask=around.union_all(), **src)
-    g = g[g.geometry.notna() & g.geometry.is_valid].to_crs(CRS)
-    return g.assign(area_m2=g.area).sort_values("area_m2", ascending=False, kind="stable").reset_index(drop=True)
-
-
-def building_ids(b, outlines):
-    """One ID per row of buildings.gpkg, the same for every row of one building: a lidar tier takes its
-    footprint's, and a building:part (and what its parts leave of an outline) the largest outline's it lies in."""
-    ways = [way_number(w) for w in b.osm_way_id]
-    is_part = b.is_part.to_numpy(bool)
-    geoms, base, uphill = b.geometry.to_numpy(), b.base.to_numpy(), b.uphill.to_numpy()
-    root, first = np.arange(len(b)), {}
-    for i, way in enumerate(ways):     # 30_buildings.py appends the tiers, so a building's own row comes first
-        same = first.setdefault(way if way is not None else (base[i], uphill[i]), [])
-        root[i] = next((j for j in same if way is not None or geoms[j].intersects(geoms[i])), i)
-        if root[i] == i:
-            same.append(i)
-    out = np.zeros(len(b), np.int64)
-    index = outlines.sindex
-    for i in np.unique(root):
-        way, centre = ways[i], geoms[i].centroid
-        if is_part[i] or way is None:
-            inside = index.query(geoms[i].representative_point(), predicate="within")
-            if len(inside):
-                o = outlines.iloc[int(inside.min())]    # sorted by area
-                way, centre = way_number(o.osm_way_id), o.geometry.centroid
-        out[i] = building_id(way, (centre.x, centre.y))
-    return out[root]
-
-
-def building_classes(b, houses, sheds, materials, named):
-    """facade()'s class per row, as its name: before V5, facade() returns only the colour and the style."""
-    out = []
-    for name, kind, h, material in zip(b["name"], b.building, b.height, b.material):
-        cls = "curtain" if h >= 45 and kind not in houses else "house" if kind in houses and h < 15 else \
-            "blank" if kind in sheds else "midrise"
-        if isinstance(material, str) and material in materials:
-            cls = materials[material][0]
-        out.append("landmark" if name in named else cls)
-    return out
 
 
 # ---------------------------------------------------------------- geometry ---
@@ -549,20 +466,35 @@ def shards(got):
     return out
 
 
-def index_of(got, tiles, sources, codes):
-    names = {v: k for k, v in codes.items()}
+def cell_mask(tile, cells):
+    """Which of a tile's 256 cells are in its file, as 64 lowercase hex digits: bit (cz - tz * 16) * 16 + (cx - tx * 16) of
+    the number they write, most significant digit first, so bit b is bit b % 4 of digit 63 - b // 4. `cells`: "cx,cz" keys."""
+    bits = 0
+    for key in cells:
+        cx, cz = map(int, key.split(","))
+        dx, dz = cx - tile[0] * TILE_CELLS, cz - tile[1] * TILE_CELLS
+        assert 0 <= dx < TILE_CELLS and 0 <= dz < TILE_CELLS, (key, tile)
+        bits |= 1 << (dz * TILE_CELLS + dx)
+    return f"{bits:0{TILE_CELLS * TILE_CELLS // 4}x}"
+
+
+def index_of(got, tiles, sources):
+    names = {v: k for k, v in CLASS_CODES.items()}
     per = Counter(names[q["building_class"]] for q in got.sites)
     return {
         "format_version": FORMAT_VERSION, "grid": GRID, "shard_m": SHARD_M, "tile_cells": TILE_CELLS,
         "origin": {"crs": CRS, "easting": ORIGIN_E, "northing": ORIGIN_N, "axes": "x east, y up, z south"},
-        "cell_key": "floor(x / cell_m), floor(z / cell_m) of at; a tile is floor(cell / tile_cells) and holds its cells as \"cx,cz\"",
-        "class_codes": codes,
+        "cell_key": "floor(x / grid.cell_m), floor(z / grid.cell_m) of at; a tile is floor(cell / tile_cells) and holds its cells "
+                    "as \"cx,cz\"",
+        "class_codes": CLASS_CODES,
         "sites": len(got.sites), "roofs": len(got.roofs), "candidates": len(got.sites) + sum(got.reject_counts.values()),
-        "class_counts": {k: per[k] for k in codes}, "uncertain": sum(q["uncertain"] for q in got.sites),
+        "class_counts": {k: per[k] for k in CLASS_CODES}, "uncertain": sum(q["uncertain"] for q in got.sites),
         "reject_counts": got.reject_counts, "roof_reject_counts": got.roof_reject_counts, "sources": dict(sorted(sources.items())),
         "cells": sum(len(v["cells"]) for v in tiles.values()),
-        "tiles": [[*t, len(v["cells"]), sum(len(c["sites"]) for c in v["cells"].values()), sum(len(c["roofs"]) for c in v["cells"].values())]
-                  for t, v in sorted(tiles.items())]}
+        "tile_key": "tx, tz, cells, sites, roofs, mask: 64 hex digits, bit (cz - tz * tile_cells) * tile_cells + (cx - tx * "
+                    "tile_cells) set for each cell in the tile's file",
+        "tiles": [[*t, len(v["cells"]), sum(len(c["sites"]) for c in v["cells"].values()),
+                   sum(len(c["roofs"]) for c in v["cells"].values()), cell_mask(t, v["cells"])] for t, v in sorted(tiles.items())]}
 
 
 def own_folder(folder, root=ROOT):
@@ -577,7 +509,7 @@ def own_folder(folder, root=ROOT):
     folder.mkdir(parents=True, exist_ok=True)
 
 
-def write(got, sources, codes, folder=SITES, root=ROOT):
+def write(got, sources, folder=SITES, root=ROOT):
     """The tiles, then the index, so a folder with an index is a whole one. A file whose bytes are already there is left
     alone, and a file no longer in the layout (an older `cell_*.json`, a tile gone) is removed. `.gdignore` keeps
     Godot from importing the JSON as resources. Returns {bytes, tiles, written, kept, removed}."""
@@ -597,7 +529,7 @@ def write(got, sources, codes, folder=SITES, root=ROOT):
         if not (path.is_file() and path.read_bytes() == data):
             path.write_bytes(data)
             written += 1
-    index = dump(index_of(got, tiles, sources, codes)).encode()
+    index = dump(index_of(got, tiles, sources)).encode()
     (folder / "index.json").write_bytes(index)
     return SimpleNamespace(bytes=sum(map(len, files.values())) + len(index), tiles=len(files), written=written,
                            kept=len(files) - written, removed=removed)
@@ -617,24 +549,15 @@ def load_buildings(ex, manifest):
     import geopandas as gpd
     b = gpd.read_file(OUT / "buildings.gpkg")
     k, ts = manifest["exaggeration"], manifest["tower_scale"]
-    dressed = ex.facade(b)
-    if isinstance(dressed, tuple):      # V5's: the class codes beside the colours
-        rgba, code = dressed
-    else:
-        rgba, names = dressed, building_classes(b, ex.HOUSES, ex.SHEDS, ex.MATERIAL, ex.NAMED)
-        style = np.array([ex.PALETTES[c][1] if c != "landmark" else s for c, s in zip(names, rgba[:, 3])])
-        odd = int((style != rgba[:, 3]).sum())
-        assert not odd, f"{odd} rows' class doesn't give facade()'s style: building_classes() is out of date"
-        code = np.array([CLASS_CODES[c] for c in names])
-    rule = shared_id or sys.modules[__name__]
+    rgba, code = ex.facade(b)
     geoms = local(b.geometry)
     kind, height, part = b.building.to_numpy(object), b.height.to_numpy(), b.is_part.to_numpy(bool)
     replaced = np.zeros(len(b), bool)
     replaced[manifest["replaced_building_rows"]] = True
     return SimpleNamespace(
-        geometry=geoms, bid=rule.building_ids(b, rule.part_outlines()), code=code, rgba=rgba, kind=kind,
+        geometry=geoms, bid=building_ids(b, part_outlines()), code=code, rgba=rgba, kind=kind,
         top=structure_top(b.base.to_numpy(), b.uphill.to_numpy(), height, k, ts), bottom=engine_y(b.base.to_numpy(), k) - 2.0,
-        replaced=replaced, hanging=np.isin(kind, list(ex.HANGING)), skybridge=kind == "bridge", is_part=part), rule.CLASS_CODES
+        replaced=replaced, hanging=np.isin(kind, list(ex.HANGING)), skybridge=kind == "bridge", is_part=part)
 
 
 def load_streets(widths):
@@ -762,8 +685,8 @@ def main(argv=None):
         raise SystemExit("57_street_sites: game/manifest.json has no courses: run 51_runs.py first")
     ground = terrain(OUT / "engine" / "heights.exr")
     ex = exporter()
-    b, codes = load_buildings(ex, m)
-    step(f"{len(b.bid)} building rows, IDs from {'building_id.py' if shared_id else 'the copy here (no building_id.py yet)'}", t0)
+    b = load_buildings(ex, m)
+    step(f"{len(b.bid)} building rows of {len(np.unique(b.bid))} buildings", t0)
     t = time.time()
     streets, roads, sidewalks, zones = load_streets(ex.ROAD_WIDTH)
     zones |= secret_zones(data["secrets"]) | spot_zones(data["spots"]) | feature_zones(data["features"], m["courses"]) \
@@ -778,12 +701,11 @@ def main(argv=None):
     got = build(b, streets, roads, zones, ground, m["puget_sound_level"], sidewalks)
     step("sites", t)
     t = time.time()
-    code = [p for p in (Path(__file__), *(Path(__file__).with_name(f) for f in ("50_export_engine.py", "building_id.py", "config.py")))
-            if p.exists()]
+    code = [Path(__file__).with_name(f) for f in (Path(__file__).name, "50_export_engine.py", "building_id.py", "config.py")]
     sources = {rel(p): sha256(p) for p in need + glbs + code}
     step(f"{len(sources)} sources hashed", t)
     t = time.time()
-    out = write(got, sources, codes)
+    out = write(got, sources)
     if args.rejects:
         args.rejects.parent.mkdir(parents=True, exist_ok=True)
         args.rejects.write_text(dump(got.rejects))
