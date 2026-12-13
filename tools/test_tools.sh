@@ -1,7 +1,7 @@
 #!/bin/sh
-# Integration test suite for CLI tools under tools/ (runs without Godot or map data).
+# Integration test suite for CLI tools under tools/ (runs without Godot or map data; needs .tools/env).
 # Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
-# check_copies.py and v3_compare.py using synthetic fixtures and a stub Godot binary.
+# check_copies.py, v3_compare.py and 57_street_sites.py using synthetic fixtures and a stub Godot binary.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -209,6 +209,8 @@ rc=0
 tools/pipeline.sh city --from nope --dry-run >"$work/p" 2>&1 || rc=$?
 check "an unknown step exits 2 and lists them" test "$rc" -eq 2
 check "the list of steps shows" says "$work/p" '51_runs.py'
+tools/pipeline.sh city --from 57 --dry-run >"$work/p"
+check "the street sites are a step of their own, after the scene" test "$(cat "$work/p")" = 'cd pipeline && ../.tools/env/bin/python 57_street_sites.py'
 
 # --- tools/count_courses.py
 fake=$work/fake
@@ -257,6 +259,9 @@ check "it reads as no number" says "$work/copies" "course.gd has no number LINE_
 # --- tools/v3_compare.py (task V9): saved-pass fixtures for the parser and the comparison, and the whole command line
 # against a stub Godot that prints what game/v3/descent.gd prints (a timeout, a script error, a short recording)
 python3 -I tools/test_v3_compare.py >"$work/v3_compare" 2>&1 || { cat "$work/v3_compare" >&2; check "v3_compare's tests pass" false; }
+
+# --- pipeline/57_street_sites.py (task V14): made-up streets, buildings and roofs, one fixture for each rule
+.tools/env/bin/python -I pipeline/test_street_sites.py >"$work/street_sites" 2>&1 || { cat "$work/street_sites" >&2; check "the street sites' tests pass" false; }
 
 [ "$failed" -eq 0 ] || { echo "test_tools: failed; files in $work" >&2; exit 1; }
 rm -rf "$work"

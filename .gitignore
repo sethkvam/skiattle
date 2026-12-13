@@ -7,6 +7,7 @@ game/assets/buildings/
 game/assets/trees/
 game/assets/spots/
 game/assets/features/
+game/assets/street_sites/
 game/assets/*.glb
 game/assets/*.glb.import
 game/seattle.tscn

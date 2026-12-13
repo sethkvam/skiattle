@@ -74,8 +74,8 @@ clone data
 # Godot's import cache: without it every glb and texture reimports (minutes).
 clone game/.godot
 # The generated files .gitignore lists under game/.
-for f in terrain_data assets/buildings assets/trees assets/spots assets/features seattle.tscn manifest.json \
-	checkpoints.json captures.json resorts; do
+for f in terrain_data assets/buildings assets/trees assets/spots assets/features assets/street_sites seattle.tscn \
+	manifest.json checkpoints.json captures.json resorts; do
 	clone "game/$f"
 done
 for f in "$main"/game/assets/*.glb "$main"/game/assets/*.glb.import; do
