@@ -298,6 +298,9 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	run_godot walker 600 --script res://tools/test_walker.gd
 	# Every building's class and ID, and the window layout the shader, the walker and the street kits share (task V5).
 	run_godot facades 300 --script res://tools/test_facades.gd
+	# The streamed winter crowns on Seattle's own tree tiles (task V13): who draws each tree, the hand-over on a ride through
+	# Interlaken, the presets and leaving with tasks running: about 25 s, most of it Seattle's load.
+	run_godot winter_trees 300 --script res://tools/test_winter_trees.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
