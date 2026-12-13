@@ -63,6 +63,7 @@ func _run() -> void:
 	_city = load("res://seattle.tscn").instantiate()
 	get_root().add_child(_city)
 	_cells = _city.get_node(VisualCells.NODE)
+	_cells.get_node("StreetDetail").stood_down = true  # the cells' counts below are the trees' alone
 	_trees = _city.get_node("Trees")
 	_provider = _cells._providers.values()[0]
 	_probe = Node3D.new()

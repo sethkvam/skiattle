@@ -301,6 +301,9 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# The streamed winter crowns on Seattle's own tree tiles (task V13): who draws each tree, the hand-over on a ride through
 	# Interlaken, the presets and leaving with tasks running: about 25 s, most of it Seattle's load.
 	run_godot winter_trees 300 --script res://tools/test_winter_trees.gd
+	# The street kits on V14's sites (task V7): what each site gets, four places in Seattle against the drawn windows, the cap on
+	# the lamps, the lights both ways, and leaving in the middle of builds: about 17 s, 5 s of it Seattle's load.
+	run_godot street_detail 300 --script res://tools/test_street_detail.gd
 fi
 if [ "$mode" = all ]; then
 	run_godot bus 300 --script res://tools/test_bus.gd
