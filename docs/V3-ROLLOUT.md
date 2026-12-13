@@ -13,6 +13,19 @@ Compare the straight, fast James Street run with Interlaken's turns, braking and
 sightlines. Use the [V4 decision](../tasks/V4-say-what-the-look-should-be.md) to judge
 the result. If one layer distracts from skiing, revise that layer before promoting it.
 
+## Where the work lands
+
+- **One rollout branch.** V5–V16 stack on `chore/v3-rollout-review`. Start each task's branch from it, open
+  the PR against it, and merge the combined look to `main` from there. Each task still gets its own branch
+  and PR, and sets its own `Branch:` line when it is taken. Launch these tasks by hand: the overnight
+  dispatcher starts workers from `main`.
+- **V3 still gates the stack.** `Needs: V3` stays in the briefs. V3 closes after the owner's motion review and the
+  Windows measurement. V9 and Wave 0's fixes can land on the rollout branch first.
+- **Windows runs on `your-desktop`.** Use the checkout at `D:\dev\skiattle` for verification and benchmarks, and keep
+  data, caches, captures and temporary files on `D:`. Write nothing to `C:`.
+- **A test counts once the gate runs it.** Wire every new headless Godot test into `tools/validate.sh` and every
+  tool or parser test into `tools/test_tools.sh`, in the PR that adds it.
+
 ## What the two James Street follow-ups established
 
 Use `78b7730` as the James Street visual reference. The [V3 measurements](../tasks/V3-find-the-looks-ceiling.md)
@@ -43,7 +56,7 @@ Interlaken's 500 trees to reproduce the look. Size cell budgets from measurement
 
 ## Recommended order after review
 
-One task per PR. Follow each file's Needs and the lane rules in [tasks](../tasks/README.md).
+One task per PR, onto the rollout branch. Follow each file's Needs and the lane rules in [tasks](../tasks/README.md).
 The list gives a preferred order within eligible work. It leaves the overnight queue intact.
 
 1. Start [V10 snow](../tasks/V10-seattle-snow-surface.md) and then
@@ -66,28 +79,69 @@ The list gives a preferred order within eligible work. It leaves the overnight q
 
 ## Architecture handoff
 
-1. **V14 supplies geometry.** Replace the 16 m route samples with stable building,
-   wall and roof IDs, usable spans, orientation, slope and clearance. Flag uncertain
-   edges. Give a roof crossing a cell boundary one owner. Preserve real entrances.
-2. **V5 supplies the window layout.** Choose finishes from original attributes before
-   tinting. Share bay width, origin, floor spacing and opening positions with V7.
-   The demo uses 3.4 m masonry floors and 4 m curtain walls. Applying the masonry
+1. **The export supplies identity (V5).** `pipeline/50_export_engine.py` and `pipeline/meshkit.py` write each
+   building's real class (`facade()`'s curtain, midrise, house or blank) and a stable building ID into the building
+   meshes as `TEXCOORD_0`, then `make city-scene` rebuilds the scene. `COLOR` keeps its four channels exactly: `walker.gd`
+   and `pipeline/90_preview.py` read the style from its alpha. See "Building attributes" below.
+2. **V5 supplies the window layout.** Choose finishes from the class and ID instead of a hash of the wall colour. Put bay
+   width, wall origin, floor pitch and opening positions in one GDScript helper, `game/scripts/facade_layout.gd`, that V5's
+   fixtures, `walker.gd` and V7 all call. The demo uses 3.4 m masonry floors and 4 m curtain walls. Applying the masonry
    grid everywhere can land a balcony between windows.
-3. **V7 builds in two passes.** First place the shop and entry kits. Check projected
+3. **Landmarks keep their own walls.** `seattle.gd` gives `_facade` landmark nodes the same shader as ordinary buildings.
+   Give them a separate material instance, or a shader uniform, that turns off the warehouse and townhouse tints and the
+   segmental arches. Smith Tower and the Market keep the colours and openings they were modelled with.
+4. **V14 supplies geometry.** Replace the 16 m route samples with stable building, wall and roof IDs, usable spans,
+   orientation, slope and clearance. Each site carries `building_id`, `building_class` and `facade_rgba` with the same values
+   as the mesh, so V7 computes V5's opening centres from the helper, with no rays against building meshes. Flag uncertain
+   edges. Give a roof crossing a cell boundary one owner. Preserve real entrances.
+5. **V7 builds in two passes.** First place the shop and entry kits. Check projected
    depth against the sidewalk, signs against tree crowns and neighbouring shop choices
    across cells. Then attach stairs and balconies to supported openings and group roof
    features by building. Skip uncertain placements independently so a missing roof
    leaves the shop intact. Keep all additions visual.
-4. **V8 reviews the combined result.** Revisit both reference frames, an elevated
+6. **V8 reviews the combined result.** Revisit both reference frames, an elevated
    roof view and an off-route block. Keep silhouettes visible farther than display
    props. Check transitions from both directions, with the new trees active.
+
+### Building attributes
+
+Checked on 2026-12-12 with trimesh 5.1.1 and Godot 4.7.2, headless, on a triangle and on a copy of the largest
+building tile (349,720 vertices). Every colour and UV came back from Godot unchanged.
+
+- Use `trimesh.visual.TextureVisuals(uv=...)` and set `visual.vertex_attributes["color"]` to the RGBA bytes. trimesh then
+  writes both `COLOR_0` and `TEXCOORD_0`. Setting `uv` on a colour visual writes no `TEXCOORD_0` and gives no warning.
+- trimesh writes `1 - v`, so pass `1 - v` to have Godot read `v`.
+- Strip the material in `tree_postprocessor`. With one, trimesh reloads the glb as a texture visual without
+  `vertex_colors`, which `90_preview.py` reads. `flat_shaded()` has to carry the UVs through its vertex split too.
+- Each channel is a float32, exact for integers up to 2^24. OSM way IDs reach 1,568,982,153 in `buildings.gpkg` and
+  neighbouring ones merged in the test. Split the ID over both channels, such as the low 16 bits in U and the class
+  and high bits in V. 481 rows have no way ID and need one assigned the same way on every build.
+- A UV turned Godot's vertex compression off for that tile: 16 bytes a vertex became 32. Over the city's 11.9 million
+  building vertices that is about 191 MB. V5 measures the real cost and reports it.
+- `check_scenes.py` doesn't hash the building glbs, and `50_export_engine.py` rewrites `game/manifest.json` without its
+  courses until `51_runs.py` adds them. `make city FROM=50` runs the steps in order through to the scene.
+
+## Contracts shared between tasks
+
+- **Light is a setting (V6).** `settings.gd` gains `"light": ["day", "dusk", "morning", "overcast"]`, with a
+  `SKIATTLE_LIGHT` override for one run. Low and Medium default to `day`, the look as built. High and Ultra default to `dusk`,
+  V4's blue hour. Each map instance gets its own copy of `WorldEnvironment.environment`. Snowfall follows the
+  active camera, including the free camera.
+- **Snow only where there is snow (V10).** An explicit `snow_mask` from Terrain3D's colour map keeps the shore, canopy,
+  plazas, rock and roads as they are. The terrain's own material goes back on when the snow leaves.
+- **Contact follows the rider's ground (V11).** Tracks sit on `rider.global_position` and `rider.ground_normal`, so they
+  work on bridges, piers, roofs and built features. They wrap in a ring and never stop at a full buffer.
+- **Cells are 64 m (V12).** `floor(x / 64)` on world X and Z lines up with the 1,024 m tree tiles and `TreeCollision`'s
+  64 m cells. 128 m also divides a tile and may be used if V12 measures it faster. V3's 96 m stands don't divide one.
+- **Sites are a file beside the city (V14).** `pipeline/57_street_sites.py` runs after the export and writes only
+  `game/assets/street_sites/`. The scene, heights and collision stay byte for byte as they were.
 
 ## Handoff between agents
 
 - Keep the isolated V3 launcher as a reference. Production code must run from normal
   scene setup without a course, scripted pilot, scratch saves or local lookdev files.
   Compare the production path directly. A recording of the launcher alone proves only V3.
-- V12 and V14 must agree on world X/Z in metres, origin, cell size, floor division for
+- V12 and V14 must agree on world X/Z in metres, the world origin, the 64 m cell, floor division for
   negative coordinates and a stable source ID. Put these in versioned metadata. Test
   both sides of zero and a seam. V7 checks compatibility before loading. A provider
   owns its nodes and releases them on eviction. Keep fallback trees and walls available.
@@ -107,7 +161,7 @@ bounds in the brief. For visible work, include the following in the PR and READM
 - Run game/tools/bench.gd on a display and time an uncaptured moving pass separately
   from recording. Report load, median, p95, worst ten-second p95, memory, active counts
   and visible hitches. Repeat noisy comparisons. Aim for 14 ms on M3 Pro High 1080p.
-  Check p95 below 16.7 ms on Mac and Windows. If over, reduce the most expensive visible
+  Check p95 below 16.7 ms on the Mac and on `your-desktop`. If over, reduce the most expensive visible
   layer, repeat and report the tradeoff. Leave unavailable hardware and owner checks open.
 - Record comparable main and candidate runs with tools/ride_trace.sh record in separate
   directories. Require tools/ride_trace.sh diff to show byte-identical full traces for

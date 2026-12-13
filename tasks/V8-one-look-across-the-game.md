@@ -24,7 +24,7 @@ Seattle environment, shader and provider settings, rider figure colours, HUD pre
 
 - [ ] Inspect the views at frames 270 and 525, an elevated roof view and an off-route block. Reverse across a cell boundary and check that fine props fade before roof silhouettes.
 - [ ] Compare the full capture.gd set and both V3 routes against the approved references. Check a free ride, map jump, dense block, forest and open hill in motion.
-- [ ] Record combined timing and memory against the shared targets on Mac and Windows. Document the first layer reduced on a slower preset and retest it.
+- [ ] Record combined timing and memory against the shared targets on the Mac and on `your-desktop` (`D:\dev\skiattle`, writing nothing to `C:`). Document the first layer reduced on a slower preset and retest it.
 - [ ] Check unchanged traces and settings. Obtain owner approval of the combined city before resort adoption.
 
 ## Comments

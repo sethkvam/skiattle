@@ -10,6 +10,10 @@ var tracks := MultiMesh.new()
 var previous := Vector3.INF
 var edges := [Vector3.INF, Vector3.INF]
 var plumes: Array[CPUParticles3D] = []
+## The scene's own Terrain3DMaterial while the snow's copy stands in for it.
+var terrain_material
+## The sun's own direction, which overcast keeps and the other lights turn away from.
+var sun_basis
 
 func setup(city, course, stage: int, light: String, street_detail := true) -> void:
 	rider = city.get_node("Ride").rider
@@ -184,7 +188,10 @@ func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 	env.sky = sky
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
+	env.ambient_light_sky_contribution = 1.0
 	sun.light_bake_mode = Light3D.BAKE_DYNAMIC
+	if sun_basis == null:
+		sun_basis = sun.basis
 	if light == "dusk":
 		var mat := ShaderMaterial.new()
 		mat.shader = load(DIR + "dusk_sky.gdshader")
@@ -197,7 +204,6 @@ func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 		sun.light_energy = 0.0
 		sun.visible = false   # the arch is too broad to cast the sharp shadows a DirectionalLight3D gives
 		sun.light_angular_distance = 0.0
-		env.ambient_light_energy = 1.0
 		env.tonemap_exposure = 1.45
 		# Cool skylight keeps the rider readable between lamps.
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -218,6 +224,8 @@ func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 		mat.energy_multiplier = 1.6
 		sky.sky_material = mat
 		# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
+		sun.visible = true
+		sun.basis = sun_basis
 		sun.light_energy = 0.25
 		sun.light_color = Color(1.0, 0.98, 0.95)
 		sun.light_angular_distance = 0.0
@@ -228,6 +236,8 @@ func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 		env.fog_density = 6.0e-5
 		env.fog_aerial_perspective = 0.3
 	else:
+		sun.visible = true
+		sun.shadow_opacity = 1.0
 		sun.look_at_from_position(Vector3.ZERO, Vector3(-1,-0.38,-0.35))
 		var mat := PhysicalSkyMaterial.new()
 		mat.turbidity = 2.2
@@ -262,18 +272,32 @@ func _facades(scene: Node3D, light: String) -> void:
 		if m and m.shader == old:
 			mi.material_override = facade
 
+# Splice the snow into a copy of the terrain's material. The scene's own material stays as built and goes back
+# on when this node leaves. Calling again only sets the light's parameters.
 func _snow(scene: Node3D, light: String) -> void:
+	if terrain_material == null:
+		terrain_material = terrain.material
+		# A deep copy: a shallow one shares the dictionary of shader parameters with the original.
+		terrain.material = terrain_material.duplicate(true)
 	var tm = terrain.material
 	tm.shader_override_enabled = true
 	await scene.get_tree().process_frame
+	if terrain.material != tm:
+		return  # this node left the tree while Terrain3D generated the shader
 	var generated: Shader = tm.shader_override
-	var code := generated.code
-	var cut := code.find("void fragment()")
-	var tail := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
-	if cut < 0 or code.find(tail) < 0:
-		push_error("photoreal: Terrain3D's shader has changed; the snow splice finds no anchor")
+	if generated == null:
+		push_error("photoreal: Terrain3D generated no shader to splice the snow into")
+		_restore_terrain()
 		return
-	code = code.replace(tail, tail + """
+	var include := "#include \"%ssnow.gdshaderinc\"" % DIR
+	if not generated.code.contains(include):
+		var code := generated.code
+		var tail := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
+		if code.find("void fragment()") < 0 or code.find(tail) < 0:
+			push_error("photoreal: Terrain3D's shader has changed; the snow splice finds no anchor")
+			_restore_terrain()
+			return
+		code = code.replace(tail, tail + """
 	// photoreal look: the snow's surface (snow.gdshaderinc)
 	pr_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
@@ -282,12 +306,22 @@ func _snow(scene: Node3D, light: String) -> void:
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.3;
 """)
-	cut = code.find("void fragment()")
-	code = code.insert(cut, "#include \"%ssnow.gdshaderinc\"\n\n" % DIR)
-	code += "\n#include \"%ssnow_light.gdshaderinc\"\n" % DIR
-	var spliced := Shader.new()
-	spliced.code = code
-	tm.shader_override = spliced
+		code = code.insert(code.find("void fragment()"), include + "\n\n")
+		code += "\n#include \"%ssnow_light.gdshaderinc\"\n" % DIR
+		var spliced := Shader.new()
+		spliced.code = code
+		tm.shader_override = spliced
 	tm.set_shader_param("pr_glint", {"morning": 1.0, "dusk": 0.07, "overcast": 0.1}[light])
 	tm.set_shader_param("pr_micro", 1.0)
 	tm.set_shader_param("pr_sss", Color(0.55, 0.78, 1.0))
+
+func _restore_terrain() -> void:
+	if terrain_material != null and is_instance_valid(terrain):
+		# Hold the copy until Terrain3D has moved its meshes off it.
+		var copy = terrain.material
+		terrain.material = terrain_material
+		copy = null
+	terrain_material = null
+
+func _exit_tree() -> void:
+	_restore_terrain()

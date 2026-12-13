@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Look
 Needs: V4
-Branch: list-biggest-unready-queue-tasks
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -216,3 +216,19 @@ windows. Corner clearance and full building identity remain for V14 and V7.
 High 1080p on M3 Pro without capture, one minute. Load 9.955 s, median 8.961 ms,
 p95 11.643 ms, highest segment p95 11.845 ms, static 2,813 MB and video 3,422 MB.
 Gate: `validate: ok (quick) in 94 s, load 8.06`. Windows and owner review remain open.
+
+### 2026-12-12 — Wave 0 fixes and the rollout contract
+
+The rollout stacks on `chore/v3-rollout-review`. The approved decisions are in the
+[rollout plan](../docs/V3-ROLLOUT.md) and the V5 to V16 briefs. Fixed in the demo:
+
+- `descent.gd` logs positions from the physics tick. James Street and Interlaken each print six checkpoints, at
+  600 to 3600, the same to the last digit timed in real time, at a fixed 30 fps and recorded on a display. Each
+  recording has 1,800 frames. Earlier recordings logged five. Settings changed while playing go to the scratch
+  saves with the rest. The Kerry Park view reaches 300 km, and a still that can't be saved fails the run.
+- `facade.gdshader` keeps a room's back wall when the view runs parallel to its side walls or floor.
+- `winter.gd` splices the snow into a deep copy of the terrain's material and puts the original back on exit. Setting
+  it up four times leaves one splice. Each light sets the same values whichever light came before it.
+
+The table's timings predate these fixes and were not repeated. Windows timing, the comparison in motion and the owner's
+decision remain open.

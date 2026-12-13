@@ -11,7 +11,8 @@ Branch: -
 Adapt the proven Seattle render components to Baker, Stevens and Crystal using the
 shared resort builder. Reuse snow, contact and tree providers with each area's terrain
 and tree metadata. Preserve local treelines, lift visibility, trail markings and sky.
-Keep Seattle storefronts and street placements out. Start with Baker as a smoke check.
+V10's `snow_mask` keeps the areas'
+`ROCK`, `ROAD` and `CANOPY` as they are. Keep Seattle storefronts and street placements out. Start with Baker as a smoke check.
 
 ## Touches
 
