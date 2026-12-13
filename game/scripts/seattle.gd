@@ -4,12 +4,13 @@ extends Node3D
 ## Applies shared materials and visibility fade distances to meshes imported from the lidar pipeline
 ## (buildings, landmarks, water surfaces, backdrop mountains, and tree tiles), then attaches the
 ## secret indoor locations via `scripts/secrets.gd`, the near-detail cell manager
-## (`scripts/visual_cells.gd`), which idles until a provider registers, and, on High and Ultra, the
+## (`scripts/visual_cells.gd`), which idles until a provider registers, on High and Ultra the
 ## snow's surface via `scripts/snow_surface.gd` (`Settings.apply_map()` attaches and detaches it as
-## the preset changes).
+## the preset changes), and the light via `scripts/city_light.gd`, which `Settings.apply_map()` drives.
 
 const Secrets = preload("res://scripts/secrets.gd")
 const SnowSurface = preload("res://scripts/snow_surface.gd")
+const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 
 ## Maximum visibility range in metres for low-rise building tiles before fading out.
@@ -95,6 +96,7 @@ func _ready() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	if settings and settings.wants_snow_surface(settings.values):
 		SnowSurface.attach(self)
+	CityLight.attach(self)
 	VisualCells.attach(self)
 
 
@@ -119,8 +121,8 @@ func use_settings_facade_detail() -> void:
 		set_facade_detail(settings.facade_detail())
 
 
-## Sets how many rooms have their lights on and how brightly they shine, on both materials. `lit_energy` is 0 until
-## V6 lights the city; it needs no walk over the meshes.
+## Sets how many rooms have their lights on and how brightly they shine, on both materials, without walking
+## any mesh. `scripts/city_light.gd` sets them for each light; `lit_energy` is 0 by day.
 func set_facade_light(lit_fraction: float, lit_energy: float) -> void:
 	for mat in building_materials():
 		mat.set_shader_parameter("lit_fraction", lit_fraction)

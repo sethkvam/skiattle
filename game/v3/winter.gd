@@ -1,6 +1,7 @@
 extends Node3D
 const DIR := "res://v3/"
 const SnowSurface = preload("res://scripts/snow_surface.gd")
+const CityLight = preload("res://scripts/city_light.gd")
 ## Sunset on the game's date (20 February, Seattle): azimuth 254 degrees true (NOAA solar calculator),
 ## as a direction in the Godot frame (x east, z south).
 const SUNSET_DIR := Vector3(-0.961, 0.0, 0.276)
@@ -15,12 +16,20 @@ var plumes: Array[CPUParticles3D] = []
 var snow
 var map_snow := {}
 var brought_snow := false
+## The map's CityLight node, which stands aside for this study's own light.
+var map_light
+## This study's own snowfall, on the chase camera.
+var flakes: CPUParticles3D
 ## The sun's own direction, which overcast keeps and the other lights turn away from.
 var sun_basis
 
 func setup(city, course, stage: int, light: String, street_detail := true) -> void:
 	rider = city.get_node("Ride").rider
 	terrain = city.get_node("Terrain3D")
+	# Every stage builds on the map's day, whatever the light setting, as it did before there was one (V6).
+	map_light = city.get_node_or_null(CityLight.NODE)
+	if map_light:
+		map_light.hold_day()
 	if stage >= 3:
 		# Keep the selected preset's occlusion and indirect lighting.
 		var env: Environment = city.get_node("Environment").environment.duplicate()
@@ -43,7 +52,7 @@ func setup(city, course, stage: int, light: String, street_detail := true) -> vo
 		add_child(street)
 		street.build(course, terrain, stage >= 3 and light == "dusk")
 	if stage >= 3 and light == "overcast":
-		var flakes := CPUParticles3D.new()
+		flakes = CPUParticles3D.new()
 		flakes.amount = 2400
 		flakes.lifetime = 5
 		flakes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -197,7 +206,7 @@ func _light(env: Environment, sun: DirectionalLight3D, light: String) -> void:
 		sun_basis = sun.basis
 	if light == "dusk":
 		var mat := ShaderMaterial.new()
-		mat.shader = load(DIR + "dusk_sky.gdshader")
+		mat.shader = load("res://shaders/winter_sky.gdshader")
 		mat.set_shader_parameter("sunset_dir", SUNSET_DIR)
 		mat.set_shader_parameter("energy", 0.42)
 		sky.sky_material = mat
@@ -296,6 +305,10 @@ func _exit_tree() -> void:
 		if brought_snow and not _preset_wants_snow(snow):
 			# The map is in the middle of letting this node go, and can't let another go until it has.
 			_detach_snow.call_deferred(snow)
+	if is_instance_valid(flakes):
+		flakes.queue_free()
+	if is_instance_valid(map_light):
+		map_light.release.call_deferred()  # once this node has gone: the map's own light, as the settings have it
 
 static func _preset_wants_snow(surface: Node) -> bool:
 	var settings := surface.get_node_or_null("/root/Settings") if surface.is_inside_tree() else null
