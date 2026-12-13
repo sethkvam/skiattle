@@ -312,8 +312,8 @@ Street (below). It comes from the building's class and ID, so it is the same on 
 
 Masonry floors are 3.4 m. Windows show a room behind the glass up close, flat panes further off and their mean tone at
 distance. A brick wall's openings are arched where the red of its facade colour is over 1.12 times its blue, before any
-tint. The rooms' lights add nothing until V6 sets `lit_energy`; `seattle.gd` keeps both materials and
-`set_facade_light(lit_fraction, lit_energy)` sets them without walking a mesh. The hand-modelled landmarks (the 15 `_facade`
+tint. The rooms' lights come on at dusk and in the morning on High and Ultra (Seattle's light, below); `seattle.gd` keeps both
+materials and `set_facade_light(lit_fraction, lit_energy)` sets them without walking a mesh. The hand-modelled landmarks (the 15 `_facade`
 meshes) have a material of their own with `landmark` on: their own wall colours and panes at every distance, flat as before
 V5, and no tints, arches, brick, sills, recess, reveal, frame, sash bar, room or pane tilt.
 
@@ -3958,7 +3958,9 @@ for n in 0 1 2 3 4 5; do
 done
 ```
 
-Stage 0 is the shipped game, which wears Seattle's own snow surface since V10 (Graphics settings, below). Each next stage adds snow and tracks, street pieces, lighting, facade materials,
+Stage 0 is the shipped game, which wears Seattle's own snow surface since V10 and has a light of its own since V6
+(Graphics settings, below): `SKIATTLE_LIGHT=day` gives it the daylight these stages were measured against. Every other stage
+puts the city's light back to day before it brings its own, so it looks as it did before V6. Each next stage adds snow and tracks, street pieces, lighting, facade materials,
 then distant haze. Each run logs its position at physics ticks 600, 1200, 1800, 2400, 3000 and 3600, so two
 logs of one route compare line by line, timed or recorded. The log gives the load time to the countdown, wall frame times after the first three
 seconds, ten-second intervals, and Godot's static and video memory counters at the end. These counters
@@ -4010,7 +4012,7 @@ reaches git. Each pass holds `pass.json` (commit, dirty flag, Godot version, pla
 `frame_count` and `frame_size` it verified) and, for a recording, its frames folder per run (`james-s0`,
 `interlaken-s5`, ...), then `report.md` and `report.json`. `pass.json` also records `SKIATTLE_WINDOW` when it is set.
 `--light` takes `dusk` (the default for V3 stages), `morning` or `overcast`, and, with `--production` only, `day`
-(`winter.gd` has no day); it sets `SKIATTLE_LIGHT` for V6. A `SKIATTLE_LIGHT` already in the shell is dropped, so a
+(`winter.gd` has no day); it sets `SKIATTLE_LIGHT`, which lights stage 0 and `--production` (Seattle's light, below). A `SKIATTLE_LIGHT` already in the shell is dropped, so a
 default pass never carries a light nobody asked for (a line says so). `--timeout` defaults to 300 s
 for a timing run and 900 s for a recording, both choices of this tool. `--stages` picks other stages;
 `--keep-going` rides on past a failed run, where the default stops at the first.
@@ -4250,7 +4252,8 @@ Settings autoload, and `scripts/settings_screen.gd`). A change applies at once a
 `settings.json` beside `best_times.json`. With no file, or one that isn't a settings file, the game starts
 on High, and a setting the file gets wrong takes High's value. Everything is applied at run time: the
 window and the 3D viewport when a setting changes, and each map's sun, shadows and environment as the map
-loads, Seattle and the three ski areas alike. The scene files and `assets/environment.tres` are never
+loads, Seattle and the three ski areas alike. Each map gets its own copy of `assets/environment.tres`
+(`scripts/city_light.gd`). Neither the scene files nor that file, on disk or as the maps share it, is ever
 changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always did.
 
 | Setting | Choices | |
@@ -4261,7 +4264,8 @@ changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always 
 | Shadow quality, distance | Low to Ultra (below); 1 to 5 km | |
 | Ambient occlusion | off, low, medium, high | Godot's SSAO over 2 m (an eave, a deck over the street, a crown over the snow), fading out from 50 to 300 m. It darkens the sky's light, not the sun's |
 | Indirect light | off, on | Godot's SSIL: light off sunlit snow and walls onto what faces them |
-| Sky | procedural, physical | `environment.tres`'s sky, or Godot's physical sky (below) |
+| Sky | procedural, physical | `environment.tres`'s sky, or Godot's physical sky (below), by day |
+| Light | day, blue hour, morning, overcast | Seattle's alone (Seattle's light, below) |
 
 | Preset | Low | Medium | High (the default) | Ultra |
 |---|---|---|---|---|
@@ -4272,6 +4276,7 @@ changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always 
 | Ambient occlusion | off | off | medium, half resolution | high, full resolution |
 | Indirect light | off | off | off | on |
 | Sky | procedural | procedural | physical | physical |
+| Light | day | day | blue hour | blue hour |
 
 **Medium is the game as it looked before the settings**, bar the buildings' finishes (Building materials, above), which
 every preset has: 4× MSAA, Godot's default cascades, the procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
@@ -4395,8 +4400,8 @@ on for the measurement, which Low and Medium don't ship; it is what a custom Low
 
 `set_light_params()` sets the glints, the grain and the tint inside the pack, and `apply_light()` picks one of `day`,
 `morning`, `dusk` and `overcast`, the V3 study's values with `day` as `morning`. A light first resets the parameters
-lights change to their `PARAMS` defaults, so going from a modified tint back to `day` restores it. The shipped game has only `day` until V6
-adds the others. The ski areas keep their plain snow until V16. Known limits: the grain covers the terrain alone, so
+lights change to their `PARAMS` defaults, so going from a modified tint back to `day` restores it. The game picks it with the
+light setting (Seattle's light, below). The ski areas keep their plain snow until V16. Known limits: the grain covers the terrain alone, so
 roofs, decks, bridges and built features keep their flat snow, and the colour map's 2 m steps still show at the edge of a
 plaza or a road.
 
@@ -4445,6 +4450,61 @@ Known limits: rivals, ghosts and other players leave no tracks, and the ski area
 stands on that isn't water takes the cut, an indoor floor included. A groove is straight, so on a tight bend the lips show a small step
 between two, and a wide board's floor can show a faint line there. The colours are V3's and don't change with the light until V6. Frame times
 on a moving ride have not been taken.
+
+### Seattle's light (V6)
+
+**Light** on the settings screen picks one of four looks for Seattle, and each applies at once. `day` is the game as it
+was. The other three are the V3 study's (`v3/winter.gd`), number for number: High and Ultra start at the blue hour, V4's
+choice of look, and Low and Medium in the day. `scripts/city_light.gd` holds them all.
+
+| | Day | Blue hour (`dusk`) | Morning | Overcast |
+|---|---|---|---|---|
+| Sky | the Sky setting's | `shaders/winter_sky.gdshader`: the arch over the sunset, at 254° true on 20 Feb, and the Belt of Venus opposite | Godot's physical sky, turbidity 2.2 | a flat grey dome |
+| Sun | NOAA's, 14:00 | below the horizon: no light, no shadows | 19.7° up from 109° on the grid | NOAA's direction at a quarter of the energy, shadows half as dark |
+| Film curve, exposure | filmic, 1.0 | AgX, 1.45 | AgX, 0.8 | AgX, 1.35 |
+| Haze, per metre | 0.000007 | 0.00018, violet | 0.000014 | 0.00006 |
+| Rooms lit (High, Ultra) | none | 30 % at 1.5 | 5 % at 0.12 | none |
+| Glints on the snow (High, Ultra) | full | 7 % | full | 10 % |
+| Falling snow (High, Ultra) | none | none | none | 2,400 flakes |
+
+**Presets.** The rooms, the glints and the falling snow follow the shadow setting, as the snow surface and the window
+rooms do (`Settings.LIGHT_EFFECTS_SHADOWS`). Pick the blue hour on Medium and the sky, sun and haze change, with the
+windows dark. The sun's shadows and its width stay the preset's in every light, where the study sets the width itself.
+The Sky setting is the day's, and the ski areas'.
+
+**Saved settings.** The light is saved with the rest, and changing it makes a preset Custom. A file saved before V6 has no light:
+it takes the light of the preset it names, so a saved Medium stays Medium and a saved High moves to the blue hour, and a
+custom mix keeps the day. An unknown light in a file is treated the same way. `SKIATTLE_LIGHT=day|dusk|morning|overcast`
+sets the light for one run, over the file's or `SKIATTLE_PRESET`'s, and saves nothing; a change on the screen in that run
+saves only what it changed. `tools/bench.gd` and `tools/v3_compare.py --light` use it too.
+
+**One environment a map.** Every map loads the same `assets/environment.tres`, and until V6 a setting changed on one map was
+written into the copy they share. Now each map has a `CityLight` node holding a deep copy of it. Each change starts by
+putting every property a light can touch back to the shared file's value, so day after any other light is the same day.
+When the node leaves the tree the map's built environment and sun go back on.
+
+**Falling snow.** One `CPUParticles3D` keeps a 36 x 12 x 36 m box of 3.3 cm flakes over whichever camera the viewport is using:
+the chase camera, the free camera, the rifle's scope or the helicopter's. It keeps the world's axes, so flakes fall straight
+down however the camera tilts, and a turn sweeps past them. It moves after the cameras have, collides with nothing and
+casts no shadow.
+
+**The V3 study** asks the map to hold its day (`hold_day()`) before it lights anything, and gives the light back when it leaves.
+Its environment, sky, sun, snow parameters and snowfall at stages 1, 3 and 5, in its three lights on Medium, High and Ultra, are the
+same as on the commit before V6, read from a headless run of each.
+
+Known limits:
+
+- **Seen in ten stills, not yet in motion.** The checks read every value back headless, and Kerry Park and James Street were
+  drawn once in each light on High, and at dusk on Medium. The owner has yet to judge the looks, the rider and the HUD
+  against a dusk street, or the snow falling at speed. No frame has been timed. The study's own descents at dusk (above) are
+  the nearest measurement.
+- **Flakes are plain boxes,** the study's. In a still, the ones near the camera read as grey cubes against the pale sky.
+- **The morning isn't a time of day.** The sun's direction is the study's, chosen for how it rakes the streets. On 20 Feb
+  the sun stands 19.7° up at about 9:27, from 132° on the grid, 23° further south (`sun.gd`).
+- **The blue hour has no street lamps until V7.** The sky and the windows are all that lights a street.
+- **It snows indoors.** The flakes go where the camera goes, into the secret buildings and under a deck or a bridge too.
+- **Flakes travel with the camera.** They drift past a skier at a standstill as at 20 m/s, with no streaks.
+- **The ski areas keep their day** whatever the setting, until V16.
 
 ### The ground at 1 m
 
@@ -4495,9 +4555,12 @@ towers; the Kerry Park view, panning 12° either way; and Crystal Mountain's bas
 the summit. At each stop it runs Medium, Low, High, Ultra and Medium again, for 10 s each after 120
 frames to settle. The two Medium passes show any slowdown from heat. It writes frame and GPU p50 and p95
 per preset and stop, and over all stops, to `game/bench/`. Headless it only checks that the path runs.
-`SKIATTLE_PRESET` sets a preset for one run of any tool without saving it. A change on the settings screen in that run saves
-only what it changed over the file's own values, the owner's call of 2026-11-06: a setting saves itself alone, a preset its
-own ten settings, and the window, resolution and volumes stay as the file has them. The run's preset never reaches the file.
+The captures and the bench wear the preset's light, so High's are at the blue hour: add `SKIATTLE_LIGHT=day` to compare with
+a set from before V6.
+
+`SKIATTLE_PRESET` sets a preset for one run of any tool without saving it, and `SKIATTLE_LIGHT` a light (Seattle's light,
+above). A change on the settings screen in that run saves only what it changed over the file's own values, the owner's call of 2026-11-06: a setting saves itself alone, a preset its
+own eleven settings, and the window, resolution and volumes stay as the file has them. The run's preset never reaches the file.
 
 Known limits:
 
@@ -4643,6 +4706,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Seattle is loaded on High whatever the saved settings or `SKIATTLE_PRESET` say. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's own material back with its parameters every time; heights equal; Baker untouched | ✅ exact |
 | Tracks and powder (`test_snow_contact.gd`, task V11), read from the signal each groove sends, since headless Godot keeps no MultiMesh data: all six profiles on a rider set by hand, through a pop, the air, water, a grind, a wall ride, a crash, a walk, a respawn, a helicopter drop, a bus, a lift, a pause and a profile switch; the ring past two wraps; the four presets switched live; the node out of the tree and back; on Seattle, the cut against the collision on a side slope, a bridge, a pier, a roof and a kicker, and the V3 study; then two rides through the `Ride` node with the tracks on and off (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | Two tracks or one at the plank's width; no groove laid off the snow or across a move; 26,598 grooves in 12,000 slots, 4 nodes throughout; none on Low and Medium; -0.004 to 0.030 m over the collision; the ride's trace identical over 3,962 ticks | ✅ the trace to the last digit |
+| Seattle's light (`test_city_light.gd`, task V6; the setting itself in `test_settings.gd`): every light on every preset switched live on one loaded Seattle, reading back the environment, sky, sun, rooms, glints and snowfall, then seven changes in another order; the snowfall under the game's chase and free cameras and two others standing for the scope's and the helicopter's; the V3 study set up as its launcher does in its three lights over three of the map's; Baker beside Seattle, the light leaving and coming back, and a second Seattle; each preset's light, files with no light or an unknown one, and `SKIATTLE_LIGHT` alone and over a preset. Headless draws nothing, so the picture needs a display | 16 of 16 pairs of light and preset, one sun and at most one snowfall in each; day the same after the other three; the snowfall 6 m over the viewport's camera at all 10 places, and gone with the light, the preset and the map; the city's dusk, morning and overcast equal the study's on every property of the environment, sky and sun but the sun's width; the study the same over each light; `environment.tres` as it was after every step | ✅ every value read back |
 | Near-detail cells (`test_visual_cells.gd`, task V12), on a made-up provider whose builds come late: keys on both sides of zero and on cell and tile edges; a path over a tile's corner, back, round it and a 5.7 km jump, with each update checked; where it stops, the cells up against a brute-force scan; a jump away and back with builds running; ten times the far cells; three cameras swapped in the viewport; each preset; the node leaving the tree with builds running, also eight 80 ms worker tasks in flight; a header with the contract under `grid`; camera frames that aren't numbers; a long frame that isn't a jump; `request_replan()`; a cell its provider no longer has; `is_settled()` when off; a tight cap with the camera dithering over a tie, and over `load_m`; V14's `index.json` and its masks, where the checkout has built them | One owner a cell, one of its two visuals up and every budget kept after every update; no cell rebuilt in five laps round the corner; 8 of 8 late answers thrown away; the queue stays within 64 cells; the far cells change no count; Low, Medium and leaving free every node; no cell built or taken down while dithering | ✅ |
 | Winter trees (`test_winter_trees.gd`, task V13), on Seattle's own tiles: five tiles sorted by cell against their files and `MultiMesh`es, also with one kind or none; the levels' shares at every 0.1 m to 400 m; at Interlaken, Kinnear, First Hill, woods off every course and open water, who draws each tree within 300 m, counted from the nodes' own buffers, masks and materials, on the jump's frame and once settled; Interlaken's line there and back at 40, 25 and 25 m/s with each update checked; each preset; `TreeCollision` with the crowns and without; a map that leaves the tree after 0 to 8 updates; quitting with tasks running | 25,204 trees once each, in their cell, with the file's transform; 0 of 4,491 trees drawn other than once; 0 cells swapped within 180 m; 0 `MultiMesh`es written; at most 12 batches a cell; the same counts after the last two loops; the tiles' own materials back in the frame of the switch; every task waited for | ✅ |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |

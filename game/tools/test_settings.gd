@@ -5,7 +5,9 @@
 #   - each preset applied, saved, read back from disk and applied again, then the root viewport's,
 #     the environment's and the sun's values read back off Seattle's scene and a ski area's;
 #   - Medium against the scene as built (the look before the settings), a missing, unreadable or
-#     partly wrong file, SKIATTLE_PRESET and what a change under it saves, and the screen off the run picker.
+#     partly wrong file, SKIATTLE_PRESET and what a change under it saves, and the screen off the run picker;
+#   - the light setting (task V6): each preset's, a file saved before there was one, an unknown one, and SKIATTLE_LIGHT,
+#     alone and over a preset, with what a change under it saves. The look of each light is test_city_light.gd's.
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 #   godot --headless --path game --script res://tools/test_settings.gd
 extends SceneTree
@@ -39,6 +41,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
+	OS.unset_environment("SKIATTLE_LIGHT")  # the shell's own must not light what follows
 	_sun_checks()
 	settings = get_root().get_node_or_null("Settings")
 	if not _check("Settings autoload present", settings != null):
@@ -46,6 +49,7 @@ func _run() -> void:
 		return
 	settings.path = Scratch.saves().path_join("settings.json")
 	_file_checks()
+	_light_checks()
 	settings.values = SettingsScript.preset_values("high")
 	settings.apply()
 
@@ -146,6 +150,64 @@ func _file_checks() -> void:
 	settings.load_file()
 
 
+## The light setting (task V6): its defaults, the files saved before it, an unknown value, and SKIATTLE_LIGHT.
+func _light_checks() -> void:
+	var defaults: Array = settings.PRESET_NAMES.map(func(p: String) -> String: return settings.PRESETS[p].light)
+	_check("the presets' lights: %s" % [defaults], defaults == ["day", "day", "dusk", "dusk"])
+	# What the game wrote before V6: the preset's name beside its values, and no light among them.
+	for light in [null, "noon"]:
+		var got := []
+		for p in settings.PRESET_NAMES:
+			got.append(_read_back(SettingsScript.preset_values(p), p, light))
+		var mix := SettingsScript.preset_values("high")
+		mix.ao = "low"
+		got.append(_read_back(mix, "custom", light))
+		_check("files with %s: Low to Ultra stay themselves in their own light, a custom mix keeps the day %s" % [
+				"no light" if light == null else "the light noon", got],
+				got == [["low", "day"], ["medium", "day"], ["high", "dusk"], ["ultra", "dusk"], ["custom", "day"]])
+	var own := SettingsScript.preset_values("high")
+	own.merge({"light": "morning", "vsync": false}, true)
+	_check("a saved light is read back", _read_back(own, "custom", "morning") == ["custom", "morning"])
+
+	_write(JSON.stringify({"version": 1, "preset": "custom", "values": own}))
+	var file := FileAccess.get_file_as_string(settings.path)
+	var lights := []
+	for row in [["", "Overcast"], ["", "noon"], ["medium", "dusk"], ["high", ""]]:
+		OS.set_environment("SKIATTLE_PRESET", row[0])
+		OS.set_environment("SKIATTLE_LIGHT", row[1])
+		settings.load_initial()
+		lights.append(settings.values.light)
+	_check("SKIATTLE_LIGHT: over the file, unknown, over Medium, unset on High: %s, and the file untouched" % [lights],
+			lights == ["overcast", "morning", "dusk", "dusk"] and FileAccess.get_file_as_string(settings.path) == file)
+	OS.set_environment("SKIATTLE_PRESET", "")
+	OS.set_environment("SKIATTLE_LIGHT", "day")
+	settings.load_initial()
+	OS.unset_environment("SKIATTLE_PRESET")
+	OS.unset_environment("SKIATTLE_LIGHT")
+	settings.set_value("ao", "high")
+	var want := own.duplicate()
+	want.ao = "high"
+	var off := _differ(_saved_values(), want)
+	_check("under SKIATTLE_LIGHT=day, AO set on the screen saves AO alone and this run stays in daylight (differ: %s)" % [off],
+			off.is_empty() and settings.values.light == "day")
+	settings.set_value("light", "overcast")
+	want.light = "overcast"
+	off = _differ(_saved_values(), want)
+	_check("  and a light picked there applies and is saved (differ: %s)" % [off], off.is_empty() and settings.values.light == "overcast")
+
+
+## Saves `values` with `light` in place of theirs (null for none) as a file naming `preset`, and returns the preset and
+## the light it reads back as.
+func _read_back(values: Dictionary, preset: String, light: Variant) -> Array:
+	var v := values.duplicate()
+	v.erase("light")
+	if light != null:
+		v.light = light
+	_write(JSON.stringify({"version": 1, "preset": preset, "values": v}))
+	settings.load_file()
+	return [settings.matching_preset(settings.values), settings.values.light]
+
+
 ## The values in the settings file, or {} if there are none.
 func _saved_values() -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(settings.path))
@@ -194,7 +256,8 @@ func _medium_is_as_built(built: Node3D) -> void:
 
 
 ## The viewport, environment and sun of a map match the setting values v (and the sun stands where
-## sun.gd puts it for map_key). With check_globals, the shadow atlas and filter the renderer was given.
+## sun.gd puts it for map_key). With check_globals, the shadow atlas and filter the renderer was given. The `sky`
+## setting is the day's sky: at dusk Seattle has the blue hour's, and no sun. A ski area has its day in any light.
 func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -> bool:
 	var vp := get_root()
 	var light: DirectionalLight3D = root.get_node("Sun")
@@ -207,7 +270,12 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 	if vp.screen_space_aa != settings.SCREEN_AA[v.screen_aa]: bad.append("screen_space_aa")
 	if vp.scaling_3d_mode != settings.UPSCALER[v.upscaler]: bad.append("scaling_3d_mode")
 	if not is_equal_approx(vp.scaling_3d_scale, v.render_scale): bad.append("scaling_3d_scale %.2f" % vp.scaling_3d_scale)
-	if (env.sky.sky_material is PhysicalSkyMaterial) != (v.sky == "physical"): bad.append("sky")
+	var dusk: bool = map_key == "seattle" and v.light == "dusk"
+	if light.visible == dusk: bad.append("sun visible")
+	if dusk:
+		if not (env.sky.sky_material is ShaderMaterial and env.sky.sky_material.shader == load("res://shaders/winter_sky.gdshader")):
+			bad.append("the blue hour's sky")
+	elif (env.sky.sky_material is PhysicalSkyMaterial) != (v.sky == "physical"): bad.append("sky")
 	if env.sky.sky_material is PhysicalSkyMaterial and not (is_equal_approx(env.sky.sky_material.turbidity,
 			settings.PHYSICAL_SKY.turbidity) and is_equal_approx(env.sky.sky_material.energy_multiplier,
 			settings.PHYSICAL_SKY.energy_multiplier)): bad.append("physical sky turbidity or energy")
@@ -280,6 +348,12 @@ func _screen_checks(scene: Node3D) -> void:
 	_check("picking High AO on the screen applies and saves it as a custom preset", settings.values.ao == "high"
 			and saved is Dictionary and saved.values.ao == "high" and saved.preset == "custom"
 			and (scene.get_node("Environment") as WorldEnvironment).environment.ssao_enabled)
+	pick = screen.find_child("Pick_light", true, false)
+	_check("the light's picker shows the blue hour", pick.text == "Blue hour")
+	pick.select(2)
+	pick.item_selected.emit(2)
+	_check("picking Morning on the screen lights Seattle and saves it", settings.values.light == "morning"
+			and scene.get_node("CityLight").light == "morning" and _saved_values().light == "morning")
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check("Esc: back to the run picker", not screen.visible and ride.picker.visible and ride.state == ride.State.MENU)

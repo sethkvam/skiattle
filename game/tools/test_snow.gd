@@ -272,8 +272,9 @@ func _map_checks() -> void:
 
 
 ## Seattle, loaded on High, switched live by the preset: plain on Low and Medium with the map's own material back (the
-## same object, as it was), dressed again with its parameters on High and Ultra, a custom mix by its shadow tier, and a
-## surface the V3 study pinned through a change, until the study leaves. Ends on High, as it began (not saved to disk).
+## same object, as it was), dressed again with its parameters on High and Ultra, the glints those of the preset's light, a
+## custom mix by its shadow tier, and a surface the V3 study pinned through a change, until the study leaves. Ends on
+## High, as it began (not saved to disk).
 func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 	var settings = get_root().get_node("Settings")
 	var terrain: Terrain3D = city.get_node("Terrain3D")
@@ -285,7 +286,8 @@ func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 		var plain: bool = terrain.material == own and _state(own) == before
 		_check("%s: %s" % [row[0], "the snow surface, one of each include and its parameters on" if row[1] else "plain ground, the map's own material as it was"],
 				(on != null and on.is_dressed() and terrain.material != own and _includes(terrain.material) == [1, 1]
-				and _param(terrain.material, "pr_glint") == 1.0 and _param(terrain.material, "pr_snow_scale") == 1.0
+				and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS[SettingsScript.PRESETS[row[0]].light].pr_glint
+				and _param(terrain.material, "pr_snow_scale") == 1.0
 				and _param(terrain.material, "pr_sss") == SnowSurface.PARAMS.pr_sss) if row[1] else (on == null and plain))
 	for tier in ["low", "medium", "high", "ultra"]:
 		var mix := SettingsScript.preset_values("low")

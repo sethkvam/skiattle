@@ -324,6 +324,9 @@ if [ "$mode" = all ]; then
 	run_godot snow_contact 300 --script res://tools/test_snow_contact.gd -- --trace "$logdir/snow_contact_on.trace"
 	run_godot snow_contact_off 300 --script res://tools/test_snow_contact.gd -- --off --trace "$logdir/snow_contact_off.trace"
 	run_step snow_contact_same same_ride snow_contact "the tracks"
+	# Seattle's light (task V6): every light on every preset, the snowfall under four cameras, the V3 study over each light,
+	# and the environment the maps share left alone by Seattle and Baker: about 20 s, half of it loading them.
+	run_godot city_light 300 --script res://tools/test_city_light.gd
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
 	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
