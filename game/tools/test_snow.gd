@@ -1,0 +1,254 @@
+# Headless check of Seattle's snow surface (scripts/snow_surface.gd, task V10):
+#   - snow_mask, the return line of shaders/snow.gdshaderinc itself, on every colour the two exporters and the
+#     landmarks paint the ground, read from the pipeline's files;
+#   - the splice on the shader this Terrain3D generates: one of each include however often it runs, and nothing for a
+#     shader whose anchors are missing, doubled, or already lit;
+#   - a small Terrain3D dressed, undressed and dressed again: the map's own material comes back as it was, parameters
+#     included, and the V3 study's changes to the snow leave with it;
+#   - the fallbacks: no generated shader, or a changed one, leaves the map's material on;
+#   - Seattle dressed by seattle.gd with its heights as they were, then a second Seattle and Baker unchanged.
+# Headless compiles no shader: look at the snow on a display after changing one.
+#   godot --headless --path game --script res://tools/test_snow.gd
+extends SceneTree
+
+const SnowSurface = preload("res://scripts/snow_surface.gd")
+const Winter = preload("res://v3/winter.gd")
+const Scratch = preload("res://tools/scratch.gd")
+
+const CITY := "50_export_engine.py"
+const AREAS := "r50_export.py"
+## The ground's colours by the pipeline file that names them. Snow takes the surface; the rest keeps its own look.
+const SNOW := {CITY: ["SNOW", "GROOMED", "BARE"], AREAS: ["SNOW", "GROOMED"]}
+const NOT_SNOW := {
+	CITY: ["SHORE", "CANOPY"],
+	AREAS: ["ROCK", "ROAD", "CANOPY"],
+	"campus.py": ["RS_BRICK", "RS_STEPS", "RS_BAND", "QUAD_PATH", "PETALS", "DRUM_LINER"],
+	"west_seattle.py": ["BRICK_PAVERS"],
+	"fremont.py": ["DIRT"],
+}
+## Colman Dock's deck, the one ground paint written as a literal.
+const DOCK_FILE := "waterfront.py"
+const DOCK := "(?m)^    paint = \\[\\[\\[(\\d+), (\\d+), (\\d+)\\]"
+
+var _ok := true
+
+
+## Terrain3D's material as snow_surface.gd uses it, generating whatever shader code it is given.
+class FakeMaterial extends Resource:
+	@export var generates := ""
+	@export var numbers := {}
+	@export var shader_override: Shader
+	@export var shader_override_enabled := false:
+		set(on):
+			shader_override_enabled = on
+			if on and generates != "":
+				shader_override = Shader.new()
+				shader_override.code = generates
+
+	func set_shader_param(key: StringName, value: Variant) -> void:
+		numbers[key] = value
+
+
+class FakeTerrain extends Node:
+	var material: Resource
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var t0 := Time.get_ticks_msec()
+	_mask_checks()
+	var code: String = await _terrain_checks()
+	_splice_checks(code)
+	_fallback_checks(code)
+	await _map_checks()
+	print("snow: %s, %.1fs" % ["PASS" if _ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
+	quit(0 if _ok else 1)
+
+
+func _mask_checks() -> void:
+	var line := _find("(?s)float pr_snow_mask\\(vec3 c\\) \\{\\s*return ([^;]*);\\s*\\}", FileAccess.get_file_as_string("res://shaders/snow.gdshaderinc"))
+	var mask := Expression.new()
+	if not _check("snow_mask is one expression this can evaluate", line != null and mask.parse(line.get_string(1), ["c"]) == OK):
+		return
+	for group in [[SNOW, 1.0], [NOT_SNOW, 0.0]]:
+		for file in group[0]:
+			var text := _pipeline(file)
+			for key in group[0][file]:
+				_mask_check(mask, "%s %s" % [file, key], _find("(?m)^%s = \\((\\d+), (\\d+), (\\d+)\\)" % key, text), group[1])
+	_mask_check(mask, "%s Colman Dock" % DOCK_FILE, _find(DOCK, _pipeline(DOCK_FILE)), 0.0)
+
+
+func _mask_check(mask: Expression, what: String, rgb: RegExMatch, want: float) -> void:
+	if rgb == null:
+		_check("%s: colour found in the pipeline" % what, false)
+		return
+	var c := Color8(int(rgb.get_string(1)), int(rgb.get_string(2)), int(rgb.get_string(3))).srgb_to_linear()
+	var got = mask.execute([c])
+	_check("%s (%s, %s, %s): snow_mask %s, want %d" % [what, rgb.get_string(1), rgb.get_string(2), rgb.get_string(3), got, want],
+			not mask.has_execute_failed() and is_equal_approx(got, want))
+
+
+func _pipeline(file: String) -> String:
+	return FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../pipeline").path_join(file))
+
+
+func _find(pattern: String, text: String) -> RegExMatch:
+	return RegEx.create_from_string(pattern).search(text)
+
+
+## Returns the shader code this Terrain3D generates.
+func _terrain_checks() -> String:
+	var map := Node3D.new()
+	var terrain := Terrain3D.new()
+	terrain.name = "Terrain3D"
+	map.add_child(terrain)
+	get_root().add_child(map)
+	await process_frame
+	var own: Terrain3DMaterial = terrain.material
+	own.set_shader_param("bias_distance", 321.0)
+	var before := _state(own)
+	var surface := SnowSurface.attach(map)
+	_check("dressed: a copy of the material with one of each include", surface.is_dressed() and terrain.material != own
+			and _includes(terrain.material) == [1, 1] and _param(terrain.material, "bias_distance") == 321.0)
+	_check("attached again: the same surface", SnowSurface.attach(map) == surface and map.get_child_count() == 2)
+
+	_check("overcast: fewer glints", surface.apply_light("overcast") and _param(terrain.material, "pr_glint") == 0.1)
+	_check("a light or parameter it doesn't know changes nothing", not surface.apply_light("noon")
+			and not _sets(surface, {"pr_nonsense": 1.0}) and _param(terrain.material, "pr_glint") == 0.1)
+	var winter := Winter.new()
+	map.add_child(winter)
+	await winter._snow(map, "dusk")
+	_check("the V3 study dresses every pixel of the same surface", _param(terrain.material, "pr_everywhere") == 1.0
+			and is_equal_approx(_param(terrain.material, "pr_glint"), 0.07) and _includes(terrain.material) == [1, 1])
+	winter.free()
+	_check("and leaves it as it was", _param(terrain.material, "pr_everywhere") == 0.0
+			and _param(terrain.material, "pr_glint") == 0.1)
+
+	map.remove_child(surface)
+	_check("removed: the map's own material, as it was", not surface.is_dressed() and terrain.material == own and _state(own) == before)
+	map.add_child(surface)
+	_check("added again: one of each include, the light kept", _includes(terrain.material) == [1, 1]
+			and _param(terrain.material, "pr_glint") == 0.1)
+	surface.free()
+	_check("freed: the map's own material, as it was", terrain.material == own and _state(own) == before)
+	own.shader_override_enabled = true
+	var code: String = own.shader_override.code
+	map.free()
+	return code
+
+
+func _splice_checks(code: String) -> void:
+	var once := SnowSurface.splice_shader_code(code)
+	if not _check("the generated shader takes the splice", once.count(SnowSurface.SURFACE_INCLUDE) == 1 and once.count(SnowSurface.LIGHT_INCLUDE) == 1):
+		return
+	_check("the snow goes in ahead of fragment(), at its end and after it", once.find(SnowSurface.SURFACE_INCLUDE) < once.find(SnowSurface.FRAGMENT)
+			and once.find(SnowSurface.TAIL) < once.find("pr_snow = ") and once.find("pr_snow = ") < once.find(SnowSurface.LIGHT_INCLUDE))
+	_check("nothing Terrain3D wrote is lost", once.replace(SnowSurface.SURFACE_INCLUDE + "\n\n", "").replace("\n" + SnowSurface.DRESS, "")
+			.replace("\n" + SnowSurface.LIGHT_INCLUDE + "\n", "") == code)
+	_check("spliced again: unchanged", SnowSurface.splice_shader_code(once) == once)
+	for anchor in [SnowSurface.FRAGMENT, SnowSurface.COLOR_MAP, SnowSurface.TAIL]:
+		_check("no \"%s\", or two: no splice" % anchor.strip_edges(), SnowSurface.splice_shader_code(code.replace(anchor, "")) == ""
+				and SnowSurface.splice_shader_code(code + anchor) == "")
+	_check("a shader with its own light(), or no code: no splice", SnowSurface.splice_shader_code(code + "void light() {}") == ""
+			and SnowSurface.splice_shader_code("") == "")
+
+
+func _fallback_checks(code: String) -> void:
+	for row in [["no generated shader", "", false], ["a changed shader", code.replace(SnowSurface.TAIL, ""), false], ["the shader it knows", code, true]]:
+		var map := Node3D.new()
+		var terrain := FakeTerrain.new()
+		terrain.name = "Terrain3D"
+		var own := FakeMaterial.new()
+		own.generates = row[1]
+		own.numbers = {"bias_distance": 321.0}
+		terrain.material = own
+		map.add_child(terrain)
+		get_root().add_child(map)
+		var surface := SnowSurface.attach(map)
+		surface.apply_light("dusk")  # harmless on a surface that couldn't dress
+		_check("%s: %s" % [row[0], "dressed" if row[2] else "the map's own material stays on"],
+				surface.is_dressed() == row[2] and (terrain.material == own) != row[2])
+		surface.free()
+		_check("  and its material is as it was", terrain.material == own and own.numbers == {"bias_distance": 321.0}
+				and own.shader_override == null and not own.shader_override_enabled)
+		map.free()
+	var empty := Node3D.new()
+	_check("a map with no terrain gets no surface", SnowSurface.attach(empty) == null and empty.get_child_count() == 0)
+	empty.free()
+
+
+func _map_checks() -> void:
+	Scratch.saves()
+	var packed: PackedScene = load("res://seattle.tscn")
+	var city: Node3D = packed.instantiate()
+	var own: Resource = city.get_node("Terrain3D").material
+	var before := _state(own)
+	get_root().add_child(city)
+	for i in 5:
+		await process_frame
+	var terrain: Terrain3D = city.get_node("Terrain3D")
+	var surface := city.get_node_or_null(SnowSurface.NODE)
+	if not _check("seattle.gd dresses Seattle", surface != null and surface.is_dressed() and _includes(terrain.material) == [1, 1]):
+		return
+	var dressed := _heights(terrain)
+	surface.free()
+	await process_frame
+	_check("its heights are the same with the snow's material and the map's own (%d points)" % dressed.size(),
+			dressed == _heights(terrain) and not dressed.has(NAN))
+	SnowSurface.attach(city)
+	city.free()
+	var again: Node3D = packed.instantiate()
+	_check("leaving Seattle leaves the scene's material as built", again.get_node("Terrain3D").material == own and _state(own) == before)
+	again.free()
+	var baker: Node3D = load("res://resorts/baker/baker.tscn").instantiate()
+	get_root().add_child(baker)
+	for i in 3:
+		await process_frame
+	_check("Baker keeps its own material", baker.get_node_or_null(SnowSurface.NODE) == null
+			and not baker.get_node("Terrain3D").material.shader_override_enabled)
+	baker.free()
+
+
+## Terrain heights every 1.5 km across the city, as one array.
+func _heights(terrain: Terrain3D) -> PackedFloat64Array:
+	var h := PackedFloat64Array()
+	for x in range(-6000, 6001, 1500):
+		for z in range(-6000, 6001, 1500):
+			h.append(terrain.data.get_height(Vector3(x, 0, z)))
+	return h
+
+
+## Everything a splice could leave behind on a Terrain3DMaterial: the override and the shader parameters that are set.
+## Terrain3D makes itself a new noise texture whenever it enters the tree, so an object counts by its class.
+func _state(m: Resource) -> Dictionary:
+	var set_params := {}
+	var all: Dictionary = m.get("_shader_parameters")
+	for key in all:
+		if all[key] != null:
+			set_params[key] = all[key].get_class() if all[key] is Object else all[key]
+	return {"params": set_params, "enabled": m.shader_override_enabled, "shader": m.shader_override}
+
+
+## A shader parameter as the material holds it. get_shader_param() asks the renderer, and headless has none.
+func _param(m: Resource, key: StringName) -> Variant:
+	return m.get("_shader_parameters").get(key)
+
+
+func _includes(m: Resource) -> Array:
+	var code: String = m.shader_override.code
+	return [code.count(SnowSurface.SURFACE_INCLUDE), code.count(SnowSurface.LIGHT_INCLUDE)]
+
+
+## Whether setting `changes` added any of them to the surface's parameters.
+func _sets(surface: Node, changes: Dictionary) -> bool:
+	surface.set_light_params(changes)
+	return changes.keys().any(func(k: String) -> bool: return surface.params.has(k))
+
+
+func _check(what: String, cond: bool) -> bool:
+	print("  %s: %s" % [what, "ok" if cond else "FAIL"])
+	_ok = _ok and cond
+	return cond

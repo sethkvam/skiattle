@@ -1,5 +1,6 @@
 extends Node3D
 const DIR := "res://v3/"
+const SnowSurface = preload("res://scripts/snow_surface.gd")
 ## Sunset on the game's date (20 February, Seattle): azimuth 254 degrees true (NOAA solar calculator),
 ## as a direction in the Godot frame (x east, z south).
 const SUNSET_DIR := Vector3(-0.961, 0.0, 0.276)
@@ -10,8 +11,9 @@ var tracks := MultiMesh.new()
 var previous := Vector3.INF
 var edges := [Vector3.INF, Vector3.INF]
 var plumes: Array[CPUParticles3D] = []
-## The scene's own Terrain3DMaterial while the snow's copy stands in for it.
-var terrain_material
+## The map's SnowSurface node, and the parameters it had before this study changed them.
+var snow
+var map_snow := {}
 ## The sun's own direction, which overcast keeps and the other lights turn away from.
 var sun_basis
 
@@ -272,56 +274,16 @@ func _facades(scene: Node3D, light: String) -> void:
 		if m and m.shader == old:
 			mi.material_override = facade
 
-# Splice the snow into a copy of the terrain's material. The scene's own material stays as built and goes back
-# on when this node leaves. Calling again only sets the light's parameters.
+# The map's own snow surface (scripts/snow_surface.gd), dressing every terrain pixel as this study did before the
+# snow_mask. The map's parameters go back on when this node leaves.
 func _snow(scene: Node3D, light: String) -> void:
-	if terrain_material == null:
-		terrain_material = terrain.material
-		# A deep copy: a shallow one shares the dictionary of shader parameters with the original.
-		terrain.material = terrain_material.duplicate(true)
-	var tm = terrain.material
-	tm.shader_override_enabled = true
-	await scene.get_tree().process_frame
-	if terrain.material != tm:
-		return  # this node left the tree while Terrain3D generated the shader
-	var generated: Shader = tm.shader_override
-	if generated == null:
-		push_error("photoreal: Terrain3D generated no shader to splice the snow into")
-		_restore_terrain()
-		return
-	var include := "#include \"%ssnow.gdshaderinc\"" % DIR
-	if not generated.code.contains(include):
-		var code := generated.code
-		var tail := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
-		if code.find("void fragment()") < 0 or code.find(tail) < 0:
-			push_error("photoreal: Terrain3D's shader has changed; the snow splice finds no anchor")
-			_restore_terrain()
-			return
-		code = code.replace(tail, tail + """
-	// photoreal look: the snow's surface (snow.gdshaderinc)
-	pr_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
-	ALBEDO *= pr_wind_snow(pr_wpos.xz, pr_footprint);
-	NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * pr_snow_bump(pr_wpos, pr_footprint));
-	ROUGHNESS = 0.7;
-	SPECULAR = 0.3;
-""")
-		code = code.insert(code.find("void fragment()"), include + "\n\n")
-		code += "\n#include \"%ssnow_light.gdshaderinc\"\n" % DIR
-		var spliced := Shader.new()
-		spliced.code = code
-		tm.shader_override = spliced
-	tm.set_shader_param("pr_glint", {"morning": 1.0, "dusk": 0.07, "overcast": 0.1}[light])
-	tm.set_shader_param("pr_micro", 1.0)
-	tm.set_shader_param("pr_sss", Color(0.55, 0.78, 1.0))
-
-func _restore_terrain() -> void:
-	if terrain_material != null and is_instance_valid(terrain):
-		# Hold the copy until Terrain3D has moved its meshes off it.
-		var copy = terrain.material
-		terrain.material = terrain_material
-		copy = null
-	terrain_material = null
+	if snow == null:
+		snow = SnowSurface.attach(scene)
+		map_snow = snow.params.duplicate()
+	snow.apply_light(light)
+	snow.set_light_params({"pr_everywhere": 1.0})
+	await scene.get_tree().process_frame  # the frame this step has always taken: the ride starts on the same tick
 
 func _exit_tree() -> void:
-	_restore_terrain()
+	if is_instance_valid(snow):
+		snow.set_light_params(map_snow)
