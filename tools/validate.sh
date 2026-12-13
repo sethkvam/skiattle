@@ -254,6 +254,8 @@ run_godot physics 300 --script res://tools/test_rider_physics.gd
 run_godot contracts 120 --script res://tools/test_contracts.gd
 run_godot rider_figure 120 --script res://tools/test_rider_figure.gd
 run_godot ride_mode 300 --script res://tools/test_ride_mode.gd
+# The near-detail cells round the camera on a made-up provider, with no map loaded (task V12): about 1 s.
+run_godot visual_cells 120 --script res://tools/test_visual_cells.gd
 
 if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# Every city course must pass (test_runs.gd exits 1 on any failure): 12 hand-picked runs,
