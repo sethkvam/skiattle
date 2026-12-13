@@ -274,16 +274,19 @@ func _facades(scene: Node3D, light: String) -> void:
 		if m and m.shader == old:
 			mi.material_override = facade
 
-# The map's own snow surface (scripts/snow_surface.gd), dressing every terrain pixel as this study did before the
-# snow_mask. The map's parameters go back on when this node leaves.
+# The map's snow surface (scripts/snow_surface.gd), dressing every terrain pixel as this study did before the
+# snow_mask, whatever the graphics preset: it attaches one on Low and Medium, where seattle.gd doesn't, and pins it so
+# Settings leaves it be. The map's parameters go back on and the pin comes off when this node leaves.
 func _snow(scene: Node3D, light: String) -> void:
 	if snow == null:
 		snow = SnowSurface.attach(scene)
 		map_snow = snow.params.duplicate()
+		snow.pinned = true  # the study wears the snow on Low and Medium too: Settings leaves a pinned surface be
 	snow.apply_light(light)
 	snow.set_light_params({"pr_everywhere": 1.0})
 	await scene.get_tree().process_frame  # the frame this step has always taken: the ride starts on the same tick
 
 func _exit_tree() -> void:
 	if is_instance_valid(snow):
+		snow.pinned = false
 		snow.set_light_params(map_snow)

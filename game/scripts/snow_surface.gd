@@ -20,7 +20,7 @@ const TAIL := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
 ## The end of fragment(): snow over what Terrain3D decided, in proportion to the mask.
 const DRESS := """
 	// Snow surface (scripts/snow_surface.gd)
-	pr_snow = max(pr_snow_mask(color_map.rgb), pr_everywhere);
+	pr_snow = max(pr_snow_mask(color_map.rgb), pr_everywhere) * pr_snow_scale;
 	pr_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
 	if (pr_snow > 0.0) {
@@ -32,9 +32,13 @@ const DRESS := """
 	pr_specular = SPECULAR;
 """
 ## The surface's shader parameters and their values with no light applied: glint strength, strength of the
-## grain's normals, the tint of light that has travelled through the pack, and 1 to dress every surface
-## whatever its colour (the V3 reference does).
-const PARAMS := {"pr_glint": 1.0, "pr_micro": 1.0, "pr_sss": Color(0.55, 0.78, 1.0), "pr_everywhere": 0.0}
+## grain's normals, the tint of light that has travelled through the pack, 1 to dress every surface whatever
+## its colour (the V3 reference does), and a scale on the whole snow: 0 repeats the mask-at-0 comparison with the
+## map's built ground (README, "Seattle's snow (V10)").
+const PARAMS := {"pr_glint": 1.0, "pr_micro": 1.0, "pr_sss": Color(0.55, 0.78, 1.0), "pr_everywhere": 0.0,
+		"pr_snow_scale": 1.0}
+## The parameters a light leaves alone: they belong to the study or the check that set them, not to the light.
+const KEPT := ["pr_everywhere", "pr_snow_scale"]
 ## What each light changes. Crystals mirror a sun, so the glints nearly go without one.
 const LIGHTS := {
 	"day": {"pr_glint": 1.0},
@@ -47,6 +51,9 @@ const LIGHTS := {
 var terrain: Node
 ## Shader parameters in force. Change them through `set_light_params()` or `apply_light()`.
 var params := PARAMS.duplicate()
+## True while a study (the V3 descents) needs the snow whatever the graphics preset says: `Settings` leaves a
+## pinned surface on the map.
+var pinned := false
 # The map's own Terrain3DMaterial while the copy stands in for it, else null.
 var _original: Resource
 
@@ -67,10 +74,21 @@ static func attach(root: Node) -> Node:
 	return surface
 
 
+## Removes the surface from map `root`, which puts the terrain's own material back. Does nothing on a map without one.
+static func detach(root: Node) -> void:
+	var on := root.get_node_or_null(NODE)
+	if on:
+		on.get_parent().remove_child(on)
+		on.free()
+
+
 ## Returns Terrain3D's generated shader `code` with the snow spliced in: `code` itself when it already has
-## the snow, or "" when an anchor is missing or ambiguous.
+## the snow, or "" when an anchor is missing or ambiguous, or when it has one include and not the other.
 static func splice_shader_code(code: String) -> String:
-	if code.contains(SURFACE_INCLUDE) and code.contains(LIGHT_INCLUDE):
+	var has_surface := code.contains(SURFACE_INCLUDE)
+	if has_surface != code.contains(LIGHT_INCLUDE):
+		return ""
+	if has_surface:
 		return code
 	for anchor in [FRAGMENT, COLOR_MAP, TAIL]:
 		if code.count(anchor) != 1:
@@ -97,12 +115,19 @@ func set_light_params(changes: Dictionary) -> void:
 			terrain.material.set_shader_param(key, changes[key])
 
 
-## Sets the snow for one of `LIGHTS` by name. Returns false, changing nothing, for a light it doesn't know.
+## Sets the snow for one of `LIGHTS` by name: every parameter a light changes goes back to its `PARAMS` value first,
+## so a light never inherits the last one's. `KEPT` stay as they are. Returns false, changing nothing, for a light it
+## doesn't know.
 func apply_light(light: String) -> bool:
 	if not LIGHTS.has(light):
 		push_warning("snow surface: no light %s" % light)
 		return false
-	set_light_params(LIGHTS[light])
+	var next := {}
+	for key in PARAMS:
+		if not key in KEPT:
+			next[key] = PARAMS[key]
+	next.merge(LIGHTS[light], true)
+	set_light_params(next)
 	return true
 
 
