@@ -3,9 +3,11 @@ extends Node3D
 ##
 ## Applies shared materials and visibility fade distances to meshes imported from the lidar pipeline
 ## (buildings, landmarks, water surfaces, backdrop mountains, and tree tiles), then attaches the
-## secret indoor locations via `scripts/secrets.gd`.
+## secret indoor locations via `scripts/secrets.gd` and the near-detail cell manager
+## (`scripts/visual_cells.gd`), which idles until a provider registers.
 
 const Secrets = preload("res://scripts/secrets.gd")
+const VisualCells = preload("res://scripts/visual_cells.gd")
 
 ## Maximum visibility range in metres for low-rise building tiles before fading out.
 const LOW_BUILDING_RANGE := 3500.0
@@ -75,6 +77,7 @@ func _ready() -> void:
 		# Bare deciduous crowns (d_* tiles) become sub-pixel twigs beyond ~1.5 km, so fade them earlier.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
 	Secrets.attach(self)
+	VisualCells.attach(self)
 
 
 # Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).

@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V3, V9
-Branch: -
+Branch: feat/v12-near-detail-cells
 
 ## Task
 
@@ -25,10 +25,10 @@ New game/scripts/ visual cell manager, Seattle visual setup, fixture provider, g
 
 ## Done when
 
-- [ ] A deterministic path crosses a corner, reverses, circles a boundary and teleports. Assert unique ownership, bounded queues, release on exit and no late stale insertions. The test is a step of `tools/validate.sh`.
-- [ ] Check the key on both sides of zero, on a cell edge and on a tile edge. Every cell lies in exactly one 1,024 m tile.
-- [ ] Repeat with ten times as many far cells. Report touched cells, peak resident bytes and work per frame. No traversal of all city instances on each update.
-- [ ] Publish the provider interface, coordinate convention, tested limits and counters for V13 and V7. Check camera changes and disabled mode.
+- [x] A deterministic path crosses a corner, reverses, circles a boundary and teleports. Assert unique ownership, bounded queues, release on exit and no late stale insertions. The test is a step of `tools/validate.sh`.
+- [x] Check the key on both sides of zero, on a cell edge and on a tile edge. Every cell lies in exactly one 1,024 m tile.
+- [x] Repeat with ten times as many far cells. Report touched cells, peak resident bytes and work per frame. No traversal of all city instances on each update.
+- [x] Publish the provider interface, coordinate convention, tested limits and counters for V13 and V7. Check camera changes and disabled mode.
 
 ## Comments
 
@@ -39,3 +39,21 @@ Filed from the [V3 rollout plan](../docs/V3-ROLLOUT.md). Follow its checks for t
 ### 2026-12-12 — Contract locked
 
 The cell is 64 m, with 128 m as the fallback, counted from the world origin.
+
+### 2026-12-12 — Built
+
+`game/scripts/visual_cells.gd`, attached by `seattle.gd`, with a synthetic provider in `game/tools/test_visual_cells.gd`
+(the `visual_cells` step of `tools/validate.sh`, quick mode included, about 1 s). README, "Near-detail cells (V12)", has the
+provider interface, the coordinates, the budgets, the counters and the figures. All four boxes rest on that test, headless.
+`tools/validate.sh quick` passes, and so do `start_check`, `free_ride` and `settings`, which load Seattle with the node in it.
+
+What V13 and V7 should know:
+
+- `seattle.gd` registers no provider, so the game looks the same. No display run and no V3 review is claimed, and the
+  task stays open and `blocked` on V3.
+- The bytes are what the provider says in `finish()`. The test's are made up, so its peak shows the bound and not a cost.
+- The budgets and the 160 and 224 m distances are judgments. Measure them with real detail. V13's detailed crown wants
+  a `load_m` of 80 to 100.
+- 128 m cells weren't measured: the contract locks 64.
+- The camera swap was tested with three plain cameras. The game has no spectator camera yet.
+- A `WorkerThreadPool` task nobody waits for crashes Godot 4.7.2 as it quits.
