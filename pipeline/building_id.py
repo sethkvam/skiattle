@@ -5,13 +5,17 @@ them back, and anything that places something on a wall (V14's sites, V7's kits)
 
   class   one of CLASS_CODES: what facade() took the building for. Landmarks are modelled by hand and carry no UV, which
           Godot reads as (0, 0): class 0, ID 0.
-  ID      31 bits. The OSM way where there is one (the highest in the map is 1,568,982,153), else ASSIGNED with the low
-          29 bits of a CRC-32 of the centroid, rounded to a metre in config.CRS. The same on every build.
+  ID      31 bits. The OSM way where there is one (the highest in the map is 1,568,982,153, and building_id() refuses any
+          at or over ASSIGNED, which is where the other IDs start), else ASSIGNED with the low 29 bits of a CRC-32 of the
+          centroid, rounded to a metre in config.CRS. building_ids() refuses two buildings that come to one ID. The same
+          on every build.
   UV      each channel is a float32, exact for whole numbers to 2^24, so the ID is split over the two:
           u = its low 16 bits, v = its high bits * 8 + the class. Both are whole numbers; readers round them.
 
 A building is one thing however many rows it has. 30_buildings.py's lidar tiers repeat their footprint's way, and an OSM
-building:part has a way of its own inside the building's outline: building_ids() gives them all the outline's ID.
+building:part has a way of its own inside the building's outline: building_ids() gives them all the outline's ID,
+and so it does to what the parts leave of the outline, and to the parts of an outline that lies inside a larger one:
+the largest outline of the chain names the building.
 """
 import zlib
 
@@ -39,8 +43,9 @@ def building_id(osm_way_id, centroid):
     if way is None:
         key = "%d,%d" % (round(float(centroid[0])), round(float(centroid[1])))
         return ASSIGNED | (zlib.crc32(key.encode()) & (ASSIGNED ^ (ID_END - 1)))
-    if way >= ID_END:
-        raise ValueError(f"OSM way {way} needs more than 31 bits")
+    if way >= ASSIGNED:
+        raise ValueError(f"OSM way {way} is in the range from {ASSIGNED} up that building_id.py keeps for IDs made from a "
+                         f"centroid: widen TEXCOORD_0's split or move ASSIGNED before exporting")
     return way
 
 
@@ -76,11 +81,13 @@ def building_ids(b, outlines):
     """One ID per row of buildings.gpkg (int64), the same for every row of one building.
 
     A row without a way is a footprint from an OSM relation or one of its lidar tiers, which copy its base and uphill
-    heights to the last bit and lie on it. A building:part, and what its parts leave of an outline, take the largest
-    outline (part_outlines()) they lie in."""
+    heights to the last bit and lie on it. A building:part, what its parts leave of an outline, and the same of an
+    outline inside a larger one take the largest outline (part_outlines()) they lie in, so the remainder of an outline
+    and its parts never come out with different IDs. Raises ValueError where two buildings come to one ID."""
     ways = [way_number(w) for w in b.osm_way_id]
     is_part = b.is_part.to_numpy(bool)
     geoms, base, uphill = b.geometry.to_numpy(), b.base.to_numpy(), b.uphill.to_numpy()
+    outline_ways = {w for w in map(way_number, outlines.osm_way_id) if w is not None}
     root, first = np.arange(len(b)), {}
     for i, way in enumerate(ways):    # 30_buildings.py appends the tiers, so a building's own row comes first
         same = first.setdefault(way if way is not None else (base[i], uphill[i]), [])
@@ -88,13 +95,19 @@ def building_ids(b, outlines):
         if root[i] == i:
             same.append(i)
     out = np.zeros(len(b), np.int64)
+    who = {}    # ID: what names the building, to tell two buildings that came to one ID from one building
     index = outlines.sindex
     for i in np.unique(root):
-        way, centre = ways[i], geoms[i].centroid
-        if is_part[i] or way is None:
+        way, centre, name = ways[i], geoms[i].centroid, ("row", int(i))
+        if way is not None:
+            name = ("way", way)
+        if is_part[i] or way is None or way in outline_ways:
             inside = index.query(geoms[i].representative_point(), predicate="within")
             if len(inside):
                 o = outlines.iloc[int(inside.min())]    # they are sorted by area
                 way, centre = way_number(o.osm_way_id), o.geometry.centroid
+                name = ("way", way) if way is not None else ("outline", int(inside.min()))
         out[i] = building_id(way, (centre.x, centre.y))
+        if who.setdefault(int(out[i]), name) != name:
+            raise ValueError(f"ID {out[i]} is both {who[int(out[i])]} and {name}: two buildings with one ID")
     return out[root]

@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Lane: Look
 Needs: V3, V9
-Branch: feat/v5-real-building-materials
+Branch: fix/v5-building-facade-review
 
 ## Task
 
@@ -76,7 +76,9 @@ Everything below ran headless on the Mac. No display ran, so nobody has seen the
 | Glb files, bytes | 414,042,340 | 509,659,668 (+95,617,328, 23.1 %) |
 
 Tangents are 4 of the 32 bytes (47.8 MB). Godot's importer adds them to a mesh with UVs and the shader doesn't read them.
-Turning `meshes/ensure_tangents` off for these glbs might save that. It wasn't tried.
+That is a known cost of Godot 4.7.2 and stays: the review showed `meshes/ensure_tangents=false` doesn't save it. It turns on
+the importer's attribute compression, which quantises every integer UV to 16 bits and corrupts every ID, and
+`meshes/force_disable_compression=true` still allocates 32 bytes a vertex with the tangent bit set.
 
 **Export.** `50_export_engine.py --buildings-only` takes 57-59 s, and two builds gave the same files to the byte. Positions,
 normals, `COLOR_0` and indices match the previous export on every vertex. 276,295 rows give 274,966 IDs, of which 274,826
@@ -108,7 +110,38 @@ Checks: `tools/validate.sh quick`: `validate: ok (quick) in 227 s`. `--only walk
 - Frame times with the shared checks in `docs/V3-ROLLOUT.md`, on the Windows desktop too. Setting `interiors` to 0 shows
   what the rooms cost.
 
+### 2026-12-12, review fixes
+
+Fixed on `fix/v5-building-facade-review`, from the review of the commit above. Nothing ran on a display.
+
+- **Compression, on purpose.** `50_export_engine.py` writes `meshes/force_disable_compression=true` into every building tile's
+  `.import` (`meshkit.pin_import()`), over an earlier build's `false`, so no importer default decides it. `test_facades.gd` fails
+  on a tile whose `.import` lacks it or whose surface has `ARRAY_FLAG_COMPRESS_ATTRIBUTES`, and still reads every ID back exactly.
+  The 47.8 MB of tangents is documented as a known Godot 4.7.2 cost (README, "Building materials").
+- **IDs.** `building_ids()` gives a remainder of an outline, its parts and the parts of an outline inside a larger one
+  the largest outline's ID. `building_id()` refuses an OSM way at or over `ASSIGNED`, and `building_ids()` refuses two buildings
+  that come to one ID. `pipeline/test_building_id.py`, in `tools/test_tools.sh`, covers tiers, parts, nested outlines,
+  relations, reordered rows, the range guard and the encoding; four of its tests fail on the old code. The re-export
+  tripped neither guard and wrote the same 236 tiles.
+- **Presets.** `Settings.FACADE_DETAIL` turns `interiors` and `pane_wobble` off at Low and Medium and on at High and Ultra;
+  `apply_map()` sets them on the city and `seattle.gd` does in `_ready()`. `seattle.gd` keeps both materials:
+  `building_materials()`, `set_facade_detail()` and, for V6, `set_facade_light(lit_fraction, lit_energy)`.
+  `test_settings.gd` checks all four presets on both materials, a city starting under Low, and the light hook.
+- **Landmarks up close.** `building.gdshader` takes the recess, reveal, frame, sash bar, room and pane tilt off a neutral wall
+  at every distance, so a `_facade` landmark has its pre-V5 flat panes near and far. No display has compared them.
+- **Class 0.** No `NAMED` row reaches a tile (every vertex is class 1 to 4: the landmark modules rebuild both), but a row that
+  did would be class 0 with an ID, drawn neutral. `test_facades.gd` allows that, counts it, and skips the alpha rule for it.
+- **Rides.** The city's ski and snowboard rides, recorded on `aa205db` and again on this branch with the rebuilt glbs and
+  scene (`tools/ride_trace.sh compare`): the traces are byte for byte the same
+  (`ride_trace.sh diff`: `same: city_ski.trace (21 runs, 4751 seconds)`, `same: city_snowboard.trace (21 runs, 4878 seconds)`),
+  and `compare` says `city_ski: 21/21 pass -> 21/21, falls 7 -> 7; 21 same, 0 moved` and
+  `city_snowboard: 21/21 pass -> 21/21, falls 9 -> 9; 21 same, 0 moved`.
+
+Checks: `tools/validate.sh quick`: `validate: ok (quick) in 134 s`. `--only walker,facades,settings`: `validate: partial: 3 steps
+passed in 105 s`. `tools/test_tools.sh`: `test_tools: all pass`. `check_copies.py`: 65 copies match in 71 places.
+`check_scenes.py`: ok. `tools/tracker.sh check`: `tracker: ok (128 tasks)`. `pipeline/test_building_id.py`: 14 tests.
+
 **After merging.** The building glbs aren't in git and `check_scenes.py` doesn't hash them. The main checkout needs
 `(cd pipeline && ../.tools/env/bin/python 50_export_engine.py --buildings-only) && make import city-scene`, about 3 minutes,
-and so does any worktree cloned before that. Without it every building shows as a neutral wall and `facades` fails with
+and so does any worktree cloned before that: the export also writes each tile's `.import`, and the import applies it. Without it every building shows as a neutral wall and `facades` fails with
 that command.

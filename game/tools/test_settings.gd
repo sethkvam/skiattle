@@ -67,6 +67,7 @@ func _run() -> void:
 		_check("%s: saved as %s, read back (%s), applied" % [p, saved.preset if saved is Dictionary else "?", settings.load_status],
 				saved is Dictionary and saved.preset == p and settings.load_status == "ok"
 				and settings.matching_preset(settings.values) == p and _matches(scene, settings.PRESETS[p], "seattle", true))
+	_facade_checks(scene)
 	await _screen_checks(scene)
 	scene.queue_free()
 	await process_frame
@@ -225,6 +226,35 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 	if not bad.is_empty():
 		print("    mismatched: %s" % ", ".join(bad))
 	return bad.is_empty()
+
+
+## The city's building shader (task V5): Low and Medium keep the built scenes' flat windows (no rooms behind the panes, no
+## pane tilt) and High and Ultra turn both on, on the ordinary and the landmark material alike, each time a preset is
+## applied. The materials are the scene's own, and set_facade_light() (V6's hook) reaches both without walking a mesh.
+func _facade_checks(scene: Node3D) -> void:
+	var mats: Array = scene.building_materials()
+	_check("the city has an ordinary and a landmark building material", mats.size() == 2 and mats[0] != mats[1]
+			and mats[0].get_shader_parameter("landmark") != true and mats[1].get_shader_parameter("landmark") == true)
+	for p in settings.PRESET_NAMES:
+		settings.use_preset(p)
+		var want := 1.0 if p in ["high", "ultra"] else 0.0
+		var bad := mats.filter(func(m: ShaderMaterial) -> bool:
+			return m.get_shader_parameter("interiors") != want or m.get_shader_parameter("pane_wobble") != want)
+		_check("%s: interiors and pane_wobble %d on both building materials (%d differ)" % [p, int(want), bad.size()], bad.is_empty())
+	# What _ready() runs, so that a city entering the tree under Low draws no room before Settings applies anything to it.
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("interiors", 1.0)
+		m.set_shader_parameter("pane_wobble", 1.0)
+	settings.values = SettingsScript.preset_values("low")
+	scene.use_settings_facade_detail()
+	_check("a city starting under Low has interiors %s and pane_wobble %s" % [mats[0].get_shader_parameter("interiors"),
+			mats[0].get_shader_parameter("pane_wobble")], mats.all(func(x: ShaderMaterial) -> bool:
+				return x.get_shader_parameter("interiors") == 0.0 and x.get_shader_parameter("pane_wobble") == 0.0))
+	scene.set_facade_light(0.3, 2.0)
+	_check("set_facade_light() sets lit_fraction and lit_energy on both materials", mats.all(func(x: ShaderMaterial) -> bool:
+		return is_equal_approx(x.get_shader_parameter("lit_fraction"), 0.3) and is_equal_approx(x.get_shader_parameter("lit_energy"), 2.0)))
+	scene.set_facade_light(0.05, 0.0)
+	settings.use_preset("high")
 
 
 ## The Settings button under the runs opens the screen in the picker's place; number keys don't start

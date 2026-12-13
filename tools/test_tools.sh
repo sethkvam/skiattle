@@ -1,7 +1,7 @@
 #!/bin/sh
 # Integration test suite for CLI tools under tools/ (runs without Godot or map data).
 # Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
-# check_copies.py and v3_compare.py using synthetic fixtures and a stub Godot binary.
+# check_copies.py, v3_compare.py and the pipeline's building_id.py using synthetic fixtures and a stub Godot binary.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -267,6 +267,10 @@ check "it names nothing else" says "$work/copies" "^check_copies: 2 of the copie
 # --- tools/v3_compare.py (task V9): saved-pass fixtures for the parser and the comparison, and the whole command line
 # against a stub Godot that prints what game/v3/descent.gd prints (a timeout, a script error, a short recording)
 python3 -I tools/test_v3_compare.py >"$work/v3_compare" 2>&1 || { cat "$work/v3_compare" >&2; check "v3_compare's tests pass" false; }
+
+# --- pipeline/building_id.py (task V5): tiers, parts, nested outlines, reordered rows, the range guard and the UV encoding,
+# on fixtures. It needs the pipeline's numpy and geopandas, so it runs in the conda environment, as the gate's returnkit does.
+.tools/env/bin/python -I pipeline/test_building_id.py >"$work/building_id" 2>&1 || { cat "$work/building_id" >&2; check "building_id's tests pass" false; }
 
 [ "$failed" -eq 0 ] || { echo "test_tools: failed; files in $work" >&2; exit 1; }
 rm -rf "$work"

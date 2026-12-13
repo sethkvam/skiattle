@@ -12,6 +12,7 @@
 // Detail fades with the size of a window cell on screen:
 //   near (over ~20 px): a recessed opening with its reveal, frame and snowy sill, a room behind the glass (one ray
 //        against a box), panes tilted a little each, brick courses, panel joints and streaks under the sills;
+//        a landmark has none of these at any distance: its panes are flat, as before V5;
 //   mid  (over ~2 px): flat windows, lit or dark by their cell;
 //   far: the box-filtered mean, so it keeps the right tone at distance instead of shimmering.
 // Nothing is a texture. pipeline/90_preview.py mirrors the far tone of a plain wall for the CPU preview.
@@ -170,7 +171,9 @@ void fragment() {
 		vec2 f = fract(uv);
 		vec2 fw = fwidth(uv);
 		float fwm = max(fw.x, fw.y);
-		float near = clamp((0.08 - fwm) / 0.05, 0.0, 1.0);   // 1 once a cell is over ~33 px, 0 under ~12 px
+		// A landmark (neutral) keeps the panes it always had, near and far: flat glass in its own wall, with none of
+		// the recess, reveal, frame, sash bar, room or tilt below.
+		float near = neutral ? 0.0 : clamp((0.08 - fwm) / 0.05, 0.0, 1.0);   // 1 once a cell is over ~33 px, 0 under ~12 px
 		float mid = clamp((0.6 - fwm) / 0.3, 0.0, 1.0);      // 1 over ~3 px, 0 under ~1.7 px
 		vec2 lo = vec2(0.5 - 0.5 * wx, OPEN_MID - 0.5 * wy);
 		vec2 hi = vec2(0.5 + 0.5 * wx, OPEN_MID + 0.5 * wy);
@@ -386,7 +389,7 @@ void fragment() {
 
 		// Glazing is never flat: each pane sits a fraction of a degree off, and sealed units bow.
 		vec2 pane = (vec2(room, room2) - 0.5) * (curtain ? 0.030 : 0.016) + (f2 - vec2(0.5, OPEN_MID)) * (curtain ? 0.05 : 0.03);
-		tilt += pane * glass_w * (1.0 - frame) * pane_wobble * mid;
+		tilt += pane * glass_w * (1.0 - frame) * pane_wobble * mid * (neutral ? 0.0 : 1.0);
 		NORMAL = normalize(mat3(VIEW_MATRIX) * normalize(n + t3 * tilt.x + up3 * tilt.y));
 	}
 }
