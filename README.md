@@ -3883,6 +3883,99 @@ tool has happened yet.** The Mac and `your-desktop` commands above are unrun, so
 `descent.gd`'s source, not of a saved log. A pass on either machine, and the Windows adapter's figures, remain for
 whoever runs them. `report.md` and `report.json` are derived from the saved files, and `report` prints the same text again.
 
+### Near-detail cells (V12)
+
+`game/scripts/visual_cells.gd` decides which 64 m cells around the camera show near detail. It ships no detail of its own:
+V13's trees and V7's street kits will each register a provider. `seattle.gd` attaches it as the map's `VisualCells` node, and
+with no provider it runs no frames, so nothing looks or rides differently yet. The ski areas don't have it.
+
+**Coordinates.** A cell is `Vector2i(floori(x / 64.0), floori(z / 64.0))` on the engine's world metres, counted from the
+world origin; a point on an edge belongs to the cell on its +x or +z side. `cell_of()`, `cell_rect()` and `tile_of()` are
+the one copy of that sum. 16 × 16 cells fill a 1,024 m tree tile: the test checks it against the manifest's 890 tiles and
+`TreeCollision`'s origin, (-10240, -16384). `tile_of()` counts tiles from the world origin, where the `t_<i>_<j>` files
+count from that corner, so add (10, 16) for a file's indices. `metadata()` is the header a data file keyed by cell has to
+carry: `{"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}`. `mismatch(header)` names the first
+difference, and `add_provider()` refuses a provider whose header has one. A file that has a header of its own, as V14's
+`index.json` does with its file `schema_version` and CRS origin, carries the four keys above under `grid`, and `mismatch()`
+checks that dictionary (its message begins `grid:`) and ignores the file's other keys; a flat header is checked directly.
+`metadata()` itself stays flat and at schema 1. 128 m cells, the task's alternative, were not tried.
+
+**A provider** extends `VisualCells.Provider` and registers with `add_provider(&"trees", provider)`:
+
+| Method | When | What it does |
+|---|---|---|
+| `metadata()` | on registering | Returns its data's header; the default is the contract itself |
+| `has_cell(cell)` | on a plan, for each cell in the window | Answers from an index, never by a search |
+| `build(ticket)` | a wanted cell's turn | Starts the work with the distant visual still up; answers once with `ticket.finish(payload, bytes)`, at once, frames later or from a worker thread. A null payload means nothing to show |
+| `cancel(ticket)` | the camera left | Returns true if the build stopped. Otherwise it still has to answer |
+| `activate(cell, payload)` | a finished build's turn | Shows the payload and hides the distant visual in the same call |
+| `evict(cell, payload)` | past `unload_m`, switched off or the map leaving | Brings the distant visual back and frees the payload |
+| `discard(cell, payload)` | a finished build nobody wants | Frees a payload that was never shown |
+
+`load_m` (160) and `unload_m` (224) are the provider's own, up to 512 m. Every request has its own generation number, so an
+old answer is thrown away even when the same cell has been asked for again. `request_replan()` makes the next update plan again
+without moving the camera, for a provider whose `has_cell()` answers have changed (V13 loading its index, V7 a street kit); it
+builds and takes down nothing itself, so other providers' cells stay as they are.
+
+**Two rules for a provider's teardown.** Leaving the tree calls `evict` and `discard` for every cell at once and cancels the
+builds still running, so:
+
+1. *Parent a provider's nodes under the `VisualCells` node, or free them with `queue_free()` in `evict` and `discard`.* A
+   synchronous `free()` of a child of the map's root while `VisualCells` is in `_exit_tree()` frees a node the root is in the
+   middle of leaving.
+2. *A provider that starts `WorkerThreadPool` tasks waits for each one with `wait_for_task_completion()` in `cancel()` as well as
+   in `activate` and `discard`.* A cancelled build is not always answered: when `cancel()` returns true, or the answer is a null
+   payload, neither `activate` nor `discard` is called for it, and a task nobody waits for crashed Godot 4.7.2 on every quit
+   (signal 11, 4 of 4) in the test until its fixture did. A `cancel()` that waits for a task whose answer is on its way returns
+   false, and the answer then goes to `discard`. The test quits with eight 80 ms tasks in flight and a fixture that waits in
+   `cancel()`: the node leaves the tree in about 250 ms, every task is waited for and every node made is freed.
+
+**The camera** is the viewport's active one, whichever that is, or the `target` a test sets. Cells are planned again when it
+has moved 8 m. Its velocity, smoothed over 0.25 s, sets a second point 2 s ahead, at most 128 m, and cells round that point are
+built too, after the ones round the camera. A move of more than 64 m plus 200 m/s of the frame's length is a jump and counts as
+no speed: 100 m in one 60 Hz frame is a jump, 75 m over a 3 s hitch (25 m/s) is travel. A frame whose camera position is
+NaN or infinite changes nothing (`bad_frames` counts it, and no cell is planned before the first good position), and its time
+is counted in with the next good frame, so the velocity never reads the gap as speed.
+
+| Budget, over all providers | Default |
+|---|---|
+| `max_resident`, cells held in any state; the nearest win | 160 |
+| `max_pending`, builds unanswered or waiting to be shown, with cancelled ones still running | 8 |
+| `max_builds_per_frame`, `max_activations_per_frame` | 2, 2 |
+| `max_evicts_per_frame` | 4 |
+
+When `max_resident` leaves out some wanted cells, held cells past `unload_m` go first, and a cell already held is ranked 32 m
+(`HOLD_M`, half a cell) nearer than it is, so a camera dithering over a tie keeps the cells it has: the test dithers 10 m over a
+tie with a cap of 10, and builds and takes down none in 73 plans (96 and 96 without the bonus). Held cells in the band past
+`load_m` stay while there is room, and are the first to go when there isn't.
+
+**Off.** Detail needs the High or Ultra shadow tier. Each preset has its own tier, so Low and Medium go without, and a custom
+mix goes by its shadows. `SKIATTLE_NEAR_DETAIL=off` or `on` overrides that for one run, `set_mode()` in code. Turning it off
+takes every cell down in that frame and leaves the distant visuals.
+
+**Counters** are in `stats`: `resident`, `pending`, `draining`, `queued` and `resident_bytes` now; their peaks; `frame_touched`,
+`frame_builds`, `frame_activations` and `frame_evicts` for the last update; totals such as `plans`, `builds`, `evicts`, `stale`,
+`over_cap`, `jumps`, `camera_changes` and `bad_frames`; and `last_update_usec` and `max_update_usec`. `is_settled()` says when a
+still camera's cells are all up, and is true at once while the node is off or has no provider, so a capture that waits on it
+at Low or Medium doesn't hang.
+
+What the test measured on an M3 Pro, headless, on 2026-12-12, with a provider whose cells are empty nodes that say they
+weigh 1,000 bytes:
+
+| Ride | Result |
+|---|---|
+| 1.8 km at 25 m/s, 2,816 cells with detail and then 20,816, the extra ones far off | The same both times: 223 plans in 4,244 updates, 4.0 cells touched an update, 80 in the largest plan, 38,000 bytes at the peak. About 6 µs an update each, 0.09–0.18 ms at worst over four runs |
+| Across a tile's corner and back, round it and a 5.7 km jump, each build 7 updates late | At most 52 cells held, 8 pending and 32 queued; the cells up 34 updates after the jump |
+| At 25 m/s, builds start | Up to 210 m ahead and none behind, either way |
+
+Known limits:
+
+- **No real detail has been through it.** The times are the manager's own. What a cell costs to build and draw, and so the
+  budgets, are for V13, V7 and V8 to measure; the defaults are judgments.
+- **Height doesn't count.** Distances are in plan, so a free camera 500 m up loads the cells under it as a skier would.
+- **No spectator camera exists yet.** The test swaps three plain cameras in the viewport, not the game's own.
+- **A provider that never answers keeps its place** in `max_pending`. `draining` shows it.
+
 ## Graphics settings
 
 **Settings: graphics and sound**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
@@ -4235,6 +4328,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's own material back with its parameters every time; heights equal; Baker untouched | ✅ exact |
+| Near-detail cells (`test_visual_cells.gd`, task V12), on a made-up provider whose builds come late: keys on both sides of zero and on cell and tile edges; a path over a tile's corner, back, round it and a 5.7 km jump, with each update checked; where it stops, the cells up against a brute-force scan; a jump away and back with builds running; ten times the far cells; three cameras swapped in the viewport; each preset; the node leaving the tree with builds running, also eight 80 ms worker tasks in flight; a header with the contract under `grid`; camera frames that aren't numbers; a long frame that isn't a jump; `request_replan()`; `is_settled()` when off; a tight cap with the camera dithering over a tie | One owner a cell, one of its two visuals up and every budget kept after every update; no cell rebuilt in five laps round the corner; 8 of 8 late answers thrown away; the queue stays within 64 cells; the far cells change no count; Low, Medium and leaving free every node; no cell built or taken down while dithering | ✅ |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. With E held at a wall whose collider is not built, no ride; a trunk standing 6 cm proud of a wall's face ridden past and landed; a wall's end where something unbuilt turns 20° in, the ride ends; something unbuilt across the wall at 11 m/s, a crash. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
