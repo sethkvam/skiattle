@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Fail when a scene on disk wasn't built from the data and builders beside it, or when a ski
-area's baseline in tools/validate.sh outruns its data, and print the one command that fixes it.
+"""Verify that built scenes match their input files and ski-area course baselines.
 
+Usage:
     python3 tools/check_scenes.py
 
-tools/build_scene.gd and tools/build_resort_scene.gd stamp each scene's root with the SHA-256 of
-what they read (game/tools/built_from.gd). This reads the stamp as text and hashes those files
-again. Hashes, not times: tools/link_main_data.sh clones the files, and git sets a checkout's times.
-It runs in tools/validate.sh before the first Godot run and in tools/tick.sh built, so it stays under
-a second.
+The scene builders (game/tools/build_scene.gd and build_resort_scene.gd) record a
+built_from metadata block on each scene root containing the SHA-256 hash of every
+tracked input file. This script re-hashes those files and checks manifest course counts
+against the baselines in tools/validate.sh. It compares content hashes rather than
+timestamps because clones and git checkouts reset file modification times.
 
-It sees the files in the lists below. The builders also read heights.exr, the colour maps and the tree
-buffers, which aren't on them (README, "Running it", Known limits): a new ground reaches the check
-through the run heights in the manifest, and new trees through each tile's count.
+Exits with status 0 when all scenes are up to date, or prints the single command needed
+to rebuild out-of-date targets and exits with status 1.
 """
 import hashlib
 import json
@@ -32,6 +31,7 @@ RESORT_INPUTS = ["game/resorts/{key}/manifest.json", "game/resorts/{key}/feature
 
 
 def read_text(rel):
+    """Return the UTF-8 contents of a repository-relative path, or None if missing."""
     try:
         with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
             return f.read()
@@ -40,6 +40,7 @@ def read_text(rel):
 
 
 def sha256(rel):
+    """Return the hex SHA-256 digest of a repository-relative path, or 'missing'."""
     try:
         with open(os.path.join(ROOT, rel), "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()
@@ -48,7 +49,7 @@ def sha256(rel):
 
 
 def stamp_of(scene_text):
-    """The root node's built_from, which Godot writes as JSON, or None."""
+    """Parse and return the root node's built_from metadata dictionary, or None."""
     start = scene_text.find("[node ")
     end = scene_text.find("\n[node ", start + 1)
     key = "metadata/built_from = "
@@ -63,10 +64,13 @@ def stamp_of(scene_text):
 
 
 def areas_arg(keys):
+    """Format one or more resort keys as a Make AREAS=... argument."""
     return "AREAS=" + (keys[0] if len(keys) == 1 else '"%s"' % " ".join(keys))
 
 
 class Check:
+    """Accumulates scene freshness diagnostics and builds a single recovery command."""
+
     def __init__(self):
         self.lines = []
         self.no_data = False
@@ -77,6 +81,7 @@ class Check:
         self.summary = []
 
     def scene(self, label, scene, manifest, inputs, target, area=None, baseline=None):
+        """Validate one scene's manifest count, built_from hashes, and course node count."""
         def stale():
             if area:
                 if area not in self.stale_areas:
@@ -122,7 +127,7 @@ class Check:
             stale()
 
     def command(self):
-        """One line that fixes everything found, cheapest targets first."""
+        """Return a single shell command that fixes all reported issues, cheapest first."""
         if self.no_data:
             return "tools/link_main_data.sh" if os.path.isfile(os.path.join(ROOT, ".git")) else "make rebuild"
         parts = []
@@ -140,6 +145,7 @@ class Check:
 
 
 def main():
+    """Check Seattle and all configured ski-area scenes and report status."""
     t0 = time.perf_counter()
     baselines = re.findall(r"^baseline_(\w+)=(\d+)$", read_text("tools/validate.sh") or "", re.M)
     if not baselines:

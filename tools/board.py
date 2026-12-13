@@ -1,26 +1,17 @@
 #!/usr/bin/env python3
-"""The task board: every task as a card in its workflow column, a roadmap, and where the task files
-disagree with the branches and PRs. Read-only: it changes no file in the repo.
+"""Build and verify the read-only task board HTML page from repository state.
 
-    tools/board.py build [--prs FILE] [--out DIR]   write DIR/board.json and DIR/board.html
-    tools/board.py verify [--out DIR]               check DIR/board.json against the repo; exit 1 on a mismatch
+Usage:
+    tools/board.py build [--prs FILE] [--out DIR]
+    tools/board.py verify [--out DIR] [--seed N]
 
-DIR defaults to $TMPDIR/skiattle-board. The board reads this checkout (the task files, tasks/queue.md and
-tools/tracker.sh as committed at HEAD), so build it on main or on a branch up to date with it. It also reads
-the branches and worktrees on this machine, and GitHub's PRs: with no --prs it runs `gh pr list`; an agent
-whose gh can't write a file saves that list itself, as gh's JSON or as the TSV of
+Reads task files, tasks/queue.md, and tools/tracker.sh at HEAD alongside local git
+branches, worktrees, and GitHub pull requests (via `gh pr list` unless --prs is given).
+Writes board.json and a self-contained board.html into DIR (default $TMPDIR/skiattle-board).
 
-    gh pr list --state all --limit 500 --json number,state,headRefName,mergedAt,title \\
-        --jq '.[] | [.number,.state,.headRefName,(.mergedAt//"")[:10],.title] | @tsv'
-
-and passes it with --prs. board.html is one self-contained page (tools/board.html filled with the data),
-to open in a browser or publish as an artifact.
-
-Columns: Triage (needs-triage, needs-info), Blocked (an open Need, or a lane another task holds), Ready
-(exactly `tracker.sh ready`, in its order), In progress (taken, no PR), In review (an open PR), Needs you
-(ready-for-human) and Done (closed). A task is a bug when it fixes something already on main that fails,
-misbehaves or makes a check unreliable; BUGS below labels each task by reading it, and verify names any
-task with no label.
+Workflow columns: Triage, Blocked, Ready (matches tracker.sh ready), In progress,
+In review, Needs you (ready-for-human), and Done. Every task must be classified in
+BUGS or NOT_BUGS below so verify can confirm complete coverage.
 """
 import argparse
 import glob
@@ -105,19 +96,23 @@ FIELD = re.compile(r"^(State|Status|Lane|Needs|Branch|Model): *(.*)$", re.M)
 
 
 def git(*args):
+    """Run a git subcommand in ROOT and return stdout."""
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
 
 
 def sh(*args):
+    """Run an external command in ROOT and return stdout."""
     return subprocess.run(list(args), cwd=ROOT, capture_output=True, text=True, check=True).stdout
 
 
 def section(text, name):
+    """Extract the body of a level-2 Markdown heading, or return an empty string."""
     m = re.search(rf"^## {re.escape(name)}\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     return m.group(1) if m else ""
 
 
 def plain(md):
+    """Strip inline Markdown code, bold, and link markup and normalize whitespace."""
     md = re.sub(r"`([^`]*)`", r"\1", md)
     md = re.sub(r"\*\*([^*]*)\*\*", r"\1", md)
     md = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", md)
@@ -125,6 +120,7 @@ def plain(md):
 
 
 def first_para(md):
+    """Return the first plain-text paragraph of a Markdown section, skipping tables and code."""
     for para in re.split(r"\n\s*\n", md.strip()):
         p = para.strip()
         if p and not p.startswith(("|", "```")):
@@ -133,14 +129,17 @@ def first_para(md):
 
 
 def github_url():
+    """Return the HTTPS GitHub repository URL derived from origin."""
     url = git("remote", "get-url", "origin").strip()
     m = re.match(r"(?:git@github\.com:|https://github\.com/)(.+?)(?:\.git)?$", url)
     return "https://github.com/" + m.group(1) if m else url
 
 
 def load_prs(path):
+    """Load pull request metadata from a JSON/TSV file or live `gh pr list` output."""
     if path:
-        text = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
     else:
         text = sh("gh", "pr", "list", "--state", "all", "--limit", "500", "--json", "number,state,headRefName,mergedAt,title")
     if text.lstrip().startswith("["):
@@ -155,7 +154,7 @@ def load_prs(path):
 
 
 def pr_task(pr):
-    """The task a PR does: '(ID)' at the end of its title, else a head branch that names it."""
+    """Extract the task ID from a PR title suffix `(ID)` or branch name, or return None."""
     m = re.search(r"\(([A-Z][0-9]+)\)$", pr["title"])
     if m:
         return m.group(1)
@@ -164,6 +163,7 @@ def pr_task(pr):
 
 
 def build(a):
+    """Collect tasks, PRs, branches, and findings, then write board.json and board.html."""
     head = git("rev-parse", "HEAD").strip()
     files = [p for p in git("ls-tree", "--name-only", "HEAD:tasks").split() if re.match(r"[A-Z][0-9]+-.*\.md$", p)]
     tasks = {}
@@ -347,8 +347,9 @@ def build(a):
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "board.json"), "w") as f:
         json.dump(board, f, indent=1)
-    page = open(TEMPLATE, encoding="utf-8").read().replace(
-        "/*__BOARD__*/null", json.dumps(board, separators=(",", ":")).replace("</", "<\\/"))
+    with open(TEMPLATE, encoding="utf-8") as f:
+        page = f.read().replace(
+            "/*__BOARD__*/null", json.dumps(board, separators=(",", ":")).replace("</", "<\\/"))
     with open(os.path.join(a.out, "board.html"), "w") as f:
         f.write(page)
     cols = {c: sum(t["column"] == c for t in tasks.values()) for c, _ in COLUMNS}
@@ -359,8 +360,9 @@ def build(a):
 
 
 def verify(a):
-    """Check board.json against the repo, by reading the files again rather than reusing build's logic."""
-    B = json.load(open(os.path.join(a.out, "board.json")))
+    """Independently cross-check board.json against task files, queue.md, and tracker.sh."""
+    with open(os.path.join(a.out, "board.json"), encoding="utf-8") as f:
+        B = json.load(f)
     cards = {t["id"]: t for t in B["tasks"]}
     ok = True
 
@@ -370,7 +372,10 @@ def verify(a):
         print(("PASS " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
 
     paths = sorted(glob.glob(os.path.join(ROOT, "tasks", "[A-Z][0-9]*-*.md")))
-    text = {os.path.basename(p).split("-", 1)[0]: open(p, encoding="utf-8").read() for p in paths}
+    text = {}
+    for p in paths:
+        with open(p, encoding="utf-8") as f:
+            text[os.path.basename(p).split("-", 1)[0]] = f.read()
     state = {i: re.search(r"^State: *(\S+)", t, re.M).group(1) for i, t in text.items()}
     n_open = sum(v == "open" for v in state.values())
     cols = {}
@@ -393,16 +398,22 @@ def verify(a):
     for tid in rng.sample(sorted(text), min(5, len(text))):
         t, src = cards[tid], text[tid]
         head = src.split("\n## ", 1)[0]
-        get = lambda k: (re.search(rf"^{k}: *(.*)$", head, re.M) or [None, "-"])[1].strip()
+
+        def get_field(key):
+            m = re.search(rf"^{key}: *(.*)$", head, re.M)
+            return m.group(1).strip() if m else "-"
+
         done = re.search(r"^## Done when\s*\n(.*?)(?=^## |\Z)", src, re.M | re.S).group(1)
-        want = {"State": get("State"), "Status": get("Status"), "Lane": get("Lane"), "Branch": get("Branch"),
-                "Needs": [n.strip() for n in get("Needs").split(",") if n.strip() not in ("", "-")],
+        want = {"State": get_field("State"), "Status": get_field("Status"), "Lane": get_field("Lane"),
+                "Branch": get_field("Branch"),
+                "Needs": [n.strip() for n in get_field("Needs").split(",") if n.strip() not in ("", "-")],
                 "ticked": len(re.findall(r"^- \[x\] ", done, re.M)), "total": len(re.findall(r"^- \[[ x]\] ", done, re.M))}
         got = {"State": t["state"], "Status": t["status"], "Lane": t["lane"], "Branch": t["branch"], "Needs": t["needs"],
                "ticked": t["ticked"], "total": t["total"]}
         diffs = [f"{k}: board {got[k]!r}, file {want[k]!r}" for k in want if got[k] != want[k]]
         check(f"card {tid} matches its file", not diffs, "; ".join(diffs) or f"{t['column']}")
-    order = re.findall(r"^\d+\. *([A-Z][0-9]+)\b", open(os.path.join(ROOT, "tasks", "queue.md")).read(), re.M)
+    with open(os.path.join(ROOT, "tasks", "queue.md"), encoding="utf-8") as f:
+        order = re.findall(r"^\d+\. *([A-Z][0-9]+)\b", f.read(), re.M)
     nxt = next((i for i in order if i in ready), ready[0] if ready else None)
     check("next launch == the first queue.md entry tracker.sh calls ready", (B["ready"] or [None])[0] == nxt, str(nxt))
     rfh = sorted(i for i, s in text.items() if re.search(r"^Status: *ready-for-human", s, re.M))
@@ -413,6 +424,7 @@ def verify(a):
 
 
 def main():
+    """Parse CLI arguments and run either build or verify."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     out = os.path.join(os.environ.get("TMPDIR", "/tmp"), "skiattle-board")

@@ -1,48 +1,63 @@
 extends Node3D
-## The built features of pipeline/features.py (res://features.json): the Lumen Field big air, Kinnear
-## Park's slopestyle kickers and jib, and Admiral Way's cross berms, rollers and jumps.
+## Built terrain features (jumps, kickers, boxes, berms, rollers, and slalom banks).
 ##
-## Built once by tools/build_scene.gd (build()) and saved as res://assets/features/features.scn. A feature
-## is its top surface swept across its width along its frame, one quad per pair of profile points, closed
-## by sides and ends down to BURY under the lowest ground beside it: a StaticBody3D on the rider's layer
-## and FEATURE_LAYER, in the "feature" group, carrying its id, type, event and the json entry as metadata.
-## The frames (features.py's docstring):
-##   - straight: {"origin": [x, y, z], "heading_deg": h}: u along the bearing h, v across it to the right;
-##   - run: {"run": name, "s0": s}: u along a hand-picked run's line from its arc length s0, v to the
-##     right of the line's direction over a 4 m chord (course.gd's direction_at).
-## The top's height at (u, v) is the profile's at u plus v tan(bank at u).
-## The courses that ride over a feature are lifted onto it (lift()): course points sit Course.LINE_OVER_M over the snow,
-## and the autopilot reads the snow from just over them.
-## A ski area keeps its own res://resorts/<key>/features.json. A feature with "only_course" stands only while
-## that course is ridden (set_course()): the Legendary Banked Slalom's banks, dug for the race (README).
+## Reads feature definitions exported by pipeline/features.py (res://features.json
+## or a resort's features.json). During scene building (tools/build_scene.gd),
+## build() sweeps each feature's top profile across its width along a coordinate
+## frame and closes its sides and ends down to BURY metres below the lowest
+## adjacent terrain. Each feature becomes a StaticBody3D on both the rider ground
+## layer and FEATURE_LAYER, placed in the "feature" group, with its id, type,
+## event, and raw JSON dictionary stored as node metadata.
+##
+## Supported coordinate frames:
+##   - straight: {"origin": [x, y, z], "heading_deg": h}, where u runs along
+##     compass bearing h and v runs across to the right.
+##   - run: {"run": name, "s0": s}, where u runs along a hand-picked course line
+##     starting at arc length s0 and v runs right of its 4 m chord direction.
+##
+## Surface elevation at (u, v) is profile(u) + v * tan(bank(u)). Course lines
+## passing over features are elevated onto them by lift() so points sit
+## Course.LINE_OVER_M above the snow. Features with "only_course" metadata stand
+## only while that course is active via set_course() (such as banked slalom walls).
 
 const Course = preload("res://scripts/course.gd")
 
+## Physics collision layer bitmask reserved for built features.
 const FEATURE_LAYER := 16
-const BURY := 0.3          # m, sides reach this far under the lowest ground beside them
-const LIFT_STEP := 0.5     # m between the points a course gets over a feature
+## Depth in metres feature skirt walls extend below the lowest surrounding terrain.
+const BURY := 0.3
+## Maximum spacing in metres between subdivided course points lifted over a feature.
+const LIFT_STEP := 0.5
+## Maximum draw distance in metres for standard features.
 const DRAW_M := 900.0
+## Maximum draw distance in metres for landmark big-air structures.
 const BIG_DRAW_M := 4000.0
+## Vertex colour for snow-covered top surfaces.
 const SNOW := Color8(238, 242, 247)
+## Vertex colour for snow-covered feature side walls and end caps.
 const SNOW_SIDE := Color8(214, 221, 229)
+## Vertex colour for steel jib box top surfaces.
 const STEEL := Color8(150, 156, 164)
+## Vertex colour for steel jib box side walls.
 const STEEL_SIDE := Color8(108, 114, 122)
+## Vertex colour for big-air scaffolding sides and end caps.
 const SCAFFOLD := Color8(74, 84, 96)
 
 
+## Returns the default resource path to the city's features JSON file.
 static func data_path() -> String:
 	return "res://features.json"
 
 
-## features.json, or another map's by path, or {} without one.
+## Loads and parses a features JSON file at path, returning {} if the file does not exist.
 static func load_data(path := "res://features.json") -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
-## The hand-picked runs and event courses among the manifest's courses (their own points, not lifted), as
-## Course lines by name. The city's event courses aren't in its manifest (features.json holds them).
+## Builds unlifted Course lines indexed by name for all hand-picked and event courses in courses.
+## City event courses live in features.json rather than the manifest, so this indexes manifest runs.
 static func runs_of(courses: Array) -> Dictionary:
 	var out := {}
 	for c in courses:
@@ -58,7 +73,7 @@ static func runs_of(courses: Array) -> Dictionary:
 	return out
 
 
-## The plan position (x, z) of (u, v) in a feature's frame.
+## Converts local feature coordinates (u, v) into world plan coordinates Vector2(x, z).
 static func frame_point(f: Dictionary, runs: Dictionary, u: float, v: float) -> Vector2:
 	var fr: Dictionary = f.frame
 	if fr.has("run"):
@@ -72,7 +87,8 @@ static func frame_point(f: Dictionary, runs: Dictionary, u: float, v: float) -> 
 	return Vector2(fr.origin[0], fr.origin[2]) + dir * u + Vector2(-dir.y, dir.x) * v
 
 
-## (u, v) of a plan point in a straight frame; a run frame's u is the run's arc length less s0.
+## Projects world plan point p = Vector2(x, z) into local (u, v) coordinates of a straight frame.
+## Run-based frames instead compute u directly as course arc length minus s0.
 static func frame_uv(f: Dictionary, p: Vector2) -> Vector2:
 	var h := deg_to_rad(float(f.frame.heading_deg))
 	var dir := Vector2(sin(h), -cos(h))
@@ -80,7 +96,8 @@ static func frame_uv(f: Dictionary, p: Vector2) -> Vector2:
 	return Vector2(q.dot(dir), q.dot(Vector2(-dir.y, dir.x)))
 
 
-## The profile's value at u ([[u, value], ...]); where it steps (two points at one u), the later piece.
+## Evaluates a piecewise-linear profile ([[u, value], ...]) at u, clamped at the ends.
+## At a vertical step where two entries share the same u, returns the later piece.
 static func profile_at(prof: Array, u: float) -> float:
 	var n := prof.size()
 	if u <= float(prof[0][0]):
@@ -99,7 +116,7 @@ static func profile_at(prof: Array, u: float) -> float:
 	return float(prof[lo][1]) if du < 1e-9 else lerpf(prof[lo][1], prof[hi][1], (u - float(prof[lo][0])) / du)
 
 
-## The top's engine height at (u, v).
+## Returns the world Y elevation of feature f's top surface at local coordinates (u, v).
 static func top_y(f: Dictionary, u: float, v: float) -> float:
 	var y := profile_at(f.profile, u)
 	if f.has("bank"):
@@ -107,13 +124,13 @@ static func top_y(f: Dictionary, u: float, v: float) -> float:
 	return y
 
 
-## The u range of the feature.
+## Returns Vector2(u_start, u_end) for the longitudinal extent of feature f.
 static func span(f: Dictionary) -> Vector2:
 	return Vector2(f.profile[0][0], f.profile[f.profile.size() - 1][0])
 
 
-## Builds every feature of features.json (data) on the terrain. courses: the manifest's. Returns {node,
-## report}: node is a Features node (this script) owning everything under it, ready to pack.
+## Builds collision and render meshes for all features in data on terrain using manifest courses.
+## Returns {node, report}, where node is a pack-ready root carrying this script and owning all children.
 static func build(data: Dictionary, terrain: Terrain3DData, courses: Array) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "Features"
@@ -147,7 +164,7 @@ static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat:
 	var b: float = f.across[1]
 	var prof: Array = f.profile
 	var parts: Dictionary = f.get("parts", {})
-	var top := []  # per profile point: [left, right] top corners
+	var top := []  # Per profile point: [left, right] top corners.
 	var bot := PackedFloat32Array()
 	for q in prof:
 		var u: float = q[0]
@@ -218,8 +235,8 @@ static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat:
 	return body
 
 
-## Stands up the features that stand only for one course when that course is ridden, and takes the rest down;
-## "" takes them all down. scene: the map's root. Features every course rides aren't touched.
+## Enables course-exclusive features matching course_name under scene/Features and hides the rest.
+## Passing "" disables all course-exclusive features. Permanent features are unaffected.
 static func set_course(scene: Node, course_name: String) -> void:
 	var root := scene.get_node_or_null("Features")
 	if root == null:
@@ -229,7 +246,7 @@ static func set_course(scene: Node, course_name: String) -> void:
 			_stand(body, body.get_meta("only_course") == course_name)
 
 
-## The feature that stands only for that course, as json, or {}. scene: the map's root.
+## Returns the raw feature JSON dictionary for the course-exclusive feature matching course_name, or {}.
 static func course_feature(scene: Node, course_name: String) -> Dictionary:
 	var root := scene.get_node_or_null("Features")
 	if root:
@@ -244,7 +261,7 @@ static func _stand(body: StaticBody3D, up: bool) -> void:
 	body.visible = up
 
 
-## a, b, c, d anticlockwise seen from outside; Godot's front faces are clockwise.
+# Emits two clockwise front-facing triangles from anticlockwise corners a, b, c, d.
 static func _quad(faces: PackedVector3Array, colours: PackedColorArray, colour: Color, a: Vector3, b: Vector3,
 		c: Vector3, d: Vector3) -> void:
 	faces.append_array([a, c, b, a, d, c])
@@ -257,8 +274,7 @@ static func _own(node: Node, owner_node: Node) -> void:
 		_own(c, owner_node)
 
 
-## The snow a course point at plan position p (arc length s along the run `run`, or "") rides over a
-## feature: the highest feature top under it, or NAN.
+## Returns the highest feature top elevation under plan point p (at arc length s on run), or NAN.
 static func top_under(data: Dictionary, runs: Dictionary, p: Vector2, run: String, s: float) -> float:
 	var best := NAN
 	for f: Dictionary in data.features:
@@ -277,7 +293,7 @@ static func top_under(data: Dictionary, runs: Dictionary, p: Vector2, run: Strin
 	return best
 
 
-## The features' outlines' bounding rectangles in plan (x, z), grown by a metre.
+## Returns plan-view (x, z) bounding rectangles for every feature in data, expanded by 1 m.
 static func bounds(data: Dictionary, runs: Dictionary) -> Array:
 	var out := []
 	for f: Dictionary in data.features:
@@ -294,9 +310,9 @@ static func bounds(data: Dictionary, runs: Dictionary) -> Array:
 	return out
 
 
-## A course's points with the stretches over features lifted onto them: a point every LIFT_STEP m over a
-## feature, Course.LINE_OVER_M over its top (or the course's own height, if higher). run: the hand-picked run the
-## course follows ("" for none) and s0 the run's arc length at the course's first point.
+## Subdivides and elevates points over any features in data to sit Course.LINE_OVER_M above feature tops.
+## Inserts points every LIFT_STEP m across feature spans without lowering points already above a feature.
+## Pass run and s0 when points follow a named hand-picked course starting at arc length s0.
 static func lift(points: PackedVector3Array, data: Dictionary, runs: Dictionary, run := "", s0 := 0.0) -> PackedVector3Array:
 	var rects := bounds(data, runs)
 	var out := PackedVector3Array()
@@ -323,8 +339,9 @@ static func lift(points: PackedVector3Array, data: Dictionary, runs: Dictionary,
 	return out
 
 
-## The points of one of features.json's courses: a stretch [s0, s1] of a hand-picked run (its own points
-## in between), or a feature's axis from end to end (a point a metre, and both ends of a step).
+## Generates 3D course points for an event course definition c from features.json.
+## Slices [s0, s1] of a hand-picked run and lifts it over features, or samples a standalone
+## feature's centreline every 1 m while preserving both elevations at vertical profile steps.
 static func course_points(c: Dictionary, data: Dictionary, runs: Dictionary) -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	if c.has("run"):
@@ -346,18 +363,16 @@ static func course_points(c: Dictionary, data: Dictionary, runs: Dictionary) -> 
 			us.append(u)
 			u += 1.0
 		us.append(sp.y)
-		for q in f.profile:  # the steps' both ends
-			if us.has(float(q[0])):
-				continue
+		for q in f.profile:
 			us.append(float(q[0]))
 		us.sort()
 		var last := INF
 		for w: float in us:
-			var p := frame_point(f, runs, w, 0.0)
 			if absf(w - last) < 1e-6:
 				continue
 			last = w
-			# At a step (the lip's back face) the line drops straight down to the deck.
+			var p := frame_point(f, runs, w, 0.0)
+			# At a vertical step (such as a kicker lip's back face), emit both elevations.
 			var ys := []
 			for q in f.profile:
 				if absf(float(q[0]) - w) < 1e-6:

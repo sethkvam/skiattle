@@ -1,32 +1,33 @@
 extends "res://scripts/ride_mode.gd"
-## A multiplayer heat (task M1): the format "net", the Admiral Way cross ridden by two to six players on as many machines,
-## the session in scripts/net.gd. This machine's rider rides in its lane as in any event, by the keys or P's autopilot;
-## each other player's is a figure drawn from its snapshots (Ghost.draw()), with no collider and no physics, so riders
-## pass through each other as ghosts do. Each physics frame, from this rider's GO on, sends its state every
-## Net.send_every() frames and draws the others where net.gd says they were DELAY_S ago.
+## Ride mode for multiplayer cross heats (format [code]"net"[/code]).
 ##
-## The rider's own clock is its time, from its own GO, as on any run; the host takes the finish it reports in physics
-## frames and sends back everyone's order. The rider waits at the line for it, and a heat the host has closed, or a session
-## gone, ends the rider's run wherever it is (out()). Nothing goes in the career file: no best, no medal, no ghost.
+## Two to six players race side by side across a network session managed by
+## [code]net.gd[/code]. The local rider runs full physics in its assigned lane,
+## while remote players are rendered as non-colliding figures interpolated from
+## network snapshots via [code]Ghost.draw()[/code].
 ##
-## Its time can't be held: Esc only asks whether to leave the heat, which puts the rider out of it and back in the lobby,
-## and the free camera stays shut (holds_time()). Enter over the results is the host's: the next heat for everyone.
+## Each client times its own run from its start signal and reports its finish
+## in physics frames to the host, which broadcasts the authoritative finish
+## order. Multiplayer heats do not record career bests, medals, or ghosts, and
+## cannot pause simulation time.
 
 const Ghost = preload("res://scripts/ghost.gd")
 const Hud = preload("res://scripts/hud.gd")
 
-var _figures := {}     # id -> the figure each other rider is drawn with, this heat
-var _names := {}       # id -> its name
-var _frame := 0        # physics frames since this rider's GO
-var _heat_no := 0      # the heat this mode rides (net.gd's heat_no moves on first when the next begins)
-var _reported := false # this rider's finish went to the host
+var _figures := {}     # peer id -> non-colliding figure node for each remote player
+var _names := {}       # peer id -> display name
+var _frame := 0        # physics frames elapsed since local GO
+var _heat_no := 0      # heat number owned by this mode instance
+var _reported := false # whether the local finish has been sent to the host
 
 
+## Returns the course segment for the multiplayer event [param e] on [param c].
 func start(e: Dictionary, c):
 	return ridden_line(e, c)
 
 
-## The rider in its lane, and each other rider standing in its own, as the host laid them out.
+## Places the local rider and spawns visual figures for all remote players in
+## their host-assigned starting lanes.
 func start_stage() -> void:
 	var net = ride.net
 	_heat_no = net.heat_no
@@ -48,8 +49,9 @@ func start_stage() -> void:
 		_names[row.id] = row.name
 
 
-## Each physics frame from the GO, riding and in at the line: the race clock (the run's clock while riding, on past the
-## finish), this rider's state out, and the others drawn.
+## Advances the network session clock, transmits local state snapshots at the
+## configured send interval, updates remote player figures, and reports the
+## local finish once crossed.
 func follow_others(delta: float) -> void:
 	var net = ride.net
 	net.race_t = ride.clock if ride.state == ride.State.RIDE else net.race_t + delta
@@ -70,19 +72,20 @@ func follow_others(delta: float) -> void:
 		net.tick_hook.call()
 
 
-## The finish to the host: in physics frames from the GO, and how far past the line the rider was at that frame.
+# Sends the local finish time in physics frames and overshoot distance to the host.
 func _report() -> void:
 	_reported = true
 	var frames := roundi(ride.player_finish * Engine.physics_ticks_per_second)
 	ride.net.finish(frames, ride.s - (ride.course.length - _Course.FINISH_M))
 
 
-## The heat closed or the session gone: in, wherever the rider is.
+## Returns true if the host closed the heat or the network session ended.
 func out() -> bool:
 	return ride.net.out_of_heat()
 
 
-## In at the line: the finish order waits on the host's results.
+## Waits at the finish line until the host delivers final results or the session
+## disconnects.
 func waits() -> bool:
 	if ride.player_finish < INF and not _reported:
 		_report()
@@ -92,7 +95,7 @@ func waits() -> bool:
 	return true
 
 
-## The host's finish order, the same on every machine; or why there is none.
+## Displays the host's authoritative finish order and times on the HUD.
 func result() -> bool:
 	var net = ride.net
 	if net.results.is_empty():
@@ -114,18 +117,20 @@ func result() -> bool:
 	return true
 
 
-## Enter over the results: the host's next heat, for everyone.
+## Requests the host to start another heat when Enter is pressed over results.
 func again() -> void:
 	if not ride.net.again():
 		ride.hud.say("The host starts the next heat" if ride.net.in_session() else "The session has ended", 2.0)
 
 
-## The pause would hold this rider while the others ride on, and stop its clock.
+## Returns false because pausing or entering the free camera would desynchronize
+## this player from the live heat.
 func holds_time() -> bool:
 	return false
 
 
-## The places under the speed, from the host's standings.
+## Updates the riding HUD [param h] with rider count, progress, live host
+## standings, and the trick line.
 func hud(h) -> void:
 	var net = ride.net
 	h.run_line("%s: %d riders" % [ride.active_event.name, net.heat.size()])
@@ -140,21 +145,22 @@ func hud(h) -> void:
 	h.update_trick()
 
 
+## Returns the stage label for multiplayer heats.
 func stage_name() -> String:
 	return "multiplayer"
 
 
-## No ghost: the others are the race.
+## Returns an empty string to disable ghosts during multiplayer heats.
 func ghost_key() -> String:
 	return ""
 
 
-## A cross races: the meter fills and spends as in one.
+## Enables race-style boost meter charging from tricks.
 func score_mode() -> String:
 	return "race"
 
 
-## The other players' figures, for their name tags.
+## Returns visible remote player figures and names for HUD name tags.
 func drawn() -> Array:
 	var out := []
 	for id in _figures:
@@ -163,8 +169,8 @@ func drawn() -> Array:
 	return out
 
 
-## The heat left or over: the figures go, a rider who leaves it before its end is out of it, and in a session the lobby
-## comes back once the menu is up (unless the next heat has begun meanwhile).
+## Frees remote figures, notifies the network session that this player left the
+## heat, and reopens the lobby once back on the menu if still connected.
 func end() -> void:
 	super.end()
 	_drop_figures()

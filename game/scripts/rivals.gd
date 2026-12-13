@@ -1,57 +1,87 @@
 extends RefCounted
-## Rivals (task X1): autopilot riders on racing lines, faster than the plain autopilot's limits (Autopilot.A_LAT
-## and V_CAP), who remember being knocked down.
+## Rival racing lines, bot controllers, grudge mechanics, and rider-to-rider knocks.
 ##
-## A racing line keeps the course's order but not its middle: it bends away from the centre line,
-## inside what the ground and the walls leave free, to take its turns wider. Lines reads the corridor
-## off the map (_Reader.corridor()) and finds the line inside it that bends least (_bend_least()): each
-## point moves to where it cancels the bend of its neighbours, clamped to the corridor, coarse to fine.
-## A line is an ordinary course (course.gd), so the autopilot rides it, with limits of its own and a plan
-## read off a table (Bot). Each rival takes `line` of the way from the centre line to that line, and rides
-## `side` m to one side of it where there's room, so that four riders don't ride one path.
+## Rivals are autopilot riders following optimized racing lines faster than the
+## base autopilot's speed and lateral-acceleration limits (Autopilot.A_LAT and
+## Autopilot.V_CAP).
 ##
-## A rival you knock down holds a grudge (touch(); Events.Career keeps them), as in SSX Tricky. In later
-## races it holds a turn GRUDGE_A harder and lets the speed run GRUDGE_V further per knock, and it comes
-## for you: within HUNT_M it steers at you instead of its line, and a touch from it knocks you down.
-## Other rivals pass through you as they always have.
+## Racing lines preserve course order while bending laterally within the clear
+## snow corridor around obstacles and walls to widen turns. Lines samples the
+## navigable corridor across the map and solves for a minimum-curvature path via
+## coarse-to-fine Gauss-Seidel relaxation. Each rival interpolates between the
+## centre line and the minimum-curvature line by its `line` factor and offsets
+## laterally by `side` metres where space permits so riders spread across the track.
+##
+## Knocking down a rival increments its persistent grudge count in Events.Career.
+## In future races, each grudge point raises its lateral grip and speed cap
+## (GRUDGE_A, GRUDGE_V) and causes it to steer toward the player within HUNT_M
+## to knock them down on impact. Rivals with zero grudge pass harmlessly through.
 
 const Autopilot = preload("res://scripts/autopilot.gd")
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
 
-const LINE_STEP_M := 4.0    # m between a racing line's corridor readings
-const OFF_STEP_M := 0.75    # m between the readings out across the corridor
-const OFF_MAX_M := 6.0      # m a line may leave the centre line, either side
-const CLEAR_M := 2.0        # m a line keeps from whatever ends the corridor
-const STEP_MAX_M := 0.3     # m of height between readings across that ends the corridor (a curb is less)
-const CROSS_MAX := 0.36     # the most the snow may rise or fall per m out from the centre line (20°)
-const LOOK_UP_M := 2.5      # m over the centre line's snow a reading looks down from, under any roof
-const SWEEPS := 80          # sweeps of the bend's relaxation at each scale
-const PIN_M := 24.0         # m after water, and before the finish, that it holds the centre line
-const WATER_PIN_M := 130.0  # m before water it holds it: a skim wants all the speed there is, and a lip read off to one side brakes it
-const SAG_M := 0.25         # m a line's height may be off the snow between its points
-const SWEEP_R_M := 0.85     # m either side of a line it keeps clear: the 0.3 m body and how far it strays
-const SWEEP_UP_M := 1.15    # m over the snow the sphere goes along it, just clear of the snow
-const CHORD_POINTS := 3     # points ahead (12 m) the autopilot's aim takes it across the inside of a turn ...
-const CHORD_R_M := 0.45     # ... with its body this wide
-const LANE_M := 2.5         # m between riders at the start, where there's room
-const LANE_CLEAR_M := 0.6   # m a lane keeps from a wall
+## Longitudinal spacing in metres between racing-line corridor samples.
+const LINE_STEP_M := 4.0
+## Lateral step size in metres when probing corridor clearance across the slope.
+const OFF_STEP_M := 0.75
+## Maximum lateral offset in metres a racing line may deviate from the centre line.
+const OFF_MAX_M := 6.0
+## Minimum clearance margin in metres kept from corridor boundaries and tree trunks.
+const CLEAR_M := 2.0
+## Maximum vertical step in metres between adjacent lateral probes before ending the corridor.
+const STEP_MAX_M := 0.3
+## Maximum cross-slope grade (rise per metre, ~20 degrees) allowed within the corridor.
+const CROSS_MAX := 0.36
+## Vertical height in metres above the centre-line snow from which surface probes cast down.
+const LOOK_UP_M := 2.5
+## Number of Gauss-Seidel curvature relaxation sweeps executed at each multigrid stride.
+const SWEEPS := 80
+## Distance in metres after water and before the finish where racing lines pin to the centre line.
+const PIN_M := 24.0
+## Distance in metres before water skims where racing lines pin to the centre line for full entry speed.
+const WATER_PIN_M := 130.0
+## Maximum vertical sag in metres allowed between sampled racing-line points before subdividing.
+const SAG_M := 0.25
+## Sphere sweep radius in metres used to verify clearance along each racing-line segment.
+const SWEEP_R_M := 0.85
+## Height in metres above the snow at which clearance spheres are swept.
+const SWEEP_UP_M := 1.15
+## Number of line steps ahead checked for corner-cutting chord collisions (~12 m).
+const CHORD_POINTS := 3
+## Sphere sweep radius in metres used for corner-cutting chord checks.
+const CHORD_R_M := 0.45
+## Target lateral spacing in metres between riders lined up at a race start.
+const LANE_M := 2.5
+## Minimum lateral clearance in metres from walls when placing start lanes.
+const LANE_CLEAR_M := 0.6
 
-const LIP_MIN_MS := 8.0     # m/s, the slowest a rival plans to come off a lip: crawling over one drops it down the face (README)
+## Minimum planned speed in m/s a rival will carry off a non-water-run-in lip.
+const LIP_MIN_MS := 8.0
 
-const GRUDGE_MAX := 3       # knocks it remembers
-const GRUDGE_A := 0.65      # m/s² per knock
-const GRUDGE_V := 0.65      # m/s per knock
-const HUNT_M := 12.0        # m within which a rival with a grudge steers at you ...
-const HUNT_OFF_M := 3.5     # ... if you are this close to its line
-const TOUCH_M := 0.8        # m apart in plan that two riders touch: the 0.3 m bodies and their arms
-const TOUCH_Y_M := 1.5      # m apart in height that they can still touch
-const KNOCK_MS := 2.0       # m/s closing that makes a touch a knock; less is a brush
-const KNOCK_AGAIN_S := 3.0  # s before the same two can knock again
+## Maximum number of knockdowns a rival accumulates toward grudge bonuses.
+const GRUDGE_MAX := 3
+## Additional lateral acceleration limit in m/s^2 gained per grudge point.
+const GRUDGE_A := 0.65
+## Additional top speed cap in m/s gained per grudge point.
+const GRUDGE_V := 0.65
+## Maximum distance in metres at which a rival with a grudge steers toward the player.
+const HUNT_M := 12.0
+## Maximum lateral distance in metres the player may be from the rival's line to trigger hunting.
+const HUNT_OFF_M := 3.5
+## Plan-view contact distance in metres at which two riders collide.
+const TOUCH_M := 0.8
+## Maximum vertical separation in metres at which two riders can collide or hunt.
+const TOUCH_Y_M := 1.5
+## Minimum closing speed in m/s required for a rider contact to count as a knockdown.
+const KNOCK_MS := 2.0
+## Cooldown in seconds before the same pair of riders can knock each other again.
+const KNOCK_AGAIN_S := 3.0
 
 
-## The rivals in events.json, by id: {id, name, a_lat, v_cap, line, side, kind}.
+## Indexes the rivals array from parsed events.json data by rival ID.
+## Each entry contains {id, name, a_lat, v_cap, line, side, kind}.
 static func roster(data: Dictionary) -> Dictionary:
 	var out := {}
 	for r in data.get("rivals", []):
@@ -59,15 +89,15 @@ static func roster(data: Dictionary) -> Dictionary:
 	return out
 
 
-## The limits a rival rides at, with that many knocks held against you.
+## Computes a rival's effective {a_lat, v_cap} limits with grudge knocks applied (clamped to GRUDGE_MAX).
 static func limits(rival: Dictionary, grudge: int) -> Dictionary:
 	var g := clampi(grudge, 0, GRUDGE_MAX)
 	return {"a_lat": float(rival.a_lat) + GRUDGE_A * g, "v_cap": float(rival.v_cap) + GRUDGE_V * g}
 
 
-## What a touch between rider `me` and `other` comes to: "other" if me knocks other down, "me" if other
-## knocks me down, "" if neither. Two riders touch within TOUCH_M; of the two the one going into the other
-## faster does the knocking, and it takes KNOCK_MS closing. A rival with no grudge passes through.
+## Evaluates physical contact between player rider me and rival other with grudge count.
+## Returns "other" if me knocks other down, "me" if other knocks me down (requires grudge > 0),
+## or "" if out of range, out of touch mode, or below KNOCK_MS closing speed.
 static func touch(me, other, grudge: int) -> String:
 	if _out_of_touch(me) or _out_of_touch(other):
 		return ""
@@ -78,8 +108,8 @@ static func touch(me, other, grudge: int) -> String:
 	if d.length() > TOUCH_M or d.length() < 0.001:
 		return ""
 	var n := d.normalized()
-	var mine: float = me.velocity.dot(n)  # + towards other
-	var its: float = -other.velocity.dot(n)  # + towards me
+	var mine: float = me.velocity.dot(n)
+	var its: float = -other.velocity.dot(n)
 	if mine + its < KNOCK_MS:
 		return ""
 	if mine >= its:
@@ -87,14 +117,13 @@ static func touch(me, other, grudge: int) -> String:
 	return "me" if grudge > 0 else ""
 
 
-## Down, on a rail or on a wall, a rider neither knocks nor is knocked (Rider.mode()). One that has sunk without
-## falling still can, as it always could: it is in the water for a moment before the ride puts it back.
+# Riders who are down, grinding, or wall-riding cannot knock or be knocked.
 static func _out_of_touch(r) -> bool:
 	return r.mode() in [Rider.Mode.DOWN, Rider.Mode.GRIND, Rider.Mode.WALL]
 
 
-## The push of a knock between two riders of one mass, with no bounce: each changes by half the closing
-## speed along the line between them. Added to the rider going towards the other, taken off the other.
+## Computes the inelastic equal-mass impulse velocity vector for a knock between me and other.
+## Add to the struck rider and subtract from the striking rider.
 static func knock_push(me, other) -> Vector3:
 	var d: Vector3 = other.global_position - me.global_position
 	d.y = 0.0
@@ -102,26 +131,37 @@ static func knock_push(me, other) -> Vector3:
 	return n * (me.velocity - other.velocity).dot(n) * 0.5
 
 
-## A course's racing lines. Read once and kept: the corridor, the line that bends least, and each rival's
-## line and the snow under it.
+## Precomputes and caches a course's navigable corridor, minimum-curvature racing line,
+## per-rival offset lines, and shared autopilot snow and lip speed readings.
 class Lines:
+	## Base Course whose corridor and racing lines are computed.
 	var course
+	## Map root node containing Terrain3D, TreeCollision, and water metadata.
 	var scene: Node
+	## Physics space state used for surface, wall, and obstacle clearance queries.
 	var space: PhysicsDirectSpaceState3D
+	## Uniformly spaced sample points along the base course centre line.
 	var base := PackedVector3Array()
+	## Horizontal unit right vectors at each sample point along base.
 	var right := PackedVector3Array()
+	## Snow surface elevations beneath each point in base.
 	var floor_y := PackedFloat32Array()
+	## Maximum safe lateral distance in metres to the left of each base sample.
 	var left_lim := PackedFloat32Array()
+	## Maximum safe lateral distance in metres to the right of each base sample.
 	var right_lim := PackedFloat32Array()
+	## Lateral offsets (+ right, in metres) of the solved minimum-curvature line.
 	var bent := PackedFloat32Array()
+	## Actual longitudinal spacing in metres between adjacent samples in base.
 	var step := LINE_STEP_M
 	var _reader
 	var _lines := {}
 	var _snow := {}
-	var _along := {}        # line key -> the arc length on that line of each of base's points
-	var _plain_lip := {}  # the plain autopilot's lips on the centre line, by the drag they were flown with
+	var _along := {}      # Line cache key -> arc length on that line for each base sample.
+	var _plain_lip := {}  # Cached base-course lip speed tables keyed by rider tuck drag.
 
-	## exclude: bodies the readings look through (a cross's ground, whose heights the terrain gives them).
+	## Samples corridor limits and solves the minimum-curvature racing line for course c.
+	## Pass exclude RIDs (such as EventGround strips) for bodies that probes should ignore.
 	func _init(c, map_root: Node, physics: PhysicsDirectSpaceState3D, exclude: Array[RID] = []) -> void:
 		course = c
 		scene = map_root
@@ -145,7 +185,7 @@ class Lines:
 				left_lim[i] = _trunk_limit(trunks, i, -1.0, _reader.corridor(base[i], right[i], floor_y[i], -1.0))
 				right_lim[i] = _trunk_limit(trunks, i, 1.0, _reader.corridor(base[i], right[i], floor_y[i], 1.0))
 		bent = _bend_least()
-		for round_i in 6:  # what lies between the corridor's readings: pull the line in off anything in its way
+		for round_i in 6:  # Pull the line back from any obstacle missed between lateral probes.
 			var blocked: Array = _reader.blocked(base, right, bent, floor_y)
 			if blocked.is_empty():
 				break
@@ -155,13 +195,12 @@ class Lines:
 					right_lim[k] = minf(right_lim[k], maxf(bent[k] - 1.0, 0.0))
 			bent = _bend_least()
 
-	## The bodies the readings from here on look through: the ground strip of the start reading them. A strip is laid
-	## for each start and freed at the event's end, while the lines are kept from one start to the next.
+	## Updates the physics exclusion list (e.g. a newly spawned EventGround strip) for future queries.
 	func look_through(exclude: Array[RID]) -> void:
 		_reader.look_through(exclude)
 
-	## The line `mix` of the way from the centre line to the one that bends least, moved `side` m (+ right)
-	## where the corridor has room. Kept, so riders on one line share it.
+	## Returns a cached Course blended mix of the way toward the minimum-curvature line and
+	## shifted side metres (+ right) within corridor limits.
 	func line(mix: float, side := 0.0):
 		var key := "%.2f %.2f" % [mix, side]
 		if _lines.has(key):
@@ -171,7 +210,7 @@ class Lines:
 		off.resize(n)
 		for i in n:
 			off[i] = clampf(bent[i] * mix + side, -left_lim[i], right_lim[i])
-		for pass_i in 3:  # the side's clamp makes kinks where the corridor narrows
+		for pass_i in 3:  # Smooth kinks introduced where the lateral clamp narrows.
 			var before := off.duplicate()
 			for i in range(1, n - 1):
 				off[i] = clampf((before[i - 1] + 2.0 * before[i] + before[i + 1]) / 4.0, -left_lim[i], right_lim[i])
@@ -186,11 +225,11 @@ class Lines:
 		l.name = course.name
 		l.kind = course.kind
 		l.rating = course.rating
-		var at := PackedInt32Array()  # the index on the line of each of the centre's points
+		var at := PackedInt32Array()  # Point index in l corresponding to each base sample.
 		var pts := PackedVector3Array()
 		var prev := Vector3.ZERO
 		for i in n:
-			if i > 0 and off[i] == 0.0 and off[i - 1] == 0.0:  # on the centre line: its own points, none of them chords
+			if i > 0 and off[i] == 0.0 and off[i - 1] == 0.0:  # Preserve exact centre-line points without chording.
 				for k in range(course._segment((i - 1) * step) + 1, course.points.size()):
 					if course.s[k] >= i * step:
 						break
@@ -203,7 +242,7 @@ class Lines:
 			var q: Vector3 = base[i] + right[i] * off[i]
 			var h: float = _reader.height(q, floor_y[i])
 			var p := Vector3(q.x, (h if not is_nan(h) else floor_y[i]) + Course.LINE_OVER_M, q.z)
-			if i > 0:  # where the snow bends between two readings (a kicker, a deck's edge), read it closer
+			if i > 0:  # Subdivide wherever terrain curves sharply between adjacent 4 m samples.
 				for f in [0.25, 0.5, 0.75]:
 					var m: Vector3 = prev.lerp(p, f)
 					var hm: float = _reader.height(m, lerpf(floor_y[i - 1], floor_y[i], f))
@@ -223,10 +262,8 @@ class Lines:
 		_lines[key] = l
 		return l
 
-	## What a line's riders share, read once: the snow under its points and the speeds it comes off them at (the
-	## first bot's own _read_snow()), and what its plan reads from each metre. Then the bot's plan from them. The lips'
-	## speeds are flown with the rider's drag (task I12), so riders on planks with other drag are read apart (P's bot on
-	## a rival's line can ride the board).
+	## Populates bot's snow elevation, lip speed, and precomputed speed-plan tables for line (mix, side).
+	## Caches snow and lip scans by line and rider aerodynamic drag so multiple bots share one scan.
 	func prepare(bot, r, mix: float, side: float) -> void:
 		var key := "%.2f %.2f" % [mix, side]
 		var read := "%s %s" % [key, _drag(r)]
@@ -239,9 +276,7 @@ class Lines:
 		bot._lip = kept[1]
 		bot.plan(kept[2], r.profile)
 
-	## On the run-in to water a line is the centre line, and takes the plain autopilot's reading of its lips: read
-	## every 0.5 m from another start, the same snow gives other speeds (12.5 m/s for 16.2 at Colman Pool's), and a
-	## skim that brakes for them sinks.
+	# Copies base-course lip speeds onto water run-ins so sample-phase shifts never cause unnecessary braking.
 	func _plain_run_in(bot, r, along: PackedFloat32Array) -> void:
 		if course.skim.is_empty():
 			return
@@ -261,12 +296,11 @@ class Lines:
 				bot._lip[m] = plain_lip[clampi(int(t), 0, plain_lip.size() - 1)]
 				t += 1.0
 
-	## The drag area a rider's lips are flown with (autopilot.gd's _flight_efh()), as a key.
 	static func _drag(r) -> String:
 		return "%.3f" % r.profile.cda_tuck
 
-	## Offsets (m, + right) for n riders side by side at the start: LANE_M apart where the start has room for
-	## them, closer where it hasn't, and all off the walls.
+	## Computes lateral start-grid offsets (+ right, in metres) for n riders spaced up to LANE_M
+	## apart while staying at least LANE_CLEAR_M clear of walls on both sides.
 	func lanes(n: int) -> Array:
 		var t := minf(3.0, course.length)
 		var p: Vector3 = course.point_at(t)
@@ -283,7 +317,6 @@ class Lines:
 			out.append(mid + (i - (n - 1) / 2.0) * gap)
 		return out
 
-	## Whether arc length t holds the centre line: the ends, and the run-in to water and the water itself.
 	func _pinned(t: float) -> bool:
 		if t < PIN_M * 0.5 or t > course.length - PIN_M:
 			return true
@@ -292,8 +325,7 @@ class Lines:
 				return true
 		return false
 
-	## The offset (m, + right) of each point that bends the line least, inside the limits: Gauss-Seidel on
-	## the sum of squared second differences, coarse to fine.
+	# Solves minimum-curvature lateral offsets via coarse-to-fine Gauss-Seidel relaxation.
 	func _bend_least() -> PackedFloat32Array:
 		var n := base.size()
 		var off := PackedFloat32Array()
@@ -301,7 +333,7 @@ class Lines:
 		var stride := 8
 		while stride >= 1:
 			_relax(off, stride)
-			if stride > 1:  # carry the coarse points' offsets to the points between them
+			if stride > 1:
 				for i in range(0, n - stride, stride):
 					for k in range(1, stride):
 						off[i + k] = clampf(lerpf(off[i], off[i + stride], float(k) / stride), -left_lim[i + k], right_lim[i + k])
@@ -319,11 +351,9 @@ class Lines:
 				var p0: Vector3 = base[a] + right[a] * off[a] if a >= 0 else p1
 				var p4: Vector3 = base[e] + right[e] * off[e] if e <= last else p3
 				var want: Vector3 = (p1 + p3) * (4.0 / 6.0) - (p0 + p4) * (1.0 / 6.0) - base[i]
-				want.y = 0.0  # plan only: heights have their say in the snow, not in the line's bend
+				want.y = 0.0  # Minimize horizontal curvature only.
 				off[i] = clampf(want.dot(right[i]), -left_lim[i], right_lim[i])
 
-	## The trunks within reach of the line, by point: they stand as colliders only round the rider, and a line
-	## is drawn once, for all of it. {index: [Vector3(x, z, radius)]}, for every point that has one close.
 	func _trunks_along(trees: Node) -> Dictionary:
 		var out := {}
 		if trees == null or not trees.has_method("trunks_near"):
@@ -333,7 +363,6 @@ class Lines:
 			out[i] = trees.trunks_near(Vector2(base[i].x, base[i].z), reach)
 		return out
 
-	## limit (m out on side way, -1 left or +1 right) cut for the trunks beside point i.
 	func _trunk_limit(trunks: Dictionary, i: int, way: float, limit: float) -> float:
 		var along: Vector3 = right[i].cross(Vector3.UP)
 		for t: Vector3 in trunks.get(i, []):
@@ -346,16 +375,19 @@ class Lines:
 		return limit
 
 
-## An autopilot with its own line and limits. With a grudge it comes for `target`, the rider. Its speed plan is the
-## autopilot's own (Autopilot.plan()), read outright off the table that makes, since a heat's or a qualification's riders
-## would each spend most of a physics step on Autopilot.allowed()'s look ahead, 160 m of it every frame. Each step is
-## that function's own (Autopilot._plan_step()): what braking takes off on the way, each turn at a_lat, each lip's speed,
-## v_cap; the table carries them back from the finish, for every metre. A rival takes no lip below LIP_MIN_MS. On the
-## run-in to water it rides the plain autopilot's own plan (A_LAT), which is known to get there fast enough to skim.
+## Autopilot subclass for rival riders using precomputed speed tables and grudge hunting.
+##
+## Reads speed limits directly from Autopilot.plan()'s per-metre table rather than
+## scanning 160 m ahead each frame, keeping multi-rider heats fast. Enforces a
+## LIP_MIN_MS floor on non-water lips while preserving the base autopilot's A_LAT
+## and lip plan on water run-ins so skims always carry enough speed.
 class Bot extends "res://scripts/autopilot.gd":
+	## Number of knockdowns this rival holds against target.
 	var grudge := 0
+	## Player rider node hunted when grudge > 0 and within HUNT_M, or null.
 	var target: Node3D = null
-	var hunting := false  # steering at the target this frame
+	## True during frames in which this rival is actively steering to intercept target.
+	var hunting := false
 
 	func _plan_a(u: float) -> float:
 		return A_LAT if _on_run_in(u) else a_lat
@@ -369,17 +401,18 @@ class Bot extends "res://scripts/autopilot.gd":
 				return true
 		return false
 
+	## Returns the precomputed speed limit at arc length t, falling back to super.allowed() if unplanned.
 	func allowed(t: float, turns := true) -> float:
 		if _plan.is_empty():
 			return super.allowed(t, turns)
 		var m := clampi(int(t), 0, _plan.size() - 1)
 		return _plan[m] if turns else _plan_skim[m]
 
+	## Runs autopilot steering and overrides steer to intercept target when holding a grudge.
 	func drive(r, delta: float) -> void:
 		super.drive(r, delta)
 		hunting = false
-		# It hunts riding the snow, at a target that isn't down (Rider.mode()). Not on the frame it sinks either, when the
-		# physics clears its steer anyway; a bot is never on skins or a web. Nor on its way at a step it hops up (task I15).
+		# Hunt only while upright on snow, not executing a step-hop, and when target is not down.
 		if grudge <= 0 or target == null or target.mode() == Rider.Mode.DOWN or r.mode() != Rider.Mode.SNOW or _hop != 0:
 			return
 		var to: Vector3 = target.global_position - r.global_position
@@ -398,7 +431,7 @@ class Bot extends "res://scripts/autopilot.gd":
 		r.steer = clampf(-r.heading.signed_angle_to(to.normalized(), Vector3.UP) * STEER_GAIN, -1.0, 1.0)
 
 
-## Reads what lies beside a line: the snow's height, and the rays that end its corridor.
+# Samples snow heights, wall obstructions, and swept body clearances beside a course line.
 class _Reader:
 	var terrain: Node
 	var space: PhysicsDirectSpaceState3D
@@ -413,26 +446,24 @@ class _Reader:
 		sound_y = level
 		ray = PhysicsRayQueryParameters3D.new()
 		ray.exclude = exclude
+		sweep = _sphere_query(SWEEP_R_M, exclude)
+		chord = _sphere_query(CHORD_R_M, exclude)
+
+	static func _sphere_query(radius: float, exclude: Array[RID]) -> PhysicsShapeQueryParameters3D:
 		var ball := SphereShape3D.new()
-		ball.radius = SWEEP_R_M
-		sweep = PhysicsShapeQueryParameters3D.new()
-		sweep.shape = ball
-		sweep.collision_mask = 1
-		sweep.exclude = exclude
-		var body := SphereShape3D.new()
-		body.radius = CHORD_R_M
-		chord = PhysicsShapeQueryParameters3D.new()
-		chord.shape = body
-		chord.collision_mask = 1
-		chord.exclude = exclude
+		ball.radius = radius
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = ball
+		q.collision_mask = 1
+		q.exclude = exclude
+		return q
 
 	func look_through(exclude: Array[RID]) -> void:
 		ray.exclude = exclude
 		sweep.exclude = exclude
 		chord.exclude = exclude
 
-	## The height of what a rider would ride on at q, looking down from LOOK_UP_M over y; NAN on water or
-	## where there is nothing.
+	# Returns rideable surface elevation at q looking down from y + LOOK_UP_M, or NAN over water/void.
 	func height(q: Vector3, y: float) -> float:
 		var h := NAN
 		if terrain:
@@ -449,7 +480,7 @@ class _Reader:
 			h = hit.position.y if is_nan(h) else maxf(h, hit.position.y)
 		return h
 
-	## Whether anything stands in a level walk from a to b at knee and chest height.
+	# Tests whether an obstacle blocks a horizontal path from a to b at knee and chest heights.
 	func wall_between(a: Vector3, ya: float, b: Vector3, yb: float) -> bool:
 		ray.collision_mask = 1
 		for up in [0.45, 1.2]:
@@ -459,8 +490,7 @@ class _Reader:
 				return true
 		return false
 
-	## How far out on side way (-1 left, +1 right) of b (a course point, Course.LINE_OVER_M over the snow at height y) a
-	## rider can go before a wall, a step, a slope or water.
+	# Probes outward along side way (-1 left, +1 right) until hitting a wall, step, steep bank, or water.
 	func free_out(b: Vector3, right: Vector3, y: float, way: float) -> float:
 		var prev := Vector3(b.x, 0.0, b.z)
 		var prev_h := y
@@ -480,11 +510,9 @@ class _Reader:
 			k += 1
 		return free
 
-	## The most a line may leave b on side way: free_out() less CLEAR_M.
 	func corridor(b: Vector3, right: Vector3, y: float, way: float) -> float:
 		return clampf(free_out(b, right, y, way) - CLEAR_M, 0.0, OFF_MAX_M)
 
-	## Whether a ball of query q round the body's middle meets anything on its way from a to b.
 	func swept_into(q: PhysicsShapeQueryParameters3D, a: Vector3, ya: float, b: Vector3, yb: float) -> bool:
 		var from := Vector3(a.x, ya + SWEEP_UP_M, a.z)
 		q.transform = Transform3D(Basis.IDENTITY, from)
@@ -492,10 +520,7 @@ class _Reader:
 		var free := space.cast_motion(q)
 		return not free.is_empty() and free[1] < 1.0
 
-	## The indices of the line's points off the centre line whose way on meets something: a post the corridor's
-	## readings stepped over or a wall the line runs close to, a building on the inside of a turn that the
-	## autopilot's aim cuts across (it looks 12 m ahead at 20 m/s, so it rides the chord, not the line), or a rise
-	## a rider can't ride. The centre line is the plain autopilot's, which is known to ride.
+	# Returns indices of off-centre points whose segment or look-ahead chord hits an obstacle or steep rise.
 	func blocked(base: PackedVector3Array, right: PackedVector3Array, off: PackedFloat32Array, y: PackedFloat32Array) -> Array:
 		var n := base.size()
 		var pts := PackedVector3Array()
@@ -514,5 +539,5 @@ class _Reader:
 				continue
 			var ahead := mini(i - 1 + CHORD_POINTS, n - 1)
 			if not is_nan(hs[ahead]) and swept_into(chord, pts[i - 1], hs[i - 1], pts[ahead], hs[ahead]):
-				out.append(mini(i, n - 1))
+				out.append(i)
 		return out

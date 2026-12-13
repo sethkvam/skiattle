@@ -1,13 +1,13 @@
 #!/bin/sh
-# The city's and the ski areas' build steps in order, from the start or from any one of them.
-# `make city` and `make resorts` run this.
+# Run the Seattle or ski-area data pipeline steps in order, optionally from a named step.
+# Invoked by `make city` and `make resorts`.
 #
 #   tools/pipeline.sh city [--from <step>] [--dry-run]
 #   tools/pipeline.sh resorts [--from <step>] [--dry-run] [area ...]
 #
-# <step> is the start of a step's name: 51 starts at the first 51_runs.py and runs every step after
-# it, r48 at r48_lodges.py, import and scene at Godot's two. A name that fits no step stops before
-# anything runs and lists them. Each step prints its elapsed time and the disk left.
+# <step> matches the start of a step name (for example 51, r48, import, or scene).
+# Exits 2 and prints all valid steps if <step> matches nothing. Prints elapsed time and
+# remaining free disk space after each step.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -71,7 +71,7 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-# What's left are the areas; the city takes none.
+# Remaining arguments are resort area keys (the city pipeline takes none).
 [ "$what" = resorts ] || [ $# -eq 0 ] || { echo "pipeline: the city takes no areas: $*" >&2; exit 2; }
 
 name_of() { [ "$1" = -I ] && echo "$2" || echo "$1"; }
