@@ -1,6 +1,7 @@
 extends Node3D
 const DIR := "res://v3/"
 const SnowSurface = preload("res://scripts/snow_surface.gd")
+const SnowContact = preload("res://scripts/snow_contact.gd")
 ## Sunset on the game's date (20 February, Seattle): azimuth 254 degrees true (NOAA solar calculator),
 ## as a direction in the Godot frame (x east, z south).
 const SUNSET_DIR := Vector3(-0.961, 0.0, 0.276)
@@ -15,6 +16,8 @@ var plumes: Array[CPUParticles3D] = []
 var snow
 var map_snow := {}
 var brought_snow := false
+## The game's own tracks (scripts/snow_contact.gd), which stand down while this study lays V3's.
+var contact
 ## The sun's own direction, which overcast keeps and the other lights turn away from.
 var sun_basis
 
@@ -59,66 +62,20 @@ func _grain(size_m: float) -> Mesh:
 	flake.size = Vector3.ONE * size_m
 	return flake
 
-# A low centre and two uneven shoulders. The floor rides just over Terrain3D
-# so the cut reads without changing terrain heights or collision.
-func _groove() -> ArrayMesh:
-	var strip := SurfaceTool.new()
-	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var profile := [Vector2(-0.12,-0.026), Vector2(-0.074,0.027),
-		Vector2(-0.047,0.005), Vector2(-0.031,0), Vector2(0.032,0),
-		Vector2(0.05,0.008), Vector2(0.075,0.03), Vector2(0.12,-0.026)]
-	var shades := ["afc5de","eff6ff","799abc","6586ac","89a9c7","bbd4ea","f4f9ff","b3cce2"]
-	for i in profile.size():
-		for z in [-0.5,0.5]:
-			strip.set_color(Color(shades[i]))
-			strip.add_vertex(Vector3(profile[i].x,profile[i].y,z))
-		if i > 0:
-			var k := 2 * i
-			for index in [k-2,k,k-1,k-1,k,k+1]:
-				strip.add_index(index)
-	strip.generate_normals()
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://v3/groove.gdshader")
-	strip.set_material(mat)
-	return strip.commit()
-
 func _tracks() -> void:
+	contact = rider.get_parent().get_node_or_null("Ride/" + SnowContact.NODE)
+	if contact:
+		contact.stood_down = true
 	tracks.transform_format = MultiMesh.TRANSFORM_3D
-	tracks.mesh = _groove()
+	tracks.mesh = SnowContact.groove_mesh()
 	tracks.instance_count = 12000
 	tracks.visible_instance_count = 0
 	var trail := MultiMeshInstance3D.new()
 	trail.multimesh = tracks
 	add_child(trail)
-	# Soft-edged powder fades as it settles. World-space particles stay behind
-	# the skis when the rider changes direction.
-	var puff := QuadMesh.new()
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.billboard_keep_scale = true
-	mat.vertex_color_use_as_albedo = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var falloff := GradientTexture2D.new()
-	falloff.fill = GradientTexture2D.FILL_RADIAL
-	falloff.fill_from = Vector2(0.5,0.5)
-	falloff.fill_to = Vector2(1,0.5)
-	falloff.gradient = Gradient.new()
-	falloff.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
-	mat.albedo_texture = falloff
-	puff.material = mat
+	var puff := SnowContact.powder_mesh()
 	for ski in 2:
-		var plume := CPUParticles3D.new()
-		plume.mesh = puff
-		plume.amount = 55
-		plume.lifetime = 0.32
-		plume.local_coords = false
-		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		plume.spread = 32
-		plume.gravity = Vector3.DOWN * 9.8
-		plume.color_ramp = Gradient.new()
-		plume.color_ramp.colors = PackedColorArray([Color(0.85,0.93,1,0.27),Color(0.77,0.88,1,0)])
-		plume.emitting = false
+		var plume := SnowContact.powder_emitter(puff, 55, 0.32, 32.0)
 		add_child(plume)
 		plumes.append(plume)
 
@@ -290,6 +247,8 @@ func _snow(scene: Node3D, light: String) -> void:
 	await scene.get_tree().process_frame  # the frame this step has always taken: the ride starts on the same tick
 
 func _exit_tree() -> void:
+	if is_instance_valid(contact):
+		contact.stood_down = false
 	if is_instance_valid(snow):
 		snow.pinned = false
 		snow.set_light_params(map_snow)

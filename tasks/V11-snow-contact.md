@@ -1,10 +1,10 @@
 # V11: Give the active rider tracks and powder across Seattle
 
 State: open
-Status: blocked
+Status: ready-for-human
 Lane: Look
 Needs: V10
-Branch: -
+Branch: feat/v11-snow-contact-tracks
 
 ## Task
 
@@ -38,10 +38,10 @@ New game/scripts/ snow follower, groove shader, game/v3/winter.gd, visual setup,
 
 ## Done when
 
-- [ ] Run a synthetic contact sequence through turns, braking, airtime, water, a grind, a wallride, a crash, walking, respawn, heli, bus and a profile switch, for all six profiles. Prove no bridging segments, stale spray or growth after two buffer wraps. The test is a step of `tools/validate.sh`.
-- [ ] Check the cut on a side slope, a bridge, a pier, a roof and a kicker: it lies on the surface the rider stands on.
+- [x] Run a synthetic contact sequence through turns, braking, airtime, water, a grind, a wallride, a crash, walking, respawn, heli, bus and a profile switch, for all six profiles. Prove no bridging segments, stale spray or growth after two buffer wraps. The test is a step of `tools/validate.sh`.
+- [x] Check the cut on a side slope, a bridge, a pier, a roof and a kicker: it lies on the surface the rider stands on.
 - [ ] Compare skis and board on Interlaken and a second Seattle descent. Check close chase and distant views, including a pause and restart. Record peak instances and timing.
-- [ ] Verify ride_mode, and add a step to `tools/validate.sh` that rides the same seeded run through the `Ride` node with the effects on and off and fails unless the traces are byte-identical, as `sound`, `sound_off` and `sound_same` do. `test_runs.gd` takes the `Ride` node out, so the ride runs can't see this.
+- [x] Verify ride_mode, and add a step to `tools/validate.sh` that rides the same seeded run through the `Ride` node with the effects on and off and fails unless the traces are byte-identical, as `sound`, `sound_off` and `sound_same` do. `test_runs.gd` takes the `Ride` node out, so the ride runs can't see this.
 
 ## Comments
 
@@ -52,3 +52,38 @@ Filed from the [V3 rollout plan](../docs/V3-ROLLOUT.md). Follow its checks for t
 ### 2026-12-12 — Contract locked
 
 The ring, `ground_normal` placement, the six profiles and the determinism step are approved.
+
+### 2026-12-12 — Built, third box open
+
+`ride_setup.gd` adds `scripts/snow_contact.gd` to the `Ride` node on the Seattle map. It reads the rider after each tick and
+writes nothing to it. README, "Tracks and powder (V11)", has the widths, the rules, the numbers and the known limits.
+`rider.gd`, `autopilot.gd`, `rider_profile.gd`, `riders/*.tres` and `settings.gd` are unchanged.
+
+**What a reset keeps.** A respawn ends the track and drops the powder, and the tracks already cut stay on the hill. The count at
+the start of a run, a stage or a free-ride clears them all, so a restart is on fresh snow. A preset change away from High
+and Ultra frees everything, and coming back starts empty.
+
+**`place()` takes skins off**, so a respawn on `splitboard_skins` goes on with the board's single track.
+
+**For V6, V8 and V16.** The tracks follow `Settings.changed` and `Settings.wants_snow_surface()`, with nothing added to
+`settings.gd`. Their colours are V3's and don't follow a light yet. `SnowContact.attach()` refuses a map whose `map_key` isn't
+`seattle`: V16 lifts that. `groove.gdshader` moved from `game/v3/` to `game/shaders/`, and `v3/winter.gd` draws its own
+tracks from the shared mesh and powder while the game's stand down.
+
+Checks, on an M3 Pro:
+
+- `tools/validate.sh quick`: `validate: ok (quick) in 133 s`, `ride_mode` in it.
+- `--only settings,snow,snow_contact,snow_contact_off,snow_contact_same`: `validate: partial: 5 steps passed in 63 s`. The two
+  seeded rides through the `Ride` node, ski and board, are the same over 3,962 ticks.
+- `--only ride_mode,spot_book,secrets,free_ride,walker,bus,snow_contact,heli`: `validate: partial: 8 steps passed in 499 s`.
+- `tools/ride_trace.sh` on the city, ski and snowboard, on `f5435c8` and after: both the same byte for byte, 21 of 21 runs each.
+- `test_snow_contact.gd` fails when the ring stops at its last slot, when a respawn or a profile switch isn't noticed, and
+  a follower that nudges the rider's velocity changes the trace.
+- One display run on High at 1280 × 720, James Street on skis and the board: no script or shader error, the tracks
+  and plumes drawn. That is a smoke check, not the third box.
+
+**Open.** The third box. On a display, compare skis and the board on Interlaken and a second descent, close and from far, with a
+pause and a restart, and take `tools/v3_compare.py --production` before and after. Look at the burst on a landing, whose sizes are choices,
+and at the faint line between two of a board's wide grooves in the sun. Headless can't read a particle or a MultiMesh, so the
+test sees the emitters restarted and off after a move, not an empty sky. `ride_setup.gd` is on the ride reviewer's list
+(`.claude/agents/ride-reviewer.md`), and that review has not run: this task's brief allowed no subagents.
