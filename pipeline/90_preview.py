@@ -36,6 +36,13 @@ DECIDUOUS_RANGE = 1600.0             # and for the bare deciduous ones
 SHADOW_RANGE = 3000.0                # build_scene.gd directional_shadow_max_distance
 TERRAIN, SOUND, LAKE, BUILDING, BRIDGE, LANDMARK, TREE, BACKDROP = range(8)
 R_EFF = 6371000.0 / (1 - 0.13)       # Earth radius with standard refraction (backdrop.gdshader)
+# The window grid, by the names in game/scripts/facade_layout.gd (tools/check_copies.py keeps them equal).
+WINDOWS_OVER, CURTAIN_OVER = 0.2, 0.75
+FLOOR_M, CURTAIN_FLOOR_M = 3.4, 4.0
+BAY_M, CURTAIN_BAY_M = 3.2, 1.6
+OPEN_W, CURTAIN_OPEN_W = 0.45, 0.88
+OPEN_H, CURTAIN_OPEN_H = 0.5, 0.72
+OPEN_MID = 0.55
 
 
 def srgb_to_linear(c):
@@ -298,20 +305,24 @@ def pulse_coverage(x, a, b, w):
 
 
 def facade(pos, n, rgba, footprint):
-    """Wall albedo, roughness and metallic per hit, mirroring building.gdshader."""
+    """Wall albedo and window share per hit: the far tone of building.gdshader's plain wall and curtain wall.
+
+    The finishes of a building's class and ID (brick, stone, their bays, coated glass: task V5) aren't drawn: every
+    wall keeps its facade colour, with the landmarks' window grid and panes."""
     style = rgba[:, 3] / 255.0
+    curtain = style > CURTAIN_OVER
     wall = srgb_to_linear(rgba[:, :3] / 255.0)
     t = np.column_stack([-n[:, 2], n[:, 0]])
     t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
-    bay = np.where(style > 0.75, 1.6, 3.2)
-    floor_h = np.where(style > 0.75, 4.0, 3.4)
+    bay = np.where(curtain, CURTAIN_BAY_M, BAY_M)
+    floor_h = np.where(curtain, CURTAIN_FLOOR_M, FLOOR_M)
     u = (pos[:, 0] * t[:, 0] + pos[:, 2] * t[:, 1]) / bay
     v = pos[:, 1] / floor_h
-    wx = np.where(style > 0.75, 0.88, 0.45)
-    wy = np.where(style > 0.75, 0.72, 0.5)
+    wx = np.where(curtain, CURTAIN_OPEN_W, OPEN_W)
+    wy = np.where(curtain, CURTAIN_OPEN_H, OPEN_H)
     cu = pulse_coverage(u, 0.5 - wx / 2, 0.5 + wx / 2, footprint / bay)
-    cv = pulse_coverage(v, 0.55 - wy / 2, 0.55 + wy / 2, footprint / floor_h)
-    win = np.where(style > 0.2, cu * cv, 0.0)
+    cv = pulse_coverage(v, OPEN_MID - wy / 2, OPEN_MID + wy / 2, footprint / floor_h)
+    win = np.where(style > WINDOWS_OVER, cu * cv, 0.0)
     glass = srgb_to_linear(np.array([0.13, 0.17, 0.22]))
     alb = wall * (1 - win[:, None]) + glass * win[:, None]
     return alb, win

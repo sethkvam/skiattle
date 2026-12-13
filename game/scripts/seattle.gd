@@ -18,6 +18,9 @@ const DECIDUOUS_RANGE := 1600.0
 func _ready() -> void:
 	var building := ShaderMaterial.new()
 	building.shader = load("res://shaders/building.gdshader")
+	# Landmarks modelled by hand keep their own wall colours and openings: no brick or stone tints, no arches.
+	var landmark := building.duplicate() as ShaderMaterial
+	landmark.set_shader_parameter("landmark", true)
 	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
 	painted.vertex_color_use_as_albedo = true
 	painted.vertex_color_is_srgb = true
@@ -63,7 +66,7 @@ func _ready() -> void:
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
 		elif path.contains("_facade"):  # landmark walls carrying the procedural window grid
-			mi.material_override = building
+			mi.material_override = landmark
 		elif path.contains("backdrop"):
 			mi.material_override = backdrop
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

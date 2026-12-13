@@ -1,10 +1,10 @@
 # V5: Give Seattle facades distinct materials
 
 State: open
-Status: blocked
+Status: ready-for-human
 Lane: Look
 Needs: V3, V9
-Branch: -
+Branch: feat/v5-real-building-materials
 
 ## Task
 
@@ -39,8 +39,8 @@ tools/check_copies.py, tools/validate.sh and the rebuilt building glbs and city 
 ## Done when
 
 - [ ] Compare arches, square panes and stone surrounds at James Street frame 525. Verify V7 can reproduce opening centres on masonry and curtain walls.
-- [ ] Check style decoding, floor spacing and `facade_layout.gd`'s opening centres on fixtures, in a step of `tools/validate.sh`. Pass walker and document any CPU preview difference.
-- [ ] Export every building with its class and ID. Two builds give the same IDs, each ID reads back exactly in Godot, and `COLOR` matches the previous export on every vertex. Report building vertex memory before and after.
+- [x] Check style decoding, floor spacing and `facade_layout.gd`'s opening centres on fixtures, in a step of `tools/validate.sh`. Pass walker and document any CPU preview difference.
+- [x] Export every building with its class and ID. Two builds give the same IDs, each ID reads back exactly in Godot, and `COLOR` matches the previous export on every vertex. Report building vertex memory before and after.
 - [ ] Check that `_facade` landmarks render without the tints and arches. Compare Smith Tower and the Market before and after.
 - [ ] Compare Kerry Park and three distinct streets including a climbable wall, a landmark boundary and a long oblique view. Check repetition and shimmer in motion.
 - [ ] Record shared performance and trace checks. Obtain owner display review.
@@ -59,3 +59,56 @@ Rescoped after the two V3 rides. Follow the [shared rollout checks](../docs/V3-R
 
 The export pass, the landmark exemption and the shared layout helper are approved. The attribute pattern was tried on a
 copy of one building tile. Nothing under `game/` was rebuilt.
+
+### 2026-12-12, implementation
+
+Built on `feat/v5-real-building-materials`, from `chore/v3-rollout-review`. The README's "Building materials" describes it.
+Everything below ran headless on the Mac. No display ran, so nobody has seen the new shader yet.
+
+**Memory.** Measured in Godot 4.7.2 over the scene's 236 building tiles, vertex and attribute buffers:
+
+| | Before | After |
+|---|---|---|
+| Vertices | 11,942,623 | 11,942,623 |
+| Bytes a vertex | 16 | 32 |
+| Vertex memory, bytes | 191,081,968 | 382,163,936 (+191,081,968) |
+| Index memory, bytes | 73,680,432 | 73,680,432 |
+| Glb files, bytes | 414,042,340 | 509,659,668 (+95,617,328, 23.1 %) |
+
+Tangents are 4 of the 32 bytes (47.8 MB). Godot's importer adds them to a mesh with UVs and the shader doesn't read them.
+Turning `meshes/ensure_tangents` off for these glbs might save that. It wasn't tried.
+
+**Export.** `50_export_engine.py --buildings-only` takes 57-59 s, and two builds gave the same files to the byte. Positions,
+normals, `COLOR_0` and indices match the previous export on every vertex. 276,295 rows give 274,966 IDs, of which 274,826
+are in the tiles. `test_facades.gd` finds as many of each UV and colour in every imported tile as in its glb, and looks
+58,153 vertices up one by one. The 236 collision shapes are the same as before. A mesh without UVs comes out of
+`meshkit.py` the same to the byte as before.
+
+**Choices.** 481 rows have no way: their ID is 0x60000000 with 29 bits of a CRC-32 of the centroid. An OSM
+`building:part` takes the ID of the largest outline it lies in (56 rows), so "parts of one building share its ID" holds for
+OSM's parts as well as the lidar tiers. `lit_energy` is 0, so rooms don't glow until V6. The finish is drawn by lot from the
+ID: OSM's `building:material` picks only the class and colour, as before.
+
+**CPU preview.** `90_preview.py` draws plain and curtain walls without the finishes. Kerry Park, `run_james_street` and
+`blind_03` are the same on every pixel from the old and the new glbs.
+
+**Openings for V7.** The centres worked from a wall's exported normal are 0.0 mm from the ones worked from the imported mesh,
+on 45,582 masonry and curtain walls. This needs `FacadeLayout.stored_normal()`, because Godot rounds normals. The shader's
+copy of the grid is held by `check_copies.py` and by reading, not by a picture, so the first box stays open.
+
+Checks: `tools/validate.sh quick`: `validate: ok (quick) in 227 s`. `--only walker,facades`: `2 steps passed in 91 s`.
+`check_copies.py`: 65 copies match in 71 places. `test_tools.sh`: all pass. `check_scenes.py`: ok.
+
+**For a person at a display.** Compare with `main`, at `SKIATTLE_PRESET=high` and 1920 x 1080:
+
+- James Street at V3's frame 525: segmental arches, square panes and stone surrounds.
+- Smith Tower and the Market: wall colours and panes as before, with no tints or arches.
+- Kerry Park, then three other streets: a wall you can climb (Space off the skis), one where a landmark meets an ordinary
+  building, and a long oblique view. Look for repeating patterns, and for shimmer while moving.
+- Frame times with the shared checks in `docs/V3-ROLLOUT.md`, on the Windows desktop too. Setting `interiors` to 0 shows
+  what the rooms cost.
+
+**After merging.** The building glbs aren't in git and `check_scenes.py` doesn't hash them. The main checkout needs
+`(cd pipeline && ../.tools/env/bin/python 50_export_engine.py --buildings-only) && make import city-scene`, about 3 minutes,
+and so does any worktree cloned before that. Without it every building shows as a neutral wall and `facades` fails with
+that command.
