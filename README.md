@@ -4069,7 +4069,8 @@ side by side with it, and **nothing has run on `your-desktop` yet**. `report.md`
 
 `game/scripts/visual_cells.gd` decides which 64 m cells around the camera show near detail. It ships no detail of its own:
 the winter trees (V13) and the street kits (V7), both below, register a provider each. `seattle.gd` attaches it as the map's
-`VisualCells` node, and with no provider it runs no frames. The ski areas don't have it.
+`VisualCells` node, and with no provider it runs no frames. `resort.gd` attaches it at the ski areas, with the winter trees
+alone ("The winter pass", V16, below).
 
 **Coordinates.** A cell is `Vector2i(floori(x / 64.0), floori(z / 64.0))` on the engine's world metres, counted from the
 world origin; a point on an edge belongs to the cell on its +x or +z side. `cell_of()`, `cell_rect()` and `tile_of()` are
@@ -4176,7 +4177,7 @@ Known limits:
 On High and Ultra, `game/scripts/winter_trees.gd` draws the lidar trees round the camera as the V3 study's crowns
 (`game/v3/forest.gd`): snow-laden conifers and snow-dusted bare broadleaves, three shapes of each. It is a provider on the
 near-detail cells, registered by `seattle.gd`, so every wood, park and street tree in the city gets them and no course is
-needed. Low and Medium keep the trees as built, and the ski areas don't have them (V16).
+needed. The ski areas' trees have them too ("The winter pass", V16, below). Low and Medium keep the trees as built.
 
 **The same trees.** A crown wears the transform the pipeline gave its tree, so foot, height, crown width and yaw are the
 kilometre tile's. Nothing is planted. A tree's stable ID is its tile, its kind and its place in that kind's `.bin` file, and
@@ -4199,7 +4200,8 @@ The middle crown casts the near shadows, at a thirteenth of a detailed conifer's
 drawings share the tree's pixels by a fixed dither (interleaved gradient noise, Jimenez 2014), one taking exactly those the
 other leaves, so their shares always add up to one tree. `shares()` in GDScript and `shaders/tree_levels.gdshaderinc` hold the
 same sum, and the script sets the shader's distances. A cell is built 196 m out and kept to 240 m, past the last band, so when
-it comes up or goes the camera is too far off for any of its trees to look different.
+it comes up or goes the camera is too far off for any of its trees to look different. A map with thicker woods can shorten all of these together
+(`attach()`'s `at_reach`; Crystal does, "The winter pass", V16).
 
 **The distant tree stays until its crown is there.** No tile's `MultiMesh` is ever written. Each tile's node carries a 16 × 16 bit
 mask of its 64 m cells, in four instance uniforms of `shaders/tree_tile.gdshader`, and the shader leaves a marked cell's trees
@@ -4423,22 +4425,23 @@ colour: paler at the zenith, bright toward the sun, darker away from it.
 On High and Ultra, Seattle's ground wears the snow of the V3 descents on every run and in free-ride: fine grain, broken
 wind ridges, glints and light that comes back blue from inside the pack. Low and Medium keep the plain ground the map was
 built with. `scripts/seattle.gd` attaches one `scripts/snow_surface.gd` as the map loads when the preset asks for it
-(below). It copies the terrain's `Terrain3DMaterial` with its parameters, has Terrain3D write out its shader, and
-splices `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into that copy. The pattern is fixed to world
+(below). It has Terrain3D write out the shader of the `Terrain3DMaterial` the terrain wears, and splices
+`shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into it. The pattern is fixed to world
 coordinates, so it runs through Terrain3D's region edges, and each layer fades out before it falls under a couple of
-pixels. Heights, collision and the scene file are unchanged. The map's own material goes back on when the map closes, or
-at once, with an error in the log, if a later Terrain3D writes a shader the splice doesn't fit.
+pixels. Heights, collision and the scene file are unchanged. The material goes back to how it was when the map closes, or
+at once, with an error in the log, if a later Terrain3D writes a shader the splice doesn't fit. The terrain wears one material
+object throughout, because Terrain3D builds its collision body again for another one ("The winter pass", V16, below).
 
 **Presets.** The surface follows the shadow setting: `Settings.SNOW_SURFACE_SHADOWS` is `["high", "ultra"]`, as the
 tighter High and Ultra shadow cascades are, so a custom mix of settings behaves the same whichever preset it began from (a
 Low preset with High shadows has the snow, a High preset with Medium shadows does not). `Settings.apply_map()` attaches
-the surface on those tiers and, on Low and Medium, frees it, which puts the terrain's own material back (the same object,
-parameters as they were) in `_exit_tree()`. A preset change in the settings screen does this live; a surface attached
+the surface on those tiers and, on Low and Medium, frees it, which puts the terrain's material back as it was (Terrain3D's own
+shader, the parameters it had) in `_exit_tree()`. A preset change in the settings screen does this live; a surface attached
 again starts from the `PARAMS` defaults. `v3/winter.gd` (the V3 descents, stage 5) wears the snow on every preset: it
 attaches the surface itself and pins it, so `Settings` leaves it through a preset change until the study leaves, and takes a
 surface it attached away with it unless the preset then wants one. The ski
-areas have no surface until V16. `game/tools/test_snow.gd` switches Seattle Low, Medium, High, Ultra, Low and High and checks
-the material's identity and the parameters each time.
+areas follow the same rule ("The winter pass", V16, below). `game/tools/test_snow.gd` switches Seattle Low, Medium, High, Ultra, Low and High and checks
+the material and its parameters each time, and that the collision body is the one the map loaded with.
 
 **Where there is snow.** `pr_snow_mask()` reads the terrain's colour map, which holds the exporters' flat colours. Snow is
 bright in all three channels and no warmer than grey, so the mask rises from 0 to 1 as the darkest channel goes from 0.38
@@ -4494,7 +4497,7 @@ on for the measurement, which Low and Medium don't ship; it is what a custom Low
 `set_light_params()` sets the glints, the grain and the tint inside the pack, and `apply_light()` picks one of `day`,
 `morning`, `dusk` and `overcast`, the V3 study's values with `day` as `morning`. A light first resets the parameters
 lights change to their `PARAMS` defaults, so going from a modified tint back to `day` restores it. The game picks it with the
-light setting (Seattle's light, below). The ski areas keep their plain snow until V16. Known limits: the grain covers the terrain alone, so
+light setting (Seattle's light, below). The ski areas' snow wears `day`'s values in every light. Known limits: the grain covers the terrain alone, so
 roofs, decks, bridges and built features keep their flat snow, and the colour map's 2 m steps still show at the edge of a
 plaza or a road.
 
@@ -4552,7 +4555,9 @@ none laid. The V3 study (`v3/winter.gd`) draws its own tracks from the same mesh
 3,962 ticks. `test_runs.gd` takes the `Ride` node out, so the ride runs have no tracks. The emitters keep fixed seeds, since a
 `CPUParticles3D` otherwise draws one from the game's random numbers at each restart.
 
-Known limits: rivals, ghosts and other players leave no tracks, and the ski areas have none until V16. Whatever the rider
+The ski areas have the same tracks and powder ("The winter pass", V16, below).
+
+Known limits: rivals, ghosts and other players leave no tracks. Whatever the rider
 stands on that isn't water takes the cut, an indoor floor included. A groove is straight, so on a tight bend the lips show a small step
 between two. The powder has one colour over the whole map in each light: it doesn't darken in a building's shade or warm under a
 street lamp, as the grooves do. Its frame times are in "One look across Seattle" (V8), below.
@@ -4615,7 +4620,8 @@ Known limits:
 - **Snow goes by where the camera is.** It falls under a deck or a bridge, and from inside a secret building none falls past the
   windows.
 - **Flakes travel with the camera.** They drift past a skier at a standstill as at 20 m/s, with no streaks.
-- **The ski areas keep their day** whatever the setting, until V16.
+- **The ski areas keep their own mountain day and sky** whatever the setting. V16 brought them the snow, the tracks and the
+  trees, and left the light.
 
 ### One look across Seattle (V8)
 
@@ -4945,13 +4951,14 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. On a free-ride (task I6) the car stands at the lobby for the next ride, goes back down in 11.4 s of its 12.1 s up, F 1 s up is refused, the ride going on to the top, and a rider in with the car still 37.1 m up waits at the door, 0.000 m moved, for the 7.4 s it takes to come down. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above). The 4th Avenue passage is clear of the hill: 48 rays down meet its floor and 48 up its ceiling, the least clearance 3.600 m (task E3). Each building's cut reaches the drawn terrain, not only the collision: Terrain3D sends each map it changes to the GPU for its region (the library's height and control maps, Suzzallo's and the Underground's height maps), where on `main` none went | ✅ all but a look at it, which needs a display |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
-| Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Seattle is loaded on High whatever the saved settings or `SKIATTLE_PRESET` say. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's own material back with its parameters every time; heights equal; Baker untouched | ✅ exact |
+| Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Seattle is loaded on High whatever the saved settings or `SKIATTLE_PRESET` say. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's material as it was, with its parameters, every time; one collision body through six presets; heights equal | ✅ exact. With the snow put on a copy of the material instead, as before V16, it fails |
 | Tracks and powder (`test_snow_contact.gd`, task V11), read from the signal each groove sends, since headless Godot keeps no MultiMesh data: all six profiles on a rider set by hand, through a pop, the air, water, a grind, a wall ride, a crash, a walk, a respawn, a helicopter drop, a bus, a lift, a pause and a profile switch; a hard bend either way; the ring past two wraps; the game's random numbers over a ride, a respawn, a landing and a crash; the four presets switched live; the node out of the tree and back; on Seattle, the cut against the collision on a side slope, a bridge, a pier, a roof and a kicker, and the V3 study; then two rides through the `Ride` node with the tracks on and off (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | Two tracks or one at the plank's width; no groove laid off the snow or across a move; each groove 3 to 7 mm past the next one's start on the outside of a bend of 14° a groove; no random number drawn; 26,598 grooves in 12,000 slots, 4 nodes throughout; none on Low and Medium; -0.004 to 0.030 m over the collision; the ride's trace identical over 3,962 ticks | ✅ the trace to the last digit |
 | Seattle's light (`test_city_light.gd`, task V6; the setting itself in `test_settings.gd`): every light on every preset switched live on one loaded Seattle, reading back the environment, sky, sun, rooms, glints and snowfall, then seven changes in another order; the snowfall under the game's chase and free cameras and two others standing for the scope's and the helicopter's, and at the lamps and doors of each secret building; the V3 study set up as its launcher does in its three lights over three of the map's; Baker beside Seattle, the light leaving and coming back, and a second Seattle; each preset's light, files with no light or an unknown one, and `SKIATTLE_LIGHT` alone and over a preset. Headless draws nothing, so the picture needs a display | 16 of 16 pairs of light and preset, one sun and at most one snowfall in each; day the same after the other three; the snowfall 6 m over the viewport's camera and 6 m before a level one at all 10 places, none in the Central Library, Suzzallo or the Underground, and gone with the light, the preset and the map; the city's dusk, morning and overcast equal the study's on every property of the environment, sky and sun but the sun's width; the study the same over each light; `environment.tres` as it was after every step | ✅ every value read back |
 | Near-detail cells (`test_visual_cells.gd`, task V12), on a made-up provider whose builds come late: keys on both sides of zero and on cell and tile edges; a path over a tile's corner, back, round it and a 5.7 km jump, with each update checked; where it stops, the cells up against a brute-force scan; a jump away and back with builds running; ten times the far cells; three cameras swapped in the viewport; each preset; the node leaving the tree with builds running, also eight 80 ms worker tasks in flight; a header with the contract under `grid`; camera frames that aren't numbers; a long frame that isn't a jump; `request_replan()`; a cell its provider no longer has; `is_settled()` when off; a tight cap with the camera dithering over a tie, and over `load_m`; V14's `index.json` and its masks, where the checkout has built them | One owner a cell, one of its two visuals up and every budget kept after every update; no cell rebuilt in five laps round the corner; 8 of 8 late answers thrown away; the queue stays within 64 cells; the far cells change no count; Low, Medium and leaving free every node; no cell built or taken down while dithering | ✅ |
 | Winter trees (`test_winter_trees.gd`, task V13), on Seattle's own tiles: five tiles sorted by cell against their files and `MultiMesh`es, also with one kind or none; the levels' shares at every 0.1 m to 400 m; the detailed crowns against the V3 study's own meshes; at Interlaken, Kinnear, First Hill, woods off every course and open water, who draws each tree within 300 m, counted from the nodes' own buffers, masks and materials, on the jump's frame and once settled; Interlaken's line there and back at 40, 25 and 25 m/s with each update checked; each preset; `TreeCollision` with the crowns and without; a map that leaves the tree after 0 to 8 updates; `detach()` and quitting with tasks running | Six crowns the study's, vertex for vertex; 25,204 trees once each, in their cell, with the file's transform; 0 of 4,491 trees drawn other than once; 0 cells swapped within 180 m; 0 `MultiMesh`es written; at most 12 batches a cell; the same counts after the last two loops; the tiles' own materials back in the frame of the switch; every task waited for, once | ✅ |
 | Street kits (`test_street_detail.gd`, task V7), on V14's sites: no index, refused ones and a tile file that is gone; the masks against a tenth of the tile files; the tile store under eight threads; those tiles' 22,995 sites dealt and dressed one by one; then four places in `seattle.tscn`, their fronts, doors and landings against the windows `facade_layout.gd` gives for the building meshes' own vertices; the first place again after the others; the lights by the setting, under a study that holds the day and by hand; 64 lamps in one cell; the four places with the winter trees up too; 40 jumps, six worlds freed and the process quitting, each with builds running | Nothing is registered and nothing fails without the data. 10,240 of 10,240 cells as the masks say. No uncertain site has a piece at its foot, none of 491 pairs of neighbours is alike, and the lowest piece past 1.6 m is 2.54 m over the ground. At most 6 draw calls in a cell, instance colours on every batch, no collider, no piece twice. Every fade ends by the 160 m a cell can come up at. 76 cells at most with the trees, of 160. 214 fronts, 50 doors and 496 landings are 0.000 m off the drawn windows. 29 of 29 cells come back the same to the bit. 8 lights at most, always the nearest, and none changes by over 5 % in a 0.25 m step. Every worker task is waited for. In 15 to 18 s | ✅ headless; the look, the fades and the frame time are for a person at a display |
 | One look across Seattle (`test_one_look.gd`, task V8), every layer up together: the HUD's bars over black, over sunlit snow and over Color.WHITE, and the survival arrow's outline; both V3 routes at 30 m/s with the winter trees and the street kits in one `VisualCells`, 200 m past a cell's edge and back, and pacing over the edge; the order things fade in, read from the nodes, from the street and from 45 m up, and what shows as each cell of kits comes up; the four lights on the four presets; then Baker by bus and back | fills at least 3.6:1 off their track, over black, sunlit snow and Color.WHITE, and the arrow 16.6:1 off its line; at most 110 of 160 cells held and none turned away, 9 of 395 built twice and none of those within 210 m, every cell up before its first piece could show, every batch of the kits drawn at 0.000 as its cell came up on both routes and, measured, from 45 m up, nothing built by pacing; the fine props go first in every cell, the kits by 160 m and the first building at 3,200 m; all 16 mixes give each layer the state its preset has and the one light; in Baker nothing of Seattle's is left, and back in Seattle there are the same 10,577 nodes, 3 listeners on Settings and no orphans; no engine or script error in any of it. 42 s | ✅ all pass. With the cap cut to 90, the powder unhooked from the light or a stray listener it fails on each |
+| The winter pass on the ski areas (`test_resort_winter.gd`, task V16), one trip by bus, Seattle, Baker, Stevens, Crystal and Seattle: each area's terrain colours every 8 m through `snow_mask`; who draws each tree within 300 m of a run through the trees, and 1 km down it at 40 m/s; the tiles once the camera has gone; `TreeCollision` with the crowns and without; the six profiles' grooves against the collision; Low, Ultra, Medium and High chosen live, and every light; no street kit; what is left of each map after it. Then six rides through the `Ride` node on High and again on Low (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | 2.7 million points, snow at 1 and rock, road and canopy at 0; 0 of 5,327 trees drawn other than once; the nearest cell still to come 237 m off where the crowns hand over by 180 m, and 172 m at Crystal, where they do by 108 m; the map's materials as built in the call that switches, on one collision body; nothing of the last map left on any of four legs; 10,556 nodes before and after; the six rides the same over 5,406 ticks | ✅ exact |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. With E held at a wall whose collider is not built, no ride; a trunk standing 6 cm proud of a wall's face ridden past and landed; a wall's end where something unbuilt turns 20° in, the ride ends; something unbuilt across the wall at 11 m/s, a crash. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
@@ -6265,6 +6272,94 @@ rider and maps that don't exist.
 | Stevens Pass | Executive Hotel Pacific, 400 Spring Street | 6:30, at Stevens 9:00; back 3:30 pm | Seattle Ski Shuttle |
 | Mt. Baker | Executive Hotel Pacific | none | No bus runs from Seattle to Baker; the game's is made up and says so |
 
+### The winter pass (V16)
+
+On High and Ultra the ski areas wear Seattle's winter: the snow's surface (V10), the tracks and powder (V11) and the streamed
+winter crowns (V13, on V12's cells), each from the one script Seattle uses. `scripts/resort.gd` attaches them as the map loads and
+`ride_setup.gd` adds the tracks to every map's `Ride` node. Low and Medium keep the map as built, and a change of preset switches
+it live, with every material as it was. Everything goes on at run time, so `build_resort_scene.gd` and the scene files are as they were.
+
+| Layer | What it reads at a ski area | What it leaves as built |
+|---|---|---|
+| Snow's surface | The terrain's colour map. `SNOW` and `GROOMED` take it, at 1 on `pr_snow_mask()` | `ROCK`, `ROAD` and `CANOPY`, at 0 |
+| Tracks and powder | The rider and the plane it stands on, for all six profiles | The ride: it writes nothing back |
+| Winter crowns | The area's own tiles, `game/resorts/<key>/trees/t_<i>_<j>.bin`, from `TreeCollision`'s `origin_xz`. The trees are all conifers | Every foot, height, width and yaw, the tiles' `MultiMesh`es, `TreeCollision`, and the trees past 180 m (108 m at Crystal) |
+
+**What stays local.** Each area keeps its own mountain day, sky and sun in every light, with the glints and powder of `day`. Lifts,
+run markers, lodges and the mountains round the map are untouched, and the treeline is the lidar's: no tree is added or moved. Seattle's facades,
+street kits and `street_sites` stay in Seattle.
+
+**On each area's own data.** `game/tools/test_resort_winter.gd` (the `resort_winter` step, about 40 s) goes by bus from Seattle to Baker, Stevens,
+Crystal and Seattle again. Halfway down a run through the trees on High, headless, 2026-12-13:
+
+| | Baker, Nosedive | Stevens, Outerlimits | Crystal, I-5 |
+|---|---:|---:|---:|
+| Ground that is snow, then canopy, rock and road (% of points 8 m apart) | 41.3; 51.1, 7.3, 0.3 | 26.2; 70.7, 2.5, 0.6 | 28.7; 68.6, 2.3, 0.4 |
+| Trees within 300 m, and with crowns | 1,117, 729 | 2,251, 1,520 | 1,959, 508 |
+| Trees not drawn exactly once | 0 | 0 | 0 |
+| Cells, batches and triangles before any culling | 44, 244, 5.15 M | 44, 264, 10.73 M | 19, 112, 3.59 M |
+| 1 km down it at 40 m/s: the nearest a cell still to come got, and where the crowns hand over | 265 m, 180 m | 237 m, 180 m | 172 m, 108 m |
+| Cells held at most, of 160 | 62 | 68 | 38 |
+| Grooves' floors over the snow's collision, six profiles | −0.001 to 0.031 m | 0.003 to 0.027 m | 0.003 to 0.027 m |
+
+A cell here holds up to 79 trees against Seattle's 51, and the fullest tile 12,395 against 4,519, so the crowns weigh more than in the
+city. V12's budgets hold them with none turned away. After each leg the last map, its layers, materials, grooves and crown meshes are freed, and
+Seattle comes back with the same node count and the same listeners to Settings.
+
+**Crystal's crowns reach 60 % as far.** Its woods stand about twice as thick along its runs as Seattle's thickest, and at Seattle's
+distances I-5 took 15.2 ms a frame on High, over the rollout's 14 ms. `resort.gd`'s `CROWN_REACH` shortens every distance of
+"Winter trees" together for that area: detailed crowns to 48–60 m, middle ones to 90–108 m, cells from 124 m. Shortening one of the two bands alone, at
+half or 0.6 of its length, left I-5 at 14.3 to 14.5 ms, and 0.72 of both at 14.1. Baker and Stevens keep the full reach.
+
+**The ride is the same with it.** `tools/ride_trace.sh` recorded every run of the three areas at `ad7ef2b`, the rollout's base, and with the winter pass, on
+High: 45, 75 and 139 runs on skis and again on the board, and all six traces are the same byte for byte. So are the city's two, of 21 runs each.
+The first try wasn't. V10 put its shader on a copy of the terrain's material, and Terrain3D drops its
+collision body and builds another when it is handed a different material. With that the Legendary Banked Slalom parted by a millimetre at tick 3180, on skis and on the
+board, and nothing else did. It is the one ride that touches the ground and a built feature in one tick (What rode before a ride), so the likely reason is
+the new body's place in Jolt's order; the order itself wasn't read. The snow now goes on the material the terrain already wears,
+which keeps the body, in Seattle too. The 36 stills of Baker and Stevens drawn both ways are the same, but for one pixel in each of four. `resort_winter_same`
+compares six 12 s rides with the pass on and off whenever the gate runs.
+
+**Frame times.** M3 Pro, 1920 × 1080 in a window, vertical sync off, 45 s of each run on skis by the autopilot in real time, 2026-12-13, with no other Godot
+running (`capture_resorts.gd -- --time`). The rollout aims at a 14 ms median and a 95th percentile below 16.7 ms on High.
+
+| Run | Medium: median, 95th percentile, worst 10 s's 95th (ms) | High: the same (ms) | High: frames over 16.7 ms |
+|---|---|---|---:|
+| Baker, Nosedive (trees) | 8.3, 10.9, 11.1 | 11.2, 14.0, 14.1 | 2 of 3,953 |
+| Baker, White Salmon (open) | 7.7, 10.8, 11.2 | 10.3, 13.4, 13.6 | 2 of 4,283 |
+| Baker, Cat Track (the thickest trees) | 6.4, 8.8, 8.9 | 11.1, 14.2, 14.5 | 1 of 3,991 |
+| Stevens, Outerlimits (trees) | 6.0, 8.6, 9.6 | 10.7, 13.7, 14.0 | 2 of 4,087 |
+| Stevens, Skyline (open) | 8.1, 11.1, 11.5 | 10.5, 13.4, 14.0 | 3 of 4,302 |
+| Stevens, Out of Bounds Woods (the thickest trees) | 6.4, 9.1, 9.6 | 11.9, 14.8, 15.2 | 2 of 3,725 |
+| Crystal, I-5 (trees) | 9.6, 12.6, 12.7 | 13.7, 16.2, 17.1 | 111 of 3,287 |
+| Crystal, Green Valley (open) | 7.9, 11.2, 11.6 | 11.0, 13.8, 14.5 | 3 of 4,177 |
+| Crystal, 13-F (the thickest trees) | 7.9, 10.8, 11.8 | 12.5, 15.3, 15.7 | 7 of 3,591 |
+
+| | Baker | Stevens | Crystal |
+|---|---:|---:|---:|
+| Static memory, Medium and High | 323, 333 MB | 325, 335 MB | 539, 549 MB |
+| Video memory, Medium and High | 715, 804 MB | 712, 802 MB | 900, 989 MB |
+| Loading, Medium and High | 1.3, 0.9 s | 1.2, 0.8 s | 1.5, 1.2 s |
+
+High costs 2.4 to 5.6 ms over Medium, which takes in its shadows and other settings as well as this pass. I-5 is the one run close to the
+limit: its worst ten seconds go over 16.7 ms. The longest single frame of a run is 17 to 74 ms, on both presets; what those frames do hasn't been traced. Memory is
+the most held during the rides.
+
+**Stills.** `capture_resorts.gd -- --winter` draws each area on High and then Medium from the same frame: the chase view down a run through the trees
+and one over open snow, on skis and on the board, with 4, 9.5 and 15 s on the run's clock, and the walk up to a lift. They were looked at on 2026-12-13. Towers, ropes,
+the red and blue run markers and the finish gates read against the snow and the crowns in all of them, and rock and road keep their colour.
+
+Known limits:
+
+- **Windows isn't timed.** `your-desktop` is still to do, with the `--time` command under "Running the ski areas".
+- **The owner hasn't judged it.** An agent read the stills and the numbers; nobody has ridden it with a controller. V8's look is still to be approved too.
+- **The ground under the trees is the built dark green.** `CANOPY` keeps its colour, as the mask was made to, so a stand beside a run stands on
+  a green patch with snow-laden crowns over it. It was there before under the plain cones, and shows more now.
+- **The forest changes at 180 m, and at 108 m at Crystal,** where the change is plainer for being nearer. The tiles' pale cones stand behind the darker crowns on an open slope, as in Seattle ("Winter trees", above), and a
+  mountainside shows more of them than a street does.
+- **Toward a low sun the snow burns out.** V10's forward sheen clips to white below Stevens' Hogsback Express, looking south into the sun.
+- **The grain covers the terrain alone.** Snow on lodge roofs and on the mountains round the map keeps its flat colour.
+
 ### Running the ski areas
 
 `make resorts` runs the build below, from `r20_lidar.py` to the scenes. `make osm` fetches the OSM
@@ -6298,7 +6393,10 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_bus.gd    
 (cd pipeline && ../.tools/env/bin/python r60_verify.py)    # -> data/resorts/verify_report.json
 (cd pipeline && ../.tools/env/bin/python -I r62_verify_lodges.py baker)   # the lodges against their returns, ~10 s
 (cd pipeline && ../.tools/env/bin/python r65_preview.py)   # CPU previews of the capture views -> data/resorts/<key>/preview/
-/Applications/Godot_mono.app/Contents/MacOS/Godot --path game --script res://tools/capture_resorts.gd  # needs a display
+G=/Applications/Godot_mono.app/Contents/MacOS/Godot        # the rest need a display
+$G --path game --script res://tools/capture_resorts.gd
+$G --fixed-fps 60 --path game --script res://tools/capture_resorts.gd -- --winter   # the winter pass, High and Medium: 5 min, 54 stills
+$G --path game --script res://tools/capture_resorts.gd -- --time   # three runs an area in real time, Medium and High: 14 min, nothing else running
 ```
 
 The capture views are each trail map's painted view (from the north over Baker and Stevens, from the

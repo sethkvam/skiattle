@@ -12,8 +12,8 @@ extends Node3D
 ## payload goes to `discard` and is never shown, even when the same cell has been asked for again since.
 ##
 ## Each update looks only at the cells in a window around the camera and at the ones it holds, never at a list of
-## the city's cells, so its work doesn't grow with the map. Attached by `seattle.gd`. Adds no colliders and reads nothing
-## but the camera, so it can't move a ride.
+## the map's cells, so its work doesn't grow with the map. Attached by `seattle.gd` and `resort.gd`. Adds no colliders
+## and reads nothing but the camera, so it can't move a ride.
 ##
 ## Two teardown rules for providers, because leaving the tree calls `evict` and `discard` for every cell at once, and
 ## stops builds that are still running:

@@ -3,14 +3,14 @@
 #     landmarks paint the ground, read from the pipeline's files;
 #   - the splice on the shader this Terrain3D generates: one of each include however often it runs, and nothing for a
 #     shader whose anchors are missing, doubled, or already lit;
-#   - a small Terrain3D dressed, undressed and dressed again: the map's own material comes back as it was, parameters
-#     included, and the V3 study's changes to the snow leave with it;
-#   - the fallbacks: no generated shader, or a changed one, leaves the map's material on;
-#   - Seattle dressed by seattle.gd on High and Ultra and plain on Low and Medium, switched live between them: the map's own
-#     material comes back by identity, the surface's parameters go on again, a custom mix follows its shadow tier, and the
+#   - a small Terrain3D dressed, undressed and dressed again: the terrain wears the same material throughout, which comes
+#     back as it was, parameters included, and the V3 study's changes to the snow leave with it;
+#   - the fallbacks: no generated shader, or a changed one, leaves the map's material as it was;
+#   - Seattle dressed by seattle.gd on High and Ultra and plain on Low and Medium, switched live between them: the map's
+#     material comes back as it was, Terrain3D's collision body is the one it entered with, the surface's parameters go on again, a custom mix follows its shadow tier, and the
 #     V3 study's pinned surface stays through a preset change;
 #   - every colour a pipeline module paints on the ground is classified in this file, so a new one can't go unchecked;
-#   - Seattle's heights as they were, then a second Seattle and Baker unchanged.
+#   - Seattle's heights as they were, then a second Seattle unchanged. The ski areas' ground is tools/test_resort_winter.gd's.
 # Headless compiles no shader: look at the snow on a display after changing one.
 #   godot --headless --path game --script res://tools/test_snow.gd
 extends SceneTree
@@ -44,7 +44,7 @@ var _ok := true
 ## Terrain3D's material as snow_surface.gd uses it, generating whatever shader code it is given.
 class FakeMaterial extends Resource:
 	@export var generates := ""
-	@export var numbers := {}
+	@export var _shader_parameters := {}
 	@export var shader_override: Shader
 	@export var shader_override_enabled := false:
 		set(on):
@@ -54,7 +54,7 @@ class FakeMaterial extends Resource:
 				shader_override.code = generates
 
 	func set_shader_param(key: StringName, value: Variant) -> void:
-		numbers[key] = value
+		_shader_parameters[key] = value
 
 
 class FakeTerrain extends Node:
@@ -151,7 +151,7 @@ func _terrain_checks() -> String:
 	own.set_shader_param("bias_distance", 321.0)
 	var before := _state(own)
 	var surface := SnowSurface.attach(map)
-	_check("dressed: a copy of the material with one of each include", surface.is_dressed() and terrain.material != own
+	_check("dressed: the map's material, with one of each include", surface.is_dressed() and terrain.material == own
 			and _includes(terrain.material) == [1, 1] and _param(terrain.material, "bias_distance") == 321.0)
 	_check("attached again: the same surface", SnowSurface.attach(map) == surface and map.get_child_count() == 2)
 
@@ -216,16 +216,16 @@ func _fallback_checks(code: String) -> void:
 		terrain.name = "Terrain3D"
 		var own := FakeMaterial.new()
 		own.generates = row[1]
-		own.numbers = {"bias_distance": 321.0}
+		own._shader_parameters = {"bias_distance": 321.0}
 		terrain.material = own
 		map.add_child(terrain)
 		get_root().add_child(map)
 		var surface := SnowSurface.attach(map)
 		surface.apply_light("dusk")  # harmless on a surface that couldn't dress
-		_check("%s: %s" % [row[0], "dressed" if row[2] else "the map's own material stays on"],
-				surface.is_dressed() == row[2] and (terrain.material == own) != row[2])
+		_check("%s: %s" % [row[0], "dressed" if row[2] else "the map's material stays as it was"],
+				surface.is_dressed() == row[2] and (own.shader_override != null) == row[2] and own.shader_override_enabled == row[2])
 		surface.free()
-		_check("  and its material is as it was", terrain.material == own and own.numbers == {"bias_distance": 321.0}
+		_check("  and its material is as it was", terrain.material == own and own._shader_parameters == {"bias_distance": 321.0}
 				and own.shader_override == null and not own.shader_override_enabled)
 		map.free()
 	var empty := Node3D.new()
@@ -262,22 +262,16 @@ func _map_checks() -> void:
 	var again: Node3D = packed.instantiate()
 	_check("leaving Seattle leaves the scene's material as built", again.get_node("Terrain3D").material == own and _state(own) == before)
 	again.free()
-	var baker: Node3D = load("res://resorts/baker/baker.tscn").instantiate()
-	get_root().add_child(baker)
-	for i in 3:
-		await process_frame
-	_check("Baker keeps its own material", baker.get_node_or_null(SnowSurface.NODE) == null
-			and not baker.get_node("Terrain3D").material.shader_override_enabled)
-	baker.free()
 
 
-## Seattle, loaded on High, switched live by the preset: plain on Low and Medium with the map's own material back (the
-## same object, as it was), dressed again with its parameters on High and Ultra, the glints those of the preset's light, a
+## Seattle, loaded on High, switched live by the preset: plain on Low and Medium with the map's material as it was, on one
+## collision body from first to last (another would change the order Jolt meets the ground in), dressed again with its parameters on High and Ultra, the glints those of the preset's light, a
 ## custom mix by its shadow tier, and a surface the V3 study pinned through a change, until the study leaves. Ends on
 ## High, as it began (not saved to disk).
 func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 	var settings = get_root().get_node("Settings")
 	var terrain: Terrain3D = city.get_node("Terrain3D")
+	var body := terrain.collision.get_rid()
 	var rows := [["low", false], ["medium", false], ["high", true], ["ultra", true], ["low", false], ["high", true]]
 	for row in rows:
 		settings.values = SettingsScript.preset_values(row[0])
@@ -285,10 +279,11 @@ func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 		var on: Node = city.get_node_or_null(SnowSurface.NODE)
 		var plain: bool = terrain.material == own and _state(own) == before
 		_check("%s: %s" % [row[0], "the snow surface, one of each include and its parameters on" if row[1] else "plain ground, the map's own material as it was"],
-				(on != null and on.is_dressed() and terrain.material != own and _includes(terrain.material) == [1, 1]
+				(on != null and on.is_dressed() and terrain.material == own and _includes(terrain.material) == [1, 1]
 				and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS[SettingsScript.PRESETS[row[0]].light].pr_glint
 				and _param(terrain.material, "pr_snow_scale") == 1.0
 				and _param(terrain.material, "pr_sss") == SnowSurface.PARAMS.pr_sss) if row[1] else (on == null and plain))
+	_check("all on the collision body it loaded with", body.is_valid() and terrain.collision.get_rid() == body)
 	for tier in ["low", "medium", "high", "ultra"]:
 		var mix := SettingsScript.preset_values("low")
 		mix.shadows = tier
