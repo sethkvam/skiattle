@@ -12,7 +12,11 @@ extends Node
 ## `ride_setup.gd` attaches one to the `Ride` node on the Seattle map. It draws while the graphics settings want the snow
 ## surface (`Settings.wants_snow_surface()`: High and Ultra) and frees its meshes and particles when they don't. Rivals,
 ## ghosts and other players leave no tracks.
+##
+## No light reaches the powder, so its colour follows the map's own (`city_light.gd`): `POWDER_TINT`, put on as the light
+## changes. Puffs already in the air change with the sky.
 
+const CityLight = preload("res://scripts/city_light.gd")
 const Rider = preload("res://scripts/rider.gd")
 
 ## Emitted for each groove laid: its slot in the ring, 0 for the left ski or the board and 1 for the right ski, where it
@@ -42,6 +46,17 @@ const FLOOR_HALF_M := 0.074
 const OVERLAP_M := 0.025
 ## The planks that cut one track, and their widths (m) in rider_figure.gd's build(). `plank_size` is the skis' alone.
 const BOARD_WIDTH_M := {"snowboard": 0.25, "splitboard": 0.25, "snowskate": 0.216}
+## What the powder's colours (`powder_emitter()`) are multiplied by, linear, in each of `CityLight.LIGHTS`. Chosen on the
+## display (task V8), between two bounds. V3's colours glow warm white over dusk's blue snow. Tints that keep the day's
+## ratio to the open snow, (0.44, 0.52, 0.86) at dusk and (0.67, 0.65, 0.61) under cloud by the brightest tenth of James
+## Street's and Interlaken's, lose the thin puffs altogether. The morning's sunlit snow is over twice as bright as the
+## day's, so V3's colours stand.
+const POWDER_TINT := {
+	"day": Color(1.0, 1.0, 1.0),
+	"dusk": Color(0.65, 0.76, 1.0),
+	"morning": Color(1.0, 1.0, 1.0),
+	"overcast": Color(0.8, 0.8, 0.8),
+}
 ## Ticks after the rider (0) and before the sound (1000).
 const PRIORITY := 900
 
@@ -60,7 +75,10 @@ var plumes: Array[CPUParticles3D] = []
 var burst: CPUParticles3D
 
 var _powder: Array[CPUParticles3D] = []  # the plumes and the burst together
+var _puff: StandardMaterial3D  # the powder's, which all three share
 var _settings: Node
+var _city_light: Node           # the map's, while the powder follows it
+var _light := "day"
 var _head := 0                  # the slot the next groove takes
 var _bounds := AABB()           # round every groove so far, for culling
 var _foot := Vector3.INF        # where the last grooves ended, INF after a break
@@ -112,6 +130,18 @@ func forget() -> void:
 		p.emitting = false
 
 
+## Colours the powder for one of `POWDER_TINT`'s lights, in the air and still to come. Returns false, changing nothing, for
+## a light it doesn't know.
+func apply_light(light: String) -> bool:
+	if not POWDER_TINT.has(light):
+		push_warning("snow contact: no light %s" % light)
+		return false
+	_light = light
+	if _puff:
+		_puff.albedo_color = (POWDER_TINT[light] as Color).linear_to_srgb()  # the shader takes it back to linear
+	return true
+
+
 ## Whether planks are cutting snow: on it, and not on water, in a crash, a grind, a wall ride, the tick of a jump's pop
 ## or hidden (on foot, in the helicopter).
 static func in_contact(r: Node) -> bool:
@@ -123,6 +153,11 @@ func _enter_tree() -> void:
 	_settings = get_node_or_null("/root/Settings")
 	if _settings:
 		_settings.changed.connect(_refresh)
+	# seattle.gd gives the map its light before the ride is set up. A rider without a map keeps the day.
+	_city_light = ride.get_parent().get_node_or_null(CityLight.NODE) if ride else null
+	if _city_light:
+		_city_light.lit.connect(apply_light)
+	apply_light(_city_light.light if _city_light else "day")
 	_refresh()
 
 
@@ -130,6 +165,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(_settings):
 		_settings.changed.disconnect(_refresh)
 	_settings = null
+	if is_instance_valid(_city_light):
+		_city_light.lit.disconnect(apply_light)
+	_city_light = null
 	_take_down()
 
 
@@ -278,6 +316,8 @@ func _put_up() -> void:
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 3 cm lips, drawn again in each shadow cascade
 	add_child(trail)
 	var puff := powder_mesh()
+	_puff = (puff as QuadMesh).material
+	apply_light(_light)
 	for lane in 2:
 		plumes.append(_emitter("Plume%d" % lane, puff, 55, 0.32, 32.0, 11 + lane))
 	burst = _emitter("Burst", puff, 90, 0.6, 65.0, 13)
@@ -297,6 +337,7 @@ func _take_down() -> void:
 	burst = null
 	plumes.clear()
 	_powder.clear()
+	_puff = null
 	_clean = true
 	clear()
 

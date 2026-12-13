@@ -348,9 +348,9 @@ func _show(cell: Vector2i, pile: Kits.Pile) -> Node3D:
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch in SHADOWED else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		# Godot measures to the middle of what the batch covers. A cell with a tower's roof has its middle far over the
-		# street, so both ends of the fade are the slants to there from the ground.
-		var over := covers.size.y / 2.0
+		# Godot measures to the middle of what the batch covers. A tower's roof has its middle far over the street, so both
+		# ends of the fade are the slants to there from the ground.
+		var over := _height_over_ground(pile.origin + covers.get_center(), covers.size.y / 2.0)
 		var near := Vector2(RANGES[batch].x - RANGES[batch].y, over).length()
 		var far := Vector2(RANGES[batch].x + RANGES[batch].y, over).length()
 		mmi.visibility_range_end = (near + far) / 2.0
@@ -361,6 +361,12 @@ func _show(cell: Vector2i, pile: Kits.Pile) -> Node3D:
 	if not heads.is_empty():
 		_lamps[cell] = heads
 	return node
+
+
+# How high `at` is over the terrain under it (m), or `otherwise` without a terrain there.
+func _height_over_ground(at: Vector3, otherwise: float) -> float:
+	var ground: float = _terrain.data.get_height(at) if is_instance_valid(_terrain) else NAN
+	return otherwise if is_nan(ground) else maxf(at.y - ground, 0.0)
 
 
 # Stands a cell's lamps on the terrain, which their site only knows to 3 m from the wall, and returns their heads. One whose
