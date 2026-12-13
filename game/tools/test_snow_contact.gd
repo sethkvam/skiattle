@@ -9,7 +9,7 @@
 #   - The settings switched live, and the node out of the tree and back.
 #   - Seattle, through the Ride node: a seeded ride on skis and on the board with a respawn in it, then the cut against the
 #     collision under it on a side slope, a bridge, a pier, a roof and a kicker; fresh snow at each start; another map's
-#     root; the V3 study, which lays its own.
+#     root; the V3 study, which lays its own; the powder's colour in each of the map's lights.
 # `-- --trace <file>` writes the two rides' state every tick at full precision. With `--off` it frees the tracks first and
 # stops after the rides: tools/validate.sh compares the two files, so tracks that wrote to the rider or the ride fail.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_snow_contact.gd
@@ -17,6 +17,7 @@ extends SceneTree
 
 const SnowContact = preload("res://scripts/snow_contact.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
+const CityLight = preload("res://scripts/city_light.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Features = preload("res://scripts/features.gd")
 const Winter = preload("res://v3/winter.gd")
@@ -357,6 +358,7 @@ func _seattle(trace: String, off: bool) -> void:
 		print("  trace of %d ticks in %s" % [lines.size(), trace])
 	if not off:
 		await _start_checks(ride, contact)
+		_light_checks(city, contact)
 		await _surface_checks(city, ride)
 		await _study_checks(city, ride, contact)
 		var elsewhere := Node3D.new()
@@ -394,6 +396,26 @@ func _state(ride: Node) -> String:
 	for log in [r.landings, r.crashes, r.impacts, r.grinds, r.wall_rides]:
 		parts.append(log.size())
 	return " ".join(parts.map(func(x): return str(x)))
+
+
+## The plumes and the burst take each light's tint as the light goes on, and the day's is V3's own colour.
+func _light_checks(city: Node3D, contact: Node) -> void:
+	var light: Node = city.get_node(CityLight.NODE)
+	var wrong := []
+	for to: String in ["dusk", "day", "overcast", "morning", "dusk"]:
+		light.apply(to, true)
+		var want: Color = SnowContact.POWDER_TINT[to]
+		for p: CPUParticles3D in contact.plumes + [contact.burst]:
+			if not (p.mesh as QuadMesh).material.albedo_color.srgb_to_linear().is_equal_approx(want):
+				wrong.append("%s in %s" % [p.name, to])
+	_check("the powder takes each light's tint as it goes on (wrong: %s)" % [wrong], wrong.is_empty())
+	var plain: Color = ((SnowContact.powder_mesh() as QuadMesh).material as StandardMaterial3D).albedo_color
+	_check("  a tint for each of the map's lights and no other, the day's V3's own, none brighter", SnowContact.POWDER_TINT.keys() == CityLight.LIGHTS.keys()
+			and SnowContact.POWDER_TINT.day == plain and SnowContact.POWDER_TINT.values().all(func(c): return maxf(c.r, maxf(c.g, c.b)) <= 1.0))
+	_use("medium")
+	light.apply("dusk", false)
+	_use("high")
+	_check("  and powder put up later starts in the light that is on (%s)" % light.light, contact._puff.albedo_color.srgb_to_linear().is_equal_approx(SnowContact.POWDER_TINT[light.light]))
 
 
 func _start_checks(ride: Node, contact: Node) -> void:
