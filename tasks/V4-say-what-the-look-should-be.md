@@ -1,7 +1,6 @@
 # V4: Say what the look should be
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Look
 Needs: -
 Branch: -
@@ -24,10 +23,28 @@ This file only.
 
 ## Done when
 
-- [ ] The owner has answered the questions above in the comments.
+- [x] The owner has answered the questions above in the comments.
 
 ## Comments
 
 ### 2026-11-03
 
 Closing this task is what lets V3 run, since V3 lists it in `Needs`. Close it with the answers in the comments.
+
+### 2026-12-12
+
+The owner approved the following direction after the four [Godot prototypes](https://claude.ai/artifact/6Szu1yMZHMu6bGCkepdpLs). This closes V4.
+
+- **Stylised realism.** Keep Seattle's real slopes, skyline and neighbourhood character under an extraordinary
+  snowfall. Combine graphic tier 1's Kerry Park dusk palette with photoreal tier 1's Pike Street materials
+  and pools of light. Picture a skier passing warm storefronts and half-buried cars in blue shadow, then
+  cresting a drop where the Sound, downtown or Rainier comes into view. Blue hour is the signature light.
+- **References.** Use The Division (2016) for street clutter and accumulated snow, inFAMOUS Second Son for
+  Seattle architecture, Steep for tracks and powder in motion, and Forza Horizon 4's winter for roadside
+  detail at speed. Use Firewatch for layers of colour in the distant skyline and The Long Dark for warm
+  interiors against cold outdoor light.
+- **Priorities.** First, a street the skier can read at speed. Then snow that shows the grade, speed and
+  turns. Then the view from the hill. Spend detail on the ground and the first floors before distant facades.
+- **Hardware.** Stay in Godot Forward+. Target 60 fps at 1920×1080 on the M3 Pro, aiming for 14 ms per
+  frame to leave headroom. Reserve costlier extras for an optional stronger PC preset. The trials timed
+  separate looks from fixed cameras. V3 must test the combination in motion before any citywide rollout.

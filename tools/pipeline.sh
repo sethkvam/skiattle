@@ -39,6 +39,7 @@ city_steps() {
 		secret_needle.py
 		import
 		scene
+		57_street_sites.py
 	EOF
 }
 

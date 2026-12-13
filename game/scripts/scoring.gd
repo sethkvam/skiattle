@@ -352,6 +352,7 @@ class Session:
 		_bar.show_percentage = false
 		_bar.custom_minimum_size.y = 24
 		_bar.modulate = Color(1.0, 0.65, 0.1)
+		load("res://scripts/hud.gd").paint_bar(_bar)
 		_bar.visible = false
 		bars.add_child(_bar)
 		bars.move_child(_bar, 0)

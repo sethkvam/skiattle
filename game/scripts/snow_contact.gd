@@ -1,0 +1,409 @@
+extends Node
+## The player's tracks and powder on Seattle's and the ski areas' snow (tasks V11, V16).
+##
+## Each physics tick, after the rider's own (`process_physics_priority`), reads the rider and lays what the planks cut
+## since the last one: two grooves behind skis, one as wide as the plank behind a board. It writes nothing to the rider
+## or the ride, so a ride is the same with and without it (the `snow_contact_same` step of tools/validate.sh).
+##
+## The grooves are the instances of one MultiMesh of `MAX_CUTS`, used as a ring: past the last slot the oldest cut is
+## overwritten. Each lies on the plane the rider stands on (`global_position`, `ground_normal`), not on the terrain's
+## height, so tracks follow bridges, piers, roofs and built features.
+##
+## `ride_setup.gd` attaches one to every map's `Ride` node. It draws while the graphics settings want the snow
+## surface (`Settings.wants_snow_surface()`: High and Ultra) and frees its meshes and particles when they don't. Rivals,
+## ghosts and other players leave no tracks.
+##
+## No light reaches the powder, so its colour follows the map's own (`city_light.gd`): `POWDER_TINT`, put on as the light
+## changes. Puffs already in the air change with the sky.
+
+const CityLight = preload("res://scripts/city_light.gd")
+const Rider = preload("res://scripts/rider.gd")
+
+## Emitted for each groove laid: its slot in the ring, 0 for the left ski or the board and 1 for the right ski, where it
+## lies, and how far its floor is widened a side (m). Headless Godot keeps no MultiMesh data, so the test reads this.
+signal laid(slot: int, lane: int, at: Transform3D, spread: float)
+
+## Node name under `Ride`.
+const NODE := "SnowContact"
+## Grooves kept, V3's count: 1.3 km of a pair of skis' track at the shortest step, 2.6 km of a board's.
+const MAX_CUTS := 12000
+## Shortest groove laid (m). At 60 ticks a second a rider over 13 m/s lays one a tick, as long as the tick's travel.
+const STEP_M := 0.22
+## A move over this in one tick (m) is a jump to somewhere else, not riding: 120 m/s.
+const BREAK_M := 2.0
+## A step that leaves the plane of the snow by more than this (m) is a curb or a ledge: the track starts again past it.
+const MAX_RISE_M := 0.1
+## Height of a groove's floor over the snow (m), V3's: its outer edges are 0.026 m lower, just under the surface.
+const LIFT_M := 0.025
+## Each ski's distance from the middle (m), where rider_figure.gd's build() puts them.
+const SKI_X := 0.13
+## Width of the plank the groove mesh is drawn for (m): rider_profile.gd's ski.
+const SKI_WIDTH_M := 0.09
+## Half the width of that groove's floor and lips (m), the crests of groove_mesh()'s profile: shaders/groove.gdshader moves
+## them out by the spread. How far a groove runs on past its step (m), so that the next one leaves no gap on the outside of
+## a turn: V3's for a ski's, and as much more for a wider floor, whose edge swings further.
+const FLOOR_HALF_M := 0.074
+const OVERLAP_M := 0.025
+## The planks that cut one track, and their widths (m) in rider_figure.gd's build(). `plank_size` is the skis' alone.
+const BOARD_WIDTH_M := {"snowboard": 0.25, "splitboard": 0.25, "snowskate": 0.216}
+## What the powder's colours (`powder_emitter()`) are multiplied by, linear, in each of `CityLight.LIGHTS`. Chosen on the
+## display (task V8), between two bounds. V3's colours glow warm white over dusk's blue snow. Tints that keep the day's
+## ratio to the open snow, (0.44, 0.52, 0.86) at dusk and (0.67, 0.65, 0.61) under cloud by the brightest tenth of James
+## Street's and Interlaken's, lose the thin puffs altogether. The morning's sunlit snow is over twice as bright as the
+## day's, so V3's colours stand.
+const POWDER_TINT := {
+	"day": Color(1.0, 1.0, 1.0),
+	"dusk": Color(0.65, 0.76, 1.0),
+	"morning": Color(1.0, 1.0, 1.0),
+	"overcast": Color(0.8, 0.8, 0.8),
+}
+## Ticks after the rider (0) and before the sound (1000).
+const PRIORITY := 900
+
+## The rider followed, and its Ride node (null in a test that has none).
+var rider: Node
+var ride: Node
+## True while something else draws the tracks: the V3 study (v3/winter.gd), which lays its own.
+var stood_down := false:
+	set(on):
+		stood_down = on
+		_refresh()
+## The tracks, null while the settings turn them off.
+var trail: MultiMeshInstance3D
+## A plume for each lane, then the burst a landing throws up.
+var plumes: Array[CPUParticles3D] = []
+var burst: CPUParticles3D
+
+var _powder: Array[CPUParticles3D] = []  # the plumes and the burst together
+var _puff: StandardMaterial3D  # the powder's, which all three share
+var _settings: Node
+var _city_light: Node           # the map's, while the powder follows it
+var _light := "day"
+var _head := 0                  # the slot the next groove takes
+var _bounds := AABB()           # round every groove so far, for culling
+var _foot := Vector3.INF        # where the last grooves ended, INF after a break
+var _normal := Vector3.UP       # the snow there
+var _tips: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _at := Vector3.INF          # the rider last tick
+var _clock := 0.0
+var _profile: Resource
+var _landings := 0
+var _state := -1
+var _clean := true              # nothing laid or thrown since forget()
+
+
+## Adds the tracks to `on_ride` once its rider exists, and returns the node.
+static func attach(on_ride: Node) -> Node:
+	var contact: Node = load("res://scripts/snow_contact.gd").new()
+	contact.name = NODE
+	contact.ride = on_ride
+	contact.rider = on_ride.rider
+	on_ride.add_child(contact)
+	return contact
+
+
+## True while there are tracks to lay.
+func is_on() -> bool:
+	return trail != null
+
+
+## Takes every track off the snow, and what forget() does.
+func clear() -> void:
+	forget()
+	_head = 0
+	_bounds = AABB()
+	if trail:
+		trail.multimesh.visible_instance_count = 0
+
+
+## Ends the track here and takes the powder out of the air: the next groove starts wherever the rider next meets the snow.
+func forget() -> void:
+	_lift()
+	if _clean:
+		return
+	_clean = true
+	for p in _powder:
+		p.restart()  # drops the particles in flight, and starts it emitting
+		p.emitting = false
+
+
+## Colours the powder for one of `POWDER_TINT`'s lights, in the air and still to come. Returns false, changing nothing, for
+## a light it doesn't know.
+func apply_light(light: String) -> bool:
+	if not POWDER_TINT.has(light):
+		push_warning("snow contact: no light %s" % light)
+		return false
+	_light = light
+	if _puff:
+		_puff.albedo_color = (POWDER_TINT[light] as Color).linear_to_srgb()  # the shader takes it back to linear
+	return true
+
+
+## Whether planks are cutting snow: on it, and not on water, in a crash, a grind, a wall ride, the tick of a jump's pop
+## or hidden (on foot, in the helicopter).
+static func in_contact(r: Node) -> bool:
+	return r.visible and r.on_snow and not (r.on_water or r.sunk or r.fallen or r.wall_riding or r.grinding or r._launched)
+
+
+func _enter_tree() -> void:
+	process_physics_priority = PRIORITY
+	_settings = get_node_or_null("/root/Settings")
+	if _settings:
+		_settings.changed.connect(_refresh)
+	# seattle.gd and resort.gd give the map its light before the ride is set up. A rider without a map keeps the day.
+	_city_light = ride.get_parent().get_node_or_null(CityLight.NODE) if ride else null
+	if _city_light:
+		_city_light.lit.connect(apply_light)
+	apply_light(_city_light.light if _city_light else "day")
+	_refresh()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_settings):
+		_settings.changed.disconnect(_refresh)
+	_settings = null
+	if is_instance_valid(_city_light):
+		_city_light.lit.disconnect(apply_light)
+	_city_light = null
+	_take_down()
+
+
+func _physics_process(_delta: float) -> void:
+	if not is_on() or not is_instance_valid(rider):
+		return
+	if ride:
+		if ride.state != _state and ride.state == ride.State.COUNT:
+			clear()  # a run, a stage or a free-ride starts on fresh snow; a respawn within one keeps the tracks
+		_state = ride.state
+	follow(not rider.is_physics_processing())
+
+
+## Lays what the rider cut since the last call. `held` is a rider whose physics is stopped (paused, in the menu, on foot):
+## the powder hangs where it is until it goes on.
+func follow(held := false) -> void:
+	var p: Vector3 = rider.global_position
+	# place() starts the rider's clock again. A held rider that moved was carried: a lift, a walk, the helicopter.
+	if rider.clock < _clock or rider.profile != _profile or not rider.visible or (held and p != _at) or not p.distance_to(_at) < BREAK_M:
+		forget()
+	_at = p
+	_clock = rider.clock
+	_profile = rider.profile
+	for e in _powder:
+		e.speed_scale = 0.0 if held else 1.0
+	if held:
+		return
+	var landed: bool = rider.landings.size() > _landings
+	_landings = rider.landings.size()
+	if not in_contact(rider):
+		_lift()
+		for plume in plumes:
+			plume.emitting = false
+		return
+	_clean = false
+	var n: Vector3 = rider.ground_normal
+	var ahead: Vector3 = (rider.heading - n * rider.heading.dot(n)).normalized()
+	var right := ahead.cross(n)
+	# The body's round end meets a slope beside the soles, not under them, and rides its safe margin over the snow.
+	var foot: Vector3 = p + Vector3.UP * Rider.RADIUS - n * (Rider.RADIUS + rider.safe_margin)
+	# V3's rules: how fast, and how hard the edges work, each 0 to 1.
+	var pace := smoothstep(2.0, 27.0, rider.velocity.length())
+	var slip: float = rider.velocity.dot(right)
+	var work := 1.0 if rider.brake else clampf(absf(slip) * 0.24 + absf(rider.steer) * 0.7, 0.0, 1.0)
+	var board: bool = BOARD_WIDTH_M.has(rider.profile.kind)
+	var width: float = BOARD_WIDTH_M[rider.profile.kind] if board else rider.profile.plank_size.x
+	_throw(foot, n, ahead, right, pace, slip, work, width if board else 0.0)
+	if landed:
+		_land(foot, n, rider.landings[-1].efh)
+	if _foot.is_finite() and foot.distance_to(_foot) < STEP_M:
+		return
+	foot += n * LIFT_M
+	var size := Vector2(0.9 + 0.26 * work, 0.85 + 0.55 * pace * work)
+	for lane in 1 if board else 2:
+		var tip := foot if board else foot + right * (SKI_X * _side(lane))
+		if _tips[lane].is_finite():
+			_cut(lane, _tips[lane], tip, (_normal + n).normalized(), size, (width - SKI_WIDTH_M) / 2.0)
+		_tips[lane] = tip
+	_foot = foot - n * LIFT_M
+	_normal = n
+
+
+# -1 for the left ski, 1 for the right.
+static func _side(lane: int) -> float:
+	return -1.0 if lane == 0 else 1.0
+
+
+# Ends the track: no groove joins the snow left to the snow met next.
+func _lift() -> void:
+	_foot = Vector3.INF
+	_tips.fill(Vector3.INF)
+
+
+func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spread: float) -> void:
+	var d := to - from
+	if d.length() < 0.01 or absf(d.dot(up)) > MAX_RISE_M:
+		return
+	var basis := Basis.looking_at(d, up)
+	basis.x *= size.x
+	basis.y *= size.y
+	basis.z *= d.length() + OVERLAP_M * (FLOOR_HALF_M + spread) / FLOOR_HALF_M
+	var at := Transform3D(basis, (from + to) * 0.5)
+	var tracks := trail.multimesh
+	tracks.set_instance_transform(_head, at)
+	tracks.set_instance_custom_data(_head, Color(spread, 0.0, 0.0, 0.0))
+	tracks.visible_instance_count = maxi(tracks.visible_instance_count, _head + 1)
+	if not (_bounds.has_point(from) and _bounds.has_point(to)):
+		# Set by hand, or the renderer goes through all 12,000 for it each frame one is laid.
+		_bounds = (AABB(from, Vector3.ZERO) if _bounds.size == Vector3.ZERO else _bounds).expand(from).expand(to).grow(64.0)
+		tracks.custom_aabb = _bounds
+	laid.emit(_head, lane, at, spread)
+	_head = (_head + 1) % MAX_CUTS
+
+
+# The plumes off the planks' tails. V3's rules for each ski's; a board (`board_m` wide, 0 for skis) throws one, off the
+# edge it slides towards.
+func _throw(foot: Vector3, n: Vector3, ahead: Vector3, right: Vector3, pace: float, slip: float, work: float, board_m: float) -> void:
+	for lane in plumes.size():
+		var plume := plumes[lane]
+		plume.emitting = pace > 0.01 and (lane == 0 or board_m == 0.0)
+		if not plume.emitting:
+			continue
+		var side := clampf(slip, -1.0, 1.0) if board_m > 0.0 else _side(lane)
+		var force := pace * (0.21 + work * (1.0 if board_m > 0.0 else clampf(0.75 + side * slip * 0.15, 0.4, 1.0)))
+		plume.global_position = foot + right * side * (board_m / 2.0 if board_m > 0.0 else SKI_X) - ahead * 0.38 + n * 0.06
+		plume.direction = (right * side * (0.44 + force) + n - ahead * 0.25).normalized()
+		plume.initial_velocity_min = 0.55 + force * 1.5
+		plume.initial_velocity_max = 1.0 + force * 4.2
+		plume.scale_amount_min = 0.025 + force * 0.07
+		plume.scale_amount_max = 0.09 + force * 0.42
+
+
+# The burst a landing throws up, by its equivalent fall height: full at the height the rider crashes from. The sizes are
+# choices.
+func _land(foot: Vector3, n: Vector3, efh: float) -> void:
+	var hit := clampf(efh / Rider.EFH_CRASH, 0.1, 1.0)
+	burst.global_position = foot + n * 0.06
+	burst.direction = n
+	burst.initial_velocity_min = 0.6 + hit
+	burst.initial_velocity_max = 1.2 + hit * 3.4
+	burst.scale_amount_min = 0.04 + hit * 0.08
+	burst.scale_amount_max = 0.12 + hit * 0.42
+	burst.restart()
+
+
+# Puts the tracks up or takes them down, as the settings and `stood_down` have it.
+func _refresh() -> void:
+	if not is_inside_tree():
+		return
+	var want: bool = not stood_down and _settings != null and _settings.wants_snow_surface(_settings.values)
+	if want and not is_on():
+		_put_up()
+	elif not want:
+		_take_down()
+
+
+func _put_up() -> void:
+	var tracks := MultiMesh.new()
+	tracks.transform_format = MultiMesh.TRANSFORM_3D
+	tracks.use_custom_data = true
+	tracks.mesh = groove_mesh()
+	tracks.instance_count = MAX_CUTS
+	trail = MultiMeshInstance3D.new()
+	trail.name = "Tracks"
+	trail.multimesh = tracks
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 3 cm lips, drawn again in each shadow cascade
+	add_child(trail)
+	var puff := powder_mesh()
+	_puff = (puff as QuadMesh).material
+	apply_light(_light)
+	for lane in 2:
+		plumes.append(_emitter("Plume%d" % lane, puff, 55, 0.32, 32.0, 11 + lane))
+	burst = _emitter("Burst", puff, 90, 0.6, 65.0, 13)
+	burst.one_shot = true
+	burst.explosiveness = 0.9
+	_powder.assign(plumes + [burst])
+	_landings = rider.landings.size() if is_instance_valid(rider) else 0
+	_at = Vector3.INF
+	clear()
+
+
+func _take_down() -> void:
+	for node in [trail, burst] + plumes:
+		if is_instance_valid(node):
+			node.free()
+	trail = null
+	burst = null
+	plumes.clear()
+	_powder.clear()
+	_puff = null
+	_clean = true
+	clear()
+
+
+func _emitter(what: String, puff: Mesh, amount: int, lifetime: float, spread: float, fixed_seed: int) -> CPUParticles3D:
+	var p := powder_emitter(puff, amount, lifetime, spread)
+	p.name = what
+	p.use_fixed_seed = true  # otherwise each restart() draws its seed from the game's own random numbers
+	p.seed = fixed_seed
+	add_child(p)
+	return p
+
+
+## An emitter of `amount` puffs that live `lifetime` seconds, off until told. World-space particles stay behind the
+## planks when the rider changes direction.
+static func powder_emitter(puff: Mesh, amount: int, lifetime: float, spread: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.mesh = puff
+	p.amount = amount
+	p.lifetime = lifetime
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.spread = spread
+	p.gravity = Vector3.DOWN * 9.8
+	p.color_ramp = Gradient.new()
+	p.color_ramp.colors = PackedColorArray([Color(0.85, 0.93, 1, 0.27), Color(0.77, 0.88, 1, 0)])
+	p.emitting = false
+	return p
+
+
+## Soft-edged powder that fades as it settles: a quad that faces the camera.
+static func powder_mesh() -> Mesh:
+	var puff := QuadMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var falloff := GradientTexture2D.new()
+	falloff.fill = GradientTexture2D.FILL_RADIAL
+	falloff.fill_from = Vector2(0.5, 0.5)
+	falloff.fill_to = Vector2(1, 0.5)
+	falloff.gradient = Gradient.new()
+	falloff.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	mat.albedo_texture = falloff
+	puff.material = mat
+	return puff
+
+
+## One metre of a ski's groove along z: a low centre and two uneven shoulders, 16 vertices and 14 triangles. The floor
+## rides just over the snow, so the cut reads without changing terrain heights or collision.
+static func groove_mesh() -> ArrayMesh:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var profile := [Vector2(-0.12, -0.026), Vector2(-0.074, 0.027),
+		Vector2(-0.047, 0.005), Vector2(-0.031, 0), Vector2(0.032, 0),
+		Vector2(0.05, 0.008), Vector2(0.075, 0.03), Vector2(0.12, -0.026)]
+	var shades := ["afc5de", "eff6ff", "799abc", "6586ac", "89a9c7", "bbd4ea", "f4f9ff", "b3cce2"]
+	for i in profile.size():
+		for z in [-0.5, 0.5]:
+			strip.set_color(Color(shades[i]))
+			strip.add_vertex(Vector3(profile[i].x, profile[i].y, z))
+		if i > 0:
+			var k := 2 * i
+			for index in [k-2, k, k-1, k-1, k, k+1]:
+				strip.add_index(index)
+	strip.generate_normals()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/groove.gdshader")
+	strip.set_material(mat)
+	return strip.commit()

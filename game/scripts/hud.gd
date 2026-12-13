@@ -31,6 +31,15 @@ const TRICK_W := 1000.0
 const FIND_S := 6.0
 ## Horizontal margin in pixels between the run picker, menu notices column, and screen edge.
 const MENU_GAP := 24.0
+## Track behind every HUD bar, and the colour of a bar's filled part. The fill stands at least 3:1 off the track, WCAG
+## 2.2's minimum for a graphic (1.4.11), over anything from black to white, the most a bright morning's snow can reach.
+## The theme's translucent greys stood 2.1 to 2.7:1 over Seattle's snow (task V8).
+const BAR_TRACK := Color(0.05, 0.06, 0.08, 0.8)
+const BAR_FILL := Color(0.95, 0.97, 1.0, 0.9)
+## Fill of the survival health bar.
+const HEALTH_FILL := Color(1.0, 0.4, 0.34)
+## Width in pixels of the black line round the survival arrow.
+const ARROW_OUTLINE_PX := 3.0
 ## Node group name for full-screen or modal HUD pages that hide HUD text layers while visible.
 const PAGES := &"hud_pages"
 
@@ -136,6 +145,7 @@ func build() -> void:
 	progress = ProgressBar.new()
 	progress.show_percentage = false
 	progress.custom_minimum_size = Vector2(BAR_W, 16)
+	paint_bar(progress)
 	bars.add_child(progress)
 
 
@@ -475,6 +485,15 @@ func update_biathlon(race) -> void:
 		reticle.visible = ride.state == ride.State.SHOOT
 
 
+## Gives a HUD bar its track and `fill` colour, readable over snow and street in every light.
+static func paint_bar(bar: ProgressBar, fill := BAR_FILL) -> void:
+	for part: Array in [["background", BAR_TRACK], ["fill", fill]]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = part[1]
+		box.set_corner_radius_all(6)
+		bar.add_theme_stylebox_override(part[0], box)
+
+
 ## Lazily creates the centered shooting crosshair label on the riding layer.
 func build_reticle() -> void:
 	reticle = label(lines, 40, Vector2.ZERO)
@@ -496,9 +515,7 @@ func _build_survival() -> void:
 	health_bar.name = "HealthBar"
 	health_bar.show_percentage = false
 	health_bar.custom_minimum_size = Vector2(BAR_W, 20)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.8, 0.15, 0.15)
-	health_bar.add_theme_stylebox_override("fill", fill)
+	paint_bar(health_bar, HEALTH_FILL)
 	bars.add_child(health_bar)
 	pointer_box = VBoxContainer.new()
 	pointer_box.name = "Pointer"
@@ -512,6 +529,14 @@ func _build_survival() -> void:
 	arrow.polygon = PackedVector2Array([Vector2(0.0, -18.0), Vector2(12.0, 12.0), Vector2(0.0, 5.0), Vector2(-12.0, 12.0)])
 	arrow.color = Color(1.0, 0.9, 0.3)
 	arrow.position = Vector2(20.0, 20.0)  # Centered in its 40x40 anchor box so rotation stays centered.
+	var outline := Line2D.new()  # Yellow alone is 1.3:1 against a day sky; the labels have the same black line.
+	outline.points = arrow.polygon
+	outline.closed = true
+	outline.width = ARROW_OUTLINE_PX * 2.0  # Half of it lies under the arrow.
+	outline.joint_mode = Line2D.LINE_JOINT_ROUND
+	outline.default_color = Color.BLACK
+	outline.show_behind_parent = true
+	arrow.add_child(outline)
 	var anchor := Control.new()
 	anchor.custom_minimum_size = Vector2(40.0, 40.0)
 	anchor.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
