@@ -3813,26 +3813,35 @@ python3 -I tools/v3_compare.py compare "$TMPDIR/v3/prod-before" "$TMPDIR/v3/prod
 # Windows (your-desktop), Git Bash, checkout D:\dev\skiattle; everything on D:, nothing written to C:
 cd /d/dev/skiattle
 . .tools/windows.env                              # TMP, TEMP, TMPDIR, caches and $GODOT on D: (Windows, above)
-tools/link_main_data.sh && python3 -I tools/check_scenes.py
+# D:\dev\skiattle is the main checkout, where tools/link_main_data.sh exits 1 (it is for worktrees): its data is already here.
+# In a Windows worktree, run tools/link_main_data.sh first, as a command of its own.
+python3 -I tools/check_scenes.py
+export SKIATTLE_WINDOW=fullscreen                 # windowed, 1920 x 1080 is clamped to 1920 x 1032 on a 1080p monitor
 python3 -I tools/v3_compare.py --out D:/captures/v3/win-baseline --godot "$GODOT"
 python3 -I tools/v3_compare.py compare D:/captures/v3/mac-baseline D:/captures/v3/win-baseline   # adapters differ: it says so
 ```
 
-`--godot` defaults to `$GODOT`, then to what `tools/godot.sh` finds. `--out` must be a folder that doesn't exist or is
-empty: a pass is written once, and a second run into it stops before Godot starts. The default is a timestamped
+`--godot` defaults to `$GODOT`, then to what `tools/godot.sh` finds. The command line is checked before anything is
+written: a `--godot` that isn't an executable file, a `--stages` that isn't numbers from 0 to 5, an unknown route,
+preset or light and a `--resolution` that isn't `WIDTHxHEIGHT` each stop with their own message and no folder made.
+`--out` must be a folder that doesn't exist or is empty: a pass is written once, and a second run into it stops before Godot starts. The default is a timestamped
 folder under the temp directory, and a folder inside the checkout is refused unless git ignores it, so no frame or log
 reaches git. Each pass holds `pass.json` (commit, dirty flag, Godot version, platform, preset, light, resolution),
-`timing/` and `video/` with a log, a `.run.json` (exit code, wall seconds, timeout) and, for a recording, its frames
-folder per run (`james-s0`, `interlaken-s5`, ...), then `report.md` and `report.json`. `--light` takes `dusk` (the
-default for V3 stages), `morning` or `overcast`; it also sets `SKIATTLE_LIGHT` for V6. `--timeout` defaults to 300 s
+`timing/` and `video/` with a log, a `.run.json` (exit code, wall seconds, timeout and, for a recording that passed, the
+`frame_count` and `frame_size` it verified) and, for a recording, its frames folder per run (`james-s0`,
+`interlaken-s5`, ...), then `report.md` and `report.json`. `pass.json` also records `SKIATTLE_WINDOW` when it is set.
+`--light` takes `dusk` (the default for V3 stages), `morning` or `overcast`, and, with `--production` only, `day`
+(`winter.gd` has no day); it sets `SKIATTLE_LIGHT` for V6. A `SKIATTLE_LIGHT` already in the shell is dropped, so a
+default pass never carries a light nobody asked for (a line says so). `--timeout` defaults to 300 s
 for a timing run and 900 s for a recording, both choices of this tool. `--stages` picks other stages;
 `--keep-going` rides on past a failed run, where the default stops at the first.
 
 The report gives, per run, the adapter, load ms, median, p95, the worst of the six ten-second p95s, Godot's static and
 video memory in MB (10^6 bytes; the counters can overlap on unified memory), and for a recording the frames saved. It
 lists the six checkpoint samples (tick, `s` along the line and position) of each route, and sets stage 5 against
-stage 0, and each timed run against its recorded twin, **sample by sample within 1 physics tick**. The route drift
-(the largest position gap and the largest gap in `s`) comes out on its own line, apart from the frame-time deltas: a
+stage 0, timed and recorded, and each timed run against its recorded twin, **sample by sample within 1 physics tick**.
+The route drift (the largest position gap, to 0.01 m as Godot prints a position, and the largest gap in `s`, to
+1 mm) comes out on its own line for every pair, recorded ones included, apart from the frame-time deltas: a
 ride that parted from its twin is another ride, and its frame times answer another question. Over `--max-drift`
 (1 m, a choice of this tool) the line reads `DRIFT`; `--fail-on-drift` makes that exit 1. Memory and frame times
 still show for a drifted pair, so read them with the drift beside them. Repeat a noisy pair as separate passes and
@@ -3842,12 +3851,21 @@ A run fails with its reason, and the pass exits 1:
 
 - **Script error**: `SCRIPT ERROR:`, `Parse Error:`, `Compile Error:` or `Failed to load script` in the log (the
   markers `tools/godot.sh` uses), or one of `descent.gd`'s own `ERROR:` lines.
-- **Timeout or non-zero exit**: Godot's process group is killed at the timeout; a log that names a script error says
-  that first, with the exit code after it.
+- **Timeout or non-zero exit**: Godot's process group is killed at the timeout (on Windows `taskkill /T /F` takes
+  the process tree, with `proc.kill()` if that fails), and so is Godot on a Ctrl-C, before the interrupt goes on up. A
+  log that names a script error says that first, with `(killed after N s)` or the exit code after it, because the
+  error is why the run stalled. A non-finite checkpoint (`s` or a position of `inf` or `nan`) is reported as that.
 - **Missing checkpoint or segment**: fewer than six `V3 tick=` lines (600 to 3600, each within 1 tick) in a timed or a
   recorded log, or fewer than six `segment` lines in a timed one.
 - **Empty timing samples**: no final `V3 median_ms=` line, or a zero median or p95.
 - **Truncated recording**: a frames folder without every `0000.jpg` to `1799.jpg`, or with others beside them.
+  The folder is always recounted when it is there. A copy of a pass that left the frames behind (logs only, for
+  `report` and `compare` with no GPU) takes the count the run verified from its `.run.json` and says
+  `(from run metadata, frames folder absent)`; a run with no such count fails.
+- **Wrong frame size**: the width and height read from `0000.jpg`'s JPEG header, shown in the report, must equal
+  `--resolution`. Windowed, Godot clamps the window to the screen (1920 × 1032 on a 1080p monitor), so a Mac or
+  Windows pass at 1080p sets `SKIATTLE_WINDOW=fullscreen`, as for `game/captures-high`. Two passes with different
+  sizes don't compare unless `--allow-mixed`, which notes it.
 - **Mismatched route**: a James Street log with Interlaken's `edge` samples or the reverse, or two runs of one
   route whose course lengths differ by more than 0.01 m. Comparing passes also fails for different runs, and for a
   different preset, light, resolution or production setting unless `--allow-mixed`. Different adapters only get a

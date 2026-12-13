@@ -2,8 +2,9 @@
 """Fixture tests for tools/v3_compare.py (task V9). No GPU, no Godot, no map data.
 
 Saved-pass tests build pass folders of synthetic logs. End-to-end tests run the real command line against a stub
-Godot (a shell script) that prints what game/v3/descent.gd prints and saves frames, so the run path, the timeout
-and the no-overwrite guard are exercised too. Run: python3 -I tools/test_v3_compare.py
+Godot (a Python script, launched directly on POSIX and through a .cmd on Windows) that prints what
+game/v3/descent.gd prints and saves frames, so the run path, the timeout and the no-overwrite guard are exercised
+too. Run on macOS and on Windows: python3 -I tools/test_v3_compare.py
 """
 import contextlib
 import importlib.util
@@ -14,7 +15,10 @@ import shutil
 import stat
 import sys
 import tempfile
+import subprocess
+import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("v3_compare", os.path.join(HERE, "v3_compare.py"))
@@ -48,8 +52,17 @@ def video_log(route="james", stage=0, **kw):
     return "\n".join(l for l in text.splitlines() if not l.startswith("segment ")) + "\n"
 
 
+def jpeg_bytes(width=1920, height=1080):
+    """The head of a baseline JPEG: SOI, a JFIF APP0, a quantisation table (so the parser must skip segments), SOF0, EOI."""
+    app0 = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    dqt = b"\xff\xdb\x00\x43\x00" + bytes(64)
+    sof = b"\xff\xc0\x00\x11\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    return b"\xff\xd8" + app0 + dqt + sof + b"\xff\xd9"
+
+
 class Frames:
-    """One folder of 1,800 jpg names. A whole recording links to it; a short one is hard-linked, file by file."""
+    """One folder of 1,800 jpgs. A whole recording links to it (or, where symlinks need a privilege Windows without
+    Developer Mode lacks, copies it); a short one is hard-linked, file by file."""
     root = None
 
     @classmethod
@@ -57,30 +70,49 @@ class Frames:
         cls.root = tempfile.mkdtemp(prefix="v3_frames_")
         for i in range(vc.VIDEO_FRAMES):
             with open(os.path.join(cls.root, f"{i:04d}.jpg"), "wb") as f:
-                f.write(b"x")
+                f.write(jpeg_bytes())
 
     @classmethod
     def copy_to(cls, dest, count=vc.VIDEO_FRAMES):
         if count == vc.VIDEO_FRAMES:  # a whole recording is a link to the one template folder
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            os.symlink(cls.root, dest)
-            return
+            try:
+                os.symlink(cls.root, dest)
+                return
+            except OSError:  # Windows without Developer Mode, or a file system with no symlinks: link or copy each file
+                pass
         os.makedirs(dest, exist_ok=True)
         for i in range(count):
             name = f"{i:04d}.jpg"
             try:
                 os.link(os.path.join(cls.root, name), os.path.join(dest, name))
             except OSError:
-                shutil.copy(os.path.join(cls.root, name), os.path.join(dest, name))
+                shutil.copy2(os.path.join(cls.root, name), os.path.join(dest, name))
+
+
+def drop_frames(path):
+    """Remove a recording's frames folder, whether it is a link or a copy."""
+    if os.path.islink(path):
+        os.unlink(path)
+    else:
+        shutil.rmtree(path)
 
 
 def own_frames(pass_dir, kind, key):
     """Swap a recording's link to the template for a real folder, so a test can change its files."""
     dest = os.path.join(pass_dir, kind, key)
-    os.unlink(dest)
+    drop_frames(dest)
     Frames.copy_to(dest, vc.VIDEO_FRAMES - 1)
-    os.link(os.path.join(Frames.root, f"{vc.VIDEO_FRAMES - 1:04d}.jpg"), os.path.join(dest, f"{vc.VIDEO_FRAMES - 1:04d}.jpg"))
+    shutil.copy2(os.path.join(Frames.root, f"{vc.VIDEO_FRAMES - 1:04d}.jpg"), os.path.join(dest, f"{vc.VIDEO_FRAMES - 1:04d}.jpg"))
     return dest
+
+
+def replace_frame(path, name, data):
+    """Give one frame new bytes without touching the template's inode (a hard link would share it)."""
+    target = os.path.join(path, name)
+    os.remove(target)
+    with open(target, "wb") as f:
+        f.write(data)
 
 
 def read_json(path):
@@ -95,10 +127,11 @@ def write(path, text):
 
 
 def make_pass(base, name="a", routes=("james", "interlaken"), stages=(0, 5), kinds=("timing", "video"), production=False,
-              preset="high", light="dusk", median=8.4, overrides=None, shift_m=0.0, frames=None, statuses=None, adapter=ADAPTER):
+              preset="high", light="dusk", median=8.4, overrides=None, shift_m=0.0, frames=None, statuses=None, adapter=ADAPTER,
+              resolution="1920x1080", window=None, shifts=None):
     """Write a pass folder as `v3_compare.py run` would. overrides: {(kind, key): log text}; frames: {key: count}."""
     root = os.path.join(base, name)
-    meta = {"schema": 1, "commit": "abc1234def", "dirty": False, "preset": preset, "light": light, "resolution": "1920x1080",
+    meta = {"schema": 1, "commit": "abc1234def", "dirty": False, "preset": preset, "light": light, "resolution": resolution, "window": window,
             "production": production, "godot": "godot", "godot_version": "4.7.2.stable", "platform": "test",
             "routes": list(routes), "stages": list(stages), "kinds": list(kinds), "fixed_fps": 30}
     write(os.path.join(root, "pass.json"), json.dumps(meta))
@@ -108,9 +141,14 @@ def make_pass(base, name="a", routes=("james", "interlaken"), stages=(0, 5), kin
             for stage in stages:
                 key = vc.run_key(route, stage)
                 make = timing_log if kind == "timing" else video_log
-                text = overrides.get((kind, key)) or make(route, stage, median=median + stage * 0.1, shift_m=shift_m, adapter=adapter)
+                shift = (shifts or {}).get((kind, key), shift_m)
+                text = overrides.get((kind, key)) or make(route, stage, median=median + stage * 0.1, shift_m=shift, adapter=adapter)
                 write(os.path.join(root, kind, f"{key}.log"), text)
-                write(os.path.join(root, kind, f"{key}.run.json"), json.dumps((statuses or {}).get((kind, key), {"exit_code": 0, "timed_out": False, "wall_s": 70.0})))
+                status = {"exit_code": 0, "timed_out": False, "wall_s": 70.0}
+                if kind == "video":  # what the run saved after it verified its recording
+                    w, h = vc.parse_resolution(resolution)
+                    status.update(frame_count=vc.VIDEO_FRAMES, frame_size=[w, h])
+                write(os.path.join(root, kind, f"{key}.run.json"), json.dumps((statuses or {}).get((kind, key), status)))
                 if kind == "video":
                     Frames.copy_to(os.path.join(root, kind, key), (frames or {}).get(key, vc.VIDEO_FRAMES))
     return root
@@ -180,7 +218,7 @@ class SavedPass(unittest.TestCase):
         text = vc.render_pass(vc.load_pass(p), vc.DRIFT_M)
         self.assertIn("james-s5 against james-s0 (timing)", text)
         self.assertIn("median ms 8.000 -> 8.500, +0.500", text)
-        self.assertIn("route drift (kept apart from the frame times): none past the limit: at most 0.000 m", text)
+        self.assertIn("route drift (kept apart from the frame times): none past the limit: at most 0.00 m in position", text)
 
     # runs that must fail, each with its reason
 
@@ -271,6 +309,116 @@ class SavedPass(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not a pass directory", err)
 
+    def test_script_error_comes_before_the_timeout(self):
+        log = timing_log(final=False, extra="SCRIPT ERROR: Parse Error: Identifier not found\n")
+        p = make_pass(self.tmp, overrides={("timing", "james-s0"): log},
+                      statuses={("timing", "james-s0"): {"exit_code": -9, "timed_out": True, "timeout_s": 300}})
+        err = self.failure(p, "timing", "james-s0")
+        self.assertIn("Godot script error: SCRIPT ERROR: Parse Error", err)
+        self.assertIn("(killed after 300 s)", err)
+        self.assertNotIn("timed out", err)
+
+    def test_non_finite_checkpoint_is_not_a_missing_one(self):
+        bad = timing_log().replace("s=100.000 pos=(130.0, 12.5, -300)", "s=nan pos=(130.0, 12.5, -300)")
+        self.assertNotEqual(bad, timing_log())
+        for text in (bad, timing_log().replace("pos=(220.0, 12.5, -300)", "pos=(inf, -nan, -300)")):
+            p = make_pass(self.tmp, f"nf{abs(hash(text))}", overrides={("timing", "james-s0"): text})
+            err = self.failure(p, "timing", "james-s0")
+            self.assertIn("non-finite checkpoint tick=", err)
+            self.assertNotIn("missing checkpoint", err)
+
+    def test_frame_size_comes_from_the_jpeg_and_must_match_the_request(self):
+        self.assertEqual(vc.jpeg_size(os.path.join(Frames.root, "0000.jpg")), (1920, 1080))
+        p = make_pass(self.tmp)
+        run = vc.load_pass(p)["runs"][("video", "james-s0")]["ok"]
+        self.assertEqual(run["frame_size"], [1920, 1080])
+        self.assertEqual(run["frames_source"], "frames")
+        dest = own_frames(p, "video", "james-s5")
+        replace_frame(dest, "0000.jpg", jpeg_bytes(1920, 1032))  # a windowed run clamped to the usable screen
+        err = self.failure(p, "video", "james-s5")
+        self.assertIn("frame size mismatch: the frames are 1920x1032 but 1920x1080 was requested", err)
+        self.assertIn("SKIATTLE_WINDOW=fullscreen", err)
+        replace_frame(dest, "0000.jpg", b"not a jpeg")
+        self.assertIn("not a JPEG", self.failure(p, "video", "james-s5"))
+        replace_frame(dest, "0000.jpg", jpeg_bytes()[:20])  # cut off before its frame header
+        self.assertIn("no JPEG frame header", self.failure(p, "video", "james-s5"))
+
+    def test_window_is_recorded_and_must_match_between_passes(self):
+        a = make_pass(self.tmp, "a", window="fullscreen")
+        self.assertIn("SKIATTLE_WINDOW=fullscreen", vc.render_pass(vc.load_pass(a), vc.DRIFT_M))
+        b = make_pass(self.tmp, "b")
+        code, _, err = cli("compare", a, b)
+        self.assertEqual(code, 1)
+        self.assertIn("passes differ in window: 'fullscreen' against None", err)
+        self.assertEqual(cli("compare", a, b, "--allow-mixed")[0], 0)
+
+    def test_logs_only_pass_reports_from_the_run_metadata(self):
+        a, b = make_pass(self.tmp, "a"), make_pass(self.tmp, "b", median=9.0)
+        for p in (a, b):  # keep the logs and the .run.json files, leave the frames behind
+            for key in ("james-s0", "james-s5", "interlaken-s0", "interlaken-s5"):
+                drop_frames(os.path.join(p, "video", key))
+        run = vc.load_pass(a)["runs"][("video", "james-s0")]["ok"]
+        self.assertEqual((run["frames"], run["frames_source"], run["frame_size"]), (1800, "metadata", [1920, 1080]))
+        code, out, err = cli("report", a)
+        self.assertEqual(code, 0, err)
+        self.assertIn("| james-s0 | 1,800 (from run metadata, frames folder absent) | 1920x1080 |", out)
+        code, out, err = cli("compare", a, b)
+        self.assertEqual(code, 0, err)
+        self.assertIn("## video james-s0", out)
+
+    def test_logs_only_pass_needs_a_verified_count_and_a_matching_size(self):
+        p = make_pass(self.tmp, statuses={("video", "james-s0"): {"exit_code": 0, "timed_out": False}})  # an older .run.json
+        drop_frames(os.path.join(p, "video", "james-s0"))
+        self.assertIn("no frames folder", self.failure(p, "video", "james-s0"))
+        q = make_pass(self.tmp, "q", statuses={("video", "james-s0"): {"exit_code": 0, "timed_out": False, "frame_count": 1799}})
+        drop_frames(os.path.join(q, "video", "james-s0"))
+        self.assertIn("no frames folder", self.failure(q, "video", "james-s0"))
+        r = make_pass(self.tmp, "r", statuses={("video", "james-s0"): {"exit_code": 0, "timed_out": False, "frame_count": 1800,
+                                                                     "frame_size": [1920, 1032]}})
+        drop_frames(os.path.join(r, "video", "james-s0"))
+        self.assertIn("frame size mismatch", self.failure(r, "video", "james-s0"))
+
+    def test_frames_present_are_recounted_whatever_the_metadata_says(self):
+        p = make_pass(self.tmp, frames={"james-s0": 1799})  # the .run.json still claims 1,800 verified
+        self.assertIn("truncated recording: 1,799 of 1,800 frames", self.failure(p, "video", "james-s0"))
+
+    def test_frame_sizes_that_differ_between_passes_are_flagged(self):
+        a = make_pass(self.tmp, "a", routes=("james",), stages=(0,))
+        b = make_pass(self.tmp, "b", routes=("james",), stages=(0,), resolution="1280x720")
+        drop_frames(os.path.join(b, "video", "james-s0"))  # its metadata holds the 1280x720 it verified
+        code, _, err = cli("compare", a, b)
+        self.assertEqual(code, 1)
+        self.assertIn("passes differ in resolution", err)
+        code, out, err = cli("compare", a, b, "--allow-mixed")
+        self.assertEqual(code, 0, err)
+        self.assertIn("NOTE: video/james-s0 frames are 1920x1080 in A and 1280x720 in B", out)
+
+    def test_recording_only_drift_is_printed_wherever_it_is_counted(self):
+        # stage 5 drifts the same 2.5 m in the timed and in the recorded run: timed and recorded twins agree, but each
+        # stage 5 parts from its stage 0, and the recorded pair must show its DRIFT line, not only fail the exit code
+        shifts = {("timing", "james-s5"): 2.5, ("video", "james-s5"): 2.5}
+        p = make_pass(self.tmp, "p", routes=("james",), shifts=shifts)
+        code, out, err = cli("report", p, "--fail-on-drift")
+        self.assertEqual(code, 1)
+        section = out.split("james-s5 against james-s0 (recorded)")[1].split("##")[0]
+        self.assertIn("DRIFT: at most 2.50 m in position", section)
+        self.assertEqual(out.count("DRIFT:"), 2)  # the timing pair and the recording pair
+        self.assertIn("see DRIFT above", err)
+        quiet = make_pass(self.tmp, "quiet", routes=("james",))
+        code, out, err = cli("report", quiet, "--fail-on-drift")
+        self.assertEqual((code, out.count("DRIFT:")), (0, 0))
+        a = make_pass(self.tmp, "a", routes=("james",))
+        code, out, err = cli("compare", a, p, "--fail-on-drift")
+        self.assertEqual(code, 1)
+        self.assertIn("DRIFT:", out)
+
+    def test_position_drift_prints_to_a_centimetre_and_s_to_a_millimetre(self):
+        a, b = make_pass(self.tmp, "a", routes=("james",), kinds=("timing",)), make_pass(self.tmp, "b", routes=("james",), kinds=("timing",), shift_m=0.126)
+        code, out, err = cli("compare", a, b)
+        self.assertEqual(code, 0, err)
+        self.assertIn("at most 0.13 m in position and 0.000 m along the line", out)
+        self.assertRegex(out, r"\| 0\.13 \| \(")
+
     # comparison rules
 
     def test_offline_compare_needs_no_godot_and_writes_nothing(self):
@@ -324,7 +472,7 @@ class SavedPass(unittest.TestCase):
         b = make_pass(self.tmp, "b", shift_m=2.5)
         code, out, err = cli("compare", a, b)
         self.assertEqual(code, 0, err)
-        self.assertIn("DRIFT: at most 2.500 m in position", out)
+        self.assertIn("DRIFT: at most 2.50 m in position", out)
         self.assertIn("median ms 8.400 -> 8.400, +0.000", out)  # the same speed
         self.assertEqual(cli("compare", a, b, "--fail-on-drift")[0], 1)
         self.assertEqual(cli("compare", a, b, "--max-drift", "3")[0], 0)
@@ -358,6 +506,7 @@ class SavedPass(unittest.TestCase):
 
 STUB = r'''
 import json, os, sys, time
+sys.stdout.reconfigure(line_buffering=True)  # what it printed must reach the log when it is killed
 args = sys.argv[1:]
 scenario = os.environ.get("STUB_SCENARIO", "ok")
 if "--version" in args:
@@ -368,8 +517,15 @@ route = "interlaken" if "carve" in user else "james"
 frames = os.environ.get("V3_FRAMES", "")
 with open(os.environ["STUB_CALLS"], "a") as f:
     f.write(json.dumps({"args": args, "env_frames": frames, "preset": os.environ.get("SKIATTLE_PRESET"),
-                        "light": os.environ.get("SKIATTLE_LIGHT"), "route": route, "stage": stage}) + "\n")
+                        "light": os.environ.get("SKIATTLE_LIGHT"), "window": os.environ.get("SKIATTLE_WINDOW"),
+                        "route": route, "stage": stage}) + "\n")
+if os.environ.get("STUB_PIDFILE"):
+    with open(os.environ["STUB_PIDFILE"], "w") as f:
+        f.write(str(os.getpid()))
 if scenario == "hang":
+    time.sleep(60)
+if scenario == "hang_after_error":
+    print("SCRIPT ERROR: Parse Error: Identifier not found")
     time.sleep(60)
 length = {"james": 1234.5, "interlaken": 987.25}[route]
 print("Godot Engine stub")
@@ -385,8 +541,13 @@ for i, tick in enumerate(range(600, 3601, 600), 1):
 if frames:
     os.makedirs(frames, exist_ok=True)
     n = 1500 if scenario == "short_frames" else 1800
+    w, h = [int(v) for v in args[args.index("--resolution") + 1].split("x")]
+    if scenario == "clamped":
+        h -= 48
+    jpeg = (b"\xff\xd8\xff\xdb\x00\x43\x00" + bytes(64) + b"\xff\xc0\x00\x11\x08" + h.to_bytes(2, "big") + w.to_bytes(2, "big")
+            + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01\xff\xd9")
     for i in range(n):
-        open(os.path.join(frames, "%04d.jpg" % i), "wb").write(b"x")
+        open(os.path.join(frames, "%04d.jpg" % i), "wb").write(jpeg)
     if n != 1800: print("ERROR: Recorded %d of 1800 frames" % n); sys.exit(1)
 elif scenario == "exit3":
     sys.exit(3)
@@ -395,17 +556,29 @@ else:
 '''
 
 
+def make_launcher(folder):
+    """A stand-in `godot` that runs the stub with this Python, no shell: on POSIX the script itself is the executable
+    (its #! line names this interpreter); on Windows, where native python.exe can't run a #! line, a .cmd runs it."""
+    stub = os.path.join(folder, "stub.py")
+    if os.name == "nt":
+        write(stub, STUB)
+        launcher = os.path.join(folder, "godot.cmd")
+        write(launcher, f'@echo off\n"{sys.executable}" "{stub}" %*\n')  # text mode writes the CRLFs
+    else:
+        write(stub, f"#!{sys.executable}\n{STUB}")
+        os.chmod(stub, os.stat(stub).st_mode | stat.S_IXUSR | stat.S_IRUSR)
+        launcher = stub
+    return launcher
+
+
 class EndToEnd(unittest.TestCase):
     """The real command line, against a stub Godot."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="v3_e2e_")
         self.addCleanup(shutil.rmtree, self.tmp)
-        write(os.path.join(self.tmp, "stub.py"), STUB)
         self.calls = os.path.join(self.tmp, "calls.jsonl")
-        self.godot = os.path.join(self.tmp, "godot")
-        write(self.godot, f'#!/bin/sh\nexec "{sys.executable}" "{self.tmp}/stub.py" "$@"\n')
-        os.chmod(self.godot, os.stat(self.godot).st_mode | stat.S_IXUSR)
+        self.godot = make_launcher(self.tmp)
         self.env = {"STUB_CALLS": self.calls, "STUB_SCENARIO": "ok"}
 
     def run_cli(self, *argv, scenario="ok"):
@@ -436,8 +609,17 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("| james-s0 | 1,800 |", out)
         self.assertIn("total runtime", out)
         self.assertEqual(read_json(os.path.join(passdir, "pass.json"))["godot_version"], "4.7.2.stub.official")
+        # the run saved what it verified, so the report outlives the frames
+        saved = read_json(os.path.join(passdir, "video", "james-s0.run.json"))
+        self.assertEqual((saved["frame_count"], saved["frame_size"]), (1800, [1920, 1080]))
+        self.assertIn("| james-s0 | 1,800 | 1920x1080 |", out)
         # the saved folder compares with itself offline
         self.assertEqual(cli("compare", passdir, passdir)[0], 0)
+        for key in ("james-s0", "james-s5", "interlaken-s0", "interlaken-s5"):
+            shutil.rmtree(os.path.join(passdir, "video", key))
+        code, out, err = cli("report", passdir)
+        self.assertEqual(code, 0, err)
+        self.assertIn("from run metadata, frames folder absent", out)
 
     def test_light_routes_and_timing_only(self):
         code, out, err = self.run_cli("run", "--only-timing", "--routes", "james", "--light", "morning")
@@ -488,6 +670,59 @@ class EndToEnd(unittest.TestCase):
         os.mkdir(empty)
         self.assertEqual(cli("run", "--godot", self.godot, "--out", empty, "--only-timing", "--routes", "james", "--stages", "0", env=self.env)[0], 0)
 
+    def test_a_bad_command_line_stops_before_the_pass_folder_exists(self):
+        passdir = os.path.join(self.tmp, "pass")
+        cases = [(("--godot", os.path.join(self.tmp, "no-such-godot")), "--godot"),
+                 (("--godot", self.tmp), "--godot"),
+                 (("--stages", "0,five"), "--stages"), (("--stages", "0,9"), "--stages"), (("--stages", ","), "--stages"),
+                 (("--resolution", "big"), "--resolution")]
+        for extra, word in cases:
+            argv = ["run", "--out", passdir, "--only-timing", "--godot", self.godot, *extra]
+            code, out, err = cli(*argv, env=self.env)
+            self.assertEqual(code, 1, extra)
+            self.assertIn(word, err)
+            self.assertNotIn("cannot read the pass", err)
+            self.assertFalse(os.path.exists(passdir), f"{extra} must not create the pass folder")
+        self.assertFalse(os.path.exists(self.calls), "Godot must not start")
+
+    def test_light_day_is_the_production_look(self):
+        code, _, err = self.run_cli("run", "--only-timing", "--light", "day")
+        self.assertEqual(code, 1)
+        self.assertIn("--light day is the production look", err)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "pass")))
+        code, _, err = self.run_cli("run", "--production", "--only-timing", "--routes", "james", "--light", "day")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([c["light"] for c in self.recorded()], ["day"])
+        self.assertEqual(read_json(os.path.join(self.tmp, "pass", "pass.json"))["light"], "day")
+
+    def test_an_inherited_skiattle_light_never_reaches_a_default_pass(self):
+        self.env["SKIATTLE_LIGHT"] = "overcast"
+        code, out, err = self.run_cli("run", "--production", "--only-timing", "--routes", "james")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([c["light"] for c in self.recorded()], [None])
+        self.assertIn("ignoring SKIATTLE_LIGHT=overcast", out)
+        self.assertEqual(read_json(os.path.join(self.tmp, "pass", "pass.json"))["light"], "preset default")
+        shutil.rmtree(os.path.join(self.tmp, "pass"))
+        os.remove(self.calls)
+        code, _, err = self.run_cli("run", "--only-timing", "--routes", "james")  # a V3 pass sets its own: dusk
+        self.assertEqual((code, [c["light"] for c in self.recorded()]), (0, ["dusk", "dusk"]))
+
+    def test_window_mode_is_recorded_and_a_clamped_frame_fails(self):
+        self.env["SKIATTLE_WINDOW"] = "fullscreen"
+        code, out, err = self.run_cli("run", "--only-video", "--routes", "james", "--stages", "0")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([c["window"] for c in self.recorded()], ["fullscreen"])
+        self.assertEqual(read_json(os.path.join(self.tmp, "pass", "pass.json"))["window"], "fullscreen")
+        self.assertIn("SKIATTLE_WINDOW=fullscreen", out)
+        shutil.rmtree(os.path.join(self.tmp, "pass"))
+        del self.env["SKIATTLE_WINDOW"]
+        code, _, err = self.run_cli("run", "--only-video", "--routes", "james", "--stages", "0", scenario="clamped")
+        self.assertEqual(code, 1)
+        self.assertIn("frame size mismatch: the frames are 1920x1032 but 1920x1080 was requested", err)
+        self.assertIsNone(read_json(os.path.join(self.tmp, "pass", "pass.json"))["window"])
+        saved = read_json(os.path.join(self.tmp, "pass", "video", "james-s0.run.json"))
+        self.assertNotIn("frame_count", saved)  # nothing is saved as verified for a recording that failed
+
     def test_raw_output_inside_the_checkout_is_refused_unless_ignored(self):
         inside = os.path.join(vc.ROOT, "tools", "v3_compare_would_be_tracked")
         code, _, err = cli("run", "--godot", self.godot, "--out", inside, env=self.env)
@@ -519,6 +754,69 @@ class EndToEnd(unittest.TestCase):
         status = read_json(os.path.join(self.tmp, "pass", "timing", "james-s0.run.json"))
         self.assertTrue(status["timed_out"])
         self.assertLess(status["wall_s"], 10)
+
+    def test_script_error_then_hang_reports_the_error_first(self):
+        code, _, err = self.run_cli("run", "--only-timing", "--routes", "james", "--stages", "0", "--timeout", "1.5",
+                                    scenario="hang_after_error")
+        self.assertEqual(code, 1)
+        self.assertIn("Godot script error: SCRIPT ERROR: Parse Error", err)
+        self.assertIn("(killed after 1.5 s)", err)
+        self.assertNotIn("timed out", err)
+        status = read_json(os.path.join(self.tmp, "pass", "timing", "james-s0.run.json"))
+        self.assertTrue(status["timed_out"])
+
+    def test_ctrl_c_stops_godot_before_it_goes_up(self):
+        pidfile = os.path.join(self.tmp, "pid")
+        self.env.update(STUB_SCENARIO="hang", STUB_PIDFILE=pidfile)
+        passdir = os.path.join(self.tmp, "pass")
+        os.makedirs(os.path.join(passdir, "timing"))
+        real_popen = subprocess.Popen
+
+        class CtrlC(real_popen):  # the first wait() with a timeout is where a Ctrl-C lands
+            pending = True
+
+            def wait(self, timeout=None):
+                if timeout is not None and CtrlC.pending:
+                    CtrlC.pending = False
+                    time.sleep(1.5)  # let the stub start and write its pid
+                    raise KeyboardInterrupt
+                return super().wait(timeout)
+
+        saved = dict(os.environ)
+        os.environ.update(self.env)
+        t0 = time.monotonic()
+        try:
+            with mock.patch.object(vc.subprocess, "Popen", CtrlC), self.assertRaises(KeyboardInterrupt):
+                vc.run_one([self.godot, "--", "stage=0"], dict(os.environ), os.path.join(passdir, "timing", "x.log"),
+                           os.path.join(passdir, "timing", "x.run.json"), 60)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertLess(time.monotonic() - t0, 20)
+        status = read_json(os.path.join(passdir, "timing", "x.run.json"))
+        self.assertTrue(status["interrupted"])
+        if os.name != "nt":
+            with open(pidfile) as f:
+                pid = int(f.read())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)  # the stub (the group's one process) is gone
+        with self.assertRaisesRegex(vc.CompareError, "interrupted"):
+            vc.check_run(vc.parse_log(""), "timing", "james", status, None)
+
+    def test_windows_stops_the_whole_tree_with_taskkill(self):
+        proc = mock.Mock(pid=4242)
+        with mock.patch.object(vc, "IS_WINDOWS", True), mock.patch.object(vc.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0)
+            vc.stop_tree(proc, force=True)
+            self.assertEqual(run.call_args[0][0], ["taskkill", "/T", "/F", "/PID", "4242"])
+            proc.kill.assert_not_called()
+            run.return_value = mock.Mock(returncode=128)  # taskkill couldn't find or stop it
+            vc.stop_tree(proc, force=True)
+            proc.kill.assert_called_once()
+            proc.kill.reset_mock()
+            run.side_effect = FileNotFoundError("no taskkill")
+            vc.stop_tree(proc, force=False)
+            proc.kill.assert_called_once()
 
     def test_truncated_recording_from_godot(self):
         code, _, err = self.run_cli("run", "--only-video", "--routes", "james", "--stages", "0", scenario="short_frames")

@@ -35,11 +35,19 @@ Filed from the [V3 rollout plan](../docs/V3-ROLLOUT.md). Follow its checks for t
 ### 2026-12-12, implementation
 
 `tools/v3_compare.py` (`run`, `report`, `compare` and `--compare A B`; README, "Repeating both descents (V9)") and
-`tools/test_v3_compare.py` (37 tests, 9 s, wired into `tools/test_tools.sh`). `game/v3/descent.gd`, the launcher and the
+`tools/test_v3_compare.py` (54 tests, 15 s, wired into `tools/test_tools.sh`; the stub Godot and the frame fixtures also run on Windows). `game/v3/descent.gd`, the launcher and the
 shipped game are unchanged. Checked headless: the fixture pair, mismatched route, missing segment and checkpoint,
 script error, timeout (a stub Godot killed at its limit), non-zero exit, truncated recording (1,799 of 1,800 frames, a
 gap, extra frames), empty timing samples, the no-overwrite guard, an offline `compare` with no Godot, and `--production`
 against a saved baseline.
+
+After review: a script error is reported before a timeout (`killed after N s`); a non-finite checkpoint says so; the
+frame width and height are read from `0000.jpg` and must equal `--resolution` (Windowed Godot clamps 1920 x 1080 to
+1920 x 1032 on a 1080p monitor, so the Windows invocation sets `SKIATTLE_WINDOW=fullscreen`, which `pass.json` records);
+the run saves its verified `frame_count` and `frame_size` so `report` and `compare` work from logs alone; the process
+tree is stopped on a timeout and on Ctrl-C (`taskkill /T /F` on Windows); an inherited `SKIATTLE_LIGHT` is dropped;
+recorded pairs print their DRIFT line; the command line is checked before the pass folder is claimed; position drift
+prints to 0.01 m. The Windows commands remain unrun.
 
 The second box stays open: its words ask for one command from linked data on a real renderer, and no display ran
 here (a Godot window can't open inside the agent's sandbox). The command line, the run order, the env vars (`V3_FRAMES`

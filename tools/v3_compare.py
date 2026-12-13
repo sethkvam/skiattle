@@ -38,14 +38,17 @@ FIXED_FPS = 30
 LENGTH_TOL_M = 0.01  # the same route's course length, between two logs
 DRIFT_M = 1.0  # position drift, per sample, past which a comparison flags DRIFT
 PRESETS = ("low", "medium", "high", "ultra")
-LIGHTS = ("dusk", "morning", "overcast")
+LIGHTS = ("day", "dusk", "morning", "overcast")  # docs/V3-ROLLOUT.md, "Light is a setting (V6)"
+V3_LIGHTS = ("dusk", "morning", "overcast")  # what game/v3/winter.gd takes; "day" is the production look
+IS_WINDOWS = os.name == "nt"
 ROUTES = {"james": "James Street (First Hill to Smith Tower)", "interlaken": "Interlaken ravine (carve)"}
 KINDS = ("timing", "video")
 SCHEMA = 1
 
 F = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 LOAD_RE = re.compile(rf"^V3 load_ms=(\d+) length=({F}) adapter=(.*?)\s*$")
-TICK_RE = re.compile(rf"^V3 tick=(\d+) s=({F}) pos=\(({F}), ({F}), ({F})\)\s*$")
+FN = rf"(?:{F}|[-+]?(?:inf|nan))"  # Godot prints a float that blew up as inf or nan
+TICK_RE = re.compile(rf"^V3 tick=(\d+) s=({FN}) pos=\(({FN}), ({FN}), ({FN})\)\s*$", re.IGNORECASE)
 SEG_RE = re.compile(rf"^segment median_ms=({F}) p95_ms=({F})\s*$")
 FINAL_RE = re.compile(rf"^V3 median_ms=({F}) p95_ms=({F}) static_bytes=(\d+) video_bytes=(\d+)\s*$")
 EDGE_RE = re.compile(r"^edge \d+ m=")
@@ -53,6 +56,7 @@ FATAL_RE = re.compile(r"SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load
 OWN_ERROR_RE = re.compile(r"^(?:USER )?ERROR: (Missing course|Can't save frame|Recorded \d+ of|No frame times|captures\.json)")
 RECORDED_RE = re.compile(r"Recorded (\d+) of (\d+) frames")
 FRAME_RE = re.compile(r"^(\d{4})\.jpg$")
+RES_RE = re.compile(r"^(\d+)[xX](\d+)$")
 
 
 class CompareError(Exception):
@@ -105,14 +109,85 @@ def count_frames(frames_dir: str) -> int:
     return n
 
 
-def check_run(raw: dict, kind: str, route: str, status: dict | None, frames_dir: str | None) -> dict:
+SOF_MARKERS = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}  # start-of-frame markers, not DHT, JPG, DAC
+
+
+def jpeg_size(path: str) -> tuple:
+    """(width, height) from a JPEG's start-of-frame marker, with the standard library alone."""
+    with open(path, "rb") as f:
+        if f.read(2) != b"\xff\xd8":
+            raise CompareError(f"truncated recording: {path} is not a JPEG")
+        while True:
+            b = f.read(1)
+            while b and b != b"\xff":
+                b = f.read(1)
+            while b == b"\xff":
+                b = f.read(1)  # fill bytes
+            if not b:
+                break
+            marker = b[0]
+            if marker in (0x01, 0xD8) or 0xD0 <= marker <= 0xD7:
+                continue  # standalone markers carry no length
+            if marker in (0xD9, 0xDA):
+                break  # end of image, or the scan: no frame header came first
+            head = f.read(2)
+            if len(head) < 2:
+                break
+            length = int.from_bytes(head, "big")
+            if marker in SOF_MARKERS:
+                body = f.read(5)
+                if len(body) < 5:
+                    break
+                return int.from_bytes(body[3:5], "big"), int.from_bytes(body[1:3], "big")
+            f.seek(length - 2, 1)
+    raise CompareError(f"truncated recording: no JPEG frame header in {path}")
+
+
+def parse_resolution(text: str):
+    m = RES_RE.match(text or "")
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def video_facts(frames_dir: str | None, status: dict | None, resolution) -> dict:
+    """What a recording holds. A frames folder is always recounted, strictly; when it is gone, the frame count and
+    size the run itself verified (saved in its .run.json) stand in, so a logs-only copy of a pass still reports."""
+    if frames_dir is None:
+        raise CompareError("truncated recording: no frames folder recorded")
+    if os.path.isdir(frames_dir):
+        n = count_frames(frames_dir)
+        size = jpeg_size(os.path.join(frames_dir, "0000.jpg"))
+        source = "frames"
+    else:
+        saved = (status or {}).get("frame_count")
+        if saved != VIDEO_FRAMES:
+            raise CompareError(f"truncated recording: no frames folder at {frames_dir} and no verified frame count "
+                               f"in its run metadata")
+        n, source = saved, "metadata"
+        size = (status or {}).get("frame_size")
+        size = tuple(size) if isinstance(size, list) and len(size) == 2 else None
+    if resolution and size and tuple(size) != tuple(resolution):
+        raise CompareError(f"frame size mismatch: the frames are {size[0]}x{size[1]} but {resolution[0]}x{resolution[1]} "
+                           f"was requested (a windowed run is clamped to the screen; set SKIATTLE_WINDOW=fullscreen)")
+    return {"frames": n, "frames_dir": frames_dir, "frame_size": list(size) if size else None, "frames_source": source}
+
+
+def finite(t: dict) -> bool:
+    return math.isfinite(t["s"]) and all(math.isfinite(c) for c in t["pos"])
+
+
+def check_run(raw: dict, kind: str, route: str, status: dict | None, frames_dir: str | None, resolution=None) -> dict:
     """Turn a parsed log into one validated run record, or raise CompareError with the reason."""
-    if status and status.get("timed_out"):
-        raise CompareError(f"timed out after {status.get('timeout_s', '?')} s")
+    timed_out = bool(status and status.get("timed_out"))
+    timeout_s = status.get("timeout_s", "?") if status else "?"
     code = status.get("exit_code") if status else None
     after = f" (Godot exit code {code})" if code not in (0, None) else ""
-    for line in raw["fatal"]:
-        raise CompareError(f"Godot script error: {line[:160]}{after}")
+    for line in raw["fatal"]:  # a script error says why the run stalled, so it comes before the timeout
+        suffix = f" (killed after {timeout_s} s)" if timed_out else after
+        raise CompareError(f"Godot script error: {line[:160]}{suffix}")
+    if timed_out:
+        raise CompareError(f"timed out after {timeout_s} s")
+    if status and status.get("interrupted"):
+        raise CompareError("interrupted: the run was stopped before it finished")
     for line in raw["own_errors"]:
         m = RECORDED_RE.search(line)
         if m:
@@ -128,6 +203,9 @@ def check_run(raw: dict, kind: str, route: str, status: dict | None, frames_dir:
         if not near:
             seen = ", ".join(str(t["tick"]) for t in raw["ticks"]) or "none"
             raise CompareError(f"missing checkpoint tick={want} (the log has {len(raw['ticks'])} of {len(TICKS)}: {seen})")
+        for t in near:
+            if not finite(t):
+                raise CompareError(f"non-finite checkpoint tick={t['tick']}: s={t['s']} pos={tuple(t['pos'])}")
         if len(near) > 1:
             raise CompareError(f"checkpoint tick={want} logged {len(near)} times")
         ticks.append(near[0])
@@ -150,10 +228,7 @@ def check_run(raw: dict, kind: str, route: str, status: dict | None, frames_dir:
                    worst_segment_p95_ms=max(s["p95_ms"] for s in raw["segments"][:SEGMENTS]),
                    static_mb=fin["static_bytes"] / 1e6, video_mb=fin["video_bytes"] / 1e6)
     else:
-        if frames_dir is None:
-            raise CompareError("truncated recording: no frames folder recorded")
-        run["frames"] = count_frames(frames_dir)
-        run["frames_dir"] = frames_dir
+        run.update(video_facts(frames_dir, status, resolution))
     return run
 
 
@@ -192,7 +267,8 @@ def load_pass(pass_dir: str) -> dict:
                     status = read_json(p["status"]) if os.path.isfile(p["status"]) else None
                     with open(p["log"], encoding="utf-8", errors="replace") as f:
                         raw = parse_log(f.read())
-                    entry["ok"] = check_run(raw, kind, route, status, p["frames"] if kind == "video" else None)
+                    entry["ok"] = check_run(raw, kind, route, status, p["frames"] if kind == "video" else None,
+                                            parse_resolution(meta.get("resolution", "")))
                     entry["ok"]["stage"] = stage
                     entry["wall_s"] = status.get("wall_s") if status else None
                 except CompareError as e:
@@ -287,7 +363,7 @@ def compare_passes(a: dict, b: dict, allow_mixed: bool = False) -> dict:
             raise CompareError(f"pass {label} ({p['dir']}) has failed runs: " + "; ".join(errs))
     ma, mb = a["meta"], b["meta"]
     if not allow_mixed:
-        for field in ("production", "preset", "light", "resolution"):
+        for field in ("production", "preset", "light", "resolution", "window"):
             if ma.get(field) != mb.get(field):
                 raise CompareError(f"passes differ in {field}: {ma.get(field)!r} against {mb.get(field)!r} "
                                    f"(--allow-mixed compares them anyway)")
@@ -300,7 +376,14 @@ def compare_passes(a: dict, b: dict, allow_mixed: bool = False) -> dict:
         notes.append(f"different adapters ({a['adapter']!r} against {b['adapter']!r}): frame times are not comparable")
     runs = []
     for (kind, key), ea in sorted(a["runs"].items()):
-        runs.append({"kind": kind, "key": key, **compare_runs(ea["ok"], b["runs"][(kind, key)]["ok"])})
+        eb = b["runs"][(kind, key)]
+        sa, sb = ea["ok"].get("frame_size"), eb["ok"].get("frame_size")
+        if sa and sb and sa != sb:
+            what = f"{kind}/{key} frames are {sa[0]}x{sa[1]} in A and {sb[0]}x{sb[1]} in B"
+            if not allow_mixed:
+                raise CompareError(f"{what}: the views can't be set side by side (--allow-mixed compares them anyway)")
+            notes.append(f"{what}: the views are not comparable")
+        runs.append({"kind": kind, "key": key, **compare_runs(ea["ok"], eb["ok"])})
     return {"a": a["dir"], "b": b["dir"], "notes": notes, "runs": runs}
 
 
@@ -328,7 +411,7 @@ def sample_table(cmp: dict, a_label: str, b_label: str) -> list:
              "|---:|---:|---:|---:|---:|---|"]
     for s in cmp["samples"]:
         tick = str(s["tick"]) if s["tick"] == s["tick_b"] else f"{s['tick']}/{s['tick_b']}"
-        lines.append(f"| {tick} | {s['s_a']:.2f} | {s['s_b']:.2f} | {s['ds']:+.3f} | {s['dpos']:.3f} | "
+        lines.append(f"| {tick} | {s['s_a']:.2f} | {s['s_b']:.2f} | {s['ds']:+.3f} | {s['dpos']:.2f} | "
                      f"({', '.join(f'{c:.2f}' for c in s['pos_a'])}) |")
     return lines
 
@@ -338,7 +421,8 @@ def render_pass(p: dict, max_drift: float) -> str:
     lines = ["# V3 descent pass", "",
              f"- commit `{m['commit']}`{' (dirty tree)' if m.get('dirty') else ''}; Godot {m.get('godot_version', '?')}",
              f"- adapter: {p['adapter']}; {m.get('platform', '')}",
-             f"- preset {m['preset']}, light {m['light']}, {m['resolution']}, "
+             f"- preset {m['preset']}, light {m['light']}, {m['resolution']}"
+             f"{', SKIATTLE_WINDOW=' + m['window'] if m.get('window') else ''}, "
              f"{'production (stage 0, no V3 layers)' if m.get('production') else 'V3 stages ' + ', '.join(map(str, m['stages']))}",
              f"- routes: {', '.join(ROUTES[r] for r in m['routes'])}", f"- pass folder: `{p['dir']}`", ""]
     errs = pass_errors(p)
@@ -355,18 +439,24 @@ def render_pass(p: dict, max_drift: float) -> str:
         lines.append("")
     vids = [e for (k, _), e in sorted(p["runs"].items()) if k == "video" and "ok" in e]
     if vids:
-        lines += [f"## Recording (fixed {FIXED_FPS} fps)", "", "| run | frames | folder |", "|---|---:|---|"]
-        lines += [f"| {e['key']} | {e['ok']['frames']:,} | `{e['ok']['frames_dir']}` |" for e in vids]
+        lines += [f"## Recording (fixed {FIXED_FPS} fps)", "", "| run | frames | frame size | folder |", "|---|---:|---|---|"]
+        for e in vids:
+            r = e["ok"]
+            size = "x".join(map(str, r["frame_size"])) if r.get("frame_size") else "unknown"
+            n = f"{r['frames']:,}" + (" (from run metadata, frames folder absent)" if r.get("frames_source") == "metadata" else "")
+            lines.append(f"| {e['key']} | {n} | {size} | `{r['frames_dir']}` |")
         lines.append("")
     for c in stage_comparisons(p):
-        if c["kind"] != "timing":
-            continue
-        ft = c["frame_time"]
-        lines += [f"## {ROUTES[c['route']]}: {c['b']} against {c['a']} (timing)", "",
-                  f"- median ms {fd(ft['median_ms'])}", f"- p95 ms {fd(ft['p95_ms'])}",
-                  f"- worst 10 s p95 ms {fd(ft['worst_segment_p95_ms'])}", f"- static MB {fd(ft['static_mb'])}; "
-                  f"video MB {fd(ft['video_mb'])}", f"- route drift (kept apart from the frame times): "
-                  f"{drift_text(c, max_drift)}", ""]
+        if c["kind"] == "timing":
+            ft = c["frame_time"]
+            lines += [f"## {ROUTES[c['route']]}: {c['b']} against {c['a']} (timing)", "",
+                      f"- median ms {fd(ft['median_ms'])}", f"- p95 ms {fd(ft['p95_ms'])}",
+                      f"- worst 10 s p95 ms {fd(ft['worst_segment_p95_ms'])}", f"- static MB {fd(ft['static_mb'])}; "
+                      f"video MB {fd(ft['video_mb'])}", f"- route drift (kept apart from the frame times): "
+                      f"{drift_text(c, max_drift)}", ""]
+        else:
+            lines += [f"## {ROUTES[c['route']]}: {c['b']} against {c['a']} (recorded)", "",
+                      f"- route drift: {drift_text(c, max_drift)}", ""]
         lines += sample_table(c, c["a"], c["b"]) + [""]
     for c in timed_vs_video(p):
         lines += [f"## {ROUTES[c['route']]}: {c['key']} timed against recorded", "", f"- route drift: {drift_text(c, max_drift)}", ""]
@@ -382,7 +472,7 @@ def render_pass(p: dict, max_drift: float) -> str:
 def drift_text(c: dict, max_drift: float) -> str:
     d = c["drift"]
     flag = "DRIFT: " if drift_flag(c, max_drift) else "none past the limit: "
-    return f"{flag}at most {d['max_dpos_m']:.3f} m in position and {d['max_ds_m']:.3f} m along the line over {len(c['samples'])} samples (limit {max_drift:g} m)"
+    return f"{flag}at most {d['max_dpos_m']:.2f} m in position and {d['max_ds_m']:.3f} m along the line over {len(c['samples'])} samples (limit {max_drift:g} m)"
 
 
 def render_compare(c: dict, max_drift: float) -> str:
@@ -457,51 +547,110 @@ def descent_command(godot: str, kind: str, route: str, stage: int, light: str | 
     return cmd
 
 
+def stop_tree(proc: subprocess.Popen, force: bool) -> None:
+    """Stop Godot and everything it started. POSIX: the process group (SIGTERM first unless force, SIGKILL after 5 s).
+    Windows: taskkill /T /F on the process tree, and proc.kill() if taskkill is missing or fails."""
+    if IS_WINDOWS:
+        try:
+            done = subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=30)
+            if done.returncode == 0:
+                return
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL if force else signal.SIGTERM)
+        if not force:
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def write_status(path: str, status: dict) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(status, f, indent=1)
+
+
 def run_one(cmd: list, env: dict, log_path: str, status_path: str, timeout: float) -> dict:
-    """Run Godot in its own process group, log everything, and kill the group on a timeout."""
+    """Run Godot in its own process group, log everything, and stop the whole tree on a timeout or a Ctrl-C."""
     t0 = time.monotonic()
-    timed_out = False
-    kwargs = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if os.name == "nt" else {"start_new_session": True}
+    timed_out = interrupted = False
+    kwargs = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if IS_WINDOWS else {"start_new_session": True}
     with open(log_path, "wb") as log:
         proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kwargs)
         try:
             code = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            try:
-                if os.name == "nt":
-                    proc.kill()
-                else:
-                    os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                pass
+            stop_tree(proc, force=True)
+            code = proc.wait()
+        except KeyboardInterrupt:  # the child has its own group, so Ctrl-C never reaches it: stop it, then go on up
+            interrupted = True
+            stop_tree(proc, force=False)
             code = proc.wait()
     status = {"cmd": cmd, "exit_code": code, "timed_out": timed_out, "timeout_s": timeout, "wall_s": round(time.monotonic() - t0, 1)}
-    with open(status_path, "w", encoding="utf-8") as f:
-        json.dump(status, f, indent=1)
+    if interrupted:
+        status["interrupted"] = True
+    write_status(status_path, status)
+    if interrupted:
+        raise KeyboardInterrupt
     return status
 
 
+def parse_stages(text: str) -> list:
+    try:
+        stages = sorted({int(s) for s in text.split(",") if s.strip()})
+    except ValueError:
+        raise CompareError(f"--stages {text!r} is not a comma-separated list of numbers from 0 to 5") from None
+    if not stages or any(not 0 <= s <= 5 for s in stages):
+        raise CompareError(f"--stages {text!r} needs numbers from 0 to 5")
+    return stages
+
+
+def check_godot(godot: str) -> str:
+    """The Godot to run must exist and run, checked before a pass folder is claimed."""
+    found = shutil.which(godot)
+    if not found or os.path.isdir(found):
+        raise CompareError(f"--godot {godot!r} is not an executable file (pass --godot PATH or set GODOT)")
+    return godot
+
+
 def run_pass(args) -> int:
+    # Everything that can be wrong with the command line is checked before the pass folder is claimed.
     routes = [r.strip() for r in args.routes.split(",") if r.strip()]
-    stages = [0] if args.production else sorted({int(s) for s in args.stages.split(",")})
     for r in routes:
         if r not in ROUTES:
             raise CompareError(f"unknown route {r!r}: choose from {', '.join(ROUTES)}")
-    if not routes or any(not 0 <= s <= 5 for s in stages):
-        raise CompareError("--routes needs a route and --stages numbers from 0 to 5")
+    if not routes:
+        raise CompareError("--routes needs a route: " + ", ".join(ROUTES))
+    stages = [0] if args.production else parse_stages(args.stages)
     if args.preset not in PRESETS:
         raise CompareError(f"unknown preset {args.preset!r}: choose from {', '.join(PRESETS)}")
+    resolution = parse_resolution(args.resolution)
+    if resolution is None:
+        raise CompareError(f"--resolution {args.resolution!r} is not WIDTHxHEIGHT")
     light = args.light or (None if args.production else "dusk")
+    if light == "day" and not args.production:
+        raise CompareError("--light day is the production look: game/v3/winter.gd takes dusk, morning or overcast "
+                           "(use --production for day)")
     kinds = [k for k in KINDS if not ((k == "video" and (args.only_timing or args.skip_video)) or (k == "timing" and args.only_video))]
-    godot = find_godot(args.godot)
+    godot = check_godot(find_godot(args.godot))
     commit = git("rev-parse", "HEAD")
     out = os.path.abspath(args.out or os.path.join(
         tempfile.gettempdir(), "v3_compare", f"{datetime.datetime.now():%Y%m%d-%H%M%S}-{commit[:7] or 'nogit'}"))
     claim_out_dir(out)
+    window = os.environ.get("SKIATTLE_WINDOW") or None
     meta = {"schema": SCHEMA, "created": datetime.datetime.now().isoformat(timespec="seconds"), "commit": commit or "unknown",
             "dirty": bool(git("status", "--porcelain", "--untracked-files=no")), "preset": args.preset,
-            "light": light or "preset default", "resolution": args.resolution, "production": bool(args.production),
+            "light": light or "preset default", "resolution": args.resolution, "window": window,
+            "production": bool(args.production),
             "godot": godot, "godot_version": godot_version(godot), "platform": platform.platform(), "routes": routes,
             "stages": stages, "kinds": kinds, "fixed_fps": FIXED_FPS}
     with open(os.path.join(out, "pass.json"), "w", encoding="utf-8") as f:
@@ -510,6 +659,9 @@ def run_pass(args) -> int:
         os.makedirs(os.path.join(out, kind))
     plan = [(k, r, s) for k in kinds for r in routes for s in stages]
     print(f"v3_compare: {len(plan)} runs into {out} (commit {meta['commit'][:9]}, {args.preset}, light {meta['light']})", flush=True)
+    if os.environ.get("SKIATTLE_LIGHT") and not light:
+        print(f"v3_compare: ignoring SKIATTLE_LIGHT={os.environ['SKIATTLE_LIGHT']} from the environment; "
+              f"pass --light to set one", flush=True)
     t_all = time.monotonic()
     failed = False
     for i, (kind, route, stage) in enumerate(plan, 1):
@@ -517,6 +669,7 @@ def run_pass(args) -> int:
         p = run_paths(out, kind, key)
         env = dict(os.environ, SKIATTLE_PRESET=args.preset)
         env.pop("V3_FRAMES", None)
+        env.pop("SKIATTLE_LIGHT", None)  # only --light (or a V3 stage's dusk) sets the light, never the caller's shell
         if light:
             env["SKIATTLE_LIGHT"] = light
         if kind == "video":
@@ -526,7 +679,10 @@ def run_pass(args) -> int:
         status = run_one(descent_command(godot, kind, route, stage, light, args.resolution), env, p["log"], p["status"], timeout)
         try:
             with open(p["log"], encoding="utf-8", errors="replace") as f:
-                check_run(parse_log(f.read()), kind, route, status, p["frames"] if kind == "video" else None)
+                run = check_run(parse_log(f.read()), kind, route, status, p["frames"] if kind == "video" else None, resolution)
+            if kind == "video":  # keep what was verified here, for a copy of the pass that leaves the frames behind
+                status.update(frame_count=run["frames"], frame_size=run["frame_size"])
+                write_status(p["status"], status)
             print(f"[{i}/{len(plan)}] {kind} {key} ok in {status['wall_s']:.1f} s", flush=True)
         except CompareError as e:
             failed = True
@@ -563,7 +719,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="v3_compare.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run the descents and report (default)")
-    r.add_argument("--light", choices=LIGHTS, help="V3 stages: dusk (default), morning, overcast; production: SKIATTLE_LIGHT")
+    r.add_argument("--light", choices=LIGHTS, help="V3 stages: dusk (default), morning, overcast; --production: also day, "
+                   "sent as SKIATTLE_LIGHT (an inherited SKIATTLE_LIGHT is dropped)")
     r.add_argument("--out", help="a new pass folder (default: timestamped under the temp directory)")
     r.add_argument("--godot", help="Godot binary (default: $GODOT, then what tools/godot.sh finds)")
     r.add_argument("--preset", default="high", help="SKIATTLE_PRESET: low, medium, high (default) or ultra")
@@ -618,12 +775,18 @@ def main(argv: list | None = None) -> int:
             with open(args.report, "w", encoding="utf-8") as f:
                 f.write(text + "\n")
         print(text)
-        return 1 if args.fail_on_drift and any(drift_flag(r, args.max_drift) for r in cmp["runs"]) else 0
+        drifted = any(drift_flag(r, args.max_drift) for r in cmp["runs"])
+        if drifted:
+            print("v3_compare: route drift past the limit (see DRIFT above)", file=sys.stderr)
+        return 1 if args.fail_on_drift and drifted else 0
     except CompareError as e:
         print(f"v3_compare: FAILED: {e}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("v3_compare: interrupted; Godot was stopped (the pass folder keeps what ran)", file=sys.stderr)
+        return 130
     except (OSError, ValueError, KeyError) as e:
-        print(f"v3_compare: cannot read the pass: {e}", file=sys.stderr)
+        print(f"v3_compare: cannot {'run' if args.cmd == 'run' else 'read the pass'}: {e}", file=sys.stderr)
         return 1
 
 
@@ -631,6 +794,8 @@ def finish_existing(args) -> int:
     p = load_pass(args.dir)
     print(render_pass(p, args.max_drift))
     drifted = any(drift_flag(c, args.max_drift) for c in stage_comparisons(p) + timed_vs_video(p))
+    if drifted:
+        print("v3_compare: route drift past the limit (see DRIFT above)", file=sys.stderr)
     return 1 if (pass_errors(p) or (drifted and args.fail_on_drift)) else 0
 
 
