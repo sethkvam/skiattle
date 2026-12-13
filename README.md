@@ -3779,7 +3779,7 @@ for n in 0 1 2 3 4 5; do
 done
 ```
 
-Stage 0 is the original. Each next stage adds snow and tracks, street pieces, lighting, facade materials,
+Stage 0 is the shipped game, which wears Seattle's own snow surface since V10 (Graphics settings, below). Each next stage adds snow and tracks, street pieces, lighting, facade materials,
 then distant haze. Each run logs its position at physics ticks 600, 1200, 1800, 2400, 3000 and 3600, so two
 logs of one route compare line by line, timed or recorded. The log gives the load time to the countdown, wall frame times after the first three
 seconds, ten-second intervals, and Godot's static and video memory counters at the end. These counters
@@ -3913,8 +3913,8 @@ changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always 
 | Indirect light | off | off | off | on |
 | Sky | procedural | procedural | physical | physical |
 
-**Medium is the game as it looked before the settings**: 4× MSAA, Godot's default cascades, the
-procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
+**Medium is the game as it looked before the settings**, bar Seattle's snow surface (below), which every
+preset has: 4× MSAA, Godot's default cascades, the procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
 change is the sun's direction, by 0.42° (below). High's nearest cascade ends at 60 m instead of 300 m, so
 on the same atlas the shadows round the skier are five times sharper, while the far cascades still reach
 the hills 3 km off. Ultra's twice-as-wide atlas and 45 m first cascade make them 2.7 times sharper
@@ -3959,6 +3959,85 @@ light (linear luminance, cosine-weighted over the sky) where `environment.tres`'
 0.210, so High would have dimmed every shadow and sky-lit face to a quarter. `tools/sky_radiance.py`
 runs both skies' shader code from Godot 4.7's source to find the factor. It isn't the procedural sky's
 colour: paler at the zenith, bright toward the sun, darker away from it.
+
+### Seattle's snow (V10)
+
+On High and Ultra, Seattle's ground wears the snow of the V3 descents on every run and in free-ride: fine grain, broken
+wind ridges, glints and light that comes back blue from inside the pack. Low and Medium keep the plain ground the map was
+built with. `scripts/seattle.gd` attaches one `scripts/snow_surface.gd` as the map loads when the preset asks for it
+(below). It copies the terrain's `Terrain3DMaterial` with its parameters, has Terrain3D write out its shader, and
+splices `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into that copy. The pattern is fixed to world
+coordinates, so it runs through Terrain3D's region edges, and each layer fades out before it falls under a couple of
+pixels. Heights, collision and the scene file are unchanged. The map's own material goes back on when the map closes, or
+at once, with an error in the log, if a later Terrain3D writes a shader the splice doesn't fit.
+
+**Presets.** The surface follows the shadow setting: `Settings.SNOW_SURFACE_SHADOWS` is `["high", "ultra"]`, as the
+tighter High and Ultra shadow cascades are, so a custom mix of settings behaves the same whichever preset it began from (a
+Low preset with High shadows has the snow, a High preset with Medium shadows does not). `Settings.apply_map()` attaches
+the surface on those tiers and, on Low and Medium, frees it, which puts the terrain's own material back (the same object,
+parameters as they were) in `_exit_tree()`. A preset change in the settings screen does this live; a surface attached
+again starts from the `PARAMS` defaults. `v3/winter.gd` (the V3 descents, stage 5) wears the snow on every preset: it
+attaches the surface itself and pins it, so `Settings` leaves it through a preset change until the study leaves. The ski
+areas have no surface until V16. `game/tools/test_snow.gd` switches Seattle Low, Medium, High, Ultra, Low and High and checks
+the material's identity and the parameters each time.
+
+**Where there is snow.** `pr_snow_mask()` reads the terrain's colour map, which holds the exporters' flat colours. Snow is
+bright in all three channels and no warmer than grey, so the mask rises from 0 to 1 as the darkest channel goes from 0.38
+to 0.52 (linear), and falls back to 0 as blue drops from 8 to 20 % under red. Both limits sit in the gap between the
+colours below and are choices, not measurements.
+
+| Snow's surface (mask 1) | Its own colour and shading, as before (mask 0) |
+|---|---|
+| Open snow, the groomed streets and runs | Too dark: forest canopy, the ski areas' rock and plowed roads, Red Square's and the Quad's brick and granite, the Statue of Liberty plaza's pavers, the troll's dirt, Drumheller Fountain's liner, Colman Dock |
+| The greyed snow under leafless crowns (`BARE`) | Too warm: the beaches, the petals on the Quad |
+
+`BARE` stands for snow with twigs over it, seen from afar. The ground there is snow when a skier rides it, so it takes the
+grain and the light and keeps its grey. Edges blend over the 2 m between two vertices, as the colours do. A `light()` in a
+Godot shader replaces the light of the whole material, so for the ground outside the mask `snow_light.gdshaderinc` repeats
+the engine's own (Burley diffuse and GGX specular, from Godot 4.7.2's `light_compute()`).
+
+On a display (M3 Pro, High, 1920 × 1080, 2026-12-12), eleven still views, nine in Seattle and two at Baker with the surface
+attached by hand, compared with the map's own material:
+
+- With the mask held at 0 the picture is the built one to the last rounding: every pixel within 1 of 255, but for a
+  single pixel in each of two views (13 and 24 of 255).
+- The V3 study (`v3/winter.gd`) now uses this surface with `pr_everywhere` at 1, which dresses every pixel as it did. Its
+  eleven views match the old splice, every pixel within 1 of 255.
+- On a beach on the Sound, at Red Square and beside Baker's road and rock, the sand, brick, granite, canopy, rock and
+  asphalt stay as built and the snow round them changes.
+
+**Repeating the mask-at-0 check.** `pr_snow_scale` multiplies `pr_snow` after the mask and `pr_everywhere`, so
+`surface.set_light_params({"pr_snow_scale": 0.0})` gives the built ground's look through the spliced shader, with no edit
+to a shader (the V3 study's `pr_everywhere` is scaled to 0 too). Compare that view with the same view on Low, which has
+the map's own material, after a Godot or Terrain3D upgrade, since the `light()` for the ground outside the mask is a
+copy of Godot 4.7.2's. Every pixel should be within 1 of 255. `apply_light()` leaves `pr_snow_scale` and `pr_everywhere`
+as they are, so the check survives a change of light.
+
+**Lamps.** The blue of light that has travelled through the pack tints a sun's terminator and the edge of its shadow. A
+lamp's `ATTENUATION` is distance falloff, so `snow_light.gdshaderinc` applies that tint to a directional light only
+(`LIGHT_IS_DIRECTIONAL`), and street lamps (V7) light the snow without a blue ring at the edge of their pool. The snow's
+specular is scaled by `SPECULAR_AMOUNT`, as the ground's is.
+
+Median frame times at four still views, 300 frames each, the map's own material and the snow in turn three times, with
+other work on the machine (load 6.5 to 8.4). The middle of the three:
+
+| View | High, as built | High, snow | Low, as built | Low, snow |
+|---|---|---|---|---|
+| James Street | 9.40 ms | 9.78 ms | 4.95 ms | 5.12 ms |
+| Queen Anne's slope | 10.76 ms | 12.08 ms | 6.26 ms | 6.46 ms |
+| A wooded slope in West Seattle | 11.32 ms | 11.67 ms | 7.27 ms | 7.17 ms |
+| Snow filling the frame, from eye height | 11.56 ms | 12.52 ms | 5.99 ms | 6.49 ms |
+
+The passes of one view differ by up to 1.5 ms, so read this as roughly 0 to 1.5 ms on High and under 1 ms on Low.
+Metal gives Godot no GPU timer here, and no moving ride has been timed. The "Low, snow" column is the surface forced
+on for the measurement, which Low and Medium don't ship; it is what a custom Low mix with High shadows pays.
+
+`set_light_params()` sets the glints, the grain and the tint inside the pack, and `apply_light()` picks one of `day`,
+`morning`, `dusk` and `overcast`, the V3 study's values with `day` as `morning`. A light first resets the parameters
+lights change to their `PARAMS` defaults, so going from a modified tint back to `day` restores it. The shipped game has only `day` until V6
+adds the others. The ski areas keep their plain snow until V16. Known limits: the grain covers the terrain alone, so
+roofs, decks, bridges and built features keep their flat snow, and the colour map's 2 m steps still show at the edge of a
+plaza or a road.
 
 ### The ground at 1 m
 
@@ -4155,6 +4234,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. On a free-ride (task I6) the car stands at the lobby for the next ride, goes back down in 11.4 s of its 12.1 s up, F 1 s up is refused, the ride going on to the top, and a rider in with the car still 37.1 m up waits at the door, 0.000 m moved, for the 7.4 s it takes to come down. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above). The 4th Avenue passage is clear of the hill: 48 rays down meet its floor and 48 up its ceiling, the least clearance 3.600 m (task E3). Each building's cut reaches the drawn terrain, not only the collision: Terrain3D sends each map it changes to the GPU for its region (the library's height and control maps, Suzzallo's and the Underground's height maps), where on `main` none went | ✅ all but a look at it, which needs a display |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
+| Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's own material back with its parameters every time; heights equal; Baker untouched | ✅ exact |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. With E held at a wall whose collider is not built, no ride; a trunk standing 6 cm proud of a wall's face ridden past and landed; a wall's end where something unbuilt turns 20° in, the ride ends; something unbuilt across the wall at 11 m/s, a crash. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |

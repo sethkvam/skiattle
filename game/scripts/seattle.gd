@@ -3,9 +3,11 @@ extends Node3D
 ##
 ## Applies shared materials and visibility fade distances to meshes imported from the lidar pipeline
 ## (buildings, landmarks, water surfaces, backdrop mountains, and tree tiles), then attaches the
-## secret indoor locations via `scripts/secrets.gd`.
+## secret indoor locations via `scripts/secrets.gd`, and, on High and Ultra, the snow's surface via
+## `scripts/snow_surface.gd` (`Settings.apply_map()` attaches and detaches it as the preset changes).
 
 const Secrets = preload("res://scripts/secrets.gd")
+const SnowSurface = preload("res://scripts/snow_surface.gd")
 
 ## Maximum visibility range in metres for low-rise building tiles before fading out.
 const LOW_BUILDING_RANGE := 3500.0
@@ -75,6 +77,9 @@ func _ready() -> void:
 		# Bare deciduous crowns (d_* tiles) become sub-pixel twigs beyond ~1.5 km, so fade them earlier.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
 	Secrets.attach(self)
+	var settings := get_node_or_null("/root/Settings")
+	if settings and settings.wants_snow_surface(settings.values):
+		SnowSurface.attach(self)
 
 
 # Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).
