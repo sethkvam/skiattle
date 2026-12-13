@@ -42,6 +42,8 @@ const LIFT_SETTLE_S := 0.6
 const LEAVE_MS := 1.0
 ## Visibility and interior lighting range (m) for interior meshes and lamps.
 const INSIDE_M := 150.0
+## How far up (m) `is_indoors()` looks for a building's own roof or floor, over the tallest atrium.
+const CEILING_M := 80.0
 ## Attenuation range (m) of each interior `OmniLight3D`.
 const LAMP_RANGE := 26.0
 ## Light energy of each interior `OmniLight3D`.
@@ -121,6 +123,17 @@ func _ready() -> void:
 ## Returns true if the secret building with `id` has been discovered.
 func is_found(id: String) -> bool:
 	return finds.has(id)
+
+
+## Returns true if `at` is inside a secret building: near its lamps, with a ceiling, roof or floor of its own straight overhead.
+## The ramps down to the Underground have none, and the Space Needle's deck is one of the `outside_` parts, so both are outdoors.
+func is_indoors(at: Vector3) -> bool:
+	for id in _lamps:
+		if at.distance_to(_lamps[id].global_position) < INSIDE_M:
+			var up := PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * CEILING_M, 1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(up)
+			return not hit.is_empty() and is_ancestor_of(hit.collider) and not hit.collider.get_parent().name.begins_with("outside_")
+	return false
 
 
 ## Returns an array of `Course` objects for all discovered secret buildings, suitable for the run menu.

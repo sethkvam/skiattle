@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V12, V14, V5
-Branch: feat/v7-street-detail-culling
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -78,9 +78,8 @@ Rides: the city's 21 runs on skis and on the board are byte-identical to f5435c8
 from each edge's own normal. Fronts worked out from `normal` were off the drawn windows by 0.56 m at the 95th percentile and 1.9 m at
 most, and 172 of 2,890 had an edge inside a window. `57_street_sites.py` now also writes `face`, that edge's normal. With it
 the slip is 0 at the 95th percentile, and 11 of the 2,890 still have an edge in a window, mostly where a tower stands flush on its podium. The
-sites, their IDs and every other field are as they were, and `format_version` stays 1. **Sites built before this have no
-`face`:** the kits then fall back on `normal`, and the `street_detail` step fails and says to run `make city FROM=57` (about 95 s).
-The main checkout needs that run after the merge in any case.
+sites, their IDs and every other field are as they were. Sites built before this have no `face`, so `format_version` is 2 (below).
+The main checkout needs `make city FROM=57` (about 80 s) after the merge.
 
 For a display and the owner, so these boxes stay open:
 
@@ -90,7 +89,8 @@ For a display and the owner, so these boxes stay open:
 - Signs aren't checked against tree crowns. V14 doesn't look at trees either.
 - Frame time at High and Ultra, close up and at 300 m, and the fast approach, reversal and free ride.
 
-`game/v3/winter.gd` turns the cells off while the V3 study runs, so its street isn't drawn twice.
+`game/v3/winter.gd` has the kits stand down (`StreetDetail.stood_down`) while the V3 study runs, so its street isn't drawn twice.
+The winter trees' cells stay.
 
 Left out: V3's windrows, overhead wires, cars and benches.
 
@@ -103,3 +103,14 @@ Checks, on an M3 Pro, with no display:
 - `tools/ride_trace.sh diff`: `same` for `city_ski.trace` and `city_snowboard.trace`, 21 of 21 each.
 - The test was run on broken copies too, and failed each time: no wait for a worker's task, no wait in `cancel()`, no cap on the lamps, empty cells
   left holding a slot, and uncertain sites dressed.
+
+### 2026-12-12 — Reviewed and merged to the rollout branch
+
+- **No piece pops in (R1).** The walls' trim, the glass and the roof pieces fade from 120 to 160 m. A cell comes up at 160 m, so
+  its pieces start from nothing. They faded to 192 and 170 m before, and a cell came up partly opaque. The test checks every batch.
+- **Lamps and windows at the blue hour alone,** as in V3, and not in the morning. They follow the map's `CityLight` node, so they
+  stay off while a study holds the day.
+- **`format_version` is 2.** The game refuses files without `face`, or with a tile entry that has no whole mask, and the warning names
+  `make city FROM=57`.
+- **With the winter trees.** They share the cells' cap of 160. At the four places both hold 76 cells at most, and the cap leaves none
+  out. Nothing has measured them together in motion.

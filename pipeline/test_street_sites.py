@@ -225,7 +225,7 @@ check("these cells are in two tiles, each cell keyed cx,cz with all its sites an
       and tiles[(0, -1)]["cells"].keys() == {"0,-1", "1,-1", "2,-1"}
       and sum(len(c["sites"]) + len(c["roofs"]) for t in tiles.values() for c in t["cells"].values()) == 8)
 check("a tile carries V12's grid contract whole, and its own format version apart",
-      all(t["grid"] == {"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"} and t["format_version"] == 1
+      all(t["grid"] == {"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"} and t["format_version"] == 2
           and "schema_version" not in t and "cell_m" not in t for t in tiles.values()))
 
 # --- the same input in another order, its rings begun at another corner
@@ -252,7 +252,7 @@ check("the index accounts for every candidate", index["candidates"] == index["si
       and set(index["reject_counts"]) == set(S.REASONS) and set(index["roof_reject_counts"]) == set(S.ROOF_REASONS))
 check("and carries V12's grid contract under `grid`, the UTM origin apart, and its own format version",
       (index["grid"], index["origin"]["crs"], index["origin"]["easting"], index["origin"]["northing"], index["format_version"], index["shard_m"], index["tile_cells"])
-      == ({"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}, "EPSG:32610", ORIGIN_E, ORIGIN_N, 1, 1024, 16)
+      == ({"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}, "EPSG:32610", ORIGIN_E, ORIGIN_N, 2, 1024, 16)
       and "schema_version" not in index and "cell_m" not in index and list(index["sources"]) == ["a", "b"]
       and sum(index["class_counts"].values()) == index["sites"])
 check("the index lists each tile with its cells, sites and roofs", index["cells"] == sum(t[2] for t in index["tiles"])

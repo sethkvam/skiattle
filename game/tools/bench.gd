@@ -21,6 +21,7 @@
 #                                  frame round a point 8 m ahead of the eye (task Z1)
 extends SceneTree
 
+const CityLight = preload("res://scripts/city_light.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Survival = preload("res://scripts/survival.gd")
 
@@ -101,8 +102,9 @@ func _run() -> void:
 			_settings.values = v
 			_settings.apply()
 			var pass_ := await _fly(stop, p, cam, terrain, path, vp_rid)
+			pass_.light = scene.get_node(CityLight.NODE).light  # what is on the map: a ski area keeps its day
 			passes.append(pass_)
-			print("  %-7s %-13s p50 %6.2f ms  p95 %6.2f ms  gpu p50 %6.2f  p95 %6.2f  (%d frames)" % [p, stop.name,
+			print("  %-7s %-8s %-13s p50 %6.2f ms  p95 %6.2f ms  gpu p50 %6.2f  p95 %6.2f  (%d frames)" % [p, pass_.light, stop.name,
 					pass_.frame_ms.p50, pass_.frame_ms.p95, pass_.gpu_ms.p50, pass_.gpu_ms.p95, pass_.frames])
 		scene.queue_free()
 		await process_frame
@@ -280,10 +282,10 @@ func _write(passes: Array, res: String, terrain: String) -> String:
 			info.godot, info.driver, info.gpu, info.cpu, info.model, info.ram_gb, vp.size.x, vp.size.y, res,
 			info.screen_scale, terrain, " Headless: frame times mean nothing." if _headless else ""])
 	md.append("")
-	md.append("| Preset | Stop | Frame p50 ms | Frame p95 ms | GPU p50 ms | GPU p95 ms | Frames | Draw calls | 60 fps |")
-	md.append("|---|---|---|---|---|---|---|---|---|")
+	md.append("| Preset | Light | Stop | Frame p50 ms | Frame p95 ms | GPU p50 ms | GPU p95 ms | Frames | Draw calls | 60 fps |")
+	md.append("|---|---|---|---|---|---|---|---|---|---|")
 	for p in passes:
-		md.append("| %s | %s | %.2f | %.2f | %.2f | %.2f | %d | %d | %s |" % [p.preset, p.stop, p.frame_ms.p50, p.frame_ms.p95,
+		md.append("| %s | %s | %s | %.2f | %.2f | %.2f | %.2f | %d | %d | %s |" % [p.preset, p.light, p.stop, p.frame_ms.p50, p.frame_ms.p95,
 				p.gpu_ms.p50, p.gpu_ms.p95, p.frames, p.draw_calls, _verdict(p.frame_ms.p95)])
 	md.append("")
 	md.append("| Preset | All stops: frame p50 ms | p95 ms | 60 fps (p95 under %.1f ms) |" % BUDGET_MS)

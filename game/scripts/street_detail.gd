@@ -11,8 +11,10 @@ extends Node3D
 ## `problem` says why. It adds no collider and reads nothing a ride changes but the camera, so it can't move a ride.
 ##
 ## The lamps. Every post has a glowing head. The nearest few also get a real light, from a pool of `LAMP_CAP` nodes, so
-## there are never more. `apply_light()` turns windows and lamps on and off for one of `LIGHTS`; the setting itself is V6's.
+## there are never more. `apply_light()` turns windows and lamps on and off for one of `LIGHTS`. The light is the map's own
+## `CityLight` node's (V6): it says when it changes, and it says day while a study holds it there (`CityLight.held`).
 
+const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const FacadeLayout = preload("res://scripts/facade_layout.gd")
 const Kits = preload("res://scripts/street_kits.gd")
@@ -22,7 +24,7 @@ const NODE := "StreetDetail"
 const PROVIDER := &"street"
 ## Where `pipeline/57_street_sites.py` writes, the layout of its files this reads, and the world origin they count from.
 const SITES := "res://assets/street_sites"
-const FORMAT_VERSION := 1
+const FORMAT_VERSION := 2
 const ORIGIN := {"easting": 550240.0, "northing": 5271616.0}
 ## Class codes the sites have to share with V5's facades.
 const CLASS_CODES := {
@@ -33,10 +35,11 @@ const CLASS_CODES := {
 ## Most parsed tiles kept. The cells round a camera are in four at most, and the ones ahead of it in two more.
 const TILES_KEPT := 6
 
-## Distance (m) at which each batch is half faded, and half the stretch it fades over, by `Kits.Batch`. The distance is to the
-## middle of the cell's pieces. Shapes against the sky go last, and nothing is left at 192 m, where a cell is first built: the
-## camera reaches a cell's middle at that distance as its edge comes within `load_m`.
-const RANGES: Array[Vector2] = [Vector2(172, 20), Vector2(85, 15), Vector2(150, 20), Vector2(110, 20), Vector2(110, 20), Vector2(172, 20)]
+## Distance (m) over the ground at which each batch is half faded, and half the stretch it fades over, by `Kits.Batch`. The
+## distance is to the middle of what the batch covers, which is never nearer than the cell's edge. A cell is first built as
+## its edge comes within the provider's `load_m`, 160 m. So the two add up to no more than that, and every piece fades in
+## from nothing. Shapes against the sky go last.
+const RANGES: Array[Vector2] = [Vector2(140, 20), Vector2(85, 15), Vector2(140, 20), Vector2(110, 20), Vector2(110, 20), Vector2(140, 20)]
 ## The batches that cast shadows. Each is drawn again for every shadow cascade it is in.
 const SHADOWED := [Kits.Batch.FORM, Kits.Batch.ROOF]
 
@@ -50,8 +53,8 @@ const LAMP_FADE_M := 14.0
 const LAMP_RANGE_M := 11.0
 const LAMP_ENERGY := 3.5
 const LAMP_COLOUR := Color("ffca83")
-## The lights of V6's setting, and whether windows and lamps are on in each.
-const LIGHTS := {"day": false, "overcast": false, "dusk": true, "morning": true}
+## The lights of V6's setting, and whether windows and lamps are on in each: at the blue hour alone, as in the V3 study.
+const LIGHTS := {"day": false, "overcast": false, "dusk": true, "morning": false}
 
 ## Why nothing is dressed, or "" when the sites were read. Read only.
 var problem := ""
@@ -68,6 +71,7 @@ var stood_down := false:
 		_register(is_inside_tree() and not on)
 
 var _cells: Node3D
+var _city_light: Node
 var _registered := false
 var _terrain: Node
 var _lamps := {}          # cell -> PackedVector3Array of its lamps' heads, while it is up
@@ -95,7 +99,7 @@ static func index_problem(index: Variant) -> String:
 	if why != "":
 		return why
 	if not _is(index.get("format_version"), FORMAT_VERSION):
-		return "format_version is %s, not %d" % [index.get("format_version"), FORMAT_VERSION]
+		return "format_version is %s, not %d: run make city FROM=57" % [index.get("format_version"), FORMAT_VERSION]
 	if not _is(index.get("shard_m"), VisualCells.TILE_M) or not _is(index.get("tile_cells"), VisualCells.CELLS_PER_TILE):
 		return "tiles of %s cells and %s m" % [index.get("tile_cells"), index.get("shard_m")]
 	for key: String in ORIGIN:
@@ -106,7 +110,16 @@ static func index_problem(index: Variant) -> String:
 			return "other class codes"
 	if not index.get("tiles") is Array:
 		return "no tiles"
+	for tile: Variant in index.tiles:
+		if not _is_tile(tile):
+			return "tile %s has no mask of 64 hex digits: run make city FROM=57" % [tile.slice(0, 2) if tile is Array else tile]
 	return ""
+
+
+# Whether an entry of `tiles` is `[tx, tz, cells, sites, roofs, mask]`.
+static func _is_tile(t: Variant) -> bool:
+	return t is Array and t.size() == 6 and t.slice(0, 2).all(func(n: Variant) -> bool: return n is float or n is int) \
+			and t[5] is String and t[5].length() == 64 and t[5].lstrip("0123456789abcdef") == ""
 
 
 static func _is(a: Variant, b: float) -> bool:
@@ -152,7 +165,7 @@ func light_lamps(at: Vector3) -> void:
 		var on := i < near.size()
 		_lights[i].visible = on
 		if on:
-			_lights[i].position = near[i][1]
+			_lights[i].global_position = near[i][1]
 			_lights[i].light_energy = LAMP_ENERGY * (1.0 - smoothstep(edge - LAMP_FADE_M, edge, near[i][0]))
 
 
@@ -164,17 +177,18 @@ func lights_on() -> int:
 func _enter_tree() -> void:
 	process_priority = 101  # after the cells have followed the camera
 	_register(not stood_down)
-	var settings := get_node_or_null("/root/Settings")
-	if settings:
-		settings.changed.connect(_follow_settings)
-	_follow_settings()
+	# seattle.gd gives the map its light before these kits. A world without one keeps the day.
+	_city_light = _cells.get_parent().get_node_or_null(CityLight.NODE)
+	if _city_light:
+		_city_light.lit.connect(apply_light)
+	apply_light(_city_light.light if _city_light else "day")
 
 
 func _exit_tree() -> void:
 	_register(false)
-	var settings := get_node_or_null("/root/Settings")
-	if settings and settings.changed.is_connected(_follow_settings):
-		settings.changed.disconnect(_follow_settings)
+	if is_instance_valid(_city_light):
+		_city_light.lit.disconnect(apply_light)
+	_city_light = null
 
 
 # Registers the provider with the cells, or takes it back with every kit and light it has up.
@@ -189,12 +203,6 @@ func _register(on: bool) -> void:
 		_registered = false
 		provider = null
 		problem = "refused by the near-detail cells"
-
-
-# V6's light setting, which isn't there until V6 is: then it is day, as the game was built.
-func _follow_settings() -> void:
-	var settings := get_node_or_null("/root/Settings")
-	apply_light(str(settings.values.get("light", "day")) if settings else "day")
 
 
 func _process(_delta: float) -> void:
@@ -340,10 +348,13 @@ func _show(cell: Vector2i, pile: Kits.Pile) -> Node3D:
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch in SHADOWED else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		# The range goes by the middle of what the batch covers. A cell with a tower's roof has its middle far over the
-		# street, so the range grows to reach it from the ground.
-		mmi.visibility_range_end = Vector2(RANGES[batch].x, covers.size.y / 2.0).length()
-		mmi.visibility_range_end_margin = RANGES[batch].y
+		# Godot measures to the middle of what the batch covers. A cell with a tower's roof has its middle far over the
+		# street, so both ends of the fade are the slants to there from the ground.
+		var over := covers.size.y / 2.0
+		var near := Vector2(RANGES[batch].x - RANGES[batch].y, over).length()
+		var far := Vector2(RANGES[batch].x + RANGES[batch].y, over).length()
+		mmi.visibility_range_end = (near + far) / 2.0
+		mmi.visibility_range_end_margin = (far - near) / 2.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		node.add_child(mmi)
 	add_child(node)
@@ -501,10 +512,8 @@ class Provider extends VisualCells.Provider:
 		_detail = detail
 		tiles = from
 		_index = {"grid": index.grid}
-		for t: Array in index.tiles:
-			var mask: PackedByteArray = str(t[5]).hex_decode() if t.size() > 5 else PackedByteArray()
-			if mask.size() == 32:
-				_masks[Vector2i(int(t[0]), int(t[1]))] = mask
+		for t: Array in index.tiles:  # whole, or index_problem() has refused them
+			_masks[Vector2i(int(t[0]), int(t[1]))] = String(t[5]).hex_decode()
 
 	func metadata() -> Dictionary:
 		return _index

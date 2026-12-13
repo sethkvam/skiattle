@@ -51,7 +51,8 @@ const TILE_SHADER = preload("res://shaders/tree_tile.gdshader")
 var stats := {"trees": 0, "batches": 0, "triangles": 0, "tiles_marked": 0, "tiles_indexed": 0, "mask_writes": 0, "tile_loads": 0}
 
 var _cells: Node3D        # the VisualCells this is registered with
-var _grove: Grove
+var _trees: Node3D        # the map's tree tiles
+var _grove: Grove         # freed by detach(), or with the map
 var _tiles := {}          # tile -> Tile, every tile of the city that has trees
 var _index := {}          # tile -> TileJob, finished
 var _loading := {}        # tile -> true, while its job runs
@@ -85,14 +86,14 @@ class TileJob extends RefCounted:
 	var buffer := PackedFloat32Array()
 	## Each tree's place in its kind's file.
 	var ids := PackedInt32Array()
-	## Box round each cell's crowns, as six floats a cell.
+	## Box round each group's crowns, as six floats a group.
 	var boxes := PackedFloat32Array()
 
 	func run() -> void:
 		var raw: Array[PackedFloat32Array] = []
 		var groups := PackedInt32Array()
 		first.resize(CELLS * CELLS * GROUPS + 1)
-		boxes.resize(CELLS * CELLS * 6)
+		boxes.resize(CELLS * CELLS * GROUPS * 6)
 		for i in boxes.size():
 			boxes[i] = INF if i % 6 < 3 else -INF
 		for kind in 2:
@@ -108,7 +109,7 @@ class TileJob extends RefCounted:
 				groups.append(group)
 				first[group + 1] += 1
 				var wide := Vector2(data[o], data[o + 8]).length()  # no crown reaches past its unit circle
-				var b := cell * 6
+				var b := group * 6
 				boxes[b] = minf(boxes[b], foot.x - wide)
 				boxes[b + 1] = minf(boxes[b + 1], foot.y)
 				boxes[b + 2] = minf(boxes[b + 2], foot.z - wide)
@@ -134,8 +135,8 @@ class TileJob extends RefCounted:
 	func has(cell: int) -> bool:
 		return first[(cell + 1) * GROUPS] > first[cell * GROUPS]
 
-	func box(cell: int) -> AABB:
-		var b := cell * 6
+	func box(group: int) -> AABB:
+		var b := group * 6
 		var lo := Vector3(boxes[b], boxes[b + 1], boxes[b + 2])
 		return AABB(lo, Vector3(boxes[b + 3], boxes[b + 4], boxes[b + 5]) - lo)
 
@@ -173,9 +174,10 @@ class Grove extends Node3D:
 			_take(id)
 
 	func _notification(what: int) -> void:
-		if what == NOTIFICATION_PREDELETE:  # freed without ever having been in the tree
+		if what == NOTIFICATION_PREDELETE:  # freed by itself, in the tree or not: its results have nowhere to go
 			for id: int in jobs:
 				WorkerThreadPool.wait_for_task_completion(id)
+			jobs.clear()  # _exit_tree() comes after this, and a task can be waited for only once
 
 	func start(job: RefCounted) -> void:
 		jobs[WorkerThreadPool.add_task(job.run, false, "winter trees")] = job
@@ -199,15 +201,25 @@ static func attach(cells: Node3D, trees: Node3D, origin_xz: Vector2) -> VisualCe
 		return null
 	var provider: VisualCells.Provider = load("res://scripts/winter_trees.gd").new()
 	provider._set_up(cells, trees, Vector2i(corner))
-	return provider if cells.add_provider(ID, provider) else null
+	if not cells.add_provider(ID, provider):
+		provider._grove.free()
+		return null
+	cells.add_child(provider._grove)
+	provider._follow()
+	trees.visibility_changed.connect(provider._follow)
+	return provider
 
 
-## Takes the near crowns down for good and gives every tile its own look back. The V3 study does it before it plants its own.
+## Takes the near crowns down for good and gives every tile its own look back, waiting for the tasks still running. Nothing
+## is left of them when it returns, so `attach()` can follow at once. The V3 study does it before it plants its own.
 static func detach(cells: Node3D) -> void:
+	var provider: VisualCells.Provider = cells.provider(ID)
+	if provider == null:
+		return
 	cells.remove_provider(ID)
-	var grove := cells.get_node_or_null(NODE)
-	if grove:
-		grove.queue_free()
+	if is_instance_valid(provider._trees):
+		provider._trees.visibility_changed.disconnect(provider._follow)
+	provider._grove.free()
 
 
 ## The share of a tree's pixels that the detailed crown, the middle crown and the tile's own mesh draw, `distance` metres from
@@ -239,12 +251,10 @@ func _material(shader: Shader) -> ShaderMaterial:
 
 func _set_up(cells: Node3D, trees: Node3D, corner: Vector2i) -> void:
 	_cells = cells
+	_trees = trees
 	_grove = Grove.new()
 	_grove.name = NODE
 	_grove.done = _on_job
-	cells.add_child(_grove)
-	_follow(trees)
-	trees.visibility_changed.connect(_follow.bind(trees))
 	for node in trees.get_children():
 		var at := String(node.name).split("_")  # t_<i>_<j> or d_<i>_<j> (tools/build_scene.gd)
 		if at.size() != 3 or not at[0] in ["t", "d"] or not node is MultiMeshInstance3D:
@@ -260,9 +270,9 @@ func _set_up(cells: Node3D, trees: Node3D, corner: Vector2i) -> void:
 
 
 # A capture that hides the map's trees hides these too.
-func _follow(trees: Node3D) -> void:
+func _follow() -> void:
 	if is_instance_valid(_grove):
-		_grove.visible = trees.visible
+		_grove.visible = _trees.visible
 
 
 func has_cell(cell: Vector2i) -> bool:
@@ -320,7 +330,6 @@ func build(ticket: VisualCells.Ticket) -> void:
 	_tiles[key].held += 1
 	var stand := Node3D.new()
 	stand.name = "cell_%d_%d" % [ticket.cell.x, ticket.cell.y]
-	var box := index.box(_place(ticket.cell))
 	var trees := 0
 	var triangles := 0
 	for group in GROUPS:
@@ -329,6 +338,7 @@ func build(ticket: VisualCells.Ticket) -> void:
 		if count == 0:
 			continue
 		trees += count
+		var box := index.box(g)
 		var buffer := index.buffer.slice(index.first[g] * STRIDE, index.first[g + 1] * STRIDE)
 		for level in 2:
 			var mm := MultiMesh.new()
@@ -341,7 +351,8 @@ func build(ticket: VisualCells.Ticket) -> void:
 			node.multimesh = mm
 			node.material_override = _crown_materials[level]
 			node.custom_aabb = box
-			# Past its band every tree of the node is a point, so the node goes too. The renderer measures to the box's centre.
+			# Past its band every tree of the node is a point, so the node goes too. The renderer measures to the centre of the
+			# box, which is round these trees alone, so a batch goes as its own last tree does.
 			var band := NEAR_BAND if level == TreeCrowns.Level.DETAILED else FAR_BAND
 			node.visibility_range_end = band.y + box.size.length() * 0.5
 			# The middle crown casts the shadow of both levels, at a thirteenth of the detailed conifer's triangles.

@@ -45,7 +45,8 @@ from scipy.spatial import cKDTree
 from building_id import CLASS_CODES, building_ids, part_outlines
 from config import CRS, ORIGIN_E, ORIGIN_N, OUT, ROOT, WORK, XMIN, YMAX, engine_y, structure_top
 
-FORMAT_VERSION = 1      # of these files' layout: raise it when a field changes meaning
+# Of these files' layout: raise it here and in game/scripts/street_detail.gd when a field comes, goes or changes meaning. 2 added `face`.
+FORMAT_VERSION = 2
 # The grid every cell-keyed file shares (V12's VisualCells.CONTRACT, which mismatch() checks key by key): written whole into
 # index.json and into the header of every tile file. Its schema_version is the contract's, not this layout's.
 GRID = {"schema_version": 1, "cell_m": 64.0, "origin_xz": [0.0, 0.0], "units": "m"}

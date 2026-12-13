@@ -106,8 +106,8 @@ const SHADOW := {
 ## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
 ## Medium keep the plain ground as built.
 const SNOW_SURFACE_SHADOWS := ["high", "ultra"]
-## Shadow tiers at which a light brings its lit rooms and falling snow (task V6), by the same rule. On Low and Medium a
-## light other than their own day changes the sky, the sun and the haze alone.
+## Shadow tiers at which a light brings its falling snow (task V6), by the same rule. Its sky, sun, haze and lit windows are
+## every preset's; Low and Medium light flat panes (`FACADE_DETAIL`), which costs no draw call.
 const LIGHT_EFFECTS_SHADOWS := ["high", "ultra"]
 ## What the city's buildings (`shaders/building.gdshader`, task V5) spend on their windows, by shadow quality, which is what
 ## separates the presets' frame budgets: the room behind each pane (`interiors`, one ray against a box per pixel of a near
@@ -212,7 +212,7 @@ static func wants_snow_surface(v: Dictionary) -> bool:
 	return v.get("shadows") in SNOW_SURFACE_SHADOWS
 
 
-## Returns true when settings `v` pay for a light's lit rooms and falling snow.
+## Returns true when settings `v` pay for a light's falling snow.
 static func wants_light_effects(v: Dictionary) -> bool:
 	return v.get("shadows") in LIGHT_EFFECTS_SHADOWS
 

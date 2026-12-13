@@ -1,9 +1,9 @@
 # Headless check of Seattle's light (scripts/city_light.gd, task V6), driven through the Settings autoload as the game does:
-#   - every light on every preset, Seattle loaded once: the sky and the sun, the rooms lit at dusk and in the morning on
-#     High and Ultra alone, the snow's glints, and the snowfall in overcast on High and Ultra alone;
+#   - every light on every preset, Seattle loaded once: the sky and the sun, the rooms lit at dusk and in the morning, the
+#     street lamps at dusk alone, and on High and Ultra alone the snow's glints and the snowfall in overcast;
 #   - day after any light is day as it was, with one sun and at most one snowfall after repeated changes;
-#   - the snowfall follows the game's own chase and free cameras, then two others standing for the scope and the heli's, and
-#     goes with the light, the preset and the map;
+#   - the snowfall follows the game's own chase and free cameras, then two others standing for the scope and the heli's, a
+#     little before each, stays out of the secret buildings, and goes with the light, the preset and the map;
 #   - the V3 study (v3/winter.gd), set up as its launcher does: the city's dusk, morning and overcast match its environment,
 #     sky and sun property by property; it is the same whatever light the map was in, with one snowfall; and the map's own
 #     light comes back when it leaves;
@@ -19,16 +19,20 @@ const SettingsScript = preload("res://scripts/settings.gd")
 const Sun = preload("res://scripts/sun.gd")
 const Winter = preload("res://v3/winter.gd")
 const Scratch = preload("res://tools/scratch.gd")
+const StreetDetail = preload("res://scripts/street_detail.gd")
+const VisualCells = preload("res://scripts/visual_cells.gd")
 
 const LIGHTS := ["day", "dusk", "morning", "overcast"]
 ## The James Street run, which the V3 study rides.
 const RUN := "First Hill to Smith Tower"
 
-## Reads how far the snowfall stands from the viewport's camera once every other node has had its frame, as the renderer does.
+## Reads the viewport's camera and how far the snowfall stands from it once every other node has had its frame, as the
+## renderer does.
 class Probe extends Node:
 	var flakes: Node3D
 	var camera: Camera3D
 	var off := Vector3.INF
+	var faces := Vector3.ZERO  # the way the camera looks
 
 	func _ready() -> void:
 		process_priority = 1000
@@ -36,6 +40,7 @@ class Probe extends Node:
 	func _process(_delta: float) -> void:
 		camera = get_viewport().get_camera_3d()
 		off = flakes.global_position - camera.global_position
+		faces = -camera.global_basis.z
 
 
 var _ok := true
@@ -148,7 +153,8 @@ func _bad(city: Node3D, p: String, light: String) -> Array:
 	if not is_equal_approx(sun.shadow_opacity, 0.5 if light == "overcast" else 1.0): bad.append("shadow opacity")
 	var rays: Vector3 = CityLight.MORNING_RAYS.normalized() if light == "morning" else -Sun.toward(Sun.for_map("seattle"))
 	if rad_to_deg((-sun.global_basis.z).angle_to(rays)) > 0.01: bad.append("sun direction")
-	if _rooms(city) != (CityLight.ROOMS[light] if rich and light in ["dusk", "morning"] else [0.05, 0.0]): bad.append("rooms %s" % [_rooms(city)])
+	if _rooms(city) != (CityLight.ROOMS[light] if light in ["dusk", "morning"] else [0.05, 0.0]): bad.append("rooms %s" % [_rooms(city)])
+	if city.get_node(VisualCells.NODE).get_node(StreetDetail.NODE).lamps_lit != (light == "dusk"): bad.append("street lamps")
 	if rich and _glint(city) != SnowSurface.LIGHTS[light].pr_glint: bad.append("glints")
 	if not rich and city.get_node_or_null(SnowSurface.NODE) != null: bad.append("snow surface")
 	if _flakes(city).size() != (1 if rich and light == "overcast" else 0): bad.append("%d snowfalls" % _flakes(city).size())
@@ -174,8 +180,30 @@ func _snowfall_checks(city: Node3D) -> void:
 			cam.global_position = at
 			await process_frame
 			await process_frame
-			followed.append(probe.camera == cam and probe.off.is_equal_approx(Vector3.UP * CityLight.FLAKES_UP_M)
-					and flakes.global_basis.is_equal_approx(Basis()))
+			var ahead := Vector3(probe.faces.x, 0.0, probe.faces.z) * CityLight.FLAKES_AHEAD_M
+			followed.append(probe.camera == cam and probe.off.distance_to(Vector3.UP * CityLight.FLAKES_UP_M + ahead) < 0.001
+					and flakes.global_basis.is_equal_approx(Basis()) and flakes.visible)
+	# Each secret building at its middle lamp and at its doors, one of which has nothing of its own overhead. The Needle's lamps
+	# hang over its open deck.
+	var secrets: Node = city.get_node("Secrets")
+	ride.use_camera(heli)
+	for b: Dictionary in secrets.buildings:
+		var middle: Vector3 = secrets._lamps[b.id].global_position
+		var lamps: Array = b.lamps.map(func(q: Array) -> Vector3: return Vector3(q[0], q[1], q[2]))
+		lamps.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.distance_to(middle) < q.distance_to(middle))
+		var snows := []
+		for at: Vector3 in [lamps[0]] + b.doors.map(func(d: Dictionary) -> Vector3: return Vector3(d.at[0], d.at[1], d.at[2])):
+			heli.global_position = at
+			await process_frame
+			await process_frame
+			snows.append(flakes.visible)
+		_check("%s: snow at its middle lamp %s, at its doors %s" % [b.name, snows[0], snows.slice(1)],
+				snows[0] == (b.id == "space_needle") and snows.slice(1).has(true))
+	heli.global_position = Vector3(-1200, 90, -700)
+	await process_frame
+	await process_frame
+	_check("and snow again outside", flakes.visible)
+	ride.use_camera(ride.chase)
 	probe.free()
 	_check("one snowfall follows the chase, free, scope and heli cameras and the chase again: %s" % [followed],
 			not followed.has(false) and _flakes(city) == [flakes] and not ride.chase.is_ancestor_of(flakes))
