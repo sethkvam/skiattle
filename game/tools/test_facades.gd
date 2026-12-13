@@ -6,7 +6,9 @@
 #      on masonry and curtain walls on both sides of the world's origin, holds and arches;
 #   4. every building tile of seattle.tscn against its glb, in any order, since the importer sorts the vertices: as many of
 #      each UV and colour, and SAMPLES_PER_TILE vertices where and how the glb has them; every class and ID valid, and
-#      class and colour agreeing on every wall. It prints the buildings' vertex memory;
+#      class and colour agreeing on every wall, no vertex's attributes compressed (Godot would quantise every ID to
+#      16 bits) and every tile's .import asking for that. A building of class 0, one of 50_export_engine.py's NAMED
+#      rows no landmark module rebuilt, is allowed and drawn as a landmark: neutral. It prints the buildings' vertex memory;
 #   5. opening centres worked from a wall's exported normal, as a site beside the city has it, fall within SAME_M of the
 #      ones worked from the imported mesh, whose normals the shader has;
 #   6. the scene's materials: the _facade landmarks have their own, neutral one, and no UVs.
@@ -18,6 +20,7 @@ const Scratch = preload("res://tools/scratch.gd")
 
 const SHADER := "res://shaders/building.gdshader"
 const UNIFORMS := ["snow", "glass", "landmark", "lit_fraction", "lit_energy", "interiors", "pane_wobble"]
+const FORCE_UNCOMPRESSED := "meshes/force_disable_compression=true"
 const REBUILD := "rebuild with (cd pipeline && ../.tools/env/bin/python 50_export_engine.py --buildings-only) && make import city-scene"
 ## IDs and their (u, v) for class 4, as pipeline/building_id.py's encode() gives them: small ones, each side of U's 16 bits
 ## and of a float32's 2^24, the highest OSM way in the map, and the first and last of the IDs made from a centroid.
@@ -153,8 +156,11 @@ func _tiles() -> void:
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
 	var ids := {}
 	var by_class := [0, 0, 0, 0, 0]
-	var n := {"vertices": 0, "bytes": 0, "no_uv": 0, "pairs": 0, "sampled": 0, "lost": 0, "class": 0, "wall": 0, "walls": 0, "apart": 0.0}
+	var n := {"vertices": 0, "bytes": 0, "no_uv": 0, "pairs": 0, "sampled": 0, "lost": 0, "class": 0, "wall": 0, "walls": 0, "apart": 0.0,
+			"compressed": 0, "unpinned": 0}
 	for tile in manifest.buildings:
+		if not FileAccess.get_file_as_string(String(tile.path) + ".import").contains(FORCE_UNCOMPRESSED):
+			n.unpinned += 1
 		var glb := _glb(tile.path)
 		var root: Node = (load(tile.path) as PackedScene).instantiate()
 		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
@@ -165,12 +171,14 @@ func _tiles() -> void:
 	_check("meshes without their glb's count of each UV and colour: %d" % n.pairs, n.pairs == 0)
 	_check("%d vertices sampled, %d of them without one in the glb in the same place, with the same UV and colour and a normal that stored_normal() makes theirs"
 			% [n.sampled, n.lost], n.sampled > 0 and n.lost == 0)
-	_check("vertices without a class from 1 to 4 and an ID: %d" % n["class"], n["class"] == 0)
+	_check("tiles whose .import lacks %s, or whose meshes Godot compressed anyway: %d, %d%s" % [FORCE_UNCOMPRESSED, n.unpinned, n.compressed,
+			"" if n.unpinned + n.compressed == 0 else ": " + REBUILD], n.unpinned == 0 and n.compressed == 0)
+	_check("vertices without a class from 0 to 4 and an ID: %d" % n["class"], n["class"] == 0)
 	_check("wall vertices whose class and openings disagree: %d" % n.wall, n.wall == 0)
 	_check("%d walls' openings from their exported normals, %.1f mm at most from those the imported normals give" % [n.walls, n.apart * 1000.0],
 			n.walls > 0 and n.apart < SAME_M)
-	print("  %d buildings: %d vertices on blank ones, %d on houses, %d on midrises, %d on curtain walls" % [ids.size(), by_class[1], by_class[2],
-			by_class[3], by_class[4]])
+	print("  %d buildings: %d vertices on blank ones, %d on houses, %d on midrises, %d on curtain walls, %d on named landmarks left in the tiles"
+			% [ids.size(), by_class[1], by_class[2], by_class[3], by_class[4], by_class[0]])
 	print("  building vertex memory: %.1f MB, %.1f bytes a vertex (%.1fs)" % [n.bytes / 1e6, float(n.bytes) / maxi(n.vertices, 1),
 			(Time.get_ticks_msec() - t0) / 1000.0])
 
@@ -182,6 +190,8 @@ func _tile(mesh: Mesh, glb: Dictionary, ids: Dictionary, by_class: Array, n: Dic
 		var d := RenderingServer.mesh_get_surface(mesh.get_rid(), k)
 		n.vertices += v.size()
 		n.bytes += d.vertex_data.size() + d.attribute_data.size()
+		if int(d.format) & RenderingServer.ARRAY_FLAG_COMPRESS_ATTRIBUTES != 0:
+			n.compressed += 1
 		if a[Mesh.ARRAY_TEX_UV] == null or not glb.has("TEXCOORD_0"):
 			n.no_uv += 1
 			continue
@@ -201,12 +211,12 @@ func _tile(mesh: Mesh, glb: Dictionary, ids: Dictionary, by_class: Array, n: Dic
 				cls = FacadeLayout.class_of(u)
 				var id := FacadeLayout.id_of(u)
 				ids[id] = true
-				if cls < 1 or cls > 4 or id < 1 or u != FacadeLayout.uv_of(id, cls):
+				if cls > 4 or id < 1 or u != FacadeLayout.uv_of(id, cls):
 					n["class"] += 1
 					cls = 0
 			by_class[cls] += 1
 			rgba[i] = c[i].to_abgr32()
-			if absf(nrm[i].y) < WALL_NY:
+			if absf(nrm[i].y) < WALL_NY and cls != FacadeLayout.CLASS_LANDMARK:  # a named landmark has its own style
 				var alpha := c[i].a
 				if (cls == FacadeLayout.CLASS_CURTAIN) != (alpha > FacadeLayout.CURTAIN_OVER) \
 						or (cls == FacadeLayout.CLASS_BLANK) != (alpha < FacadeLayout.WINDOWS_OVER):

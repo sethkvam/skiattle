@@ -216,6 +216,33 @@ def export_glb(meshes, path):
     return False
 
 
+def pin_import(glb, params):
+    """Make Godot import `glb` with `params` ({"meshes/force_disable_compression": "true"}), whatever the importer's
+    defaults say and whether or not the file has an .import yet. Godot fills in every option the file leaves out, and
+    reimports a glb whose .import changed. An existing file keeps its other lines. Returns whether anything changed."""
+    path = glb.with_name(glb.name + ".import")
+    lines = path.read_text().splitlines() if path.exists() else ['[remap]', '', 'importer="scene"', 'type="PackedScene"']
+    if "[params]" not in lines:
+        lines += ["", "[params]", ""]
+    changed = False
+    for key, value in params.items():
+        want = f"{key}={value}"
+        at = lines.index("[params]") + 1
+        end = next((i for i in range(at, len(lines)) if lines[i].startswith("[")), len(lines))
+        have = [i for i in range(at, end) if lines[i].startswith(key + "=")]
+        if have and lines[have[0]] != want:
+            lines[have[0]] = want
+            changed = True
+        elif not have:
+            while end > at and lines[end - 1] == "":
+                end -= 1
+            lines.insert(end, want)
+            changed = True
+    if changed or not path.exists():
+        path.write_text("\n".join(lines) + "\n")
+    return changed
+
+
 def lathe(ax_e, ax_n, rows, apex=None, seg=48):
     """Surface of revolution about the vertical axis at (ax_e, ax_n): rows of (Godot y,
     radius) from bottom to top, optionally closed by an apex at Godot y. Faces point to

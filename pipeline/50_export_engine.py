@@ -58,8 +58,8 @@ from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT
                     WORK, XMAX, SHORE_BAND_M, PUGET_MSL, engine_y, structure_scale, structure_top,
                     XMIN, YMAX, YMIN)
 from lidarkit import pier_deck  # noqa: E402
-from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, merge, polygon_mesh, prism,  # noqa: E402
-                     wall_panel)
+from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, merge, pin_import,  # noqa: E402
+                     polygon_mesh, prism, wall_panel)
 import building_id  # noqa: E402
 import campus  # noqa: E402
 import downtown  # noqa: E402
@@ -298,6 +298,13 @@ def facade(b):
 HANGING = {"roof": 1.0, "carport": 1.0, "bridge": 5.0}
 
 
+# Godot's importer quantises a mesh's UVs to 16 bits when it compresses its attributes, which it does for a mesh
+# without tangents: every building ID would come back changed. force_disable_compression keeps TEXCOORD_0 a float32
+# (building_id.py), and test_facades.gd reads it back. ensure_tangents stays on: its tangents (4 of a vertex's 32 bytes)
+# are a known cost of Godot 4.7.2, not something to turn off.
+BUILDING_IMPORT = {"meshes/force_disable_compression": "true"}
+
+
 def building_tiles(b, k, tower_scale, modelled):
     """modelled: rows (bool array) that venues.py rebuilds; they and the water tower are left out. Every vertex of
     a building carries its class and ID (building_id.encode); a canopy's fascia is a blank wall, so that is its class."""
@@ -330,6 +337,7 @@ def building_tiles(b, k, tower_scale, modelled):
         for label in ("tall", "low"):
             f = ASSETS / "buildings" / f"{label}_{tx}_{ty}.glb"
             if export_glb({kk: v for kk, v in out.items() if f"_{label}_" in kk}, f):
+                pin_import(f, BUILDING_IMPORT)
                 files.append({"path": f"res://assets/buildings/{f.name}", "kind": label})
     return files
 

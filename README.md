@@ -312,13 +312,24 @@ Street (below). It comes from the building's class and ID, so it is the same on 
 
 Masonry floors are 3.4 m. Windows show a room behind the glass up close, flat panes further off and their mean tone at
 distance. A brick wall's openings are arched where the red of its facade colour is over 1.12 times its blue, before any
-tint. The rooms' lights add nothing until V6 sets `lit_energy`. The hand-modelled landmarks (the 15 `_facade` meshes) have
-a material of their own with `landmark` on: their own wall colours and panes, and no tints, arches, brick or sills.
+tint. The rooms' lights add nothing until V6 sets `lit_energy`; `seattle.gd` keeps both materials and
+`set_facade_light(lit_fraction, lit_energy)` sets them without walking a mesh. The hand-modelled landmarks (the 15 `_facade`
+meshes) have a material of their own with `landmark` on: their own wall colours and panes at every distance, flat as before
+V5, and no tints, arches, brick, sills, recess, reveal, frame, sash bar, room or pane tilt.
+
+**Presets.** The rooms behind the panes (`interiors`, a ray against a box for each pixel of a near window) and each pane's
+tilt (`pane_wobble`) are on at High and Ultra and off at Low and Medium, which keep the built scenes' flat windows
+(`Settings.FACADE_DETAIL`, by the shadow quality that tells the presets apart). `Settings.apply_map()` sets them on the city
+whenever a preset is applied, and `seattle.gd` sets them in `_ready()` so a city entering the tree under Low never draws a room.
 
 **Class and ID.** `building_id.py` writes both into each vertex's UV. The ID is the OSM way, up to 1,568,982,153 here, and
 for the 481 rows without one a number made from the centroid. A float32 holds whole numbers only to 2^24, so U has the
 ID's low 16 bits and V the rest, times 8, plus the class. The lidar tiers of a tower share their footprint's ID, and an
-OSM `building:part` takes the ID of the outline it lies in (56 rows). The 236 tiles hold 274,826 IDs.
+OSM `building:part` takes the ID of the largest outline it lies in (56 rows), as does what the parts leave of an outline and
+of an outline inside a larger one, so a remainder and its parts never split across two IDs. The export refuses a way at or over
+the 0x60000000 where the centroid IDs start, and two buildings that come to one ID. `pipeline/test_building_id.py` (in
+`tools/test_tools.sh`) holds both on fixtures: tiers, parts, nested outlines, relations, reordered rows, the range guard and
+the encoding. The 236 tiles hold the IDs of the buildings in them.
 
 **The window grid.** `game/scripts/facade_layout.gd` has its numbers and gives any wall's bays, floors and opening
 centres. The walker climbs by it and the street kits are to hang on it. The shader and the CPU preview hold copies,
@@ -327,7 +338,12 @@ Godot stores, in two 16-bit numbers: 0.00003 rad out moves a window 0.3 m on a w
 
 **Cost.** The UVs take the buildings' vertices from 16 to 32 bytes, 191.1 MB to 382.2 MB over 11,942,623 of them, because
 Godot's importer no longer compresses these meshes once they carry them. 47.8 MB of it is tangents, which the importer
-adds to a mesh with UVs and this shader doesn't read. The glbs grow from 414.0 MB to 509.7 MB, with positions, normals
+adds to a mesh with UVs and this shader doesn't read. That is a known cost of Godot 4.7.2, not something to turn off:
+`meshes/ensure_tangents=false` makes the importer compress the mesh's attributes, which quantises every integer UV to 16 bits and
+corrupts every ID, and `meshes/force_disable_compression=true` still allocates the 32 bytes a vertex with the tangent bit set.
+`50_export_engine.py` therefore writes `force_disable_compression=true` into each building tile's `.import` (`meshkit.pin_import()`,
+whatever the importer's defaults are, and over the value an earlier build left), and `test_facades.gd` fails on a tile whose `.import`
+lacks it or whose surface Godot compressed. The glbs grow from 414.0 MB to 509.7 MB, with positions, normals
 and colours the same to the byte, and the scene's 236 building collision shapes are the same too.
 
 Known limits: the finishes are drawn by lot, not surveyed. OSM's `building:material` picks a building's class and colour but
