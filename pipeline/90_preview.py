@@ -9,6 +9,8 @@ Godot's filmic tonemap. The look is approximate. The camera and geometry are
 exact, so this is the check that every view is clear before anyone renders it.
 
 usage: 90_preview.py [scale] [file ...]   -> data/out/preview/<file>
+       90_preview.py --sites x,z,radius[,name] ...   -> data/out/preview/sites_<name>.png: the street sites
+           (57_street_sites.py) round a Godot point, over the same geometry seen from above, and their counts
 """
 import json
 import math
@@ -395,8 +397,88 @@ def render(scene, look, shot, scale):
     return img, stats
 
 
+# ---------------------------------------------------------------- sites ------
+
+def site_plan(scene, x, z, r, px=1400):
+    """A square of the city from straight above, north up, with the street sites drawn on it: green walls took a
+    site (yellow where its clearance is uncertain), red ones were turned down, blue rings are the roofs' free
+    circles, and the grey grid is the cells. Returns the image and {what: count} over the square."""
+    from collections import Counter
+    from PIL import ImageDraw
+    folder = GAME / "assets" / "street_sites"
+    cell = json.loads((folder / "index.json").read_text())["cell_m"]
+    scene.build(np.array([x, 0.0, z]))
+    u = (np.arange(px) + 0.5) / px * 2 - 1
+    X, Z = np.meshgrid(x + r * u, z + r * u)
+    d = np.tile(np.array([[0.0, -1.0, 0.0]]), (px * px, 1))
+    t, prim, n = scene.cast(np.column_stack([X.ravel(), np.full(px * px, 3000.0), Z.ravel()]), d)
+    g = np.where(np.isfinite(t), scene.G[prim], SOUND)
+    j = np.clip(((X.ravel() - scene.ip[0]) / scene.sp).round().astype(int), 0, scene.color.shape[1] - 1)
+    i = np.clip(((Z.ravel() - scene.ip[1]) / scene.sp).round().astype(int), 0, scene.color.shape[0] - 1)
+    rgb = scene.color[i, j].astype(float)
+    rgb[g == BUILDING] = (150, 152, 158)
+    rgb[np.isin(g, [LANDMARK, BRIDGE])] = (186, 160, 130)
+    rgb[np.isin(g, [SOUND, LAKE])] = (71, 97, 112)
+    rgb *= np.clip(0.62 + 0.45 * (n @ np.array([-0.45, 0.77, -0.45])), 0.45, 1.0)[:, None]
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8).reshape(px, px, 3))
+    draw, s = ImageDraw.Draw(img), px / (2 * r)
+
+    def at(a, b):
+        return (a - x + r) * s, (b - z + r) * s
+
+    def wall(a, b, nx, nz, w, colour):
+        h = w / 2 - 0.3
+        draw.line([at(a - nz * h, b + nx * h), at(a + nz * h, b - nx * h)], fill=colour, width=4)
+        draw.line([at(a, b), at(a + 3 * nx, b + 3 * nz)], fill=colour, width=2)
+
+    lo = [int((c - r) // cell) for c in (x, z)]
+    hi = [int((c + r) // cell) for c in (x, z)]
+    for k in range(lo[0], hi[0] + 1):
+        draw.line([at(k * cell, z - r), at(k * cell, z + r)], fill=(120, 124, 132))
+    for k in range(lo[1], hi[1] + 1):
+        draw.line([at(x - r, k * cell), at(x + r, k * cell)], fill=(120, 124, 132))
+
+    def inside(a, b):
+        return abs(a - x) <= r and abs(b - z) <= r
+
+    count, rejects = Counter(), PREVIEW / "street_sites_rejects.json"
+    if rejects.exists():
+        for a, b, why, w, nx, nz in json.loads(rejects.read_text()):
+            if inside(a, b):
+                count[why] += 1
+                wall(a, b, nx, nz, w, (214, 48, 49))
+    else:
+        print("no street_sites_rejects.json: run 57_street_sites.py --rejects ../data/out/preview/street_sites_rejects.json", flush=True)
+    for cx in range(lo[0], hi[0] + 1):
+        for cz in range(lo[1], hi[1] + 1):
+            f = folder / f"cell_{cx}_{cz}.json"
+            got = json.loads(f.read_text()) if f.exists() else {"sites": [], "roofs": []}
+            for q in got["roofs"]:
+                if inside(q["at"][0], q["at"][2]):
+                    count["roofs"] += 1
+                    (a, b), w = at(q["at"][0], q["at"][2]), q["radius_m"] * s
+                    draw.ellipse([a - w, b - w, a + w, b + w], outline=(40, 110, 200), width=2)
+            for q in got["sites"]:
+                if inside(q["at"][0], q["at"][2]):
+                    count["sites"] += 1
+                    count["uncertain"] += q["uncertain"]
+                    wall(q["at"][0], q["at"][2], *q["normal"], q["width_m"], (214, 170, 20) if q["uncertain"] else (20, 140, 60))
+    return img, dict(count.most_common())
+
+
 def main():
     args = sys.argv[1:]
+    if args[:1] == ["--sites"]:
+        scene = Scene()
+        scene.trees = []            # their crowns would hide the walls
+        PREVIEW.mkdir(parents=True, exist_ok=True)
+        for k, spot in enumerate(args[1:]):
+            x, z, r, *name = spot.split(",")
+            f = PREVIEW / f"sites_{name[0] if name else k}.png"
+            img, count = site_plan(scene, float(x), float(z), float(r))
+            img.save(f)
+            print(f"{f.name}: {count}", flush=True)
+        return
     scale = float(args.pop(0)) if args and args[0].replace(".", "").isdigit() else 0.5
     shots = json.loads((GAME / "captures.json").read_text())
     if args:
