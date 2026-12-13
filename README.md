@@ -3790,6 +3790,81 @@ For stills set `V3_FRAMES` to a fresh absolute directory, add `--fixed-fps 60` b
 Each run saves six chase views and Kerry Park from `captures.json`. For video use `--fixed-fps 30`
 and omit `stills` to save 1,800 JPEGs. Encode at 30 fps. Keep capture separate from timing.
 
+### Repeating both descents (V9)
+
+`tools/v3_compare.py` turns the commands above into one pass over both routes. It runs `game/v3/descent.gd` as it
+stands, so the launcher and the shipped game are unchanged. For James Street and for Interlaken (`carve`, both
+sides of the road) it runs stage 0 and stage 5 twice at High, 1920 × 1080: first uncaptured in real time, then at
+`--fixed-fps 30` with `V3_FRAMES` set, which saves 1,800 JPEGs. The timing runs never set `V3_FRAMES`, and the two
+kinds never share a process. One run at a time, in a fixed order (timing, then video; James before Interlaken;
+stage 0 before stage 5), with the elapsed time of each run printed.
+
+```sh
+# Mac, from the checkout root, after tools/link_main_data.sh and a passing python3 -I tools/check_scenes.py
+python3 -I tools/v3_compare.py --out "$TMPDIR/v3/baseline"                 # both routes, stages 0 and 5, timed and recorded
+python3 -I tools/v3_compare.py --light morning --preset high --only-timing # one light, no recording
+python3 -I tools/v3_compare.py --routes james --only-video                 # recordings only, kept apart from any timing pass
+python3 -I tools/v3_compare.py --production --out "$TMPDIR/v3/prod-before" # stage 0, no v3/winter.gd: the benchmark for V10-V16
+python3 -I tools/v3_compare.py report "$TMPDIR/v3/baseline"                # summarise a saved pass again, offline
+python3 -I tools/v3_compare.py compare "$TMPDIR/v3/prod-before" "$TMPDIR/v3/prod-after"   # B against A, offline (also --compare A B)
+```
+
+```sh
+# Windows (your-desktop), Git Bash, checkout D:\dev\skiattle; everything on D:, nothing written to C:
+cd /d/dev/skiattle
+. .tools/windows.env                              # TMP, TEMP, TMPDIR, caches and $GODOT on D: (Windows, above)
+tools/link_main_data.sh && python3 -I tools/check_scenes.py
+python3 -I tools/v3_compare.py --out D:/captures/v3/win-baseline --godot "$GODOT"
+python3 -I tools/v3_compare.py compare D:/captures/v3/mac-baseline D:/captures/v3/win-baseline   # adapters differ: it says so
+```
+
+`--godot` defaults to `$GODOT`, then to what `tools/godot.sh` finds. `--out` must be a folder that doesn't exist or is
+empty: a pass is written once, and a second run into it stops before Godot starts. The default is a timestamped
+folder under the temp directory, and a folder inside the checkout is refused unless git ignores it, so no frame or log
+reaches git. Each pass holds `pass.json` (commit, dirty flag, Godot version, platform, preset, light, resolution),
+`timing/` and `video/` with a log, a `.run.json` (exit code, wall seconds, timeout) and, for a recording, its frames
+folder per run (`james-s0`, `interlaken-s5`, ...), then `report.md` and `report.json`. `--light` takes `dusk` (the
+default for V3 stages), `morning` or `overcast`; it also sets `SKIATTLE_LIGHT` for V6. `--timeout` defaults to 300 s
+for a timing run and 900 s for a recording, both choices of this tool. `--stages` picks other stages;
+`--keep-going` rides on past a failed run, where the default stops at the first.
+
+The report gives, per run, the adapter, load ms, median, p95, the worst of the six ten-second p95s, Godot's static and
+video memory in MB (10^6 bytes; the counters can overlap on unified memory), and for a recording the frames saved. It
+lists the six checkpoint samples (tick, `s` along the line and position) of each route, and sets stage 5 against
+stage 0, and each timed run against its recorded twin, **sample by sample within 1 physics tick**. The route drift
+(the largest position gap and the largest gap in `s`) comes out on its own line, apart from the frame-time deltas: a
+ride that parted from its twin is another ride, and its frame times answer another question. Over `--max-drift`
+(1 m, a choice of this tool) the line reads `DRIFT`; `--fail-on-drift` makes that exit 1. Memory and frame times
+still show for a drifted pair, so read them with the drift beside them. Repeat a noisy pair as separate passes and
+compare those; one pass holds one run of each.
+
+A run fails with its reason, and the pass exits 1:
+
+- **Script error**: `SCRIPT ERROR:`, `Parse Error:`, `Compile Error:` or `Failed to load script` in the log (the
+  markers `tools/godot.sh` uses), or one of `descent.gd`'s own `ERROR:` lines.
+- **Timeout or non-zero exit**: Godot's process group is killed at the timeout; a log that names a script error says
+  that first, with the exit code after it.
+- **Missing checkpoint or segment**: fewer than six `V3 tick=` lines (600 to 3600, each within 1 tick) in a timed or a
+  recorded log, or fewer than six `segment` lines in a timed one.
+- **Empty timing samples**: no final `V3 median_ms=` line, or a zero median or p95.
+- **Truncated recording**: a frames folder without every `0000.jpg` to `1799.jpg`, or with others beside them.
+- **Mismatched route**: a James Street log with Interlaken's `edge` samples or the reverse, or two runs of one
+  route whose course lengths differ by more than 0.01 m. Comparing passes also fails for different runs, and for a
+  different preset, light, resolution or production setting unless `--allow-mixed`. Different adapters only get a
+  note: their frame times aren't comparable.
+
+`--production` runs stage 0 alone, so `descent.gd` loads `seattle.tscn` and never `v3/winter.gd`, and leaves `--light`
+unset unless given. It is for the V10 to V16 waves: run it before and after a change, both routes, and `compare` the
+two folders. It is still `descent.gd`'s launcher, with its scratch saves and its pilot, so it times the production
+scene and settings but not a player's own start-up. `docs/V3-ROLLOUT.md`, "Handoff between agents", asks for a direct
+production path once the wave work needs one.
+
+What has run: `tools/test_v3_compare.py` (in `tools/test_tools.sh`, so in `tools/validate.sh quick`) checks the parser,
+the comparison and the command line on fixture logs and against a stub Godot, with no GPU. **No display run of this
+tool has happened yet.** The Mac and `your-desktop` commands above are unrun, so the log formats are those of
+`descent.gd`'s source, not of a saved log. A pass on either machine, and the Windows adapter's figures, remain for
+whoever runs them. `report.md` and `report.json` are derived from the saved files, and `report` prints the same text again.
+
 ## Graphics settings
 
 **Settings: graphics and sound**, under the run picker, sets the window and the look (`scripts/settings.gd`, the
@@ -5800,6 +5875,8 @@ Known limits:
   tracked ones. `uptime` isn't in Git Bash, so `validate.sh`'s lines carry no load average. `gh repo clone` leaves
   a checkout asking Git Credential Manager, whose prompt hangs a headless fetch:
   `git config --local credential.helper ""`, then `git config --local --add credential.helper "!gh auth git-credential"`.
+- The V3 descents (`tools/v3_compare.py`, "Repeating both descents (V9)") are unrun here. Their Windows commands keep every
+  output on `D:` through `.tools/windows.env`, and the measurement of V3's p95 below 16.7 ms on this machine is still open.
 - The first `--import` of a checkout logs a script error from Terrain3D's editor plugin (`double_slider.gd:25`) and
   passes on its second try.
 - With `.tools/windows.env` sourced, a 25-minute run of every capture and bench left nothing of its own on the system

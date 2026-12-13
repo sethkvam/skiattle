@@ -1,7 +1,7 @@
 #!/bin/sh
 # Integration test suite for CLI tools under tools/ (runs without Godot or map data).
 # Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
-# and check_copies.py using synthetic fixtures and a stub Godot binary.
+# check_copies.py and v3_compare.py using synthetic fixtures and a stub Godot binary.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -253,6 +253,10 @@ rc=0
 python3 -I tools/check_copies.py "$copies" >"$work/copies" || rc=$?
 check "a game constant turned into an expression exits 1" test "$rc" -eq 1
 check "it reads as no number" says "$work/copies" "course.gd has no number LINE_OVER_M"
+
+# --- tools/v3_compare.py (task V9): saved-pass fixtures for the parser and the comparison, and the whole command line
+# against a stub Godot that prints what game/v3/descent.gd prints (a timeout, a script error, a short recording)
+python3 -I tools/test_v3_compare.py >"$work/v3_compare" 2>&1 || { cat "$work/v3_compare" >&2; check "v3_compare's tests pass" false; }
 
 [ "$failed" -eq 0 ] || { echo "test_tools: failed; files in $work" >&2; exit 1; }
 rm -rf "$work"
