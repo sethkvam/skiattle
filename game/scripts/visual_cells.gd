@@ -22,7 +22,8 @@ extends Node3D
 ##  2. A provider that starts `WorkerThreadPool` tasks waits for each one (`wait_for_task_completion()`) in `cancel()`
 ##     as well as in `activate` and `discard`. A build the camera left is cancelled, and when `cancel()` returns true,
 ##     or the answer is a null result, neither `activate` nor `discard` is called for it. The provider waits for such a
-##     task itself, or Godot 4.7.2 crashes on quitting.
+##     task itself, or Godot 4.7.2 crashes on quitting. A build nobody cancelled may answer null too, and `cancel()` is
+##     also called in the middle of play, where a wait holds the frame: have tasks read `is_cancelled()` and stop early.
 
 ## Version of the coordinate contract in `metadata()`. Raise it when a key would name different ground.
 const SCHEMA_VERSION := 1
@@ -50,8 +51,12 @@ const JUMP_M := CELL_M
 ## Speed (m/s) a camera may fly at and still not have jumped. A long frame's travel is no jump.
 const JUMP_SPEED_MPS := 200.0
 ## Rank bonus (m) of a cell already held, when `max_resident` leaves out some of the cells that are wanted. A held cell
-## stays until another is nearer by more than this, so a camera dithering over a tie doesn't swap them back and forth.
+## stays until another is nearer by more than this, inside `load_m` or in the band past it, so a camera dithering over a
+## tie or over `load_m` doesn't swap them back and forth.
 const HOLD_M := CELL_M * 0.5
+## Most time (s) without a finite camera position that is counted in with the next good frame. It bounds how far the
+## camera may have come back without having jumped.
+const LOST_MAX_S := 5.0
 ## Time constant (s) of the velocity estimate, long enough to even out frames with no physics tick in them.
 const VELOCITY_SMOOTH_S := 0.25
 ## Environment variable that sets `mode` for one run: `on` or `off`.
@@ -117,7 +122,7 @@ var _camera_id := 0
 var _at := Vector2.ZERO
 var _planned_at := Vector2.ZERO
 var _planned_ahead := Vector2.ZERO
-var _lost_s := 0.0    # seconds of frames whose camera position wasn't finite, counted in with the next good one
+var _lost_s := 0.0    # seconds of frames whose camera position wasn't finite, to LOST_MAX_S, counted in with the next good one
 
 
 ## What one kind of detail shows in a cell. Extend it (`extends "res://scripts/visual_cells.gd".Provider`) and
@@ -137,7 +142,7 @@ class Provider extends RefCounted:
 	func metadata() -> Dictionary:
 		return CONTRACT
 
-	## True if the provider has anything to show in `_cell`.
+	## True if the provider has anything to show in `_cell`. A held cell whose answer turns false goes at the next plan.
 	func has_cell(_cell: Vector2i) -> bool:
 		return false
 
@@ -225,7 +230,7 @@ static func metadata() -> Dictionary:
 
 
 ## Says how `other`, a header like `metadata()`'s, disagrees with this contract, or "" if it doesn't. A file with a
-## header of its own (V14's `index.json`, with its own file `schema_version` and CRS origin) keeps the contract's four
+## header of its own (V14's `index.json`, with its `format_version` and CRS origin) keeps the contract's four
 ## keys in a `grid` dictionary, and that is what is checked; its other keys are the file's. Without a `grid`, the keys
 ## are read from `other` itself. Further keys are ignored, and numbers may come as JSON's floats.
 static func mismatch(other: Dictionary) -> String:
@@ -379,8 +384,8 @@ func active_cells(id: StringName) -> Array[Vector2i]:
 
 
 ## Asks for the cells to be planned again on the next update, as when a provider's `has_cell()` answers have changed.
-## It builds, cancels and takes down nothing itself: cells that are still wanted stay as they are, and so do other
-## providers'.
+## It builds, cancels and takes down nothing itself. That plan lets go of the cells whose answer turned false; cells that
+## are still wanted stay as they are, and so do other providers'.
 func request_replan() -> void:
 	_dirty = true
 
@@ -451,7 +456,7 @@ func _follow(cam: Node3D, delta: float) -> Vector2:
 	if not (is_finite(pos.x) and is_finite(pos.z)):
 		stats.bad_frames += 1
 		if is_finite(delta) and delta > 0.0:
-			_lost_s += delta
+			_lost_s = minf(_lost_s + delta, LOST_MAX_S)
 		return _heading()
 	var p := Vector2(pos.x, pos.z)
 	var dt := (delta if is_finite(delta) and delta > 0.0 else 0.0) + _lost_s
@@ -487,7 +492,7 @@ func _plan(ahead: Vector2) -> void:
 	_dirty = false
 	stats.plans += 1
 	var touched := 0
-	var wanted := []  # [0 inside load_m, 1 only ahead, 2 held and in no one's reach; rank (m); key]
+	var wanted := []  # [0 round the camera: inside load_m, or held inside unload_m, 1 only ahead; rank (m); key]
 	var in_reach := {}
 	for index: int in _providers:
 		var provider: Provider = _providers[index]
@@ -502,25 +507,25 @@ func _plan(ahead: Vector2) -> void:
 				if minf(near, distance_to_cell(ahead, cell)) < provider.load_m and provider.has_cell(cell):
 					var key := Vector3i(cx, cz, index)
 					in_reach[key] = true
-					# A held cell is ranked HOLD_M nearer than it is, so the cap swaps cells only for ones clearly nearer.
-					wanted.append([0 if near < provider.load_m else 1, near - (HOLD_M if _slots.has(key) else 0.0), key])
+					if not _slots.has(key):
+						wanted.append([0 if near < provider.load_m else 1, near, key])
 
-	# Held cells past unload_m go. The rest stay while there is room, after the wanted ones.
+	# Held cells past unload_m go, and so do those the provider no longer has. The rest are ranked HOLD_M nearer than they
+	# are, on both sides of load_m, so the cap swaps cells only for ones clearly nearer.
 	_leaving.clear()
 	for key: Vector3i in _slots.keys():
 		touched += 1
-		if in_reach.has(key):
-			continue
 		var t: Ticket = _slots[key]
 		var near := distance_to_cell(_at, t.cell)
-		if minf(near, distance_to_cell(ahead, t.cell)) > t.provider.unload_m:
-			_release(t)
-		else:
-			wanted.append([2, near - HOLD_M, key])
+		if not in_reach.has(key):
+			if minf(near, distance_to_cell(ahead, t.cell)) > t.provider.unload_m or not t.provider.has_cell(t.cell):
+				_release(t)
+				continue
+		wanted.append([0 if near <= t.provider.unload_m else 1, near - HOLD_M, key])
 	wanted.sort()  # by distance, then by key, so the order never depends on how the window was walked
 	if wanted.size() > max_resident:
 		for w: Array in wanted.slice(max_resident):
-			if w[0] < 2:
+			if in_reach.has(w[2]):
 				stats.over_cap += 1
 			if _slots.has(w[2]):
 				_release(_slots[w[2]])

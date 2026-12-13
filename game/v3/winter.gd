@@ -11,9 +11,10 @@ var tracks := MultiMesh.new()
 var previous := Vector3.INF
 var edges := [Vector3.INF, Vector3.INF]
 var plumes: Array[CPUParticles3D] = []
-## The map's SnowSurface node, and the parameters it had before this study changed them.
+## The map's SnowSurface node, the parameters it had before this study changed them, and whether this study attached it.
 var snow
 var map_snow := {}
+var brought_snow := false
 ## The sun's own direction, which overcast keeps and the other lights turn away from.
 var sun_basis
 
@@ -276,9 +277,11 @@ func _facades(scene: Node3D, light: String) -> void:
 
 # The map's snow surface (scripts/snow_surface.gd), dressing every terrain pixel as this study did before the
 # snow_mask, whatever the graphics preset: it attaches one on Low and Medium, where seattle.gd doesn't, and pins it so
-# Settings leaves it be. The map's parameters go back on and the pin comes off when this node leaves.
+# Settings leaves it be. When this node leaves, the map's parameters go back on and the pin comes off, and a surface this
+# study attached goes too unless the preset now wants one.
 func _snow(scene: Node3D, light: String) -> void:
 	if snow == null:
+		brought_snow = scene.get_node_or_null(SnowSurface.NODE) == null
 		snow = SnowSurface.attach(scene)
 		map_snow = snow.params.duplicate()
 		snow.pinned = true  # the study wears the snow on Low and Medium too: Settings leaves a pinned surface be
@@ -290,3 +293,15 @@ func _exit_tree() -> void:
 	if is_instance_valid(snow):
 		snow.pinned = false
 		snow.set_light_params(map_snow)
+		if brought_snow and not _preset_wants_snow(snow):
+			# The map is in the middle of letting this node go, and can't let another go until it has.
+			_detach_snow.call_deferred(snow)
+
+static func _preset_wants_snow(surface: Node) -> bool:
+	var settings := surface.get_node_or_null("/root/Settings") if surface.is_inside_tree() else null
+	return settings != null and settings.wants_snow_surface(settings.values)
+
+# Static, since the study may be gone by now. So may the surface, with its map or by a preset change; or it may be wanted again.
+static func _detach_snow(surface) -> void:
+	if is_instance_valid(surface) and surface.is_inside_tree() and not surface.pinned and not _preset_wants_snow(surface):
+		SnowSurface.detach(surface.get_parent())

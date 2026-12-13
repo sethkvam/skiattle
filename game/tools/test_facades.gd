@@ -42,7 +42,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
-	Scratch.saves()
+	var settings := get_root().get_node_or_null("Settings")
+	if _check("Settings autoload present", settings != null):
+		settings.path = Scratch.saves().path_join("settings.json")  # so nothing here saves over the player's own
 	_identity()
 	_shader()
 	_fixtures()

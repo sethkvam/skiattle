@@ -233,8 +233,12 @@ func _fallback_checks(code: String) -> void:
 	empty.free()
 
 
+## Whatever the player's saved settings or SKIATTLE_PRESET say, Seattle loads here on High, and nothing is saved over them.
 func _map_checks() -> void:
-	Scratch.saves()
+	var settings = get_root().get_node("Settings")
+	settings.path = Scratch.saves().path_join("settings.json")
+	settings.values = SettingsScript.preset_values("high")
+	settings.apply()
 	var packed: PackedScene = load("res://seattle.tscn")
 	var city: Node3D = packed.instantiate()
 	var own: Resource = city.get_node("Terrain3D").material
@@ -300,12 +304,17 @@ func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 	settings.apply()
 	_check("and a preset change leaves it", city.get_node_or_null(SnowSurface.NODE) == study and study.is_dressed())
 	winter.free()
-	settings.apply()
-	_check("until the study leaves: plain ground again", city.get_node_or_null(SnowSurface.NODE) == null and terrain.material == own and _state(own) == before)
+	await process_frame
+	_check("until the study leaves: plain ground again, with no preset change", city.get_node_or_null(SnowSurface.NODE) == null and terrain.material == own and _state(own) == before)
+	winter = Winter.new()
+	city.add_child(winter)
+	await winter._snow(city, "dusk")
 	settings.values = SettingsScript.preset_values("high")
 	settings.apply()
+	winter.free()
+	await process_frame
 	var back: Node = city.get_node_or_null(SnowSurface.NODE)
-	_check("High: dressed again", back != null and back.is_dressed() and _param(terrain.material, "pr_everywhere") == 0.0)
+	_check("a study begun on Low that leaves on High: the map keeps the surface, its parameters as they were", back != null and back.is_dressed() and _param(terrain.material, "pr_everywhere") == 0.0)
 
 
 ## Terrain heights every 1.5 km across the city, as one array.

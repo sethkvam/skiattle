@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V3, V9
-Branch: fix/v12-visual-cells-review
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -80,3 +80,17 @@ Checks, with each run's last line:
 - `test_visual_cells.gd`: 12 runs in a row and 18 more, six at a time, all PASS. With `HOLD_M` at 0 the dithering test fails
   (96 built, 96 taken down), so it does test fix 5.
 - No display run, and no ride code touched, so no `make rides`.
+
+### 2026-12-12 — Wave 1 integration
+
+Merged into `chore/v3-rollout-review` with V10, V5 and V14.
+
+- **The band holds under the cap.** Cells held between `load_m` and `unload_m` were ranked after every wanted one, so a binding cap
+  swapped them each time the camera crossed `load_m`. They now rank at their distance less `HOLD_M` among the cells round the
+  camera. New test: `load_m` 160, `unload_m` 224, no prefetch, a cap of 28, the camera going between (27, 32) and (37, 32). It builds and
+  takes down nothing in 24 plans; the old ranking built 71 and took down 72.
+- Time without a camera position counts for at most 5 s, and a held cell whose `has_cell()` turns false goes at the next plan. Both
+  are tested, and both tests fail on the old code.
+- The README says what a provider owes a worker task that answers null, and that `cancel()` is also called in the middle of play.
+- `test_visual_cells.gd` reads V14's real `index.json` where a checkout has one: `mismatch()` is "" for the index and for a tile, and the
+  masks name 51,290 cells in 396 tiles.

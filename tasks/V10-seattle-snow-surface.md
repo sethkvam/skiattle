@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Look
 Needs: V3, V9
-Branch: fix/v10-snow-surface-review
+Branch: chore/v3-rollout-review
 
 ## Task
 
@@ -113,3 +113,14 @@ Checks, last lines as run:
 
 The third box stays open. The frame cost in the README is measured with the surface forced on Low; Low and Medium no longer
 ship it.
+
+### 2026-12-12 — Wave 1 integration
+
+Merged into `chore/v3-rollout-review` with V12, V5 and V14.
+
+- `test_snow.gd` points `Settings.path` at its scratch folder and applies High before it loads Seattle, so it passes whatever the
+  player saved and under `SKIATTLE_PRESET=low`.
+- `winter.gd` takes the surface away when it leaves, if it attached it and the preset then doesn't want one. Before, plain ground came
+  back only at the next preset change. It goes in a deferred call, since the map can't drop a child while it is dropping the study.
+  Tested both ways: a study that leaves on Low, and one begun on Low that leaves on High.
+- `SKIATTLE_PRESET=low tools/validate.sh --only snow`: `validate: partial: 1 steps passed in 18 s, load 3.98`.
