@@ -105,12 +105,12 @@ run_step() { # run_step <name> <command...>: a step that isn't Godot
 	echo "    $name in $(elapsed "$t0")"
 }
 
-sound_same() { # the rides with and without the sound layer, frame for frame
-	if ! cmp "$logdir/sound_on.trace" "$logdir/sound_off.trace"; then
-		echo "validate: the sound layer moved the ride: $logdir/sound_on.trace against sound_off.trace"
+same_ride() { # same_ride <trace> <what>: the rides with and without it, <trace>_on.trace and <trace>_off.trace, frame for frame
+	if ! cmp "$logdir/$1_on.trace" "$logdir/$1_off.trace"; then
+		echo "validate: $2 moved the ride: $logdir/$1_on.trace against $1_off.trace"
 		return 1
 	fi
-	echo "ride trace the same with and without sound: $(wc -l <"$logdir/sound_on.trace" | tr -d ' ') frames"
+	echo "ride trace the same with and without $2: $(wc -l <"$logdir/$1_on.trace" | tr -d ' ') frames"
 }
 
 run_godot() { # run_godot <name> <timeout-s> <args...>
@@ -315,11 +315,17 @@ if [ "$mode" = all ]; then
 	# Seattle's snow surface (task V10): the mask on the exporters' colours, the splice, its teardown and its fallbacks,
 	# and the preset switch: about 20 s, most of it loading Seattle and Baker. The timeout leaves room for a loaded machine.
 	run_godot snow 300 --script res://tools/test_snow.gd
+	# The player's tracks and powder (task V11): the six profiles, the ring and the settings on a rider set by hand, the
+	# cut on Seattle's slopes, bridges, piers, roofs and a kicker, then the same two rides through the Ride node with the
+	# tracks gone: about 20 s each. The ride runs can't see the tracks: test_runs.gd takes the Ride node out.
+	run_godot snow_contact 300 --script res://tools/test_snow_contact.gd -- --trace "$logdir/snow_contact_on.trace"
+	run_godot snow_contact_off 300 --script res://tools/test_snow_contact.gd -- --off --trace "$logdir/snow_contact_off.trace"
+	run_step snow_contact_same same_ride snow_contact "the tracks"
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
 	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
 	run_godot sound_off 300 --script res://tools/test_sound.gd -- --no-sound --trace "$logdir/sound_off.trace"
-	run_step sound_same sound_same
+	run_step sound_same same_ride sound "the sound layer"
 	run_godot banked_slalom 300 --script res://tools/test_banked_slalom.gd
 	run_godot resort_events 900 --script res://tools/test_resort_events.gd
 	run_godot heli 600 --script res://tools/test_heli.gd

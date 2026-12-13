@@ -3931,7 +3931,7 @@ These pieces are decorative. They can miss individual windows, particularly on g
 buildings, and give the rider no new footholds.
 
 Repeated pieces share meshes. Each ski samples the terrain separately. The trail holds 12,000 individual
-groove segments. A shaded centre between two raised lips suggests a cut in the snow. The lips
+groove segments (the game's own tracks, V11, stand down while the study runs). A shaded centre between two raised lips suggests a cut in the snow. The lips
 spread under sideways load and sink out of view right under the lens on a crest. Each ski leaves
 a separate plume in world space. Its size and direction depend on speed, steering, lateral slip
 and braking. Both effects stop in the air and on water. They leave the terrain and grip unchanged.
@@ -4325,6 +4325,52 @@ adds the others. The ski areas keep their plain snow until V16. Known limits: th
 roofs, decks, bridges and built features keep their flat snow, and the colour map's 2 m steps still show at the edge of a
 plaza or a road.
 
+### Tracks and powder (V11)
+
+On High and Ultra the player cuts tracks in Seattle's snow and throws powder off the planks, on every run and in free-ride.
+`scripts/ride_setup.gd` adds one `scripts/snow_contact.gd` to the `Ride` node. After each tick of the rider's it reads where
+the rider is, the snow's normal, the speed, the steering and the brake, and writes nothing back.
+
+**The cut.** One metre of groove is a 16-vertex strip, the V3 descents' own: a shaded floor between two raised lips. A
+MultiMesh draws up to 12,000 of them, V3's count, each at least 0.22 m long: 1.3 km of a pair of
+skis' track at the shortest, 2.6 km of a board's. V3 stopped when they ran out. This is a ring, and the oldest groove makes room for
+the newest. `shaders/groove.gdshader` widens the floor and leaves the lips as they are, so one mesh serves every plank:
+
+| Profile | Tracks | Width | Where it comes from |
+|---|---|---|---|
+| `ski`, `ski_skins` | 2, 0.26 m apart | 9 cm | `plank_size`, and the skis of `rider_figure.gd`'s `build()` |
+| `splitboard_skins` | 2, 0.26 m apart | 12.5 cm | the same |
+| `snowboard`, `splitboard` | 1 | 25 cm | `rider_figure.gd`'s board |
+| `snowskate` | 1 | 21.6 cm | `rider_figure.gd`'s deck |
+
+**Where it lies.** Each groove lies on the plane the rider stands on, not on the terrain's height: from the soles, round the
+body's 0.3 m end to where it meets the slope, and down the safe margin it rides over the snow. So tracks follow bridges, piers,
+roofs and kickers, and a side slope doesn't lift one ski's out of the snow. Measured against the collision under them on five such
+surfaces, skis and board, the floors lie 0.004 m under to 0.030 m over it, for a lift of 0.025 m.
+
+**The powder.** Each ski throws V3's plume: 55 soft puffs that live 0.32 s, faster and larger with speed, sideways slip,
+steering and the brake. A board throws one, off the edge it slides towards. A landing throws a burst of 90, full size at
+the 3 m equivalent fall height a rider crashes from. The burst's sizes are choices. A pause stops the powder in the air.
+
+**Breaks.** The track stops where no plank cuts snow: in the air and from the tick of a jump's pop, on water, in a grind or a
+wall ride, in a crash and on foot. It also stops at a curb or ledge over 0.1 m. After a respawn, a helicopter drop, a lift, a walk or a change of
+profile it starts again at the new place with the old powder gone. A respawn keeps the tracks already cut; the count
+at the start of a run, a stage or a free-ride clears them.
+
+**Presets.** The tracks follow the snow surface's own rule, `Settings.wants_snow_surface()`, so Low, Medium and any mix with
+their shadows have none. A change of preset frees the meshes and particles at once, and going back to High starts with
+none laid. The V3 study (`v3/winter.gd`) draws its own tracks from the same mesh and powder, and the game's stand down while it runs.
+
+**The ride is the same with them.** `tools/validate.sh` rides First Hill to Smith Tower on skis and on the board through the
+`Ride` node, with a respawn, with the tracks and again without: every number, flag and vector the rider holds is the same over
+3,962 ticks. `test_runs.gd` takes the `Ride` node out, so the ride runs have no tracks. The emitters keep fixed seeds, since a
+`CPUParticles3D` otherwise draws one from the game's random numbers at each restart.
+
+Known limits: rivals, ghosts and other players leave no tracks, and the ski areas have none until V16. Whatever the rider
+stands on that isn't water takes the cut, an indoor floor included. A groove is straight, so on a tight bend the lips show a small step
+between two, and a wide board's floor can show a faint line there. The colours are V3's and don't change with the light until V6. Frame times
+on a moving ride have not been taken.
+
 ### The ground at 1 m
 
 The ground is surveyed at 1 m (`dem_1m.tif`) and drawn at 2 m. To see what 1 m would cost,
@@ -4521,6 +4567,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Seattle is loaded on High whatever the saved settings or `SKIATTLE_PRESET` say. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's own material back with its parameters every time; heights equal; Baker untouched | ✅ exact |
+| Tracks and powder (`test_snow_contact.gd`, task V11), read from the signal each groove sends, since headless Godot keeps no MultiMesh data: all six profiles on a rider set by hand, through a pop, the air, water, a grind, a wall ride, a crash, a walk, a respawn, a helicopter drop, a bus, a lift, a pause and a profile switch; the ring past two wraps; the four presets switched live; the node out of the tree and back; on Seattle, the cut against the collision on a side slope, a bridge, a pier, a roof and a kicker, and the V3 study; then two rides through the `Ride` node with the tracks on and off (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | Two tracks or one at the plank's width; no groove laid off the snow or across a move; 26,598 grooves in 12,000 slots, 4 nodes throughout; none on Low and Medium; -0.004 to 0.030 m over the collision; the ride's trace identical over 3,962 ticks | ✅ the trace to the last digit |
 | Near-detail cells (`test_visual_cells.gd`, task V12), on a made-up provider whose builds come late: keys on both sides of zero and on cell and tile edges; a path over a tile's corner, back, round it and a 5.7 km jump, with each update checked; where it stops, the cells up against a brute-force scan; a jump away and back with builds running; ten times the far cells; three cameras swapped in the viewport; each preset; the node leaving the tree with builds running, also eight 80 ms worker tasks in flight; a header with the contract under `grid`; camera frames that aren't numbers; a long frame that isn't a jump; `request_replan()`; a cell its provider no longer has; `is_settled()` when off; a tight cap with the camera dithering over a tie, and over `load_m`; V14's `index.json` and its masks, where the checkout has built them | One owner a cell, one of its two visuals up and every budget kept after every update; no cell rebuilt in five laps round the corner; 8 of 8 late answers thrown away; the queue stays within 64 cells; the far cells change no count; Low, Medium and leaving free every node; no cell built or taken down while dithering | ✅ |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
 | Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
