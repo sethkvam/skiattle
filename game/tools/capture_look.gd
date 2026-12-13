@@ -66,28 +66,10 @@ func _run() -> void:
 				push_error("capture_look: no %s %s (%s)" % [row[2], name, ", ".join(row[1])])
 				quit(1)
 				return
-	DirAccess.make_dir_recursive_absolute(out)
-	if out.begins_with("res://"):
-		var ignore := FileAccess.open("res://captures/.gdignore", FileAccess.WRITE)
-		if ignore == null:
-			push_error("capture_look: can't write res://captures/.gdignore (%s)" % error_string(FileAccess.get_open_error()))
-			quit(1)
-			return
-		ignore.close()
-	_settings = root.get_node("Settings")
-	_settings.path = Scratch.saves().path_join("settings.json")
-	_use(preset, lights[0])
-	_city = load("res://seattle.tscn").instantiate()
-	root.add_child(_city)
-	for i in 10:
-		await physics_frame
-	_ride = _city.get_node("Ride")
-	_cam = Camera3D.new()
-	_cam.far = 300000.0
-	_cam.keep_aspect = Camera3D.KEEP_WIDTH
-	_city.add_child(_cam)
-	Engine.max_fps = 0
-	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	if not _folder(out):
+		quit(1)
+		return
+	await _open(preset, lights[0])
 	print("capture_look: %s, %s preset, %s, loaded in %.1fs" % [RenderingServer.get_video_adapter_name(), preset, root.size, (Time.get_ticks_msec() - t0) / 1000.0])
 	for view in views:
 		_use(preset, lights[0])
@@ -115,6 +97,36 @@ func _run() -> void:
 			await _layers()
 	print("capture_look: done in %.1fs, %s" % [(Time.get_ticks_msec() - t0) / 1000.0, out])
 	quit()
+
+
+# Makes the folder `out`. One under captures/ is kept from Godot's importer.
+func _folder(out: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(out)
+	if out.begins_with("res://"):
+		var ignore := FileAccess.open("res://captures/.gdignore", FileAccess.WRITE)
+		if ignore == null:
+			push_error("capture_look: can't write res://captures/.gdignore (%s)" % error_string(FileAccess.get_open_error()))
+			return false
+		ignore.close()
+	return true
+
+
+# Loads Seattle with a camera of the tool's own, with saves and settings in a scratch folder.
+func _open(preset: String, light: String) -> void:
+	_settings = root.get_node("Settings")
+	_settings.path = Scratch.saves().path_join("settings.json")
+	_use(preset, light)
+	_city = load("res://seattle.tscn").instantiate()
+	root.add_child(_city)
+	for i in 10:
+		await physics_frame
+	_ride = _city.get_node("Ride")
+	_cam = Camera3D.new()
+	_cam.far = 300000.0
+	_cam.keep_aspect = Camera3D.KEEP_WIDTH
+	_city.add_child(_cam)
+	Engine.max_fps = 0
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 
 
 func _arg(flag: String, fallback: String) -> String:
