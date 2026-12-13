@@ -1,8 +1,8 @@
-// V4 look development, direction "photoreal": the sky a quarter of an hour after sunset.
-// Godot's PhysicalSkyMaterial goes black as the sun passes the horizon (it has no multiple scattering and
-// no ozone, which is what keeps the twilight zenith blue: Hulburt 1953), so the dusk variant paints the
-// twilight's known structure instead: the orange-to-yellow arch over the sunset, deep blue overhead, and
-// opposite the sun the pink Belt of Venus over the grey-blue band of the Earth's shadow.
+// Seattle's blue hour (scripts/city_light.gd, task V6, and the V3 study, v3/winter.gd): the sky a quarter of an hour
+// after sunset. Godot's PhysicalSkyMaterial goes black as the sun passes the horizon (it has no multiple scattering
+// and no ozone, which is what keeps the twilight zenith blue: Hulburt 1953), so this paints the twilight's known
+// structure instead: the orange-to-yellow arch over the sunset, deep blue overhead, and opposite the sun the pink
+// Belt of Venus over the grey-blue band of the Earth's shadow.
 shader_type sky;
 
 uniform vec3 sunset_dir = vec3(-0.9, 0.0, 0.4);   // horizontal, toward where the sun went down

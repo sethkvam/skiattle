@@ -26,6 +26,7 @@ const LABELS := {
 	"ao": ["Off", "Low", "Medium", "High"],
 	"ssil": ["Off", "On"],
 	"sky": ["Procedural", "Physical"],
+	"light": ["Day", "Blue hour", "Morning", "Overcast"],
 	"volume_master": VOLUME_LABELS,
 	"volume_effects": VOLUME_LABELS,
 	"volume_wind": VOLUME_LABELS,
@@ -36,9 +37,12 @@ const ROWS := [
 	["render_scale", "Render scale"], ["upscaler", "Upscaler"],
 	["msaa", "MSAA"], ["taa", "TAA"], ["screen_aa", "Screen-space AA"],
 	["shadows", "Shadow quality"], ["shadow_distance", "Shadow distance"],
-	["ao", "Ambient occlusion"], ["ssil", "Indirect light (SSIL)"], ["sky", "Sky"],
+	["ao", "Ambient occlusion"], ["ssil", "Indirect light (SSIL)"], ["sky", "Sky (by day)"],
+	["light", "Light (Seattle)"],
 	["volume_master", "Master volume"], ["volume_effects", "Effects volume"], ["volume_wind", "Wind volume"],
 ]
+## What stands in for the sun's position in Seattle in a light whose sun isn't where `sun.gd` puts it.
+const SUN_LINES := {"dusk": "Blue hour: the sun has set.\n", "morning": "Morning: a low sun in the east.\n"}
 ## Display labels for the graphics preset selector, in preset order followed by Custom.
 const PRESET_LABELS := ["Low", "Medium (as before)", "High", "Ultra", "Custom"]
 
@@ -126,7 +130,9 @@ func _refresh() -> void:
 func _show_info() -> void:
 	var s: Dictionary = settings.sun
 	var sun_line := ""
-	if not s.is_empty():
+	if s.get("map") == "seattle" and SUN_LINES.has(settings.values.light):
+		sun_line = SUN_LINES[settings.values.light]
+	elif not s.is_empty():
 		sun_line = "Sun (NOAA) on %s, %s: %.1f° up, from %.1f° true (%.1f° on the map grid).\n" % [
 				s.map.capitalize(), settings.Sun.LABEL, s.elevation, s.azimuth, s.grid_azimuth]
 	var fps := Engine.get_frames_per_second()

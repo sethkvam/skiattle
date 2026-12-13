@@ -315,6 +315,9 @@ if [ "$mode" = all ]; then
 	# Seattle's snow surface (task V10): the mask on the exporters' colours, the splice, its teardown and its fallbacks,
 	# and the preset switch: about 20 s, most of it loading Seattle and Baker. The timeout leaves room for a loaded machine.
 	run_godot snow 300 --script res://tools/test_snow.gd
+	# Seattle's light (task V6): every light on every preset, the snowfall under four cameras, the V3 study over each light,
+	# and the environment the maps share left alone by Seattle and Baker: about 20 s, half of it loading them.
+	run_godot city_light 300 --script res://tools/test_city_light.gd
 	# The sound layer's checks, then the same ride with the layer gone: it reads the rider and writes
 	# nothing to it, so frame for frame the two must be the same (test_runs.gd has no Ride node to hear).
 	run_godot sound 300 --script res://tools/test_sound.gd -- --trace "$logdir/sound_on.trace"
