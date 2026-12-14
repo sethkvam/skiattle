@@ -232,3 +232,13 @@ The rollout stacks on `chore/v3-rollout-review`. The approved decisions are in t
 
 The table's timings predate these fixes and were not repeated. Windows timing, the comparison in motion and the owner's
 decision remain open.
+
+### 2026-12-14 — Windows combined production timing on `your-desktop`
+
+Measured the merged production scene (`54dc139`, `main`) on `your-desktop` (`D:\dev\skiattle`, RTX 4070 SUPER, Ryzen 7 5800X3D,
+Windows 11, Godot 4.7-stable Vulkan Forward+, `.tools/windows.env` sourced, output on `D:`):
+
+- `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production`: James Street 2.747 ms median / 3.931 ms p95 (load 19.08 s, 2,845 MB static, 3,647 MB video); Interlaken 3.124 ms median / 4.427 ms p95 (load 18.87 s, 2,843 MB static, 3,646 MB video); 1,800 frames each, 0.00 m drift.
+- `bench.gd` all stops p50 / p95: Low 1.85 / 2.21, Medium 2.64 / 3.10, High 2.42 / 3.22, Ultra 3.09 / 4.73 ms (all `< 16.7 ms`).
+
+Box 4 remains unticked only because stage-by-stage V3 additions were timed on M3 Pro rather than separately on Windows; in-motion review and owner decision (Boxes 2 and 6) remain open.
