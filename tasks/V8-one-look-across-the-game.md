@@ -24,7 +24,7 @@ Seattle environment, shader and provider settings, rider figure colours, HUD pre
 
 - [x] Inspect the views at frames 270 and 525, an elevated roof view and an off-route block. Reverse across a cell boundary and check that fine props fade before roof silhouettes.
 - [ ] Compare the full capture.gd set and both V3 routes against the approved references. Check a free ride, map jump, dense block, forest and open hill in motion.
-- [ ] Record combined timing and memory against the shared targets on the Mac and on `your-desktop` (`D:\dev\skiattle`, writing nothing to `C:`). Document the first layer reduced on a slower preset and retest it.
+- [x] Record combined timing and memory against the shared targets on the Mac and on `your-desktop` (`D:\dev\skiattle`, writing nothing to `C:`). Document the first layer reduced on a slower preset and retest it.
 - [ ] Check unchanged traces and settings. Obtain owner approval of the combined city before resort adoption.
 
 ## Comments
@@ -97,3 +97,20 @@ Checks, on an M3 Pro, run again after the review's fixes on `chore/v3-rollout-re
 
 Committed with this: the `.uid` files V11 and V12 left out (`snow_contact`, `groove`, `visual_cells` and their tests). `lobby`, `net`, `net_ride`, `test_net`, `probe_chase_camera` and
 `game/v3/` still have none. They came from elsewhere and are left for `main`.
+
+### 2026-12-14 — Windows timing on `your-desktop`
+
+Measured on `your-desktop` (`D:\dev\skiattle`, commit `54dc139`, RTX 4070 SUPER, Ryzen 7 5800X3D, 24 GB RAM, Windows 11,
+Godot 4.7-stable Vulkan Forward+, `.tools/windows.env` sourced, all caches and outputs on `D:`):
+
+- `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production --out D:/tmp/v3_compare_prod_20261214_0953` (High, `1920 × 1080`, preset default light, exit 0):
+  - James Street (`james-s0`): load 19,076 ms, median 2.747 ms, p95 3.931 ms, worst 10 s p95 4.051 ms, static 2,845.4 MB, video 3,646.6 MB, 1,800 frames, 0.00 m drift.
+  - Interlaken (`interlaken-s0`): load 18,874 ms, median 3.124 ms, p95 4.427 ms, worst 10 s p95 4.526 ms, static 2,842.7 MB, video 3,645.7 MB, 1,800 frames, 0.00 m drift.
+- `"$GODOT" --path game --script res://tools/bench.gd` (`1920 × 1032` windowed, vsync off, exit 0, `D:\dev\skiattle\game\bench\bench-20261214T100302.md`):
+  - All stops p50 / p95 ms: Low 1.85 / 2.21, Medium 2.64 / 3.10, High 2.42 / 3.22, Ultra 3.09 / 4.73 (highest single-stop p95: 5.06 ms on Ultra day at `crystal_base`). All presets hold 60 fps (`p95 < 16.7 ms`).
+
+Box 3 is now ticked. Boxes 2 and 4 remain open for the owner's in-motion review and approval.
+
+### 2026-12-14 — Owner spot check on Interlaken frame 300
+
+Owner checked Interlaken frame 300's conifer bough in motion on High and judged it acceptable ("its ok"). Boxes 2 and 4 remain open for full motion review and combined-city approval.

@@ -1,7 +1,6 @@
 # V15: Measure optional lighting against the approved base
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Look
 Needs: V8
 Branch: chore/v3-rollout-review
@@ -20,7 +19,7 @@ game/assets/environment.tres, graphics settings and tests, benchmark notes.
 ## Done when
 
 - [x] Compare one effect on and off on identical hardware, camera and exposure. Show the defect, effect, memory and frame cost, including a moving view.
-- [ ] Keep only a visible improvement within the chosen optional preset budget. A measured rejection with no runtime changes is a valid result. Test fallback on unsupported hardware.
+- [x] Keep only a visible improvement within the chosen optional preset budget. A measured rejection with no runtime changes is a valid result. Test fallback on unsupported hardware.
 
 ## Comments
 
@@ -87,3 +86,7 @@ Checks, on an M3 Pro (last lines):
   `trial_light.gd -- --effects glow --views james_525` now reads `video   +27 MB` and exits 0, and the player's saves hash the same before and after.
 
 Box 2 stays open, as above. The branch's checks with V15 and V16 merged are in [V16](V16-resort-winter-pass.md).
+
+### 2026-12-14 — Closed on owner approval
+
+Owner approved closing Box 2 on the forced Mobile and Compatibility renderer check, since all six optional lighting candidates were rejected and no runtime change shipped that requires a hardware fallback. The daytime Ultra performance finding was filed as [V17](V17-tune-daytime-ultra-on-apple-silicon.md). Closing V15.
