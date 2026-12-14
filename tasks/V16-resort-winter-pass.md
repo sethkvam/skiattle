@@ -88,3 +88,10 @@ Boxes 1 and 3 stay open, as above. Checks on `chore/v3-rollout-review` with V15 
 - `tools/check_copies.py`: `check_copies: the pipeline's and the shaders' 67 copies of the game's numbers match it in 73 places`. `python3 -I tools/check_scenes.py`:
   `scenes: ok, each built from the files beside it (Seattle 21, baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.04 s`. `tools/test_tools.sh`: `test_tools: all pass`.
   `tools/tracker.sh check`: `tracker: ok (128 tasks)`.
+
+### 2026-12-14 — Owner in-motion spot checks
+
+- **Crystal I-5 (99 m shadow / 108 m cone transition):** Owner checked in motion on High and judged it acceptable ("looks ok I think").
+- **Stevens Hogsback sun glare:** Owner tried to locate it in-game and flagged that the ski-resort map is too hard to read and has no compass; filed [U8](U8-slopes-style-resort-map-and-compass.md) to overhaul the resort map and add a compass (mimicking the Slopes app).
+
+Boxes 1 and 3 remain open (Stevens Hogsback check and `your-desktop` `capture_resorts.gd -- --time`).
