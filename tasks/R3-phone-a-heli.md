@@ -20,7 +20,7 @@ goal in `docs/GAME_LOOP.md`.
 
 ## Comments
 
-- 2026-11-03: `tools/test_heli.gd` (in `tools/validate.sh` all) has run both boxes at `8372e0d`: 19 city run starts, the 3 top
+- 2026-11-03: `tools/test_heli.gd` (in `tools/validate.sh` all) has run both boxes at `f57774e`: 19 city run starts, the 3 top
   lifts on all three planks, 50 random points on each of the 4 maps, and the bus stops and gates. Every landing was clean on a
   collider, falling at most 1.29 m at 1.23 m EFH against the cited cap of 1.5 m. The same checks fail for a rider inside a
   tower, half through its roof, 3 m over it, under the terrain and on Lake Union. The PR answers the ride review's findings.
@@ -36,4 +36,4 @@ goal in `docs/GAME_LOOP.md`.
 
 ### 2026-11-03: closed
 
-Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `heli` in it, on F1's starts: 20 of the 21 run starts on the ground. Esc stays out of the flight; a heli takes a walker aboard (`5cab99d`). The flight itself wants a display.
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `heli` in it, on F1's starts: 20 of the 21 run starts on the ground. Esc stays out of the flight; a heli takes a walker aboard (`c80a105`). The flight itself wants a display.

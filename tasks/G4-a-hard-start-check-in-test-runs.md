@@ -41,7 +41,7 @@ Filed from #65's review. Lane Rider because `AGENTS.md` treats `test_runs.gd` as
 
 ### 2026-11-06: closed
 
-Closed by `1f00d90`, `3fda4f6`, `ed912bf` and the commit with this note, on `main` at `15f001e`.
+Closed by `6ebb6c3`, `49f1ffc`, `cae3df2` and the commit with this note, on `main` at `e321134`.
 
 - **The check.** `_report_start` fails a city course (`_checks_start`: not a `res://resorts/` scene) on a fall in its first 50 m
   or a landing there over `Rider.EFH_CLEAN`, and puts `start_fault` in the results and a `start fails:` line in the log. It
@@ -56,13 +56,13 @@ Closed by `1f00d90`, `3fda4f6`, `ed912bf` and the commit with this note, on `mai
   over the line, falls at 5.6 m at 3.56 m. Each passes every other rule. `51_runs.py`'s `Surface` puts the first on a model and the
   second on the terrain, so its assert passes the bank (`.work/g4/assert_51.py`). Volunteer Park's bank landed at 1.48–1.56 m,
   too close to 1.5 m to use.
-- **Box 3.** `tools/ride_trace.sh record` on `main`'s code (696 s), on `1f00d90` (626 s) and on `3fda4f6` (596 s): `diff` shows all
+- **Box 3.** `tools/ride_trace.sh record` on `main`'s code (696 s), on `6ebb6c3` (626 s) and on `49f1ffc` (596 s): `diff` shows all
   12 traces byte for byte, and `compare` moves no run.
-- **Box 4.** Strict, whole `tools/validate.sh` at `ed912bf`: `validate: ok (all) in 2145 s`, at loads of 4.4 to 24.1. The city 15/15
+- **Box 4.** Strict, whole `tools/validate.sh` at `cae3df2`: `validate: ok (all) in 2145 s`, at loads of 4.4 to 24.1. The city 15/15
   on both riders, `start_check` PASS in 13.2 s. Two gates before it stopped at `sound` on `effects muted` (-13 and -11 dB), the
   stale mixer read G9 (#84) fixes; `sound` passed 3 of 3 alone between them.
-- **Box 5.** The `ride-reviewer` read `1f00d90` and `3fda4f6`: nothing moves a ride. It made six findings. Five are fixed in
-  `3fda4f6`. The sixth, the headroom, stays as the task's rule, with the reviewer's agreement; the PR answers each.
+- **Box 5.** The `ride-reviewer` read `6ebb6c3` and `49f1ffc`: nothing moves a ride. It made six findings. Five are fixed in
+  `49f1ffc`. The sixth, the headroom, stays as the task's rule, with the reviewer's agreement; the PR answers each.
 - **The ski areas.** No run falls in its first 50 m on any profile. Big Chief Bowl (Stevens) lands at 2.90 m at 35 m and Brain
   Damage (Crystal) at 2.89 m at 49 m, on skis and the board, and Paradise Trees (Crystal) at 2.69 m on the snowskate alone. All
   are on the runs' own steep ground, so no task follows (README, Checks against what the resorts publish).

@@ -106,21 +106,21 @@ K5 then K4), and the parent agent merges their branches.
 ## Done since the first draft
 
 - Lincoln Park's pond skim over Colman Pool, the Fauntleroy ferry, and the High Point
-  run onto its car deck (`4a3aa7b`, `0c4f3cd`). Skimming also works on Drumheller Fountain.
+  run onto its car deck (`b3b207d`, `3acb109`). Skimming also works on Drumheller Fountain.
 - Ten city runs, with eleven landmarks along them.
 - Mt. Baker, Stevens Pass and Crystal Mountain as their own maps, with 252 runs from OSM,
-  checks against what the resorts publish, and buses from Seattle (`5f35168`).
+  checks against what the resorts publish, and buses from Seattle (`338af2c`).
 - P0, worktrees that can build and test: `environment.yml` rebuilt the main checkout's
-  `.tools/env` (open3d from conda-forge, `5ae1a92`), `56_street_spots.py` wrote
+  `.tools/env` (open3d from conda-forge, `c72e472`), `56_street_spots.py` wrote
   `street_spots.json`, and `tools/link_main_data.sh` gives a worktree the same
-  environment and data (`0037564`).
+  environment and data (`47dfc6e`).
 - G1, the game loop: `docs/GAME_LOOP.md` puts a cross, a slopestyle, a big air and a freeride
   event on the map, measured by `pipeline/game_loop_courses.py`, and set the order in
   `queue.md` (PR #5).
 - S1, street spots as collidable features in the city (PR #4); T1, edges held on side
   slopes and rises stepped up (PR #6); V1, graphics settings, presets and a NOAA sun
   (PR #9); S3, air tricks, landings judged by EFH, and crashes (PR #10); K1, Baker from its
-  own LAZ tiles (PR #11). On `main` at `9815b02` every run rides: the city 10/10, Baker
+  own LAZ tiles (PR #11). On `main` at `b9d18cc` every run rides: the city 10/10, Baker
   38/38, Stevens 75/75, Crystal 139/139.
 - The backlog became this directory, with `tools/tracker.sh`, `tools/validate.sh` and the
   overnight dispatcher in `docs/OVERNIGHT.md` (2026-10-23).

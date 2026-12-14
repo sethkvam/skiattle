@@ -7,7 +7,7 @@ Branch: night/E3-the-library-s-4th-avenue-door
 
 ## Task
 
-The first real-display render past the Central Library's 4th Avenue door (E1, #72, 1920 × 1080, Windows, `main` at 15f001e)
+The first real-display render past the Central Library's 4th Avenue door (E1, #72, 1920 × 1080, Windows, `main` at e321134)
 shows the snow rising almost to the ceiling just inside, with a patch of bare floor. The lobby, the spiral, the elevator and
 the finish (2:37.82) all rode and read well, so the passage is the problem.
 
@@ -61,7 +61,7 @@ Filed from #72's renders.
 
 ### 2026-11-10
 
-Taken on `night/E3-the-library-s-4th-avenue-door` (a01c529, 1916b4b). On the Mac's `main` data the snow is inside the
+Taken on `night/E3-the-library-s-4th-avenue-door` (9b16a75, abcfdeb). On the Mac's `main` data the snow is inside the
 passage, as the task suspected. Of 294 rays from `capture_ride.gd`'s door camera through the door's opening, 16 met the
 terrain inside it, at A 20.5 to 22.4 and up to 0.24 m over the floor, all on its Spring Street side (B 4 to 6). The rest
 met the floor, the walls and the lobby. The terrain stood at most 0.25 m over the floor where the test's rays read it,
@@ -91,7 +91,7 @@ on the passage's left side before the fix and a clear floor after.
 
 ### 2026-11-23
 
-The display check fails. Rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop; the library's inside was rebuilt first, since the desktop's
+The display check fails. Rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop; the library's inside was rebuilt first, since the desktop's
 dated from 2026-11-03, before this task's fix. `E3_ride_library_door_open.png`: the ceiling and its light show, but snow
 covers the passage's left half and rises at the back almost to the ceiling; brown floor shows only in a patch at the right
 front. So the snow doesn't stop at the door, and the box stays open.
@@ -113,7 +113,7 @@ hold a stale one too.
 
 ### 2026-12-04
 
-Taken again on `night/E3-the-library-s-4th-avenue-door` (edf6ec9). Of the three candidates it is the second, and wider
+Taken again on `night/E3-the-library-s-4th-avenue-door` (db493eb). Of the three candidates it is the second, and wider
 than the lowering: none of the cut reached the drawn terrain, the holes included. The rays read the collision, which
 `secrets.gd` rebuilds from Terrain3D's maps itself; a display draws Terrain3D's copies of those maps on the GPU. Terrain3D
 1.0.2 builds those texture arrays when its data loads (`load_directory`, `update_maps(TYPE_MAX, true)`), before
@@ -154,9 +154,9 @@ same fix should show in `capture_ride.gd -- suzzallo` and `-- underground`, whos
 
 ### 2026-12-06
 
-The display check passes, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `8bbcfb9` with the library's inside rebuilt for that commit (`make library`, byte for byte the same) and `game/secrets.json` as tracked; `capture_ride.gd -- library suzzallo underground web` exit 0 in 297 s, `capture_ride: PASS`, no SCRIPT ERROR, nothing failed in `ride_report.json`. The deciding frames are on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`), named by task; judged by the desktop's agent and by the owner's agent on the Mac, at the owner's request. `E3_ride_library_door_open.png`: the brown floor from wall to wall, the
+The display check passes, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `cb1fc0e` with the library's inside rebuilt for that commit (`make library`, byte for byte the same) and `game/secrets.json` as tracked; `capture_ride.gd -- library suzzallo underground web` exit 0 in 297 s, `capture_ride: PASS`, no SCRIPT ERROR, nothing failed in `ride_report.json`. The deciding frames are on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`), named by task; judged by the desktop's agent and by the owner's agent on the Mac, at the owner's request. `E3_ride_library_door_open.png`: the brown floor from wall to wall, the
 ceiling and its light and the lobby's grey wall beyond, a pale step in front of the door and no snow in the passage; on
-`0df0f55` snow covered its left half. The held-down terrain is drawn in the other two buildings as well:
+`65b7c32` snow covered its left half. The held-down terrain is drawn in the other two buildings as well:
 `E3_ride_suzzallo_portal_open.png` has a clear floor, and the Underground's openings and ramp
 (`E3_ride_underground_opening_north.png`, `_south.png`, `_ramp_down.png`) show the ramp's brown floor between brick walls
 with the snow stopping at its edges. So 2026-11-23's failure was the terrain cut not being drawn, which #152 fixed, not

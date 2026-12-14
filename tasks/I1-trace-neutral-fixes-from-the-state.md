@@ -66,7 +66,7 @@ asked for them as the first step of the audit's suggested order.
 
 ### 2026-11-06: closed
 
-Closed by the PR from `I1-state-machine-fixes` (commits 062a47e and the review's follow-up). Each new check fails with
+Closed by the PR from `I1-state-machine-fixes` (commits 5e5322d and the review's follow-up). Each new check fails with
 `main`'s five scripts in place (`ride_mode`, `free_ride`, `heli`, `walker`, `biathlon` and `survival` all fail on them) and
 passes with this branch's. The cross's qualification stands in for "a heat" in the first box: it is the stage that waits
 for the others. `tools/ride_trace.sh diff` reads all 12 traces the same (1,056 runs), and the 46 steps `gate_steps.py` names

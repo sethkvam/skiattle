@@ -32,9 +32,9 @@ Then judge L1's events the way `docs/GAME_LOOP.md` sets out.
 
 ## Comments
 
-- 2026-11-03: built on `night/S4-score-combos-and-boost`, commits `2f2929a` and `029a0d3`, merged with
-  `main` at `ab1e8f3`. `test_ride_mode.gd` checks the first box, and `test_events.gd` the second and third;
-  both pass. The ride review ran on `2f2929a`, and `029a0d3` answers its findings.
+- 2026-11-03: built on `night/S4-score-combos-and-boost`, commits `11c0c94` and `965f4aa`, merged with
+  `main` at `8c01e07`. `test_ride_mode.gd` checks the first box, and `test_events.gd` the second and third;
+  both pass. The ride review ran on `11c0c94`, and `965f4aa` answers its findings.
 - 2026-11-03: **open, as the parent asked: the strict gate has not passed.** Survival's "the cost of a
   tick at the cap" failed from load alone: 25.6 and 18.2 ms at the 99th percentile against a 2 ms budget, at
   load 32 on 12 cores, and the same failure shows in other workers' gates. Its other checks pass, and
@@ -54,4 +54,4 @@ Then judge L1's events the way `docs/GAME_LOOP.md` sets out.
 
 ### 2026-11-03: closed
 
-Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner replaced S4's boosted mark with a clean best and an assisted best (`61c0abe`, `scripts/bests.gd`). Bear Pits' medals joined the judges' scale in `3057724`, and `test_events.gd` fails any judged event off it.
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner replaced S4's boosted mark with a clean best and an assisted best (`4b48d28`, `scripts/bests.gd`). Bear Pits' medals joined the judges' scale in `8dad21c`, and `test_events.gd` fails any judged event off it.

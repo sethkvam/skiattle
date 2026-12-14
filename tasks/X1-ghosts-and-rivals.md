@@ -20,9 +20,9 @@ later events.
 
 ## Comments
 
-- 2026-11-03: closed by this PR. `7951432` adds ghosts and rivals, `04206e6` keeps a rival's run-in to water on the plain
-  autopilot's plan, and `8aa4ab4` answers the ride review. The strict `tools/validate.sh` passed at `8aa4ab4`, merged with
-  `main` at `617ba28`, in 1507 s at a load of 7 to 10: city 13/13 on both riders, Baker 45/45, Stevens 75/75, Crystal
+- 2026-11-03: closed by this PR. `b61a9c8` adds ghosts and rivals, `9063c27` keeps a rival's run-in to water on the plain
+  autopilot's plan, and `a6a68e1` answers the ride review. The strict `tools/validate.sh` passed at `a6a68e1`, merged with
+  `main` at `3d65d92`, in 1507 s at a load of 7 to 10: city 13/13 on both riders, Baker 45/45, Stevens 75/75, Crystal
   139/139 on both. Later commits change only the README, this file and two comments' timings.
   - First box, `tools/test_rivals.gd`: replayed from its file 0.0000 m off the ride it recorded, drawn on a second ride
     0.0001 m off, and the same inputs through the physics on a newly loaded map 0.0000 m off, over 6,634 frames. Kai, Ines
@@ -42,4 +42,4 @@ step keeps its zero tolerance for hits as it stands. A ghost now races the faste
 
 ### 2026-11-03: the integration's gate
 
-`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, on the rebuilt data, F1's James Street among it, with no rival hitting a wall in the ten races or the cross.
+`tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, on the rebuilt data, F1's James Street among it, with no rival hitting a wall in the ten races or the cross.

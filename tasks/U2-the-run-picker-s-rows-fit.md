@@ -7,7 +7,7 @@ Branch: night/U2-the-run-picker-s-rows-fit
 
 ## Task
 
-The first real-display renders (#72, 1920 × 1080, Windows, `main` at 15f001e) show the picker's rows running past its panel.
+The first real-display renders (#72, 1920 × 1080, Windows, `main` at e321134) show the picker's rows running past its panel.
 
 1. **Run rows are cut.** The first run's button reads "clean best 1:30.85 as…" at the panel's edge; scrolled sideways it
    reads "assisted best 1:26.77 (boost)", and every run's Trick button is there, off the panel.
@@ -24,7 +24,7 @@ standing") and `career.medal_line()` (`events.gd:314`). No button wraps or clips
 outgrows 760 px, and the scroll goes sideways. `_event_list` sits above `_menu_list` in one scroll (`ride.gd:1075`), and
 `_show_menu` puts focus on run 1 without scrolling to it.
 
-**The renders predate L4** (#85, merged after 15f001e), which folds the races and other maps' events so that Seattle's first
+**The renders predate L4** (#85, merged after e321134), which folds the races and other maps' events so that Seattle's first
 screen shows its 5 events before the runs. Problem 3 may be gone on `main`; L4's last box, a person looking at the picker, is
 still open. Measure it on `main` before changing the order, and say what L4 left.
 
@@ -81,8 +81,8 @@ The ride review found that `test_spot_book.gd` wanted a run's spots last on its 
 and Q1's check now reads that line. It also found that the layout check couldn't fail on a row that stopped wrapping;
 the check now asserts the scroll stays at its 760 px.
 
-The gate on 883cd1e, with `main` merged in at 6e04ddd, passed: the 46 steps `tools/gate_steps.py` printed, in 2125 s,
-ending `validate: partial`. Merging #114 had removed `Bests.CATEGORIES` as unused; b16b602 puts it back, since U2's
+The gate on f23200f, with `main` merged in at e98e788, passed: the 46 steps `tools/gate_steps.py` printed, in 2125 s,
+ending `validate: partial`. Merging #114 had removed `Bests.CATEGORIES` as unused; c39cd6a puts it back, since U2's
 lines read it.
 
 For a person: run `capture_ride.gd`'s `pause` and `race` views on a display and look at the picker frames
@@ -93,7 +93,7 @@ line read well at 760 px, or whether the panel should be 805 px.
 
 ### 2026-11-23
 
-The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
 request (`U2_*.png`): no row is cut sideways, every Trick button sits on the panel left of the scrollbar, and the first
 screen shows Seattle's 5 events, the closed "Races: 10" fold and runs 1–6. On the 760 or 805 px question: three wraps read
 poorly, splitting a count ("spots 0 of / 2" on run 9, "spots / 0 of 5" on run 0) and the biathlon's "prone and /

@@ -53,14 +53,14 @@ What a person should look at: photographs of Westlake's fountain, to say whether
 long granite ledges, and whether 18 of 23 will do or the rule needs another pass. The misses left are terrace
 edges, half lines and rows. Flat bars read 0 of 5, for reasons in the reference document, and may not be worth a rule.
 
-**The gate passes:** `tools/validate.sh` at `21dd526`, merged with `main` at `617ba28`, in 1,274 s at load 6 to 10. On the
+**The gate passes:** `tools/validate.sh` at `eeb1793`, merged with `main` at `3d65d92`, in 1,274 s at load 6 to 10. On the
 way it first failed at `wall_rides`, 31 wall sites set aside against a limit of 25, on S7's spots as on S8's. The cause
-was the test, not the wall rule, and `87db45d` and `21dd526` fix it with no limit changed (README, Wall rides). The test
+was the test, not the wall rule, and `4390630` and `eeb1793` fix it with no limit changed (README, Wall rides). The test
 read `on_snow` a frame before a rider on the flat is on snow, and it took walls in order of height, so the count
 followed which walls came first. It now reads 3 and 6 sites set aside on S8's spots, and 0 and 6 on the pre-S7 spots that
 main's checkout still holds.
 
-The ride reviewer read `d536c38` and `87db45d`, found no ride defect and no weakening of the gate, and its smaller
+The ride reviewer read `27e06e9` and `4390630`, found no ride defect and no weakening of the gate, and its smaller
 findings are answered in the PR.
 
 For the owner: the limit of 25 is now 4 to 8 times what the test reads, and is unchanged. The Windows build's 28 sites
@@ -75,4 +75,4 @@ checks photographs of Westlake.
 
 ### 2026-11-03: the gate
 
-`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. `test_wall_rides.gd` read 3 and 5 sites set aside with F1's fix beside S8's, so the limit came down to 12 after the gate (`9f57aef`). Box 2 stays unticked at 18 of 23.
+`tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. `test_wall_rides.gd` read 3 and 5 sites set aside with F1's fix beside S8's, so the limit came down to 12 after the gate (`1f12789`). Box 2 stays unticked at 18 of 23.

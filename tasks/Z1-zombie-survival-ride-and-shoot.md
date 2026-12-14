@@ -125,12 +125,12 @@ New `survival.gd` and `tools/test_survival.gd`; `ride.gd` (mode, HUD, level-up c
   the first minute readable, do the waves press you (the autopilot's health stays over 50 until the swarm, so they may press too little),
   does speed feel like the escape, and does the 30 % slow time at a level-up feel right? Then, for the frame rate,
   run `bench.gd -- --zombies 300` (README, Zombie survival). Nobody has seen the zombies, the shots or the HUD yet.
-- 2026-11-02: `tools/validate.sh` passed in 1066 s at `cc29ea1`, on `main` at `57ded9f`. It needed Baker rebuilt in this worktree first:
+- 2026-11-02: `tools/validate.sh` passed in 1066 s at `ee102e6`, on `main` at `7bae9b6`. It needed Baker rebuilt in this worktree first:
   the main checkout's generated Baker still has 38 courses, from before K2, against the baseline of 44 (README, Running the ski areas).
-- 2026-11-02: merged `main` at `e990dc4` (K3, S2, S5, S7) in `e17a2d1`. The conflicts were additive: format comments and `_gates`' signature.
-  S5's new stumble landing now pays half a trick's XP, as a hard landing does (`3259e30`). `tools/validate.sh` passed in 1036 s at `3259e30`, with
+- 2026-11-02: merged `main` at `9844582` (K3, S2, S5, S7) in `e2a8986`. The conflicts were additive: format comments and `_gates`' signature.
+  S5's new stumble landing now pays half a trick's XP, as a hard landing does (`bdf0f96`). `tools/validate.sh` passed in 1036 s at `bdf0f96`, with
   Baker's 45 courses cloned from the main checkout, which has them again. At the cap: 0.254 ms on average, 1.056 ms at the 99th percentile, 1.794 ms
   at worst. Seed 13's results didn't change on either rider, and the upgrade check now covers 130 rider and profile fields.
-- 2026-11-02: a second ride review read the merge at `e4bc8fa` and found nothing that changes a ride outside a survival; the PR answers its findings.
-  `910423c` fixes two: XP after death, and the zombie view left behind the picker. `tools/validate.sh` passed in 1067 s at `910423c`, on `main` at `e990dc4`.
+- 2026-11-02: a second ride review read the merge at `54e3130` and found nothing that changes a ride outside a survival; the PR answers its findings.
+  `96a8439` fixes two: XP after death, and the zombie view left behind the picker. `tools/validate.sh` passed in 1067 s at `96a8439`, on `main` at `9844582`.
   At the cap: 0.244 ms on average, 1.016 ms at the 99th percentile, 1.718 ms at worst.

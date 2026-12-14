@@ -38,7 +38,7 @@ Taken by a delegated agent of the owner's Main thread, after K5 on `build-k5`.
 
 ### 2026-10-24
 
-Closed on `build-k4`: 90b5fd9..92218a4, merged with `main` at e9b4417 (K5 and L1), by the
+Closed on `build-k4`: 219bd56..8147039, merged with `main` at 0550bd4 (K5 and L1), by the
 Main thread. All three resorts rebuilt from cached tiles in a fresh worktree. Crystal: 82.3 %
 of its map is lidar ground (61.7 % returns); against USGS's DEMs of the flight, read back,
 median 0.030 m, MAD 0.139 m over 35.4 M cells; 565,201 trees, checked against the canopy
@@ -49,10 +49,10 @@ Stevens' filled cells to a median 8.7 m and 2.4 m off USGS's 1″ DEM, from 34.0
 
 ### 2026-10-24, after D1
 
-Merged with `main` at a948a46 (D1), the gate rides every ski area on the snowboard as well, and the
+Merged with `main` at c1eb0d4 (D1), the gate rides every ski area on the snowboard as well, and the
 board failed Crystal's I-405 and Northway Bowl. On I-405 the reroute, which ignored height, had gone
 down a hollow and 46 m up pitches of up to 32° to get round a few cells of road bank; the skis stepped
-up them and the board stalled. Two ride reviews shaped the fix (`14cedad`, `5c62825`, then this one):
+up them and the board stalled. Two ride reviews shaped the fix (`e1c73cd`, `dd56a6a`, then this one):
 a 25° wall left Silver Basin no way round and let zigzags climb near 50°, a cost on every metre
 climbed favoured long traverses, and a general end trim fired on trivia and rescued one run. In
 `r40_runs.py` a step that climbs steeper than 10° (which the rider skates) now costs its whole rise at

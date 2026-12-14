@@ -63,7 +63,7 @@ that the drag-free braking carries a long way back on steep ground (filed as I20
 behind Neanderthal's fall (filed as I21). The rivals' table has always carried both. On the snowskate, which the gate
 doesn't ride, 51 of 280 moved and none changed pass (22/45, 8/21, 38/75, 85/139), with 62 falls before and after.
 
-Closed by `d55b031` (taking it), `38a655f` (the plan, the contract test, I20) and the commit with this note (the README,
+Closed by `4fd6a81` (taking it), `b30e388` (the plan, the contract test, I20) and the commit with this note (the README,
 I21, this note). Checks: `make rides` (quick, then physics, the city's runs, the start and order checks and the ski areas
 45/45, 75/75, 139/139 on skis and the board) and `rivals`, `events`, `resort_events`, `banked_slalom` and `heli`, all
 passing; `tools/ride_trace.sh` before and after on all three planks; the ride review (`ride-reviewer`), answered in the PR.

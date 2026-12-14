@@ -88,7 +88,7 @@ Checks, on an M3 Pro, run again after the review's fixes on `chore/v3-rollout-re
     `validate: partial: 16 steps passed in 332 s, load 4.65`.
   - `one_look` also passed under `SKIATTLE_PRESET=low SKIATTLE_LIGHT=day` beside 24 busy processes, in 80.7 s. It failed, as it should, with the cap cut to 90, the powder unhooked from the light and a stray
     listener on Settings.
-  - `tools/ride_trace.sh diff` against f4400d8, cells forced on: `same` for `city_ski.trace` and `city_snowboard.trace`, 21 of 21 each.
+  - `tools/ride_trace.sh diff` against 5363b80, cells forced on: `same` for `city_ski.trace` and `city_snowboard.trace`, 21 of 21 each.
 - After the review: `tools/check_copies.py`: `check_copies: the pipeline's and the shaders' 67 copies of the game's numbers match it in 73 places`. `python3 -I tools/check_scenes.py`:
   `scenes: ok, each built from the files beside it (Seattle 21, baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.03 s`. `tools/test_tools.sh`: `test_tools: all pass`. `tools/tracker.sh check`: `tracker: ok (128 tasks)`.
 - Arrivals, from `one_look`: 113 cells of kits came up on James Street and 40 in the ravine, and the most of any batch Godot drew on the frame its cell came up was 0.000 on both;
@@ -100,7 +100,7 @@ Committed with this: the `.uid` files V11 and V12 left out (`snow_contact`, `gro
 
 ### 2026-12-14 — Windows timing on `your-desktop`
 
-Measured on `your-desktop` (`D:\dev\skiattle`, commit `54dc139`, RTX 4070 SUPER, Ryzen 7 5800X3D, 24 GB RAM, Windows 11,
+Measured on `your-desktop` (`D:\dev\skiattle`, commit `db20726`, RTX 4070 SUPER, Ryzen 7 5800X3D, 24 GB RAM, Windows 11,
 Godot 4.7-stable Vulkan Forward+, `.tools/windows.env` sourced, all caches and outputs on `D:`):
 
 - `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production --out D:/tmp/v3_compare_prod_20261214_0953` (High, `1920 × 1080`, preset default light, exit 0):

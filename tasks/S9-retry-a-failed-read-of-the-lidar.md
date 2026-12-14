@@ -9,7 +9,7 @@ Branch: night/S9-retry-a-failed-read-of-the-lidar
 
 One failed read stops the street spot finder. On 2026-11-03 the main checkout's rebuild stopped in `56_street_spots.py` at about 700 of 1,151 tiles, with `RuntimeError: readers.ept: Could not read from ...`, and the host answered fine seconds later (the parent agent's report of that run; its log isn't quoted here). #68's review predicted it: "a network error mid-fetch raises inside the rule and the finder dies, but tiles are written atomically so a re-run resumes."
 
-What `pipeline/returnkit.py` does on `main` at `470f743`, by reading:
+What `pipeline/returnkit.py` does on `main` at `83b8a53`, by reading:
 
 - `_fetch` builds a new PDAL pipeline for each tile, so each one reads `ept.json` again, and `pipe.execute()` raises on any failed read. Nothing catches it.
 - `prefetch` runs `_fetch` on four threads through `ex.map`, and the first failure raises out of it.
@@ -41,7 +41,7 @@ Filed from the main checkout's rebuild today and #68's review. Nobody has re-run
 
 ### 2026-11-03: closed
 
-`e9089e8` adds the retries in `_read`, under `_fetch`, and `pipeline/test_returnkit.py`, the gate's `returnkit` step. `5c54a92` adds the README's paragraph.
+`6121b1e` adds the retries in `_read`, under `_fetch`, and `pipeline/test_returnkit.py`, the gate's `returnkit` step. `7d058cd` adds the README's paragraph.
 
 **What I chose.** 5 tries, waits of about 2, 4, 8 and 16 s, 30 s in all, each 25% either way, as this task suggested. A wrong message raises at once.
 
@@ -61,5 +61,5 @@ Filed from the main checkout's rebuild today and #68's review. Nobody has re-run
 - `test_returnkit.py`: the stand-in's part in 0.09 s, PDAL's wording in about 1 s. Broken twelve ways on a copy (no retries, retrying everything, each half of the wording, one pipeline for all tries, no jitter, no doubling, the tile or the host gone from the error, the queue running on, a temp file before the read, refetching a cached tile), it fails on all twelve.
 - `56_street_spots.py` on a clone of the main checkout's 1,288 tiles, with the proxy set to a port nothing listens on: 297 s at a load of about 7, `street_spots.json` the same bytes as the main checkout's (`5816c4e`), the tile cache's hash the same before and after.
 - `57_verify_street_spots.py` the same way, 18 s, exit 0.
-- `tools/validate.sh` at `c40602c`, merged with `main` at `308ada2`: `validate: ok (all)` in 2,167 s, at a load of 5 to 27, with the ski areas at 45/45, 75/75 and 139/139 on both profiles.
+- `tools/validate.sh` at `a6e5ed1`, merged with `main` at `7c3613c`: `validate: ok (all)` in 2,167 s, at a load of 5 to 27, with the ski areas at 45/45, 75/75 and 139/139 on both profiles.
 - No real outage has been re-run, as this task's first comment says.

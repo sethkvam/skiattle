@@ -7,7 +7,7 @@ Branch: night/U4-the-free-ride-map-s-labels
 
 ## Task
 
-The first real-display render of the free-ride map (#72, 1920 × 1080, Windows, `main` at 15f001e) shows its names printed
+The first real-display render of the free-ride map (#72, 1920 × 1080, Windows, `main` at e321134) shows its names printed
 over each other: Kinnear Park's slopestyle over "Kinnear Park to Elliott Avenue" and Volunteer Park's run; the two buses over
 Pike Street and First Hill; Lumen Field's big air over Beacon Hill's, and doubled; Admiral Way's cross over "Admiral to Alki
 Beach", with West Seattle's survival beside it.
@@ -92,7 +92,7 @@ Admiral and Hiawatha above all), does a leader read as pointing at its mark, and
 
 ### 2026-11-23
 
-The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
 request (`U4_ride_map.png`): every label reads, and each of the 5 events is named once, those that share a place grouped
 ("Admiral Way cross / Admiral to Alki Beach", "Hiawatha Playfield biathlon / West Seattle zombie survival"). Seen as well,
 and filed as U7: the map's key line ("You: pink … G: close") prints over the HUD legend's last line, and the pink

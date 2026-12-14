@@ -24,4 +24,4 @@ about 6 m, streamed like the trunks, in the city and at the ski areas.
 
 ### 2026-11-03: closed
 
-Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The README now says plainly that Crystal's falls went from 6 to 3 by deleting two trees with the 12 m corridor, plus a knock-on lip fall, and reports the node's own `update` p99. Interlaken's falls are task R5. The 12 m clearing stays, for the owner to weigh.
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The README now says plainly that Crystal's falls went from 6 to 3 by deleting two trees with the 12 m corridor, plus a knock-on lip fall, and reports the node's own `update` p99. Interlaken's falls are task R5. The 12 m clearing stays, for the owner to weigh.

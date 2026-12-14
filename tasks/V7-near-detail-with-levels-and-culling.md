@@ -72,7 +72,7 @@ The second and third boxes rest on that test:
 - **Lamps.** At most 8 lights, the nearest, at the junction and among 64 lamps put in one cell. Windows, signs and lamps follow a `light` in
   `Settings.values` and `Settings.changed` both ways.
 
-Rides: the city's 21 runs on skis and on the board are byte-identical to f5435c8's with the cells forced on.
+Rides: the city's 21 runs on skis and on the board are byte-identical to d77f0a0's with the cells forced on.
 
 **V14's data gained a field.** A site's `normal` is its whole wall's, straightened by up to 0.1 m, and the shader counts windows
 from each edge's own normal. Fronts worked out from `normal` were off the drawn windows by 0.56 m at the 95th percentile and 1.9 m at

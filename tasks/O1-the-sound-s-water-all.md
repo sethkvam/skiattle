@@ -54,7 +54,7 @@ reading then comes out, or stays with a note saying why.
   later, the same as Elliott Bay 900 m from the origin inside the old square, and that spot skims the same under the old
   limit. Drops 1 km and 4 km out on a bearing 10° north of west meet the water at 3.9270 m, 0.000000 m apart. Under the
   2000 m limit the test fails: the 4 km drop meets the sea bed at −27.38 m, and the West Seattle spots never plane.
-- 2026-11-06: box 2: city ride traces (`tools/ride_trace.sh`, city, three planks) on `15f001e` against `2ad928e`: the same
+- 2026-11-06: box 2: city ride traces (`tools/ride_trace.sh`, city, three planks) on `e321134` against `47182fd`: the same
   byte for byte, 15 runs each, 10,953 s ridden. That includes the High Point run's Colman Pool skim and its end on the
   dock's deck, and Admiral to Alki Beach, which ends on the beach: no run meets the Sound. The gate rides the city 15/15 on
   skis and on the board (the task's 13/13 predates two runs). The Uptown fall line's last point is 1.26 m under the level.
@@ -75,20 +75,20 @@ reading then comes out, or stays with a note saying why.
   the old plane had closed, now open: their rivals finish 1.5 to 4.7 s sooner, with no falls or hits. `test_grinds.gd`:
   rail 128 lies 0.6 to 11.2 m under the Sound's level in `street_spots.json`, so the water now takes a rider dropped over
   it, and the test checks that it sinks there (201 candidates, all lock, 183 slid whole).
-- 2026-11-06: ride review by the `ride-reviewer` subagent on `ad4043f`, then on `ad4043f..2ad928e`. Its findings:
+- 2026-11-06: ride review by the `ride-reviewer` subagent on `b62b504`, then on `b62b504..47182fd`. Its findings:
   1. the README's rivals table: fixed in this commit;
-  2. the first rule turned Green Lake to ground: fixed in `f2daf93`, with checks in `test_puget_sound.gd`;
-  3. an uncommitted README row and a probe: fixed in `f2daf93`.
+  2. the first rule turned Green Lake to ground: fixed in `87ad046`, with checks in `test_puget_sound.gd`;
+  3. an uncommitted README row and a probe: fixed in `87ad046`.
   The second pass found no defect, and judged the `test_grinds.gd` change fair.
-- 2026-11-06: closed by `ad4043f`, `f2daf93`, `2ad928e` and this commit. On `2ad928e`, `tools/validate.sh` passed every
+- 2026-11-06: closed by `b62b504`, `87ad046`, `47182fd` and this commit. On `47182fd`, `tools/validate.sh` passed every
   step to `sound`, which failed once at `wind muted`: the stale mixer read G9 fixes (unmerged; its cause is the Dummy
-  driver's 98 ms mix). On `350fd95`, the whole `tools/validate.sh`: `validate: ok (all)` in 1,827 s, at a load of 4 to 12.
+  driver's 98 ms mix). On `53aa04c`, the whole `tools/validate.sh`: `validate: ok (all)` in 1,827 s, at a load of 4 to 12.
 - 2026-11-06: the PR's ride review (#87, comment 6682452461) found a regression. With the free-ride's level check gone, a
   walker who steps off a dock's end reads `sunk` only while the water lies 0.5 to 1.7 m over its soles, since
   `_look_for_water()` cast from its head and a ray that starts under a surface doesn't meet it. Once deeper it read
   dry, and nothing put it back. The fix is in `walker.gd`: the look comes down from `SKY_M` (800 m) over the soles. I
   chose that over keeping a level check in `free_ride.gd` because it fixes the reading where `sunk` is defined, and it
   holds for a walker deep in a lake too, which `main`'s level check never covered. `test_walker.gd` gains a section
-  that walks off the end of the Fauntleroy dock. On `9006fd6`, before the fix: under 44.0 s in, 21.0 m under the water
+  that walks off the end of the Fauntleroy dock. On `16bdc62`, before the fix: under 44.0 s in, 21.0 m under the water
   at the lowest, not put back in 90 s. With it: put back for "sunk" 2.0 s after going under, on foot (2.1 s in the gate, which looks every sixth frame). The README's
-  free-ride table and its "by the rider's `sunk` alone" are corrected. On `ea6de2f`, one strict, whole `tools/validate.sh` with nothing else running: `validate: ok (all)` in 1,866 s, at a load of 4.2 to 14.6. City traces on `ea6de2f`, three planks: the same as `main`'s byte for byte.
+  free-ride table and its "by the rider's `sunk` alone" are corrected. On `87b2859`, one strict, whole `tools/validate.sh` with nothing else running: `validate: ok (all)` in 1,866 s, at a load of 4.2 to 14.6. City traces on `87b2859`, three planks: the same as `main`'s byte for byte.

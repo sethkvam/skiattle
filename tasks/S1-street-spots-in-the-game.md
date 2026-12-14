@@ -29,4 +29,4 @@ flag the spots the exaggeration made unrideable rather than placing them as foun
 
 ### 2026-10-23
 
-Closed by PR #4 (`work-s1`). The city rides 10/10 on `main` at `9815b02`.
+Closed by PR #4 (`work-s1`). The city rides 10/10 on `main` at `b9d18cc`.

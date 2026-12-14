@@ -43,20 +43,20 @@ Filed by I9.
 Done. Off a built corner the rider flies on as it rode when the snap can reach no snow past it: 0.62 m (`FLOOR_SNAP` and
 the 2 cm safe margin) under where the velocity takes the soles in two frames, found with a 1 cm ball dropped from
 `STEP_UP` over the higher of the soles and the look-ahead. The terrain and every feature keep the snap's hold, and so
-does a riser of up to 0.6 m. Commits: cbb22f8 lets the corner go; 4bc6bbf only on built corners; 0347cd9 holds every
-feature (the events step's berms); 38fad60 starts the ball over a step and reaches as deep as the snap (the review's
-findings 1, 2, 5 and 6); c3bb99c and 635aaef read the floor under the soles by the nearest contact and the ball, since
-Jolt's overlap query meets no trimesh (the re-check); e756d12 holds `market.py`'s risers to `FLOOR_SNAP` in
-`test_tools.sh`'s copy tree; b02c41d and a8f3651 test a feature's edge and the snow's crest beside a model (the last read).
+does a riser of up to 0.6 m. Commits: ed007fa lets the corner go; 00f25c9 only on built corners; 02cc7bb holds every
+feature (the events step's berms); 791e408 starts the ball over a step and reaches as deep as the snap (the review's
+findings 1, 2, 5 and 6); d494ac6 and 7e337b4 read the floor under the soles by the nearest contact and the ball, since
+Jolt's overlap query meets no trimesh (the re-check); a3a3166 holds `market.py`'s risers to `FLOOR_SNAP` in
+`test_tools.sh`'s copy tree; 4c73360 and 8be69f3 test a feature's edge and the snow's crest beside a model (the last read).
 
-- `test_rider_physics.gd` on a8f3651: off the 2 m ledge onto 20°, 43 of 43 speeds from 3 to 24 m/s fly clear on each
+- `test_rider_physics.gd` on 8be69f3: off the 2 m ledge onto 20°, 43 of 43 speeds from 3 to 24 m/s fly clear on each
   profile, landing at 1.78–4.46 m EFH (`main`: 1 of 43). Down a 40° model onto level snow 95 % of the speed is kept,
   and there is no let-go off a 0.59 m riser, a feature's edge or a crest beside a model.
-- `test_contracts.gd` on b02c41d: `contracts: 91 claims, 73 hold, 18 known (KNOWN), 0 fail`. `lip drop 14 m/s` holds
+- `test_contracts.gd` on 4c73360: `contracts: 91 claims, 73 hold, 18 known (KNOWN), 0 fail`. `lip drop 14 m/s` holds
   on every profile, and I13's two `KNOWN` entries are gone.
-- `make rides` on b02c41d passed in 857 s: `validate: ok (quick) in 97 s`, the city 21/21 on skis and the board, Baker
+- `make rides` on 4c73360 passed in 857 s: `validate: ok (quick) in 97 s`, the city 21/21 on skis and the board, Baker
   45/45, Stevens 75/75 and Crystal 139/139 on both, `start_check` and `ride_order` passing.
-- The rest of the full gate, 37 steps, passed on 635aaef in 1300 s; the rider is the same from there on.
+- The rest of the full gate, 37 steps, passed on 7e337b4 in 1300 s; the rider is the same from there on.
 - `tools/ride_trace.sh compare` against `main` names one run, Pike Street to the piers, on skis, the board and the
   snowskate; every other city trace and all nine ski-area traces are `main`'s. The board's new fall there, a tilted
   landing on the Salish Steps at 2,063 m, is `main`'s frame-phase dependence on stairs, filed as I19.

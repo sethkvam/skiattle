@@ -235,7 +235,7 @@ decision remain open.
 
 ### 2026-12-14 — Windows combined production timing on `your-desktop`
 
-Measured the merged production scene (`54dc139`, `main`) on `your-desktop` (`D:\dev\skiattle`, RTX 4070 SUPER, Ryzen 7 5800X3D,
+Measured the merged production scene (`db20726`, `main`) on `your-desktop` (`D:\dev\skiattle`, RTX 4070 SUPER, Ryzen 7 5800X3D,
 Windows 11, Godot 4.7-stable Vulkan Forward+, `.tools/windows.env` sourced, output on `D:`):
 
 - `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production`: James Street 2.747 ms median / 3.931 ms p95 (load 19.08 s, 2,845 MB static, 3,647 MB video); Interlaken 3.124 ms median / 4.427 ms p95 (load 18.87 s, 2,843 MB static, 3,646 MB video); 1,800 frames each, 0.00 m drift.

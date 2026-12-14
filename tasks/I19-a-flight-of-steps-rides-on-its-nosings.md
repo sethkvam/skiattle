@@ -17,7 +17,7 @@ speed it keeps. That is the dependence I13 took away from taller corners.
 Pike Street's Salish Steps show it: 0.5965 m risers on 0.62 m treads, about 44°, built by `pipeline/market.py` to at most
 `FLOOR_SNAP`, at 2,061–2,076 m. On the board:
 
-| | `main` at 725d3b9 | I13 |
+| | `main` at 490331c | I13 |
 |---|---|---|
 | At the top step | 5.13 m/s | 5.16 m/s, 6 cm apart in phase, after two let-gos higher up the Overlook Walk |
 | The first nosings | the body leaves the corner and the first tread takes it to 3.4 m/s, then 1.5 m/s | the snap puts it on the first tread at 5.38 m/s |

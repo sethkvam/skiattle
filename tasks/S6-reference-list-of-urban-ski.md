@@ -30,8 +30,8 @@ photos. Write `docs/STREET_SPOT_REFERENCE.md` with:
 
 ### 2026-10-25, closed
 
-Closed by the Main thread. Both boxes were ticked when #33 merged (`f42d0a9`), and
-`tools/validate.sh` passed on the branch at `c246955` (737 s). The rule fixes are S7, and the
+Closed by the Main thread. Both boxes were ticked when #33 merged (`b694439`), and
+`tools/validate.sh` passed on the branch at `cd99ee3` (737 s). The rule fixes are S7, and the
 README's Street spots section now points at `docs/STREET_SPOT_REFERENCE.md`. The worker left
 the task open because the dispatcher's worker message told it to; `docs/OVERNIGHT.md` now
 has workers close their task in the PR.

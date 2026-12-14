@@ -7,7 +7,7 @@ Branch: night/U1-the-ride-hud-s-lines-print
 
 ## Task
 
-The first real-display renders (#72, 1920 × 1080, Windows, `main` at 15f001e) show three places where one HUD line prints
+The first real-display renders (#72, 1920 × 1080, Windows, `main` at e321134) show three places where one HUD line prints
 over another. They share one cause: every line and bar on the ride HUD is placed at a fixed pixel offset from an anchor
 (`_label()` in `ride.gd`, no container), so a label that gains a line, or a bar added by a mode, lands on whatever sits at
 that offset, and nothing checks.
@@ -69,7 +69,7 @@ measured without a display; if a font's metrics there differ from a display's, t
 
 ### 2026-11-07
 
-Done in 463c76d and 7ed2e00, by containers rather than measured heights: the HUD's lines and bars stand in two
+Done in 16c7a26 and 1094107, by containers rather than measured heights: the HUD's lines and bars stand in two
 `VBoxContainer`s (`ride.gd`'s `_build_hud_stacks()`), a top column 1,000 px wide under the clock and a bottom stack that
 grows up from the bottom edge, the bars' column centred over the trick keys and the legend. A container re-sorts on any
 child's change of size, so a line that gains a row pushes the rest without code that has to remember to; the bars go over
@@ -77,10 +77,10 @@ the key lines, not beside them, because the 1,095 px legend leaves under 780 px 
 the boost bar and the spot line, which sat at the same fixed rows, joined the stacks; a free-ride's trick keys now show its
 own line from the start. Checks: `test_ride_mode.gd`'s `_hud_layout()` passes all 16 cases (four riders by a timed run, a
 Trick run, a free-ride and a survival) at 1920 x 1080, 1280 x 720 and 2560 x 1080, and fails all 16 against `main`'s
-scripts at b6bc28b, naming each pair (the PR shows it). The legend's text and `_trick_keys_text()` are byte for byte
-`main`'s. `tools/validate.sh --only` (46 steps, from `tools/gate_steps.py`) passed on 7ed2e00 in 2853 s. The
-ride review found nothing that moves a ride: `trace_game_mode.gd` rides byte for byte `main`'s on 463c76d and 7ed2e00
-(87,358 ticks), and its three low findings are fixed in 7ed2e00. The bus prompt, on `maps.gd`'s own layer, is task U6.
+scripts at 26e4576, naming each pair (the PR shows it). The legend's text and `_trick_keys_text()` are byte for byte
+`main`'s. `tools/validate.sh --only` (46 steps, from `tools/gate_steps.py`) passed on 1094107 in 2853 s. The
+ride review found nothing that moves a ride: `trace_game_mode.gd` rides byte for byte `main`'s on 16c7a26 and 1094107
+(87,358 ticks), and its three low findings are fixed in 1094107. The bus prompt, on `maps.gd`'s own layer, is task U6.
 
 For a person, on a display at 1920 x 1080: `capture_ride.gd -- survival race`, then `ride_survival_015s.png`,
 `ride_survival_045s.png`, `ride_survival_090s.png`, `ride_survival_150s.png`, `ride_survival_end.png` and `ride_hud_timed.png`
@@ -91,7 +91,7 @@ display's render hasn't been compared, so whether its metrics differ is the box'
 
 ### 2026-11-23
 
-The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
 request (`U1_*.png`): the legend reads to "Esc pause" in every frame; the XP and health bars sit above the three key lines
 with a gap; the crash line sits a full line above the pointer, and the pointer never touches the tricks at top right.
 All boxes ticked, so this closes.

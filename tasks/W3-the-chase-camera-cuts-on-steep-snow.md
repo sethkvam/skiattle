@@ -34,7 +34,7 @@ README's paragraph on the chase camera.
 
 ## Comments
 
-- 2026-12-04: closed by its PR (`chase-camera-cut`, `f86238e` and the README commit after it). Instrumented, the camera
+- 2026-12-04: closed by its PR (`chase-camera-cut`, `250573e` and the README commit after it). Instrumented, the camera
   showed why the review's 51 moves over 1 m fired. 45 were `_clear()`'s overlap test alone, at a point where the eased
   eye's sweep had stopped against the snow. 3 were the eased eye coming under 3 m from the head, and 3 were moves with
   no cut. `_clear()` now runs its ray and overlap test only when the ball touches something at the head, since a sweep

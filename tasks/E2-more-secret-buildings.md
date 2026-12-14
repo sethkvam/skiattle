@@ -38,7 +38,7 @@ Filed from E1, whose task named these three as nights of their own.
 
 ### 2026-11-11: closed
 
-Took Suzzallo's Reading Room (8fdabaa, dace354, b6b3d65, 0436979); README "Suzzallo's Reading Room" has the figures,
+Took Suzzallo's Reading Room (9a699bf, c3e9f10, 7730fbc, b847bc8); README "Suzzallo's Reading Room" has the figures,
 sources and limits. The Seattle Underground and the Space Needle's elevator are now E4 and E5. `secret_library.py`'s
 generic parts are `pipeline/secretkit.py`, and `make library` on this branch writes the library's two glbs byte for byte
 as `main` does, with the same `secrets.json` entry.

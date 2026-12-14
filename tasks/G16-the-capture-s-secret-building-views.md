@@ -9,7 +9,7 @@ Branch: night/G16-the-capture-s-secret-building-views
 ## Task
 
 Found in the display check of 2026-12-06 (E3), rendered with `capture_ride.gd -- library suzzallo underground web` on the
-Windows desktop at 1920 × 1080 on `main` at `8bbcfb9`; all 78 frames are in `D:\dev\skiattle\game\captures\` on the
+Windows desktop at 1920 × 1080 on `main` at `cb1fc0e`; all 78 frames are in `D:\dev\skiattle\game\captures\` on the
 desktop, and the first below is on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`). Several views don't show what
 their names say, so a person checking them has nothing to judge:
 

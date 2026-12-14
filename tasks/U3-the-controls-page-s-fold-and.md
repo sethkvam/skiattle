@@ -7,7 +7,7 @@ Branch: night/U3-the-controls-page-s-fold-and
 
 ## Task
 
-The first real-display renders (#72, 1920 × 1080, Windows, `main` at 15f001e) show two problems on the pause menu's Controls
+The first real-display renders (#72, 1920 × 1080, Windows, `main` at e321134) show two problems on the pause menu's Controls
 page (`scripts/controls_page.gd`, from P1).
 
 1. **The fold cuts a row in half.** The page's `ScrollContainer` `_scroll` (`controls_page.gd:75`) has a fixed
@@ -70,7 +70,7 @@ snowskate (its deck line) should still sit well in the middle.
 
 ### 2026-11-23
 
-The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
 request (`U3_*.png`): at the top the list stops between rows, "Take the bus at a stop" the last whole one, with "More
 below: Down, the D-pad or the wheel" beside Back; at the end "Pause; on this page, back" and the trick keys are whole, and
 no key is parted from its action. Seen as well, and filed as U7: the ride HUD shows through the translucent page, its

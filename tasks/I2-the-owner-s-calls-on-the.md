@@ -54,16 +54,16 @@ each on 2026-11-06; this task builds the answers. None touches `rider.gd`, `auto
 
 ## Comments
 
-- 2026-11-06: closed by this PR. `a5be6cb` builds the five calls and `35b125d` answers the ride review. Each check ran
+- 2026-11-06: closed by this PR. `b9c2d17` builds the five calls and `03f71db` answers the ride review. Each check ran
   first on I1's code, before any script change, and failed there except where noted: `test_ride_mode.gd`'s chain clock
   (manual 1,000 banked alone, then +3,500 x2; the wall's half passed) and Trick finish (in the air and crashed past the
   line both finished at the line with 1,000); `test_banked_slalom.gd`'s medals (`["", "gold"]` and `["gold", ""]`);
   `test_bus.gd`'s six "B boards nothing" states, the hold, Esc and on foot; `test_settings.gd`'s two saves under
-  `SKIATTLE_PRESET` (12 and 3 keys off). On `35b125d` all pass: 13,500 and 10,500 for the two chains, 6,000 banked on
+  `SKIATTLE_PRESET` (12 and 3 keys off). On `03f71db` all pass: 13,500 and 10,500 for the two chains, 6,000 banked on
   the landing past the line, 0 after the crash, in at 5.02 s when never down, clean and assisted gold, then clean gold
   beside assisted bronze. The wall rule was already there (the rider is off the snow on a wall), so only the manual
   changed. Under the cap a trick still going pays nothing (`Session.closed`), a README known limit.
-  `tools/ride_trace.sh` recorded before the first script edit and on `35b125d`: `diff` finds all 12 traces (four areas,
-  three riders, 822 rides) byte for byte the same. The 46 steps `tools/gate_steps.py` names passed on `35b125d` with
+  `tools/ride_trace.sh` recorded before the first script edit and on `03f71db`: `diff` finds all 12 traces (four areas,
+  three riders, 822 rides) byte for byte the same. The 46 steps `tools/gate_steps.py` names passed on `03f71db` with
   this file closed in 2797 s (`validate: partial`): city 15/15 on both riders, Baker 45/45, Stevens 75/75, Crystal
   139/139 on both.

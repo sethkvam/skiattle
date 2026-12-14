@@ -46,7 +46,7 @@ building.
 ## Comments
 
 - 2026-11-03: filed by the backlog audit (branch `backlog-audit-2026-11`).
-- 2026-11-03: boxes 1 and 2 are `test_rider_physics.gd`, in the gate, on all three profiles. Box 3 is `test_web.gd`, in the gate's city mode: from First Hill at 24 m/s it lands clean on a roof 12.4 m over the ground and rides 87 m and off its edge on skis, 85 m on the board and 80 m on the deck. Its other half is `tools/ride_trace.sh`: `main` recorded at `617ba28` from a frozen copy, this branch's hooks from another, all 12 traces byte for byte the same (816 rides, 42,046 simulated seconds). `rider.gd`, `ride.gd`, `rider_figure.gd` and `autopilot.gd` are unchanged since that copy; `web.gd`'s later changes run only on a web.
+- 2026-11-03: boxes 1 and 2 are `test_rider_physics.gd`, in the gate, on all three profiles. Box 3 is `test_web.gd`, in the gate's city mode: from First Hill at 24 m/s it lands clean on a roof 12.4 m over the ground and rides 87 m and off its edge on skis, 85 m on the board and 80 m on the deck. Its other half is `tools/ride_trace.sh`: `main` recorded at `3d65d92` from a frozen copy, this branch's hooks from another, all 12 traces byte for byte the same (816 rides, 42,046 simulated seconds). `rider.gd`, `ride.gd`, `rider_figure.gd` and `autopilot.gd` are unchanged since that copy; `web.gd`'s later changes run only on a web.
 - 2026-11-03: the box added above is the fourth. Open for two things. **The strict gate**: survival's tick budget failed under load 30 (3.195 ms at the 99th percentile against 2 ms), and every step after it passed by hand, so it needs a strict `tools/validate.sh` on a quiet machine. The figures are in the PR. **A person**, on these questions:
   1. A web held on usually ends against a wall: from the same starts on First Hill and Pike Street at 18 m/s, 116 of 168 against 24 of 168 with no web, since the anchor is on a wall and the arc reaches it after a quarter of a swing. Is letting go in time the game, or should the rule change (a wall ride taking the hit, or a higher anchor than the nearest)?
   2. T-Mobile Park's and Husky Stadium's roofs start 72 m and 90 m over the ground, so the task's 60 m can't reach them from the ground, though the task names them. Should the reach grow to about 90 m? Lumen Field's roof is reachable from only 9 of 1,088 places.
@@ -55,11 +55,11 @@ building.
   5. Is holding F comfortable while steering, and is a click of the right stick workable on a pad?
   6. Should a web work in events and on timed runs? It does now, and on a timed run going 60 m off the line still resets the rider, which cuts a long swing short. R2's free ride may be the place for it.
   7. Render `capture.gd -- --riders` for the `web` views: the hang and the arm are checked only by `test_rider_figure.gd` and a CPU drawing (`tools/figure_preview.py`).
-- 2026-11-03: the ride review found no ride moved, and two defects in the new web, both fixed in `7cee0ac`. Its findings are answered in the PR.
+- 2026-11-03: the ride review found no ride moved, and two defects in the new web, both fixed in `d49d695`. Its findings are answered in the PR.
 
 ### 2026-11-03: the owner's decisions, and the gate
 
-`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner changed the held web and the reach, and kept webs in every keyed mode, with a clean and an assisted best (`d9e4a91`, `61c0abe`). Held along the line, a web now ends in a wall 47 times of 210 at 18 m/s and 93 of 210 at 24 m/s, where it was 116 of 168 and 156 of 168. At 95 m the stadium roofs stick from 5 m up, and from the ground still don't, as the cone tops out at 45°. It stays open for a person to play it.
+`tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The owner changed the held web and the reach, and kept webs in every keyed mode, with a clean and an assisted best (`87d9ccb`, `4b48d28`). Held along the line, a web now ends in a wall 47 times of 210 at 18 m/s and 93 of 210 at 24 m/s, where it was 116 of 168 and 156 of 168. At 95 m the stadium roofs stick from 5 m up, and from the ground still don't, as the cone tops out at 45°. It stays open for a person to play it.
 
 ### 2026-11-03: the reach
 

@@ -37,8 +37,8 @@ grip isn't it: `grip_heel` raised to the skis' 10/s left I-405's slide and added
 other runs (10 on 8 runs, against 5 on 4).
 
 Keep K4's lines and the ride test's limits as they are. K4's reroute is still being revised
-after a ride review of `14cedad` (#21), so start once `.work/k4-crystal/README.txt` names a
-build later than `14cedad`, and re-measure the two runs on it. Ride that copy of K4's built
+after a ride review of `e1c73cd` (#21), so start once `.work/k4-crystal/README.txt` names a
+build later than `e1c73cd`, and re-measure the two runs on it. Ride that copy of K4's built
 Crystal: rebuilding it from nothing downloads 2.9 GB from rockyweb (about 2 h 20 min). Clone
 `game/resorts/crystal` and `data/resorts/crystal` from it into your worktree with `cp -cpR`
 after `tools/link_main_data.sh`, then run Godot's `--import`. `main`'s game code is the K
@@ -69,7 +69,7 @@ lane; this one goes first.
 ### 2026-10-25
 
 The failures this task was filed for are gone. With K4's reroute revised after three ride reviews
-(42d93ca, #21), the board rides every run at all three areas, Northway Bowl and pickhandle ridge
+(c01b777, #21), the board rides every run at all three areas, Northway Bowl and pickhandle ridge
 included, in the area's run and alone; it took no rider change. Two weaknesses seen on the earlier
 lines are unmeasured on the current ones: the board slid 18 m off a line climbing across a 45° side
 slope where the skis held, and could not slow to the autopilot's speed before a lip on steep ground.

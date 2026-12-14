@@ -47,7 +47,7 @@ what the finder produces today.
 
 S8's re-run: 942 rails, 807 stair sets, 420 ledges, 559 walls, 11 banks, 21 skateparks, 8 gaps,
 3 wallrides, 1 bank to a wall, 637 roof drops. (S7's: 942 rails, 807 stair sets, 438 ledges, 559 walls. S6 ran it
-by hand on `main` at `c246955`: 358 ledges, 576 walls and 22 skateparks, the one outside the lidar
+by hand on `main` at `cd99ee3`: 358 ledges, 576 walls and 22 skateparks, the one outside the lidar
 counted.) `56_street_spots.py` holds this table as `KNOWN` and writes each row's result to
 `known_spots` in `street_spots.json`, so the next rule change re-runs it.
 A spot is **found** when a spot of a plausible kind lies

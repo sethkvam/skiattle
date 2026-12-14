@@ -8,7 +8,7 @@ Branch: -
 
 ## Task
 
-#72's gate on the Windows desktop (`your-desktop`, 2026-11-05, that branch merged with `main` at 15f001e) failed two checks
+#72's gate on the Windows desktop (`your-desktop`, 2026-11-05, that branch merged with `main` at e321134) failed two checks
 that pass on the Mac. Neither was loosened and no baseline was lowered. Find out why each differs, on that machine, and say so.
 
 1. **The board sinks on High Point at Colman Pool, in every order.** It sinks at 3,368 m and 396.6 s in every order
@@ -27,7 +27,7 @@ that pass on the Mac. Neither was loosened and no baseline was lowered. Find out
 This task finds why the Windows ride arrives 1.3 m/s slower, so T5's margin is set against a known cause and not a guess. If
 the cause is a real difference in the ground, T5's margin has to cover it, and the PR says by how much.
 
-Since 15f001e, `main` has taken O1 (#87, the Sound's collider over the whole map), which is near Colman Pool, and G4 and L4.
+Since e321134, `main` has taken O1 (#87, the Sound's collider over the whole map), which is near Colman Pool, and G4 and L4.
 Ride it again on `main` first.
 
 ## Touches

@@ -37,7 +37,7 @@ Taken by a delegated agent of the owner's Main thread, with K4 after it on `buil
 
 ### 2026-10-24
 
-Closed on `build-k5`: facdf99, merged with `main` at 53e1e3c, by the Main thread. Stevens
+Closed on `build-k5`: 14b36c0, merged with `main` at b60eb07, by the Main thread. Stevens
 and Baker rebuilt from cached tiles in a fresh worktree: Stevens' ground against the
 flight's 1 m DEM has a best shift of (−0.05, −0.05) m, median −0.004 m and MAD 0.074 m
 over 20.6 M cells (the three check tiles' shifts are the agent's, in the README); the step

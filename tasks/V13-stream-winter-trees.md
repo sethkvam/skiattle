@@ -78,7 +78,7 @@ Checks, with each run's last line:
 - `tools/validate.sh --only settings,snow,free_ride,facades`: `validate: partial: 4 steps passed in 151 s`. `start_check` and `tools` passed too.
 - `tools/ride_trace.sh` on the city's 21 ski runs, `SKIATTLE_NEAR_DETAIL` off and then on: `same: city_ski.trace (21 runs, 4751 seconds)`.
 - The test fails as it should with the join on leaving removed and with the mark never cleared.
-- **`capture_riders` fails, and it fails on f5435c8 too** (2 of 2 runs each way): `seattle.gd`'s `set_facade_detail()` (V5) is called by
+- **`capture_riders` fails, and it fails on d77f0a0 too** (2 of 2 runs each way): `seattle.gd`'s `set_facade_detail()` (V5) is called by
   Settings before the map's `_ready()` has made the materials, so it logs a script error. Not fixed here.
 
 ### 2026-12-12 — Reviewed and merged to the rollout branch

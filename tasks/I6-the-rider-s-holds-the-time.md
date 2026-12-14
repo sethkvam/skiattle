@@ -65,7 +65,7 @@ moves; `tools/test_secrets.gd`, `tools/test_survival.gd`, `tools/test_ride_mode.
 
 ### 2026-11-08: closed
 
-Closed by the PR from `I6-holds-and-time-scale` (commits 30aa498 and 88496d0, and this note). `ride.gd` holds the rider by
+Closed by the PR from `I6-holds-and-time-scale` (commits f001b20 and f5c276b, and this note). `ride.gd` holds the rider by
 name (`enum Hold`: the run picker, the count, the free camera, the mat, the heli, the pause, a put-back's wait, a
 shuttle's wait, the bus, the lift, on foot); `_apply_holds()` is the only writer of `rider.set_physics_process` and
 `_apply_time_scale()` the only writer of `Engine.time_scale`, which `test_ride_mode.gd` reads from the scripts.
@@ -77,7 +77,7 @@ camera; the free camera parked under the menu's Controls and Settings pages. Eac
 the walker left in the shaft, two choice keys taking 2 choices at 100 % time, the count's 3 beeping twice, and the
 one-writer and parked-camera checks naming `secrets.gd`, `_pause_rider()`, `pause_menu.gd`'s `close()` and a flying
 camera. The holds and the views are new names, so their checks cannot run on `main`. `tools/ride_trace.sh` recorded before
-the first script edit and on 30aa498: `diff` reads all 12 traces (four areas, three riders, 822 runs) the same. The 13
+the first script edit and on f001b20: `diff` reads all 12 traces (four areas, three riders, 822 runs) the same. The 13
 Game-mode steps, with `sound_off` and `spot_book`, ran before and after; their logs differ only in wall-clock figures, the
 live mixer peaks and survival's tick budget, which fails on `main` too under the machine's load of about 30. The ride
 review found nothing that moves a ride; its three findings are answered in the PR. The tests that called `_pause_rider()`

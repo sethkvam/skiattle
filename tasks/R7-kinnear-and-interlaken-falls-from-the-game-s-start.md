@@ -54,7 +54,7 @@ F3's merged ground, and fix only what is still unstable there.
 
 ### 2026-12-09: the sweep
 
-On F3's ground (`main` at 4f24655; the main checkout's city data still lagged F3, so this worktree rebuilt it with
+On F3's ground (`main` at 2a8f436; the main checkout's city data still lagged F3, so this worktree rebuilt it with
 `make city FROM=50`), a copy of `test_runs.gd` started the rider at each height over the snow and kept every landing
 (R8's first comment has the two edits). 11 heights on 2 profiles over the four runs took 146 s at 4 jobs. Each cell is
 the hardest landing near the spot, in m EFH, with where it landed; a fall is over 3.0 m.
@@ -144,8 +144,8 @@ and the README says why the fall stays possible from other starts (Known limits)
 
 ### 2026-12-09: closed
 
-Fixed on this branch: fc9f7a3 grades Kinnear Park's sidewalk on 7th Avenue West (`51_runs.py`, with `features.json`
-from the rebuilt ground and the README), 51d373a files R8 for the Interlaken ravine's landing, 7362818 adds the sweep
+Fixed on this branch: 9c4bc14 grades Kinnear Park's sidewalk on 7th Avenue West (`51_runs.py`, with `features.json`
+from the rebuilt ground and the README), b488c60 files R8 for the Interlaken ravine's landing, 5abaf95 adds the sweep
 above, and the PR's last commit answers the ride review. The worktree's city was rebuilt with `make city FROM=50` on the
 grade (837 s, exit 0, 5,893 vertices levelled; `tools/check_scenes.py` ok). City traces on all three profiles against
 F3's ground (`tools/ride_trace.sh compare` and `diff`): only Kinnear Park and the Kinnear Park slopestyle move, and the

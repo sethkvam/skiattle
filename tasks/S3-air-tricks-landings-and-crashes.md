@@ -30,6 +30,6 @@ big air kicker, that lands every speed at 5.4–7.6 m EFH, so cap the pop off a 
 
 ### 2026-10-23
 
-Closed by PR #10 (`build-s3`), with G1's EFH bounds. On `main` at `9815b02` the city
+Closed by PR #10 (`build-s3`), with G1's EFH bounds. On `main` at `b9d18cc` the city
 and the three ski areas ride 10/10, 38/38, 75/75 and 139/139 with 6, 7, 4 and 1 falls;
 the README's "Falls the autopilot still takes" gives each a cause.

@@ -34,7 +34,7 @@ Filed from R4's review while integrating today's PRs (`integration-2026-11-03`).
 
 ### 2026-11-07: closed
 
-Graded, not moved (`8210ad2`, `39402f6`, `371faf7`; README, Vertical exaggeration). The falls weren't the lidar's: the
+Graded, not moved (`9b5df92`, `57e6341`, `80b58be`; README, Vertical exaggeration). The falls weren't the lidar's: the
 3,587 ground returns within 2 m of the line sit a median 0.09 m from the DEM, and under each fall `groom`'s levelling
 across the line had left a shelf or a step, 0.27-1.55 m (true). Four `"grade"` stretches in `51_runs.py` replace them:
 three on the spur's footway, within 0.11-0.20 m of the returns (median), and one over the steps to East Interlaken

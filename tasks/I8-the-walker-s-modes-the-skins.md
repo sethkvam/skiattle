@@ -56,10 +56,10 @@ splitboard, and The spot book sections. Rider lane: a ride review and traces bef
 
 ## Comments
 
-2026-11-09, closed by the PR that takes it (branch `I8-walker-skins-and-wall-spots`). Items 1 and 2 in dba249e, item 3 in
-f38c166, item 4 in 55d4bf0 and 939fdcd, each with its checks; the README and this note in the commit after. Main wrote the
+2026-11-09, closed by the PR that takes it (branch `I8-walker-skins-and-wall-spots`). Items 1 and 2 in 3146b5c, item 3 in
+0af9ba3, item 4 in 7e7a1b2 and 5d3e7c2, each with its checks; the README and this note in the commit after. Main wrote the
 walker's mode in eight places, not the five item 1 counts (`place`, `_start_mantle`, `_mantle`, `_start_climb`, `_climb`,
-`_let_go`, `_catch_stairs`, `_leave_stairs`). Each new check fails on 6cd34a6's scripts, shown by running this branch's three
+`_let_go`, `_catch_stairs`, `_leave_stairs`). Each new check fails on bc22d0e's scripts, shown by running this branch's three
 test files over them in a clone of `game/`: the walker's 8 mode writes, Space held through the bindings and the fall refused
 "Nothing here to climb", the HUD down read "On foot   F clicks in", sunk F returned "", the stair wait read 3.00 s after 3.1 s
 and after `place()`, no `clicked_in`, the side swap read 54.01 m/s, F on 60° steps left them, the let-go 5.5 m up read a floor,
@@ -67,13 +67,13 @@ a profile set mid change-over left `_change_to` and `_ride_profile` (in a free-r
 spot book found only the first of two cornered walls and still had `_wall_spot`. The HUD for item 3 needed no `ride.gd`
 change: its trick line goes by `mode()`, which reads `tour`.
 
-Full-precision traces of the city and the three ski areas on all three planks at 6cd34a6 and at 55d4bf0 (939fdcd changes only
+Full-precision traces of the city and the three ski areas on all three planks at bc22d0e and at 7e7a1b2 (5d3e7c2 changes only
 `spot_book.gd`'s read of a record): `tools/ride_trace.sh diff` found all 12 the same byte for byte, 822 runs and 42,926 s
 ridden, so no run moved: 15/15 in the city, 45/45, 75/75 and 139/139 on skis and the board. The seeded random walks print the
 same figures; the walk off the Fauntleroy dock is put back 2.1 s after going under against 2.0 (its water look runs every sixth
 engine frame, and the new section moves the frame count).
 
-The gate, the 46 steps `tools/gate_steps.py` named at 939fdcd: 43 passed in one run at loads of 15 to 70 (stopped by the
+The gate, the 46 steps `tools/gate_steps.py` named at 5d3e7c2: 43 passed in one run at loads of 15 to 70 (stopped by the
 agent harness's 2-hour limit inside `runs_stevens_snowboard`); survival failed there on its tick budget (2.657 ms at the 99th
 percentile against 2.0) and hung past its 900 s at load 59, then passed alone from load 14 (1.121 ms, 323 s); the last two
 board runs passed, 75/75 and 139/139. This note and the README reach only `tracker`, run again after them. The ride review

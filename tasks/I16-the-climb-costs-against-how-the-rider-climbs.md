@@ -67,6 +67,6 @@ Each number decided, ridden on made-up planes in `test_contracts.gd` on skis, th
 No pipeline number changed, so no line moves. Checks: `tools/validate.sh quick`, `contracts`, and `make rides` (11
 steps: the city 21/21 on skis and the board, Baker 45/45, Stevens 75/75, Crystal 139/139 on both, start check, ride
 order) on data rebuilt to lay every run where main's does. The `ride-reviewer` read it; the PR answers each finding.
-Commits: `0980b55` (the decisions and claims), `4e1b7bc` (the first review's answers), `22885a2` (main merged, I10's
-names kept) and `21e8030` (the second review's answers); `quick` passed again after the merge (`contracts`: 91 claims,
+Commits: `ed6771a` (the decisions and claims), `15d99c5` (the first review's answers), `505d6b4` (main merged, I10's
+names kept) and `7687654` (the second review's answers); `quick` passed again after the merge (`contracts`: 91 claims,
 58 hold, 33 known, 0 fail).

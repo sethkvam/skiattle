@@ -60,7 +60,7 @@ What V13 and V7 should know:
 
 ### 2026-12-12 — Review fixes
 
-Nine findings fixed on `fix/v12-visual-cells-review`, from a817a7f:
+Nine findings fixed on `fix/v12-visual-cells-review`, from 3c93fb1:
 
 1. The test counted `made` on worker threads without a lock; the counter is now under a `Mutex`.
 2. `mismatch()` checks a `grid` dictionary when a header has one, for V14's `index.json` with its own `schema_version` and

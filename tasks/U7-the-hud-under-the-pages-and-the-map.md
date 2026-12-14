@@ -9,7 +9,7 @@ Branch: night/U7-the-hud-under-the-pages-and-the-map
 ## Task
 
 Found in the display checks of 2026-11-23 (U2, U3, U4), rendered on the Windows desktop at 1920 × 1080 on `main` at
-`0df0f55`; the frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), and all of them in
+`65b7c32`; the frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), and all of them in
 `D:\dev\skiattle\game\captures\` on the desktop.
 
 - **The ride HUD shows through the Controls page** (`U3_ride_controls.png`, `U3_ride_controls_end.png`). The page is
@@ -18,7 +18,7 @@ Found in the display checks of 2026-11-23 (U2, U3, U4), rendered on the Windows 
 - **The map's key line prints over the HUD legend** (`U4_ride_map.png`): "You: pink  Run start: green … G: close" sits on
   the legend's last line, and the pink you-are-here triangle touches the "F" of "First Hill to Smith Tower".
 - **The find banner prints over the picker** (2026-12-06, `ride_library_found.png`, `ride_suzzallo_found.png`,
-  `ride_underground_found.png` from `capture_ride.gd`, on the desktop at `8bbcfb9`): "You found the … / It is on the run
+  `ride_underground_found.png` from `capture_ride.gd`, on the desktop at `cb1fc0e`): "You found the … / It is on the run
   list now" overprints the right edge of the run picker's panel, most in the Underground's, and stays over every one
   of Suzzallo's inside views after the find.
 - **The picker's rows wrap inside a count at 760 px** (`U2_ride_picker_runs.png`, `U2_ride_picker_fresh.png`): "spots 0
@@ -65,7 +65,7 @@ Done headless in this branch's PR; the third box needs a person, so the task sta
   805 px doesn't hold the biathlon's row by bus (875).
 
 Checks: `test_ride_mode.gd` (`_controls_fold()`, `_hud_layout()`, `_menu_lines()`), `test_map_labels.gd` and `picker_layout.gd`
-each failed on `main` at 4f24655 and pass here at 1920 x 1080, 1280 x 720 and 2560 x 1080. `tools/validate.sh quick` and the 24
+each failed on `main` at 2a8f436 and pass here at 1920 x 1080, 1280 x 720 and 2560 x 1080. `tools/validate.sh quick` and the 24
 steps that read the changed scripts pass; the PR lists each.
 
 For the person, at 1920 x 1080 on a display, render these `capture_ride.gd` views:

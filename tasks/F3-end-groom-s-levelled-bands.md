@@ -57,7 +57,7 @@ the map's bands as they were.
 
 ### 2026-11-23
 
-Triaged by the owner: ready for an agent. Still in the code on `main` at `0df0f55`: `groom` calls `level()` for the
+Triaged by the owner: ready for an agent. Still in the code on `main` at `65b7c32`: `groom` calls `level()` for the
 levelled bands with no `past` (`pipeline/50_export_engine.py`, the `moved = level(...)` line), so a vertex past a band's
 last kept point takes that point's height out to `GROOM_W`; only the grades pass `past`. The table above was measured
 before F2 (#110, 2026-11-09) laid the fall lines in `51_runs.py`, so measure it again on `main` before the change and
@@ -65,10 +65,10 @@ give both tables in the PR.
 
 ### 2026-12-07
 
-Closed by `night/F3-end-groom-s-levelled-bands` (a6eef14, 61aa2f1, c0a51a3 and the README commit after them). `groom`
+Closed by `night/F3-end-groom-s-levelled-bands` (2a7a833, 7068347, 2c82952 and the README commit after them). `groom`
 blends each levelled band's ends back to the ground within `GROOM_BLEND` along the line, keeps a level pad behind a run's
 start and past its finish, levels a band to the line's own height rather than its running median, and leaves a band under
-`2 * GROOM_BLEND` unlevelled. Re-measured on `main` at ce233cf before the change: 19 places on 5 runs over 0.25 m (the
+`2 * GROOM_BLEND` unlevelled. Re-measured on `main` at af25a67 before the change: 19 places on 5 runs over 0.25 m (the
 table above less R5's four). After it, on this branch's rebuilt data (50, 51, 50, 51, import, scene; 603 s): none, the
 largest 0.22 m on the Interlaken ravine; `run_lines.json` is `main`'s byte for byte. Rides: all 21 city courses pass on
 skis and on the board; 8 move on each profile, each explained in the README (Vertical exaggeration, "The levelled

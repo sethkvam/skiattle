@@ -28,15 +28,15 @@ the result. If one layer distracts from skiing, revise that layer before promoti
 
 ## What the two James Street follow-ups established
 
-Use `78b7730` as the James Street visual reference. The [V3 measurements](../tasks/V3-find-the-looks-ceiling.md)
+Use `9952343` as the James Street visual reference. The [V3 measurements](../tasks/V3-find-the-looks-ceiling.md)
 come from separate uncaptured 60-second runs on M3 Pro, High at 1920×1080.
 
 | Route and last addition | Median ms | p95 ms |
 |---|---:|---:|
-| James Street · snow · `47ce297` | 8.361 | 11.282 |
-| James Street · shops and masonry · `d64f6b5` | 8.731 | 11.787 |
-| James Street · entrances, upper floors and roofs · `78b7730` | 8.961 | 11.643 |
-| Interlaken · forest · `501b09b` | 8.960 | 12.273 |
+| James Street · snow · `42d5e0f` | 8.361 | 11.282 |
+| James Street · shops and masonry · `a1c2b56` | 8.731 | 11.787 |
+| James Street · entrances, upper floors and roofs · `9952343` | 8.961 | 11.643 |
+| Interlaken · forest · `7df9d22` | 8.960 | 12.273 |
 
 Both latest route measurements are below the 14 ms aim. Single runs cannot isolate
 the cost of each addition or predict the combined city. Use the counts below and

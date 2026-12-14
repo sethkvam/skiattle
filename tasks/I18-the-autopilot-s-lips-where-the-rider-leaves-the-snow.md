@@ -17,7 +17,7 @@ and T5's "one 8° with two meanings", and it brakes the autopilot for steps the 
 at 3,266 m, read at 33–40°, ridden down at 18 m/s; README, the autopilot's limits).
 
 Reading only where the rider leaves the snow is not enough on its own. I12 tried it three ways, each ridden in full
-(`tools/ride_trace.sh` against `main` at `cab5fca`, skis and the board):
+(`tools/ride_trace.sh` against `main` at `667ba69`, skis and the board):
 
 | Where a lip is read | Runs that fail | Falls, skis / board (main 15 / 14) |
 |---|---|---|
@@ -52,7 +52,7 @@ What the rides showed:
 
 So the autopilot needs a way to keep the rider's speed and line on steep snow, which the phantom lips gave it by chance,
 before it reads lips only where the rider leaves the snow. Then make the rollover claims hold. The leave model I12
-built is in its branch history at `c49f74d` (`_leaves()`, `Rider.is_takeoff()`, `BESIDE_STEEPER`, the snow's tilt
+built is in its branch history at `254f023` (`_leaves()`, `Rider.is_takeoff()`, `BESIDE_STEEPER`, the snow's tilt
 `_tilt`). What found the cases above: the snow under a line every 0.5 m with each model's cap, and a ride logged every
 tick between two arc lengths with the rider's offset, its height over the snow under the line, and its floor normal.
 

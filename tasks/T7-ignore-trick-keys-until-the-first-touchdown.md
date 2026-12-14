@@ -42,13 +42,13 @@ before a ride. The rider means a ride review (`AGENTS.md`).
 
 Filed from the owner's decision on #81's review, decision 1.
 
-Closed by `018ba35` (the gate, its checks and the README), `dbbaab0`, and the two follow-ups from T4's review, `f0a47ac` and `776c95c`. The strict, whole `tools/validate.sh`
-ended `validate: ok (all)` in 1811 s at `dbbaab0`, begun at a load of 1.55 with nothing beside it; no baseline moved and no limit changed. All 822 rides on all three profiles read byte for
+Closed by `14c1f32` (the gate, its checks and the README), `61a7fc7`, and the two follow-ups from T4's review, `1ea1bf1` and `30d3f50`. The strict, whole `tools/validate.sh`
+ended `validate: ok (all)` in 1811 s at `61a7fc7`, begun at a load of 1.55 with nothing beside it; no baseline moved and no limit changed. All 822 rides on all three profiles read byte for
 byte as on `main` (`tools/ride_trace.sh diff`, 603 s and 600 s to record), and `ride_order` read 12 of 12 in 108 s. On `main` the new checks fail on all six starts, each a crash at the
 gate. `test_events.gd` reads the same as on `main` but for the log's name, its own line numbers and a frame's milliseconds. The `ride-reviewer` found no defect that fails a run or buys a
 pass, and the PR answers each finding. A heli's door keeps what it did, so a flip held through it still crashes on landing: the PR puts that to the owner.
 
-Later the same day, after #82 merged as `c39fcd5`, the owner decided on the heli's door: the same rule as a start. On `night/T7-heli-door-and-judges-row`, `94ecf8d` holds a key already
-down when the door opens dead until it's let go, and the fall stays a real air, in which a new press counts and can still crash. `9595a2a` reads the Judges row's three jumps off a fresh log: 72.25,
-47.25 and 65.5. All 822 rides read byte for byte as on `main`, and the strict, whole `tools/validate.sh` ended `validate: ok (all)` in 1902 s at `94ecf8d`. An earlier whole run at the same commit failed once
+Later the same day, after #82 merged as `b98d0d2`, the owner decided on the heli's door: the same rule as a start. On `night/T7-heli-door-and-judges-row`, `79caf90` holds a key already
+down when the door opens dead until it's let go, and the fall stays a real air, in which a new press counts and can still crash. `5efb5de` reads the Judges row's three jumps off a fresh log: 72.25,
+47.25 and 65.5. All 822 rides read byte for byte as on `main`, and the strict, whole `tools/validate.sh` ended `validate: ok (all)` in 1902 s at `79caf90`. An earlier whole run at the same commit failed once
 at `sound`'s "effects muted" and didn't repeat in 23 runs; the PR says what that does and doesn't show. The `ride-reviewer` found no defect.

@@ -57,20 +57,20 @@ note), the README's Running it.
   - Seattle's scene has 19 runs against 16 in its manifest: its 3 event courses come from `game/features.json`.
   - `features.gd` loads `course.gd`, and `Features.lift` runs through it, so `course.gd` is an input too. The ski areas'
     builder doesn't load `spots.gd`, so it isn't one of theirs, and an edit to it leaves their scenes alone.
-- 2026-11-03: the boxes, on `88dc783`. `make build` took 150 s at a load of 19 to 31 and wrote 0.71 GB; the check then passed. One byte
+- 2026-11-03: the boxes, on `b4220cf`. `make build` took 150 s at a load of 19 to 31 and wrote 0.71 GB; the check then passed. One byte
   of `game/features.json` named that file and `make city-scene`, one byte of Crystal's manifest named it and
   `make resort-scenes AREAS=crystal`, and the four unstamped scenes each failed with "rebuild with make build". `tools/validate.sh quick`
   passed in 47 s with the check at 0.05 s. Beyond the boxes: a new time on an input still passes, scenes cloned to another path pass, and
   Baker's manifest cut to 38 runs failed naming `make resort-runs AREAS=baker`, which brought it back to 45 in 216 s.
-- 2026-11-03: ride review of `88dc783`: nothing moves a ride. Its two findings on `make resort-runs` are answered in `2cf5cd2`. The third,
+- 2026-11-03: ride review of `b4220cf`: nothing moves a ride. Its two findings on `make resort-runs` are answered in `5b0a0df`. The third,
   that an edit to a hashed script fails the check until a rebuild, is the task's design, and the README gives it as a limit.
 - 2026-11-03: **gate not yet passed: survival's tick budget failed under load 30 to 44; needs a strict `tools/validate.sh` on a quiet machine.**
-  The first gate stopped at `survival`, killed at its 600 s limit at load 37 to 45 (1732 s in all, `88dc783`). Alone, it finished in 597 s,
+  The first gate stopped at `survival`, killed at its 600 s limit at load 37 to 45 (1732 s in all, `b4220cf`). Alone, it finished in 597 s,
   with 2 tick-budget lines failing and 95 checks ok: 5.332 and 5.143 ms at the 99th percentile against the 2 ms budget, 0.674 and 0.620 ms on
   average. This diff changes nothing under `game/scripts`. No control run was made, to keep the load down, so load as the cause is an inference.
-  Every step after `survival` passed once by hand at `12a6a51` (1971 s, load 32 to 36), with the ski areas at 45/45, 75/75 and 139/139 on both
+  Every step after `survival` passed once by hand at `e23aac9` (1971 s, load 32 to 36), with the ski areas at 45/45, 75/75 and 139/139 on both
   riders. The task stays open until that strict gate passes; nothing here changes a threshold or a baseline.
 
 ### 2026-11-03: closed
 
-Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, `scenes: ok` at its head, after one `make build`. The main checkout needs that build after this merges: the PR lists the commands.
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, `scenes: ok` at its head, after one `make build`. The main checkout needs that build after this merges: the PR lists the commands.

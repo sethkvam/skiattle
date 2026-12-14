@@ -40,7 +40,7 @@ each in order (K7 then K6, K5 then K4).
 
 ### 2026-10-24
 
-Closed on `build-k7`: e8fe264 and 42a6b04, merged with `build-k4` (K5, K4, L1) at 7435dcd, by
+Closed on `build-k7`: e54fede and bb54c1f, merged with `build-k4` (K5, K4, L1) at 3807140, by
 the Main thread. Baker rebuilt in a fresh worktree from the 44 tiles' cached grids: 84.6 % of
 its map is ground from returns; against the flight's 1 m DEM, median −0.002 m, MAD 0.067 m
 over 35.5 M cells; 210,802 trees. The COPC-vs-rockyweb comparison and the 24.9 min build from
@@ -50,7 +50,7 @@ falls on 4 runs.
 
 ### 2026-10-25
 
-Merged with `main` at a948a46 (D1, which rides every area on the snowboard too), a fix in
-`r20_lidar.py` for runs of several resorts (`192673d`), and K4's reroute that counts climbs
-(42d93ca). `tools/validate.sh`: ok (all) in 969 s; on all 44 tiles Baker rides 38/38 with 5
+Merged with `main` at c1eb0d4 (D1, which rides every area on the snowboard too), a fix in
+`r20_lidar.py` for runs of several resorts (`5b71d5a`), and K4's reroute that counts climbs
+(c01b777). `tools/validate.sh`: ok (all) in 969 s; on all 44 tiles Baker rides 38/38 with 5
 falls on 4 runs on skis and 5 on 3 on the board.

@@ -45,9 +45,9 @@ README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools
 ## Comments
 
 - 2026-11-03: The owner chose to open the PR without a whole gate, because the change is agent
-  tooling and can't move a ride. A run on `562968e` passed 17 steps through `settings` and stopped
+  tooling and can't move a ride. A run on `93f212d` passed 17 steps through `settings` and stopped
   during `banked_slalom` when the session ended, so the banked slalom and the ski areas' rides did not run.
-- 2026-11-03: Merged `main` at `470f743`, which brought 140 commits. Its new steps that aren't Godot
+- 2026-11-03: Merged `main` at `83b8a53`, which brought 140 commits. Its new steps that aren't Godot
   (`scenes`, `library_built`, `sound_same`, and the tree probes) now go through `run_step` or `fail`, so
   `--list` runs none of them and `--keep-going` passes them. `tools/pipeline.sh` gains its
   `free_ride_streets.py` and `walk_stairs.py`, and `make resort-runs` stays in the `Makefile`. On the
@@ -55,5 +55,5 @@ README's Running it; new `tools/ride_compare.py`, `tools/merge_check.sh`, `tools
   `library_built`, the four `tree_collision` steps, and `settings`, `sound`, `sound_off` and
   `sound_same`. The whole gate has still not run on this branch, as the owner chose.
 - 2026-11-06: The last box ticked, at the owner's word (repo-kanban-roadmap), from a gate already run: G4's strict, whole
-  `tools/validate.sh` at `ed912bf` read `validate: ok (all) in 2145 s` (`tasks/G4-a-hard-start-check-in-test-runs.md`, Box 4),
-  and `ed912bf` contains G3's merge, `32a0d33` (`git merge-base --is-ancestor`). Its `tools` step is this task's `tools/test_tools.sh`.
+  `tools/validate.sh` at `cae3df2` read `validate: ok (all) in 2145 s` (`tasks/G4-a-hard-start-check-in-test-runs.md`, Box 4),
+  and `cae3df2` contains G3's merge, `52c0450` (`git merge-base --is-ancestor`). Its `tools` step is this task's `tools/test_tools.sh`.

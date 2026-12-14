@@ -51,18 +51,18 @@ ride review (`AGENTS.md`).
 
 ### 2026-11-06: closed
 
-Closed by the PR from `I3-ride-states-before-p3` (commit 6d0a19a and this note). `grep -n "state = "` finds only
+Closed by the PR from `I3-ride-states-before-p3` (commit b994e8a and this note). `grep -n "state = "` finds only
 `_enter()`'s `state = new_state`; `make_current` is only in `_use_camera()` and `heli.gd:404`; `rider.driver =` only in
 `_set_driver()`, beside the rivals' own `o.rider.driver`; no reader of `_waiting`, `_ready_next`, `_over` or `.race` is
 left in `scripts` or `tools`. Two changes are the ones item 3 asks for: every HUD reads `_autopilot` (only the survival's
 read `_autopilot_on`, and the two differ only in a count with P on, which the game never reaches before GO), and
 `_set_line()` makes its pilot as a stage's start does, which moves a ride only under `autopilot_limits`, and no test rides
-a biathlon or a survival with them. `tools/ride_trace.sh` recorded before the first script edit and on 6d0a19a:
+a biathlon or a survival with them. `tools/ride_trace.sh` recorded before the first script edit and on b994e8a:
 `diff` finds all 12 traces (four areas, three riders, 822 runs) byte for byte the same. The 14 Game-mode steps ran
-before the first edit and on 6d0a19a, and their logs differ only in wall-clock figures, the judges' scores of
+before the first edit and on b994e8a, and their logs differ only in wall-clock figures, the judges' scores of
 `test_resort_events.gd`'s freeride (its panel takes `randi()`: 43.50/44.00 before, 42.25/44.25 and 45.00/45.75 on
-6d0a19a) and the sound test's live mixer peaks (Effects with the wind muted −14.9 dB before, −9.6 and −6.3 dB on
-6d0a19a). The 46 steps `tools/gate_steps.py` names passed on 6d0a19a with this file closed in 2077 s
+b994e8a) and the sound test's live mixer peaks (Effects with the wind muted −14.9 dB before, −9.6 and −6.3 dB on
+b994e8a). The 46 steps `tools/gate_steps.py` names passed on b994e8a with this file closed in 2077 s
 (`validate: partial`): city 15/15 on both riders, Baker 45/45, Stevens 75/75, Crystal 139/139 on both. The ride review
 found nothing that moves a ride; its four findings are answered in the PR. The Touches line named `sound.gd` as a reader
 of `_waiting`; it reads only `state` and the biathlon.

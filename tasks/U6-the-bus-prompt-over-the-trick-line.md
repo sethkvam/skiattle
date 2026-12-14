@@ -46,7 +46,7 @@ HUD's nodes; see U1's closing note.
 Triaged by the owner: the Ride shows the prompt, as a line in its top column that reads `Maps.nearby`, and the Maps
 autoload's own label stays hidden while a Ride is up. That puts the prompt in the column `_hud_layout()` already checks,
 and `Maps` needs to know nothing of the HUD across a bus swap. Mind that the prompt is longer than when this was filed:
-since `32255fd` a stop two routes share reads "B: take the bus to <one> or <the other>", so fill the layout check with
+since `4b48dc4` a stop two routes share reads "B: take the bus to <one> or <the other>", so fill the layout check with
 the longest pair. `Needs: U1` is dropped: U1's two stacks are on `main`, and U1 waits only on a display check.
 
 ### 2026-12-07
@@ -59,7 +59,7 @@ with a goal: the run menu lists them", wraps to y 149–236 and pushes the spot 
 menu, for the free camera at a stop, where the riding layer and its column are hidden. There it stands on the HUD's own layer
 at the top centre (1,000 px, y 64–151), over the run picker's top at 160. `_hud_layout()` checks that menu line too.
 
-`a472b8c` added the check first: on `main`'s game code (ce233cf) the four free-ride cases failed, naming Maps' own bus prompt
+`ceb5984` added the check first: on `main`'s game code (af25a67) the four free-ride cases failed, naming Maps' own bus prompt
 (y 70–112) under the trick line (y 64–145), and its closed form ran past its 800 px box (x 560–1828) over the speed and the
 places. The other 12 cases passed. `test_bus.gd`'s and `test_progression.gd`'s reads of the prompt now go to the HUD's menu
 line. Checks: `tools/validate.sh quick` (ok in 124 s), then `--only bus,progression,progression_restart,free_ride,heli`

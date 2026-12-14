@@ -58,8 +58,8 @@ the step, a loop between risers, and brake chatter. Each finding is answered in 
 the second review's 738 rides falls (41 fell before). A face met 6–15° off square never stalls the rider, here or on
 main; that is I22.
 
-Closed by `4a18a63` (taking it), `7203271` (the run at the step), `0d6c0df` (the release where the flight tops out over
-the edge, the push while held, `Rider.popped()`, the rivals' guard), `fe07f62` (the snow behind, the near bound, I22) and
+Closed by `72b1b53` (taking it), `c92dad0` (the run at the step), `0c8074d` (the release where the flight tops out over
+the edge, the push while held, `Rider.popped()`, the rivals' guard), `31ff485` (the snow behind, the near bound, I22) and
 the commit with this note (the README, this note). Checks: `make rides` (quick, then physics, the city's runs 21/21, the
 start and order checks and the ski areas 45/45, 75/75, 139/139 on skis and the board) and `rivals`, `events`,
 `resort_events`, `banked_slalom`, `heli`, `free_ride`, `puget_sound`, `net`, `secrets` and `secrets_restart`, all

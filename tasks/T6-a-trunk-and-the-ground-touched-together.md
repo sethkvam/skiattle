@@ -59,11 +59,11 @@ Filed from T4. Its traces and the rides above are on T4's PR.
 
 Closed by the PR from `night/T6-a-trunk-and-the-ground-touched-together`. The cause is Godot's Jolt motion recovery, which pushes a
 body out of each contact in the order its query meets them, and that order followed the static cells' history in the ground's
-broadphase layer. `c5ed460` makes the cells kinematic and adds them asleep, and adds the tie check to `test_tree_collision.gd`;
-`09d93b5`, `ce7aa65` and `1f67e28` give the README the cause, the costs and every ride that moved, and file T8. Rebuilding the cells
+broadphase layer. `7b39a06` makes the cells kinematic and adds them asleep, and adds the tie check to `test_tree_collision.gd`;
+`4a082e0`, `85c5ab4` and `df604f5` give the README the cause, the costs and every ride that moved, and file T8. Rebuilding the cells
 at each start costs about 1 ms and doesn't fix Winnie Chute 1 after Wild Katz, so it wasn't taken.
 
-Checks, on the branch at `fcb7ad8` plus these commits: Orion, Parachute 2 and Winnie Chute 1 on the snowskate keep their tick hash
+Checks, on the branch at `35291f0` plus these commits: Orion, Parachute 2 and Winnie Chute 1 on the snowskate keep their tick hash
 alone, in Stevens's order and in its reverse; each map in reverse keeps 821 of 822 rides (819 on `main`); `tools/ride_order.sh` 12 of
 12; every ride against `main` in each map's order, 29 of 822 moved, 27 on a trunk-and-ground tick and Baker's banked slalom on skis and
 on the snowskate on a ground-and-feature tick, no pass or fail changed; the gate `tools/gate_steps.py` names, 46 steps passed in

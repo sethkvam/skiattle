@@ -7,7 +7,7 @@ Branch: -
 
 ## Task
 
-The nightly gate on `main` at `4f026a0` (Merge pull request #128, I11) failed on 2026-11-12:
+The nightly gate on `main` at `5dba239` (Merge pull request #128, I11) failed on 2026-11-12:
 `tools/validate.sh --keep-going` ended `validate: FAILED: suzzallo_built secrets secrets_restart, in 1877 s, load 8.42`.
 The worktree linked its data from the main checkout (`tools/link_main_data.sh`: 216 cloned, 1 linked, 0 missing; baker 45,
 stevens 75 and crystal 139 courses, each at its baseline). Every other step passed, including all six ski-area run steps
@@ -48,12 +48,12 @@ stays silent about Suzzallo's.
 
 The merges into `main` in the 24 hours before this run (`git log --merges --since='24 hours ago' --format='%h %s' origin/main`):
 
-- `4f026a0` Merge pull request #128 from sethkvam/night/I11-report-each-run-s-margins
-- `965e2e3` Merge main into night/I11-report-each-run-s-margins
-- `ff60fb1` Merge pull request #125 from sethkvam/night/I9-contract-tests-autopilot-and-rider
-- `1283a49` Merge pull request #127 from sethkvam/night/Q2-progression-goals-that-open
-- `860af54` Merge pull request #126 from sethkvam/night/E2-more-secret-buildings
-- `7cec173` Merge remote-tracking branch 'origin/main' into night/E2-more-secret-buildings
+- `5dba239` Merge pull request #128 from sethkvam/night/I11-report-each-run-s-margins
+- `dafa33d` Merge main into night/I11-report-each-run-s-margins
+- `72102f4` Merge pull request #125 from sethkvam/night/I9-contract-tests-autopilot-and-rider
+- `9e25a28` Merge pull request #127 from sethkvam/night/Q2-progression-goals-that-open
+- `b98856d` Merge pull request #126 from sethkvam/night/E2-more-secret-buildings
+- `98e1d35` Merge remote-tracking branch 'origin/main' into night/E2-more-secret-buildings
 
 ## Touches
 
@@ -66,7 +66,7 @@ Whatever makes the gate pass on `main`: the main checkout's built data (`make su
 
 ## Comments
 
-- 2026-11-12: filed by the nightly gate (`night/gate-2026-11-12`) for its run on `4f026a0`, 22:40 to 23:11 local.
+- 2026-11-12: filed by the nightly gate (`night/gate-2026-11-12`) for its run on `5dba239`, 22:40 to 23:11 local.
 - 2026-11-13: the gate failed the same way on the same commit (`validate: FAILED: suzzallo_built secrets secrets_restart,
   in 1492 s, load 5.65`). It was filed as G12 (#134), a duplicate of this task, to close unmerged.
 - 2026-11-14: `tools/tick.sh built` now checks for Suzzallo's and the Underground's insides as well as the Central
