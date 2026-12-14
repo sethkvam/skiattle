@@ -4062,8 +4062,11 @@ production path once the wave work needs one.
 
 What has run: `tools/test_v3_compare.py` (in `tools/test_tools.sh`, so in `tools/validate.sh quick`) checks the parser,
 the comparison and the command line on fixture logs and against a stub Godot, with no GPU. On the Mac, V8 timed nine
-`--production` passes and recorded stage 5 once on each route ("One look across Seattle", below). Stages 0 and 5 haven't been timed
-side by side with it, and **nothing has run on `your-desktop` yet**. `report.md` and `report.json` are derived from the saved files, and `report` prints the same text again.
+`--production` passes and recorded stage 5 once on each route ("One look across Seattle", below). On `your-desktop`
+(`D:\dev\skiattle`, RTX 4070 SUPER, Ryzen 7 5800X3D, Windows 11, Godot 4.7-stable Vulkan Forward+, commit `54dc139`),
+`SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production` passed on 2026-12-14 with 1,800 `1920 × 1080`
+frames per route and `0.00 m` position drift across all six checkpoints ("One look across Seattle", below). Stages 0 and 5
+haven't been timed side by side with it yet. `report.md` and `report.json` are derived from the saved files, and `report` prints the same text again.
 
 ### Near-detail cells (V12)
 
@@ -4703,6 +4706,22 @@ time. The cells held 98 at most.
 | Downtown, from the bay | 6.8, 7.6 (411) | 4.0, 4.6 | 6.1, 6.8 (123) | 10.2, 10.8 |
 | Kerry Park | 7.3, 7.7 (280) | 4.3, 4.5 | 6.6, 6.8 (128) | 10.7, 11.8 |
 | Crystal's base (always day) | 7.6, 8.0 | 4.9, 5.4 | 9.0, 9.3 | 14.8, 15.3 |
+
+On Windows (`your-desktop`: RTX 4070 SUPER, Ryzen 7 5800X3D, 24 GB RAM, Windows 11, Godot 4.7-stable Vulkan Forward+,
+commit `54dc139` on 2026-12-14, all data and outputs on `D:`):
+
+- `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production` (High, `1920 × 1080`, preset default light) passed with
+  `0.00 m` position drift and 1,800 frames per route: James Street 2.75 / 3.93 / 4.05 ms (median / p95 / worst 10 s p95, load 19.1 s,
+  2,845 MB static, 3,647 MB video); Interlaken 3.12 / 4.43 / 4.53 ms (load 18.9 s, 2,843 MB static, 3,646 MB video).
+- `tools/bench.gd` (1920 × 1032 windowed, vsync off) held 60 fps (`p95 < 16.7 ms`) on every preset and stop, with negligible thermal
+  drift across the first and second Medium passes:
+
+| | Medium, day | Low, day | High, blue hour | Ultra, blue hour |
+|---|---|---|---|---|
+| Downtown, from the bay | 2.65, 3.12 (409) | 1.81, 2.21 | 2.28, 2.73 (124) | 2.90, 3.44 |
+| Kerry Park | 2.75, 3.14 (280) | 1.88, 2.23 | 2.37, 2.76 (128) | 2.96, 3.38 |
+| Crystal's base (always day) | 2.34, 2.73 | 1.84, 2.20 | 2.93, 3.32 | 4.49, 5.06 |
+| All stops | 2.64, 3.10 | 1.85, 2.21 | 2.42, 3.22 | 3.09, 4.73 |
 
 **What each layer costs,** at three stills on High with one layer at a time turned off by its own control (`capture_look.gd -- --layers`). ms, then
 draw calls:
