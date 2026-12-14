@@ -43,7 +43,7 @@ captures"). Close this task when High's p95 is measured.
 
 Closed. The owner ran `bench.gd` on a display (M3 Pro with 18 GB, Metal, 1920 × 1080,
 vsync off; `game/bench/bench-20261023T224453.md`, which git ignores, so its table is now in
-the README) and `capture.gd` at Medium, main's look, and High (7baf861,
+the README) and `capture.gd` at Medium, main's look, and High (c6c1ba8,
 `game/captures-medium/` and `game/captures-high/`). High holds 60 fps: p95 9.42 ms over all
 stops. Ultra holds it too, at 14.34 ms, against the README's prediction. GPU times read
 0.00 ms under Metal, a known limit in the README. `tools/tracker.sh check` passes.

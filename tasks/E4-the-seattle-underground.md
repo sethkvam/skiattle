@@ -43,8 +43,8 @@ Filed from E2, which took Suzzallo's Reading Room (README, "Suzzallo's Reading R
 
 Closed by the Seattle Underground: the old sidewalk one storey under First Avenue's east sidewalk from Cherry Street to
 James Street, past the buried fronts of the Lowman, Lowman & Hanford, Howard and Pioneer buildings, in by a ramp from
-either of two openings in the sidewalk (`pipeline/secret_underground.py`, `make underground`; commits 597205b and
-98079f7, README "The Seattle Underground").
+either of two openings in the sidewalk (`pipeline/secret_underground.py`, `make underground`; commits fc97f31 and
+dbb060f, README "The Seattle Underground").
 
 - Depth and route: no source measures the depth here, so it is one storey of the Pioneer Building, 94 ft over six
   storeys, 4.78 m (the tour: the streets "one story higher than the old sidewalks"). `test_secrets.gd` reads it back by

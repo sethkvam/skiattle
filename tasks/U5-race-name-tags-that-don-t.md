@@ -7,7 +7,7 @@ Branch: night/U5-race-name-tags-that-don-t
 
 ## Task
 
-The first real-display renders of a race (#72, 1920 × 1080, Windows, `main` at 15f001e) show the rivals' name tags piled on
+The first real-display renders of a race (#72, 1920 × 1080, Windows, `main` at e321134) show the rivals' name tags piled on
 each other when they ride abreast: "Wren", "Kai" and "Ines" can't be told apart at 2, 5 and 10 s, and at the count "Your best"
 joins them.
 
@@ -56,11 +56,11 @@ Filed from #72's renders.
 The tags are drawn on the HUD now (`scripts/name_tags.gd`, built by `hud.gd`), laid out each frame: the rivals on the
 screen nearest the camera first, then the ghost, each held on the screen sideways and moving up until it clears the tags
 already placed; hidden behind the camera, off the screen, or, the first excepted, when it would go over the top. Commits
-84995ee (Branch:), 6476ec1 (the check and the race hashes), d2e938c (the layer), 6a79839, ea160e1 and 0f8adce (the README,
+811797d (Branch:), cdbb1be (the check and the race hashes), feb30df (the layer), 37a1569, 5d3e5c6 and 9078ce3 (the README,
 the ride review's fixes).
 
 - Boxes 1 and 2: `test_rivals.gd`'s part 5, at 1920 × 1080, 1280 × 720 and 2560 × 1080, at the count, 2, 5 and 10 s and
-  with the field crowded near the top of the screen: all 15 pass on the branch and all 15 fail on `main`'s scripts (cab5fca),
+  with the field crowded near the top of the screen: all 15 pass on the branch and all 15 fail on `main`'s scripts (667ba69),
   the count included. The PR shows both.
 - Box 3, not ticked. `test_rivals.gd` passes with no check dropped (67 checks, against `main`'s 52 outside part 5, which
   read the same), and the eleven races of parts 3 and 4 hash the same on `main`'s scripts and the branch's.
@@ -68,7 +68,7 @@ the ride review's fixes).
   node out and so rides no race; the hashes are the evidence for the races. The steps picked for this change pass:
   `rivals`, `events`, `resort_events`, `sound`, `progression` and `progression_restart`, and `quick`'s `tracker`, `tools`,
   `returnkit`, `physics`, `contracts`, `rider_figure` and `ride_mode`. `quick`'s `scenes` step fails, as it does on `main`:
-  since dedb865 (G11) `tick.sh built` asks for Suzzallo's and the Underground's insides, but `tools/test_check_scenes.py`'s
+  since 5f2aecc (G11) `tick.sh built` asks for Suzzallo's and the Underground's insides, but `tools/test_check_scenes.py`'s
   made-up checkouts write only the library's (`:77`), so all five of its cases fail. `check_scenes.py` itself passes here.
   Tick this box once that test is fixed and `tools/validate.sh quick` passes.
 - Box 4: the ride review found nothing that moves a ride; the PR answers its five findings.
@@ -78,10 +78,10 @@ the ride review's fixes).
 
 ### 2026-11-23
 
-- Box 3: G12's fix reached `main` in `7518d16` (E5, #138), and `tools/validate.sh quick` on `main` at `0df0f55` passed,
+- Box 3: G12's fix reached `main` in `3ef685d` (E5, #138), and `tools/validate.sh quick` on `main` at `65b7c32` passed,
   `scenes` included: `validate: ok (quick) in 102 s, load 17.19`. With the steps already run on the branch (above), the
   box is ticked.
-- Box 5: rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data
+- Box 5: rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data
   rebuilt for that commit; `capture_ride.gd` exit 0, `capture_ride: PASS`. Judged by the desktop's agent and the owner's
   agent on the Mac at the owner's request (`U5_ride_race_count.png`, `U5_ride_race_02s.png` on the orphan branch
   `scratch/captures-0df0f55`, `f087764`): every shown tag reads, with no overlaps at the count, 2, 5 or 10 s; the ghost's

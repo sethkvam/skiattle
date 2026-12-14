@@ -55,7 +55,7 @@ Filed from today's gates (#73's Risk section; #55's, #62's, #63's and #68's revi
 
 ### 2026-11-06
 
-Closed by the PR from `night/G5-survival-s-tick-budget-by-a-reference` (66fe08c, 7d5a4f9, 4e64adf, 2de0cfc).
+Closed by the PR from `night/G5-survival-s-tick-budget-by-a-reference` (19d695d, f8265a8, 24242ac, 7e33b68).
 The sketch above was tested on per-tick CSVs quiet and beside 24 busy processes, and refined. Scaling by the
 reference's 99th percentile hid a 1.5 ms slowdown (scale 0.01), and medians let it through at 1.70 ms. What
 shipped: three passes of the same run, one after another, each tick keeping its least time, scaled tick by
@@ -72,7 +72,7 @@ run with 3 ms more work in each timed tick must fail. Each box, on the final cod
    first finding took it from 45). It fails quiet, at 4.03 to 4.12 ms, and beside the load, at 15 to 21 ms.
    Quiet, about 1 ms more on every tick reaches the budget.
 4. Survival took 621 s beside that load, past the old 600 s limit, and the limit is now 1,500 s, as rivals.
-5. `tools/validate.sh`: `validate: ok (all) in 1786 s`, alone, at 4e64adf (load 4.3 to 10.1). The commits
+5. `tools/validate.sh`: `validate: ok (all) in 1786 s`, alone, at 24242ac (load 4.3 to 10.1). The commits
    after it change only comments and docs.
 
 ### 2026-11-06, after #88's review
@@ -83,8 +83,8 @@ Terrain3D or the playfield's colliders could, or a slower machine: 1.5 ms more o
 workload, REF_QUIET_MS, the 25 % switch and the scaled figures. The budget now holds each tick's least time of
 three passes to 2 ms as it reads, each pass with a CityWorld of its own; the 3 ms slowdown still must fail. The
 limit is 900 s, not 1,500 s. Box 2 was ticked above with no scale well under 1 printed (the scale read about
-0.94); its wording now asks for what is checked. Each box, on 9427443 and 7b0cb01, and after merging main
-(#84 to #87) at 4ee8f67:
+0.94); its wording now asks for what is checked. Each box, on 033476c and 1ea255a, and after merging main
+(#84 to #87) at 0fe007d:
 
 1. Quiet (load 4.0 to 6.0, three runs each side of the merge) the least of three read 1.02 to 1.48 ms at the
    99th percentile at rest, checked against 2 ms as it reads; 1.48 was a run with every tick about 1.4 times
@@ -94,6 +94,6 @@ limit is 900 s, not 1,500 s. Box 2 was ticked above with no scale well under 1 p
 3. The built-in 3 ms slowdown failed quiet at 4.00 to 5.89 ms and under that load at 18 to 21; in the gates,
    4.007 and 4.114. 1.5 ms on every tick, and 3 ms on every 3rd, 10th and 100th tick, failed in all nine runs.
 4. The whole test took 668 s at a load of 130 to 149, inside the new 900 s.
-5. `tools/validate.sh`: `validate: ok (all) in 1920 s` at 7b0cb01, and after merging main `validate: ok
-   (all) in 1879 s` at 4ee8f67 (48 steps, survival 194 s), each alone (no other Godot beside it), loads 4.2 to
+5. `tools/validate.sh`: `validate: ok (all) in 1920 s` at 1ea255a, and after merging main `validate: ok
+   (all) in 1879 s` at 0fe007d (48 steps, survival 194 s), each alone (no other Godot beside it), loads 4.2 to
    22.2 and 3.9 to 9.3.

@@ -9,7 +9,7 @@ Branch: -
 ## Task
 
 Split from X2 by the owner on 2026-11-23. A rival with a grudge looks able to knock the player down at the gun, by
-reading the code on `main` at `0df0f55` (X2 has the line numbers at `470f743`; find them again in `scripts/rivals.gd`):
+reading the code on `main` at `65b7c32` (X2 has the line numbers at `83b8a53`; find them again in `scripts/rivals.gd`):
 at the gun every speed is zero, so the hunt's "ahead" test (`to.dot(r.velocity)`) is 0 and passes, a rival in the next
 lane, `LANE_M` 2.5 m off, steers at the player, and a knock needs only 2 m/s closing within 0.8 m. That is inferred:
 nobody has ridden it, and `test_rivals.gd`'s grudge race checks wall hits, not knocks at the start.

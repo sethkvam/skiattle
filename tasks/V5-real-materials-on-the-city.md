@@ -131,7 +131,7 @@ Fixed on `fix/v5-building-facade-review`, from the review of the commit above. N
   at every distance, so a `_facade` landmark has its pre-V5 flat panes near and far. No display has compared them.
 - **Class 0.** No `NAMED` row reaches a tile (every vertex is class 1 to 4: the landmark modules rebuild both), but a row that
   did would be class 0 with an ID, drawn neutral. `test_facades.gd` allows that, counts it, and skips the alpha rule for it.
-- **Rides.** The city's ski and snowboard rides, recorded on `aa205db` and again on this branch with the rebuilt glbs and
+- **Rides.** The city's ski and snowboard rides, recorded on `b6da238` and again on this branch with the rebuilt glbs and
   scene (`tools/ride_trace.sh compare`): the traces are byte for byte the same
   (`ride_trace.sh diff`: `same: city_ski.trace (21 runs, 4751 seconds)`, `same: city_snowboard.trace (21 runs, 4878 seconds)`),
   and `compare` says `city_ski: 21/21 pass -> 21/21, falls 7 -> 7; 21 same, 0 moved` and

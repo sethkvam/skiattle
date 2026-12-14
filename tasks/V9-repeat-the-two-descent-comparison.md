@@ -68,7 +68,7 @@ this tool's own choices, to be tuned once a real pass exists.
 ### 2026-12-14 — Closed after live Windows pass on `your-desktop`
 
 Ran `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production --out D:/tmp/v3_compare_prod_20261214_0953` on
-`your-desktop` (`D:\dev\skiattle`, commit `54dc139`, RTX 4070 SUPER, Ryzen 7 5800X3D, Windows 11, Godot 4.7-stable Vulkan
+`your-desktop` (`D:\dev\skiattle`, commit `db20726`, RTX 4070 SUPER, Ryzen 7 5800X3D, Windows 11, Godot 4.7-stable Vulkan
 Forward+, `.tools/windows.env` sourced, nothing written to `C:`). Exit 0 in 372.1 s:
 
 - `james-s0`: load 19,076 ms, median 2.747 ms, p95 3.931 ms, worst 10 s p95 4.051 ms, static 2,845.4 MB, video 3,646.6 MB, 1,800 frames (`1920 × 1080`), 0.00 m drift.

@@ -23,12 +23,12 @@ gully. Score it the event's way, with the best of the timed runs. Snowboard by d
 
 ### 2026-11-02
 
-Built on `night/K3-the-legendary-banked-slalom-at`: 66024d3 and b6c63fe. Baker's race is an event with its own course
+Built on `night/K3-the-legendary-banked-slalom-at`: f5431cf and e23ac1c. Baker's race is an event with its own course
 (README, The Legendary Banked Slalom): 616 m and 153.7 m down the Natural Halfpipe, 23 gates and banks that stand only
 while it is ridden, the faster of two timed runs, on the board by default or on skis. `test_banked_slalom.gd` checks the
 second box: the autopilot finishes on both (1:04.83 and 1:04.33 at best) and each keeps its own best, read back after a
 restart. Baker rides 45/45 on each, and its other 44 runs ride as before (time, top speed, offset, hits, falls).
-`tools/validate.sh`: ok (all) in 906 s, on `main` at 57ded9f, on Baker's data rebuilt in the worktree.
+`tools/validate.sh`: ok (all) in 906 s, on `main` at 7bae9b6, on Baker's data rebuilt in the worktree.
 
 **For the owner: the first box stays open, because no published figures can tick it.** The only length published is
 "500 feet" (152 m), and the course can't be that long: it is 152 m in the 2025 winner's 69.19 s, walking pace. The line is

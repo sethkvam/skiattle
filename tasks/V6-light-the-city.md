@@ -55,7 +55,7 @@ The light setting, its preset defaults, the per-map environment and the camera-f
 
 ### 2026-12-12 — Built, the display boxes open
 
-On `feat/v6-light-the-city`, from `chore/v3-rollout-review` at `f5435c8`. README, "Seattle's light (V6)", has the four
+On `feat/v6-light-the-city`, from `chore/v3-rollout-review` at `d77f0a0`. README, "Seattle's light (V6)", has the four
 looks side by side, the presets, the saved files and the limits.
 
 **What it is.** `game/scripts/city_light.gd` is one node a map. It holds the map's own deep copy of `environment.tres` and the
@@ -77,7 +77,7 @@ unchanged, as V10 moved the snow's includes; `winter.gd` loads it from there.
 - **A saved High moves to the blue hour,** since the light follows the preset the file names.
 
 **The V3 study** stands the map's light aside (`hold_day()`) at every stage and gives it back on leaving. What `setup()` leaves
-on the environment, sky, sun and snow parameters, and its snowfall, is the same as on `f5435c8` at stages 1, 3 and 5, in
+on the environment, sky, sun and snow parameters, and its snowfall, is the same as on `d77f0a0` at stages 1, 3 and 5, in
 dusk, morning and overcast, on Medium, High and Ultra (27 setups dumped headless from each tree and compared). Its stage 0
 is the shipped game, so it wears the blue hour on High unless `SKIATTLE_LIGHT=day`.
 
@@ -86,7 +86,7 @@ biathlon tests were also run once on High in overcast with a probe beside them: 
 (12,788 frames) and `HeliCamera` (5,531) each had exactly one snowfall, at most 0.00002 m off its place, and the ski areas
 had none.
 
-**Rides.** `tools/ride_trace.sh` on the city, ski and snowboard: the same byte for byte as on `f5435c8`, 21 of 21 runs
+**Rides.** `tools/ride_trace.sh` on the city, ski and snowboard: the same byte for byte as on `d77f0a0`, 21 of 21 runs
 passing on each, on High at dusk and again on High in overcast with the snow falling.
 `same: city_ski.trace (21 runs, 4751 seconds)`, `same: city_snowboard.trace (21 runs, 4878 seconds)`. The ski areas' runs weren't
 traced.

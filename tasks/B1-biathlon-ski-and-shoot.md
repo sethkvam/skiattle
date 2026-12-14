@@ -29,12 +29,12 @@ next to an existing run. A park in the city or a flat at a ski area base both wo
 
 ## Comments
 
-- 2026-11-01: closed by this PR. `d1e9879` adds the event, `03fac95` answers the ride review, and
+- 2026-11-01: closed by this PR. `57a7cba` adds the event, `8e2f1d2` answers the ride review, and
   `tools/test_biathlon.gd` (in `tools/validate.sh` city and all) checks all four boxes: shots at 22 and
   23 mm off a centre prone, 57 and 58 mm standing; 86 % of maximum heart rate to 67.0 % in 27.9 s at rest,
   sway rms 23.8 to 18.6 mm prone and 63.0 to 40.5 mm standing; 2 misses owe 2 laps of 149.8 m that can't be
   skipped; the run finishes under the autopilot on skis in 460.1 s and on the board in 408.9 s. The full
-  gate passed on the branch merged with `main` at `cb186bd` in 1194 s: city 10/10 and the event courses on
+  gate passed on the branch merged with `main` at `33d6acc` in 1194 s: city 10/10 and the event courses on
   both riders, Baker 38/38, Stevens 75/75, Crystal 139/139 on both. Nobody has seen the range, the rifle or
   the view down the sights, which need a display: the PR says what to look at. Range site: Hiawatha
   Playfield, justified in the README's Biathlon section.

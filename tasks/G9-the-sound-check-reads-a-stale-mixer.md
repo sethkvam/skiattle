@@ -30,7 +30,7 @@ wherever a test reads the audio buses. What's checked stays as it is: a muted bu
 ## Comments
 
 - 2026-11-05: filed for the 2026-11-04 failure.
-- 2026-11-05: closed by `cdb3983`, on `main` at `15f001e`. The cause: Godot 4.7.2's Dummy driver mixes 4,096 frames and sleeps
+- 2026-11-05: closed by `7d14419`, on `main` at `e321134`. The cause: Godot 4.7.2's Dummy driver mixes 4,096 frames and sleeps
   4,096 / 44,100 s (`servers/audio/audio_driver_dummy.cpp` at `ed1daf0bf`), and a probe of `get_time_since_last_mix` measured a mix
   every 97.9 ms at the median over 156 mixes on a quiet machine (load 3), so the 100 ms wait had 2 ms to spare. With 16 busy loops on
   the 12 cores the gaps reached 99.7 ms, and the old check passed 3 runs of 3 at loads of 34 to 53, so it didn't reproduce at

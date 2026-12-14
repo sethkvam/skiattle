@@ -30,7 +30,7 @@ new `scripts/net.gd` and the lobby; `ride.gd` (shared start, results); X1's snap
 
 ## Comments
 
-- 2026-12-05: closed by its PR (`night/M1-multiplayer-race-a-cross-heat`, `886fa26`). `test_net.gd` (the gate's `net`
+- 2026-12-05: closed by its PR (`night/M1-multiplayer-race-a-cross-heat`, `eae34bd`). `test_net.gd` (the gate's `net`
   step) races a host and two clients as three Godot processes on 127.0.0.1, the sandbox letting local UDP through, each
   working the lobby's own controls, two heats under the autopilot in real time. Each draws every other rider 0.281 m at
   worst from where it was 100 ms before in heat 1 (0.190 m at the 99th percentile, 41,955 frames) and 0.215 m in heat 2,
@@ -39,7 +39,7 @@ new `scripts/net.gd` and the lobby; `ride.gd` (shared start, results); X1's snap
   (2,140 B/s with UDP and IP), the host 8,443 B/s (README, Multiplayer). Getting under the 0.5 m took three changes the
   test found: each frame judged at its beat rather than the wall time it ran, states stamped off the OS clock as they
   leave and sent at once, and ENet's throttle off. The ride review found that a digit key started a run under the lobby
-  and that the new button pushed Controls under a 1080-pixel screen's edge; both fixed in `886fa26`. Gate: `validate: ok
+  and that the new button pushed Controls under a 1080-pixel screen's edge; both fixed in `eae34bd`. Gate: `validate: ok
   (quick) in 89 s, load 5.69`, then `validate: partial: 10 steps passed in 1217 s, load 8.48` (`events`, `net`,
   `progression`, `progression_restart`, `biathlon`, `survival`, `rivals`, `free_ride`, `settings`, `resort_events`), and
   `net` again on the final test, `validate: partial: 1 steps passed in 257 s, load 7.12`. Internet play through NAT, rider

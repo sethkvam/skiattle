@@ -7,7 +7,7 @@ Branch: night/H2-the-figure-seen-crashes-on-foot
 
 ## Task
 
-The first real-display renders of H1's jointed figure (#72, 1920 × 1080, Windows, `main` at 15f001e) show three poses that hide
+The first real-display renders of H1's jointed figure (#72, 1920 × 1080, Windows, `main` at e321134) show three poses that hide
 the rider. The gate's frustum check (`capture.gd -- --riders`) reads 48 of 48 in view, because it checks the figure is in the
 frame, not that it can be seen; every other view shows the whole figure.
 
@@ -95,11 +95,11 @@ on foot for each profile would fail on `main` for the snowboard and the snowskat
 
 ### 2026-11-07: done but for the display (branch `night/H2-the-figure-seen-crashes-on-foot`)
 
-`a5c219b` sits a board and a deck back on the heel side in a crash (the same 80° lean, the plank turned back flat, a
+`80425c6` sits a board and a deck back on the heel side in a crash (the same 80° lean, the plank turned back flat, a
 deck 1.1 m on along the slide), carries skis and a splitboard's halves in an A-frame and a board or a deck across the
 small of the back, puts a tip loop and a tail clip on the skins, and folds in the audit's three on-foot faults: the walker
 faces the way it walks with its feet under the hips, has a pose off the floor, and a `place()` made while hidden snaps at
-the first pose shown. The splash (`walker.gd` never hands the figure `sunk`) stays, as a README limit. `49c5a3c` checks
+the first pose shown. The splash (`walker.gd` never hands the figure `sunk`) stays, as a README limit. `f842ab2` checks
 the crash ridden switch and writes the README.
 
 Box 1: the head 0.54 m and the shoulders 0.30 and 0.48 m over the snow on the board and the deck (on `main` −0.12, 0.08
@@ -120,7 +120,7 @@ walker's head and torso showing between the skis' A-frame or over the board, and
 
 ### 2026-11-23
 
-The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. The frames were judged by the desktop's agent and by the owner's
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. The frames were judged by the desktop's agent and by the owner's
 agent on the Mac at the owner's request (`H2_*.png`): the board's and the snowskate's crashes lie on the snow with the
 head clear; in the ski crash's side view the near ski crosses in front of the head and torso, but the head stays above
 the snow. Walking, the head and torso show between the two carried skis. The skins show as blue strips past each ski's

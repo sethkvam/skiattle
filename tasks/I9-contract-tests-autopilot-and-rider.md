@@ -101,7 +101,7 @@ cost per metre standing for open snow between `skate_max` and the autopilot's `v
 snow at. I14 bears on I10: one plan function for the autopilot and `Bot` can't stay a pure refactor until I14 decides
 which of the two is right.
 
-Closed by `fc21115` (taking it), `686dfa6` (the test, its `quick` step, and I12–I17 filed and labelled in
+Closed by `88d9cb6` (taking it), `ca2460e` (the test, its `quick` step, and I12–I17 filed and labelled in
 `tools/board.py`) and the commit with this note (the README's Verification row and this write-up). Checks on
 2026-11-11: `make rides` passed in 504 s. `tools/validate.sh quick` read `validate: ok (quick) in 79 s`, with
 `contracts` in 12 s at a load of 6.6. The rides: the city 21/21 on skis and on the board, Baker 45/45, Stevens 75/75

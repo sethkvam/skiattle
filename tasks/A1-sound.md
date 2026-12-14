@@ -59,4 +59,4 @@ carries them (coordinate with the Game mode lane).
 
 ### 2026-11-03: the gate
 
-`tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The gate's box is ticked: the sound layer's trace with and without it is the same to the bit. It stays open for a person to listen, as the comment above says.
+`tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine. The gate's box is ticked: the sound layer's trace with and without it is the same to the bit. It stays open for a person to listen, as the comment above says.

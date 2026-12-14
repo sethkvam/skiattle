@@ -65,9 +65,9 @@ R2's free ride has landed, so the rest can be ridden: `test_free_ride.gd`'s sess
 
 ### 2026-11-12: closed
 
-Closed on `night/Q2-progression-goals-that-open`: `a9b612d` takes it, `4c27098` builds the goals (`scripts/goals.gd`, `events.json`'s
-`goals` block, the picker's Career and Free switch, `test_progression.gd`), `d58d175` answers the ride review, and `aeeedb1` saves a
-time the keys drove that meets no goal (the review's re-check). Each box above ran on `aeeedb1`:
+Closed on `night/Q2-progression-goals-that-open`: `bacfe74` takes it, `329ae46` builds the goals (`scripts/goals.gd`, `events.json`'s
+`goals` block, the picker's Career and Free switch, `test_progression.gd`), `eb37a7f` answers the ride review, and `1b24375` saves a
+time the keys drove that meets no goal (the review's re-check). Each box above ran on `1b24375`:
 
 - **Box 1:** `test_progression.gd` (`progression`, 9.4 s) and its new process on the same files (`progression_restart`, 8.9 s).
 - **Box 2:** `bus` and `events` pass unchanged: `tools/scratch.gd` now starts a test's folder in Free mode, as every test from
@@ -77,7 +77,7 @@ time the keys drove that meets no goal (the review's re-check). Each box above r
   Internet Archive; Wikipedia gives no figure). The README's Goals section gives the rule and the numbers, and
   `test_progression.gd` fails if the goal asks for more than the rule finds.
 - **Box 4:** `tools/validate.sh quick` (ok, 65 s) and 18 steps for what it touched (`partial: 18 steps passed in 890 s`).
-  `trace_game_mode.gd` is byte-identical to `main`'s at 71b3e3b, 87,358 lines on skis, the board and the snowskate; the reviewer
+  `trace_game_mode.gd` is byte-identical to `main`'s at 1070e67, 87,358 lines on skis, the board and the snowskate; the reviewer
   got the same in Career mode. `make rides` isn't needed: `test_runs.gd` frees the Ride node before it runs.
 
 The peak race's bar is 616.27 s, the autopilot's time on skis in today's `city_runs_ski` ride. GAME_LOOP's 612 s and its "half"

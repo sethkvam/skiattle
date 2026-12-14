@@ -91,7 +91,7 @@ has the same number but isn't a step of `make city`, so `FROM=57` still names on
 
 ### 2026-12-12 — Review fixes
 
-Branch `fix/v14-street-sites-review`, from `feat/v14-street-sites` at 9dc605a.
+Branch `fix/v14-street-sites-review`, from `feat/v14-street-sites` at fe978c7.
 
 - **V12's grid header.** The index and every tile file carry `grid`: `schema_version` 1, `cell_m` 64.0, `origin_xz` [0.0, 0.0],
   `units` "m", the four keys `VisualCells.mismatch()` checks. The UTM origin stays under `origin`, and this layout has its own

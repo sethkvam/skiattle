@@ -56,6 +56,6 @@ events take their scores from a hook.
   big air is open now), and `test_events.gd` also rides the big air's three jumps through a
   scripted hook. Its cross qualifies in 111.72 s and wins gold on J1's course.
 - 2026-10-25, closed by the Main thread: the four boxes were ticked and `tools/validate.sh`
-  passed when #16 merged (`d5764e2`), and the big air the first note waited for came with J1.
+  passed when #16 merged (`17e122a`), and the big air the first note waited for came with J1.
   `test_events.gd` has passed in every full gate since, on branches merged with `main` at
-  `a948a46` and on `main` at `c246955` in #30's run (76 s). Scoring the judged events is S4's.
+  `c1eb0d4` and on `main` at `cd99ee3` in #30's run (76 s). Scoring the judged events is S4's.

@@ -66,13 +66,13 @@ Do it on a quiet night with `main` merged in first, as P3 was: every Game mode t
   the rider and maps, and course builders to `Course._measure()`) predate P4 and are outside this split. Trace and gate
   evidence and closure follow once their runs finish.
 
-- 2026-11-10: closed by `fc8bd26`, `9414fa0` and the indirect test/capture caller fix `9b8929b`.
+- 2026-11-10: closed by `1a23ac5`, `ef047f1` and the indirect test/capture caller fix `847c92e`.
   `ride.gd` is 797 lines. All 12 full-precision traces match byte for byte (840 rides, 50,980 recorded seconds;
   before 692 s, after 855 s), as do all 87,358 game-mode trace lines (106 s) and both 1,381-frame sound traces.
   All 17 Game-mode steps pass with deterministic gameplay figures unchanged. Raw logs retain timing, scratch-path,
   mixer-sampling and unseeded Crystal judge differences (45.50/46.25 to 43.00/44.50); README and the PR detail them.
   No assertion or baseline changed. The selector reaches 46 of 48 steps. Its exact command passed 23 before a stale
-  `get_node("Ride")._show_menu()` call stopped rivals; the same audit found walker/capture aliases, fixed in `9b8929b`.
+  `get_node("Ride")._show_menu()` call stopped rivals; the same audit found walker/capture aliases, fixed in `847c92e`.
   `tools/validate.sh --from rivals` then passed the remaining 23 in 1045 s, ending `validate: partial`.
   The owner authorized Codex when Fable was rate-limited. Its ride review found no runtime defect and one wording issue:
   private-member access is scoped to P4's extracted files, with older exceptions documented. P3's under-800 target is met,

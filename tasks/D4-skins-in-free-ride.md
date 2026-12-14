@@ -77,7 +77,7 @@ Two things for `tour_from()` and the free-ride's reset, from a read of how the f
 
 ### 2026-11-07: closed
 
-Closed by `48ccae2`, `615ee33` and `0fa788d`, with this note. Each box is checked headless in `test_free_ride.gd`'s Skins section.
+Closed by `b4eafaf`, `53641c2` and `73aa231`, with this note. Each box is checked headless in `test_free_ride.gd`'s Skins section.
 
 1. **T and a start at a bus stop.** T on South Michigan Street changes over in 2 s and back, onto the free-ride's own 6.8 m/s push. The menu's
    **On skins**, picked at the Spring Street stop's mark, starts there on skins and offered the bus. Walking 20 s up the steepest clear way
@@ -89,7 +89,7 @@ Closed by `48ccae2`, `615ee33` and `0fa788d`, with this note. Each box is checke
    skins climb at 314 m/h. **How it comes back:** riding down gives it back metre for metre, up to 10 m, and a new free-ride, the bus to another
    map and the ride on after an event start it full. A put-back, clicking back in, a change-over and the heli leave it as it is, and resting
    doesn't. An event ridden into from the ride clears `tour_allowed` and has no budget (`INF`): W stepped up 15.4 m in 45 s there.
-   `tools/ride_trace.sh diff` between `3dad807` and `48ccae2`: all 12 traces (822 runs on the three planks, 42,950 s ridden) the same byte for
+   `tools/ride_trace.sh diff` between `479aa00` and `b4eafaf`: all 12 traces (822 runs on the three planks, 42,950 s ridden) the same byte for
    byte. The later commits change `ride.gd` and the tests, and `test_runs.gd` frees the Ride node before it enters the tree.
 3. **The time on skins.** 100 m of height at 20° on skins: 19:06.0 on the clock and of simulated time (Munter's 19:07.3), in 72.2 s of real
    time at up to 16 times, 314 m/h; the clock within 10⁻⁶ s of the ticks. `Engine.time_scale` alone lengthens the step (0.1333 s at 8,
@@ -97,9 +97,9 @@ Closed by `48ccae2`, `615ee33` and `0fa788d`, with this note. Each box is checke
    ran at real time. Cost: 0.375 to 0.722 ms a tick headless at loads of 12 and 26.
 
 The ride review (the `ride-reviewer` subagent) found the lapse kept up through a fall off a ledge and a put-back's HUD line lasting 40 real s at 16 times; both
-fixed in `0fa788d` and checked. It also found that the walker (F) and the push up slopes under 9.8° climb unbudgeted. The walker is faster
+fixed in `73aa231` and checked. It also found that the walker (F) and the push up slopes under 9.8° climb unbudgeted. The walker is faster
 than skins in simulated time on Seattle's 3× relief (900 m/h on a 20° slope), though slower in real time than skins in the lapse. Both stand in
 the README's known limits as the owner's call. The gate: `tools/validate.sh --only` the 46 steps `tools/gate_steps.py` named for the branch at
-`0fa788d`, merged with `main` at `3dad807`: `validate: partial, not the gate: 46 steps passed in 2413 s, load 20.33`. This note and the README's
+`73aa231`, merged with `main` at `479aa00`: `validate: partial, not the gate: 46 steps passed in 2413 s, load 20.33`. This note and the README's
 figures reach only `tracker`, run again after them. Nobody has seen the On skins button, the HUD's `x16` or the lapse's feel at a display; none
 of the boxes asks for it.

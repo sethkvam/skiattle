@@ -56,7 +56,7 @@ review (`AGENTS.md`).
 
 ### 2026-11-09: closed
 
-Closed by the PR from `I7-race-order-lines-and-fresh-ground` (commits 297f25e and 77d1c01, the review's follow-up, and
+Closed by the PR from `I7-race-order-lines-and-fresh-ground` (commits 64fc89c and 31fc455, the review's follow-up, and
 this note). Each new check fails on `main`'s five scripts and passes on the branch's: on a copy of the game with
 `main`'s `biathlon.gd`, `ride.gd`, `rivals.gd`, `judging.gd` and `scoring.gd`, `test_biathlon.gd` finds 7 writes to the
 race's fields in `ride.gd` (the branch's `git grep` finds none in `scripts` or `tools`) and counts 0 falls of 2,
@@ -64,8 +64,8 @@ race's fields in `ride.gd` (the branch's `git grep` finds none in `scripts` or `
 and reads Brennan's through a freed strip, its rays meeting the new one 3 times of 3; `main`'s `stance()` past the
 second bout is an out-of-bounds read. The per-frame check that the ride is on the mat exactly while the race is (84,028
 frames) passes on `main` too: the mirror held by convention, and the check now keeps it. `tools/ride_trace.sh diff`
-reads all 12 traces the same, recorded before the first script edit and again on 297f25e and on 77d1c01, and the 46
-steps `gate_steps.py` names passed on 77d1c01 in 3,730 s. The figures that moved: each biathlon result now names its
+reads all 12 traces the same, recorded before the first script edit and again on 64fc89c and on 31fc455, and the 46
+steps `gate_steps.py` names passed on 31fc455 in 3,730 s. The figures that moved: each biathlon result now names its
 falls ("no falls"), and the Queens cross on the board in `test_resort_events.gd`, which now rides the lines read for the
 ski run before it (13th, knocked down in its quarterfinal, for 9th); none moved in `test_rivals.gd` or `test_events.gd`.
 The ride review's findings are answered in the PR.

@@ -38,4 +38,4 @@ landed. The deck's look is for the owner to ride: it is primitives, built headle
 
 ### 2026-11-01, closed
 
-Commits `2a1d309` (the deck, the profile and the tests), `6f892f7` (the ride review's findings) and the merge of `main` at `cb186bd` (T2). `test_rider_physics` passes on all three profiles; `tools/validate.sh`: ok (all) on `ef1c046`. Before the merge, skis and the board were identical to `main`'s rider on all 13 city courses, 13 runs each, in every field of the ride JSON. All three boxes were ticked when their checks had run.
+Commits `5a2aded` (the deck, the profile and the tests), `ffaab80` (the ride review's findings) and the merge of `main` at `33d6acc` (T2). `test_rider_physics` passes on all three profiles; `tools/validate.sh`: ok (all) on `e32238f`. Before the merge, skis and the board were identical to `main`'s rider on all 13 city courses, 13 runs each, in every field of the ride JSON. All three boxes were ticked when their checks had run.

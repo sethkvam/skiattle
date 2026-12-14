@@ -10,7 +10,7 @@ Branch: -
 
 **This one is for the owner to judge by playing.** X1 made grudges permanent, and #69's review (finding 7) asked whether to accept that or ask for decay or a reset. No headless check can say whether it's fun, so no agent should start until the owner has played it and written the answer under Comments.
 
-What the code does, by reading on `main` at `470f743`:
+What the code does, by reading on `main` at `83b8a53`:
 
 - Each knock adds one (`ride.gd:1761`) and nothing takes one away. It's saved in the career file, the only reset.
 - The extra speed stops at 3 knocks, +0.65 m/s² and +0.65 m/s each (`rivals.gd:43-45`, `:63`). The hunting starts at any count above 0 (`rivals.gd:407`).

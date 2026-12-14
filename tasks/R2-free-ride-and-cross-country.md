@@ -29,7 +29,7 @@ event gates, and riding into one starts its event.
 - 2026-11-03: the owner approved starting this from `main` ahead of X1, because neither check uses its ghosts or
   rivals. Nothing here needed a seam for them, so `Needs: X1` stands only as the queue's order. C1 and R3 can stack
   on this branch: `MapOverlay.pick()` and `Places.marks` are their seams.
-- 2026-11-03: `tools/test_free_ride.gd` (in `tools/validate.sh` city and all) has run both boxes at `7a80299`. 60 s of
+- 2026-11-03: `tools/test_free_ride.gd` (in `tools/validate.sh` city and all) has run both boxes at `93dbcc0`. 60 s of
   pushing on skis along South Michigan Street ends at 6.80 m/s, against Staunton et al. (2022)'s 6.8 m/s ± 10 %. Three
   5-minute wanders (Georgetown and West Seattle on skis, Stevens Pass on the board) reset once, off the map at Stevens.
   The first try raised `skate_max` in every mode, and Crystal's Northway Bowl then strayed 12.7 m off its line against
@@ -45,4 +45,4 @@ event gates, and riding into one starts its event.
 
 ### 2026-11-03: closed
 
-Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `89b0d68`, merged with `main` at `ac05e57` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `free_ride` in it. `010ba2b` decides Esc, Restart and the way out in a free-ride; `5cab99d` keeps the 6.8 m/s push through a change-over and a put-back. Races have no gate of their own. The map, the gates' banners and the street signs still want a display.
+Closed on `integration-2026-11-03`. `tools/validate.sh` on `integration-2026-11-03` at `475df7a`, merged with `main` at `e538640` (#70, docs only): `validate: ok (all)` in 1,783 s, at a load of 4 to 7.5, alone on the machine, with `free_ride` in it. `e618b45` decides Esc, Restart and the way out in a free-ride; `c80a105` keeps the 6.8 m/s push through a change-over and a put-back. Races have no gate of their own. The map, the gates' banners and the street signs still want a display.

@@ -38,10 +38,10 @@ were revised with reasons: a wetted area of 0.25 m² sank the board 5 m short of
 cased the lip at 474 m on Tye Cliffs/Chutes (no source told it from the skis' 6, so it is 6); the
 heelside grip is 8.5/s because 7/s put the board into a trunk on Out of Bounds Woods that the skis
 graze. The board model is primitives, headless; the owner's `capture.gd` views are the visual check.
-`tools/validate.sh`: ok (all) in 674 s on the branch merged with `main` at `53e1e3c` (J1's scene: the
+`tools/validate.sh`: ok (all) in 674 s on the branch merged with `main` at `b60eb07` (J1's scene: the
 city is 13 courses now, 13/13 on each profile; the ski areas 38/38, 75/75, 139/139 on each). The city
 trace on skis is identical to main's rider on all 13 courses; the ski areas' traces were identical before
-the merge, which left them untouched. Merged `main` again at `e9b4417` (L1's events, K5): a heat's other riders ride skis whatever the player
+the merge, which left them untouched. Merged `main` again at `0550bd4` (L1's events, K5): a heat's other riders ride skis whatever the player
 picked, set in `_add_other` and said in the README's Events limits; `validate.sh` keeps L1's events step
 beside the two riders; `tools/validate.sh`: ok (all) in 775 s, and the ski traces are still identical to
 main's rider on all 265 runs. Not done here: S4's scoring of the board's names (S4 is open), and the menu's picker shows only the
@@ -50,6 +50,6 @@ two profiles until D2 and D3 add theirs.
 ### 2026-10-24, closed
 
 Closed by the Main thread: both boxes were ticked and `tools/validate.sh` passed when PR #22 merged
-(`a948a46`). The look of the board is for the owner to ride: `capture.gd` takes its views with the rider
+(`c1eb0d4`). The look of the board is for the owner to ride: `capture.gd` takes its views with the rider
 removed, so none shows the board. Merged into K4's Crystal, the board fails two double blacks on steep
 ground that the skis pass; T3 is that work.

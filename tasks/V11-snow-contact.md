@@ -76,7 +76,7 @@ Checks, on an M3 Pro:
 - `--only settings,snow,snow_contact,snow_contact_off,snow_contact_same`: `validate: partial: 5 steps passed in 63 s`. The two
   seeded rides through the `Ride` node, ski and board, are the same over 3,962 ticks.
 - `--only ride_mode,spot_book,secrets,free_ride,walker,bus,snow_contact,heli`: `validate: partial: 8 steps passed in 499 s`.
-- `tools/ride_trace.sh` on the city, ski and snowboard, on `f5435c8` and after: both the same byte for byte, 21 of 21 runs each.
+- `tools/ride_trace.sh` on the city, ski and snowboard, on `d77f0a0` and after: both the same byte for byte, 21 of 21 runs each.
 - `test_snow_contact.gd` fails when the ring stops at its last slot, when a respawn or a profile switch isn't noticed, and
   a follower that nudges the rider's velocity changes the trace.
 - One display run on High at 1280 × 720, James Street on skis and the board: no script or shader error, the tracks

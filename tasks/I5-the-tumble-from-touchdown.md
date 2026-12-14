@@ -35,10 +35,10 @@ any figure the moved rides change. Rider lane: a ride review and traces before a
 
 2026-11-06, the owner on PR #96 (I4): "Tumble from touchdown". Filed after #96 merged, as its own task and branch.
 
-2026-11-06, closed by the PR that takes it. The change and its check in 7c5933a; the README in c5fba45 and, after the ride
-review, 96efdd9. `test_rider_physics.gd` 363 PASS, 0 FAIL: a wall crash 44 m over a 30° slope falls 3.00 s and slides 0.50 s
-on its clothes from the touchdown on each profile, where `main` (7bbf435) has the edges in after 0.02 s. Traces on all four
-maps and three profiles at 7bbf435 (byte for byte #96's last) and 7c5933a: 10 runs moved, all where a downed rider was in the
+2026-11-06, closed by the PR that takes it. The change and its check in e5ae7a1; the README in 09db930 and, after the ride
+review, 5b68aec. `test_rider_physics.gd` 363 PASS, 0 FAIL: a wall crash 44 m over a 30° slope falls 3.00 s and slides 0.50 s
+on its clothes from the touchdown on each profile, where `main` (1756806) has the edges in after 0.02 s. Traces on all four
+maps and three profiles at 1756806 (byte for byte #96's last) and e5ae7a1: 10 runs moved, all where a downed rider was in the
 air during its first half second down, every one keeping its pass; Baker, Stevens, Crystal and the city at 45/45, 75/75,
 139/139 and 15/15 on skis and the board; the board's falls 12 → 11. Outside the traces, `test_rivals.gd`'s Pike Street race
 and `test_events.gd`'s scripted slopestyle moved (88.4 → 88.2 s, the same score). The gate steps `tools/gate_steps.py` named,

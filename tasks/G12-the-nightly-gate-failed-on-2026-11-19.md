@@ -7,7 +7,7 @@ Branch: -
 
 ## Task
 
-The nightly gate on `main` at `cab5fca` (add gd.uids) failed on 2026-11-19:
+The nightly gate on `main` at `667ba69` (add gd.uids) failed on 2026-11-19:
 `tools/validate.sh --keep-going` ended `validate: FAILED: scenes, in 1574 s, load 7.22`.
 The worktree linked its data from the main checkout (`tools/link_main_data.sh`: 220 cloned, 1 linked, 0 missing; baker 45,
 stevens 75 and crystal 139 courses, each at its baseline). The other 53 of the 54 steps passed, including `suzzallo_built`,
@@ -32,16 +32,16 @@ The failed step, with the last lines of its log:
   ```
 
 The test's made-up checkout writes the Central Library's inside (`LIBRARY` in `tools/test_check_scenes.py`) but not
-Suzzallo's or the Underground's. `dedb865` (Make tick.sh built look for Suzzallo's and the Underground's insides, G11)
-changed `tools/tick.sh` and not the test; it reached `main` in #130 (`35862fb`) on 2026-11-14. Run alone on this checkout
+Suzzallo's or the Underground's. `5f2aecc` (Make tick.sh built look for Suzzallo's and the Underground's insides, G11)
+changed `tools/tick.sh` and not the test; it reached `main` in #130 (`d73f5c6`) on 2026-11-14. Run alone on this checkout
 after the gate, `python3 -I tools/check_scenes.py` passed: `scenes: ok, each built from the files beside it (Seattle 21,
 baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.03 s`.
 
 The merges into `main` in the 24 hours before this run (`git log --merges --since='24 hours ago' --format='%h %s' origin/main`):
 
-- `b43053c` Merge pull request #135 from sethkvam/prune-tests
+- `e5bbb71` Merge pull request #135 from sethkvam/prune-tests
 
-`cab5fca` (add gd.uids), the commit the gate ran on, is a direct commit to `main` after that merge that adds 18 `.gd.uid`
+`667ba69` (add gd.uids), the commit the gate ran on, is a direct commit to `main` after that merge that adds 18 `.gd.uid`
 files.
 
 ## Touches
@@ -55,8 +55,8 @@ fix belongs there.
 
 ## Comments
 
-- 2026-11-19: filed by the nightly gate (`night/gate-2026-11-19`) for its run on `cab5fca`, 22:40 to 23:06 local.
-- 2026-11-23: closed by the owner. `7518d16` (E5, #138) gave `tools/test_check_scenes.py`'s made-up checkout
-  Suzzallo's and the Underground's insides (`INSIDES`), and on `main` at `0df0f55` `python3 -I tools/test_check_scenes.py`
+- 2026-11-19: filed by the nightly gate (`night/gate-2026-11-19`) for its run on `667ba69`, 22:40 to 23:06 local.
+- 2026-11-23: closed by the owner. `3ef685d` (E5, #138) gave `tools/test_check_scenes.py`'s made-up checkout
+  Suzzallo's and the Underground's insides (`INSIDES`), and on `main` at `65b7c32` `python3 -I tools/test_check_scenes.py`
   prints `check_scenes: PASS`. The four gates that filed this (G12 here, G13 to G15 in #140 to #142, closed unmerged)
   passed the other 53 steps. The box stays unticked: the whole gate hasn't run on `main` since, and tonight's does.

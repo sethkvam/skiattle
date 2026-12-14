@@ -68,10 +68,10 @@ rides; each says which.
 
 ## Comments
 
-2026-11-06, closed by the PR that takes it (branch `I4-rider-mode-and-driver`). Items 1, 2, 3 and 7 in 1748396, their
-checks in fcf1e34; item 4 in 25b82e1, item 5 in 3ee5add, item 6 in 9e506af, each with its check; the README in 80da0d0 and,
-after the ride review, fd94022. Full-precision traces on all four maps and three profiles at 6e32fbc, 1748396, 25b82e1,
-3ee5add and 9e506af: 1748396 left all 12 traces byte for byte the same. Item 4 moved Northway Bowl on skis and the board
+2026-11-06, closed by the PR that takes it (branch `I4-rider-mode-and-driver`). Items 1, 2, 3 and 7 in 0a34a6b, their
+checks in e2146e6; item 4 in a2a0f39, item 5 in 5f1782a, item 6 in 008ec63, each with its check; the README in b2654d8 and,
+after the ride review, cb5682f. Full-precision traces on all four maps and three profiles at 7f2a76d, 0a34a6b, a2a0f39,
+5f1782a and 008ec63: 0a34a6b left all 12 traces byte for byte the same. Item 4 moved Northway Bowl on skis and the board
 and two snowskate runs, item 5 the Interlaken ravine on skis and the board and two snowskate runs, item 6 only the
 snowskate's slide records (no other field of any row); every run keeps its pass, with 45/45, 75/75, 139/139 and the
 city's 15/15 on skis and the board. `test_rider_physics.gd` 360 PASS, 0 FAIL; each new check fails on the code before its

@@ -40,7 +40,7 @@ Filed from E2, which took Suzzallo's Reading Room (README, "Suzzallo's Reading R
 
 ### 2026-11-20
 
-Closed by `7518d16` (the build, the elevators that go either way, the test, the gate step) and `1d87514` (README, "The
+Closed by `3ef685d` (the build, the elevators that go either way, the test, the gate step) and `422130d` (README, "The
 Space Needle's deck").
 
 - The stretch: the deck stands 317.0 m over the engine's ground at the Needle's foot, 158.5 m in life (520 ft, cited:

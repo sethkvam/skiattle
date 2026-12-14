@@ -43,14 +43,14 @@ Filed from #65's review. The Windows figures are from #72, which isn't merged ye
 
 ### 2026-11-07: closed
 
-Closed by `f398b04` (the skim print in `test_runs.gd`, and a first rule), `3dc922b` (the rule that stayed, `ride_compare.py`) and
-`82d1e57` (the run-in's crash limit kept to the crash). After T4 the ride missed the rim, so the margin came from the plan, not the
+Closed by `c481b29` (the skim print in `test_runs.gd`, and a first rule), `d75da57` (the rule that stayed, `ride_compare.py`) and
+`9353b9d` (the run-in's crash limit kept to the crash). After T4 the ride missed the rim, so the margin came from the plan, not the
 data: 80 m before the water the autopilot braked from 17.8 to 16.6 m/s for a 2 m step at 3,266 m its flights land off at 2.84 m
 EFH from 17 m/s, though the board rides down it on the snow. On the run-in it now takes a lip as fast as lands short of a crash
 (3 m), with its brake 1 m/s over that, not 1.5. High Point on the board, alone and after each of the other 14 city courses, meets
 Colman Pool at 12.46 m/s and leaves at 8.43, 3.13 m/s over its 5.3 m/s `v_plane`, in all 15 (0.61 before); the skis 14.01 to 9.96,
-3.96 over their 6. `v_plane` is unchanged. `tools/ride_trace.sh record` on `b66742b` and on `82d1e57`, then `diff`: 820 of 822 rides
+3.96 over their 6. `v_plane` is unchanged. `tools/ride_trace.sh record` on `a584c22` and on `9353b9d`, then `diff`: 820 of 822 rides
 on four maps and three profiles the same byte for byte; High Point on skis and on the board part from the run-in. The gate
-`tools/gate_steps.py` names, 46 steps on `82d1e57`, ended `validate: partial, not the gate: 46 steps passed in 1920 s`. The
+`tools/gate_steps.py` names, 46 steps on `9353b9d`, ended `validate: partial, not the gate: 46 steps passed in 1920 s`. The
 `ride-reviewer` read the branch three times. Its first rule's high finding (a snap rule the bluff's knee at 3,237 m disproves)
 replaced that rule, and the PR answers each finding.

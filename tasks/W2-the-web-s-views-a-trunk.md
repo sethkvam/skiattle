@@ -8,7 +8,7 @@ Branch: -
 
 ## Task
 
-The first real-display renders of web swings (W1, #72, 1920 × 1080, Windows, `main` at 15f001e) show two views that don't show
+The first real-display renders of web swings (W1, #72, 1920 × 1080, Windows, `main` at e321134) show two views that don't show
 the swing: a tree trunk fills the view from beside at 1.2 s of the first site's swing, and after the second site's swing the
 chase camera sits against the wall behind the rider. Both webs held (4.5 and 3.0 s), so the swings are fine; the views are not.
 
@@ -83,7 +83,7 @@ look-round and its cut to a clear spot feel right.
 
 ### 2026-12-06
 
-The display check fails for the views from beside, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `8bbcfb9` with the library's inside rebuilt for that commit (`make library`, byte for byte the same) and `game/secrets.json` as tracked; `capture_ride.gd -- library suzzallo underground web` exit 0 in 297 s, `capture_ride: PASS`, no SCRIPT ERROR, nothing failed in `ride_report.json`. The deciding frames are on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`), named by task; judged by the desktop's agent and by the owner's agent on the Mac, at the owner's request. `ride_web_1_after.png` passes: the rider lies in
+The display check fails for the views from beside, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `cb1fc0e` with the library's inside rebuilt for that commit (`make library`, byte for byte the same) and `game/secrets.json` as tracked; `capture_ride.gd -- library suzzallo underground web` exit 0 in 297 s, `capture_ride: PASS`, no SCRIPT ERROR, nothing failed in `ride_report.json`. The deciding frames are on the orphan branch `scratch/captures-8bbcfb9` (`4c47cfc`), named by task; judged by the desktop's agent and by the owner's agent on the Mac, at the owner's request. `ride_web_1_after.png` passes: the rider lies in
 the snow at the wall's foot, seen from about 45° behind and to one side, the wall at the right. Of the four views from
 beside, all took the first eye tried, "90° round (its left), 1.0 m up":
 

@@ -78,8 +78,8 @@ level ray 1 m over the snow, and `test_runs.gd`'s 1.15 m start (`probe_start.gd`
 same way), which the task leaves to the owner, as it does the different "how far off the line" rules. `WALL_CRASH_V`
 (7.67 m/s) is √(2g·`EFH_CRASH`) rounded; deriving it would move the walls by 0.002 m/s.
 
-Closed by `9080b2a` (taking it), `9dd31b5` (the homes, the shared plan step, the named Python copies and the check),
-`57b6139` (the copies the ride review found; the check reads a game constant only as a bare number) and the commit with
+Closed by `4814e8b` (taking it), `2450017` (the homes, the shared plan step, the named Python copies and the check),
+`5f0fdff` (the copies the ride review found; the check reads a game constant only as a bare number) and the commit with
 this note (README, AGENTS.md). Checks on 2026-11-12:
 - `tools/ride_trace.sh` recorded the city and the three ski areas on skis, the board and the snowskate on main's
   scripts (712 s) and on this branch after `make build` (581 s). `diff` read all 12 traces `same:`, 840 runs.

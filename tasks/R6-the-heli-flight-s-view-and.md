@@ -7,7 +7,7 @@ Branch: R6-heli-view-and-phases
 
 ## Task
 
-The first real-display renders of a heli flight (R3, #72, 1920 × 1080, Windows, `main` at 15f001e) show three problems.
+The first real-display renders of a heli flight (R3, #72, 1920 × 1080, Windows, `main` at e321134) show three problems.
 
 1. **The first view is mostly a wall, with the heli a speck.** `heli.gd`'s `HeliCamera` (`go()`, `:364`) starts at the chase
    camera's spot and, over `PICKUP_S` (2 s), eases to `_from + _cruise_cam()` (40 m back, 16 up, 10 aside, `:45`) while the
@@ -54,7 +54,7 @@ Frames, on the Windows desktop (not reachable from the Mac), under `D:\dev\skiat
 
 ### 2026-11-06
 
-Filed from #72's renders. `heli.gd` changed after 15f001e (O1's Sound under the ground, #87), but not the camera or the line.
+Filed from #72's renders. `heli.gd` changed after e321134 (O1's Sound under the ground, #87), but not the camera or the line.
 
 ### 2026-11-06: from the implicit-state-machine audit
 
@@ -129,11 +129,11 @@ Checks: `test_heli.gd` 132 of 132 (125 as before, the 7 new ones failing on `mai
 pass, survival on a rerun at load 12.7 (1.10 ms at the 99th percentile against its 2.0 ms budget) after that budget
 failed at load 108 (3.46 ms), as it fails on `main` at that load (the parent's note); `tools/ride_trace.sh diff` reads all 12 traces the
 same. The ride review found nothing that moves a ride; its one code note, setting the heli's camera through
-`_use_camera()`, is in 2426fbc.
+`_use_camera()`, is in 1384f8b.
 
 ### 2026-11-23
 
-The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `0df0f55` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
+The display check, rendered on the Windows desktop at 1920 × 1080, fullscreen, the High preset, on `main` at `65b7c32` with its data rebuilt for that commit (`make city-scene resort-scenes`, `suzzallo`, `underground`, `needle`, `library`); `capture_ride.gd` (all views) exit 0, `capture_ride: PASS`, and `capture.gd -- --riders` exit 0, no SCRIPT ERROR in either log. The deciding frames are on the orphan branch `scratch/captures-0df0f55` (`f087764`), named by task; all 231 are in `D:\dev\skiattle\game\captures\` on the desktop. Judged by the desktop's agent and the owner's agent at the owner's
 request (`R6_*.png`): the first frame shows the red heli small in the sky between towers, coming in; in flight only
 "Space: skip the flight" shows; the line counts down, 9.5 km / 136 s at 10, 25 and 40 %, 3.4 km / 49 s, then 0.0 km / 0 s
 and "over a run's start, the door opens". The 0 s frame still shows the heli in the air. All boxes ticked, so this closes.

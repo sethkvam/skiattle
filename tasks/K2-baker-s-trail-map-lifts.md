@@ -25,7 +25,7 @@ plain blocks.
 
 ### 2026-11-01
 
-Closed on `build-k2`: d8925d4 and b62b7eb, merged with `main` at cb186bd (T2). `r60_verify`: 37/37 trail-map
+Closed on `build-k2`: ca79e3a and 937f14e, merged with `main` at 33d6acc (T2). `r60_verify`: 37/37 trail-map
 runs on the map, none missing (25 by name, 6 by alias, 3 from OSM ways, 3 traced). Baker rides 44/44 on skis and on
 the board, with 5 falls on 4 runs and 5 on 3, none on the new runs, and its other 38 lines don't move; its baseline
 goes to 44. `r62_verify_lodges.py`: both lodges pass on the full-density returns (median |dz| 0.043 and 0.064 m) and

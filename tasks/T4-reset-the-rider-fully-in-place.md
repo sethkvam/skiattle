@@ -29,7 +29,7 @@ choice, and #69's review (finding 6) expects any such change to re-roll it.
 
 **What is only suspected: that these share one cause, and that `place()` is it.** Nobody has traced any of the three to a field.
 
-**What `place()` leaves on `main` at `470f743`,** counted by a script over `rider.gd`'s `var` lines and by reading its helpers, with no
+**What `place()` leaves on `main` at `83b8a53`,** counted by a script over `rider.gd`'s `var` lines and by reading its helpers, with no
 ride run. Of 90 fields, 51 are set in `place()` and 15 in what it calls (`_unlock_grind()`, `_start_air()`, `_settle_deck()`). These
 24 are left: `driver`, `figure`, `_figure_pose`, `_ride_profile`, `ground_normal`, `grind_m`, `grind_v`, `_touch_v`, `_touch_vn`,
 `_launched`, `_ride`, `_top_y`, `_ride_y`, `_grind_line`, `_grind_i`, `_grind_v_in`, `_grind_s`, `_grind_phase`, `_skip_until`,
@@ -74,8 +74,8 @@ so measure them after it where the order allows.
 
 ### 2026-11-04
 
-Closed by `ca338f4` (the reset, the reset test, the order step), `ec97418` (the two tests that leaned on the stale floor, the README's figures, T6) and
-`4dd253a`, with `main` merged at `308ada2` in `5d2b524`. The strict, whole `tools/validate.sh` ended `validate: ok (all)` in 1775 s at `7448031`, on a machine that
+Closed by `ba5dec8` (the reset, the reset test, the order step), `7aee57d` (the two tests that leaned on the stale floor, the README's figures, T6) and
+`b50aa9f`, with `main` merged at `7c3613c` in `1f31228`. The strict, whole `tools/validate.sh` ended `validate: ok (all)` in 1775 s at `b1e0cef`, on a machine that
 was quiet for three checks before it began; no baseline moved and no limit changed. `ride_order` read 12 of 12 orders in 108 s, against 0 of 12 on `main`. Traced to the
 first tick: `place()` left the engine's floor, and that was what moved the rides. On reversed maps 819 of 822 rides keep their tick hash, every one on skis and on the
 board. The other three are on the snowskate at Stevens, filed as T6. The `ride-reviewer` found no defect that fails a run or buys a pass, and the PR answers each finding.

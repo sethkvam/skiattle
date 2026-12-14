@@ -48,7 +48,7 @@ are as built, and the preset switches them live. No street kit, storefront or st
    | Crystal | 13.7, 16.2 | 11.0, 13.8 | 12.5, 15.3 | 549, 989 MB |
 
    That is inside 14 and 16.7 ms, but I-5 at Crystal only just: its worst ten seconds have a p95 of 17.1. **`your-desktop` hasn't been timed**:
-   `capture_resorts.gd -- --time`. The rides were compared with `ad7ef2b`, the rollout's base, not with `main`.
+   `capture_resorts.gd -- --time`. The rides were compared with `c6579dd`, the rollout's base, not with `main`.
 
 Two things to know when reviewing:
 
@@ -67,7 +67,7 @@ Checks, on an M3 Pro, on the final code (last lines):
   `validate: partial: 13 steps passed in 168 s, load 8.41`.
 - `tools/validate.sh --only city_light,bus,banked_slalom,resort_events,heli,free_ride,street_detail,scenes`: `validate: partial: 8 steps passed in 284 s, load 6.60`.
 - `SKIATTLE_PRESET=low tools/validate.sh --only resort_winter,snow`: `validate: partial: 2 steps passed in 49 s, load 4.94`.
-- `tools/ride_trace.sh diff` against `ad7ef2b`: `same` for all eight traces on skis and the board: Baker 45 runs, Stevens 75, Crystal 139 and the city 21.
+- `tools/ride_trace.sh diff` against `c6579dd`: `same` for all eight traces on skis and the board: Baker 45 runs, Stevens 75, Crystal 139 and the city 21.
 - `tools/check_copies.py`: `check_copies: the pipeline's and the shaders' 67 copies of the game's numbers match it in 73 places`. `python3 -I tools/check_scenes.py`:
   `scenes: ok, each built from the files beside it (Seattle 21, baker 45/45, stevens 75/75, crystal 139/139 runs) in 0.04 s`. `tools/tracker.sh check`: `tracker: ok (128 tasks)`.
 - The player's saves hash the same before and after the display runs.
