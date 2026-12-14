@@ -88,6 +88,7 @@ if [ ! -e "$here/data/out/street_spots.json" ]; then
 	echo "note: data/out/street_spots.json isn't built yet:" \
 		"(cd pipeline && ../.tools/env/bin/python 56_street_spots.py)"
 fi
-# Warn early if main's generated data lags behind a baseline expected by this branch's gate.
+# Warn early if main's generated data lags behind a baseline or scene stamp expected by this branch's gate.
 [ -r "$here/.tools/windows.env" ] && . "$here/.tools/windows.env"   # Windows: python3 (README)
 python3 -I "$here/tools/count_courses.py" "$here" || true
+python3 -I "$here/tools/check_scenes.py" || true
