@@ -1,7 +1,6 @@
 # V9: Make both V3 descents repeatable from a fresh checkout
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: Look
 Needs: -
 Branch: feat/v3-compare-descent-tool
@@ -23,7 +22,7 @@ New tools/v3_compare.py and tools/test_v3_compare.py (run by tools/test_tools.sh
 ## Done when
 
 - [x] A fixture pair passes and mismatched route, missing segment, script error, timeout and truncated recording fail with a reason. Never overwrite an earlier pass.
-- [ ] From linked data, one command produces a report and paired capture paths for both runs. Verify 1,800 frames per movie and compare like-for-like physics samples within one tick. Report drift separately from speed.
+- [x] From linked data, one command produces a report and paired capture paths for both runs. Verify 1,800 frames per movie and compare like-for-like physics samples within one tick. Report drift separately from speed.
 - [x] Document a Windows invocation for `your-desktop` (`D:\dev\skiattle`, output on `D:`) and mark unrun hardware explicitly. No owner decision or V3 closure is part of this task.
 
 ## Comments
@@ -65,3 +64,14 @@ timed against its recorded twin, and the adapter line. The Windows hardware (`yo
 unrun; its invocation is in the README and keeps output on `D:`. No V3 closure, owner decision or measurement is
 claimed here. Not decided and left to the first live pass: the 1 m drift limit and the 300 s and 900 s timeouts are
 this tool's own choices, to be tuned once a real pass exists.
+
+### 2026-12-14 — Closed after live Windows pass on `your-desktop`
+
+Ran `SKIATTLE_WINDOW=fullscreen python3 -I tools/v3_compare.py --production --out D:/tmp/v3_compare_prod_20261214_0953` on
+`your-desktop` (`D:\dev\skiattle`, commit `54dc139`, RTX 4070 SUPER, Ryzen 7 5800X3D, Windows 11, Godot 4.7-stable Vulkan
+Forward+, `.tools/windows.env` sourced, nothing written to `C:`). Exit 0 in 372.1 s:
+
+- `james-s0`: load 19,076 ms, median 2.747 ms, p95 3.931 ms, worst 10 s p95 4.051 ms, static 2,845.4 MB, video 3,646.6 MB, 1,800 frames (`1920 × 1080`), 0.00 m drift.
+- `interlaken-s0`: load 18,874 ms, median 3.124 ms, p95 4.427 ms, worst 10 s p95 4.526 ms, static 2,842.7 MB, video 3,645.7 MB, 1,800 frames (`1920 × 1080`), 0.00 m drift.
+
+All three **Done when** boxes are verified; closing V9.

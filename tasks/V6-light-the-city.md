@@ -127,3 +127,7 @@ These replace what the choices above say of them:
 - **`CityLight.lit`** says when the map's light changes. V7's lamps follow it, at the blue hour alone, and stay off while a study
   holds the day.
 - **`bench.gd` records the light** each pass wore.
+
+### 2026-12-14 — Owner spot check on overcast snowfall under Ultra TAA
+
+Owner rode overcast Seattle on Ultra (with TAA) and judged the quad snowfall acceptable ("its fine"). Boxes 4 and 5 remain open for full multi-light review and approval.
