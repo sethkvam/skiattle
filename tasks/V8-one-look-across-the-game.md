@@ -110,3 +110,7 @@ Godot 4.7-stable Vulkan Forward+, `.tools/windows.env` sourced, all caches and o
   - All stops p50 / p95 ms: Low 1.85 / 2.21, Medium 2.64 / 3.10, High 2.42 / 3.22, Ultra 3.09 / 4.73 (highest single-stop p95: 5.06 ms on Ultra day at `crystal_base`). All presets hold 60 fps (`p95 < 16.7 ms`).
 
 Box 3 is now ticked. Boxes 2 and 4 remain open for the owner's in-motion review and approval.
+
+### 2026-12-14 — Owner spot check on Interlaken frame 300
+
+Owner checked Interlaken frame 300's conifer bough in motion on High and judged it acceptable ("its ok"). Boxes 2 and 4 remain open for full motion review and combined-city approval.
