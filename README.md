@@ -7022,3 +7022,10 @@ redistributed. Each landmark model's sources, with URLs, are in
   `resort_spec.json` only and not redistributed · Seattle Ski Shuttle's schedule.
 
 Terrain3D (MIT) · Godot (MIT).
+
+Skiattle's own work is MIT ([LICENSE](LICENSE)). That licence doesn't cover:
+
+- **OpenStreetMap data.** `game/streets.json`, `game/stairs.json` and the other map data made from it are
+  © OpenStreetMap contributors, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Terrain3D,** which keeps its own [MIT licence](game/addons/terrain_3d/LICENSE.txt).
+- **The real artworks, names and logos the map depicts,** which belong to their owners.
