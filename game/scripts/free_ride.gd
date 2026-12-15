@@ -69,7 +69,8 @@ class Places:
 	var marks: Array = []
 	## Subset of [member marks] with [code]kind == "gate"[/code].
 	var gates: Array = []
-	## Course polylines for the map overlay: [code][{major, xz}][/code].
+	## Course polylines for the map overlay: [code][{major, xz, name, rating, start}][/code], [code]rating[/code] the
+	## trail map's difficulty on a ski area ("" in Seattle) and [code]start[/code] the run's mark in [member marks].
 	var lines: Array = []
 	## Horizontal street sample points loaded from [constant STREETS_FILE].
 	var streets := PackedVector2Array()
@@ -106,8 +107,8 @@ class Places:
 
 	func _add_run(c) -> void:
 		var major: bool = c.kind == "hand-picked" or c.kind == "event"  # large resorts only label major runs
-		marks.append({"kind": "run", "name": c.name, "pos": c.snow_at(0.0),
-				"dir": c.direction_at(3.0), "major": major})
+		var start := {"kind": "run", "name": c.name, "pos": c.snow_at(0.0), "dir": c.direction_at(3.0), "major": major}
+		marks.append(start)
 		for p in c.points:
 			low_y = minf(low_y, p.y)
 		var u := 0.0
@@ -125,7 +126,7 @@ class Places:
 			u += LINE_STEP_M
 		var end: Vector3 = c.point_at(c.length)
 		xz.append(Vector2(end.x, end.z))
-		lines.append({"major": major, "xz": xz})
+		lines.append({"major": major, "xz": xz, "name": c.name, "rating": c.rating, "start": start})
 
 	# Merges colocated bus routes into one mark and relocates stops blocked by
 	# buildings or water to the nearest clear street or piste (kerb).

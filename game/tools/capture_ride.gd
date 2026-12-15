@@ -8,7 +8,9 @@
 #   race      a clean run on the autopilot and an assisted one, so a run has both bests (S4), the HUD with a spot just
 #             found (Q1), the ghost of the first (X1), a race against the three rivals, its result, and then the run
 #             picker with all of that on it, in Free mode and then in Career, its closed riders and buses (Q2)
-#   map       a gate's banner and the free-ride's map, here and at Baker, and the map to pick on (R2)
+#   map       a gate's banner and the free-ride's map, here and at Baker, and the map to pick on (R2); at Stevens Pass
+#             (U8) the ride's compass, the map's find box typing "Hog", Hogsback Express found, the whole map, and the
+#             compass pointing the way to the lift
 #   heli      a flight from the pick to the drop and the landing (R3)
 #   web       swings from test_web.gd's sites, from the chase camera and from beside (W1)
 #   library   the doors from the street, the inside from a camera, then the found run ridden, with the elevator (E1)
@@ -164,7 +166,7 @@ func _run() -> void:
 		await _skins()
 	if "walk" in todo:
 		await _walk()
-	if "map" in todo:  # last: it ends at Baker
+	if "map" in todo:  # last: it ends at Stevens Pass
 		await _map()
 	var views: Dictionary = _report.get("views", {})
 	var unclear := views.keys().filter(func(k): return not views[k].clear)
@@ -537,7 +539,7 @@ func _race() -> void:
 	ride.set_career_mode(false)
 
 
-## A gate's banner, the map over the ride here and at Baker, and the map to pick on.
+## A gate's banner, the map over the ride here and at Baker, and the map to pick on; then Stevens Pass's (task U8).
 func _map() -> void:
 	var ride: Node = await _city()
 	var places = ride.free_ride_mode.free_places()
@@ -575,6 +577,38 @@ func _map() -> void:
 	await _seconds(1.0)
 	await _shoot_map(baker, "ride_map_baker.png")
 	baker.show_menu()
+	await _frames(5)
+	# Stevens Pass (task U8): its map, the find box typing "Hog", Hogsback Express found, the whole map, and the HUD's
+	# compass pointing the way to the lift.
+	change_scene_to_file("res://resorts/stevens/stevens.tscn")
+	await _frames(30)
+	var stevens: Node = current_scene.get_node("Ride")
+	while stevens.courses.is_empty():
+		await process_frame
+	stevens.free_ride_mode.start_free_ride()
+	await _until_riding(stevens)
+	await _seconds(1.0)
+	await _shoot("ride_compass_stevens.png")
+	var o = stevens.free_ride_mode.map_overlay()
+	o.show_map(true)
+	o.open_find()
+	o._find_box.text = "Hog"
+	o._on_find_text("Hog")
+	await _frames(20)
+	await _shoot("ride_map_stevens_find.png")
+	o.choose(o.finds[0] if not o.finds.is_empty() else {})
+	_report["map"]["stevens_find"] = o.target.get("name", "")
+	_check("\"Hog\" on Stevens Pass's map finds %s" % o.target.get("name", "nothing"), o.target.get("name", "") == "Hogsback Express")
+	await _frames(20)
+	await _shoot("ride_map_stevens.png")
+	o.show_whole(true)
+	await _frames(20)
+	await _shoot("ride_map_stevens_whole.png")
+	o.show_whole(false)
+	o.show_map(false)
+	await _seconds(1.0)
+	await _shoot("ride_compass_stevens_hogsback.png")
+	stevens.show_menu()
 	await _frames(5)
 
 

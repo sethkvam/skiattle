@@ -3177,11 +3177,12 @@ they give. It changes nothing about the push: a rider doesn't tire.
 The streets are dots, the runs' lines blue, the hand-picked runs and event courses red. Over those go you in pink,
 run starts in green, bus stops in blue and event gates in gold, the larger named. Seattle's picture is 682 by 1024
 pixels at 30 m each, and baking it took 1.2 s on the shared machine the gate runs on, once, when free-ride first
-starts or its map first opens. `MapOverlay.pick(done, cancelled, prompt)` asks for a place and hands back `{x, z, mark}`,
+starts or its map first opens. A ski area's map is drawn as a trail map, and every map has a column on its left with a
+find box, a compass and the key (The ski areas' maps and the compass, below). `MapOverlay.pick(done, cancelled, prompt)` asks for a place and hands back `{x, z, mark}`,
 which the heli takes too. `Places.marks` is the seam for anything else a map should show.
 
 **Names on the map** (task U4). The map names the hand-picked runs, the event courses and gates, the bus stops and a ski
-area's highest lift, 14 px in the theme's default font with a 4 px black outline, whenever it is open to look at (G);
+area's lifts (since U8 every lift on the ski area's own map, the highest on the whole of it), 14 px in the theme's default font with a 4 px black outline, whenever it is open to look at (G);
 picking on it shows only the name under the cursor. Each name used to go 11, 5 px from its mark whatever was there, and
 #72's first render on a display (1920 × 1080, `main` at e321134) showed them printed over each other: on Seattle 32
 overlapping pairs, and Admiral Way's cross, Kinnear Park's slopestyle and Lumen Field's big air each named twice, since an
@@ -3202,12 +3203,13 @@ and the map draws what it returns:
   with those first, and the go that leaves the fewest out stands. Nothing is random, so a map always draws the same.
 
 At 1920 × 1080 every name is placed on every map: two of Seattle's 16 labels hang on 18 px leaders (Queen Anne to the
-Needle, and the bus to Mt. Baker and Stevens Pass) and one of Stevens Pass's 4 (Brennan's Trail cross). A label with
+Needle, and the bus to Mt. Baker and Stevens Pass), and three of the 38 on Crystal Mountain's own map (Green Valley,
+Chair 6 and Discovery). A label with
 nowhere to go would be left out, and its names would still show on hover while picking, as every mark's does. The
 window doesn't change this much: canvas_items stretching gives every 16:9 window the same 1920 × 1080 canvas, so
 1280 × 720 lays out exactly as 1920 × 1080 does, its 14 px drawn at 9.3, and the Mac's 3024 × 1898 captures get a
-1920 × 1205 canvas where only Queen Anne's name needs a leader. Placing Seattle's names takes 6 ms on the shared machine,
-once for each canvas size.
+1920 × 1205 canvas where only Queen Anne's name needs a leader. Placing Seattle's names takes 4 ms on the shared machine,
+and a ski area's own map's 6 to 15 ms (Baker's to Crystal Mountain's), once for each canvas size and view.
 
 **Streets and pistes.** The game knew only its runs' lines, so `pipeline/free_ride_streets.py` (about 3 s) walks
 6,504 km of OSM streets, less tunnels and bridges, every 10 m and keeps the point nearest the middle of each 100 m
@@ -3232,7 +3234,8 @@ Known limits:
   `test_map_labels.gd` fails and names it. A short leader can look fussy where the place beside the mark nearly fit: left
   of its stop, the bus to Mt. Baker and Stevens Pass's name would come within 3 px of the Crystal bus's stop, 20 px north,
   so it sits 16 px further out.
-- **The whole map at once.** There's no zoom, so a pixel is 30 m in Seattle, too coarse to choose a street by eye.
+- **The whole map at once.** There's no zoom, so a pixel is 30 m in Seattle, too coarse to choose a street by eye. A
+  ski area's map opens on the ski area and Z shows the whole of it; neither zooms further.
 - **Nearest is straight-line.** From the Sound that can be a long way: 1.6 km from the middle of Elliott Bay.
 - **A ski area's gate is up its mountain.** A pick on the map, the heli (Phone a heli, below) or skins from the bus
   stop get you there (Skins and the splitboard, above); there is no lift.
@@ -3252,6 +3255,106 @@ https://doi.org/10.3389/fspor.2022.834474.
 Sources for the names' places: Christensen, J., Marks, J. and Shieber, S. (1995), An Empirical Study of Algorithms for
 Point-Feature Label Placement, *ACM Transactions on Graphics* 14(3), 203–232; Imhof, E. (1975), Positioning Names on Maps,
 *The American Cartographer* 2(2), 128–144.
+
+### The ski areas' maps and the compass
+
+At Stevens Pass the owner found the map no help: "really hard to identify where this is. map is bad. no compass" (V16).
+The whole 7 by 6 km the area was built from was squeezed onto one screen, the runs were 1 px blue lines baked into a
+grey picture, the lifts were purple triangles at their tops with only the highest named, and nothing said which way was
+which. Task U8 redraws a ski area's map as a trail map and adds a compass to it and to the ride. `scripts/compass.gd`
+holds the bearings, `scripts/compass_tape.gd` the HUD's compass, `scripts/map_relief.gd` the picture, and
+`scripts/map_overlay.gd` the rest.
+
+**The ski area.** The map opens on the ski area: every run's line, every lift and every mark, with 8 % of the longer side
+round them (at least 250 m), inside the area of interest the area was built for (`aoi_godot`). Z shows the whole of
+that and Z again the ski area. On the 1920 × 1080 canvas, Stevens Pass's map is 3.5 by 2.6 km at 2.6 m a pixel, where the
+whole map was 5.9 m, Baker's 3.9 by 2.1 km at 2.5 m, and Crystal Mountain's 4.9 by 7.9 km at 7.7 m, since Northway and
+the south's long runs stretch it.
+
+**The picture.** One height a pixel from Terrain3D, 1024 pixels along the longer side, painted:
+
+- the snow from a cool grey at the lowest ground to white at the highest, shaded by Horn's (1981) hillshade lit from the
+  northwest at 45°, where Imhof (1982) puts the light, its slopes drawn 1.3 times as steep as they stand so that the
+  pistes' rolls read, ground facing straight away from the light keeping 62 % of its colour;
+- the forest in green where the lidar trees the area's colliders are built from (`tree_collision.gd`'s tiles) stand,
+  full at 4 or more to a 20 m square and paler where fewer, smoothed;
+- contour lines every 20 m and every fifth an index contour, darker, as USGS topographic maps draw theirs; on the whole
+  map, where a pixel is wider than 5 m, every 50 m;
+- the summits: ground that is the highest within 400 m and stands 80 m over the lowest there, clear of the picture's
+  edge, up to 6, each called out with its height ("2,136 m" at Crystal Mountain). Stevens Pass's own map has one, the
+  whole map 6; Crystal Mountain's own map 6; Baker's own map none.
+
+Baking it took 1.2 s for Baker, 1.6 s for Stevens Pass and 1.6 s for Crystal Mountain on the shared machine, once when a
+free-ride starts, and as long again the first time Z shows the whole map.
+
+**Runs and lifts.** Each run is its line on a white casing in its trail map's difficulty, as the run list marks it (green
+easiest, blue more difficult, black most difficult, double black experts only, with a white dashed middle; grey for the
+three runs with none), the easiest on top where runs share a stretch. Each lift is a purple line from its bottom terminal,
+a dot, to its top, a triangle, and its name goes on it in white on purple, on the middle of its line if that's clear and
+round its top if not, as one more of U4's labels: every name keeps clear of every other name, mark, terminal and summit.
+Where lifts' tops stand within 10 px, as Chair 3's and Chair 4's at Baker and Double Diamond's and Southern Cross's at
+Stevens Pass, one label names both. Then the summits' heights and the runs' names, longest run first, each in its
+difficulty's colour on a white halo and centred on its line, take what room is left, and none moves a name already there.
+At 1920 × 1080 Baker names all 8 of its lifts and 37 of its 45 runs, Stevens Pass its 10 lifts and 58 of its 75 runs, and
+Crystal Mountain its 10 lifts and 21 of its 139 runs. A run start is a small white dot, which a pick still snaps to.
+
+**Where you are.** You are the pink triangle, as before, with a pale cone the way the camera looks, and behind you a
+breadcrumb every 8 m, fading with age. The map keeps the last 1,500, 12 km of riding, and starts a new trail after any
+jump of 60 m or more (a put-back, the heli, a start from the map), so that none draws a line across the mountain.
+
+**The compass.** A bearing is degrees clockwise from north, which is -Z, so east is +X, south +Z and west -X, as the map
+draws them, north up. Both compasses read the way the camera looks, which is what is on the screen, and when it looks
+straight down, the top of the screen's. On the ride the compass is a 400 px tape across the top, 150° of it, its points
+sliding past a gold notch and its bearing in the right end ("203°"); it keeps between the run's name and clock and the
+speed, and with the longest name any run or event has, "Race: High Point to the Fauntleroy ferry", moves right to fit.
+On the map it is a dial in the column on the left, north up and N in red, its needle the way the camera looks, and
+"Facing SW 225°" under it.
+
+**Find.** "/" on the map, or a click on the box at the top of its column, opens the find. Typing lists the lifts, runs,
+event gates and bus stops whose names hold every word typed, any case: a name that starts with it first, then one with
+a word that starts with it, lifts before runs where they tie, up to 8. Up and Down choose, Enter or a click takes it,
+Esc or a click elsewhere on the map leaves the box, and the line along the map's foot says so while G and Z type
+letters. Opened again, the box holds the last name, selected, so typing replaces it. While it's open in a ride the ride holds still, as Esc's pause holds it, since the letters that write
+a name also steer, brake and phone the heli: "Hogsback" alone would brake, steer left and call the heli. What it takes is
+lit gold on the map with a dashed line to its nearest point from you, a gold diamond on the dial and on the ride's tape,
+and a line under the tape with its name, the metres to it and how far to turn to face it. On a map to pick on (the menu's, the heli's) the cursor
+goes to where a pick there lands, a lift's top or a run's start, so Enter flies there or starts there. An empty box
+and Enter clears it.
+
+`test_free_ride.gd` turns a camera of its own to yaws 0, -90, 180, 90, -45 and -225°, looking a little down and straight
+down, and reads N, E, S, W, NE and SW on the tape and the dial; places the rider facing each way and reads the same off
+its heading and its triangle on the map; and finds the tape clear of the corner labels with that longest name. At
+Stevens Pass, after its 5 minutes with the autopilot, it finds the trail on the map (261 breadcrumbs in 4 trails, 2.1 km,
+none more than 8.2 m apart), types "/" and "Hogsback" as key presses while riding, finds the ride held still with no heli
+and Hogsback Express the one find, takes it with Enter, and reads the tape's bearing to it against its own: W 283°,
+483 m. Then it holds each arrow key down through "/", as a steering player would, and finds "hog" typed in the box each
+time: Godot's LineEdit, given focus while an arrow is down, takes it as moved there by the arrows and doesn't start
+editing, so the find calls `edit()` itself (the review of PR #3). A click on the map shuts the box. `test_heli.gd`
+holds Right through "/" on the heli's map and types "bus". `test_map_labels.gd` runs U4's checks on each ski area's own map and the whole of it, at all four window sizes,
+and on its own map that every lift is named and every run, lift and mark is on it; and that the find lists every lift
+and named run for its whole name in capitals, and every lift for its name's first word (Baker's 53, Stevens Pass's 84
+and Crystal Mountain's 146).
+
+Known limits:
+
+- **Nobody has seen it.** The relief, the colours, the labels' crowding at Crystal Mountain, the dial and the tape need
+  a display: at Stevens Pass, press G, find Hogsback Express (/ then "hog"), and turn to face south. `capture_ride.gd`'s
+  `map` view leaves `ride_map_stevens*.png` and `ride_compass_stevens*.png` for that. This change's own look was
+  checked only on CPU drawings of the picture and of the lines and labels' places.
+- **The summits have no names.** OSM's peaks are fetched (`r10_osm.py`) but not handed to the game, so a summit is its
+  height. Naming them means exporting them, in `r50_export.py`, whose change would mean riding every run again.
+- **The names are OSM's.** A few runs are written in lower case there ("pickhandle ridge", "couloir") and show so.
+- **Only two views.** The ski area and the whole map, both north up and flat: no zoom, pan or tilted view, and none that
+  turns with you.
+- **The pictures are baked.** At 2 to 7 m a pixel the contours step where the picture is stretched, and the forest is
+  where the colliders' trunks stand, not the crowns' spread.
+- **Typing needs a keyboard.** A pad can't write a name, and the ride holds still only while the box is open.
+- **The compass reads the camera.** In the free camera (Tab) it turns with that, not with the rider, which is the point
+  of it, but the rider's own heading shows only as the triangle on the map.
+
+Sources: Horn, B. K. P. (1981), Hill Shading and the Reflectance Map, *Proceedings of the IEEE* 69(1), 14–47,
+https://doi.org/10.1109/PROC.1981.11918; Imhof, E. (1982), *Cartographic Relief Presentation*, de Gruyter, Berlin;
+U.S. Geological Survey, *Topographic Map Symbols* (every fifth contour an index contour).
 
 ### Secret buildings
 
