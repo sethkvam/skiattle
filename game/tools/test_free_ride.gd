@@ -24,7 +24,7 @@
 #      the HUD's heading tape and the map's dial, so does the rider facing each way on the map, and the tape clears the
 #      corner labels with the longest name; at Stevens Pass the map holds the trail ridden, typing "Hogsback" (whose
 #      letters steer, brake and phone the heli) holds the ride still and finds Hogsback Express, and the HUD's tape then
-#      points the way to it.
+#      points the way to it; an arrow held through "/" still lets the box take the letters, and a click on the map shuts it.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -471,6 +471,40 @@ func _resort_map(ride: Node) -> bool:
 	ok = _check("Esc shuts the find box alone; Z shows the whole map %.1f by %.1f km and the ski area %.1f by %.1f km again" % [
 			o.whole_rect.size.x / 1000.0, o.whole_rect.size.y / 1000.0, o.area.size.x / 1000.0, o.area.size.y / 1000.0],
 			still and whole and not o.whole and o.view == o.area) and ok
+	# An arrow held as "/" goes down, as a steering player's is: the box still takes the letters (the review of #3).
+	var typed := []
+	for arrow: Key in [KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN]:
+		_hold(arrow, true)
+		await process_frame
+		_key(KEY_SLASH, "/".unicode_at(0))
+		await process_frame
+		_hold(arrow, false)
+		await process_frame
+		for ch in "hog":
+			_key(OS.find_keycode_from_string(ch.to_upper()), ch.unicode_at(0))
+			await process_frame
+		await process_frame
+		typed.append([OS.get_keycode_string(arrow), o._find_box.text, o.finds[0].name if not o.finds.is_empty() else "nothing", o.finding()])
+		_key(KEY_ESCAPE, 0)
+		for i in 3:
+			await process_frame
+	ok = _check("an arrow held through \"/\", then \"hog\": %s" % ", ".join(typed.map(func(t): return "%s \"%s\" finds %s" % [t[0], t[1], t[2]])),
+			typed.all(func(t): return t[1] == "hog" and t[2] == "Hogsback Express" and t[3]) and not o.finding() and not ride.get_tree().paused) and ok
+	# A click on the map shuts the find box, and the help line says how to leave it while G types a letter.
+	_key(KEY_SLASH, "/".unicode_at(0))
+	await process_frame
+	var help: String = o.help_text()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = o.map_rect().get_center()
+	click.global_position = click.position
+	for down in [true, false]:
+		click.pressed = down
+		Input.parse_input_event(click.duplicate())
+	for i in 3:
+		await process_frame
+	ok = _check("a click on the map shuts the find box, the ride going on; the help line while it was open: \"%s\"" % help,
+			not o.finding() and not ride.get_tree().paused and o.visible and help.contains("Esc") and not help.contains("G:")) and ok
 	o.show_map(false)
 	r.driver = ride.keys
 	return ok
@@ -485,6 +519,15 @@ func _key(key: Key, unicode: int) -> void:
 		e.unicode = unicode if down else 0
 		e.pressed = down
 		Input.parse_input_event(e)
+
+
+## A key going down or coming up alone, so that it is held between.
+func _hold(key: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = key
+	e.physical_keycode = key
+	e.pressed = down
+	Input.parse_input_event(e)
 
 
 func _put_back(ride: Node) -> bool:

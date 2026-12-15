@@ -424,6 +424,9 @@ func _input(event: InputEvent) -> void:
 				queue_redraw()
 		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _find_row(event.position) >= 0:
 			choose(finds[_find_row(event.position)])
+		elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] \
+				and not _find_box.get_rect().has_point(event.position):
+			close_find()  # A click anywhere else leaves the box, and does nothing more: the next one picks.
 		else:
 			return  # Typing goes on to the find box.
 		get_viewport().set_input_as_handled()
@@ -534,19 +537,26 @@ func _draw() -> void:
 			way = Vector2(rider.heading.x, rider.heading.z).normalized()
 		draw_colored_polygon(rider_polygon(to_px(rider.global_position), way), COLOR_RIDER)
 	_draw_panel(font)
-	var help := "/: find a lift or run" if resort else "/: find a run, gate or bus stop"
-	if resort:
-		help += "   Z: %s" % ("the ski area" if whole else "the whole map")
 	if picking:
 		draw_line(cursor + Vector2.LEFT * 14.0, cursor + Vector2.RIGHT * 14.0, Color.WHITE, 2.0)
 		draw_line(cursor + Vector2.UP * 14.0, cursor + Vector2.DOWN * 14.0, Color.WHITE, 2.0)
 		var near := mark_at(cursor)
 		if not near.is_empty():
 			_label(font, cursor + Vector2(18.0, -10.0), near.name, 20)
-		help = _prompt + ": click, or steer and press Enter.   Esc: back.   " + help
-	else:
-		help += "   G: close"
-	_label(font, Vector2(MARGIN_PX, size.y - 8.0), help, 18)
+	_label(font, Vector2(MARGIN_PX, size.y - 8.0), help_text(), 18)
+
+
+## The keys the map takes now, for the line along its foot. While the find box has the keys, letters type, so it
+## names only the keys that leave it.
+func help_text() -> String:
+	if finding():
+		return "Type a name.   Up, Down: choose.   Enter: take it.   Esc or a click on the map: back."
+	var help := "/: find a lift or run" if resort else "/: find a run, gate or bus stop"
+	if resort:
+		help += "   Z: %s" % ("the ski area" if whole else "the whole map")
+	if picking:
+		return _prompt + ": click, or steer and press Enter.   Esc: back.   " + help
+	return help + "   G: close"
 
 
 ## A ski area's runs: each line on a white casing in its difficulty's colour, the double blacks with a white dashed
@@ -1108,11 +1118,15 @@ func finding() -> bool:
 	return _find_box != null and _find_box.has_focus()
 
 
-## Gives the find box the keys. During a ride the ride holds still while they type (the tree pauses, as Esc's pause
-## does), since the keys that write a name also steer.
+## Gives the find box the keys, the last name in it selected so that typing replaces it. During a ride the ride holds
+## still while they type (the tree pauses, as Esc's pause does), since the keys that write a name also steer.
 func open_find() -> void:
 	if not finding():
 		_find_box.grab_focus()
+	# A LineEdit given focus while an arrow is down takes it as focus moved by the arrows, and doesn't start editing,
+	# so a player steering as they press "/" would type nothing (the review of #3). edit() starts it either way.
+	_find_box.edit()
+	_find_box.select_all()
 	_on_find_focus()
 
 
