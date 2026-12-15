@@ -6,7 +6,8 @@
 #   3. each of the ten city runs raced by the rider and three rivals, all of whom finish without a wall hit, in a
 #      finish order that goes by the line, then a medal and a best kept in the career file. The rider rides through
 #      them here; the last race of part 4 and test_events.gd's cross have the touches on;
-#   4. a rival knocked down holds the grudge across a restart, rides faster for it, and comes for the rider;
+#   4. each race started with a grudge next door, on the keys and under P: no hunt or knock until the grace ends;
+#      a rival knocked down holds the grudge across a restart, rides faster for it, and comes for the rider;
 #      a rival with no grudge doesn't;
 #   5. the name tags (task U5): in a race with part 1's ghost out, at 1920 x 1080, 1280 x 720 and 2560 x 1080, at the
 #      count and 2, 5 and 10 s into the race on the chase camera, no two shown tags cover each other on the screen or are
@@ -94,6 +95,7 @@ func _run() -> void:
 	ok = await _races(ride, args, times) and ok
 	print("  races in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
 	t1 = Time.get_ticks_msec()
+	ok = await _grudge_starts(ride) and ok
 	var hated := await _knock(ride)
 	if hated == "":  # no rival to hold the grudge: _grudge would throw, and a tool script that throws hangs
 		print("rivals: FAIL in %.1fs" % ((Time.get_ticks_msec() - t0) / 1000.0))
@@ -317,6 +319,38 @@ static func _fold(sha: HashingContext, ride: Node) -> void:
 		sha.update(var_to_bytes([o.rider.global_position, o.rider.velocity]))
 
 
+## The field starts with the player, then race_rivals in order. Leave the keys alone as the field gets away,
+## then race again under P so the rival still has a target once the grace runs out.
+func _grudge_starts(ride: Node) -> bool:
+	var id: String = ride.events_data.race_rivals[0]
+	var races: Array = ride.events_data.events.filter(func(e): return e.format == "race")
+	var ok := _check("at least ten races with a grudge in the next lane: %d" % races.size(), races.size() >= 10)
+	var hunts := 0
+	for pilot in [false, true]:
+		for e in races:
+			ride.career.grudges = {id: 3}
+			ride.start_event(e)
+			ride.autopilot_on = pilot
+			var foe: Dictionary = ride.others[0]
+			while ride.state == ride.State.COUNT:
+				await physics_frame
+			var hunt := INF
+			while ride.state == ride.State.RIDE and ride.clock < Rivals.HUNT_GRACE_S + 1.0:
+				if foe.bot.hunting:
+					hunt = minf(hunt, ride.clock)
+				await physics_frame
+			if hunt >= Rivals.HUNT_GRACE_S and hunt < INF:
+				hunts += 1
+			var knocks: Array = ride.rider.crashes.filter(func(c): return c.why == "knock" and c.t < Rivals.HUNT_GRACE_S)
+			ok = _check("%s (%s), %s holds %d: %s, %d knocks before %.1f s" % [e.course, "P" if pilot else "keys",
+					foe.name, foe.bot.grudge, "no hunt" if hunt == INF else "hunt at %.3f s" % hunt, knocks.size(), Rivals.HUNT_GRACE_S],
+					foe.seen and foe.id == id and foe.bot.grudge == 3 and ride.clock >= Rivals.HUNT_GRACE_S
+					and hunt >= Rivals.HUNT_GRACE_S and knocks.is_empty()) and ok
+			ride.show_menu()
+			await physics_frame
+	return _check("a hunt starts in the second after the grace on %d starts" % hunts, hunts > 0) and ok
+
+
 ## The touches on the map: a brush, a knock and its grudge, and a rival with no grudge passing through. Returns
 ## the id of the rival knocked down, or "".
 func _knock(ride: Node) -> String:
@@ -381,6 +415,8 @@ func _grudge(ride: Node, hated: String, times: Dictionary) -> bool:
 			% [foe.bot.a_lat, foe.bot.v_cap, base.a_lat, base.v_cap, top.a_lat, top.v_cap],
 			foe.bot.a_lat > base.a_lat and foe.bot.v_cap > base.v_cap and top.a_lat <= 12.0 and top.v_cap <= 34.0) and ok
 	# 6 m behind the rider, 2 m to one side of it: the grudge steers at it, none keeps to its line.
+	while ride.clock < Rivals.HUNT_GRACE_S:
+		await physics_frame
 	ride.rider.set_physics_process(false)
 	for x in [foe, mate]:
 		x.rider.set_physics_process(false)
