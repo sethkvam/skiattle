@@ -57,6 +57,7 @@ BUGS = {
     "I21": "the autopilot reads a turn past each line's end that isn't there",
     "I22": "at a face met at a slant the rider jitters along it and never counts as stuck",
     "I23": "the brake's slack brings the snowskate into tight turns over its plan, and it runs wide",
+    "I24": "the survival's shuttle stop brakes for flat snow and overshoots a steep finish",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",
