@@ -1,6 +1,7 @@
 # Headless check of the heli (scripts/heli.gd, the mode in scripts/ride.gd):
 #   1. shut until Q2's seam opens it; H opens the map with the rider held still, whatever the steering keys
-#      say; Esc goes back to the ride; no bus while it's up; the ride can end with it in the air;
+#      say; Right held through "/" still lets the map's find box take the letters (task U8); Esc goes back to the ride;
+#      no bus while it's up; the ride can end with it in the air;
 #   2. one whole flight, the camera over the ground and the rider out of sight and still all the way; the riding HUD
 #      down from H to the drop and up after it, the line counting down over the cruise, and the machine in sight of
 #      the pickup's camera every frame and MACHINE_PX across at its end (task R6), there and in a street downtown;
@@ -105,6 +106,25 @@ func _the_phone(ride: Node) -> bool:
 	Input.action_release("ride_tuck")
 	ok = _check("0.5 s of steering and pushing moves the cursor %.0f px and the rider %.2f m" % [o.cursor.distance_to(cursor), r.global_position.distance_to(at)],
 			o.cursor.distance_to(cursor) > 10.0 and r.global_position == at and r.heading == heading) and ok
+	# Right held as "/" goes down, as a player steering the cursor's is: the find box still takes the letters, and Esc
+	# leaves it for the pick (the review of #3).
+	_hold(KEY_RIGHT, true)
+	await process_frame
+	_press(KEY_SLASH)
+	await process_frame
+	_hold(KEY_RIGHT, false)
+	await process_frame
+	for ch in "bus":
+		_type(ch)
+		await process_frame
+	await process_frame
+	var typed: String = o._find_box.text
+	var finds: Array = o.finds.map(func(f): return f.name)
+	_press(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	ok = _check("Right held through \"/\" in the pick, then \"%s\" typed: finds %s; Esc back to the pick" % [typed, finds],
+			typed == "bus" and not finds.is_empty() and not o.finding() and o.picking and o.visible and ride.state == ride.State.HELI) and ok
 	_press(KEY_ESCAPE)
 	await process_frame
 	await process_frame
@@ -691,6 +711,27 @@ func _press(key: Key) -> void:
 	up.physical_keycode = key
 	up.pressed = false
 	Input.parse_input_event(up)
+
+
+## A key going down or coming up alone, so that it is held between.
+func _hold(key: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = key
+	e.physical_keycode = key
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## A letter typed: its key down, with the letter, and up.
+func _type(ch: String) -> void:
+	var key := OS.find_keycode_from_string(ch.to_upper())
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = key
+		e.physical_keycode = key
+		e.unicode = ch.unicode_at(0) if down else 0
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 func _check(what: String, cond: bool) -> bool:

@@ -3313,7 +3313,8 @@ On the map it is a dial in the column on the left, north up and N in red, its ne
 **Find.** "/" on the map, or a click on the box at the top of its column, opens the find. Typing lists the lifts, runs,
 event gates and bus stops whose names hold every word typed, any case: a name that starts with it first, then one with
 a word that starts with it, lifts before runs where they tie, up to 8. Up and Down choose, Enter or a click takes it,
-Esc leaves the box. While it's open in a ride the ride holds still, as Esc's pause holds it, since the letters that write
+Esc or a click elsewhere on the map leaves the box, and the line along the map's foot says so while G and Z type
+letters. Opened again, the box holds the last name, selected, so typing replaces it. While it's open in a ride the ride holds still, as Esc's pause holds it, since the letters that write
 a name also steer, brake and phone the heli: "Hogsback" alone would brake, steer left and call the heli. What it takes is
 lit gold on the map with a dashed line to its nearest point from you, a gold diamond on the dial and on the ride's tape,
 and a line under the tape with its name, the metres to it and how far to turn to face it. On a map to pick on (the menu's, the heli's) the cursor
@@ -3326,7 +3327,10 @@ its heading and its triangle on the map; and finds the tape clear of the corner 
 Stevens Pass, after its 5 minutes with the autopilot, it finds the trail on the map (261 breadcrumbs in 4 trails, 2.1 km,
 none more than 8.2 m apart), types "/" and "Hogsback" as key presses while riding, finds the ride held still with no heli
 and Hogsback Express the one find, takes it with Enter, and reads the tape's bearing to it against its own: W 283°,
-483 m. `test_map_labels.gd` runs U4's checks on each ski area's own map and the whole of it, at all four window sizes,
+483 m. Then it holds each arrow key down through "/", as a steering player would, and finds "hog" typed in the box each
+time: Godot's LineEdit, given focus while an arrow is down, takes it as moved there by the arrows and doesn't start
+editing, so the find calls `edit()` itself (the review of PR #3). A click on the map shuts the box. `test_heli.gd`
+holds Right through "/" on the heli's map and types "bus". `test_map_labels.gd` runs U4's checks on each ski area's own map and the whole of it, at all four window sizes,
 and on its own map that every lift is named and every run, lift and mark is on it; and that the find lists every lift
 and named run for its whole name in capitals, and every lift for its name's first word (Baker's 53, Stevens Pass's 84
 and Crystal Mountain's 146).
