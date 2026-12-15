@@ -335,7 +335,8 @@ class Finder:
 		await tree.physics_frame
 
 
-## Appends ski-area lift top marks from the resort manifest to `places.marks`, flagging the highest as major.
+## Appends ski-area lift top marks from the resort manifest to `places.marks`, flagging the highest as major. Each
+## carries its lift's `line` (bottom to top, world x and z) and `lift`, the lift's own name, which the map writes on it.
 static func add_lifts(places) -> void:
 	var path := "res://resorts/%s/manifest.json" % places.key
 	if places.key == "seattle" or not FileAccess.file_exists(path):
@@ -352,7 +353,7 @@ static func add_lifts(places) -> void:
 		if not is_nan(h):
 			var foot := Vector2(l.bottom_utm[0] - origin[0], origin[1] - l.bottom_utm[1])
 			tops.append({"kind": "lift", "name": "Top of %s" % l.name, "pos": Vector3(x, h, z), "dir": Vector3.ZERO, "major": false,
-					"line": [foot, Vector2(x, z)]})
+					"line": [foot, Vector2(x, z)], "lift": l.name})
 	tops.sort_custom(func(a, b): return a.pos.y > b.pos.y)
 	if not tops.is_empty():
 		tops[0].major = true
