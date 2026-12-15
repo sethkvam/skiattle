@@ -14,8 +14,8 @@ extends RefCounted
 ##
 ## Knocking down a rival increments its persistent grudge count in Events.Career.
 ## In future races, each grudge point raises its lateral grip and speed cap
-## (GRUDGE_A, GRUDGE_V) and causes it to steer toward the player within HUNT_M
-## to knock them down on impact. Rivals with zero grudge pass harmlessly through.
+## (GRUDGE_A, GRUDGE_V). After HUNT_GRACE_S it steers toward the player within
+## HUNT_M to knock them down on impact. Rivals with zero grudge pass harmlessly through.
 
 const Autopilot = preload("res://scripts/autopilot.gd")
 const Course = preload("res://scripts/course.gd")
@@ -66,6 +66,8 @@ const GRUDGE_MAX := 3
 const GRUDGE_A := 0.65
 ## Additional top speed cap in m/s gained per grudge point.
 const GRUDGE_V := 0.65
+## Seconds after the gun to follow the racing line before hunting (README, Knocks and grudges).
+const HUNT_GRACE_S := 2.0
 ## Maximum distance in metres at which a rival with a grudge steers toward the player.
 const HUNT_M := 12.0
 ## Maximum lateral distance in metres the player may be from the rival's line to trigger hunting.
@@ -388,6 +390,8 @@ class Bot extends "res://scripts/autopilot.gd":
 	var target: Node3D = null
 	## True during frames in which this rival is actively steering to intercept target.
 	var hunting := false
+	# Each stage gets a new bot. A put-back resets the rider's clock, but leaves the bot in the race.
+	var _grace_left := HUNT_GRACE_S
 
 	func _plan_a(u: float) -> float:
 		return A_LAT if _on_run_in(u) else a_lat
@@ -412,6 +416,9 @@ class Bot extends "res://scripts/autopilot.gd":
 	func drive(r, delta: float) -> void:
 		super.drive(r, delta)
 		hunting = false
+		if _grace_left > 0.0:
+			_grace_left -= delta
+			return
 		# Hunt only while upright on snow, not executing a step-hop, and when target is not down.
 		if grudge <= 0 or target == null or target.mode() == Rider.Mode.DOWN or r.mode() != Rider.Mode.SNOW or _hop != 0:
 			return
