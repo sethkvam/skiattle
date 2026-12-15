@@ -174,6 +174,8 @@ var _labels_view := Rect2()             # View for which _labels was computed.
 var _find_box: LineEdit
 var _paused_by_find := false            # Whether the open find box paused the tree, so closing it unpauses it.
 var _pulse := 0.0
+var _pill: StyleBoxFlat                 # A lift's name's sign.
+var _runs_drawn: Array = []             # places.lines, hardest first, as _draw_runs() draws them.
 
 
 ## Configures the overlay with `FreeRide.Places` `p` and `terrain`, computes map
@@ -550,9 +552,11 @@ func _draw() -> void:
 ## A ski area's runs: each line on a white casing in its difficulty's colour, the double blacks with a white dashed
 ## middle. The easiest go on top, so that a stretch an easier run shares with a harder one shows the easier colour.
 func _draw_runs() -> void:
-	var lines: Array = places.lines.duplicate()
-	var order := {"": 0, "green": 1, "blue": 2, "black": 3, "double": 4}
-	lines.sort_custom(func(a, b): return order.get(a.rating, 0) > order.get(b.rating, 0))
+	if _runs_drawn.size() != places.lines.size():
+		var order := {"": 0, "green": 1, "blue": 2, "black": 3, "double": 4}
+		_runs_drawn = places.lines.duplicate()
+		_runs_drawn.sort_custom(func(a, b): return order.get(a.rating, 0) > order.get(b.rating, 0))
+	var lines := _runs_drawn
 	var px := lines.map(func(l): return _px_line(l.xz))
 	for i in lines.size():
 		draw_polyline(px[i], Color(1.0, 1.0, 1.0, 0.85), RUN_CASING_PX, true)
@@ -1049,12 +1053,13 @@ func _draw_label(font: Font, l: Dictionary) -> void:
 		var at: Vector2 = inner.position + Vector2((inner.size.x - w) * l.align, i * line_h + font.get_ascent(LABEL_PX))
 		if kind == "lift" and resort:
 			# A lift's name in white on its colour, as a sign on the lift would be.
-			var pill := StyleBoxFlat.new()
-			pill.bg_color = COLOR_LIFT
-			pill.border_color = Color.WHITE
-			pill.set_border_width_all(1)
-			pill.set_corner_radius_all(4)
-			draw_style_box(pill, Rect2(Vector2(at.x - LABEL_OUTLINE_PX / 2.0, inner.position.y + i * line_h - LABEL_OUTLINE_PX / 2.0),
+			if _pill == null:
+				_pill = StyleBoxFlat.new()
+				_pill.bg_color = COLOR_LIFT
+				_pill.border_color = Color.WHITE
+				_pill.set_border_width_all(1)
+				_pill.set_corner_radius_all(4)
+			draw_style_box(_pill, Rect2(Vector2(at.x - LABEL_OUTLINE_PX / 2.0, inner.position.y + i * line_h - LABEL_OUTLINE_PX / 2.0),
 					Vector2(w + LABEL_OUTLINE_PX, line_h + LABEL_OUTLINE_PX)))
 			draw_string(font, at, l.lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, LABEL_PX, Color.WHITE)
 		elif RATING_COLORS.has(kind) or kind == "piste" or kind == "peak":
