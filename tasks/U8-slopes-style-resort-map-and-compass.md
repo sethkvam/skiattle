@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: night/U8-slopes-style-resort-map-and-compass
 
 ## Task
 

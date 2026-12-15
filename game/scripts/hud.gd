@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## In-game HUD layer for all ride modes and menu-level notices.
 ##
-## Owns the riding layer's corner labels, top and bottom vertical stacks, rider
+## Owns the riding layer's corner labels, the compass's heading tape between them, top and bottom vertical stacks, rider
 ## name tags, trick and landing feed, race standings, free-ride and biathlon
 ## readouts, biathlon reticle, survival health and level-up UI, bus stop prompts,
 ## and secret building discovery banners. All text and bar elements live in
@@ -22,6 +22,8 @@ const Survival = preload("res://scripts/survival.gd")
 const Bests = preload("res://scripts/bests.gd")
 ## Screen-space rider name tag overlay script.
 const NameTags = preload("res://scripts/name_tags.gd")
+## The compass's heading tape (task U8).
+const CompassTape = preload("res://scripts/compass_tape.gd")
 
 ## Width in pixels of the centered progress, boost, XP, and health bar column.
 const BAR_W := 800.0
@@ -109,6 +111,8 @@ var arrow: Polygon2D
 var choices: Label
 ## Frame counter throttling survival pointer updates to every 15 frames.
 var pointer_frame := 0
+## Heading tape across the top of the riding layer: the way the camera looks, and the map's found place.
+var compass: Control
 
 
 func _init(the_ride) -> void:
@@ -137,6 +141,8 @@ func build() -> void:
 	middle.offset_right = 600
 	middle.offset_top = -160
 	_build_stacks(lines)
+	compass = CompassTape.new(self)
+	lines.add_child(compass)
 	_build_menu_lines()
 	if ride.secrets:
 		ride.secrets.found.connect(_on_found)

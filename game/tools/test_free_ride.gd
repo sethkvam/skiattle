@@ -19,13 +19,19 @@
 #      gate starts nothing; and an event ridden into from the ride has no budget.
 #   8. what holds the rider still is named (task I6): a put-back's wait, the heli's map, the bus and the walker out each
 #      take their own hold, the rider's physics is on exactly when none is held, and the walker rides on under the rider's
-#      own hold but not under one on the whole ride.
+#      own hold but not under one on the whole ride;
+#   9. the compass (task U8): a camera turned to known yaws reads north at -Z, east at +X, south at +Z and west at -X on
+#      the HUD's heading tape and the map's dial, so does the rider facing each way on the map, and the tape clears the
+#      corner labels with the longest name; at Stevens Pass the map holds the trail ridden, typing "Hogsback" (whose
+#      letters steer, brake and phone the heli) holds the ride still and finds Hogsback Express, and the HUD's tape then
+#      points the way to it.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_free_ride.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
 
 const Autopilot = preload("res://scripts/autopilot.gd")
 const Biathlon = preload("res://scripts/biathlon.gd")
+const Compass = preload("res://scripts/compass.gd")
 const Course = preload("res://scripts/course.gd")
 const FreeRide = preload("res://scripts/free_ride.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -108,7 +114,7 @@ func _run() -> void:
 	var ride: Node = current_scene.get_node("Ride")
 	ride._use_profile("ski")
 	var ok := true
-	for section in [_keys_at_go, _flat_push, _the_map, _put_back, _held_still, _gates, _the_pause, _skins, _city_sessions]:
+	for section in [_keys_at_go, _flat_push, _the_map, _compass, _put_back, _held_still, _gates, _the_pause, _skins, _city_sessions]:
 		var t1 := Time.get_ticks_msec()
 		ok = await section.call(ride) and ok
 		print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -320,6 +326,165 @@ func _the_map(ride: Node) -> bool:
 	await process_frame
 	ok = _check("G opens the map and shuts it while riding", opened and not o.visible) and ok
 	return ok
+
+
+## The compass (task U8). A camera of the test's own, turned to each yaw in turn: Godot turns a camera counterclockwise
+## seen from above, so yaw 0 looks along -Z, north, -90° along +X, east, 180° along +Z, south, and 90° along -X, west.
+## The HUD's tape and the map's dial read it; the rider placed facing each way reads the same, and the map's
+## you-are-here points that way on the screen, north up. The tape then keeps clear of the run's name and clock and the
+## speed, with the longest name any run or event has.
+func _compass(ride: Node) -> bool:
+	print("The compass")
+	ride.free_ride_mode.start_free_ride(FAR_OFF)
+	await _until_riding(ride)
+	ride.rider.driver = null
+	var o = ride.free_ride_mode.map_overlay()
+	var tape: Control = ride.hud.compass
+	var cam := Camera3D.new()
+	current_scene.add_child(cam)
+	cam.global_position = ride.rider.global_position + Vector3(0.0, 5.0, 0.0)
+	cam.make_current()
+	var ok := true
+	var ways := [[0.0, 0.0, "N", Vector3(0.0, 0.0, -1.0), Vector2.UP], [-90.0, 90.0, "E", Vector3(1.0, 0.0, 0.0), Vector2.RIGHT],
+			[180.0, 180.0, "S", Vector3(0.0, 0.0, 1.0), Vector2.DOWN], [90.0, 270.0, "W", Vector3(-1.0, 0.0, 0.0), Vector2.LEFT],
+			[-45.0, 45.0, "NE", Vector3(1.0, 0.0, -1.0), Vector2(1.0, -1.0)], [-225.0, 225.0, "SW", Vector3(-1.0, 0.0, 1.0), Vector2(-1.0, 1.0)]]
+	for w: Array in ways:
+		var reads := []
+		for pitch in [-15.0, -90.0]:  # as the chase camera looks a little down, and straight down, where the screen's top counts
+			cam.rotation = Vector3(deg_to_rad(pitch), deg_to_rad(w[0]), 0.0)
+			await process_frame
+			await process_frame
+			var on_tape: float = tape.deg
+			o.show_map(true)
+			var on_dial: float = o.facing_deg()
+			o.show_map(false)
+			reads.append([on_tape, on_dial])
+		ride.rider.place(ride.rider.global_position, w[3])
+		var facing := Compass.bearing_deg(ride.rider.heading)
+		var poly: PackedVector2Array = o.rider_polygon(Vector2.ZERO, Vector2(ride.rider.heading.x, ride.rider.heading.z))
+		var on_map: float = rad_to_deg(Vector2.UP.angle_to(poly[0]))  # the you-are-here's tip, clockwise from the screen's top
+		var near := func(a: float) -> bool: return absf(Compass.turn_deg(w[1], a)) < 0.5
+		ok = _check("yaw %.0f°: the tape reads %s, the dial %s; looking straight down %s and %s; the rider facing %s reads %s, its mark on the map %.0f° from up" % [
+				w[0], Compass.reading(reads[0][0]), Compass.reading(reads[0][1]), Compass.reading(reads[1][0]), Compass.reading(reads[1][1]),
+				w[3], Compass.reading(facing), fposmod(on_map, 360.0)],
+				reads.all(func(r): return near.call(r[0]) and near.call(r[1])) and near.call(facing) and near.call(on_map)
+				and Compass.point(reads[0][0]) == w[2] and Compass.point(facing) == w[2]) and ok
+	cam.queue_free()
+	ride.use_camera(ride.chase, true)
+	# The tape between the corner labels, with the longest name a run or an event has, and its clock.
+	var longest := ""
+	for c in ride.courses:
+		longest = c.name if c.name.length() > longest.length() else longest
+	for e in ride.events_data.get("events", []):
+		longest = e.name if e.name.length() > longest.length() else longest
+	ride.hud.top.text = "%s   %s" % [longest, ride.hud.time(1234.56)]
+	ride.hud.speed.text = "%d km/h" % 188
+	tape.place()
+	var top_font: Font = ride.hud.top.get_theme_font("font")
+	var top_rect := Rect2(ride.hud.top.position, top_font.get_multiline_string_size(ride.hud.top.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+			ride.hud.top.get_theme_font_size("font_size")))
+	var speed_w: float = top_font.get_string_size(ride.hud.speed.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ride.hud.speed.get_theme_font_size("font_size")).x
+	var canvas: Vector2 = tape.get_parent_area_size()
+	var speed_rect := Rect2(Vector2(canvas.x + ride.hud.speed.offset_right - speed_w, ride.hud.speed.position.y), Vector2(speed_w, 50.0))
+	var t: Rect2 = tape.tape_rect()
+	ok = _check("the tape %s clears \"%s\" %s and the speed %s" % [t, ride.hud.top.text, top_rect, speed_rect],
+			not t.intersects(top_rect) and not t.intersects(speed_rect) and t.end.x <= canvas.x and t.position.y + t.size.y < ride.hud.top_lines.offset_top) and ok
+	ride.show_menu()
+	await process_frame
+	return ok
+
+
+## Stevens Pass's map, after its 5 minutes with the autopilot (task U8): the trail ridden is on it in breadcrumbs, a new
+## trail after each jump; "/" and "Hogsback", typed while riding, hold the ride still (its letters steer, brake, flip and
+## phone the heli) and find Hogsback Express; Enter chooses it, the ride goes on, and the HUD's tape points the way to
+## the lift's line. Esc leaves the find box without choosing, and Z shows the whole map and the ski area again.
+func _resort_map(ride: Node) -> bool:
+	print("Stevens Pass's map")
+	var o = ride.free_ride_mode.map_overlay()
+	var r: CharacterBody3D = ride.rider
+	var crumbs := 0
+	var gap := 0.0
+	var trail_m := 0.0
+	for t: PackedVector2Array in o.trail:
+		crumbs += t.size()
+		for i in t.size() - 1:
+			gap = maxf(gap, t[i].distance_to(t[i + 1]))
+			trail_m += t[i].distance_to(t[i + 1])
+	var last: Vector2 = o.trail[-1][-1] if not o.trail.is_empty() and not o.trail[-1].is_empty() else Vector2.INF
+	var ok := _check("the trail on the map: %d breadcrumbs in %d trails, %.1f km, at most %.1f m apart within one, the last %.1f m from the rider" % [
+			crumbs, o.trail.size(), trail_m / 1000.0, gap, last.distance_to(Vector2(r.global_position.x, r.global_position.z))],
+			crumbs > 20 and o.trail.size() >= 2 and gap < o.TRAIL_GAP_M and last.distance_to(Vector2(r.global_position.x, r.global_position.z)) < o.TRAIL_STEP_M + 1.0)
+	await _until_riding(ride)
+	r.driver = Heading.new(r.heading)
+	for i in 30:
+		await physics_frame
+	o.show_map(true)
+	await process_frame
+	_key(KEY_SLASH, "/".unicode_at(0))
+	await process_frame
+	var at := r.global_position
+	var paused := ride.get_tree().paused
+	for ch in "Hogsback":
+		_key(OS.find_keycode_from_string(ch.to_upper()), ch.unicode_at(0))
+		await process_frame
+	for i in 10:
+		await process_frame
+	var finds: Array = o.finds.map(func(f): return "%s (%s)" % [f.name, f.kind])
+	ok = _check("\"/\" then \"%s\" typed on the map: the ride held still (%.2f m moved), no heli, no bus, the finds %s" % [o._find_box.text,
+			r.global_position.distance_to(at), finds], paused and ride.get_tree().paused and o.finding() and r.global_position == at
+			and ride.heli == null and ride.state == ride.State.RIDE and o._find_box.text == "Hogsback" and not o.finds.is_empty()
+			and o.finds[0].name == "Hogsback Express" and o.finds[0].kind == "lift") and ok
+	_key(KEY_ENTER, 0)
+	for i in 5:
+		await process_frame
+	ok = _check("Enter chooses %s: the find box shut, the ride going on, the map still open" % o.target.get("name", "nothing"),
+			o.target.get("name", "") == "Hogsback Express" and not o.finding() and not ride.get_tree().paused and o.visible) and ok
+	o.show_map(false)
+	r.driver = null
+	for i in 20:
+		await physics_frame
+	await process_frame
+	await process_frame
+	var cam := ride.get_viewport().get_camera_3d()
+	var line: PackedVector2Array = o.target.line
+	var here := Vector2(cam.global_position.x, cam.global_position.z)
+	var nearest := Geometry2D.get_closest_point_to_segment(here, line[0], line[1])
+	var due := Compass.bearing_deg(Vector3(nearest.x - here.x, 0.0, nearest.y - here.y))
+	var aim: Dictionary = ride.hud.compass.aim
+	ok = _check("the HUD's tape points to it: %s at %s, %s; due %s, %s, the nearest of its line" % [aim.get("name", "nothing"),
+			Compass.reading(aim.get("deg", NAN)), Compass.distance(aim.get("m", 0.0)), Compass.reading(due), Compass.distance(here.distance_to(nearest))],
+			aim.get("name", "") == "Hogsback Express" and absf(Compass.turn_deg(due, aim.deg)) < 1.0 and absf(aim.m - here.distance_to(nearest)) < 2.0) and ok
+	# Esc leaves the find box and nothing else; Z the whole map and back.
+	o.show_map(true)
+	await process_frame
+	_key(KEY_SLASH, "/".unicode_at(0))
+	await process_frame
+	_key(KEY_ESCAPE, 0)
+	for i in 3:
+		await process_frame
+	var still: bool = o.visible and not o.finding() and not ride.get_tree().paused and not ride.pause.panel.visible and o.target.get("name", "") == "Hogsback Express"
+	_key(KEY_Z, "z".unicode_at(0))
+	await process_frame
+	var whole: bool = o.whole and o.view == o.whole_rect
+	_key(KEY_Z, "z".unicode_at(0))
+	await process_frame
+	ok = _check("Esc shuts the find box alone; Z shows the whole map %.1f by %.1f km and the ski area %.1f by %.1f km again" % [
+			o.whole_rect.size.x / 1000.0, o.whole_rect.size.y / 1000.0, o.area.size.x / 1000.0, o.area.size.y / 1000.0],
+			still and whole and not o.whole and o.view == o.area) and ok
+	o.show_map(false)
+	r.driver = ride.keys
+	return ok
+
+
+## A key down and up as the keyboard sends it, with the character it types.
+func _key(key: Key, unicode: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = key
+		e.physical_keycode = key
+		e.unicode = unicode if down else 0
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 func _put_back(ride: Node) -> bool:
@@ -961,6 +1126,7 @@ func _by_bus(maps: Node, ride: Node) -> bool:
 	ok = _check("off the map at %s: back on the %s" % [route.title, e.get("kind", "?")], e.get("kind", "") == "piste" and e.get("why", "") == "off the map" and r.on_snow) and ok
 	print("5 minutes at %s" % route.title)
 	ok = await _session(there, _far_from_runs(places, o.bounds), STEVENS_SEED) and ok
+	ok = await _resort_map(there) and ok
 	# And back: to the stop for this map, on skins, off at the other end on them (task D4).
 	there._use_profile("ski")
 	there.free_ride_mode.start_free_ride(arrive)
