@@ -309,9 +309,12 @@ static func carry_back(v: float, pitch: float, turn: float, a: float, lip: float
 	return minf(v, lip)
 
 
-## The turn at arc length u: the angle (rad) the line's direction turns through over the TURN_M ahead.
+## The turn at arc length u: the angle (rad) the line's direction turns through over the TURN_M ahead, or to the line's
+## end where that is nearer. Past the end the line turns no more: there course.gd's direction_at() has no chord and gives
+## −Z, which read as a turn of up to 180° over the plan's last steps on any line that doesn't end heading north (I21).
 func _turn(u: float) -> float:
-	return acos(clampf(course.direction_at(u).dot(course.direction_at(u + TURN_M)), -1.0, 1.0))
+	var ahead := minf(u + TURN_M, course.length - 0.01)
+	return acos(clampf(course.direction_at(u).dot(course.direction_at(ahead)), -1.0, 1.0))
 
 
 ## The slowest lip speed (_lip) in the PLAN_STEP from arc length u, or INF.
