@@ -2631,12 +2631,20 @@ Wren falling once then too.
 At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
 after any crash, and each changes by half the closing speed, as two riders of one mass with no bounce. A rival you knock
 down holds it against you in the career file, as in SSX Tricky (`docs/GAME_LOOP.md`), and the next time it starts it holds a turn
-0.65 m/s² harder and lets the speed run 0.65 m/s further per knock, up to 3, with its name tag in red. Within 12 m,
-and if you are within 3.5 m of its line with nothing between you, it steers at you, and its touch knocks you down.
+0.65 m/s² harder and lets the speed run 0.65 m/s further per knock, up to 3, with its name tag in red. For the first
+2 s after the gun it keeps to its racing line. Then, within 12 m, if you are ahead and within 3.5 m of its line with
+nothing between you, it steers at you. The rule for a knock holds from the gun, even where the lines come together.
 A rival with no grudge passes through you. A rider down, on a rail or on a wall neither knocks nor is knocked, and one knocked
 down from a rail or a wall comes off it first (Tricks, landings and crashes, above). All of these numbers are game values. On Queen Anne to the Needle with
 every grudge at its most, Kai rides 179.2 s for 181.5 s, Ines 180.8 s for 184.1 s and Wren 183.6 s for 188.9 s, and they
 knock the plain autopilot down once.
+
+The 2 s (`rivals.gd`'s `HUNT_GRACE_S`, task X3) come from the first 6 s of 20 starts on `536c3ac`. With Kai
+holding 3 knocks in the next lane, 2.5 m away, the rider started each of the ten races once with no key pressed
+and once on the plain autopilot. The one knock came on Red Square with no key pressed. Kai came for the rider at
+0.20 s and knocked it down at 1.73 s, still at 0 m along the line. Rounded up to the next whole second, that gives
+the rider time to get away. On the same 20 starts in `test_rivals.gd` nobody hunts or knocks the rider down in
+those 2 s. Kai still comes for the autopilot at 2.03 s on Red Square and 2.22 s on Kinnear Park.
 
 **Name tags.** Each rival riding with you has its name over it, in white or, holding a grudge, in red; the ghost's reads
 Your best (or Your assisted best), smaller, slanted and pale blue, as see-through as its figure. Since task U5 they are
