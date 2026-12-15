@@ -1,10 +1,9 @@
 # I21: The turn read past a line's end
 
-State: open
-Status: blocked
+State: closed
 Lane: Rider
 Needs: I14
-Branch: -
+Branch: night/I21-the-turn-read-past-a-line-s-end
 
 ## Task
 
@@ -45,9 +44,9 @@ or have `direction_at()` fall back to the line's last segment rather than −Z. 
 
 ## Done when
 
-- [ ] On a straight made-up line, `allowed()` is `v_cap` to the end (a `test_contracts.gd` claim).
-- [ ] `make rides` passes, with `tools/ride_trace.sh compare` naming each run that changed and the ride review answered.
-- [ ] `test_rivals.gd` and `test_resort_events.gd` pass, with the rival and event figures in the README that moved
+- [x] On a straight made-up line, `allowed()` is `v_cap` to the end (a `test_contracts.gd` claim).
+- [x] `make rides` passes, with `tools/ride_trace.sh compare` naming each run that changed and the ride review answered.
+- [x] `test_rivals.gd` and `test_resort_events.gd` pass, with the rival and event figures in the README that moved
   updated.
 
 ## Comments
@@ -55,3 +54,17 @@ or have `direction_at()` fall back to the line's last segment rather than −Z. 
 ### 2026-12-05
 
 Filed by I14.
+
+### 2026-12-14
+
+Closed by I21's PR. `_turn()` caps its look at the line's end, `minf(u + TURN_M, course.length - 0.01)`, the review
+probe's own cap (73d51fd); `direction_at()` keeps its −Z, since its 37 other calls read it within the line or 3 m on from
+a point on it. `test_contracts.gd`'s end claim (5610f50): a straight 200 m line heading east, `allowed()` 26.00 m/s every
+metre to its end on every profile, where main read 6.18 (4.18 on the snowskate) 7.5 m before the end; 117 claims, 111
+hold, 6 known. `make rides` passes (quick in 146 s; 11 ride steps in 568 s, 45/45, 75/75, 139/139 on each rider, the
+city 21/21), and `tools/ride_trace.sh compare` of main against the branch: 510 of 560 rides moved, 467 times, 459 faster
+by up to 3.6 s and 8 slower by up to 0.3 s, the falls in the same runs. The six runs on skis, alone, match this task's
+"without the end turn" column to the hundredth: Breakover 35.70, Brand X 19.98, Neanderthal 18.53 (a fall at 87 m,
+5.0 m EFH), The Plunge 12.55, Faith's Slide 13.35, Right Angle Trees 13.98 s. `test_rivals.gd` (975.5 s) and
+`test_resort_events.gd` (114.7 s) pass. The ride review found no blocking defect; the README rows it named are updated
+(712c6f1 and the closing commit), and its shuttle-stop finding is task I24.
