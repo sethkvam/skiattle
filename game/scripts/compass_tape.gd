@@ -26,6 +26,7 @@ var hud
 var deg := NAN
 ## The found place shown: `{name, pos, m, deg}`, or empty.
 var aim := {}
+var _back: StyleBoxFlat
 
 
 func _init(the_hud) -> void:
@@ -33,6 +34,9 @@ func _init(the_hud) -> void:
 	name = "Compass"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(W, H + SMALL_PX + 8.0)
+	_back = StyleBoxFlat.new()
+	_back.bg_color = Color(0.04, 0.05, 0.08, 0.72)
+	_back.set_corner_radius_all(6)
 
 
 func _process(_delta: float) -> void:
@@ -73,10 +77,7 @@ func tape_rect() -> Rect2:
 func _draw() -> void:
 	var font := get_theme_default_font()
 	var box := Rect2(Vector2.ZERO, Vector2(W, H))
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.04, 0.05, 0.08, 0.72)
-	back.set_corner_radius_all(6)
-	draw_style_box(back, box)
+	draw_style_box(_back, box)
 	if is_nan(deg):
 		return
 	var px_deg := W / SPAN_DEG
@@ -97,11 +98,12 @@ func _draw() -> void:
 			draw_line(Vector2(x, 0.0), Vector2(x, 5.0), Color(1.0, 1.0, 1.0, 0.7), 1.0)
 			draw_line(Vector2(x, H - 5.0), Vector2(x, H), Color(1.0, 1.0, 1.0, 0.7), 1.0)
 		k += 15
-	# The heading itself: a notch at the middle, and its number in the tape's right end.
+	# The heading itself: a notch at the middle, and its number in a box over the tape's right end.
 	draw_colored_polygon(PackedVector2Array([Vector2(W / 2.0 - 7.0, 0.0), Vector2(W / 2.0 + 7.0, 0.0), Vector2(W / 2.0, 9.0)]), Compass.COLOR_TARGET)
 	var num := "%03d°" % posmod(roundi(deg), 360)
 	var ns := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SMALL_PX)
-	_text(font, Vector2(W - ns.x - 6.0, H - 10.0), num, SMALL_PX, Color.WHITE)
+	draw_rect(Rect2(W - ns.x - 14.0, 3.0, ns.x + 11.0, H - 6.0), Color(0.04, 0.05, 0.08, 0.95))
+	_text(font, Vector2(W - ns.x - 8.5, H - 11.0), num, SMALL_PX, Color.WHITE)
 	if aim.is_empty():
 		return
 	var turn := Compass.turn_deg(deg, aim.deg)

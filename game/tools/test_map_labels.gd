@@ -9,7 +9,8 @@
 #   5. the same map places the same labels a second time;
 #   6. the you-are-here, standing on any mark a name keeps clear of and facing any of 16 ways, covers no name (task U7);
 #   7. on a ski area (task U8), all of this on its own map and on the whole map (Z), and on its own map every lift named,
-#      no name over a lift's bottom terminal or a summit's triangle, and every run, lift and mark inside the map.
+#      no name over a lift's bottom terminal or a summit's triangle, and every run, lift and mark inside the map;
+#   8. on a ski area, the map's find lists every lift and named run for its whole name, and every lift for its first word.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_map_labels.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
 extends SceneTree
@@ -43,6 +44,8 @@ func _run() -> void:
 				ok = await _labels(ride, root) and ok
 				print("  in %.1fs" % ((Time.get_ticks_msec() - t1) / 1000.0))
 		o.show_whole(false)
+		if o.resort:
+			ok = _finds(o) and ok
 	print("map labels: %s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
 
@@ -198,6 +201,29 @@ static func _rect(r: Rect2) -> String:
 
 static func _listed(what: Array) -> String:
 	return "" if what.is_empty() else ": %d, %s" % [what.size(), "; ".join(PackedStringArray(what))]
+
+
+## 8. The find box's search on a ski area: every lift and named run found by its whole name in capitals, a lift by the
+## first word of its name too (test_free_ride.gd types "Hogsback" at Stevens Pass), each listed with a place to go.
+func _finds(o) -> bool:
+	var names := {}
+	for m in o.places.marks:
+		if m.kind == "lift":
+			names[o.title(m)] = "lift"
+	for l in o.places.lines:
+		if l.get("name", "") != "":
+			names[l.name] = "run"
+	var lost := []
+	for n: String in names:
+		var queries := [n.to_upper()]
+		if names[n] == "lift":
+			queries.append(n.split(" ")[0].to_lower())
+		for q: String in queries:
+			var hits: Array = o.find(q)
+			if not hits.any(func(f): return f.name == n and f.kind == names[n] and f.pos is Vector3):
+				lost.append("\"%s\" for %s %s" % [q, names[n], n])
+	return _check("%s: each of its %d lifts' and runs' names finds it, and each lift's first word%s" % [o.places.key, names.size(), _listed(lost)],
+			names.size() > 1 and lost.is_empty())
 
 
 func _check(what: String, cond: bool) -> bool:
