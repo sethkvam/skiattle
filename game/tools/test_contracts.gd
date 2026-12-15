@@ -11,7 +11,8 @@
 #   2. brake: down 30° and 40° fall lines and a line pitched 30° across 40°, the rider braking from allowed()'s speed is no
 #      faster than allowed()'s limit when it gets there, and with no limit but v_cap, never faster than v_cap down to the foot;
 #   3. turn: at allowed()'s speed in a turn of 20 m and of 60 m (a_lat, or Autopilot.EDGE_SHARE of edge_hold of the load
-#      if less, I17), the rider keeps within TURN_OUT_M outside the line with no slide;
+#      if less, I17), the rider keeps within TURN_OUT_M outside the line with no slide; and on a straight line that
+#      heads east, allowed() is v_cap every metre to its end: the plan reads no turn past the end (end, I21);
 #   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out, up to
 #      Autopilot.HOP_TOP on level snow and on snow falling STEP_SLOPE_DEG to it, and 1.0 m up snow rising to it (I15);
 #   5. climb: at the pipeline's grades, read from its files (which must agree): the rider still skates up SKATE_DEG, the
@@ -47,6 +48,7 @@ const BRAKE_M := 40.0  # ... and m on from there that the plan's limit stands
 const BRAKE_FOOT_M := 130.0  # m from the top of the course to the foot of the slope, 120 m of it
 const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
 const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
+const END_LINE_M := 200.0  # m of the end claim's straight line: past PLAN_M, so allowed() starts from the table on it too
 const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for, and then the tallest (Autopilot.HOP_TOP)
 const STEP_S := 20.0  # s each step is ridden for at most: the claim is the time under STALL_V, not this
 const STEP_SLOPE_DEG := Autopilot.HOP_LEVEL_DEG - 1.0  # ° the snow falls or rises to a step in the sloped claims
@@ -551,6 +553,34 @@ func _turns(prof: Resource) -> void:
 				v, v * v / radius, v_sum / maxi(n, 1), out, slides])
 		_rivals(ap, prof, "R %.0f m" % radius)
 		await _clear([g, r])
+	await _straight_end(prof)
+
+
+## On flat snow, a straight line END_LINE_M long heading east (+x): no turn and no lip anywhere on it, so the plan's only
+## limit is v_cap, every metre to the end. Past a line's end course.gd's direction_at() is −Z (north), 90° off this line,
+## which the plan read as a turn over its last steps until I21 capped its look at the end. Then the rivals' table on it.
+func _straight_end(prof: Resource) -> void:
+	var g := _block(-50.0, 250.0, 0.0, 1, 400.0)
+	var plan := PackedVector2Array()
+	var d := 0.25
+	while d < END_LINE_M:
+		plan.append(Vector2(d - END_LINE_M / 2.0, -100.0))
+		d += 0.5
+	var c = await _course(plan)
+	var r := await _rider(prof)
+	var ap = _autopilot(c, r)
+	var low := INF
+	var where := 0
+	for m in int(c.length) + 1:
+		var v: float = ap.allowed(float(m))
+		if v < low:
+			low = v
+			where = m
+	_report("end", "straight, heading east", prof, low >= ap.v_cap - 1e-3, low - ap.v_cap, "m/s",
+			"allowed() every metre of %.1f m at least %.2f m/s (at %d m, %.1f m before the end), v_cap %.0f m/s" % [
+			c.length, low, where, c.length - where, ap.v_cap])
+	_rivals(ap, prof, "straight")
+	await _clear([g, r])
 
 
 # --- 4. Stuck ---------------------------------------------------------------------------------------------------------
