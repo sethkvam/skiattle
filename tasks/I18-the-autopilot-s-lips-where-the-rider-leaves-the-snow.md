@@ -86,4 +86,10 @@ I26). The other steps that ride the autopilot pass: features, wall_rides, grinds
 progression_restart, biathlon, secrets and secrets_restart on 2026-12-15, and survival, rivals, banked_slalom,
 resort_events, free_ride, snow_contact (and off, same), sound (and off, same), resort_winter (and off, same), bus,
 walker, heli and one_look on 2026-12-16 (18 steps in 957 s). The ride review's seven findings are answered in the PR:
-three are new tasks (I26, I27, I28), and the README names them.
+three are new tasks (I26, I27, I28), and the README names them. PR #6's second review found the race rivals slower,
+from the lips read beside the line (on First Hill Kai 81.9 → 90.4 s, Ines 85.4 → 96.4 s): I27 lists them, with a box
+for their times. It also split the four falls' causes, which I26 now gives: Kinnear Park on both profiles and Queens on
+skis fall with the steering alone, Queens and Lower Canuck's on the board only with the lips and the steering together.
+The README's races, the ski areas' events and High Point's goal text (`goals.gd`, which no longer calls 10:16.27 the
+autopilot's time) were brought to this branch's gate logs; `tools/validate.sh quick` passed in 116 s and progression
+and progression_restart in 24 s.
