@@ -19,6 +19,7 @@ What the review's rides and I24's own found on the snowskate at the cross, seed 
 
 | From | Before I24: shuttle after | I24: shuttle after | I24: farthest past the end |
 |---|---|---|---|
+| 160 m, inside the steep part | none in 400 s, 96.9 m past | 245.3 s | 77.5 m |
 | 300 m | 96.1 s | 96.6 s | 62.5 m |
 | 500 m | 55.1 s | 112.2 s | 60.2 m |
 | 700 m | 130.3 s | 151.3 s | 58.0 m |
