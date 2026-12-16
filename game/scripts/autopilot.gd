@@ -34,14 +34,16 @@ const BRAKE_SLACK := 1.5
 const RUN_IN_SLACK := 1.0
 ## Longitudinal spacing (m) for sampling snow elevations along the course.
 const RES := 0.5
-## Minimum slope increase (rad over RES) treated as a potential takeoff lip.
-const LIP_STEEPENS := 0.14
 ## Minimum takeoff speed (m/s) tested when simulating lip landings.
 const LIP_V_MIN := 3
 ## Maximum takeoff speed (m/s) tested when simulating lip landings.
 const LIP_V_MAX := 27
 ## Target maximum landing equivalent fall height (m) off lips, 0.5 m below crash.
 const LIP_EFH := Rider.EFH_CRASH - 0.5
+## m either side of the line, every metre, over which the terrain is read for lips too (_read_beside()): on steep snow
+## the rider runs metres beside the line (I12: 1.2-4.2 m down Cowboy Cliffs at Stevens), where the terrain can throw it
+## and the snow under the line doesn't.
+const BESIDE_M := 4
 ## Maximum horizontal distance (m) simulated for a lip flight before treating it as unknown.
 const FLIGHT_M := 60.0
 ## Maximum air time (s) simulated for a lip flight before treating it as unknown.
@@ -104,7 +106,15 @@ var _face_n := Vector3.ZERO  # height of its top (_find_step())
 var _face_top := 0.0
 var _clock := 0.0  # the rider's clock on its last frame: place() starts it again, so a smaller one is a put-back
 var _rejoin := false
+var _dodging := 0.0  # the way _dodge() steers round the obstacle its cast meets, kept while the cast meets it
+var _dodged := []  # that obstacle: [collider id, shape index]
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
+var _takeoff := PackedByteArray()  # 1 where that snow is a takeoff's (Rider.is_takeoff())
+## The snow every RES under the line (_snow), then the terrain k m beside it for k from -BESIDE_M to BESIDE_M but 0
+## (NAN where the rider couldn't get there from the line), and 1 in _wall where a reading is a face, no floor.
+var _beside := []
+var _wall := []
+var _face_dy := 0.0  # m a drop over RES steeper than the rider's floor_max_angle: no floor, to land on or to ride
 var _lip := PackedFloat32Array()  # m/s: the speed to come off a lip at, every metre (INF: no lip)
 ## m², the drag area its flights fly with: the rider's tucked one (rider_profile.gd's cda_tuck), the least it can hold
 ## in the air, so that a flight lands no softer than planned whether drive() has it tucked or standing there.
@@ -164,9 +174,20 @@ func drive(r, delta: float) -> void:
 	want.y = 0.0
 	if want.length() < 0.01:
 		return
-	var ang: float = r.heading.signed_angle_to(want.normalized(), Vector3.UP)
+	# It steers the way the plank goes. On snow where its edges hold, that is its heading laid in the snow's
+	# plane (rider.gd's fwd), which on a tilted floor points nearer across the slope than the heading: steered
+	# by the heading, the rider held a line metres up the slope from it, 2.5-3 m up Greg's Gulch's wall at
+	# 26 m/s on the board, past the 2 m a line is cleared of trees (I18). Where its edges can't hold the pull
+	# across (the snowskate's past 19.3°), it slides wherever the slope takes it and the heading is all there
+	# is to steer by: steered by the track there, braking 30° across 40° the snowskate ran 11.9 m off its
+	# line and was still 8.2 m short of the limit 8 s on (test_contracts.gd).
+	var track: Vector3 = r.heading
+	if r.on_snow and r.ground_normal.y * r.profile.edge_hold >= sqrt(1.0 - r.ground_normal.y ** 2):
+		track -= r.ground_normal * r.heading.dot(r.ground_normal)
+		track.y = 0.0
+	var ang: float = track.normalized().signed_angle_to(want.normalized(), Vector3.UP)
 	r.steer = clampf(-ang * STEER_GAIN, -1.0, 1.0)
-	var dodge := _dodge(r, spd)
+	var dodge := _dodge(r, spd, want)
 	if dodge != 0.0:
 		r.steer = dodge
 	# A pond skim takes all the speed there is: no braking on the water (it would only sink the
@@ -325,10 +346,24 @@ func _lips(u: float) -> float:
 	return lip
 
 
-## Returns full steer (-1 left, 1 right) away from an upcoming tree trunk or lift tower, or 0.
-## Casts a body-wide sphere at chest height over LOOK_S of travel.
-func _dodge(r, spd: float) -> float:
+## Returns full steer (-1 left, 1 right) round an upcoming tree trunk or lift tower, or 0.
+## Casts a body-wide sphere at chest height over LOOK_S of travel. It passes on the side of the trunk the aim lies on
+## (`want`), the line's side, which the pipeline clears of trunks (2 m at the ski areas, r40_runs.py's CLEAR_M; 0.6 m
+## past a trunk's radius in the city, 51_runs.py's CLEAR), unless that side lies across the trunk's bearing and a full
+## turn can't swing the path past it, the ball's width to spare, before the trunk: then it passes on the near side.
+## A full turn swings the plank at rate w, and the path follows it at the edges' grip g (rider.gd takes 1 - e^-g·dt of
+## the speed across the plank out each frame), so by a trunk t ahead the path's bearing reaches
+## w·(t/2 - 1/g + (1 - e^-gt)/(g²t)): 9° for the board 4.9 m short of a trunk at 15 m/s, where w·t/2 without the lag
+## says 17°. It keeps the side while its cast meets the same trunk; kept until the cast was clear, it carried skis on
+## the High Point fall line from a trunk left of the line at 322 m into one 0.2 m right of it at 314 m.
+## Steering away from the trunk every time sent the rider off the line wherever a trunk stood dead ahead and the line
+## turned the other way: at the Interlaken ravine's turn onto the boulevard at 534 m, past a trunk 4 m outside it and
+## off the ravine's edge (I18). Chosen afresh every frame, the two sides took turns where the aim swung across a trunk
+## by the line (the Highland Park fall line at 273-278 m). Passing on the far side of a trunk beside the line, skis on
+## the High Point fall line came back across it to the line once the cast was clear and hit it at 3,458 m at 13 m/s.
+func _dodge(r, spd: float, want: Vector3) -> float:
 	if not r.on_snow or spd < 4.0:
+		_dodging = 0.0
 		return 0.0
 	var dir := Vector3(r.velocity.x, 0.0, r.velocity.z).normalized()
 	var ball := SphereShape3D.new()
@@ -342,16 +377,34 @@ func _dodge(r, spd: float) -> float:
 	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
 	var free := space.cast_motion(q)
 	if free.is_empty() or free[1] >= 1.0:
+		_dodging = 0.0
 		return 0.0
 	q.transform.origin += q.motion * free[1]
 	q.motion = Vector3.ZERO
 	var hit := space.get_rest_info(q)
 	if hit.is_empty():
+		_dodging = 0.0
 		return 0.0
 	var what := Rider.collider_name(instance_from_id(hit.collider_id))
 	if what != "TreeCollision" and not what.begins_with("lifts"):
+		_dodging = 0.0
 		return 0.0
-	return -1.0 if (hit.point - r.global_position).dot(dir.cross(Vector3.UP)) > 0.0 else 1.0
+	var key := [hit.collider_id, hit.shape]
+	if _dodging != 0.0 and key == _dodged:
+		return _dodging
+	_dodged = key
+	var to_hit: Vector3 = hit.point - r.global_position
+	to_hit.y = 0.0
+	var at_hit := dir.signed_angle_to(to_hit, Vector3.UP)  # + left
+	var clear := atan(2.0 * ball.radius / maxf(to_hit.length(), 0.1))  # the turn past the trunk's far side
+	var side := 1.0 if dir.signed_angle_to(want, Vector3.UP) >= at_hit else -1.0  # the trunk's side the aim lies on, + left
+	var t := maxf(to_hit.length() / spd, 1e-3)
+	var g: float = minf(r.profile.grip, r.profile.grip_heel)
+	var reach: float = r.turn_rate(spd) * (t / 2.0 - 1.0 / g + (1.0 - exp(-g * t)) / (g * g * t))
+	if side == signf(at_hit) and absf(at_hit) + clear > reach:
+		side = -side
+	_dodging = -side
+	return _dodging
 
 
 ## Detects whether the rider is stalled against a climbable step with clear headroom and
@@ -526,7 +579,8 @@ func _drop(u: float, w: float) -> float:
 
 ## The snow under the line, every RES, read once: the higher of the terrain's height and what a ray
 ## from just over the line meets (a deck, a roof, a bridge, water). The line's own points can be 6 m
-## apart, too far to show a bank or a ledge between them. Then the speed for every lip on it.
+## apart, too far to show a bank or a ledge between them. Then the terrain BESIDE_M either side of it, and the speed for
+## every lip on the line or beside it.
 func _read_snow(r) -> void:
 	var terrain: Node = r.get_parent().get_node_or_null("Terrain3D")
 	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
@@ -534,36 +588,108 @@ func _read_snow(r) -> void:
 	var skip: Array[RID] = [r.get_rid()]
 	skip.append_array(through)
 	_snow.resize(n)
+	_takeoff.resize(n)
+	var wall := PackedByteArray()
+	wall.resize(n)
+	var steep := cos(r.floor_max_angle)
+	var pts := PackedVector3Array()
+	pts.resize(n)
+	var corners := {}  # Terrain3D's vertex heights, read once for _facet_y()
 	for i in n:
 		var p: Vector3 = course.point_at(i * RES)
+		pts[i] = p
 		var y := -INF
+		wall[i] = 0
 		if terrain:
 			var h: float = terrain.data.get_height(p)
 			if not is_nan(h):
 				y = h
+				wall[i] = 1 if _facet_y(terrain, p, corners) < steep else 0
 		# From just over the snow, so as not to read a roof the line runs under.
 		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40.0,
 				r.collision_mask, skip)
 		var hit := space.intersect_ray(q)
-		if not hit.is_empty():
-			y = maxf(y, hit.position.y)
+		_takeoff[i] = 0
+		if not hit.is_empty() and hit.position.y >= y:
+			y = hit.position.y
+			_takeoff[i] = 1 if Rider.is_takeoff(hit.collider) else 0
+			if hit.collider != terrain:
+				wall[i] = 1 if hit.normal.y < steep else 0
 		_snow[i] = y if y > -INF else p.y - Course.LINE_OVER_M
+	_beside = [_snow]
+	_wall = [wall]
+	if terrain:
+		var sides := PackedVector3Array()
+		for i in n:
+			sides.append(course.direction_at(i * RES).cross(Vector3.UP).normalized())
+		for k in range(-BESIDE_M, BESIDE_M + 1):
+			if k != 0:
+				_read_beside(terrain, pts, sides, k, steep, corners)
 	_lip.resize(int(course.length) + 2)
 	_lip.fill(INF)
 	_cda = r.profile.cda_tuck
-	var face := tan(r.floor_max_angle) * RES  # a drop this steep is no floor to land on
-	for i in range(4, n - 1):
-		var before := atan((_snow[i - 4] - _snow[i]) / (4.0 * RES))  # pitch over the 2 m before, + down
-		if atan((_snow[i] - _snow[i + 1]) / RES) - before > LIP_STEEPENS:
-			var m := int(i * RES)
-			var run_in: bool = course.water_ahead(m, RUN_IN_M) < INF
-			var efh := []
-			for v in range(LIP_V_MIN, LIP_V_MAX + 1):
-				efh.append(_flight_efh(i, before, float(v), face))
-			# On the run-in to water, braking risks sinking, so take lips right up to EFH_CRASH.
-			var target: float = Rider.EFH_CRASH if run_in else LIP_EFH
-			_lip[m] = minf(_lip[m], _lip_speed(efh, target))
+	_face_dy = tan(r.floor_max_angle) * RES
+	for line in _beside.size():
+		for i in range(4, n - 1):
+			var before := _launch(i, line)
+			if not is_nan(before):
+				var m := int(i * RES)
+				var run_in: bool = course.water_ahead(m, RUN_IN_M) < INF
+				var efh := []
+				for v in range(LIP_V_MIN, LIP_V_MAX + 1):
+					efh.append(_flight_efh(i, before, float(v), line))
+				# On the run-in to water, braking risks sinking, so take lips right up to EFH_CRASH.
+				var target: float = Rider.EFH_CRASH if run_in else LIP_EFH
+				_lip[m] = minf(_lip[m], _lip_speed(efh, target))
 	_planned = []  # a plan made before the snow was read is made again from it
+
+
+## The terrain k m right of the line (left for k < 0), every RES, into _beside and _wall: its height, NAN where the rider
+## couldn't get there from the line without crossing a face (more than k at floor_max_angle above or below the line's
+## snow: across a bridge's rail, a ravine under it, a wall), and the faces of its collision (_facet_y()).
+func _read_beside(terrain: Node, pts: PackedVector3Array, sides: PackedVector3Array, k: int, steep: float,
+		corners: Dictionary) -> void:
+	var n := _snow.size()
+	var h := PackedFloat32Array()
+	var wall := PackedByteArray()
+	h.resize(n)
+	wall.resize(n)
+	var reach := absf(k) * tan(acos(steep))
+	for i in n:
+		var q: Vector3 = pts[i] + sides[i] * k
+		var y: float = terrain.data.get_height(q)
+		if is_nan(y) or absf(y - _snow[i]) > reach:
+			h[i] = NAN
+			wall[i] = 1
+			continue
+		h[i] = y
+		wall[i] = 1 if _facet_y(terrain, q, corners) < steep else 0
+	_beside.append(h)
+	_wall.append(wall)
+
+
+## The up part of the unit normal of the triangle of Terrain3D's collision under p: each cell of vertex_spacing is split
+## from its low corner to its high one (checked against the collision's own normals, 2026-12-15). Terrain3D's own
+## normals are smoothed over the cells round a point and read less: on High Point's bluff path at 3,237 m they read
+## 44-48° where the triangle that threw the rider is 59°. `corners` keeps the vertex heights read, by vertex.
+static func _facet_y(terrain: Node, p: Vector3, corners: Dictionary) -> float:
+	var sp: float = terrain.vertex_spacing
+	var ix := floori(p.x / sp)
+	var iz := floori(p.z / sp)
+	var a := Vector3(ix * sp, _corner(terrain, ix, iz, corners), iz * sp)
+	var d := Vector3((ix + 1) * sp, _corner(terrain, ix + 1, iz + 1, corners), (iz + 1) * sp)
+	var o := Vector3((ix + 1) * sp, _corner(terrain, ix + 1, iz, corners), iz * sp) if p.x - a.x >= p.z - a.z \
+			else Vector3(ix * sp, _corner(terrain, ix, iz + 1, corners), (iz + 1) * sp)
+	var nrm := (d - a).cross(o - a)
+	return absf(nrm.y) / nrm.length() if nrm.length() > 0.0 else 1.0
+
+
+## Terrain3D's height at vertex (ix, iz), read once into corners.
+static func _corner(terrain: Node, ix: int, iz: int, corners: Dictionary) -> float:
+	var key := Vector2i(ix, iz)
+	if not corners.has(key):
+		corners[key] = terrain.data.get_height(Vector3(ix * terrain.vertex_spacing, 0.0, iz * terrain.vertex_spacing))
+	return corners[key]
 
 
 ## Chooses the fastest safe takeoff speed (m/s) from a per-speed EFH table for one lip.
@@ -595,18 +721,52 @@ func _lip_speed(efh: Array, target: float) -> float:
 	return float(LIP_V_MIN + top)
 
 
-## Simulates a projectile flight off snow sample i at speed v and slope angle before (+ down),
-## matching rider.gd's gravity and tucked drag integration. Returns landing EFH (m), 0 for
-## brief hops under LAND_AIR_S or past course end, or INF if flight exceeds FLIGHT_M/FLIGHT_S.
-func _flight_efh(i: int, before: float, v: float, face: float) -> float:
+## The pitch (+ down) over the 2 m before reading i of line (_beside: 0 the line, then the terrain beside it), along
+## which the rider leaves the snow there if it leaves it there at LIP_V_MAX (_leaves()); NAN where it rides on at every
+## speed, or isn't on the snow (it came down a face to it).
+func _launch(i: int, line := 0) -> float:
+	var h: PackedFloat32Array = _beside[line]
+	var wall: PackedByteArray = _wall[line]
+	if is_nan(h[i - 4]) or is_nan(h[i]) or wall[i] == 1 or h[i - 1] - h[i] > _face_dy:
+		return NAN
+	var before := atan((h[i - 4] - h[i]) / (4.0 * RES))
+	return before if _leaves(i, before, LIP_V_MAX, line) else NAN
+
+
+## Whether the rider going v m/s along the pitch `before` (+ down) leaves the snow at reading i of line, as rider.gd
+## does. Its floor snap (Rider.FLOOR_SNAP) holds it on the terrain, a model, a roller or a berm wherever there is a floor
+## within reach under it (_snap_holds()), so there it leaves only where the snow past i is no floor (steeper than
+## floor_max_angle: a face, of the terrain's collision or a model's) or falls further from its way in a physics frame than
+## the snap reaches. Riding up a takeoff (Rider.is_takeoff()), it leaves where the snow past the lip turns down from its
+## way by more than Rider.SNAP_OFF.
+func _leaves(i: int, before: float, v: float, line := 0) -> bool:
+	var h: PackedFloat32Array = _beside[line]
+	var drop := h[i] - h[i + 1]
+	if drop > _face_dy or (_wall[line][i + 1] == 1 and not is_nan(h[i + 1])):
+		return true
+	if line == 0 and _takeoff[i] == 1 and before < 0.0 and atan(drop / RES) - before > Rider.SNAP_OFF:
+		return true
+	var frame := v * cos(before) / Engine.physics_ticks_per_second  # m along the line in a frame
+	return frame * (drop / RES - tan(before)) > Rider.FLOOR_SNAP
+
+
+## Simulates a projectile flight off reading i of line at speed v and slope angle before (+ down), over that line's
+## snow, matching rider.gd's gravity and tucked drag integration. Returns landing EFH (m), 0 where the rider rides on
+## (_leaves()), for brief hops under LAND_AIR_S or past course end, or INF if flight exceeds FLIGHT_M/FLIGHT_S or comes
+## down where the rider couldn't get from the line.
+func _flight_efh(i: int, before: float, v: float, line := 0) -> float:
+	if not _leaves(i, before, v, line):
+		return 0.0
+	var h: PackedFloat32Array = _beside[line]
+	var wall: PackedByteArray = _wall[line]
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	var k := 0.5 * Rider.RHO * _cda / Rider.MASS
 	var vx := v * cos(before)
 	var vy := -v * sin(before)
 	var x := 0.0
-	var y: float = _snow[i]
+	var y: float = h[i]
 	var t := 0.0
-	var n := _snow.size()
+	var n := h.size()
 	while x < FLIGHT_M and t < FLIGHT_S:
 		vy -= Rider.G * dt
 		var keep := 1.0 - minf(k * sqrt(vx * vx + vy * vy) * dt, 1.0)
@@ -618,13 +778,15 @@ func _flight_efh(i: int, before: float, v: float, face: float) -> float:
 		var j := int(x / RES) + 1  # the first reading past x
 		if i + j >= n:
 			return 0.0
-		if y > lerpf(_snow[i + j - 1], _snow[i + j], x / RES - (j - 1)):
+		if is_nan(h[i + j - 1]) or is_nan(h[i + j]):
+			return INF
+		if y > lerpf(h[i + j - 1], h[i + j], x / RES - (j - 1)):
 			continue
-		if _snow[i + j - 1] - _snow[i + j] > face:  # down the face, not on floor yet
+		if h[i + j - 1] - h[i + j] > _face_dy or wall[i + j] == 1:  # down the face, not on floor yet
 			continue
 		if t < Rider.LAND_AIR_S:
 			return 0.0
-		var a := atan((_snow[i + j - 2] - _snow[i + j]) / (2.0 * RES))  # the landing's pitch, + down
+		var a := atan((h[i + j - 2] - h[i + j]) / (2.0 * RES))  # the landing's pitch, + down
 		var vperp := -(vx * sin(a) + vy * cos(a))
 		return maxf(vperp, 0.0) ** 2 / (2.0 * Rider.G)
 	return INF
