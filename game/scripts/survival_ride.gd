@@ -125,11 +125,16 @@ func _stop_at_shuttle() -> void:
 		rider.steer = 0.0
 		rider.tuck = false
 		rider.brake = true
-		if spd <= Survival.STOP_MS and left > Survival.SHUTTLE_R_M:
+		if spd <= Survival.STOP_MS and to_end > Survival.SHUTTLE_R_M:  # stood outside the marker, round the end as the crow flies
 			ride.stop_stopping()
 		return
 	var drop: float = rider.global_position.y - course.snow_at(course.length).y
-	if left <= stop_m(rider.profile, spd, drop, left) + STOP_SHORT_M:
+	var stop := stop_m(rider.profile, spd, drop, left)
+	if is_inf(stop):
+		# No stop from here stands the rider in the marker, and braking from here only takes it down the pitch at a
+		# crawl, stood and let go on each easier step: so it brakes where it would on flat snow, and rides back.
+		stop = stop_m(rider.profile, spd, 0.0, left)
+	if left <= stop + STOP_SHORT_M:
 		ride.set_driver(ride.Driver.STOP)
 
 
@@ -139,9 +144,8 @@ func _stop_at_shuttle() -> void:
 ## [code]Autopilot.carry_back()[/code] reckons it, and the air k v² ([code]Rider._drag()[/code], standing, as the
 ## stop stands), so v dv/dx = −(a + k v²) and the stop is ln(1 + k v² / a) / 2k along the slope. From 23 m/s that
 ## is 34 m on flat snow, and down the Admiral Way cross's 23° it is 74 m, 104 m by the brake alone, where the
-## reckoning for flat snow this replaced gave 39 m (task I24). Where the brake can't hold the pitch, steeper than
-## atan μ (34° on skis and the board), no later start stops the rider sooner, so it brakes from there and runs on
-## past the end.
+## reckoning for flat snow this replaced gave 39 m (task I24). It is INF where the pitch is steeper than atan μ,
+## 34° on skis and the board and 21° on the snowskate.
 static func stop_m(profile: Resource, spd: float, drop: float, left: float) -> float:
 	var slope := sqrt(left * left + drop * drop)
 	if slope < 1e-3:

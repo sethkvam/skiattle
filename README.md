@@ -3048,9 +3048,16 @@ take g (μ cos θ − sin θ) off, as `Autopilot.carry_back()` has it, with μ =
 air takes k v² as the rider meets it standing, k = ½ ρ CdA / m = 0.0039 per m (`Rider._drag()`: 1.25 kg/m³, 0.5 m²,
 80 kg), so the stop is ln(1 + k v² / a) / 2k. From 23 m/s that is 34 m on flat snow and 74 m down 23°, where the
 reckoning before I24, for flat snow and without the air, gave 39 m on both. Where the pitch from the rider to the end
-is steeper than the brake holds, atan μ = 34°, no later start stops the rider sooner: it brakes from there, runs on
-past the end, and once it stands the autopilot rides back to the marker. No course on the shuttle list falls that
-steeply to its end. A probe rode each one under the autopilot from 300 m before its end, seed 9, on skis and the board:
+is steeper than the brake holds, atan μ (34° on skis and the board, 21° on the snowskate), no stop stands the rider
+in the marker, and braking from there only takes it down the pitch at a crawl: it brakes where it would on flat snow,
+runs on past the end, and once it stands the autopilot rides back to the marker. Skis and the board meet no such
+pitch in the city: from any point of the 21 lines to its end the steepest is 28.7°, 184 m up the Interlaken ravine.
+A stop that stands the rider outside the marker lets it ride on, and outside is measured as the marker measures it,
+straight to the end. It was measured along the line until I24's review found the new reckoning's stop at the ravine
+standing 12.2 m along the line and 8.6 m from the end, let go and stopping again, 36.5 s from 300 m to the shuttle on
+skis and on the board. Now that takes 33.0 s on skis and 32.9 s on the board, where it took 35.9 and 33.6 s before
+I24. A probe rode each course on the shuttle list under the autopilot from 300 m before its end, seed 9, on skis and
+the board:
 
 | Shuttle list, skis / board | Before I24: brakes, first stands, shuttle after | I24 |
 |---|---|---|
@@ -3135,6 +3142,14 @@ Known limits:
   F2 laid the fall lines on the engine's ground and ended that one at the foot of the hump it stalled on (The fall
   lines, ridden), and the ride test now rides it to its finish on skis and on the board. It still isn't on the
   shuttle list.
+- **The snowskate's stop at the Admiral Way cross is no better** (task I25). Its brake's μ of 0.385 holds 21°, so the
+  pitch to the cross's end is past it from 165 m out, and from there the stop brakes as for flat snow and runs on
+  past the end, 58 to 63 m in rides from 300, 500, 700 and 1,300 m out. The reckoning brakes it first from 178 m out,
+  where the pitch is just under 21°, and stands it on the 10° above the steep part. In practice its brake holds the
+  23° at a crawl of 1 to 4 m/s, which μ says it can't. Its shuttle came after 97, 112, 151 and 218 s from those
+  four, against 96, 55, 130 and 173 s before I24. Before the review of I24 found it, the first version braked from
+  178 m out and was let go and taken up again on each easier step, 214 to 248 times, and took 83 to 208 s. Skis and
+  the board meet no such pitch.
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
