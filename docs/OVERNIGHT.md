@@ -98,6 +98,7 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    Codex. A task with no `Model:` line takes its provider from `worker_provider`. If the
    launch fails because the branch exists, another tick launched that task: log it and
    launch nothing more this tick. Run `tools/tracker.sh ready` again before each launch.
+   Launch on the Windows desktop when it is online, as "Where a thread runs" (below) says.
 6. **Log.** Append one line per action to `tasks/night-log.md` in the main checkout:
    time, action, task id, thread or PR link, and the reset time if a limit was hit. Reply
    with the same lines, so the dispatcher thread holds the log even where the file can't
@@ -105,6 +106,21 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
 
 A tick that hits the rate limit itself writes the reset time to the log and stops. The
 next tick is 40 minutes away; nothing is lost.
+
+## Where a thread runs
+
+The owner works on the Mac, and on 2026-12-16 asked that the threads that ride run on the Windows desktop
+(`your-desktop`) instead: workers and reviews. Before each launch or review, check `t3_environment_links`; when
+the desktop is linked and online, pass its `environmentId` to `t3_thread_launch`, or in `delegate_task`'s
+`target`. Its checkout and setup are in the README's "Running it" (everything on D:). `tools/tracker.sh taken`
+reads only the Mac's branches, so after launching a task there, make the same branch on the Mac
+(`git branch <branch> origin/main`), or a later tick launches the task again.
+
+When the desktop is offline, the thread runs on the Mac, capped: `RIDE_JOBS=4` for `tools/validate.sh` and
+`make rides`, at most `TRACE_JOBS=4` for `tools/ride_trace.sh` (AGENTS.md, "Where the heavy runs go"). The
+worker's message and the review brief below carry the cap, so a thread that ends up on the Mac follows it. The
+nightly gate stays on the Mac, since it tests the main checkout every PR's gate is cloned from, and runs with
+`RIDE_JOBS=4` too.
 
 ## The worker's message
 
@@ -120,7 +136,9 @@ next tick is 40 minutes away; nothing is lost.
 > (`tasks/README.md`, step 4); a box only a person can check stays unticked and the task
 > stays open as `ready-for-human` (step 5). If the task is too big, ship the first slice
 > that passes and add the rest as a new task file. If you hit a usage limit, stop; you
-> will be resumed.
+> will be resumed. On the Mac, run Godot capped: `RIDE_JOBS=4` for `tools/validate.sh` and
+> `make rides`, at most `TRACE_JOBS=4` for `tools/ride_trace.sh` (`AGENTS.md`, "Where the
+> heavy runs go").
 
 ## The nightly gate
 
@@ -131,7 +149,7 @@ merging `main`. The whole gate (about 25 min since G10) runs once a night on `ma
 `main` on the branch `night/gate-<date>`, `modelSelection` from `worker_model`, and this message:
 
 > You run tonight's full gate on `main` in this worktree. Run `tools/link_main_data.sh`, then
-> `tools/validate.sh --keep-going` in the background and wait for it with `t3_background_wait`. If it ends
+> `RIDE_JOBS=4 tools/validate.sh --keep-going` in the background and wait for it with `t3_background_wait`. If it ends
 > `validate: ok (all)`, reply with that line and stop. If it fails, look first for a task already filed for it:
 > an open `tasks/G*-the-nightly-gate-failed-on-*.md` on `main`, or one in an open PR titled `File G<n>: the
 > nightly gate failed on <date>` (`pull_request_list`, state open; read its file with `git show
@@ -183,7 +201,8 @@ another run, a test that passes by loosening its own threshold.
 
 When the diff touches a file that can move a ride, the brief is the body of
 `.claude/agents/ride-reviewer.md` (everything below its front matter), followed by the
-four questions, the PR number, the branch, the worker's worktree path and the task file.
+four questions, the PR number, the branch, the worker's worktree path, the task file, and on the Mac the cap
+from AGENTS.md's "Where the heavy runs go".
 Those files are `rider.gd`, `autopilot.gd`, `ride.gd` and the formats' files it hands a
 ride to (`ride_mode.gd`, `biathlon_ride.gd`, `survival_ride.gd`, task P3; `race_ride.gd`, `judged_ride.gd`,
 `freeride_ride.gd`, `free_ride_mode.gd`, `timed_ride.gd`, task P4; `net_ride.gd`, task M1), `ride_keys.gd` (input dispatch and the keys as the
