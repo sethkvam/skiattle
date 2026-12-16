@@ -2301,12 +2301,12 @@ Bus to Stevens Pass   (closed)
     Opens with any one of Seattle's goals:
       · a medal in each of Admiral Way cross, Kinnear Park slopestyle, Lumen Field big air and Hiawatha Playfield biathlon (1 of 4)
       · more than 30 % of the 1,310 reachable street spots (394, 0 found) and a secret building (0 found)
-      · High Point to the Fauntleroy ferry under 10:16.27, the autopilot's time, with P off (best 10:17.27)
+      · High Point to the Fauntleroy ferry under 10:16.27 with P off (best 10:17.27)
 ```
 
 At its stop B boards nothing and the prompt says the bus opens with a goal. A closed rider is greyed, and a line under the
 riders names the medal that opens each. A goal met is written on the results line of the run that met it, over the keys:
-`Goal met: High Point to the Fauntleroy ferry under 10:16.27, the autopilot's time, with P off. The bus to Stevens Pass is
+`Goal met: High Point to the Fauntleroy ferry under 10:16.27 with P off. The bus to Stevens Pass is
 open. The heli is open: H in a free-ride.` A medal that opens a rider adds `The snowboard is open: pick it over the runs.`
 A find in the spot book or a secret building found that meets a goal says so on the HUD, as a free-ride has no results line,
 and over the menu the picker opens what it opened at once. In either mode a goal met goes into the career file with its
@@ -2317,7 +2317,7 @@ finds had earned on its first load, and a rebuilt spot book closes nothing again
 |---|---|---|
 | Seattle | A medal, clean or assisted, in each of the Admiral Way cross, the Kinnear Park slopestyle, the Lumen Field big air and the Hiawatha Playfield biathlon | The task's four events: GAME_LOOP's cross, slopestyle and big air, and the biathlon in place of the Showoff course, which has no event |
 | | More than 30 % of the spot book's reachable spots, found any way, and one secret building | 394 of 1,310 (below). SSX 3 asks you to "collect more than 30% of the Crystals" (its Xbox manual, "Conquer the Mountain"), the figure GAME_LOOP took and the owner hadn't checked |
-| | High Point to the Fauntleroy ferry under 616.27 s (10:16.27), on any rider, in either category, on a run P was never on for | The autopilot's time on skis in the gate's `city_runs_ski` ride on `main` at 1070e67, 2026-11-11; GAME_LOOP had 612 s |
+| | High Point to the Fauntleroy ferry under 616.27 s (10:16.27), on any rider, in either category, on a run P was never on for | The autopilot's time on skis in the gate's `city_runs_ski` ride on `main` at 1070e67, 2026-11-11; GAME_LOOP had 612 s. Since I18 the autopilot rides it in 653.2 s on skis (651.0 s as the race's plain autopilot), so the goal no longer calls the bar its time; whether the bar moves with it is the owner's call |
 | Stevens Pass | A medal in Brennan's Trail cross and in the Cowboy Cliffs freeride; or a Cowboy Cliffs score of 80 or more; or all 75 runs timed with P off | 80 is the freeride's gold (Judged events), read from `events.json`, not copied |
 | Crystal Mountain | A medal in the Queens cross and in the Bear Pits freeride; or a Bear Pits score of 80 or more; or all 139 runs timed with P off | GAME_LOOP's "as at Stevens": the Exterminator, Crystal's third event, is in no goal |
 | Mt. Baker | Nothing: the finale, the Legendary Banked Slalom | |
@@ -2601,22 +2601,23 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
-| First Hill to Smith Tower | 91.4 s | 81.9 s | 85.4 s | 92.0 s |
-| Pike Street to the piers | 232.9 s | 229.3 s | 221.4 s | 231.4 s |
-| Queen Anne to the Needle | 193.5 s | 181.5 s | 184.1 s | 188.8 s |
-| Beacon Hill to the stadiums | 371.0 s | 349.7 s | 352.8 s | 362.1 s |
-| Phinney Ridge to Gas Works | 376.4 s | 346.4 s | 352.5 s | 365.7 s |
-| Red Square to Husky Stadium | 172.5 s | 155.6 s | 158.3 s | 166.2 s |
-| Volunteer Park to Lake Union | 245.8 s | 233.5 s | 237.1 s | 242.5 s |
-| Admiral to Alki Beach | 217.2 s | 205.0 s | 210.6 s | 213.0 s |
-| Kinnear Park to Elliott Avenue | 154.0 s | 139.2 s | 142.7 s | 152.4 s |
-| High Point to the Fauntleroy ferry | 621.9 s | 602.7 s | 601.7 s | 610.9 s |
+| First Hill to Smith Tower | 94.7 s | 90.4 s | 96.4 s | 98.2 s |
+| Pike Street to the piers | 230.2 s | 203.3 s | 226.8 s | 223.1 s |
+| Queen Anne to the Needle | 193.2 s | 182.0 s | 185.5 s | 188.4 s |
+| Beacon Hill to the stadiums | 370.8 s | 349.7 s | 354.1 s | 362.1 s |
+| Phinney Ridge to Gas Works | 377.0 s | 350.5 s | 358.7 s | 365.6 s |
+| Red Square to Husky Stadium | 171.9 s | 154.5 s | 157.3 s | 165.3 s |
+| Volunteer Park to Lake Union | 248.4 s | 230.5 s | 233.5 s | 239.3 s |
+| Admiral to Alki Beach | 216.4 s | 204.9 s | 212.2 s | 212.0 s |
+| Kinnear Park to Elliott Avenue | 173.2 s | 152.8 s | 153.6 s | 157.4 s |
+| High Point to the Fauntleroy ferry | 651.0 s | 611.1 s | 612.2 s | 618.4 s |
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
-They fall 0–2 times a run and get up and ride on; the plain autopilot falls once, on Pike Street off MarketFront's terrace
-(task F4), where Kai falls once and Ines and Wren twice, and all three finish ahead of it. Wren falls once on Kinnear Park and
-still finishes ahead of the plain autopilot there; on First Hill, where nobody falls since F1 graded James Street, it finishes
-behind at its lower limits. Those two races moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
+They fall 0–2 times a run and get up and ride on. The plain autopilot falls once on Pike Street off MarketFront's terrace
+(task F4), where Kai and Wren fall twice and Ines once, and all three finish ahead of it; and since I18 once on Kinnear
+Park, at its lip at 141 m (task I26), where Kai and Wren fall once too and all three still finish ahead of it. On First
+Hill, where nobody falls since F1 graded James Street, the plain autopilot finishes 2nd since I18, ahead of Ines and
+Wren, and takes silver; before I18 only Wren, at its lower limits, finished behind it. Pike Street and Kinnear Park moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
 before I4 Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park
 in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times. High
 Point moved with T5, which took the brake off the run-in to Colman Pool (the autopilot's known limit): before it the plain autopilot
@@ -2636,7 +2637,17 @@ race's hash and its times by 0.2 s or less, with the same falls and finish order
 in 193.6 s and Admiral in 217.3 s, Kai Admiral in 205.1 s, Ines Red Square in 158.4 s and Admiral in 210.7 s, and Wren
 Queen Anne in 188.9 s. I21's gate rode the city on a checkout whose ground predates F3 on Pike Street, Phinney Ridge,
 Volunteer Park, Kinnear Park and High Point; there the races moved by 0.2 s at most (Kai and Ines on Volunteer Park and
-Kinnear Park), so those five rows stand as F3 and R7 left them.
+Kinnear Park), so those five rows stood as F3 and R7 left them. Every race moved with I18, which reads the autopilot's
+lips only where the rider leaves the snow, on the line and 4 m beside it (2026-12-16). The rivals read the same lips
+(`rivals.gd`'s `prepare()`), and the caps beside the line, on ground they don't ride, slow them most on First Hill, Kinnear
+Park and High Point (task I27); I18's lips alone give the same rival times to within 1 s, so it is the readings and not
+its steering. Before I18 the plain autopilot, Kai, Ines and Wren rode First Hill in 91.4, 81.9, 85.4 and 92.0 s; Pike
+Street in 232.9, 229.3, 221.4 and 231.4 s, with Kai falling once and Ines and Wren twice; Queen Anne in 193.5, 181.5,
+184.1 and 188.8 s; Beacon Hill in 371.0, 349.7, 352.8 and 362.1 s; Phinney Ridge in 376.4, 346.4, 352.5 and 365.7 s; Red
+Square in 172.5, 155.6, 158.3 and 166.2 s; Volunteer Park in 245.8, 233.5, 237.1 and 242.5 s; Admiral in 217.2, 205.0,
+210.6 and 213.0 s; Kinnear Park in 154.0, 139.2, 142.7 and 152.4 s (153.9, 139.0, 142.5 and 152.3 s on `main` at 6028731,
+ridden for I18's review), with only Wren falling, once; and High Point in 621.9, 602.7, 601.7 and 610.9 s. The `rivals`
+step checks finishes and wall hits, not pace.
 
 **Knocks and grudges.** Two riders touch within 0.8 m of each other (the 0.3 m bodies and their arms) and 1.5 m of height.
 At 2 m/s closing or more it is a knock, and the one going into the other faster does the knocking: the other goes down as
@@ -5199,7 +5210,7 @@ of 16 in 107.45 s (107.87 s before I18, 108.95 s before I21); the quarterfinals 
 | Ghosts and rivals (`test_rivals.gd`): a ride recorded and replayed four ways (Ghosts and rivals, above); each of the ten runs raced by the plain autopilot and three rivals; a rival knocked down, across a restart, then all three at their worst grudge | The replay at most 0.0001 m off the ride it recorded, and the same inputs through the physics again 0.0000 m off. With the rider passing through them, all three rivals finish all ten runs with no wall hit, each over the plain autopilot's limits, in a finish order that goes by the line, with the place, time and medal in the career file (with touches on, Known limits above). A brush at 1 m/s closing knocks nobody down; 5 m/s closing does, each rider left at 12.5 m/s; the grudge is read back after a restart at 10.65 m/s² and 32.65 m/s for 10 and 32, and that rival steers at the rider from 6 m and knocks it down. With every grudge at its most all three are faster than without, with no wall hit | ✅ the replay within 0.1 m; no wall hit on any run with the rider passing through; every rival over 6 m/s² and 26 m/s; the grudge faster, with no wall hit |
 | Multiplayer (`test_net.gd`, task M1): a host and two clients as three Godot processes on 127.0.0.1, each with Seattle loaded, the lobby pressed as a player would; two heats of the Admiral Way cross under the autopilot in real time, Cy quitting the game 30 s into the second | Each draws every other rider 0.389 m at worst from where it was 100 ms before (0.172 m at the 99th percentile) in heat 1, 0.230 m in heat 2; every state taken, none lost; all three hold Ana 1:50.650, Cy 1:51.783 and Ben 1:55.450 to the frame (1:51.750, 1:52.900 and 1:56.567 before I21 read no turn past a line's end, with 0.281 and 0.215 m at worst, which move with the machine's load from run to run); after Cy quits, Ana and Ben ride on to the line in the same frames and hold Cy out and last; a client sends 1,475 B/s (2,140 with UDP and IP), the host 8,443 B/s | ✅ within the task's 0.5 m; the finish to the frame; the heat rides on without the one who quit. Nobody has looked at the lobby on a display or played a heat over a real network |
 | The race's name tags (`test_rivals.gd`'s part 5, task U5): First Hill's race with a ghost out, at 1920 x 1080, 1280 x 720 and 2560 x 1080, at the count and 2, 5 and 10 s in on the chase camera, and the field moved onto one spot 150 px from the top of the screen | every tag in front of the camera shown with a screen rect (from `unproject_position()` and its text's measured size) that crosses no other and lies on the screen, or hidden by the rule (behind the camera, off the screen, or no room under the top), and the nearest rival's shown, at all 15 moments; on `main` at 667ba69 the `Label3D`s crossed at all 15, the count included; the eleven races of parts 3 and 4 hash the same as `main`'s | ✅ headless; a person on a display still to look |
-| Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the picker's layout on Crystal (U2), the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line; then each cross started again, Brennan's twice and Queens five times | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis against 15 rivals: 67.0 s, seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 64.7 s on skis, 1st in each round and 1st of 16, and 72.3 s on the board, 3rd in its quarterfinal and 9th (65.1 and 72.6 s before I21, in the same places; this row's 70.5 s, 2nd place and silver for Brennan's, and the knock-downs and 5th and 13th places for Queens, were written on 2026-11-03, and `main` no longer rides them so), on the lines read for the ski run (9th, not knocked down, before I7 kept them: the board read its own after the ski run, on which its rivals rode from 0.1 s faster to 2.6 s slower than on the ski run's; the 13 who hold no grudge from Brennan's ride the board start as in a newly loaded scene, to the tenth, and Mina and Ines, who do, as on the ski start). The Exterminator: 95.7 s and 96.3 s, under gold's 99 s. Bear Pits: through the arch in 47.7 s and 47.8 s, put back 0 times, scoring 44.50 and 43.25 of 100 in this gate (the test doesn't seed the panel's noise, so a few points move from gate to gate). Started again, each cross keeps one set of its lines (Queens kept 7 after five starts before I7), and their rays meet none of the start's own strip, where a plain ray meets it 3 times of 3 (Brennan's met it 3 times before I7) | ✅ every event finishes on its ski area's ground, on each rider the box names |
+| Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the picker's layout on Crystal (U2), the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line; then each cross started again, Brennan's twice and Queens five times | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis against 15 rivals: 65.8 s (67.0 s before I18), seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 64.6 s on skis, seeded 1st and 1st in its quarterfinal, then knocked down in its semifinal, 3rd, and 1st in the small final: 5th of 16; and 72.2 s on the board, seeded 10th, 3rd in its quarterfinal and 10th (before I18 64.7 s on skis, 1st in each round and 1st of 16, and 72.3 s on the board, 9th; 65.1 and 72.6 s before I21, in the same places; this row's 70.5 s, 2nd place and silver for Brennan's, and the knock-downs and 5th and 13th places for Queens, were written on 2026-11-03, and `main` no longer rides them so), on the lines read for the ski run (9th, not knocked down, before I7 kept them: the board read its own after the ski run, on which its rivals rode from 0.1 s faster to 2.6 s slower than on the ski run's; the 13 who hold no grudge from Brennan's ride the board start as in a newly loaded scene, to the tenth, and Mina and Ines, who do, as on the ski start). The Exterminator: 96.3 s and 97.1 s (95.7 and 96.3 s before I18), under gold's 99 s. Bear Pits: through the arch in 43.2 s on both, with no fall, put back 0 times, scoring 73.00 and 72.50 of 100, silver, in this gate (47.7 and 47.8 s before I18, each falling once at 157 m, scoring 44.50 and 43.25; the test doesn't seed the panel's noise, so a few points move from gate to gate). Started again, each cross keeps one set of its lines (Queens kept 7 after five starts before I7), and their rays meet none of the start's own strip, where a plain ray meets it 3 times of 3 (Brennan's met it 3 times before I7) | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys, then knocked down before R and before a put-back onto the penalty loop; the race's order (I7) | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 25.0 s each, the loop in 109.3 s with no falls, stopping within 4 m of the mat, 168 bpm on arrival and 133 at the bout's end, finishing in 7:40.4, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 5 of 5 prone and 3 of 5 standing, two penalty laps, 7:08.43 (4 of 5 and 5 of 5 in 6:44.15 before I21; 4 of 5 twice and 7:09.75 before each bout let the breath go, I1). On the snowboard, 5 of 5 and 4 of 5, 6:50.18 with no falls. Knocked down twice, 2 falls counted of 2 and the result says "2 falls" (0 before I7, and no count shown). No script but `biathlon.gd` writes the race's fields (7 writes in `ride.gd` before I7), the ride is on the mat on exactly the frames the race is (85,445 of 85,445), and once finished the race has no stance (before, an out-of-bounds read) | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. On a free-ride (task I6) the car stands at the lobby for the next ride, goes back down in 11.4 s of its 12.1 s up, F 1 s up is refused, the ride going on to the top, and a rider in with the car still 37.1 m up waits at the door, 0.000 m moved, for the 7.4 s it takes to come down. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above). The 4th Avenue passage is clear of the hill: 48 rays down meet its floor and 48 up its ceiling, the least clearance 3.600 m (task E3). Each building's cut reaches the drawn terrain, not only the collision: Terrain3D sends each map it changes to the GPU for its region (the library's height and control maps, Suzzallo's and the Underground's height maps), where on `main` none went | ✅ all but a look at it, which needs a display |
 | Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
@@ -5393,19 +5404,16 @@ Known limits:
   Reading the snow and flying its lips takes 0.56–0.70 s for High Point's 4,895 m, against 0.08–0.09 s before (at a
   load of about 20), once, when the autopilot takes over, and a rival race reads each of its lines. Its times are not targets: it shows a run can be ridden, not how fast.
 - Held on the line, the rider meets lips that land harder than the autopilot reads (task I26). Four runs began to
-  fall with I18, and they come with its steering, not its lips: its lips under the old steering ride all four clean, but
-  fail Greg's Gulch on the board. Queens' lip at 1,404 m (Crystal) reads 19 m/s, and 21 lands at 5.9 m EFH; the line
+  fall with I18. Kinnear Park on both profiles and Queens on skis fall with its steering alone, on the old lips, the 8°
+  rule's 3 m/s lip at 139 m before Kinnear Park's among them; Queens and Lower Canuck's on the board fall only with the
+  new lips and the steering together. I18's lips alone ride all four clean (PR #6's second review). Queens' lip at 1,404 m (Crystal) reads 19 m/s, and 21 lands at 5.9 m EFH; the line
   crosses three readings past 55° there, which the old rider passed 0.6–0.8 m beside on 52° snow without leaving it.
   Skis came to it at 18.7 m/s 0.3 m right of the line, flew 0.85 s, 1.5 m further than the line's flight, past where
   the 34° below eases to 20°, and landed at 10.6 m EFH (the board at 5.0 m): its flight is launched at the pitch of the
   2 m before the lip, 33.2°, where the rider's floor was 29°, and 2° flatter the same flight lands at 5.4 m. Kinnear
   Park's lip at 141 m, a face past 50° snow read at 7 m/s, throws both riders on both of its lines (3.3–3.4 m EFH at
-  145 m, on a 33° facet 0.1 m off the line, where the old rider, 0.7 m off, landed on 43°). A lip's speed covers 1 m/s
-  either side of it (`_lip_speed()`) and the autopilot brakes only from 1.5 m/s over its plan, so there the plan comes
-  down to 6 m/s by 136 m, the rider brakes only from 132 m, and on the 22–31° pitch before the lip the brake takes off
-  about 2 m/s² and less: it is at 8.4 m/s at 136 m and leaves at 8.8, where the line's flight predicts 1.0 m. Until I18
-  the 8° rule read a 3 m/s lip at 139 m, where the snap holds the rider on, and the plan braked it from 135 m to
-  6.4 m/s. Lower Canuck's (Baker) throws the board at 195 m (3.0 m EFH), at 14.0 m/s at 182 m against a cap of 10–11.
+  145 m, on a 33° facet 0.1 m off the line, where the old rider, 0.7 m off, landed on 43°); it leaves at 9.0 m/s, where
+  the line's flight predicts 1.0 m. Lower Canuck's (Baker) throws the board at 195 m (3.0 m EFH), at 14.0 m/s at 182 m against a cap of 10–11.
   Flying each lip from the reading before it too took Queens' cap to 17 m/s, and covering the brake's slack in a lip's
   speed (2 m/s over it) to 16: the board then rode Queens clean, but skis still fell there at 17.5 m/s (5.1 m) and
   Highland Park's fall line began to fall at 815 m, so neither is in. `test_contracts.gd`'s lips are on a heightmap
@@ -5417,6 +5425,9 @@ Known limits:
   798 of the 1,190 caps have their launch 3–4 m beside the line. On skis Left Angle Trees takes 32.9 s against 20.8
   (4 m/s at 126 m, from 2–4 m left, the rider at most 0.5 m off), Faith's Slide 22.3 s against 13.4, Bobby Chute 26.0
   against 21.7, Elevator Shaft 11.8 against 9.2 and the Interlaken ravine 64.7 against 58.6, none near its time limit.
+  The lips do it, not the steering: I18's lips alone ride Left Angle Trees in 33.0 s and Faith's Slide in 22.4 s, and
+  the old lips with I18's steering in 23.6 and 13.3 s. The race rivals read the same lips and are slower too, on First
+  Hill by 8.5–11.0 s (Races, above).
 - Steered by its track, the autopilot follows the normal of the triangle under it, so its steer flips at Terrain3D's
   facet edges: down The Canyon on skis 77 reversals of more than 0.4 in a tick against 8 before I18. Its dodge keeps
   its side only while its cast meets the trunk, and in the city it changed sides on one trunk 14 times within 2–15
@@ -6141,23 +6152,26 @@ K4 and K5 moved it.
 medals by place in the big final (Events, heats and medals). A ski area's Terrain3D gives a heat its ground as Seattle's does:
 253 heightmaps under Brennan's Trail and 261 under Queens' stretch. At Stevens, by 385 rays within 40 m of the rider, the strip
 lies 0.000 m from Terrain3D's own collision, and by rays every 100 m along the line, past the camera's reach, 0.000 m from the
-terrain's heights. The field is X1's 15 rivals (Ghosts and rivals), and the test's rider is `test_events.gd`'s: the autopilot on the best line at the most a rival can reach, on seed 1, since a plain autopilot goes out in its quarterfinal. With no wall hit and no fall in any stage of the rider's:
+terrain's heights. The field is X1's 15 rivals (Ghosts and rivals), and the test's rider is `test_events.gd`'s: the autopilot on the best line at the most a rival can reach, on seed 1, since a plain autopilot goes out in its quarterfinal. With no wall hit in any stage of the rider's, and one fall, a knock-down in Queens' semifinal on skis:
 
 | Course, rider | Its qualification | The field's | The bracket |
 |---|---|---|---|
-| Brennan's Trail, skis | 67.0 s | 69.3–80.0 s | Seeded 1st; 1st in its quarterfinal, semifinal and big final: gold |
-| Queens, skis | 64.7 s | 66.9–78.2 s | Seeded 1st; 1st in its quarterfinal, semifinal and big final: gold |
-| Queens, board | 72.3 s | 66.9–78.1 s | Seeded 9th; 3rd in its quarterfinal and out: 9th, no medal |
+| Brennan's Trail, skis | 65.8 s | 68.7–79.8 s | Seeded 1st; 1st in its quarterfinal, semifinal and big final: gold |
+| Queens, skis | 64.6 s | 66.6–77.6 s | Seeded 1st; 1st in its quarterfinal, knocked down to 3rd in its semifinal, 1st in the small final: 5th, no medal |
+| Queens, board | 72.2 s | 66.6–77.6 s | Seeded 10th; 3rd in its quarterfinal and out: 10th, no medal |
 
-Measured on `main` with I21 (2026-12-14). Before I21 Queens' qualifications were 65.1 s on skis and 72.6 s on the board,
+Measured on I18's branch (2026-12-16), where the rivals read the autopilot's new lips. Before I18, on `main` with I21
+(2026-12-14), Brennan's was 67.0 s in a field of 69.3–80.0 s, with the same bracket; Queens on skis 64.7 s, 1st in each
+round and gold, and on the board 72.3 s, seeded and placed 9th, in a field of 66.9–78.2 s, with no fall. Before I21 Queens' qualifications were 65.1 s on skis and 72.6 s on the board,
 in a field of 67.3–78.5 s, with the same brackets; Brennan's is the same to the tenth. The table's earlier figures, from
 2026-11-03 (Brennan's 70.5 s and silver, Queens on skis knocked down to 5th), no longer ride on `main`.
 
 **The Exterminator.** Format `timed`: one run against the clock, with the poles, checkpoints and resets of any run. Its medal
 limits are the autopilot's on skis, as the biathlon's are: it rode this in 94.9 s when they were set, and the limits are that time
 at the biathlon's ratios of limit to clean run (395, 430 and 480 s on 380 s), to the second: gold 99 s, silver 107 s, bronze
-120 s. Since I21 read no turn past a line's end it rides 95.7 s on skis and 96.3 s on the board, both gold (95.8 and 96.4 s
-since I14 planned its cap at every step, and 95.7 s on skis before that). If the skis' time moves more than 3 % from the limits, `test_resort_events.gd` fails and prints the
+120 s. Since I18 read its lips only where the rider leaves the snow it rides 96.3 s on skis and 97.1 s on the board, both
+gold (95.7 and 96.3 s since I21 read no turn past a line's end, 95.8 and 96.4 s since I14 planned its cap at every step,
+and 95.7 s on skis before that). If the skis' time moves more than 3 % from the limits, `test_resort_events.gd` fails and prints the
 times to set. The career file keeps one best and one medal, whichever rider rode it, and an event's time doesn't count as the
 timed run's best.
 
@@ -6172,11 +6186,12 @@ until then". The face is the 1 m ground within 100 m of each run's line:
 K4 put Crystal on its point cloud, but not this face: all of its line lies on the 1/3″ DEM, past both flights (Crystal's point
 cloud), so the rule still takes Bear Pits. The start gate stands at the top of the line and the finish arch at its lowest point,
 480 m along it and 312 m lower, 3 m before its end, where a run would finish. Under the autopilot it goes through the arch in
-47.7 s on skis and 47.8 s on the board (47.9 and 48.0 s before I21), each falling once on a lip at 157 m, about 4.3 m EFH (Falls the autopilot still takes). R4's clearing took out the
-conifer behind the fall both used to take at 97 m. Neither is put back on a line, and neither strays over 3.5 m from it. It medals on the judges' scale, as Cowboy Cliffs does: 80, 65 and 50, where the autopilot, which does no tricks, scores 45.50 and 45.25, by a panel the test doesn't seed. Moved 100 m across the face, the rider rides on, 88 m
+43.2 s on skis and on the board, with no fall, since I18 (47.7 and 47.8 s before it, and 47.9 and 48.0 s before I21, each
+falling once on a lip at 157 m, about 4.3 m EFH). R4's clearing took out the
+conifer behind the fall both used to take at 97 m. Neither is put back on a line, and neither strays over 2.0 m from it (3.5 m before I18). It medals on the judges' scale, as Cowboy Cliffs does: 80, 65 and 50, where the autopilot, which does no tricks, scores 73.00 and 72.50 since I18, silver (45.50 and 45.25 before it, with its fall), by a panel the test doesn't seed. Moved 100 m across the face, the rider rides on, 88 m
 from the line 3 s later.
 
-`game/tools/test_resort_events.gd` (in `tools/validate.sh`) rides all of this in 67 s at a load of 4–8.
+`game/tools/test_resort_events.gd` (in `tools/validate.sh`) rides all of this in 83 s at a load of 5.
 
 Known limits:
 
