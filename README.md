@@ -3147,9 +3147,10 @@ Known limits:
   past the end, 58 to 63 m in rides from 300, 500, 700 and 1,300 m out. The reckoning brakes it first from 178 m out,
   where the pitch is just under 21°, and stands it on the 10° above the steep part. In practice its brake holds the
   23° at a crawl of 1 to 4 m/s, which μ says it can't. Its shuttle came after 97, 112, 151 and 218 s from those
-  four, against 96, 55, 130 and 173 s before I24. Before the review of I24 found it, the first version braked from
-  178 m out and was let go and taken up again on each easier step, 214 to 248 times, and took 83 to 208 s. Skis and
-  the board meet no such pitch.
+  four, against 96, 55, 130 and 173 s before I24. From 160 m out, inside the steep part, it never gets that first
+  brake: it runs 77.5 m past and takes 245 s, where before I24 it ran 96.9 m past and had no shuttle in 400 s.
+  Before the review of I24 found it, the first version braked from 178 m out and was let go and taken up again on
+  each easier step, 214 to 248 times, and took 83 to 208 s. Skis and the board meet no such pitch.
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
