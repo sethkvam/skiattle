@@ -40,6 +40,7 @@ BUGS = {
     "G11": "the nightly gate failed on 2026-11-12",
     "G12": "the nightly gate failed on 2026-11-19",
     "G16": "the capture's secret-building views miss what they name",
+    "G17": "the nightly gate failed on 2026-12-15",
     "H2": "three poses hide the rider's figure",
     "I1": "mode hand-overs forget a side effect: a restart keeps a stage's assists",
     "I4": "faults where the rider hands over between its modes",
