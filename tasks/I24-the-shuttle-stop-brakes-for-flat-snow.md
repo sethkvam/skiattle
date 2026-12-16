@@ -4,7 +4,7 @@ State: open
 Status: blocked
 Lane: Game mode
 Needs: I21
-Branch: -
+Branch: night/I24-the-shuttle-stop-brakes-for-flat-snow
 
 ## Task
 
