@@ -3023,22 +3023,52 @@ the event's list (West Seattle fall line, Admiral to Alki Beach, High Point to t
 Way cross; off the list, its first). The clock runs, and the zombies round you are left behind. The HUD names
 the nearest start and points at it.
 
-| Autopilot, seed 13, since I21 (2026-12-14) | Skis | Snowboard |
+| Autopilot, seed 13, since I24 (2026-12-15) | Skis | Snowboard |
 |---|---|---|
-| Survived | 11:33.6 | 11:33.8 |
-| Kills (bowled over) | 2,803 (43) | 4,637 (36) |
-| Level at 5:00, at 10:00, at the end | 8, 14, 22 | 8, 20, 31 |
-| Courses finished, shuttle drops, chests | 3, 2, 5 | 3, 2, 6 |
+| Survived | 11:30.2 | 11:30.9 |
+| Kills (bowled over) | 3,043 (39) | 4,305 (30) |
+| Level at 5:00, at 10:00, at the end | 7, 15, 24 | 8, 18, 27 |
+| Courses finished, shuttle drops, chests | 3, 2, 6 | 3, 2, 6 |
 | Medal | Silver | Silver |
 
-That is on the city's ground since R7, under I21, which reads no turn past a line's end. Just before I21, on the same
-ground, seed 13 survived 11:23.0 on skis (3,541 kills, levels 7, 16 and 24, 6 chests) and 11:35.8 on the board (3,798
-kills, levels 8, 18 and 28, 6 chests), silver both. When F2's gate first wrote this table, on 2026-11-09, it survived
+That is on the city's ground since R7, under I21, which reads no turn past a line's end, and I24's stop for a shuttle
+(below). Just before I24, seed 13 survived 11:33.6 on skis (2,803 kills, levels 8, 14 and 22, 5 chests) and 11:33.8 on
+the board (4,637 kills, levels 8, 20 and 31, 6 chests). Of the two stops this run makes, at the ends of the fall line
+and Admiral to Alki Beach, the probe below finds I24 moving only the first, 4 m further up; the rest follows from
+that. Just before I21, on the same ground, seed 13 survived 11:23.0 on skis (3,541 kills, levels 7, 16 and 24, 6
+chests) and 11:35.8 on the board (3,798 kills, levels 8, 18 and 28, 6 chests), silver both. When F2's gate first wrote this table, on 2026-11-09, it survived
 12:05.1 on skis, for gold (4,466 kills, level 27), and 11:26.0 on the board (2,166 kills, level 20). On a checkout whose
 city scene predates F3, I21 moved it from 11:56.5 to 11:18.6 on skis (2,528 kills, level 20, 4 chests) and from 11:37.4
-to 11:26.9 on the board (4,554 kills, level 30), silver throughout. The autopilot's stop for a shuttle also overshoots
-further since I21: it brakes for flat snow, and the Admiral Way cross's finish falls
-about 23°, which the end turn had been slowing it for (31.0 m past the end against 21.5 m; task I24).
+to 11:26.9 on the board (4,554 kills, level 30), silver throughout.
+
+**The autopilot's stop for a shuttle** (task I24). Under the autopilot the rider brakes for a shuttle once the line has
+its stopping distance and 4 m left (`survival_ride.gd`'s `stop_m()`), and the marker takes it within 12 m of the end.
+The distance is reckoned down the pitch from the rider to the line's end. Along the slope the brake and the glide
+take g (μ cos θ − sin θ) off, as `Autopilot.carry_back()` has it, with μ = 0.685 on skis and on the board, and the
+air takes k v² as the rider meets it standing, k = ½ ρ CdA / m = 0.0039 per m (`Rider._drag()`: 1.25 kg/m³, 0.5 m²,
+80 kg), so the stop is ln(1 + k v² / a) / 2k. From 23 m/s that is 34 m on flat snow and 74 m down 23°, where the
+reckoning before I24, for flat snow and without the air, gave 39 m on both. Where the pitch from the rider to the end
+is steeper than the brake holds, atan μ (34° on skis and the board, 21° on the snowskate), no stop stands the rider
+in the marker, and braking from there only takes it down the pitch at a crawl: it brakes where it would on flat snow,
+runs on past the end, and once it stands the autopilot rides back to the marker. Skis and the board meet no such
+pitch in the city: from any point of the 21 lines to its end the steepest is 28.7°, 184 m up the Interlaken ravine.
+A stop that stands the rider outside the marker lets it ride on, and outside is measured as the marker measures it,
+straight to the end. It was measured along the line until I24's review found the new reckoning's stop at the ravine
+standing 12.2 m along the line and 8.6 m from the end, let go and stopping again, 36.5 s from 300 m to the shuttle on
+skis and on the board. Now that takes 33.0 s on skis and 32.9 s on the board, where it took 35.9 and 33.6 s before
+I24. A probe rode each course on the shuttle list under the autopilot from 300 m before its end, seed 9, on skis and
+the board:
+
+| Shuttle list, skis / board | Before I24: brakes, first stands, shuttle after | I24 |
+|---|---|---|
+| West Seattle fall line, 21 to 25° over its last 7 m | 5.5 m out at 6.1 m/s; 0.5 / 0.6 m short of the end; 42.6 / 43.4 s | 7.0 / 7.1 m out at 6.0 m/s; 4.5 / 4.6 m short; 41.4 / 42.1 s |
+| Admiral to Alki Beach, level at its end | 4.8 m out at 6 m/s; 3.0 m short; 53.1 / 53.2 s | the same, to 0.1 m and 0.1 s |
+| High Point to the Fauntleroy ferry, level at its end | 6.5 m out at 6 m/s; 4.0 m short; 53.3 / 53.6 s | the same |
+| Admiral Way cross, 23° for its last 120 m and on past the end | 47.5 / 45.3 m out at 24.4 / 23.8 m/s; 31.4 / 30.6 m past the end; 59.5 / 59.3 s | 72.5 / 70.5 m out at 21.8 / 21.3 m/s; 6.8 / 6.9 m short; 28.8 / 29.2 s |
+
+Before I24 the cross's stop stood 31 m down the slope past its end, and the autopilot climbed back to the marker at
+about 1 m/s. Before I21 the turn it read past the end slowed it from 55 m out, and it stood 21.5 m past. On the cross
+it now stands 7 m short, 3 m more than it aims at.
 
 **The cost.** With 300 alive, every weapon and passive at its last level and on the real map, the simulation
 takes 0.24 ms a tick on average at rest and 1.0 ms at the 99th percentile, and 0.17 and 0.71 ms riding at 15
@@ -3105,11 +3135,22 @@ Known limits:
   the guns count.
 - **Grinds and wall rides pay no XP.** They reached the game after this event, and only a landing's tricks pay.
   The rooster tail stops on a rail or a wall, because the rider isn't on the snow there.
-- **The autopilot stops short on one course.** At the Admiral Way cross's steep finish it stops for about 7 s among
-  the zombies before it rides on; a person riding doesn't. It stalled 137 m from the end of the High Point fall line, in
-  a timed run too (`Autopilot._stuck` never fires at 0.5 to 0.6 m/s), so it never reached that shuttle. Task F2 laid
-  the fall lines on the engine's ground and ended that one at the foot of the hump it stalled on (The fall lines,
-  ridden), and the ride test now rides it to its finish on skis and on the board. It still isn't on the shuttle list.
+- **The autopilot stopped short on one course.** At the Admiral Way cross's steep finish it stopped for about 7 s among
+  the zombies before it rode on (F2), and later ran 31 m past the end (I21); since I24 it stands 7 m short of the end,
+  in the marker (The autopilot's stop for a shuttle, above). It stalled 137 m from the end of the High Point fall
+  line, in a timed run too (`Autopilot._stuck` never fires at 0.5 to 0.6 m/s), so it never reached that shuttle. Task
+  F2 laid the fall lines on the engine's ground and ended that one at the foot of the hump it stalled on (The fall
+  lines, ridden), and the ride test now rides it to its finish on skis and on the board. It still isn't on the
+  shuttle list.
+- **The snowskate's stop at the Admiral Way cross is no better** (task I25). Its brake's μ of 0.385 holds 21°, so the
+  pitch to the cross's end is past it from 165 m out, and from there the stop brakes as for flat snow and runs on
+  past the end, 58 to 63 m in rides from 300, 500, 700 and 1,300 m out. The reckoning brakes it first from 178 m out,
+  where the pitch is just under 21°, and stands it on the 10° above the steep part. In practice its brake holds the
+  23° at a crawl of 1 to 4 m/s, which μ says it can't. Its shuttle came after 97, 112, 151 and 218 s from those
+  four, against 96, 55, 130 and 173 s before I24. From 160 m out, inside the steep part, it never gets that first
+  brake: it runs 77.5 m past and takes 245 s, where before I24 it ran 96.9 m past and had no shuttle in 400 s.
+  Before the review of I24 found it, the first version braked from 178 m out and was let go and taken up again on
+  each easier step, 214 to 248 times, and took 83 to 208 s. Skis and the board meet no such pitch.
 - **A shot's line isn't stopped behind its target.** The rifles check the line to the target, and what they
   pierce beyond that may be behind a wall.
 - **The balance comes from a sweep of the autopilot, not from play.** On seeds 1, 2, 3 and 13 on both riders
@@ -3117,12 +3158,11 @@ Known limits:
   moved High Point's start and S8's spots; on `main` at 35291f0 seed 13 reached 11:31.1 on skis and 11:41.1 on the board,
   where this table had 11:38.2 and 11:08.8, and since F2 laid the fall lines anew, with the survival keeping every course
   live, it reaches 12:05.1 on skis, gold, and 11:25.8 on the board, each the same twice; with T6's contact order merged,
-  the board's is 11:26.0; on R7's ground it reached 11:23.0 and 11:35.8, and since I21 it reaches 11:33.6 and 11:33.8,
-  silver both, the table above). Its health before 10:00
-  never falls under 50, so the waves may press too little before the swarm. It rides one line and takes each
-  level-up's first choice. The touching and swarm figures above were set by that sweep. With touching at twice
-  these, 3 of 4 seeds on skis died at about 7:15, at the Alki shuttle's stop. With the swarm's power rising
-  every 25 s, all 8 passed the 12:00 gold.
+  the board's is 11:26.0; on R7's ground it reached 11:23.0 and 11:35.8, under I21 11:33.6 and 11:33.8, and since
+  I24 it reaches 11:30.2 and 11:30.9, silver both, the table above). Its health before 10:00 never falls under 50,
+  so the waves may press too little before the swarm. It rides one line and takes each level-up's first choice. The
+  touching and swarm figures above were set by that sweep. With touching at twice these, 3 of 4 seeds on skis died
+  at about 7:15, at the Alki shuttle's stop. With the swarm's power rising every 25 s, all 8 passed the 12:00 gold.
 - **Trace equality leaves slow time out.** `test_survival.gd` compares a ride among zombies with level-ups
   taken at once, because slow time changes the step by design.
 - **What the budget catches.** On a quiet machine 1 ms more work in every tick (30 hash builds) reads 1.95 to
@@ -5198,7 +5238,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the picker's layout on Crystal (U2), the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line; then each cross started again, Brennan's twice and Queens five times | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis against 15 rivals: 67.0 s, seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 64.7 s on skis, 1st in each round and 1st of 16, and 72.3 s on the board, 3rd in its quarterfinal and 9th (65.1 and 72.6 s before I21, in the same places; this row's 70.5 s, 2nd place and silver for Brennan's, and the knock-downs and 5th and 13th places for Queens, were written on 2026-11-03, and `main` no longer rides them so), on the lines read for the ski run (9th, not knocked down, before I7 kept them: the board read its own after the ski run, on which its rivals rode from 0.1 s faster to 2.6 s slower than on the ski run's; the 13 who hold no grudge from Brennan's ride the board start as in a newly loaded scene, to the tenth, and Mina and Ines, who do, as on the ski start). The Exterminator: 95.7 s and 96.3 s, under gold's 99 s. Bear Pits: through the arch in 47.7 s and 47.8 s, put back 0 times, scoring 44.50 and 43.25 of 100 in this gate (the test doesn't seed the panel's noise, so a few points move from gate to gate). Started again, each cross keeps one set of its lines (Queens kept 7 after five starts before I7), and their rays meet none of the start's own strip, where a plain ray meets it 3 times of 3 (Brennan's met it 3 times before I7) | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys, then knocked down before R and before a put-back onto the penalty loop; the race's order (I7) | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 25.0 s each, the loop in 109.3 s with no falls, stopping within 4 m of the mat, 168 bpm on arrival and 133 at the bout's end, finishing in 7:40.4, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 5 of 5 prone and 3 of 5 standing, two penalty laps, 7:08.43 (4 of 5 and 5 of 5 in 6:44.15 before I21; 4 of 5 twice and 7:09.75 before each bout let the breath go, I1). On the snowboard, 5 of 5 and 4 of 5, 6:50.18 with no falls. Knocked down twice, 2 falls counted of 2 and the result says "2 falls" (0 before I7, and no count shown). No script but `biathlon.gd` writes the race's fields (7 writes in `ride.gd` before I7), the ride is on the mat on exactly the frames the race is (85,445 of 85,445), and once finished the race has no stance (before, an out-of-bounds read) | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
 | Secret buildings (`test_secrets.gd`, two runs, the second a new process; `secret_library.py --verify`): the Central Library's floors read back with rays against their cited figures, its walls ridden into, the whole run under the autopilot, and a find kept over a restart | Length 782 m of 800, pitch 2.00° of 2°, a level 3.00 m, Level 3 to the Spiral 16.20 m, the Living Room 15.24 m. In the door, up the elevator, down the Spiral and out on skis and on the board, with no wall hit and no fall. The find survives a restart: the door stays open, and the menu offers the run, which the game's own ride takes up the elevator. On a free-ride (task I6) the car stands at the lobby for the next ride, goes back down in 11.4 s of its 12.1 s up, F 1 s up is refused, the ride going on to the top, and a rider in with the car still 37.1 m up waits at the door, 0.000 m moved, for the 7.4 s it takes to come down. The inside stays inside the shell, and the terrain's holes stay inside the walls (Secret buildings, above). The 4th Avenue passage is clear of the hill: 48 rays down meet its floor and 48 up its ceiling, the least clearance 3.600 m (task E3). Each building's cut reaches the drawn terrain, not only the collision: Terrain3D sends each map it changes to the GPU for its region (the library's height and control maps, Suzzallo's and the Underground's height maps), where on `main` none went | ✅ all but a look at it, which needs a display |
-| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
+| Zombie survival (`test_survival.gd`): the run as plain logic on a made map, then its rules on the city, a ride trace with and without zombies, a course mid-event, and the whole event under the autopilot | One seed gives the same kills, level and time of death twice, another different ones. At rest 8,000 spawns are within 4.8 % of even in 8 sectors, at 20 m/s 93 % are ahead, the cap of 300 holds 5:00 into the swarm, and rays of the test's own find none on water or a roof at Alki, the piers or Smith Tower. 24 walkers at a made block all go round it, and at a real block by Smith Tower 11 of 14 go round and 3 stop short, none under its roof. The rifle hits 90 % at rest and 60 % at maximum heart rate on a walker at 30 m, and each weapon's damage, pierce and area hold against a fixed crowd. 129 fields of the rider and its profile are unchanged by all 45 upgrades, and 3,600 ticks among zombies match 3,600 with none to full precision. A course pays its checkpoints and chest, leaving it costs no reset, and a shuttle drops the rider at the next start with the clock on. From 120 m up the Admiral Way cross's 23° finish, the autopilot's stop first stands 7.0 m short of the end on skis and 7.2 m on the board, inside the marker's 12 m and never past the end, and the shuttle takes the rider after 14.5 and 14.6 s; before I24 it stood 30 m past the end and took 44.2 s on skis. The whole event ends in the swarm on both riders (Zombie survival, above), and reaches the career file. A tick at the cap, its least time of three passes (Zombie survival, "Timing it on a busy machine"): 0.25 ms on average and 1.04 ms at the 99th percentile in the gate, 1.11 to 1.66 ms beside 24 busy processes and other work, where one pass alone reads 11 to 17 ms; with 3 ms more work in each tick it reads over 4 ms and fails, quiet and busy | ✅ all but the playtest, which needs a person |
 | The sun and the graphics presets (`test_settings.gd`): the sun against NOAA's published day spreadsheet (its table for 40° N, 105° W, 21 Jun 2010, at 04:00, 12:00, 14:00 and 20:00) and, over the Space Needle at the game's 20 Feb 2027, 14:00 PST, against that spreadsheet's equations and the US Naval Observatory's almanac; each preset applied, saved, read back from disk and applied again, then the viewport's, the environment's and the sun's values read back off Seattle and Mt. Baker; Medium against the scene as built | NOAA's table to 7 × 10⁻¹³°; Seattle 27.8121° up from 207.1099°, as NOAA's equations give, and from USNO 0.002° in geometric height (27.7816° to 27.7796°) and 0.006° in azimuth; 4/4 presets read back; Medium is the scene as built bar the sun's 0.42° | ✅ NOAA within 10⁻⁶°, USNO within 0.01°, every value read back |
 | Seattle's snow surface (`test_snow.gd`, task V10): `snow_mask`'s own line of shader code evaluated on every colour `50_export_engine.py`, `r50_export.py` and the landmarks paint the ground, read from those files; the splice on the shader this Terrain3D writes, run twice, and with each anchor missing or doubled; the material before, during and after, through removal, return, the V3 study and a second Seattle; two instances of one map at once, leaving in either order, a terrain freed before its surface and a copy of a dressed material; a shader that isn't there and one that changed; 81 heights across the city with the snow on and off. Seattle is loaded on High whatever the saved settings or `SKIATTLE_PRESET` say. Headless compiles no shader, so the picture needs a display | 5 snow colours at 1 and 14 others at 0; one of each include; the map's material as it was, with its parameters, every time; one collision body through six presets; heights equal | ✅ exact. With the snow put on a copy of the material instead, as before V16, it fails |
 | Tracks and powder (`test_snow_contact.gd`, task V11), read from the signal each groove sends, since headless Godot keeps no MultiMesh data: all six profiles on a rider set by hand, through a pop, the air, water, a grind, a wall ride, a crash, a walk, a respawn, a helicopter drop, a bus, a lift, a pause and a profile switch; a hard bend either way; the ring past two wraps; the game's random numbers over a ride, a respawn, a landing and a crash; the four presets switched live; the node out of the tree and back; on Seattle, the cut against the collision on a side slope, a bridge, a pier, a roof and a kicker, and the V3 study; then two rides through the `Ride` node with the tracks on and off (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | Two tracks or one at the plank's width; no groove laid off the snow or across a move; each groove 3 to 7 mm past the next one's start on the outside of a bend of 14° a groove; no random number drawn; 26,598 grooves in 12,000 slots, 4 nodes throughout; none on Low and Medium; -0.004 to 0.030 m over the collision; the ride's trace identical over 3,962 ticks | ✅ the trace to the last digit |
