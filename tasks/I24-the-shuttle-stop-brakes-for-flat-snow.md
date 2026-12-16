@@ -1,7 +1,6 @@
 # I24: The shuttle stop brakes for flat snow
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
 Needs: I21
 Branch: night/I24-the-shuttle-stop-brakes-for-flat-snow
@@ -39,12 +38,27 @@ past the end the rider stops), the README's Zombie survival figures that move.
 
 ## Done when
 
-- [ ] `test_survival.gd`'s course mid-event stops the rider on the Admiral Way cross within `Survival.SHUTTLE_R_M` of
+- [x] `test_survival.gd`'s course mid-event stops the rider on the Admiral Way cross within `Survival.SHUTTLE_R_M` of
   its end, on skis and on the board, and prints the overshoot.
-- [ ] `tools/validate.sh --only survival` passes, with the README's survival figures that moved updated.
+- [x] `tools/validate.sh --only survival` passes, with the README's survival figures that moved updated.
 
 ## Comments
 
 ### 2026-12-14
 
 Filed by I21. The review's probe for these rides, `shuttle_end.gd`, was scratch and isn't kept.
+
+### 2026-12-15
+
+Closed by I24's PR. `survival_ride.gd`'s `stop_m()` reckons the stop down the pitch from the rider to the line's end,
+g (μ cos θ − sin θ) as `Autopilot.carry_back()` has it, with the air's k v² from `Rider._drag()` standing (0097acf).
+Where that pitch is steeper than atan μ (34° on skis and the board, 21° on the snowskate), the stop brakes as for flat
+snow and the rider runs on past the end; the stop lets go only outside the marker, measured straight to the end
+(5a0c37d, from the ride review). `test_survival.gd`'s course mid-event rides the cross from 120 m before its end: on
+skis it brakes 64.1 m out at 19.9 m/s and first stands 7.0 m short of the end, on the board 62.4 m out at 19.5 m/s and
+7.2 m short, never past it, and the shuttle comes after 14.5 and 14.6 s, where `main` stood 30.2 and 29.0 m past and
+took 44.2 and 43.2 s. `tools/validate.sh --only survival` passes on 5a0c37d (288.0 s; seed 13 survives 11:30.2 on
+skis and 11:30.9 on the board, silver both, the README's table), and `tools/validate.sh quick` (130 s). `make rides`
+doesn't apply: `test_runs.gd` never rides a survival. The ride review rode each of the 21 city courses' ends on
+skis, the board and the snowskate: skis and the board first stand 3.3 to 8.6 m from the end with one stop; its
+snowskate finding is fixed as far as the chatter and the rest is task I25; the README is updated (6af2299, 5a0c37d).
