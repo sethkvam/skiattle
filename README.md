@@ -5467,7 +5467,7 @@ Known limits:
   against 21.7, Elevator Shaft 11.8 against 9.2 and the Interlaken ravine 64.7 against 58.6, none near its time limit.
   The lips do it, not the steering: I18's lips alone ride Left Angle Trees in 33.0 s and Faith's Slide in 22.4 s, and
   the old lips with I18's steering in 23.6 and 13.3 s. The race rivals read the same lips and are slower too, on First
-  Hill by 8.5–11.0 s (Races, above).
+  Hill by 6.2–11.0 s (Races, above).
 - Steered by its track, the autopilot follows the normal of the triangle under it, so its steer flips at Terrain3D's
   facet edges: down The Canyon on skis 77 reversals of more than 0.4 in a tick against 8 before I18. Its dodge keeps
   its side only while its cast meets the trunk, and in the city it changed sides on one trunk 14 times within 2–15
