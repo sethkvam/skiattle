@@ -58,6 +58,7 @@ BUGS = {
     "I22": "at a face met at a slant the rider jitters along it and never counts as stuck",
     "I23": "the brake's slack brings the snowskate into tight turns over its plan, and it runs wide",
     "I24": "the survival's shuttle stop brakes for flat snow and overshoots a steep finish",
+    "I25": "the snowskate's shuttle stop runs 60 m past the Admiral Way cross's end",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",
