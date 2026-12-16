@@ -269,7 +269,7 @@ class Progression:
 				return said
 			"time":
 				var t := best_time(g.map, g.course)
-				return "%s under %s, the autopilot's time, with P off%s" % [g.course, Hud.time(float(g.under_s)),
+				return "%s under %s with P off%s" % [g.course, Hud.time(float(g.under_s)),
 						" (best %s)" % Hud.time(t) if progress and t < INF else ""]
 			"score":
 				var s := best_score(g.event)
