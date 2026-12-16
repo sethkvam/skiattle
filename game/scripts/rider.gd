@@ -1093,6 +1093,12 @@ func _snap_holds(delta: float) -> bool:
 	return velocity.dot(hit.normal) <= sin(SNAP_OFF) * velocity.length()
 
 
+## The rate (rad/s) full steer turns the plank at `speed` m/s, from the profile's turn_slow at rest to its
+## turn_fast at TURN_V. The autopilot's dodge reads it to tell whether it can turn past a trunk in time.
+func turn_rate(speed: float) -> float:
+	return lerpf(profile.turn_slow, profile.turn_fast, clampf(speed / TURN_V, 0.0, 1.0))
+
+
 ## Whether `c` is a built feature with a lip (TAKEOFFS), the only snow the floor snap lets go of within its reach
 ## (_snap_holds()). The autopilot's lips read it too (autopilot.gd's _leaves()).
 static func is_takeoff(c: Object) -> bool:
@@ -1226,7 +1232,7 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 		return _changing(v, n, dt)
 	if profile.on_skins():
 		return _skin(v, n, dt)
-	var rate: float = lerpf(profile.turn_slow, profile.turn_fast, clampf(v.length() / TURN_V, 0.0, 1.0))
+	var rate := turn_rate(v.length())
 	# The plank turns no faster than its edges can bring the speed round with it, v·rate ≤ what they
 	# hold; a rider doesn't pivot a loose deck out from under itself by leaning harder.
 	var hold: float = profile.edge_hold * G * maxf(n.y, 0.0)
@@ -1845,7 +1851,7 @@ func _pose(delta: float) -> void:
 	p.manual_nose = _manual_nose
 	p.popped = _popped
 	p.steer = steer
-	p.turn = steer * lerpf(profile.turn_slow, profile.turn_fast, clampf(velocity.length() / TURN_V, 0.0, 1.0))
+	p.turn = steer * turn_rate(velocity.length())
 	p.charge = charge / CHARGE_S
 	p.air_s = air_s
 	p.air_pitch = _air_pitch

@@ -106,6 +106,8 @@ var _face_n := Vector3.ZERO  # height of its top (_find_step())
 var _face_top := 0.0
 var _clock := 0.0  # the rider's clock on its last frame: place() starts it again, so a smaller one is a put-back
 var _rejoin := false
+var _dodging := 0.0  # the way _dodge() steers round the obstacle its cast meets, kept while the cast meets it
+var _dodged := []  # that obstacle: [collider id, shape index]
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _takeoff := PackedByteArray()  # 1 where that snow is a takeoff's (Rider.is_takeoff())
 ## The snow every RES under the line (_snow), then the terrain k m beside it for k from -BESIDE_M to BESIDE_M but 0
@@ -185,7 +187,7 @@ func drive(r, delta: float) -> void:
 		track.y = 0.0
 	var ang: float = track.normalized().signed_angle_to(want.normalized(), Vector3.UP)
 	r.steer = clampf(-ang * STEER_GAIN, -1.0, 1.0)
-	var dodge := _dodge(r, spd)
+	var dodge := _dodge(r, spd, want)
 	if dodge != 0.0:
 		r.steer = dodge
 	# A pond skim takes all the speed there is: no braking on the water (it would only sink the
@@ -344,10 +346,24 @@ func _lips(u: float) -> float:
 	return lip
 
 
-## Returns full steer (-1 left, 1 right) away from an upcoming tree trunk or lift tower, or 0.
-## Casts a body-wide sphere at chest height over LOOK_S of travel.
-func _dodge(r, spd: float) -> float:
+## Returns full steer (-1 left, 1 right) round an upcoming tree trunk or lift tower, or 0.
+## Casts a body-wide sphere at chest height over LOOK_S of travel. It passes on the side of the trunk the aim lies on
+## (`want`), the line's side, which the pipeline clears of trunks (2 m at the ski areas, r40_runs.py's CLEAR_M; 0.6 m
+## past a trunk's radius in the city, 51_runs.py's CLEAR), unless that side lies across the trunk's bearing and a full
+## turn can't swing the path past it, the ball's width to spare, before the trunk: then it passes on the near side.
+## A full turn swings the plank at rate w, and the path follows it at the edges' grip g (rider.gd takes 1 - e^-g·dt of
+## the speed across the plank out each frame), so by a trunk t ahead the path's bearing reaches
+## w·(t/2 - 1/g + (1 - e^-gt)/(g²t)): 9° for the board 4.9 m short of a trunk at 15 m/s, where w·t/2 without the lag
+## says 17°. It keeps the side while its cast meets the same trunk; kept until the cast was clear, it carried skis on
+## the High Point fall line from a trunk left of the line at 322 m into one 0.2 m right of it at 314 m.
+## Steering away from the trunk every time sent the rider off the line wherever a trunk stood dead ahead and the line
+## turned the other way: at the Interlaken ravine's turn onto the boulevard at 534 m, past a trunk 4 m outside it and
+## off the ravine's edge (I18). Chosen afresh every frame, the two sides took turns where the aim swung across a trunk
+## by the line (the Highland Park fall line at 273-278 m). Passing on the far side of a trunk beside the line, skis on
+## the High Point fall line came back across it to the line once the cast was clear and hit it at 3,458 m at 13 m/s.
+func _dodge(r, spd: float, want: Vector3) -> float:
 	if not r.on_snow or spd < 4.0:
+		_dodging = 0.0
 		return 0.0
 	var dir := Vector3(r.velocity.x, 0.0, r.velocity.z).normalized()
 	var ball := SphereShape3D.new()
@@ -361,16 +377,34 @@ func _dodge(r, spd: float) -> float:
 	var space: PhysicsDirectSpaceState3D = r.get_world_3d().direct_space_state
 	var free := space.cast_motion(q)
 	if free.is_empty() or free[1] >= 1.0:
+		_dodging = 0.0
 		return 0.0
 	q.transform.origin += q.motion * free[1]
 	q.motion = Vector3.ZERO
 	var hit := space.get_rest_info(q)
 	if hit.is_empty():
+		_dodging = 0.0
 		return 0.0
 	var what := Rider.collider_name(instance_from_id(hit.collider_id))
 	if what != "TreeCollision" and not what.begins_with("lifts"):
+		_dodging = 0.0
 		return 0.0
-	return -1.0 if (hit.point - r.global_position).dot(dir.cross(Vector3.UP)) > 0.0 else 1.0
+	var key := [hit.collider_id, hit.shape]
+	if _dodging != 0.0 and key == _dodged:
+		return _dodging
+	_dodged = key
+	var to_hit: Vector3 = hit.point - r.global_position
+	to_hit.y = 0.0
+	var at_hit := dir.signed_angle_to(to_hit, Vector3.UP)  # + left
+	var clear := atan(2.0 * ball.radius / maxf(to_hit.length(), 0.1))  # the turn past the trunk's far side
+	var side := 1.0 if dir.signed_angle_to(want, Vector3.UP) >= at_hit else -1.0  # the trunk's side the aim lies on, + left
+	var t := maxf(to_hit.length() / spd, 1e-3)
+	var g: float = minf(r.profile.grip, r.profile.grip_heel)
+	var reach: float = r.turn_rate(spd) * (t / 2.0 - 1.0 / g + (1.0 - exp(-g * t)) / (g * g * t))
+	if side == signf(at_hit) and absf(at_hit) + clear > reach:
+		side = -side
+	_dodging = -side
+	return _dodging
 
 
 ## Detects whether the rider is stalled against a climbable step with clear headroom and
