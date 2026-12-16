@@ -172,7 +172,18 @@ func drive(r, delta: float) -> void:
 	want.y = 0.0
 	if want.length() < 0.01:
 		return
-	var ang: float = r.heading.signed_angle_to(want.normalized(), Vector3.UP)
+	# It steers the way the plank goes. On snow where its edges hold, that is its heading laid in the snow's
+	# plane (rider.gd's fwd), which on a tilted floor points nearer across the slope than the heading: steered
+	# by the heading, the rider held a line metres up the slope from it, 2.5-3 m up Greg's Gulch's wall at
+	# 26 m/s on the board, past the 2 m a line is cleared of trees (I18). Where its edges can't hold the pull
+	# across (the snowskate's past 19.3°), it slides wherever the slope takes it and the heading is all there
+	# is to steer by: steered by the track there, braking 30° across 40° the snowskate ran 11.9 m off its
+	# line and was still 8.2 m short of the limit 8 s on (test_contracts.gd).
+	var track: Vector3 = r.heading
+	if r.on_snow and r.ground_normal.y * r.profile.edge_hold >= sqrt(1.0 - r.ground_normal.y ** 2):
+		track -= r.ground_normal * r.heading.dot(r.ground_normal)
+		track.y = 0.0
+	var ang: float = track.normalized().signed_angle_to(want.normalized(), Vector3.UP)
 	r.steer = clampf(-ang * STEER_GAIN, -1.0, 1.0)
 	var dodge := _dodge(r, spd)
 	if dodge != 0.0:
