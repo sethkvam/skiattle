@@ -1,7 +1,6 @@
 # I18: The autopilot's lips where the rider leaves the snow
 
-State: open
-Status: blocked
+State: closed
 Lane: Rider
 Needs: I12
 Branch: night/I18-the-autopilot-s-lips-where-the-rider-leaves-the-snow
@@ -63,8 +62,8 @@ back), `game/tools/test_contracts.gd` (its `KNOWN` entries for I18).
 
 ## Done when
 
-- [ ] `test_contracts.gd`'s lip claims that name I18 hold on every profile, and their `KNOWN` entries are gone.
-- [ ] `make rides` passes with no more falls than `main` on either profile; `tools/ride_trace.sh compare` names each
+- [x] `test_contracts.gd`'s lip claims that name I18 hold on every profile, and their `KNOWN` entries are gone.
+- [x] `make rides` passes with no more falls than `main` on either profile; `tools/ride_trace.sh compare` names each
   run that changed, and the ride review is answered.
 
 ## Comments
@@ -73,3 +72,18 @@ back), `game/tools/test_contracts.gd` (its `KNOWN` entries for I18).
 
 Filed by I12. The rollover at 8 m/s already holds, by 0.01 m: with drag its flight lands at 0.49 m against `LIP_TOL`'s
 0.5. It came out of `KNOWN`, and will fail again if the drag or the flight changes it by more.
+
+### 2026-12-16
+
+Closed by ead5bf3 (lips read only where the rider leaves the snow, on the line and 4 m either side of it), 0f7b440
+(steering by the way the plank goes), aee2fb3 (the dodge's side) and a7f2667 (the README, and tasks I26, I27, I28 and J2
+for what it leaves). `test_contracts.gd`: 117 claims, 117 hold, 0 known, in 26.1 s. `make rides`: quick ok in 119 s,
+then 11 steps passed in 459 s at a load of 10 (45/45, 75/75 and 139/139 on skis and the board, the city's 21 on each,
+the start and order checks), with 10 falls on skis and 10 on the board. Traced with `tools/ride_trace.sh` against `main`
+at 6028731, every run passes on skis and the board and every run moved; falls 14 → 10 on skis and 14 → 10 on the board,
+though four runs began to fall (Queens on both, Kinnear Park's two lines on both, Lower Canuck's on the board; task
+I26). The other steps that ride the autopilot pass: features, wall_rides, grinds, events, net, spot_book, progression,
+progression_restart, biathlon, secrets and secrets_restart on 2026-12-15, and survival, rivals, banked_slalom,
+resort_events, free_ride, snow_contact (and off, same), sound (and off, same), resort_winter (and off, same), bus,
+walker, heli and one_look on 2026-12-16 (18 steps in 957 s). The ride review's seven findings are answered in the PR:
+three are new tasks (I26, I27, I28), and the README names them.
