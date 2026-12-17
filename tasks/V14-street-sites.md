@@ -1,7 +1,7 @@
 # V14: Export safe street detail sites for Seattle
 
 State: open
-Status: blocked
+Status: ready-for-human
 Lane: City map
 Needs: V3
 Branch: chore/v3-rollout-review
@@ -155,3 +155,8 @@ Closes the fourth box. On `chore/v3-rollout-review`, built again from the merged
   `building_id` 222,428; class 222,428; colour 222,428; all three on one wall triangle 222,428 (100 %). Roofs: a mesh roof within
   0.15 m of the roof's height under its middle 141,158 of 141,158, ID and class 141,158 (100 %). The script was run from the
   scratchpad (it parses `game/assets/buildings/*.glb`, 4,775,090 wall and 1,835,820 roof triangles, 12 s) and isn't kept.
+
+### 2026-12-16
+
+Set to `ready-for-human` at the owner's request. Every **Done when** box is ticked; what is left is V3's display
+review, on `chore/v3-rollout-review`. As `blocked` it held the City map lane and kept R8 from running.
