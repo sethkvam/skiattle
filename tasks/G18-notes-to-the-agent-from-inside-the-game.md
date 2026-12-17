@@ -32,8 +32,9 @@ camera again after a fix.
 - [x] F1 on a ride opens the window on a picture without the window in it, and typing steers nothing (`test_dev_chat.gd`).
 - [x] Send asks the launcher with the note's id and branch alone, signed; a refusal keeps the note and the next try sends the same one; the reply shows in the game (`test_dev_chat.gd`).
 - [x] The window, the mark and the reply read on a display.
-- [ ] A note sent from the game starts an agent through each launcher, in a worktree on the branch played from, and its reply shows in the game.
-- [ ] `tools/validate.sh quick` and the steps that load the same autoloads or read the same keys pass (`dev_chat`, `settings`, `bus`, `sound`, `sound_off`, `sound_same`, `free_ride`, `map_labels`).
+- [x] An agent on Claude and one on Codex, started on a note from the game in a worktree on the branch played from, read it and reply (`docs/GAME_NOTES.md`).
+- [ ] Each launcher starts its agent when its button is pressed in the game.
+- [x] `tools/validate.sh quick` and the steps that load the same autoloads or read the same keys pass (`dev_chat`, `settings`, `bus`, `sound`, `sound_off`, `sound_same`, `free_ride`, `map_labels`).
 - [ ] The owner sends a note from a real session, and it comes back fixed.
 
 ## Comments
@@ -43,3 +44,15 @@ camera again after a fix.
 Built on `feat/in-game-chat-feedback`. A scripted ride on the Mac's display at 1920 × 1080 drew the window, the mark and
 the reply, and found two faults the headless check had passed: the reply's box sat above the top of the screen (the check
 now tests where it is drawn), and sending froze the ride for 1.06 s while it wrote PNGs (28 ms as JPEGs).
+
+### 2026-12-17
+
+The session that had to listen is gone: the window's two buttons ask a launcher, and each note gets an agent of its own.
+
+Checks: `validate: ok (quick) in 114 s` and `validate: partial: 8 steps passed in 192 s`. A note from a scripted ride on the
+Mac's display, with a question in it, was given to one agent on Claude and one on Codex, each launched by hand the way a
+launcher does it. Each read the note and its marked picture and replied within 35 s.
+
+For the owner: each launcher thread needs its line from `docs/GAME_NOTES.md`, "Setting a computer up", once, since it reads
+a secret. Then play from this branch (`make play`), press F1 on something that looks wrong, mark it, write a line and press
+Send. Tick the box about the buttons once each has started its agent, and the last once a note has come back fixed.

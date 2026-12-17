@@ -107,6 +107,7 @@ def main():
         line = {"note": args.id, "at": datetime.datetime.now().isoformat(timespec="seconds"), "text": args.text}
         with open(inbox / "replies.jsonl", "a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        print(f"replied to {args.id}")
 
 
 if __name__ == "__main__":
