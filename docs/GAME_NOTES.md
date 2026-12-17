@@ -11,13 +11,16 @@ The first section is for that agent, and the second for setting a computer up to
    of view, as `game/tools/capture.gd` takes one), the rider, the run and the settings. Your worktree starts from the
    branch the game ran from, or from `origin/main` when that was `main`. The checkout the note names may hold changes that
    aren't committed: look with `git -C <checkout> status --short`, and change nothing there.
-2. **Do what it asks.** A question gets an answer. A fault gets its cause found and fixed, under the rules in `AGENTS.md`,
-   with the checks "The gate" there asks for; at most four Godot processes at once, since the owner is playing on this
-   computer. If it needs more than one session, write the task file instead (`tasks/README.md`).
-3. **Commit** to your branch. Push nothing yet.
+2. **Do what it asks.** A question gets an answer. For a fault, run `tools/link_main_data.sh` first (about 2 s): your
+   worktree starts without the maps, and neither the game nor its checks run without them. Then find the cause and fix it
+   under the rules in `AGENTS.md`, with the checks "The gate" there asks for; at most four Godot processes at once, since
+   the owner is playing on this computer. If it needs more than one session, write the task file instead
+   (`tasks/README.md`).
+3. **Commit** what you changed to your branch. Push nothing yet.
 4. **Reply in the game:** `python3 -I tools/game_chat.py reply <id> "..."`. It shows for 10 s over a ride, so two short
-   sentences: what you changed or found, and the command that plays it, `make -C <your worktree> play`. If you need to
-   know something first, ask it the same way. End your turn with the fuller account in the thread, where the owner answers.
+   sentences: what you changed or found and, if you changed the game, the command that plays it,
+   `make -C <your worktree> play`. If you need to know something first, ask it the same way. Codex has to ask to write
+   outside its sandbox here. End your turn with the fuller account in the thread, where the owner answers.
 5. **Open the PR once the owner says it looks right**, as `tasks/README.md` describes. They merge it.
 
 ## Setting a computer up
