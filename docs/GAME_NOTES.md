@@ -2,7 +2,7 @@
 
 While playing, the owner presses F1, marks the picture, writes a line and presses Send to Claude or Send to Codex
 (README, "Notes to an agent from inside the game"). Each note starts one agent, in a T3 thread and a worktree of its own.
-The first section is for that agent. The second sets a computer up to start them.
+The first section is for that agent, and the second for setting a computer up to start them.
 
 ## If a note started you
 
@@ -31,16 +31,22 @@ The request holds the note's id and the branch, and nothing else. The words and 
 the owner wrote. The addresses and the secrets are in `launchers.json` there, readable by the owner's account alone. Keep
 both out of commits, PRs and issues: this repository is public.
 
-For each launcher, with its name in the place of `claude` and `Claude`:
+For each launcher, the owner starts a T3 thread in the project's own checkout, with the model its agents should have, titled
+"Game note launcher · Claude" (or Codex), and sends it this line. It has to come from the owner: the step reads a secret,
+and Claude's auto mode refuses that when another agent asks for it.
 
-1. `python3 -I tools/game_chat.py launcher claude` makes the secret and prints it.
-2. Start a T3 thread in the project's own checkout with the model its agents should have, titled
-   "Game note launcher · Claude".
-3. From inside that thread, since only the thread itself can bind a schedule to it, create a scheduled task, "Skiattle: game
-   note (Claude)", bound to the thread and with a fresh session for each run. Its schedule is a webhook, with the signature in
-   the header `X-Skiattle-Signature`, as hex after `sha256=`, with that secret, and `maxDeliveryAgeMinutes` 60. Its prompt is
-   the one below.
-4. `python3 -I tools/game_chat.py launcher claude --url <the webhook's address>`.
+> Set yourself up as the Claude launcher: follow "Setting a computer up" in docs/GAME_NOTES.md. You may read the
+> launcher's signing secret and store the webhook's address.
+
+The thread then does this, with its own name in the place of `claude` and `Claude`:
+
+1. `python3 -I tools/game_chat.py launcher claude` makes the secret, or finds the one made before, and prints it. Leave it
+   out of replies.
+2. Create a scheduled task, "Skiattle: game note (Claude)", bound to this thread and with a fresh session for each run. Its
+   schedule is a webhook, with the signature in the header `X-Skiattle-Signature`, as hex after `sha256=`, with that
+   secret, and `maxDeliveryAgeMinutes` 60. Its prompt is the one below. If the thread made the task before, use that one.
+3. `python3 -I tools/game_chat.py launcher claude --url <the webhook's address>`. T3 shows the address to this thread alone,
+   when it makes the task; later it is in T3's settings.
 
 ```
 Skiattle's game sent a signed request to start an agent on a note the owner wrote while playing.
