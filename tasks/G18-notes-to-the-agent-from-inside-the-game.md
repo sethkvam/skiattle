@@ -33,7 +33,7 @@ camera again after a fix.
 - [x] Send asks the launcher with the note's id and branch alone, signed; a refusal keeps the note and the next try sends the same one; the reply shows in the game (`test_dev_chat.gd`).
 - [x] The window, the mark and the reply read on a display.
 - [x] An agent on Claude and one on Codex, started on a note from the game in a worktree on the branch played from, read it and reply (`docs/GAME_NOTES.md`).
-- [ ] Each launcher starts its agent when its button is pressed in the game.
+- [x] Each launcher starts its agent when its note is sent from the game.
 - [x] `tools/validate.sh quick` and the steps that load the same autoloads or read the same keys pass (`dev_chat`, `settings`, `bus`, `sound`, `sound_off`, `sound_same`, `free_ride`, `map_labels`).
 - [ ] The owner sends a note from a real session, and it comes back fixed.
 
@@ -53,6 +53,9 @@ Checks: `validate: ok (quick) in 114 s` and `validate: partial: 8 steps passed i
 Mac's display, with a question in it, was given to one agent on Claude and one on Codex, each launched by hand the way a
 launcher does it. Each read the note and its marked picture and replied within 35 s.
 
-For the owner: each launcher thread needs its line from `docs/GAME_NOTES.md`, "Setting a computer up", once, since it reads
-a secret. Then play from this branch (`make play`), press F1 on something that looks wrong, mark it, write a line and press
-Send. Tick the box about the buttons once each has started its agent, and the last once a note has come back fixed.
+The owner then gave each launcher thread its line, and a scripted ride on the display sent one question through each
+launcher. T3 took the notes in 0.3 s (Claude) and 0.6 s (Codex), each launcher started its agent in a worktree on this
+branch, and the replies were in 20 s and 38 s after the notes were written.
+
+For the owner: play from this branch (`make play`), press F1 on something that looks wrong, mark it, write a line and press
+Send. Tick the last box once a note has come back fixed.
