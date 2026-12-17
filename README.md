@@ -230,8 +230,8 @@ the other 13 courses ride as they did on every tick, on all three profiles:
 Pike Street's new fall is the drop from MarketFront's terrace onto the Overlook Walk, 4.7 m in the engine over 6 m of
 line between two of `market.py`'s decks. On `main` the rider flew it too and landed at 2.67 m EFH on skis and 2.71 m on
 the board, sliding down the ground the old shelf had raised under the terrace's edge; without that ground it lands on
-the walk's deck at 4.2 m, gets up and finishes, and the board then rides the Salish Steps without its fall there. Task F4
-takes the drop. Kinnear Park's landing at 269 m on the board and the Interlaken ravine's on R5's terrace were task R7's,
+the walk's deck at 4.2 m, gets up and finishes, and the board then rides the Salish Steps without its fall there. The drop
+stays on purpose: it is the models' own, and the owner kept it (task F4, 2026-12-16). Kinnear Park's landing at 269 m on the board and the Interlaken ravine's on R5's terrace were task R7's,
 below.
 
 **Kinnear Park's sidewalk on 7th Avenue West (task R7).** On F3's ground, started at 11 heights over the snow (0.05 to

@@ -1,7 +1,7 @@
 # R8: The Interlaken ravine's landing on R5's terrace
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Lane: City map
 Needs: R7
 Branch: -
@@ -37,10 +37,15 @@ So the landing needs a ground that lands every start the same way and still slow
 that meets the pitch where the rider is (inside the bend), or an autopilot that reads the steepening as a lip at the
 speed it reaches it. Each is a guess until a sweep shows it.
 
+**The owner's call (2026-12-16): change the terrain.** Fix it in the ground: a grade over the footway's last pitch and
+R5's terrace that lands every start the same way, and still slows the rider for the steps below. Leave the line and the
+autopilot as they are. R7's one grade over the landing zone alone moved the falls to the steps, so sweep the grade's
+extent and profile, from the pitch at 509 m to the steps at 529–544 m, with R7's start heights.
+
 ## Touches
 
-`pipeline/51_runs.py` (the Interlaken ravine's line or grades, with the city rebuild its PR names) or
-`game/scripts/autopilot.gd`. Either can move a ride: `make rides` and the ride review.
+`pipeline/51_runs.py` (the Interlaken ravine's grades), with the city rebuild its PR names. It moves a ride:
+`make rides` and the ride review.
 
 ## Done when
 
@@ -57,3 +62,8 @@ run time with two edits: `rider.place(course.start_at(0.0), …)` became
 `rider.place(course.point_at(0.0) + Vector3.DOWN * (Course.LINE_OVER_M - h), …)` for the start height `h`, and the
 results' `"falls": falls, "slides": slides}` gained every landing, `rider.landings` with `course.locate(l.pos).s`, `efh`,
 `speed` and `result`. 11 heights on 2 profiles over 4 runs took 146 s at 4 jobs.
+
+### 2026-12-16
+
+Triaged by the owner: change the terrain, not the line or the autopilot. `ready-for-agent`, with **Touches** narrowed to
+`51_runs.py`'s grades.
