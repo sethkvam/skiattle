@@ -1,7 +1,7 @@
 # F4: Pike Street's drop off MarketFront's terrace
 
-State: open
-Status: needs-triage
+State: closed
+Status: wontfix
 Lane: City map
 Needs: F3
 Branch: -
@@ -36,3 +36,9 @@ MarketFront), with the city rebuild its PR names. Either moves a ride: `make rid
 
 Filed from F3 (`night/F3-end-groom-s-levelled-bands`), whose rides found it. `needs-triage`, so the dispatcher waits for
 the owner.
+
+### 2026-12-16
+
+The owner's call: keep the drop. MarketFront's terrace and the Overlook Walk stay 4.7 m apart at the line, as the models
+build them, and the fall at 1,916–1,918 m stays: the rider gets up and finishes, which the ride test allows. Closed as
+`wontfix` with its boxes unticked; the README says the drop stays on purpose.
