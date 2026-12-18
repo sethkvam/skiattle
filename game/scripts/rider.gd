@@ -593,6 +593,7 @@ func _physics_process(delta: float) -> void:
 			wall = get_slide_collision(i)
 			break
 	if wall and _can_ride_wall(wall, v):
+		_flight_n = Vector3.ZERO
 		_start_wall_ride(wall, v)
 		_pose(delta)
 		return
@@ -1166,26 +1167,35 @@ func _ray(from: Vector3, to: Vector3) -> PhysicsRayQueryParameters3D:
 	return PhysicsRayQueryParameters3D.create(from, to, collision_mask, [get_rid()])
 
 
-## The slope through the nosings of a flight of built steps that goes down along `way` (level) under the soles at `at`,
-## on whose `tread` they are: [its normal, the nosing just passed], or [] where there is none.
+## The slope through the nosings of a flight of built steps that goes down along `way` (level), or down to a side of it,
+## under the soles at `at`, on whose `tread` they are: [its normal, the nosing just passed], or [] where there is none.
 func _flight_under(at: Vector3, way: Vector3, tread: Dictionary) -> Array:
 	if not _is_tread(tread):
 		return []
 	var space := get_world_3d().direct_space_state
 	var y: float = tread.position.y
 	var low := Vector3(at.x, y + STEP_ASIDE, at.z)
-	var riser := space.intersect_ray(_ray(low, low - way * STEP_TREAD))
-	if riser.is_empty() or absf(riser.normal.y) > 0.2:
+	var down := Vector3.ZERO
+	var nosing := Vector3.ZERO
+	var side := way.cross(Vector3.UP)
+	for back: Vector3 in [-way, side, -side]:  # the riser is behind, or beside a rider who goes down nearly along it
+		var riser := space.intersect_ray(_ray(low, low + back * STEP_TREAD))
+		if riser.is_empty() or absf(riser.normal.y) > 0.2:
+			continue
+		down = Vector3(riser.normal.x, 0.0, riser.normal.z).normalized()
+		if down.dot(back) > 0.0:
+			down = -down
+		var over: Vector3 = riser.position - down * STEP_ASIDE
+		var top := space.intersect_ray(_ray(Vector3(over.x, y + FLOOR_SNAP + SAFE_MARGIN + STEP_ASIDE, over.z), over))
+		if down.dot(way) >= 0.0 and not top.is_empty() and _is_tread(top) and top.position.y - y >= STEP_MIN:
+			nosing = Vector3(riser.position.x, top.position.y, riser.position.z)
+			break
+		down = Vector3.ZERO
+	if down == Vector3.ZERO:
 		return []
-	var down := Vector3(riser.normal.x, 0.0, riser.normal.z).normalized()
-	if down.dot(way) < 0.0:
-		down = -down
-	var over: Vector3 = riser.position - down * STEP_ASIDE
-	var top := space.intersect_ray(_ray(Vector3(over.x, y + FLOOR_SNAP + SAFE_MARGIN + STEP_ASIDE, over.z), over))
-	if top.is_empty() or not _is_tread(top) or top.position.y - y < STEP_MIN:
-		return []
-	var nosing := Vector3(riser.position.x, top.position.y, riser.position.z)
 	var run := (low - nosing).dot(down)
+	var ahead := space.intersect_ray(_ray(low, low + down * STEP_TREAD))
+	var wall: float = INF if ahead.is_empty() else (ahead.position - low).dot(down)
 	var x := 0.0
 	while run + x < STEP_TREAD:
 		x += STEP_MIN
@@ -1197,6 +1207,8 @@ func _flight_under(at: Vector3, way: Vector3, tread: Dictionary) -> Array:
 			var edge := space.intersect_ray(_ray(q, q - down * 2.0 * STEP_MIN))
 			if not edge.is_empty():
 				x = (edge.position - low).dot(down)
+			if x > wall - STEP_ASIDE:
+				return []  # the tread ends at a wall: a channel, not a flight
 			var n := (down * (nosing.y - y) + Vector3.UP * (run + x)).normalized()
 			return [n, nosing] if n.y >= cos(floor_max_angle) else []
 	return []
