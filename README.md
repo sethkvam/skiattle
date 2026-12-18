@@ -1429,11 +1429,38 @@ known limits:
 - **A riser of up to 0.6 m keeps the snap's hold.** With snow in reach past a curb or a stair, the snap holds the rider
   down onto the corner as before (no let-go off a 0.59 m riser at 3–24 m/s, `test_rider_physics.gd`). The Salish
   Steps' 0.5965 m risers are within it by 3.5 mm: `market.py` builds them to at most `FLOOR_SNAP`, and
-  `tools/check_copies.py` now holds that number to the rider's. Down a flight like theirs, which frame the body spends on
-  each nosing still decides how much speed it keeps, as it did before I13 (task I19).
+  `tools/check_copies.py` now holds that number to the rider's. A flight of such risers rides as a slope (next).
 - **Slow, the corner still turns it.** Under 3 m/s two frames' travel falls short of the 0.11 m round the corner that
   the safe margin reaches: at 2 m/s the rider leaves 3.8° down, and at 1.5 m/s 23°. Under √(g r) = 1.7 m/s a 0.3 m body
   rolls over a sharp edge rather than leaving it.
+
+Down a flight of built steps the rider rides the slope through the nosings (task I19), as it rides the city's other
+stairs, which the terrain's 2 m grid already draws as slopes. A body 0.3 m round reads a nosing as a floor of 0 to 55°,
+and from 0.25 m past the corner it meets no floor at all until the next tread, so which frame met which corner decided
+the speed: down 24 of the Salish Steps' 0.5965 m risers on 0.62 m treads, from 16 starts 1 cm apart, the board's speed 1 s
+past the edge lay 2.3 m/s apart at 3 m/s, 8.2 at 5.15 m/s with 5 falls, and 9.3 at 8 m/s with 14. Now rays find the
+nosing behind the soles and the next one ahead, the body's round end keeps to the plane through the two, and the pull, the
+edges and the landing read that plane's normal. From the same starts the speeds lie 0.11 m/s apart: 8.84–8.95 m/s from 3,
+11.08–11.18 from 5.15 and 13.82–13.92 from 8, with no fall, on skis and the board alike (`test_rider_physics.gd`). Let go
+0.3 m over the flight at 4 m/s, from 12 places, the rider lands clean at 0.36–0.61 m EFH; before, at 0.20–3.87 m, and 9 of
+the 12 crashed. The tilt of such a landing is read off the tread, which is level, not off the nosing's corner: a fall at
+0.05 m EFH was one only by the corner's normal. What counts as a flight, and its known limits:
+
+- **Risers of 0.1–0.62 m and treads of up to 0.95 m, level within 3.6°, down a slope of at most 55°.** The least riser is
+  the building code's (4 in, IBC 1011.5.2), under which a seam in a deck would read as a step; the most is the floor snap's
+  reach. The deepest tread is a choice: a landing deeper than that is ridden as the level floor it is. Past 55°, the
+  steepest floor the rider stands on, the steps ride as before.
+- **Steep steps are fast.** The Salish Steps lie at 44°, and the rider gathers speed down them as down 44° snow, with no
+  loss at the nosings: nothing published says what a nosing takes off a ski.
+- **Braked, it stops on them.** A plank skidded across the fall line lies along one tread, which is level, so the pull down
+  the flight is left out while the brake is on: 5.15 m/s at the top and braked a metre past the edge, the rider stops on
+  the flight (`test_rider_physics.gd`). Standing across it without the brake, the edges hold it as on any slope.
+- **On skins the steps are climbed as before**, tread by tread (`STEP_UP`).
+- **A last riser higher than the snap reaches is a drop.** The Salish Steps end 1.32 m over the plaza's snow on Pike
+  Street's line, with a last tread 0.26 m deep (task F5), and the rider flies off it. The autopilot now takes that lip at
+  4 m/s: it read the landing's pitch across the drop, 53° on level snow, and passed a fall at 8 m/s as soft. Off a model's
+  edge it reads the snow at the foot; off the terrain's own faces, where that moves the lips of 37 more courses, it reads
+  it as before (task I29).
 
 A wall is met like a landing. Faster than 7.7 m/s into it, the speed of a fall from 3 m (and about the
 8 m/s the ride test has always counted as a crash), the skier crashes and stops where it hit. Slower,
@@ -5900,6 +5927,16 @@ EFH, a fall it didn't take before: which frame
 meets each nosing decides it, on `main`'s rider as on I13's (task I19). Pike Street takes 229.5 s on skis (228.6 s before),
 at most 5.7 m off the line (1.9 m), and 241.8 s on the board (245.0 s), 5.7 m off (2.4 m). On the snowskate, which the gate
 doesn't ride, it meets the walk at 8.5 m/s where it met it at 8.4, with the same fall.
+
+Riding a flight of steps as the slope through its nosings (task I19, 2026-12-17; Tricks, landings and crashes) moved one
+ride of the city's 21 on each profile, Pike Street's, down the Salish Steps. On `main` at 8fd4b80 the rider bounced down
+them: on skis five landings at 2,061–2,074 m, the hardest 2.73 m EFH, on the board 17 at 0.61–0.69 m and on the snowskate
+21 at 0.60–0.76 m. Now none lands on the flight at all: each rides down it on the snow at up to 7.5 m/s, with the
+autopilot braking to 5.5 m/s (4 m/s across the ground) for the drop at its foot, and lands on the plaza at 2,076 m at
+2.62 m EFH on skis, 2.69 m on the board and 2.66 m on the snowskate (1.38, 1.89 and 1.96 m before, off slower bounces):
+0.31–0.38 m under a fall, until task F5 builds the steps down to the ground. Pike Street takes 223.97 s on skis (223.85 s
+before), 244.73 s on the board (250.35 s) and 319.28 s on the snowskate (325.22 s), which fails as before, 12.4 m off the
+line, each with the falls it had: the one at 1,915–1,918 m off MarketFront's terrace, and the snowskate's into the walk.
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
