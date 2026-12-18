@@ -78,6 +78,11 @@ const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const FLOOR_SNAP := 0.6     # m, how far under it the rider keeps to the snow
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
 const RADIUS := 0.3         # m, of the body's capsule
+const STEP_MIN := 0.1       # m, the least riser of a flight of steps (codes ask for 4 in, IBC 1011.5.2); lower, a seam in a deck
+const STEP_TREAD := 0.95    # m, the deepest tread of a flight, so a plank lies over a nosing at every moment; a choice
+const STEP_LEVEL := 0.998   # the least height of a tread's normal: within 3.6° of level
+const STEP_ASIDE := 0.03    # m off a tread and a riser the rays that find them run
+const STEP_LIFT := 0.03     # m the rider may be lifted onto a flight's slope as the edge over it rounds off under the body
 const SNOW_BALL := 0.01     # m, the ball dropped to find the snow past a corner: catches a corner only that close to it
 const WALL_RIDE_V := 5.6    # m/s, the least a wall is ridden at: 20 km/h (docs/STREET_SPOT_REFERENCE.md)
 const WALL_RIDE_H := 2.0    # m of wall over the soles to ride, "a wall of 2 m or more" (the same)
@@ -241,6 +246,8 @@ var _down_s := 0.0
 var _was_jump := false
 var _launched := false
 var _let_go := false        # True while detaching cleanly past a built corner with no snow ahead.
+var _flight_n := Vector3.ZERO   # the normal of the slope through a flight of steps' nosings it rides on, zero off one ...
+var _flight_at := Vector3.ZERO  # ... and the last nosing it passed, on that slope
 var _figure_pose := RiderFigure.Pose.new()
 var _ride: Dictionary = {}  # the wall ride under way
 var _topped := false        # gone over a wall's top, and not down yet ...
@@ -368,6 +375,8 @@ func place(pos: Vector3, facing: Vector3) -> void:
 	_touch_vn = 0.0
 	_launched = false
 	_let_go = false
+	_flight_n = Vector3.ZERO
+	_flight_at = Vector3.ZERO
 	steer = 0.0
 	tuck = false
 	boost = 0.0
@@ -527,17 +536,19 @@ func _physics_process(delta: float) -> void:
 		Web.frame(self, delta)
 	if wall_riding and _ride_wall(delta):
 		_let_go = false
+		_flight_n = Vector3.ZERO
 		_pose(delta)
 		return
 	if grinding:
 		_let_go = false
+		_flight_n = Vector3.ZERO
 		_grind(delta)
 		_pose(delta)
 		return
 	_launched = false
 	var v := velocity
-	if is_on_floor() and not _left_grind:
-		v = _on_snow(v, get_floor_normal(), delta)
+	if on_floor() and not _left_grind:
+		v = _on_snow(v, floor_normal(), delta)
 	else:
 		v = _in_air(v, delta)
 	if sunk:
@@ -552,12 +563,18 @@ func _physics_process(delta: float) -> void:
 	if was_on_snow and not _launched and _step_up(ahead):
 		_pose(delta)
 		return
-	_let_go = _lets_go(was_on_snow, delta)
-	if _let_go:
+	var flight := _meets_flight(was_on_snow, delta)
+	_let_go = not flight and _lets_go(was_on_snow, delta)
+	if _let_go or flight:
 		motion_mode = MOTION_MODE_FLOATING
+	if flight:
+		velocity.y = (_flight_y(global_position + velocity * delta) - global_position.y) / delta
 	move_and_slide()
-	if _let_go:
+	if _let_go or flight:
 		motion_mode = MOTION_MODE_GROUNDED
+	if flight:
+		_keep_to_flight()
+	if _let_go:
 		# Floating, Godot leaves the velocity as it was: a wall met still takes the speed into it, as the slide does.
 		for i in get_slide_collision_count():
 			var met := get_slide_collision(i).get_normal()
@@ -568,7 +585,7 @@ func _physics_process(delta: float) -> void:
 	# Godot snaps to the floor only when the velocity points down; going up a slope, the rider
 	# would lift off by the safe margin and spend every other frame in the air. Past a kicker's lip
 	# the rider flies.
-	if was_on_snow and not is_on_floor() and not _launched and not _let_go and _snap_holds(delta):
+	if was_on_snow and not on_floor() and not _launched and not _let_go and _snap_holds(delta):
 		apply_floor_snap()
 	var wall: KinematicCollision3D = null
 	for i in get_slide_collision_count():
@@ -579,11 +596,11 @@ func _physics_process(delta: float) -> void:
 		_start_wall_ride(wall, v)
 		_pose(delta)
 		return
-	if is_on_floor():
+	if on_floor():
 		if not was_on_snow:  # touchdown: the speed into the snow, before the slide takes it out
 			_touch_v = v
-			_touch_vn = maxf(-v.dot(get_floor_normal()), 0.0)
-		velocity = _along_floor(v, get_floor_normal(), was_on_snow, wall != null)
+			_touch_vn = maxf(-v.dot(floor_normal()), 0.0)
+		velocity = _along_floor(v, floor_normal(), was_on_snow, wall != null)
 	on_water = is_on_floor() and _floor_is_water()
 	_left_grind = false
 	# Before the wall below: the rail's side or end is one until the rider locks on.
@@ -1069,6 +1086,139 @@ func balance_steer() -> float:
 	return clampf(-grind_lean * 4.0, -1.0, 1.0)
 
 
+## Whether there is a floor under the soles: the one the last slide met, or a flight of steps ridden as a slope.
+func on_floor() -> bool:
+	return is_on_floor() or _flight_n != Vector3.ZERO
+
+
+## That floor's normal: on a flight its slope's, not the tread's or the nosing's under the body.
+func floor_normal() -> Vector3:
+	return _flight_n if _flight_n != Vector3.ZERO else get_floor_normal()
+
+
+## Whether this frame takes the rider along the slope through the nosings of a flight of built steps (_flight_under()),
+## and which (_flight_n, _flight_at). Already on it, it keeps to it until a floor comes up to it: the foot's, a landing's
+## or, climbed, the top's. Riding on from the floor over it, it goes onto it where the slope comes up to its way, within
+## STEP_LIFT, and down to it as far as the snap reaches; out of the air, where it would fall through it.
+func _meets_flight(was_on_snow: bool, delta: float) -> bool:
+	var n := _flight_n
+	var at := _flight_at
+	_flight_n = Vector3.ZERO
+	if _launched or profile.on_skins():
+		return false
+	var to := global_position + velocity * delta
+	var way := n if n != Vector3.ZERO else velocity
+	way.y = 0.0
+	way = way.normalized() if way.length() > WALK_V or n != Vector3.ZERO else heading
+	var tread := _floor_under(to)
+	if tread.is_empty():
+		return false
+	var found := _flight_under(to, way, tread)
+	if found.is_empty():
+		if n == Vector3.ZERO or (to - at).dot(way) < 0.0:
+			return false
+		# Over the last tread and the ground past it the slope runs on, as long as the snap would reach that floor from it.
+		if at.y - (to - at).dot(way) * Vector2(n.x, n.z).length() / n.y - tread.position.y > FLOOR_SNAP + SAFE_MARGIN:
+			return false
+		found = [n, at]
+	_flight_n = found[0]
+	_flight_at = found[1]
+	var y := _flight_y(to)
+	var ok: bool
+	if was_on_snow:
+		ok = y <= to.y + (STEP_UP if n != Vector3.ZERO else STEP_LIFT) and y >= to.y - floor_snap_length
+	else:
+		ok = y >= to.y and _flight_y(global_position) <= global_position.y + STEP_LIFT
+	if not ok or y <= tread.position.y + safe_margin:
+		_flight_n = Vector3.ZERO
+	return _flight_n != Vector3.ZERO
+
+
+## The height of the soles over `p` with the body on the flight's slope: its lower end, a ball of RADIUS, the safe
+## margin off it.
+func _flight_y(p: Vector3) -> float:
+	var off := (p - _flight_at)
+	return _flight_at.y - (off.x * _flight_n.x + off.z * _flight_n.z) / _flight_n.y + (RADIUS + safe_margin) / _flight_n.y - RADIUS
+
+
+## After a slide along a flight: what stopped the body short of its slope, if anything did, takes it off it.
+func _keep_to_flight() -> void:
+	var dy := _flight_y(global_position) - global_position.y
+	if absf(dy) > 1e-4:
+		move_and_collide(Vector3.UP * dy)
+		if absf(_flight_y(global_position) - global_position.y) > STEP_LIFT:
+			_flight_n = Vector3.ZERO
+
+
+## What a ray down from over the soles at `at` meets within two risers under them, or {}.
+func _floor_under(at: Vector3) -> Dictionary:
+	var top := maxf(at.y, global_position.y) + RADIUS
+	var space := get_world_3d().direct_space_state
+	for aside: Vector3 in [Vector3.ZERO, Vector3(0.0013, 0.0, 0.0017)]:  # Jolt's ray can miss on an edge between two triangles
+		var from: Vector3 = Vector3(at.x, top, at.z) + aside
+		var hit := space.intersect_ray(_ray(from, Vector3(from.x, at.y - 2.0 * (FLOOR_SNAP + SAFE_MARGIN), from.z)))
+		if not hit.is_empty():
+			return hit
+	return {}
+
+
+func _ray(from: Vector3, to: Vector3) -> PhysicsRayQueryParameters3D:
+	return PhysicsRayQueryParameters3D.create(from, to, collision_mask, [get_rid()])
+
+
+## The slope through the nosings of a flight of built steps that goes down along `way` (level) under the soles at `at`,
+## on whose `tread` they are: [its normal, the nosing just passed], or [] where there is none.
+func _flight_under(at: Vector3, way: Vector3, tread: Dictionary) -> Array:
+	if not _is_tread(tread):
+		return []
+	var space := get_world_3d().direct_space_state
+	var y: float = tread.position.y
+	var low := Vector3(at.x, y + STEP_ASIDE, at.z)
+	var riser := space.intersect_ray(_ray(low, low - way * STEP_TREAD))
+	if riser.is_empty() or absf(riser.normal.y) > 0.2:
+		return []
+	var down := Vector3(riser.normal.x, 0.0, riser.normal.z).normalized()
+	if down.dot(way) < 0.0:
+		down = -down
+	var over: Vector3 = riser.position - down * STEP_ASIDE
+	var top := space.intersect_ray(_ray(Vector3(over.x, y + FLOOR_SNAP + SAFE_MARGIN + STEP_ASIDE, over.z), over))
+	if top.is_empty() or not _is_tread(top) or top.position.y - y < STEP_MIN:
+		return []
+	var nosing := Vector3(riser.position.x, top.position.y, riser.position.z)
+	var run := (low - nosing).dot(down)
+	var x := 0.0
+	while run + x < STEP_TREAD:
+		x += STEP_MIN
+		var q := low + down * x
+		if space.intersect_ray(_ray(q, Vector3(q.x, y - STEP_MIN, q.z))).is_empty():
+			if space.intersect_ray(_ray(q, Vector3(q.x, y - FLOOR_SNAP - SAFE_MARGIN, q.z))).is_empty():
+				return []  # no tread past this one: a ledge, not a flight
+			q.y = y - STEP_ASIDE
+			var edge := space.intersect_ray(_ray(q, q - down * 2.0 * STEP_MIN))
+			if not edge.is_empty():
+				x = (edge.position - low).dot(down)
+			var n := (down * (nosing.y - y) + Vector3.UP * (run + x)).normalized()
+			return [n, nosing] if n.y >= cos(floor_max_angle) else []
+	return []
+
+
+## The normal of the floor the body stands on where the soles meet it at `n`: down a flight of steps a tread's, and on a
+## built corner that of the top it is the corner of; `n` itself anywhere else.
+func _top_normal(n: Vector3) -> Vector3:
+	if _flight_n != Vector3.ZERO:
+		return Vector3.UP
+	var met := global_position + Vector3.UP * RADIUS - n * (RADIUS + safe_margin)
+	var over := met - Vector3(n.x, 0.0, n.z).normalized() * STEP_ASIDE
+	var top := get_world_3d().direct_space_state.intersect_ray(_ray(over + Vector3.UP * STEP_MIN, over + Vector3.DOWN * STEP_MIN))
+	return top.normal if not top.is_empty() and _is_tread(top) else n
+
+
+## Whether a ray's hit is on a tread: built, and level.
+func _is_tread(hit: Dictionary) -> bool:
+	var c = hit.collider
+	return hit.normal.y >= STEP_LEVEL and _built(c, c.shape_owner_get_owner(c.shape_find_owner(hit.shape)) if c is CollisionObject3D else null)
+
+
 ## Whether the floor snap should hold the rider down. It does on the terrain and on models: the 2 m
 ## grid and the relief make crests of 8–20° that nobody built, and a hop off each one costs speed at
 ## its landing. It does on rollers and berms, whose bank tilts the snow away from the velocity. On a
@@ -1252,6 +1402,9 @@ func _on_snow(v: Vector3, n: Vector3, dt: float) -> Vector3:
 	var holding := not brake and not on_water
 	var held := clampf(across, -hold, hold) if holding else 0.0
 	pull -= right * held
+	# Skidded across a flight of steps the plank lies on a tread, not over the nosings, and the tread, level, takes the pull.
+	if brake and _flight_n != Vector3.ZERO:
+		pull = Vector3.ZERO
 	v += pull * dt
 	var turn_slip := false
 	var spd := v.length()
@@ -1697,6 +1850,8 @@ func _land(v: Vector3, n: Vector3) -> Vector3:
 		if backwards:
 			yaw = 180.0 - yaw
 	var edge := tilt > LAND_TOL_DEG and _on_wall_edge()
+	if tilt > LAND_TOL_DEG and not edge:  # on a nosing or down a flight, the body stands on the treads
+		tilt = minf(tilt, rad_to_deg(body_up().angle_to(_top_normal(n))))
 	var deck_off := _deck_off_deg()
 	var why := _crash_why(tilt, yaw, deck_off, efh, edge)
 	var result := "crash" if why != "" else ("stumble" if edge else ("hard" if efh > EFH_CLEAN else "clean"))
