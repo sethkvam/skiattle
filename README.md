@@ -1441,24 +1441,37 @@ the speed: down 24 of the Salish Steps' 0.5965 m risers on 0.62 m treads, from 1
 past the edge lay 2.3 m/s apart at 3 m/s, 8.2 at 5.15 m/s with 5 falls, and 9.3 at 8 m/s with 14. Now rays find the
 nosing behind the soles and the next one ahead, the body's round end keeps to the plane through the two, and the pull, the
 edges and the landing read that plane's normal. From the same starts the speeds lie 0.11 m/s apart: 8.84–8.95 m/s from 3,
-11.08–11.18 from 5.15 and 13.82–13.92 from 8, with no fall, on skis and the board alike (`test_rider_physics.gd`). Let go
+11.08–11.18 from 5.15 and 13.82–13.92 from 8, with no fall, on skis and the board alike (`test_rider_physics.gd`). Across
+the steps, 75° off their fall line at 15 m/s, they lie 0.04–0.05 m/s apart: the riser is looked for beside the rider as
+well as behind, since behind alone its reach shrinks with the angle and left them 1.7–1.8 m/s apart (I19's ride review). Let go
 0.3 m over the flight at 4 m/s, from 12 places, the rider lands clean at 0.36–0.61 m EFH; before, at 0.20–3.87 m, and 9 of
 the 12 crashed. The tilt of such a landing is read off the tread, which is level, not off the nosing's corner: a fall at
 0.05 m EFH was one only by the corner's normal. What counts as a flight, and its known limits:
 
 - **Risers of 0.1–0.62 m and treads of up to 0.95 m, level within 3.6°, down a slope of at most 55°.** The least riser is
   the building code's (4 in, IBC 1011.5.2), under which a seam in a deck would read as a step; the most is the floor snap's
-  reach. The deepest tread is a choice: a landing deeper than that is ridden as the level floor it is. Past 55°, the
-  steepest floor the rider stands on, the steps ride as before.
+  reach, for the next riser down (the one just passed may be 0.65 m, as Savery Hall's 0.63 m is). The deepest tread is a
+  choice: a landing deeper than that is ridden as the level floor it is. Past 55°, the steepest floor the rider stands on,
+  the steps ride as before. A tread that ends at a wall, as between two low sides, is a channel and no flight.
+- **Thirteen of the city's landmarks have such steps on a narrow level top** (156 places in a scan of their collision):
+  the Overlook Walk, whose Salish Steps these are, the waterfront piers, the Colman Pool slide, Savery Hall and others. Both
+  riders ridden across 50 of them, down, up and along at 4 and 10 m/s with nobody driving, fall 208 times in 522 starts on
+  skis where `main`'s fell 231 times, and 207 on the board (227): fewer at Pier 54, Pier 57 and the slide, and one more at
+  the Salish Steps' foot (below). The Bainbridge ferry's places are under the caps of its bulwarks, where no rider gets.
 - **Steep steps are fast.** The Salish Steps lie at 44°, and the rider gathers speed down them as down 44° snow, with no
   loss at the nosings: nothing published says what a nosing takes off a ski.
 - **Braked, it stops on them.** A plank skidded across the fall line lies along one tread, which is level, so the pull down
   the flight is left out while the brake is on: 5.15 m/s at the top and braked a metre past the edge, the rider stops on
   the flight (`test_rider_physics.gd`). Standing across it without the brake, the edges hold it as on any slope.
-- **On skins the steps are climbed as before**, tread by tread (`STEP_UP`).
+- **Up the steps**, on skins they are climbed as before, tread by tread (`STEP_UP`). A rider who turns round on the flight
+  rides on up its slope, past risers higher than `STEP_UP`'s 0.5 m; up the Salish Steps' 15 of 420 frames jumped
+  0.16–0.29 m, with no fall, where `main`'s rider fell. From the foot they are met as before.
+- **It costs 12 µs a physics frame on the snow, 17 on a deck and 47 on the steps**, for its rays, at most 0.3 % of a
+  60th of a second (measured on the owner's Mac in the city's own collision).
 - **A last riser higher than the snap reaches is a drop.** The Salish Steps end 1.32 m over the plaza's snow on Pike
   Street's line, with a last tread 0.26 m deep (task F5), and the rider flies off it. The autopilot now takes that lip at
-  4 m/s: it read the landing's pitch across the drop, 53° on level snow, and passed a fall at 8 m/s as soft. Off a model's
+  4 m/s: it read the landing's pitch across the drop, 53° on level snow, and passed a fall at 8 m/s as soft. The race
+  rivals, who come off no lip slower than 8 m/s, all three fall there (Races, below). Off a model's
   edge it reads the snow at the foot; off the terrain's own faces, where that moves the lips of 37 more courses, it reads
   it as before (task I29).
 
@@ -2629,7 +2642,7 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
 | First Hill to Smith Tower | 94.7 s | 90.4 s | 96.4 s | 98.2 s |
-| Pike Street to the piers | 230.2 s | 203.3 s | 226.8 s | 223.1 s |
+| Pike Street to the piers | 224.1 s | 202.6 s | 221.2 s | 218.5 s |
 | Queen Anne to the Needle | 193.2 s | 182.0 s | 185.5 s | 188.4 s |
 | Beacon Hill to the stadiums | 370.8 s | 349.7 s | 354.1 s | 362.1 s |
 | Phinney Ridge to Gas Works | 377.0 s | 350.5 s | 358.7 s | 365.6 s |
@@ -2641,10 +2654,14 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
 They fall 0–2 times a run and get up and ride on. The plain autopilot falls once on Pike Street off MarketFront's terrace
-(task F4), where Kai and Wren fall twice and Ines once, and all three finish ahead of it; and since I18 once on Kinnear
-Park, at its lip at 141 m (task I26), where Kai and Wren fall once too and all three still finish ahead of it. On First
+(task F4), where Kai, Ines and Wren fall twice each, there and off the Salish Steps' foot (task F5), and all three finish
+ahead of it; and since I18 once on Kinnear Park, at its lip at 141 m (task I26), where Kai and Wren fall once too and all three still finish ahead of it. On First
 Hill, where nobody falls since F1 graded James Street, the plain autopilot finishes 2nd since I18, ahead of Ines and
-Wren, and takes silver; before I18 only Wren, at its lower limits, finished behind it. Pike Street and Kinnear Park moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
+Wren, and takes silver; before I18 only Wren, at its lower limits, finished behind it. Pike Street moved last with I19, which rides the Salish Steps as a slope (2026-12-18): before it the plain autopilot rode it
+in 230.2 s, Kai in 203.3 s, Ines in 226.8 s and Wren in 223.1 s, with Kai and Wren falling on the steps and Ines not. Now
+none falls on them, but all three come off their last tread at 8 m/s or more, as a rival does off any lip, and land 1.32 m
+down at 4.1–4.3 m EFH: six falls between them where there were five.
+Pike Street and Kinnear Park moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
 before I4 Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park
 in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times. High
 Point moved with T5, which took the brake off the run-in to Colman Pool (the autopilot's known limit): before it the plain autopilot
@@ -5930,7 +5947,7 @@ doesn't ride, it meets the walk at 8.5 m/s where it met it at 8.4, with the same
 
 Riding a flight of steps as the slope through its nosings (task I19, 2026-12-17; Tricks, landings and crashes) moved one
 ride of the city's 21 on each profile, Pike Street's, down the Salish Steps. On `main` at 8fd4b80 the rider bounced down
-them: on skis five landings at 2,061–2,074 m, the hardest 2.73 m EFH, on the board 17 at 0.61–0.69 m and on the snowskate
+them: on skis five landings at 2,062–2,075 m, the hardest 2.73 m EFH, on the board 17 at 0.61–0.69 m and on the snowskate
 21 at 0.60–0.76 m. Now none lands on the flight at all: each rides down it on the snow at up to 7.5 m/s, with the
 autopilot braking to 5.5 m/s (4 m/s across the ground) for the drop at its foot, and lands on the plaza at 2,076 m at
 2.62 m EFH on skis, 2.69 m on the board and 2.66 m on the snowskate (1.38, 1.89 and 1.96 m before, off slower bounces):
