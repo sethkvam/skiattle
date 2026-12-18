@@ -1,10 +1,10 @@
 # I19: A flight of steps rides on its nosings
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Rider
 Needs: I13
-Branch: -
+Branch: night/I19-a-flight-of-steps-rides-on-its-nosings
 
 ## Task
 
