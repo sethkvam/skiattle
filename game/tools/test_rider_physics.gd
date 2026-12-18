@@ -102,6 +102,7 @@ const STEPS_RISER := 0.5965
 const STEPS_TREAD := 0.62
 const STEPS_N := 24
 const STEPS_V := [3.0, 5.15, 8.0]
+const STEPS_SIDE := [15.0, 75.0]  # m/s, and degrees off their fall line: across them, down nearly along a riser
 const STEPS_STARTS := 16
 const STEPS_SPREAD := 0.5
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
@@ -1405,7 +1406,8 @@ func _let_go_speeds(rider: CharacterBody3D) -> Array:
 ## the edge is the same within STEPS_SPREAD, it never leaves the snow, and it is past the foot with no fall. On `main` at
 ## 8fd4b80 the starts ended 2.3 m/s apart at 3 m/s, 8.2 apart at 5.15 with 5 falls, and 9.3 apart at 8 with 14 falls.
 ## Then out of the air: let go 0.3 m over the first step at 4 m/s, in 12 places over a tread's length, it lands clean each time,
-## within 0.3 m of EFH (`main`: 0.20 to 3.87 m, 9 of 12 crash). Braked, it stops on them, as on level treads.
+## within 0.3 m of EFH (`main`: 0.20 to 3.87 m, 9 of 12 crash). Braked, it stops on them, as on level treads. And across them
+## at STEPS_SIDE the same holds, where a riser looked for only behind the rider let it go again and again (I19's review).
 func _steps(world: Node3D) -> bool:
 	var faces := PackedVector3Array()
 	var foot_z := -STEPS_TREAD * (STEPS_N - 1)
@@ -1413,12 +1415,12 @@ func _steps(world: Node3D) -> bool:
 		var y := -STEPS_RISER * i
 		var back := 30.0 if i == 0 else -STEPS_TREAD * (i - 1)
 		var front := foot_z - 100.0 if i == STEPS_N else -STEPS_TREAD * i
-		for p in [Vector3(-20, y, back), Vector3(20, y, back), Vector3(20, y, front),
-				Vector3(-20, y, back), Vector3(20, y, front), Vector3(-20, y, front)]:
+		for p in [Vector3(-40, y, back), Vector3(40, y, back), Vector3(40, y, front),
+				Vector3(-40, y, back), Vector3(40, y, front), Vector3(-40, y, front)]:
 			faces.append(p)
 		if i < STEPS_N:
-			for p in [Vector3(-20, y, front), Vector3(20, y, front), Vector3(20, y - STEPS_RISER, front),
-					Vector3(-20, y, front), Vector3(20, y - STEPS_RISER, front), Vector3(-20, y - STEPS_RISER, front)]:
+			for p in [Vector3(-40, y, front), Vector3(40, y, front), Vector3(40, y - STEPS_RISER, front),
+					Vector3(-40, y, front), Vector3(40, y - STEPS_RISER, front), Vector3(-40, y - STEPS_RISER, front)]:
 				faces.append(p)
 	var trimesh := ConcavePolygonShape3D.new()
 	trimesh.backface_collision = true
@@ -1431,29 +1433,32 @@ func _steps(world: Node3D) -> bool:
 	var rider: CharacterBody3D = await _clear_rider(world)
 	var bad := []
 	var said := []
-	for v0: float in STEPS_V:
+	for run: Array in STEPS_V.map(func(v): return [v, 0.0]) + [STEPS_SIDE]:
+		var v0: float = run[0]
+		var way := Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(run[1]))
 		var speeds := []
 		var falls := 0
 		var off := 0
 		var short := 0
 		for k in STEPS_STARTS:
 			rider.set_physics_process(false)
-			rider.place(Vector3(0.0, 0.02, 2.0 + 0.01 * k), Vector3.FORWARD)
+			rider.place(Vector3(-20.0 * signf(run[1]), 0.02, 2.0 + 0.01 * k), way)
 			await physics_frame
 			await physics_frame
-			rider.velocity = Vector3.FORWARD * v0
+			rider.velocity = way * v0
 			rider.set_physics_process(true)
 			await _until(func(): return rider.global_position.z < 0.0, 2.0)
 			for i in Engine.physics_ticks_per_second:
 				await physics_frame
 				off += 0 if rider.on_snow else 1
 			speeds.append(rider.velocity.length())
-			short += 0 if await _until(func(): return rider.global_position.z < foot_z - 2.0, 4.0) else 1
+			if run[1] == 0.0:
+				short += 0 if await _until(func(): return rider.global_position.z < foot_z - 2.0, 4.0) else 1
 			falls += rider.crashes.size()
-		said.append("%.2f-%.2f from %.2f" % [speeds.min(), speeds.max(), v0])
+		said.append("%.2f-%.2f from %.2f%s" % [speeds.min(), speeds.max(), v0, "" if run[1] == 0.0 else " at %.0f° across them" % run[1]])
 		if speeds.max() - speeds.min() > STEPS_SPREAD or falls > 0 or off > 0 or short > 0:
-			bad.append("at %.2f m/s: %.2f m/s apart, %d falls, %d frames off the snow, %d short of the foot"
-					% [v0, speeds.max() - speeds.min(), falls, off, short])
+			bad.append("at %.2f m/s, %.0f° off the fall line: %.2f m/s apart, %d falls, %d frames off the snow, %d short of the foot"
+					% [v0, run[1], speeds.max() - speeds.min(), falls, off, short])
 	var efh := []
 	for k in 12:
 		rider.set_physics_process(false)
