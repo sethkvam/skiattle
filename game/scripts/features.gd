@@ -5,9 +5,9 @@ extends Node3D
 ## or a resort's features.json). During scene building (tools/build_scene.gd),
 ## build() sweeps each feature's top profile across its width along a coordinate
 ## frame and closes its sides and ends down to BURY metres below the lowest
-## adjacent terrain. Each feature becomes a StaticBody3D on both the rider ground
-## layer and FEATURE_LAYER, placed in the "feature" group, with its id, type,
-## event, and raw JSON dictionary stored as node metadata.
+## adjacent terrain. Each feature becomes an AnimatableBody3D that nothing moves,
+## on both the rider ground layer and FEATURE_LAYER, placed in the "feature" group,
+## with its id, type, event, and raw JSON dictionary stored as node metadata.
 ##
 ## Supported coordinate frames:
 ##   - straight: {"origin": [x, y, z], "heading_deg": h}, where u runs along
@@ -159,7 +159,7 @@ static func build(data: Dictionary, terrain: Terrain3DData, courses: Array) -> D
 	return {"node": root, "report": rep}
 
 
-static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat: Material) -> StaticBody3D:
+static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat: Material) -> AnimatableBody3D:
 	var a: float = f.across[0]
 	var b: float = f.across[1]
 	var prof: Array = f.profile
@@ -207,7 +207,10 @@ static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat:
 	_quad(faces, colours, side_colour, e[0], Vector3(e[0].x, bot[0], e[0].z), Vector3(e[1].x, bot[0], e[1].z), e[1])
 	e = top[n - 1]
 	_quad(faces, colours, side_colour, e[0], e[1], Vector3(e[1].x, bot[n - 1], e[1].z), Vector3(e[0].x, bot[n - 1], e[0].z))
-	var body := StaticBody3D.new()
+	# Kinematic though it never moves, as tree_collision.gd's cells are: Jolt resolves static terrain contacts
+	# before a kinematic body's, so a tick that meets both ends the same whatever rode before.
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
 	body.collision_layer = 1 | FEATURE_LAYER
 	body.collision_mask = 0
 	var shape := ConcavePolygonShape3D.new()
