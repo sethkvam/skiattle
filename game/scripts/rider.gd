@@ -77,6 +77,7 @@ const WALL_NORMAL_Y := 0.5  # a contact with a normal flatter than this is a wal
 const IMPACT_MS := 2.0      # speed lost against a wall that counts as a hit
 const FLOOR_SNAP := 0.6     # m, how far under it the rider keeps to the snow
 const STEP_UP := 0.5        # m, the highest ledge ridden up without a jump
+const FLOOR_SLACK := 0.01   # rad past floor_max_angle the slide still takes for floor (Godot 4.7.2's FLOOR_ANGLE_THRESHOLD)
 const RADIUS := 0.3         # m, of the body's capsule
 const STEP_MIN := 0.1       # m, the least riser of a flight of steps (codes ask for 4 in, IBC 1011.5.2); lower, a seam in a deck
 const STEP_TREAD := 0.95    # m, the deepest tread of a flight, so a plank lies over a nosing at every moment; a choice
@@ -1301,9 +1302,12 @@ func _on_built() -> bool:
 
 ## Whether a collider (and the node owning the shape met) is built: not the terrain, nor a feature (_on_built()).
 func _built(c: Object, owner: Object) -> bool:
-	if not c is CollisionObject3D or (c.collision_layer & FEATURE_LAYER) != 0:
-		return false
-	return not (owner is CollisionShape3D and owner.shape is HeightMapShape3D)
+	return _modelled(c, owner) and (c.collision_layer & FEATURE_LAYER) == 0
+
+
+## Whether a collider (and the node owning the shape met) is a model or a feature: not the terrain, nor a tree.
+func _modelled(c: Object, owner: Object) -> bool:
+	return c is CollisionObject3D and not (owner is CollisionShape3D and owner.shape is HeightMapShape3D)
 
 
 ## SNOW_BALL's query, from `from` down until its bottom reaches height `bottom`.
@@ -1332,6 +1336,15 @@ func _snow_in_reach(at: Vector3) -> bool:
 	return get_world_3d().direct_space_state.cast_motion(q)[1] < 1.0
 
 
+## Whether what a move met is a face to step up, and not a slope: a wall to the rider, or on a model or a feature
+## anything past what the slide takes for floor, where the slide stops the body and the rider keeps its speed. The
+## terrain's faces short of a wall are its hillsides, and a step there would lift the rider up the hill.
+func _is_face(hit: KinematicCollision3D) -> bool:
+	var ny := hit.get_normal().y
+	return ny < WALL_NORMAL_Y or (ny < cos(floor_max_angle + FLOOR_SLACK)
+			and _modelled(hit.get_collider(), hit.get_collider_shape()))
+
+
 ## Rides up a ledge of at most STEP_UP (a curb, a stair riser, the lip of a deck) that would stop
 ## this frame's motion: if the way up, across and back down onto a floor is clear, the rider is
 ## moved there with its speed kept. Returns false for anything taller, which is a wall.
@@ -1340,8 +1353,8 @@ func _step_up(motion: Vector3) -> bool:
 	if h.length() < 0.005:
 		return false
 	var hit := KinematicCollision3D.new()
-	if not test_move(global_transform, h, hit) or hit.get_normal().y >= cos(floor_max_angle):
-		return false  # nothing in the way, or a slope the slide takes for floor
+	if not test_move(global_transform, h, hit) or not _is_face(hit):
+		return false  # nothing in the way, or a slope
 	var lift := Vector3.UP * STEP_UP
 	if test_move(global_transform, lift):
 		return false
