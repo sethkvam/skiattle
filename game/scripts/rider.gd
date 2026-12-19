@@ -1340,8 +1340,8 @@ func _step_up(motion: Vector3) -> bool:
 	if h.length() < 0.005:
 		return false
 	var hit := KinematicCollision3D.new()
-	if not test_move(global_transform, h, hit) or hit.get_normal().y >= WALL_NORMAL_Y:
-		return false  # nothing in the way, or a slope the slide handles
+	if not test_move(global_transform, h, hit) or hit.get_normal().y >= cos(floor_max_angle):
+		return false  # nothing in the way, or a slope the slide takes for floor
 	var lift := Vector3.UP * STEP_UP
 	if test_move(global_transform, lift):
 		return false
