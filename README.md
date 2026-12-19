@@ -1457,7 +1457,7 @@ the 12 crashed. The tilt of such a landing is read off the tread, which is level
   the Overlook Walk, whose Salish Steps these are, the waterfront piers, the Colman Pool slide, Savery Hall and others. Both
   riders ridden across 50 of them, down, up and along at 4 and 10 m/s with nobody driving, fall 208 times in 522 starts on
   skis where `main`'s fell 231 times, and 207 on the board (227): fewer at Pier 54, Pier 57 and the slide, and one more at
-  the Salish Steps' foot (below). The Bainbridge ferry's places are under the caps of its bulwarks, where no rider gets.
+  the Salish Steps' foot, which was a drop then (below). The Bainbridge ferry's places are under the caps of its bulwarks, where no rider gets.
 - **Steep steps are fast.** The Salish Steps lie at 44°, and the rider gathers speed down them as down 44° snow, with no
   loss at the nosings: nothing published says what a nosing takes off a ski.
 - **Braked, it stops on them.** A plank skidded across the fall line lies along one tread, which is level, so the pull down
@@ -1468,12 +1468,20 @@ the 12 crashed. The tilt of such a landing is read off the tread, which is level
   0.16–0.29 m, with no fall, where `main`'s rider fell. From the foot they are met as before.
 - **It costs 12 µs a physics frame on the snow, 17 on a deck and 47 on the steps**, for its rays, at most 0.3 % of a
   60th of a second (measured on the owner's Mac in the city's own collision).
-- **A last riser higher than the snap reaches is a drop.** The Salish Steps end 1.32 m over the plaza's snow on Pike
-  Street's line, with a last tread 0.26 m deep (task F5), and the rider flies off it. The autopilot now takes that lip at
-  4 m/s: it read the landing's pitch across the drop, 53° on level snow, and passed a fall at 8 m/s as soft. The race
-  rivals, who come off no lip slower than 8 m/s, all three fall there (Races, below). Off a model's
+- **A last riser higher than the snap reaches is a drop.** The Salish Steps ended in one until task F5 (2026-12-19),
+  1.32 m over the plaza's snow on Pike Street's line. Their treads run north-south, and the west end of the walk's OSM
+  outline (way 1256939020) lies 20° off them, so it cut the two lowest away on the line and four at its south end, 2.3 m
+  up. The real steps run on past that outline, 27 m down to the plaza (OSM ways 1320933922 and 1320933923), and
+  `market.py` now carries the lowest treads whole out to its westmost corner, 11.4 m² more. On the line they come down
+  8.42, 7.82 and 7.22 m to snow at 7.16 m, a last riser of 0.06 m (rays 5 cm apart in the built scene's collision), and no
+  riser along the foot is over `FLOOR_SNAP`. The autopilot takes the lip of such a drop by its landing, at 4 m/s there
+  before F5: it had read the pitch across the drop, 53° on level snow, and passed a fall at 8 m/s as soft. Off a model's
   edge it reads the snow at the foot; off the terrain's own faces, where that moves the lips of 37 more courses, it reads
   it as before (task I29).
+- **The foot of a flight isn't judged.** The rider keeps to the snow from the last nosing onto the plaza, so no landing is
+  counted, as at the foot of any slope it rides down. With no drop to brake for, the autopilot meets the plaza at 16.5 m/s
+  on skis and the board, 11.3 m/s of it downward, and is still at 15.4 m/s 2 m on. Landed from the air, that would be about
+  6.5 m EFH.
 
 A wall is met like a landing. Faster than 7.7 m/s into it, the speed of a fall from 3 m (and about the
 8 m/s the ride test has always counted as a crash), the skier crashes and stops where it hit. Slower,
@@ -2642,7 +2650,7 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 | Run | Plain autopilot | Kai | Ines | Wren |
 |---|---|---|---|---|
 | First Hill to Smith Tower | 94.7 s | 90.4 s | 96.4 s | 98.2 s |
-| Pike Street to the piers | 224.1 s | 202.6 s | 221.2 s | 218.5 s |
+| Pike Street to the piers | 216.6 s | 193.9 s | 213.4 s | 209.9 s |
 | Queen Anne to the Needle | 193.2 s | 182.0 s | 185.5 s | 188.4 s |
 | Beacon Hill to the stadiums | 370.8 s | 349.7 s | 354.1 s | 362.1 s |
 | Phinney Ridge to Gas Works | 377.0 s | 350.5 s | 358.7 s | 365.6 s |
@@ -2654,13 +2662,14 @@ place and time go in the career file. The rider below is the plain autopilot, pa
 
 None of the three hits a wall on any run, as `rider.gd` counts one: more than 2 m/s lost against anything steeper than 60°.
 They fall 0–2 times a run and get up and ride on. The plain autopilot falls once on Pike Street off MarketFront's terrace
-(task F4), where Kai, Ines and Wren fall twice each, there and off the Salish Steps' foot (task F5), and all three finish
+(task F4), where Kai, Ines and Wren fall once each too, and all three finish
 ahead of it; and since I18 once on Kinnear Park, at its lip at 141 m (task I26), where Kai and Wren fall once too and all three still finish ahead of it. On First
 Hill, where nobody falls since F1 graded James Street, the plain autopilot finishes 2nd since I18, ahead of Ines and
-Wren, and takes silver; before I18 only Wren, at its lower limits, finished behind it. Pike Street moved last with I19, which rides the Salish Steps as a slope (2026-12-18): before it the plain autopilot rode it
-in 230.2 s, Kai in 203.3 s, Ines in 226.8 s and Wren in 223.1 s, with Kai and Wren falling on the steps and Ines not. Now
-none falls on them, but all three come off their last tread at 8 m/s or more, as a rival does off any lip, and land 1.32 m
-down at 4.1–4.3 m EFH: six falls between them where there were five.
+Wren, and takes silver; before I18 only Wren, at its lower limits, finished behind it. Pike Street moved last with F5, which carries the Salish Steps down to the plaza (2026-12-19): before it the plain
+autopilot rode it in 224.1 s, Kai in 202.6 s, Ines in 221.2 s and Wren in 218.5 s, and all three came off the last tread at
+8 m/s or more, as a rival does off any lip, and fell 1.32 m down at 2,076 m, at 4.1–4.3 m EFH. Before I19, which rides the
+steps as a slope (2026-12-18), the plain autopilot rode it in 230.2 s, Kai in 203.3 s, Ines in 226.8 s and Wren in 223.1 s,
+with Kai and Wren falling on the steps and Ines not.
 Pike Street and Kinnear Park moved with tasks I4 and I5, since a rival gets up from a fall by the rider's own rules:
 before I4 Kai rode Pike Street in 230.2 s and Wren in 227.2 s, with Ines falling once and Wren twice, and Wren rode Kinnear Park
 in 159.3 s; between I4 and I5's tumble from touchdown Kai rode Pike Street in 228.0 s and Ines in 227.0 s, falling three times. High
@@ -5951,9 +5960,17 @@ them: on skis five landings at 2,062–2,075 m, the hardest 2.73 m EFH, on the b
 21 at 0.60–0.76 m. Now none lands on the flight at all: each rides down it on the snow at up to 7.5 m/s, with the
 autopilot braking to 5.5 m/s (4 m/s across the ground) for the drop at its foot, and lands on the plaza at 2,076 m at
 2.62 m EFH on skis, 2.69 m on the board and 2.66 m on the snowskate (1.38, 1.89 and 1.96 m before, off slower bounces):
-0.31–0.38 m under a fall, until task F5 builds the steps down to the ground. Pike Street takes 223.97 s on skis (223.85 s
+0.31–0.38 m under a fall, until task F5 (next). Pike Street takes 223.97 s on skis (223.85 s
 before), 244.73 s on the board (250.35 s) and 319.28 s on the snowskate (325.22 s), which fails as before, 12.4 m off the
 line, each with the falls it had: the one at 1,915–1,918 m off MarketFront's terrace, and the snowskate's into the walk.
+
+Carrying the Salish Steps' lowest treads down to the plaza (task F5, 2026-12-19; Tricks, landings and crashes) moved the same
+one ride of the 21 on each profile. A rebuild from `50_export_engine.py` changed one of the city's 341 models, the Overlook
+Walk's, and left the heights byte for byte `main`'s. The rider no longer leaves the snow at the foot, where it flew 0.33 s
+and landed at 2,076 m, so the autopilot doesn't brake for it: Pike Street takes 216.38 s on skis (223.97 s before), 237.18 s
+on the board (244.73 s) and 310.90 s on the snowskate (319.28 s), each with the falls it had and one landing fewer. The
+snowskate, which the gate doesn't ride, still fails, 12.4 m off the line, and now loses 3.7 m/s where it meets the walk at
+2,032 m (3.1 m/s before).
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
