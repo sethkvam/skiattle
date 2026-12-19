@@ -43,3 +43,4 @@ camera/depth/far=40000.0
 Maps="*res://scripts/maps.gd"
 Settings="*res://scripts/settings.gd"
 Sound="*res://scripts/sound.gd"
+DevChat="*res://scripts/dev_chat.gd"
