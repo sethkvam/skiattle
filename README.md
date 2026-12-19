@@ -1457,7 +1457,7 @@ the 12 crashed. The tilt of such a landing is read off the tread, which is level
   the Overlook Walk, whose Salish Steps these are, the waterfront piers, the Colman Pool slide, Savery Hall and others. Both
   riders ridden across 50 of them, down, up and along at 4 and 10 m/s with nobody driving, fall 208 times in 522 starts on
   skis where `main`'s fell 231 times, and 207 on the board (227): fewer at Pier 54, Pier 57 and the slide, and one more at
-  the Salish Steps' foot, which was a drop then (below). The Bainbridge ferry's places are under the caps of its bulwarks, where no rider gets.
+  the Salish Steps' foot, which was a drop when I19 counted these (2026-12-18; below). The Bainbridge ferry's places are under the caps of its bulwarks, where no rider gets.
 - **Steep steps are fast.** The Salish Steps lie at 44°, and the rider gathers speed down them as down 44° snow, with no
   loss at the nosings: nothing published says what a nosing takes off a ski.
 - **Braked, it stops on them.** A plank skidded across the fall line lies along one tread, which is level, so the pull down
@@ -1470,18 +1470,22 @@ the 12 crashed. The tilt of such a landing is read off the tread, which is level
   60th of a second (measured on the owner's Mac in the city's own collision).
 - **A last riser higher than the snap reaches is a drop.** The Salish Steps ended in one until task F5 (2026-12-19),
   1.32 m over the plaza's snow on Pike Street's line. Their treads run north-south, and the west end of the walk's OSM
-  outline (way 1256939020) lies 20° off them, so it cut the two lowest away on the line and four at its south end, 2.3 m
+  outline (way 1256939020) lies 20° off them, so it cut the two lowest away on the line and four at its south end, 2.4 m
   up. The real steps run on past that outline, 27 m down to the plaza (OSM ways 1320933922 and 1320933923), and
   `market.py` now carries the lowest treads whole out to its westmost corner, 11.4 m² more. On the line they come down
-  8.42, 7.82 and 7.22 m to snow at 7.16 m, a last riser of 0.06 m (rays 5 cm apart in the built scene's collision), and no
-  riser along the foot is over `FLOOR_SNAP`. The autopilot takes the lip of such a drop by its landing, at 4 m/s there
+  8.42, 7.82 and 7.22 m to snow at 7.16 m, a last riser of 0.06 m (rays 5 cm apart in the built scene's collision), and
+  along the rest of that west face it is 0.35 m at most; the export stops if it would pass `FLOOR_SNAP`. With nobody
+  braking, from seven places across the deck, 7 of 21 starts on skis and 8 of 21 on the board fell at the old foot, and
+  none at this one (F5's ride review). The autopilot takes the lip of such a drop by its landing, at 4 m/s there
   before F5: it had read the pitch across the drop, 53° on level snow, and passed a fall at 8 m/s as soft. Off a model's
   edge it reads the snow at the foot; off the terrain's own faces, where that moves the lips of 37 more courses, it reads
   it as before (task I29).
 - **The foot of a flight isn't judged.** The rider keeps to the snow from the last nosing onto the plaza, so no landing is
   counted, as at the foot of any slope it rides down. With no drop to brake for, the autopilot meets the plaza at 16.5 m/s
-  on skis and the board, 11.3 m/s of it downward, and is still at 15.4 m/s 2 m on. Landed from the air, that would be about
-  6.5 m EFH.
+  on skis and 16.4 m/s on the board, 11.3 m/s of it downward, and is still at 15.4 m/s 2 m on. Landed from the air, that
+  would be about 6.5 m EFH.
+- **The corner F5 filled has a south side.** It stands 1.0–2.1 m over the plaza, 3.5 m south of the line. A rider crossing
+  there northward at 10 m/s hits it and falls, where they slid along the outline's slanted end before. No course does.
 
 A wall is met like a landing. Faster than 7.7 m/s into it, the speed of a fall from 3 m (and about the
 8 m/s the ride test has always counted as a crash), the skier crashes and stops where it hit. Slower,
@@ -5966,11 +5970,13 @@ line, each with the falls it had: the one at 1,915–1,918 m off MarketFront's t
 
 Carrying the Salish Steps' lowest treads down to the plaza (task F5, 2026-12-19; Tricks, landings and crashes) moved the same
 one ride of the 21 on each profile. A rebuild from `50_export_engine.py` changed one of the city's 341 models, the Overlook
-Walk's, and left the heights byte for byte `main`'s. The rider no longer leaves the snow at the foot, where it flew 0.33 s
+Walk's, left `heights.exr` byte for byte `main`'s, and moved this run's last nine points by 0.5 µm. The rider no longer leaves the snow at the foot, where it flew 0.33 s
 and landed at 2,076 m, so the autopilot doesn't brake for it: Pike Street takes 216.38 s on skis (223.97 s before), 237.18 s
 on the board (244.73 s) and 310.90 s on the snowskate (319.28 s), each with the falls it had and one landing fewer. The
 snowskate, which the gate doesn't ride, still fails, 12.4 m off the line, and now loses 3.7 m/s where it meets the walk at
-2,032 m (3.1 m/s before).
+2,032 m (3.1 m/s before). That is upstream of the steps: each ride parts from `main`'s on the deck by one float step
+(1e-6 m/s) once the walk's mesh differs anywhere, and the model alone, with `main`'s scene and manifest, repeats it bit for
+bit (the ride review), so any edit to a model can move the rides over it that much.
 
 ## Ski areas: Mt. Baker, Stevens Pass, Crystal Mountain
 
