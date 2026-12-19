@@ -15,6 +15,8 @@
 #   into it, v_perp² / 2g; every soft speed must land at EFH_MAX or less.
 #   Then the rider is sent up the kicker with no jump, to reach the lip at each of SOFT_MS: it must leave
 #   the lip within LIP_DEG of the takeoff's angle and land at EFH_MAX or less, on rider.gd's own reading.
+# - The ground and a feature touched at once (_tie): the rider's capsule is pushed out of both alike, to the
+#   bit, whichever joined the world first.
 # Writes res://features_test_out.json; exits 1 if a check fails.
 extends SceneTree
 
@@ -33,6 +35,10 @@ const CLEAR_M := 0.4        # m past the lip's edge the rider is set flying: the
 const RUN_UP_M := 1.5       # m up the kicker's straight the rider starts the ride up from
 const LIP_DEG := 1.0
 const REACH_MS := 0.2       # m/s the ride up may reach the lip off the speed it is sent for
+const TIE_SPOTS := 8
+const TIE_PEN := 0.01       # m the capsule is pressed into the feature's wall and into the slope
+const TIE_SLOPE_DEG := 25.0
+const TIE_DOWN_M := 3.0     # m under the in-run's top the slope meets its wall
 
 
 func _initialize() -> void:
@@ -44,6 +50,11 @@ func _run() -> void:
 	var fj := Features.load_data()
 	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
 	var runs := Features.runs_of(m.courses)
+	var big: Dictionary = {}
+	for f: Dictionary in fj.features:
+		if f.type == "big air":
+			big = f
+	var tie_ok := await _tie(big, runs)
 	var scene: Node3D = load("res://seattle.tscn").instantiate()
 	var ride := scene.get_node_or_null("Ride")
 	if ride:
@@ -65,7 +76,7 @@ func _run() -> void:
 	for body in scene.get_node("Features").get_children():
 		features_rids.append((body as StaticBody3D).get_rid())
 	var profiles := []
-	var ok := true
+	var ok := tie_ok
 	for f: Dictionary in fj.features:
 		var body := scene.get_node_or_null("Features/%s" % f.id)
 		var r := {"id": f.id, "type": f.type, "samples": 0, "missed": 0, "worst_m": 0.0, "worst_at": []}
@@ -123,10 +134,6 @@ func _run() -> void:
 				f.type, r.samples, r.missed, r.worst_m, r.worst_at, r.ends_off_ground_m, "PASS" if r.pass else "FAIL"])
 
 	# The big air.
-	var big: Dictionary = {}
-	for f: Dictionary in fj.features:
-		if f.type == "big air":
-			big = f
 	var rider: CharacterBody3D = Rider.new()
 	scene.add_child(rider)
 	var jumps := []
@@ -149,12 +156,91 @@ func _run() -> void:
 		ridden.append(j)
 		print("big air ridden up the kicker for %.1f m/s: leaves the lip at %.2f m/s, %.1f° up; lands %.1f m out, EFH %.2f m (%s)  %s"
 				% [v, j.takeoff_ms, j.takeoff_deg, j.lands_m, j.rider_efh_m, j.result, "PASS" if j.pass else "FAIL"])
-	var out := {"profiles": profiles, "big_air": jumps, "ridden_up_the_kicker": ridden, "pass": ok}
+	var out := {"tie": tie_ok, "profiles": profiles, "big_air": jumps, "ridden_up_the_kicker": ridden, "pass": ok}
 	var fo := FileAccess.open("res://features_test_out.json", FileAccess.WRITE)
 	fo.store_string(JSON.stringify(out, " "))
 	fo.close()
 	print("%s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
+
+
+## The ground and a feature touched at once (task T8; test_tree_collision.gd's _tie() is the same for a trunk).
+## The built features alone in the world, with no terrain: at TIE_SPOTS places down the big air's in-run, on both
+## its side walls, the rider's capsule is pressed TIE_PEN m into the wall and into a TIE_SLOPE_DEG slope that
+## meets it, and makes one body_test_motion with the slope in the world before the features and one with it
+## after them. Jolt's motion recovery pushes the capsule out of each contact in the order its query meets them,
+## which within a broadphase layer follows each body's history. The features are kinematic, a layer Jolt reads
+## after the ground's, so the two travels must match to the bit.
+func _tie(f: Dictionary, runs: Dictionary) -> bool:
+	var world := Node3D.new()
+	get_root().add_child(world)
+	var features: Node3D = load("res://assets/features/features.scn").instantiate()
+	var body := CharacterBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = Rider.RADIUS
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position.y = 0.85
+	body.add_child(cs)
+	body.collision_layer = 2
+	body.collision_mask = 1
+	world.add_child(body)
+	var params := PhysicsTestMotionParameters3D.new()
+	params.margin = Rider.SAFE_MARGIN
+	params.max_collisions = 6  # as move_and_slide asks
+	params.recovery_as_collision = true
+	var slope := deg_to_rad(TIE_SLOPE_DEG)
+	var same := 0
+	var both := 0
+	var apart := 0.0
+	for k in TIE_SPOTS:
+		var u := lerpf(f.parts["in-run"][0], f.parts["in-run"][1], (k + 0.5) / TIE_SPOTS)
+		var edge := Features.frame_point(f, runs, u, f.across[k % 2])
+		var mid := Features.frame_point(f, runs, u, 0.0)
+		var away := Vector3(edge.x - mid.x, 0.0, edge.y - mid.y).normalized()
+		var foot := Vector3(edge.x, Features.top_y(f, u, 0.0) - TIE_DOWN_M, edge.y)
+		var normal := Vector3.UP * cos(slope) + away.rotated(Vector3.UP, TAU * k / TIE_SPOTS) * sin(slope)
+		var at := foot + away * (Rider.RADIUS - TIE_PEN)
+		# The slope's height under the capsule, then its lower sphere TIE_PEN into the slope.
+		at.y += -normal.dot(at - foot) / normal.y + (Rider.RADIUS - TIE_PEN) / normal.y - Rider.RADIUS
+		params.from = Transform3D(Basis.IDENTITY, at)
+		params.motion = (Vector3.DOWN - away) * 0.02  # into both, so both are reported
+		var travels := []
+		var met := []
+		for ground_first in [true, false]:
+			var ground := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(6.0, 1.0, 6.0)
+			shape.shape = box
+			ground.add_child(shape)
+			ground.transform = Transform3D(Basis(Quaternion(Vector3.UP, normal)), foot - normal * 0.5)
+			for node: Node3D in ([ground, features] if ground_first else [features, ground]):
+				world.add_child(node)
+				await physics_frame
+				await physics_frame
+			var res := PhysicsTestMotionResult3D.new()
+			PhysicsServer3D.body_test_motion(body.get_rid(), params, res)
+			var seen := {}
+			for i in res.get_collision_count():
+				seen[res.get_collider(i)] = true
+			travels.append(res.get_travel())
+			met.append(seen.size() >= 2 and seen.has(ground))
+			world.remove_child(features)
+			world.remove_child(ground)
+			ground.free()
+			await physics_frame
+		same += int(travels[0] == travels[1])
+		both += int(met[0] and met[1])
+		apart = maxf(apart, travels[0].distance_to(travels[1]))
+	features.free()
+	get_root().remove_child(world)
+	world.free()
+	var ok := same == TIE_SPOTS and both == TIE_SPOTS
+	print("the big air's wall and a %.0f° slope touched at once, at %d spots: both met at %d, the travel the same to the bit whichever came first at %d (at most %.4f mm apart)  %s"
+			% [TIE_SLOPE_DEG, TIE_SPOTS, both, same, apart * 1000.0, "PASS" if ok else "FAIL"])
+	return ok
 
 
 ## The big air's lip (its top's middle) and the takeoff's direction, horizontal and up the kicker.
