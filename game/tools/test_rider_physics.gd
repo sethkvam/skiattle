@@ -100,6 +100,12 @@ const LEDGE_TURN_DEG := 1.0
 const LEAN_H := 0.45
 const LEAN_DEGS := [57.0, 59.0]
 const LEAN_MS := [4.0, 10.0, 18.0]
+## The terrain's hillside the rider isn't lifted up (task T8): its mean slopes, its height and its roughness in m.
+const HILL_DEGS := [55.3, 56.0, 57.0]
+const HILL_H := 6.0
+const HILL_ROUGH_M := 0.15
+const HILL_SEEDS := 4
+const HILL_MS := [10.0, 14.0]
 ## Pike Street's Salish Steps (pipeline/market.py): their riser and tread, m, and how many of them; the speeds they are
 ## ridden at from STEPS_STARTS places 1 cm apart, and the most the speed 1 s past the edge may differ between those (task I19).
 const STEPS_RISER := 0.5965
@@ -214,6 +220,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _ledge_corner(world) and ok
 	ok = await _leaning_ledge(world) and ok
+	ok = await _rough_hillside(world) and ok
 	ok = await _built_holds(world) and ok
 	ok = await _steps(world) and ok
 	ok = await _wall_rides(world) and ok
@@ -1214,6 +1221,64 @@ func _leaning_ledge(world: Node3D) -> bool:
 	var ok := met.is_empty()
 	print("up a %.2f m ledge with its face at %s° and %s m/s: %d of %d ride up it%s  -> %s" % [LEAN_H, LEAN_DEGS, LEAN_MS, up,
 			LEAN_DEGS.size() * LEAN_MS.size(), "" if ok else ", not " + "; ".join(met), "PASS" if ok else "FAIL"])
+	return ok
+
+
+## Along the foot of a HILL_H m hillside on the terrain's own kind of shape, 1 m cells HILL_ROUGH_M rough, turned 10° into
+## it, at each of HILL_DEGS and HILL_MS on HILL_SEEDS grounds, nobody driving (task T8's second review). Its facets read
+## either side of floor_max_angle, and the rider must ride them as a slope: no frame may lift it over 0.1 m past its own
+## speed's share. A step-up that takes any face past 55° lifts it 0.3–0.4 m at a time up the hill.
+func _rough_hillside(world: Node3D) -> bool:
+	var rides := 0
+	var lifted := 0
+	var by := 0.0
+	var dir := Vector3(cos(deg_to_rad(10.0)), 0.0, -sin(deg_to_rad(10.0)))
+	for deg: float in HILL_DEGS:
+		var run := HILL_H / tan(deg_to_rad(deg))
+		for ground: int in HILL_SEEDS:
+			var hm := HeightMapShape3D.new()
+			hm.map_width = 121
+			hm.map_depth = 41
+			var data := PackedFloat32Array()
+			for j in hm.map_depth:
+				var z := j - 20.0  # the foot at z = 0, rising towards -z
+				for i in hm.map_width:
+					var y := clampf(-z / run, 0.0, 1.0) * HILL_H
+					if z < -0.5 and z > -run - 0.5:
+						y += HILL_ROUGH_M * (hash(Vector3i(i, j, ground + 1)) % 2001 / 1000.0 - 1.0)
+					data.append(y)
+			hm.map_data = data
+			var cs := CollisionShape3D.new()
+			cs.shape = hm
+			var body := StaticBody3D.new()
+			body.add_child(cs)
+			world.add_child(body)
+			for v: float in HILL_MS:
+				var rider: CharacterBody3D = await _clear_rider(world)
+				rider.set_physics_process(false)
+				rider.place(Vector3(-40.0, 0.02, 0.86), dir)
+				await physics_frame
+				await physics_frame
+				rider.velocity = dir * v
+				rider.set_physics_process(true)
+				var last := rider.global_position.y
+				var steps := 0.0
+				for i in 4 * Engine.physics_ticks_per_second:
+					await physics_frame
+					var up := rider.global_position.y - last
+					last = rider.global_position.y
+					if up > 3.0 * absf(rider.velocity.y) / Engine.physics_ticks_per_second + 0.1:
+						steps += up
+				rides += 1
+				lifted += int(steps > 0.0)
+				by += steps
+				rider.queue_free()
+				await physics_frame
+			body.queue_free()
+			await physics_frame
+	var ok := lifted == 0
+	print("along a %.0f m hillside at %s° and %s m/s, %.2f m rough: %d of %d rides lifted up it, by %.2f m in all  -> %s"
+			% [HILL_H, HILL_DEGS, HILL_MS, HILL_ROUGH_M, lifted, rides, by, "PASS" if ok else "FAIL"])
 	return ok
 
 
