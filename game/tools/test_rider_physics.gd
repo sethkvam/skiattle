@@ -20,6 +20,8 @@
 # to 24 m/s, it flies clear of the corner: it leaves within 1° of level and lands on the slope (task I13). Where snow
 # is in the snap's reach past a built corner it holds: down a 40° model onto level snow it stays on the snow, and off a
 # 0.59 m riser it never lets go (I13's review).
+# Down a flight of the Salish Steps' risers and treads it rides the slope through their nosings, at the same speed and with
+# no fall from 16 starts 1 cm apart, and lands on them alike wherever it comes down (task I19).
 # Wall rides: at 12 m/s, 25° off a test wall with wall_ride held, the rider goes along it for the
 # distance its entry and flight predict (integrated here, within 5 %) and lands clean; without the
 # hold, too slow, or too square-on it doesn't ride. It tops out onto a low wall's roof, kicks off one
@@ -94,6 +96,15 @@ const LEDGE_V0 := 3.0
 const LEDGE_V1 := 24.0
 const LEDGE_STEP := 0.5
 const LEDGE_TURN_DEG := 1.0
+## Pike Street's Salish Steps (pipeline/market.py): their riser and tread, m, and how many of them; the speeds they are
+## ridden at from STEPS_STARTS places 1 cm apart, and the most the speed 1 s past the edge may differ between those (task I19).
+const STEPS_RISER := 0.5965
+const STEPS_TREAD := 0.62
+const STEPS_N := 24
+const STEPS_V := [3.0, 5.15, 8.0]
+const STEPS_SIDE := [15.0, 75.0]  # m/s, and degrees off their fall line: across them, down nearly along a riser
+const STEPS_STARTS := 16
+const STEPS_SPREAD := 0.5
 const TOURERS := ["res://riders/ski.tres", "res://riders/splitboard.tres"]
 ## What place() leaves as it was, each with its reason; anything else in rider.gd must read as on a new rider.
 const PLACE_KEEPS := {
@@ -199,6 +210,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _ledge_corner(world) and ok
 	ok = await _built_holds(world) and ok
+	ok = await _steps(world) and ok
 	ok = await _wall_rides(world) and ok
 	ok = await _wall_and_grind(world) and ok
 	ok = await _boost(world) and ok
@@ -1387,6 +1399,99 @@ func _let_go_speeds(rider: CharacterBody3D) -> Array:
 				break
 		v += 3.0
 	return let_go
+
+
+## Down STEPS_N steps of the Salish Steps' riser and tread, a trimesh on the terrain's layer, with nobody driving (task I19).
+## From STEPS_STARTS starts 1 cm apart, so that the body meets the nosings at every phase of its frames, the speed 1 s past
+## the edge is the same within STEPS_SPREAD, it never leaves the snow, and it is past the foot with no fall. On `main` at
+## 8fd4b80 the starts ended 2.3 m/s apart at 3 m/s, 8.2 apart at 5.15 with 5 falls, and 9.3 apart at 8 with 14 falls.
+## Then out of the air: let go 0.3 m over the first step at 4 m/s, in 12 places over a tread's length, it lands clean each time,
+## within 0.3 m of EFH (`main`: 0.20 to 3.87 m, 9 of 12 crash). Braked, it stops on them, as on level treads. And across them
+## at STEPS_SIDE the same holds, where a riser looked for only behind the rider let it go again and again (I19's review).
+func _steps(world: Node3D) -> bool:
+	var faces := PackedVector3Array()
+	var foot_z := -STEPS_TREAD * (STEPS_N - 1)
+	for i in STEPS_N + 1:  # each tread, the first the floor over the flight, and the riser down from it
+		var y := -STEPS_RISER * i
+		var back := 30.0 if i == 0 else -STEPS_TREAD * (i - 1)
+		var front := foot_z - 100.0 if i == STEPS_N else -STEPS_TREAD * i
+		for p in [Vector3(-40, y, back), Vector3(40, y, back), Vector3(40, y, front),
+				Vector3(-40, y, back), Vector3(40, y, front), Vector3(-40, y, front)]:
+			faces.append(p)
+		if i < STEPS_N:
+			for p in [Vector3(-40, y, front), Vector3(40, y, front), Vector3(40, y - STEPS_RISER, front),
+					Vector3(-40, y, front), Vector3(40, y - STEPS_RISER, front), Vector3(-40, y - STEPS_RISER, front)]:
+				faces.append(p)
+	var trimesh := ConcavePolygonShape3D.new()
+	trimesh.backface_collision = true
+	trimesh.set_faces(faces)
+	var cs := CollisionShape3D.new()
+	cs.shape = trimesh
+	var steps := StaticBody3D.new()
+	steps.add_child(cs)
+	world.add_child(steps)
+	var rider: CharacterBody3D = await _clear_rider(world)
+	var bad := []
+	var said := []
+	for run: Array in STEPS_V.map(func(v): return [v, 0.0]) + [STEPS_SIDE]:
+		var v0: float = run[0]
+		var way := Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(run[1]))
+		var speeds := []
+		var falls := 0
+		var off := 0
+		var short := 0
+		for k in STEPS_STARTS:
+			rider.set_physics_process(false)
+			rider.place(Vector3(-20.0 * signf(run[1]), 0.02, 2.0 + 0.01 * k), way)
+			await physics_frame
+			await physics_frame
+			rider.velocity = way * v0
+			rider.set_physics_process(true)
+			await _until(func(): return rider.global_position.z < 0.0, 2.0)
+			for i in Engine.physics_ticks_per_second:
+				await physics_frame
+				off += 0 if rider.on_snow else 1
+			speeds.append(rider.velocity.length())
+			if run[1] == 0.0:
+				short += 0 if await _until(func(): return rider.global_position.z < foot_z - 2.0, 4.0) else 1
+			falls += rider.crashes.size()
+		said.append("%.2f-%.2f from %.2f%s" % [speeds.min(), speeds.max(), v0, "" if run[1] == 0.0 else " at %.0f° across them" % run[1]])
+		if speeds.max() - speeds.min() > STEPS_SPREAD or falls > 0 or off > 0 or short > 0:
+			bad.append("at %.2f m/s, %.0f° off the fall line: %.2f m/s apart, %d falls, %d frames off the snow, %d short of the foot"
+					% [v0, run[1], speeds.max() - speeds.min(), falls, off, short])
+	var efh := []
+	for k in 12:
+		rider.set_physics_process(false)
+		rider.place(Vector3(0.0, 0.3 - STEPS_RISER, -0.4 - STEPS_TREAD * k / 12.0), Vector3.FORWARD)
+		await physics_frame
+		await physics_frame
+		rider.velocity = Vector3.FORWARD * 4.0
+		rider.set_physics_process(true)
+		await _until(func(): return not rider.landings.is_empty(), 2.0)
+		var l: Dictionary = rider.landings[0] if not rider.landings.is_empty() else {"result": "none", "why": "", "efh": 0.0}
+		efh.append(l.efh)
+		if l.result != "clean":
+			bad.append("let go over the steps at z %.2f: %s %s at %.2f m EFH" % [-0.4 - STEPS_TREAD * k / 12.0, l.result, l.why, l.efh])
+	if efh.max() - efh.min() > 0.3:
+		bad.append("let go over the steps: landings %.2f m EFH apart" % (efh.max() - efh.min()))
+	rider.set_physics_process(false)
+	rider.place(Vector3(0.0, 0.02, 2.0), Vector3.FORWARD)
+	await physics_frame
+	await physics_frame
+	rider.velocity = Vector3.FORWARD * STEPS_V[1]
+	rider.set_physics_process(true)
+	await _until(func(): return rider.global_position.z < -1.0, 2.0)
+	rider.brake = true
+	var stopped: bool = await _until(func(): return rider.velocity.length() < 0.1, 4.0) and rider.global_position.z > foot_z
+	if not stopped:
+		bad.append("braked on the steps it is still going %.1f m/s at z %.1f" % [rider.velocity.length(), rider.global_position.z])
+	rider.queue_free()
+	steps.queue_free()
+	await physics_frame
+	var ok := bad.is_empty()
+	print("steps     down %d steps of %.4f m on %.2f m treads, %d starts 1 cm apart: 1 s past the edge at %s m/s; let go over them, landing at %.2f-%.2f m EFH; braked, it stops on them %s  -> %s"
+			% [STEPS_N, STEPS_RISER, STEPS_TREAD, STEPS_STARTS, ", ".join(said), efh.min(), efh.max(), stopped, "PASS" if ok else "FAIL (%s)" % "; ".join(bad)])
+	return ok
 
 
 ## A floor, and a wall along x with its face at z = -3, height tall and thick 4 m. Returns both.

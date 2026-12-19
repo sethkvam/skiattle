@@ -82,7 +82,7 @@ static func frame(r, dt: float) -> void:
 	var stopped := _stopped(r)
 	if r.rope:
 		var by_itself: bool = stopped or _hand(r).distance_to(r.rope.anchor) < MIN_ROPE \
-				or (r.is_on_floor() and r.rope.anchor.y < _hand(r).y)
+				or (r.on_floor() and r.rope.anchor.y < _hand(r).y)
 		if by_itself or not r.web:
 			r.rope.let_go(r)
 			r.rope = null
@@ -90,7 +90,7 @@ static func frame(r, dt: float) -> void:
 			r._web_dead = by_itself
 	if r.rope:
 		r.rope.s += dt
-		if not r.is_on_floor():
+		if not r.on_floor():
 			r.steer = 0.0
 	elif r.web and not stopped and not r._web_dead:
 		r.web_wait -= dt

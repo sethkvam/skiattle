@@ -110,6 +110,7 @@ var _dodging := 0.0  # the way _dodge() steers round the obstacle its cast meets
 var _dodged := []  # that obstacle: [collider id, shape index]
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _takeoff := PackedByteArray()  # 1 where that snow is a takeoff's (Rider.is_takeoff())
+var _model := PackedByteArray()  # 1 where it is a model's, not the terrain's
 ## The snow every RES under the line (_snow), then the terrain k m beside it for k from -BESIDE_M to BESIDE_M but 0
 ## (NAN where the rider couldn't get there from the line), and 1 in _wall where a reading is a face, no floor.
 var _beside := []
@@ -589,6 +590,7 @@ func _read_snow(r) -> void:
 	skip.append_array(through)
 	_snow.resize(n)
 	_takeoff.resize(n)
+	_model.resize(n)
 	var wall := PackedByteArray()
 	wall.resize(n)
 	var steep := cos(r.floor_max_angle)
@@ -610,10 +612,12 @@ func _read_snow(r) -> void:
 				r.collision_mask, skip)
 		var hit := space.intersect_ray(q)
 		_takeoff[i] = 0
+		_model[i] = 0
 		if not hit.is_empty() and hit.position.y >= y:
 			y = hit.position.y
 			_takeoff[i] = 1 if Rider.is_takeoff(hit.collider) else 0
 			if hit.collider != terrain:
+				_model[i] = 1
 				wall[i] = 1 if hit.normal.y < steep else 0
 		_snow[i] = y if y > -INF else p.y - Course.LINE_OVER_M
 	_beside = [_snow]
@@ -786,7 +790,10 @@ func _flight_efh(i: int, before: float, v: float, line := 0) -> float:
 			continue
 		if t < Rider.LAND_AIR_S:
 			return 0.0
-		var a := atan((h[i + j - 2] - h[i + j]) / (2.0 * RES))  # the landing's pitch, + down
+		var a := atan((h[i + j - 2] - h[i + j]) / (2.0 * RES))  # the landing's pitch, + down ...
+		# ... and off a model's edge (the last of a flight of steps), of the snow at the foot of it, not across the edge.
+		if line == 0 and _model[i] == 1 and h[i + j - 2] - h[i + j - 1] > _face_dy:
+			a = atan((h[i + j - 1] - h[i + j]) / RES)
 		var vperp := -(vx * sin(a) + vy * cos(a))
 		return maxf(vperp, 0.0) ** 2 / (2.0 * Rider.G)
 	return INF
