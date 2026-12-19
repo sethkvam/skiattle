@@ -96,6 +96,10 @@ const LEDGE_V0 := 3.0
 const LEDGE_V1 := 24.0
 const LEDGE_STEP := 0.5
 const LEDGE_TURN_DEG := 1.0
+## The ledge whose face leans (task T8): under STEP_UP, its face past floor_max_angle and short of WALL_NORMAL_Y's 60°.
+const LEAN_H := 0.45
+const LEAN_DEGS := [57.0, 59.0]
+const LEAN_MS := [4.0, 10.0, 18.0]
 ## Pike Street's Salish Steps (pipeline/market.py): their riser and tread, m, and how many of them; the speeds they are
 ## ridden at from STEPS_STARTS places 1 cm apart, and the most the speed 1 s past the edge may differ between those (task I19).
 const STEPS_RISER := 0.5965
@@ -209,6 +213,7 @@ func _suite(world: Node3D) -> bool:
 	ok = await _crest(world, 1 | Rider.FEATURE_LAYER, 10.0, "a feature") and ok
 	ok = await _crest(world, 1, 20.0, "the terrain") and ok
 	ok = await _ledge_corner(world) and ok
+	ok = await _leaning_ledge(world) and ok
 	ok = await _built_holds(world) and ok
 	ok = await _steps(world) and ok
 	ok = await _wall_rides(world) and ok
@@ -1156,6 +1161,59 @@ func _crest(world: Node3D, layer: int, rise_deg: float, what: String) -> bool:
 	var ok := on_at_start and passed and off == 0
 	print("crest     16 m/s over a %.0f° rise easing to 5° on %s: %d frames off the snow  -> %s" % [rise_deg, what, off,
 			"PASS" if ok else "FAIL (the crest launched it)"])
+	return ok
+
+
+## Up a LEAN_H m ledge whose face leans at each of LEAN_DEGS, met head on at each of LEAN_MS with nobody driving (task T8):
+## the rider steps up it and rides on. The slide takes a face past floor_max_angle (55°) for a wall, so the step-up has
+## to take it on from there. Until T8 it left every face under 60° to the slide, and neither moved the rider: at 57
+## and 59° it stood at the face with its speed kept, at all three speeds.
+func _leaning_ledge(world: Node3D) -> bool:
+	var ground := StaticBody3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40.0, 2.0, 120.0)
+	var gs := CollisionShape3D.new()
+	gs.shape = box
+	ground.add_child(gs)
+	ground.position.y = -1.0
+	world.add_child(ground)
+	var up := 0
+	var met := []
+	for deg: float in LEAN_DEGS:
+		var run := LEAN_H / tan(deg_to_rad(deg))
+		var pts := PackedVector3Array()
+		for x: float in [-20.0, 20.0]:
+			pts.append_array([Vector3(x, 0.0, 0.0), Vector3(x, LEAN_H, -run), Vector3(x, LEAN_H, -60.0), Vector3(x, -0.5, -60.0),
+					Vector3(x, -0.5, 0.0)])
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = pts
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		var ledge := StaticBody3D.new()
+		ledge.add_child(cs)
+		world.add_child(ledge)
+		for v: float in LEAN_MS:
+			var rider: CharacterBody3D = await _clear_rider(world)
+			rider.set_physics_process(false)
+			rider.place(Vector3(0.0, 0.02, 3.0), Vector3.FORWARD)
+			await physics_frame
+			await physics_frame
+			rider.velocity = Vector3.FORWARD * v
+			rider.set_physics_process(true)
+			var on_top := func() -> bool: return rider.global_position.z < -run - 1.0 and rider.global_position.y > LEAN_H - 0.05
+			if await _until(on_top, 2.5) and rider.crashes.is_empty():
+				up += 1
+			else:
+				met.append("%.0f° at %.0f m/s: z %.1f with %.1f m/s" % [deg, v, rider.global_position.z, rider.velocity.length()])
+			rider.queue_free()
+			await physics_frame
+		ledge.queue_free()
+		await physics_frame
+	ground.queue_free()
+	await physics_frame
+	var ok := met.is_empty()
+	print("up a %.2f m ledge with its face at %s° and %s m/s: %d of %d ride up it%s  -> %s" % [LEAN_H, LEAN_DEGS, LEAN_MS, up,
+			LEAN_DEGS.size() * LEAN_MS.size(), "" if ok else ", not " + "; ".join(met), "PASS" if ok else "FAIL"])
 	return ok
 
 
