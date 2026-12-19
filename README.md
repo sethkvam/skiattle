@@ -5836,9 +5836,10 @@ it reads 59°, and Kai stood there with its speed rising for the event's whole 7
 a wall and stops the body, and the step-up left every face under 60° to the slide, so between the two neither moved the rider.
 On a model or a feature the step-up now starts where the slide's floor ends, 0.01 rad past the 55° (`FLOOR_ANGLE_THRESHOLD` in Godot 4.7.2's
 `character_body_3d.cpp`). The terrain's faces under 60° stay the slide's, as before: they are hillsides, and a first try that stepped
-up them too lifted the rider 1 m up the hill beside Crystal's I-405, in three steps. `test_rider_physics.gd` rides a 0.45 m ledge with its face at 57° and at 59°, at 4, 10
-and 18 m/s on all three profiles: every one rides up it, where on `main` every one stands at its foot. It also rides the foot of a rough 6 m hillside at 55–57°, and no step may lift the
-rider up it. None of the 840 rides moves with the step-up.
+up them too lifted the rider 1 m up the hill beside Crystal's I-405, in three steps. `test_rider_physics.gd` rides a 0.45 m ledge with
+its face at 57° and at 59°, at 4, 10 and 18 m/s on all three profiles: every one rides up it, where on `main` every one stands at its
+foot. It also rides the foot of a rough 6 m hillside at 55–57°, and no step may lift the rider up it. None of the 840 rides moves with
+the step-up.
 
 | The Admiral Way cross's qualification, skis | `main` | Now |
 |---|---|---|
