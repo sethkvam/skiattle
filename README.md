@@ -5308,7 +5308,7 @@ of 16 in 107.45 s (107.87 s before I18, 108.95 s before I21); the quarterfinals 
 | One look across Seattle (`test_one_look.gd`, task V8), every layer up together: the HUD's bars over black, over sunlit snow and over Color.WHITE, and the survival arrow's outline; both V3 routes at 30 m/s with the winter trees and the street kits in one `VisualCells`, 200 m past a cell's edge and back, and pacing over the edge; the order things fade in, read from the nodes, from the street and from 45 m up, and what shows as each cell of kits comes up; the four lights on the four presets; then Baker by bus and back | fills at least 3.6:1 off their track, over black, sunlit snow and Color.WHITE, and the arrow 16.6:1 off its line; at most 110 of 160 cells held and none turned away, 9 of 395 built twice and none of those within 210 m, every cell up before its first piece could show, every batch of the kits drawn at 0.000 as its cell came up on both routes and from 45 m up, where up to 0.5 would pass, nothing built by pacing; the fine props go first in every cell, the kits by 160 m and the first building at 3,200 m; all 16 mixes give each layer the state its preset has and the one light; in Baker nothing of Seattle's is left, and back in Seattle there are the same 10,577 nodes, 3 listeners on Settings and no orphans; no engine or script error in any of it. 47 s | ✅ all pass. With the cap cut to 90, the powder unhooked from the light or a stray listener it fails on each |
 | The winter pass on the ski areas (`test_resort_winter.gd`, task V16), one trip by bus, Seattle, Baker, Stevens, Crystal and Seattle: each area's terrain colours every 8 m through `snow_mask`; who draws each tree within 300 m of a run through the trees, and 1 km down it at 40 m/s; the tiles once the camera has gone; `TreeCollision` with the crowns and without; the six profiles' grooves against the collision; Low, Ultra, Medium and High chosen live, and every light; no street kit; what is left of each map after it. Then six rides through the `Ride` node on High and again on Low (`tools/validate.sh`). Headless compiles no shader, so the picture needs a display | 2.7 million points, snow at 1 and rock, road and canopy at 0; 0 of 5,327 trees drawn other than once; the nearest cell still to come 237 m off where the crowns hand over by 180 m, and 172 m at Crystal, where they do by 108 m; the map's materials as built in the call that switches, on one collision body; nothing of the last map left on any of four legs; 10,556 nodes before and after; the six rides the same over 5,406 ticks | ✅ exact |
 | Sound (`test_sound.gd`, under the Dummy audio driver, whose mixer runs): Seattle's first run on the autopilot for 20 s; the rules with the rider held at 20 m/s; scripted signals; every sound's level and seam; the three volumes through a scratch file and the bus peaks they give; then the same ride with the Sound node gone (`tools/validate.sh`) | The beeps on the count's three frames, and one beep for a 3 shown either side of a trip to the free camera (task I6). 5.2 to 18.4 m/s adds 6.0 dB of hiss and 17.7 dB of wind. A tuck is 3.57 dB under standing, 10 log10(0.22/0.5). A landing at 1.0 m is -7.78 dB and a crash at 3.5 m -2.34 dB. Muted reads -200 dB on every bus. The ride's trace is identical over 1,381 frames | ✅ the rules to 0.01 dB; the trace to the last digit |
-| Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up |
+| Built features (`test_features.gd`): every 0.5 m along each of the 12, on its axis and 0.1 m inside both edges, a ray down against the features' layer; each feature's ends against the ground; the rider set going off the big air's lip at 15, 16.5 and 18 m/s, its touchdown's EFH read from the contact's normal and the velocity into it; then ridden up the kicker with no jump for the same speeds; the rider's capsule pressed 1 cm into the big air's side wall and into a 25° slope that meets it, at 8 spots, with the slope in the world before the features and after them (task T8) | 4,629 rays hit their own feature, at most 0.022 m off `features.json` (on a berm's curve); every end within 0.06 m of the ground; the big air lands at 1.55, 1.47 and 1.50 m EFH, as `rider.gd` reads them too, and 13 m/s comes down on the deck at 4.34 m; ridden up, it reaches the lip within 0.08 m/s of each speed, leaves at 25.0° and lands at 1.49, 1.49 and 1.51 m EFH; pushed out of both alike at 8 of 8 spots | ✅ every profile within 0.1 m; every soft speed at 1.8 m EFH or less, and within 1° of the takeoff ridden up; the same push to the bit in either order |
 | Wall rides (`test_rider_physics.gd`), on all three profiles: at 12 m/s, 25° off a test wall with the hold, along it for the distance the stated rule predicts (the rule integrated in the test, within 5 %) and up it, landing clean; without the hold, at 5 m/s, at 70° off it and in a 3° brush no ride, and at 10.3 m/s into it a crash; over a 3 m wall's top, wall to wall, off a bank, and met going down a 15° street; rising at 6–7.5 m/s at a 3 m wall, no crash, a stumble on the edge at 7 m/s and clean on the top at 7.5 m/s. Off a rail's end straight onto a wall, the drop back down keeps its EFH; rising over a 3 m `wall` spot, no lock on the way up. With E held at a wall whose collider is not built, no ride; a trunk standing 6 cm proud of a wall's face ridden past and landed; a wall's end where something unbuilt turns 20° in, the ride ends; something unbuilt across the wall at 11 m/s, a crash. In the city (`test_wall_rides.gd`), on all three, 12 `wall` spots of 3 m or more and 12 facades beside the hand-picked runs, each from a clear run-in | Test wall 8.78 m against 8.79 m predicted, 0.87 m up, clean at 0.85 m EFH, on skis and the board; 6.39 m against 6.40 m, clean at 0.44 m EFH, on the snowskate. City 12/12 spots and 12/12 facades ridden on each, none gaining more than 0.25 m of height's energy from the frame before the wall | ✅ within 5 %; ≥ 90 % of the sites |
 | Free-ride (`test_free_ride.gd`): 60 s of pushing on skis along South Michigan Street (0.94 m of relief in the 397 m ridden), then 60 s at rest; the map's marks, picture and picks; put under the ground, past the map's edge and in Elliott Bay; into each of Seattle's five gates; 5 minutes with the autopilot wandering in Georgetown and West Seattle on skis and at Stevens Pass on the board; the bus there and back | 6.80 m/s at the end and 6.82 over the last 10 s, against the cited 6.8 ± 10 %, reached in 3.5 s, with no falls and 0.1 m off the street's line. The heart 70 to 156 bpm, then 155 to 96. 21 run starts, 2 bus stops, 5 gates; picks land 0.0 m off, or on a street from Lake Union (132 m) and a roof (27 m). Each put-back goes to the nearest clear place and ends on the snow within 0.02 m of the ground. Each gate starts its event and Esc comes back, with the skis' push at 6.0 m/s in the event and 6.8 in the ride. Sessions of 1.0, 0.9 and 2.0 km, up to 1,757, 1,305 and 4,464 m from any run's line, with no reset but one off the map at Stevens, the same with the step-up's budget as with none | ✅ within 10 %; resets only off the map or sunk |
 | The free-ride map's names (`test_map_labels.gd`, task U4): Seattle and each ski area with the root at 1920 × 1080, 1280 × 720, 2560 × 1080 (U7) and 3024 × 1898, `labels()` measured in the theme's default font at 14 px | Seattle 16 labels for its 22 named marks, Baker 3 for 4, Stevens 4 and Crystal 5, none left out at any root; no two rects intersect, none within 6 px of another mark's symbol, each inside the map and holding its text, each name once, and the same placed afresh. Two hang on 18 px leaders on Seattle at 1920 × 1080 and one at Stevens. On `main` at 5dba239, before U4, the same check finds 32 overlapping pairs and three names twice on Seattle, the Legendary Banked Slalom twice at Baker, and two overlaps at Crystal | ✅ every name placed, clear of the rest |
@@ -5782,35 +5782,69 @@ the snowskate, none in the city, and no pass or fail changed. 27 part within the
 Terrain3D together. A probe beside the trace prints each tick whose slide met two bodies, which found 24 of them, and the other 3 show
 when the probe also lists every body within the safe margin of where the next tick's `test_move()`s and floor snap start (1–3 such
 ticks in each of those whole rides, and none with any other pair). The other two moved rides are Baker's banked slalom on skis and on the snowskate, which part on the ground and
-a built feature (Known limits).
+a built feature (task T8, below).
 
 | Ride | Before | Now |
 |---|---|---|
 | Silver Basin (Crystal), skis | 85.73 s, no fall | 90.28 s, 1 fall: a trunk at 83.5 s, then 8.4 m/s into the ground at 832 m (Falls the autopilot still takes) |
 | pickhandle ridge (Crystal), skis and board; Rabbit Ears (Crystal), board | | the same time and falls |
-| The Legendary Banked Slalom (Baker), skis | 64.62 s alone, first in Baker's reverse and last in its order, the same on every tick | 64.62 s alone and first in the reverse, 64.83 s last in Baker's order (Known limits) |
+| The Legendary Banked Slalom (Baker), skis | 64.62 s alone, first in Baker's reverse and last in its order, the same on every tick | 64.62 s alone and first in the reverse, 64.83 s last in Baker's order (until T8, below) |
 | 24 rides on the snowskate | 51 falls on the four maps | 46: Baker's banked slalom 144.05 s with 8 falls to 184.10 s with 5, Crystal's Exterminator 151.03 s with 3 to 140.97 s with 2, Stevens's Wild Katz 87.48 s with 3 to 79.45 s with 2; the rest within 9.1 s, the same passes |
 
 - **Every map, in reverse.** Each of the four maps ridden in the reverse of its order, on this code: 821 of 822 rides keep their tick
-  hash, every one on the board and on the snowskate. The one that parts is the banked slalom on skis, which T6 made part (Known limits).
+  hash, every one on the board and on the snowskate. The one that parts is the banked slalom on skis, which T6 made part (T8, below).
   On `main`, with the cells static (the same records, `main`'s `tree_collision.gd` swapped in), 819 of 822, as at T4: every ride on skis
   and on the board, and all but Orion, Parachute 2 and Winnie Chute 1 on the snowskate.
 
+**A feature and the ground in one tick** (task T8). T6 left one pair in the ground's layer that a ride showed: Terrain3D and a built feature
+(`features.gd`), two static bodies. On `main` at `0620d1f` the Legendary Banked Slalom rides by what rode before it on skis and on the
+board, and the other 838 of 840 rides keep their tick hash in reverse. Each feature is now an `AnimatableBody3D` that nothing moves, with
+`sync_to_physics` off. It is kinematic, as the trees' cells are, so the ground comes first on every tick, and it is still a `StaticBody3D`
+to every check that asks for one. `test_features.gd` presses the rider's capsule 1 cm into the big air's side wall and into a 25° slope
+that meets it, at 8 spots down the in-run, and needs the same travel to the bit whether the slope or the features joined the world first.
+Static features fail it at all 8, by up to 4.29 mm. The city's 12 features and Baker's banks are all asleep 30 ticks after their map
+loads, and the banks 1 tick after they go up or down, as the physics server reads them, so Jolt has no more awake bodies to step in a ride.
+
+| The Legendary Banked Slalom | `main`, alone and in Baker's reverse | `main`, in Baker's order | Now, alone, in Baker's order and in its reverse |
+|---|---|---|---|
+| Skis | 64.52 s | 64.52 s, parting at tick 3132 | 64.52 s, the same on every tick as `main` in Baker's order |
+| Board | 65.40 s | 65.58 s, parting in the second to tick 900 | 65.47 s, the same on every tick |
+| Snowskate | 144.35 s, 5 falls | the same on every tick | 138.23 s, 5 falls, the same on every tick |
+
+Every run in its map's order, traced before and after (840 rides), moved 7. No pass or fail changed, and no ride's count of falls.
+
+| Ride | Parts where | Before | Now |
+|---|---|---|---|
+| The Legendary Banked Slalom, board and snowskate | Terrain3D and the banks | above | above |
+| Lumen Field's big air, all three profiles | Terrain3D and the big air | 9.38, 9.62 and 9.65 s | the same times and landings, at most 0.7 mm apart |
+| High Point, skis | tick 38741: the Fauntleroy dock and the ferry in one slide | 653.22 s | 653.22 s, at most 2.5 mm apart |
+| High Point, board | tick 25573: Colman Pool's edge and the skimmed water's plane in one slide | 679.62 s | 679.60 s, at most 0.32 m apart |
+
+The big air's tie hung on more than the rides before it: `main`'s own city scene, built again from the same code, rides it on skis and
+on the board as this branch does, to the bit. High Point touches no feature. The same rebuild leaves it as it was on `main`, on every
+tick, so it moved because the features left the static layer: both its pairs are static, and the tree they are met in has changed
+(inferred). The pairs come from a probe beside the trace that lists every body within the safe margin of the capsule at each tick's end.
+Where the slalom parts on the snowskate, 1133, and on skis, 3132, it shows none: there both bodies are within 2 cm of where the tick's
+motion takes the capsule, and not of where it ends.
+
+- **Every map, in reverse.** Each of the four maps ridden in its order and in the reverse: 840 of 840 rides keep their tick hash, on all
+  three profiles.
+
 Known limits:
 
-- **The ground and a feature in one tick, and one ride T6 made part.** Two static bodies still meet in their history's order, and the
-  ground's is what rode before. The pair that shows is Terrain3D and a built feature (`features.gd`), which share many ticks on the event
-  courses and the banked slalom: 26 on the Admiral Way cross on skis, 1,685 on Baker's Legendary Banked Slalom on the snowskate. That
-  slalom on skis rides 64.62 s alone and first in Baker's reverse, and 64.83 s last in Baker's order. They part in the second to tick 3180,
-  which holds its only ticks with Terrain3D and Baker's features both within the safe margin (3169 and 3172). On `main` it rides 64.62 s
-  all three ways, the same on every tick, so this part is T6's. Why the static cells kept that tie in one order is inferred: the cells
-  `fill_now()` built and freed at each start rebuilt most of the static layer's tree, and with them gone the ground's own moves decide where
-  it sits beside the features. Terrain3D's body can't be moved into a layer of its own the way the cells were: its `update()` takes every shape on the body for one of its heightmaps (Terrain3D 1.0.2,
-  `src/terrain_3d_collision.cpp`), so a far-off shape that would make the body "big" (1,000 m or more, Jolt's other static layer) would be
-  taken over. Task T8.
+- **The ground and a model in one tick.** Terrain3D and a landmark, a building or a street spot are all static, so they still meet in the
+  order of that layer's tree, and the ground's place in it is what rode before. High Point on skis has 28 ticks with the ground and the
+  dock or the pool's edge within the safe margin, and Kinnear Park on the snowskate 28,004 with the ground and one block of low
+  buildings. None of the 840 rides parts on one in reverse, though High Point moved when the tree changed (above). If a ride does, its
+  models' colliders can be made kinematic the way the features were.
+- **A feature and a trunk in one tick.** A feature now shares the kinematic layer with the trees' cells, so the two would come in the order
+  of that layer's tree. Nine of the 13 features have no trunk or bough within 0.7 m in plan, a capsule's width and its margins. Kinnear
+  Park's first and third kickers have 3 trunks each, Admiral's first berm 2, and Baker's banks 3 and a small conifer's boughs. No
+  tick of the slalom, the big air, the cross, the slopestyle or the two runs those last two are cut from had both in reach, on any of the
+  three profiles.
 - **Two cells in one tick.** A trunk in each of two cells, met in one slide, still come in the order of the kinematic layer's tree,
   which the riders' own bodies move through. No slide in the 822 rides met two.
-- **The ferry's deck.** T6 leaves High Point as it was, on skis and on the board. On the board it has 10 ticks with two bodies within
+- **The ferry's deck.** T6 left High Point as it was, on skis and on the board (T8 moved it, above). On the board it has 10 ticks with two bodies within
   the safe margin, all static and none a trunk: Terrain3D with Colman Pool's edge (ticks 23570–23779) and with the Fauntleroy dock
   (36256–36384). The part from its ride before T4 that T4 found at 641 s came on two contacts with one mesh, which Jolt orders by that
   body's own shape, not by a layer's tree, so this doesn't explain it.
@@ -6207,8 +6241,8 @@ bronze 1:30.
 
 | Rider | Time | Mean speed | Top speed | Off the line | Hits | Falls | Hardest landing |
 |---|---|---|---|---|---|---|---|
-| Snowboard | 65.78 s | 9.6 m/s | 13.2 m/s | 2.7 m | 0 | 0 | 1.1 m EFH |
-| Skis | 64.62 s | 9.8 m/s | 13.2 m/s | 2.6 m | 0 | 0 | 1.1 m EFH |
+| Snowboard | 65.47 s | 9.4 m/s | 13.4 m/s | 2.6 m | 0 | 0 | 0.4 m EFH |
+| Skis | 64.52 s | 9.6 m/s | 13.3 m/s | 2.5 m | 0 | 0 | 0.4 m EFH |
 
 Baker's other 44 runs ride exactly as before on each rider, by time, top speed, offset, hits and falls, with the race's
 trees gone (`test_runs.gd`, before and after). `game/tools/test_banked_slalom.gd` (in `tools/validate.sh`, about 20 s) checks the
@@ -6219,7 +6253,7 @@ Known limits:
 
 - **The course's length has no published figure that fits,** and its fall and finish rest on the reading above. A measured
   figure from the resort would settle both.
-- **Under the winner's time.** The autopilot's 65–66 s beats the 2025 winner's 69 s, so it takes gold. A likely part of why:
+- **Under the winner's time.** The autopilot's 64.5–65.5 s beats the 2025 winner's 69 s, so it takes gold. A likely part of why:
   this rider's edges hold on any slope (Built features: berms are shape, not grip), so a bank doesn't help a turn here and
   nothing is lost to it. The times are the real race's, not balanced for the game.
 - **Banks to 35°.** Real ones run steeper: [one report](http://snowboardsecrets.com/Articles/mtbaker.htm) has turns
@@ -6775,7 +6809,7 @@ High: 45, 75 and 139 runs on skis and again on the board, and all six traces are
 The first try wasn't. V10 put its shader on a copy of the terrain's material, and Terrain3D drops its
 collision body and builds another when it is handed a different material. With that the Legendary Banked Slalom parted by a millimetre at tick 3180, on skis and on the
 board, and nothing else did. It is the one ride that touches the ground and a built feature in one tick (What rode before a ride), so the likely reason is
-the new body's place in Jolt's order; the order itself wasn't read. The snow now goes on the material the terrain already wears,
+the new body's place in Jolt's order; the order itself wasn't read. Since T8 a feature comes after the ground whichever is newer. The snow now goes on the material the terrain already wears,
 which keeps the body, in Seattle too. The 36 stills of Baker and Stevens drawn both ways are the same, but for one pixel in each of four. `resort_winter_same`
 compares six 12 s rides with the pass on and off whenever the gate runs.
 
