@@ -6,6 +6,7 @@ extends "res://scripts/ride_mode.gd"
 ## for put-backs, updates the survival HUD and zombie renderer, and records
 ## final survival time, kills, level, and medals.
 
+const Autopilot = preload("res://scripts/autopilot.gd")
 const Course = preload("res://scripts/course.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Survival = preload("res://scripts/survival.gd")
@@ -16,6 +17,17 @@ const GROUND_EVERY_S := 1.0
 ## Horizontal metres short of a line's end that the autopilot's stop for the shuttle aims at, inside the
 ## marker's [code]Survival.SHUTTLE_R_M[/code] whichever way the stop misses.
 const STOP_SHORT_M := 4.0
+## Where the brake, the plank straight down the pitch to a line's end, takes off less than this (m/s²), the stop goes
+## down in check turns (_check_turns()), and slows at this rate to its stand: the snowskate's from 17.5° on. Skis and
+## the boards meet no such pitch in the city, where their brake takes off 1.2 or more.
+const CHECK_A := 0.6
+## The speed (m/s) check turns hold down such a pitch. At the 9 to 10 m/s it came to the Admiral Way cross's bend at,
+## 125 m before its end, the snowskate slid 10 to 18 m off the line, where its edges couldn't hold the turn (task I23).
+const CHECK_MS := 5.0
+## Degrees off the line's direction a check turn steers for, back towards the line.
+const CHECK_DEG := 60.0
+## Metres of the line ahead whose pitch a check turn reads.
+const CHECK_AHEAD_M := 10.0
 ## Input action names mapped to the three level-up upgrade slots.
 const CHOICE_ACTIONS: Array[StringName] = [&"ride_choice_1", &"ride_choice_2", &"ride_choice_3"]
 
@@ -31,6 +43,8 @@ var ground_at := Vector3.ZERO
 var ground_dir := Vector3.FORWARD
 ## Seconds elapsed since [member ground_at] was last refreshed.
 var ground_s := 0.0
+## Whether the autopilot's stop for the shuttle is one in check turns (_check_turns()).
+var checking := false
 
 
 ## Registers keyboard (1, 2, 3) and gamepad D-pad (left, down, right) actions
@@ -106,7 +120,7 @@ func follow(delta: float, _at: Dictionary) -> bool:
 		_keep_ground()
 	ride.hud.middle.text = "Shuttle: hold still %.1f s" % (Survival.SHUTTLE_S - run.shuttle_s) if run.shuttle_s > 0.0 else ""
 	if ride.autopilot:
-		_stop_at_shuttle()
+		_stop_at_shuttle(delta)
 	elif ride.stopping:
 		ride.stop_stopping()
 	return true
@@ -114,7 +128,7 @@ func follow(delta: float, _at: Dictionary) -> bool:
 
 # Brakes the autopilot in time for the shuttle marker at the end of a course,
 # and resumes driving if it stops short.
-func _stop_at_shuttle() -> void:
+func _stop_at_shuttle(delta: float) -> void:
 	var rider: CharacterBody3D = ride.rider
 	var course = ride.course
 	var end: Vector3 = course.points[-1]
@@ -127,35 +141,67 @@ func _stop_at_shuttle() -> void:
 		rider.brake = true
 		if spd <= Survival.STOP_MS and to_end > Survival.SHUTTLE_R_M:  # stood outside the marker, round the end as the crow flies
 			ride.stop_stopping()
+		elif checking and spd > Survival.STOP_MS:
+			_check_turns(left, spd, delta)
 		return
 	var drop: float = rider.global_position.y - course.snow_at(course.length).y
 	var stop := stop_m(rider.profile, spd, drop, left)
-	if is_inf(stop):
-		# No stop from here stands the rider in the marker, and braking from here only takes it down the pitch at a
-		# crawl, stood and let go on each easier step: so it brakes where it would on flat snow, and rides back.
-		stop = stop_m(rider.profile, spd, 0.0, left)
-	if left <= stop + STOP_SHORT_M:
+	if spd > check_ms(left) if is_inf(stop) else left <= stop + STOP_SHORT_M:
+		checking = brake_a(rider.profile, drop, left) < CHECK_A
 		ride.set_driver(ride.Driver.STOP)
+
+
+# Stops for the shuttle down a pitch the brake can't hold with the plank straight down it. The autopilot goes on
+# steering down the line, no faster than check_ms(). Where the line itself is that steep the brake turns the plank
+# across it, back towards the line: the pull along the plank falls with the cosine of the turn, and the brake's
+# friction doesn't. Steered back each time it crosses, it swings about 2 m either side of the line.
+func _check_turns(left: float, spd: float, delta: float) -> void:
+	var rider: CharacterBody3D = ride.rider
+	var course = ride.course
+	ride.autopilot.drive(rider, delta)
+	rider.tuck = false
+	rider.brake = rider.brake or spd > check_ms(left)
+	var on: float = minf(ride.s + CHECK_AHEAD_M, course.length)
+	var drop: float = course.snow_at(on - CHECK_AHEAD_M).y - course.snow_at(on).y
+	if not rider.brake or brake_a(rider.profile, drop, CHECK_AHEAD_M) >= CHECK_A:
+		return
+	var at: float = minf(ride.s, course.length - 1.0)  # a line has no direction at its very end
+	var dir: Vector3 = course.direction_at(at)
+	dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	var right_of: float = (rider.global_position - course.point_at(at)).dot(dir.cross(Vector3.UP))
+	var want := dir.rotated(Vector3.UP, deg_to_rad(CHECK_DEG if right_of > 0.0 else -CHECK_DEG))
+	rider.steer = clampf(-rider.heading.signed_angle_to(want, Vector3.UP) * Autopilot.STEER_GAIN, -1.0, 1.0)
+
+
+## The speed (m/s) a stop in check turns allows [param left] metres before a line's end: CHECK_MS, and from there on
+## what CHECK_A takes off by STOP_SHORT_M before it.
+static func check_ms(left: float) -> float:
+	return minf(CHECK_MS, sqrt(2.0 * CHECK_A * maxf(left - STOP_SHORT_M, 0.0)))
+
+
+## What the brake and the glide take off a rider on [param profile] (m/s²), g (μ cos θ − sin θ) as
+## [code]Autopilot.carry_back()[/code] reckons it, the plank straight down a pitch that falls [param drop] metres in
+## [param left] horizontal metres. Below zero the rider speeds up, where the pitch is steeper than atan μ: 34° on
+## skis and the boards, 21° on the snowskate.
+static func brake_a(profile: Resource, drop: float, left: float) -> float:
+	return Rider.G * ((profile.mu_brake + profile.mu_glide) * left - drop) / maxf(sqrt(left * left + drop * drop), 1e-3)
 
 
 ## The horizontal metres the brake stops a rider on [param profile] in from [param spd] m/s, down the pitch from
 ## it to a line's end [param left] horizontal metres off and [param drop] metres below (negative above), or INF where
-## the brake can't hold that pitch. Along the slope the brake and the glide take g (μ cos θ − sin θ) off, as
-## [code]Autopilot.carry_back()[/code] reckons it, and the air k v² ([code]Rider._drag()[/code], standing, as the
-## stop stands), so v dv/dx = −(a + k v²) and the stop is ln(1 + k v² / a) / 2k along the slope. From 23 m/s that
-## is 34 m on flat snow, and down the Admiral Way cross's 23° it is 74 m, 104 m by the brake alone, where the
-## reckoning for flat snow this replaced gave 39 m (task I24). It is INF where the pitch is steeper than atan μ,
-## 34° on skis and the board and 21° on the snowskate.
+## the brake can't hold that pitch. Along the slope the brake takes brake_a() off and the air k v²
+## ([code]Rider._drag()[/code], standing, as the stop stands), so v dv/dx = −(a + k v²) and the stop is
+## ln(1 + k v² / a) / 2k along the slope. From 23 m/s that is 34 m on flat snow, and down the Admiral Way cross's
+## 23° it is 74 m, 104 m by the brake alone, where the reckoning for flat snow this replaced gave 39 m (task I24).
 static func stop_m(profile: Resource, spd: float, drop: float, left: float) -> float:
 	var slope := sqrt(left * left + drop * drop)
 	if slope < 1e-3:
 		return 0.0
-	var cos_t := left / slope
-	var a: float = Rider.G * ((profile.mu_brake + profile.mu_glide) * cos_t - drop / slope)
+	var a := brake_a(profile, drop, left)
 	if a <= 0.0:
 		return INF
 	var k: float = 0.5 * Rider.RHO * profile.cda_up / Rider.MASS
-	return log(1.0 + k * spd * spd / a) / (2.0 * k) * cos_t
+	return log(1.0 + k * spd * spd / a) / (2.0 * k) * left / slope
 
 
 # Moves the rider to the start of the next shuttle course while pausing physics
