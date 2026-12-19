@@ -1,0 +1,45 @@
+# F5: The Salish Steps' foot on the engine's ground
+
+State: open
+Status: ready-for-agent
+Lane: City map
+Needs: -
+Branch: -
+
+## Task
+
+Filed by I19 (2026-12-17). `pipeline/market.py` builds the Salish Steps down to the lowest reading of the raw DEM round
+their outline (`bot_y`, 7.82 m in the engine), but the ground the game rides there, at the foot on Pike Street's line, is
+7.10 m. So the flight ends over the plaza instead of on it. Where the run crosses it, at 2,074–2,076 m:
+
+| | Along the line | Height (engine) |
+|---|---|---|
+| The steps above | 0.62 m treads, 0.5965 m risers | |
+| The last tread | 0.26 m deep, x −875.59 to −875.85 | 8.42 m |
+| The plaza's snow past it | | 7.10 m, 1.32 m down |
+
+I19 rides a flight as the slope through its nosings, but a 1.32 m drop is past the floor snap's 0.62 m reach, so the rider
+flies off the last tread. It was the one hard landing left on the steps: at the autopilot's old 8 m/s there the rider fell
+on every profile (4.3–4.9 m EFH), and I19 had the autopilot read that lip as the rider lands it, at 4 m/s. It lands there
+at 2.62 m EFH on skis, 2.69 m on the board and 2.66 m on the snowskate, 0.31–0.38 m under a fall, and a player who comes
+down the steps faster still falls at their foot. So do the race rivals, who come off no lip slower than 8 m/s: in
+`test_rivals.gd` Kai, Ines and Wren each land there at 4.1–4.3 m EFH, a fall each (before I19 Kai and Wren fell on the steps
+above, and Ines on neither).
+
+Build the flight down to the ground the engine has at its foot, with whole treads and risers of at most `FLOOR_SNAP`, as
+the real steps meet the plaza.
+
+## Touches
+
+`pipeline/market.py` (the Salish Steps' `bot_y` and their count), with the city rebuild its PR names. It moves Pike
+Street's ride: `make rides` and the ride review.
+
+## Done when
+
+- [ ] Along Pike Street's line no riser of the Salish Steps is over `FLOOR_SNAP`, the last one down to the plaza's snow
+  included, read off the built scene's collision with rays.
+- [ ] `make rides` passes with Pike Street to the piers leaving the steps' foot without a flight long enough to count as a
+  landing (0.15 s) on skis and the board, and no more falls than `main` on either profile; the ride review is answered.
+- [ ] In `test_rivals.gd` none of Kai, Ines and Wren falls on Pike Street past 1,950 m.
+
+## Comments
