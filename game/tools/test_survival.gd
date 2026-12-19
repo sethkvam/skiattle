@@ -7,7 +7,7 @@
 #   4. level-ups: three choices, only upgrades with the slots full, the slow time and the pick after 5 s;
 #      every rider field unchanged by every upgrade; a ride trace with zombies equal to one without;
 #   5. a course ridden mid-event: checkpoints, a chest, no reset for leaving it, the shuttle, and the autopilot's
-#      stop for it in the marker, on skis and the board;
+#      one stop for it in the marker, on skis, the board and the snowskate;
 #   6. the cost of 300 zombies a tick, held to its budget (BUDGET_MS);
 #   7. the event under the autopilot from its gate to its end, on skis and the board, into the career file.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_survival.gd
@@ -1208,7 +1208,7 @@ func _course_in_event() -> bool:
 	var chests0: int = r.chests
 	var clock0: float = ride.clock
 	var next = r.next_course(cross)
-	var stop: Dictionary = await _ride_to_shuttle(ride, r, cross)
+	var stop: Dictionary = await _ride_to_shuttle(ride, r, cross, 120.0)
 	t = stop.t
 	ok = _check("its finish paid a chest (%d), and after %.1f s of it and the 3 s stop the shuttle took the rider to %s" % [r.chests - chests0, t, ride.course.name],
 			r.chests == chests0 + 1 and tr.runs == 1 and ride.course == next) and ok
@@ -1292,16 +1292,19 @@ func _course_in_event() -> bool:
 			and ride.survival_ride.view == null and view.is_queued_for_deletion()) and ok
 	scene.queue_free()
 	await process_frame
-	return await _stop_on_board() and ok
+	ok = await _stop_on("snowboard", "on the board", 120.0) and ok
+	# From above the bend 125 m before the end, which the snowskate slid off at 9 to 10 m/s (task I25).
+	return await _stop_on("snowskate", "on the snowskate", 300.0, true) and ok
 
 
-## The cross's end and its shuttle again, on the board, in an event of its own.
-func _stop_on_board() -> bool:
+## The cross's end and its shuttle again, on rider profile [param kind], in an event of its own, and with
+## [param handed] once more with the autopilot taking over at speed (_handed_over()).
+func _stop_on(kind: String, on: String, from_m: float, handed := false) -> bool:
 	var scene := _scene()
 	for i in 5:
 		await physics_frame
 	var ride: Node = scene.get_node("Ride")
-	ride.pick_rider("snowboard")
+	ride.pick_rider(kind)
 	ride.survival_seed = 9
 	ride.start_event(_event(ride))
 	var r = ride.survival
@@ -1312,26 +1315,61 @@ func _stop_on_board() -> bool:
 	var cross = ride.course_named("Admiral Way cross")
 	ride.set_line(cross, 60.0)
 	await physics_frame
-	var stop: Dictionary = await _ride_to_shuttle(ride, r, cross)
-	var ok := _stop_checked("on the board, after %.1f s and the 3 s stop the shuttle took the rider to %s," % [stop.t, ride.course.name], stop)
+	var stop: Dictionary = await _ride_to_shuttle(ride, r, cross, from_m)
+	var ok := _check("the event is ridden %s" % on, ride.profile.kind == kind)
+	ok = _stop_checked("%s, after %.1f s and the 3 s stop the shuttle took the rider to %s," % [on, stop.t, ride.course.name], stop) and ok
 	ok = _check("that is the next on the list", ride.course == r.next_course(cross)) and ok
+	if handed:
+		ok = await _handed_over(ride, r, cross) and ok
 	ride.show_menu()
 	scene.queue_free()
 	await process_frame
 	return ok
 
 
-## Rides the Admiral Way cross from 120 m before its end to its shuttle under the autopilot, taking each level-up's
-## first choice. Its finish falls about 23° and the ground past it as much, where the autopilot's stop once reckoned
-## flat snow and stood 30 m past the end (task I24). Returns the seconds taken, where the stop began braking (metres
-## before the end, m/s), and, in horizontal metres along the line's last direction from its end, negative short of
-## it, where the rider first stood still and the farthest it went, the overshoot.
-func _ride_to_shuttle(ride: Node, r, cross) -> Dictionary:
-	ride.respawn(cross.length - 120.0)
+## The keys, none pressed, ride the cross from 80 m before its end, and the autopilot takes over 60 m before it, too fast
+## on the snowskate to stand by the end. The stop holds no speed past the end, so it stands there and rides back; holding
+## 5 m/s on down the hill, it had no shuttle in 300 s (task I25, its ride review).
+func _handed_over(ride: Node, r, cross) -> bool:
+	while ride.survival_ride.shuttle_pause > 0.0:
+		await physics_frame
+	ride.set_line(cross, 60.0)
+	await physics_frame
+	ride.toggle_autopilot()
+	ride.respawn(cross.length - 80.0)
+	var t := 0.0
+	while cross.length - ride.s > 60.0 and t < 30.0:
+		await physics_frame
+		t += 1.0 / 60.0
+	var spd: float = ride.rider.velocity.length()
+	ride.toggle_autopilot()
+	var end: Vector3 = cross.points[-1]
+	var farthest := -INF
+	t = 0.0
+	while ride.course == cross and t < 90.0:
+		var flat := Vector3(ride.rider.global_position.x - end.x, 0.0, ride.rider.global_position.z - end.z)
+		farthest = maxf(farthest, flat.dot(cross.direction_at(cross.length)))
+		await physics_frame
+		t += 1.0 / 60.0
+		if not r.offer.is_empty():
+			r.choose(0)
+	return _check("the autopilot taking over at %.1f m/s, 60 m before the end: %.1f m past it at the farthest, and the shuttle after %.1f s" % [spd, farthest, t],
+			spd > 10.0 and ride.course == r.next_course(cross))
+
+
+## Rides the Admiral Way cross from [param from_m] before its end to its shuttle under the autopilot, taking each
+## level-up's first choice. Its finish falls about 23° and the ground past it as much, where the autopilot's stop once
+## reckoned flat snow and stood 30 m past the end (task I24). Returns the seconds taken, how many times the stop took
+## over, where it first began braking (metres before the end, m/s), and, in horizontal metres along the line's last
+## direction from its end, negative short of it, where the rider first stood still and the farthest it went, the
+## overshoot.
+func _ride_to_shuttle(ride: Node, r, cross, from_m: float) -> Dictionary:
+	ride.respawn(cross.length - from_m)
 	ride.rider.driver = ride.autopilot
 	var end: Vector3 = cross.points[-1]
 	var dir: Vector3 = cross.direction_at(cross.length)
-	var out := {"t": 0.0, "brake_m": NAN, "brake_v": NAN, "stood": NAN, "stood_m": NAN, "farthest": -INF}
+	var out := {"t": 0.0, "brake_m": NAN, "brake_v": NAN, "stood": NAN, "stood_m": NAN, "farthest": -INF, "stops": 0}
+	var was_stopping := false
 	while out.t < 90.0:
 		await physics_frame
 		if ride.course != cross:  # the shuttle has dropped the rider at the next start
@@ -1343,6 +1381,8 @@ func _ride_to_shuttle(ride: Node, r, cross) -> Dictionary:
 		var past: float = flat.dot(dir)
 		var spd: float = ride.rider.velocity.length()
 		out.farthest = maxf(out.farthest, past)
+		out.stops += int(ride.stopping and not was_stopping)
+		was_stopping = ride.stopping
 		if ride.stopping and is_nan(out.brake_m):
 			out.brake_m = -past
 			out.brake_v = spd
@@ -1352,13 +1392,13 @@ func _ride_to_shuttle(ride: Node, r, cross) -> Dictionary:
 	return out
 
 
-## The check that the autopilot's stop stood the rider in the shuttle's marker, Survival.SHUTTLE_R_M round the
-## line's end, the first time it stood still, with the overshoot printed.
+## The check that the autopilot's stop took over once and stood the rider in the shuttle's marker, Survival.SHUTTLE_R_M
+## round the line's end, the first time it stood still, with the overshoot printed.
 func _stop_checked(on: String, stop: Dictionary) -> bool:
 	var past := func(m: float) -> String: return "%.1f m %s the end" % [absf(m), "past" if m > 0.0 else "short of"]
-	return _check("%s the autopilot braked %.1f m before the end at %.1f m/s and first stood %s, %.1f m from it, inside the marker's %.0f m; the overshoot, the farthest it went: %s" % [
-			on, stop.brake_m, stop.brake_v, past.call(stop.stood), stop.stood_m, Survival.SHUTTLE_R_M, past.call(stop.farthest)],
-			stop.stood_m <= Survival.SHUTTLE_R_M)
+	return _check("%s the autopilot braked %.1f m before the end at %.1f m/s and first stood %s, %.1f m from it, inside the marker's %.0f m; the overshoot, the farthest it went: %s; stops: %d" % [
+			on, stop.brake_m, stop.brake_v, past.call(stop.stood), stop.stood_m, Survival.SHUTTLE_R_M, past.call(stop.farthest), stop.stops],
+			stop.stood_m <= Survival.SHUTTLE_R_M and stop.stops == 1)
 
 
 ## The whole event under the autopilot, from its gate until the zombies win.

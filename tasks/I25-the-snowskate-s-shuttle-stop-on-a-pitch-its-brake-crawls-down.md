@@ -1,10 +1,9 @@
 # I25: The snowskate's shuttle stop on a pitch its brake crawls down
 
-State: open
-Status: blocked
+State: closed
 Lane: Game mode
 Needs: I24
-Branch: -
+Branch: night/I25-the-snowskate-s-shuttle-stop-on-a-pitch-its-brake-crawls-down
 
 ## Task
 
@@ -46,9 +45,9 @@ mid-event's stop, on the snowskate too), the README's Zombie survival known limi
 
 ## Done when
 
-- [ ] `test_survival.gd`'s course mid-event stops the snowskate on the Admiral Way cross within `Survival.SHUTTLE_R_M`
+- [x] `test_survival.gd`'s course mid-event stops the snowskate on the Admiral Way cross within `Survival.SHUTTLE_R_M`
   of its end, or prints how far past it stands and the README says why, with one stop engagement.
-- [ ] `tools/validate.sh --only survival` passes, with skis and the board standing where I24's check has them.
+- [x] `tools/validate.sh --only survival` passes, with skis and the board standing where I24's check has them.
 
 ## Comments
 
@@ -56,3 +55,19 @@ mid-event's stop, on the snowskate too), the README's Zombie survival known limi
 
 Filed by I24 from the review of its PR. The review's probe, `ends4.gd`, rode each course's end on each profile from a
 set distance and counted the stop's engagements; it is scratch and isn't kept.
+
+### 2026-12-19
+
+Closed by I25's PR. The snowskate's brake takes off what μ 0.385 says; the crawl was its plank, turned off the fall line by the
+bumps, where the pull along it is less. `survival_ride.gd` now turns it on purpose: where the straight brake can't hold the
+pitch, the stop goes down in check turns at 5 m/s (54feaf8 and the commit after it, from the ride review).
+`test_survival.gd` rides the cross on the snowskate from 300 m before its end: it stands 4.0 m from the end with one stop, and
+the shuttle comes after 57.5 s. On skis and on the board it stands 7.2 and 6.9 m short, to the digit what `main` prints without this
+change; I24's 7.0 and 7.2 m moved with the merges since. A probe's 126 rides on skis, the snowboard and the splitboard over the 21 courses are
+the same before and after. `tools/validate.sh --only survival` (224 s) and `tools/validate.sh quick` (120 s) pass. `make rides`
+doesn't apply: `test_runs.gd` never rides a survival.
+
+The ride review (54feaf8) found that a rider taken over at speed rode on past the end at 5 m/s, that the stop steered in the
+air, that its brake flickered, and figures in the README that were off. All are fixed, and its 30 hand-over rides were ridden again
+(README, "The snowskate's stop, in check turns"). The snowskate's slide off the cross's bend before the stop is I23's, and the
+Interlaken ravine stays a known limit.
