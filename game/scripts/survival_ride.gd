@@ -18,12 +18,14 @@ const GROUND_EVERY_S := 1.0
 ## marker's [code]Survival.SHUTTLE_R_M[/code] whichever way the stop misses.
 const STOP_SHORT_M := 4.0
 ## Where the brake, the plank straight down the pitch to a line's end, takes off less than this (m/s²), the stop goes
-## down in check turns (_check_turns()), and slows at this rate to its stand: the snowskate's from 17.5° on. Skis and
+## down in check turns (_check_turns()), and slows at this rate to its stand: the snowskate's from 17.8° on. Skis and
 ## the boards meet no such pitch in the city, where their brake takes off 1.2 or more.
 const CHECK_A := 0.6
 ## The speed (m/s) check turns hold down such a pitch. At the 9 to 10 m/s it came to the Admiral Way cross's bend at,
 ## 125 m before its end, the snowskate slid 10 to 18 m off the line, where its edges couldn't hold the turn (task I23).
 const CHECK_MS := 5.0
+## The share of that speed the brake, once on, slows the rider to before it lets go, so it isn't on and off every tick.
+const CHECK_OFF := 0.8
 ## Degrees off the line's direction a check turn steers for, back towards the line.
 const CHECK_DEG := 60.0
 ## Metres of the line ahead whose pitch a check turn reads.
@@ -136,13 +138,14 @@ func _stop_at_shuttle(delta: float) -> void:
 	var left := maxf(course.length - ride.s, to_end)  # past the end, s stays clamped at length
 	var spd: float = rider.velocity.length()
 	if ride.stopping:
-		rider.steer = 0.0
-		rider.tuck = false
-		rider.brake = true
 		if spd <= Survival.STOP_MS and to_end > Survival.SHUTTLE_R_M:  # stood outside the marker, round the end as the crow flies
 			ride.stop_stopping()
 		elif checking and spd > Survival.STOP_MS:
-			_check_turns(left, spd, delta)
+			_check_turns(spd, delta)
+		else:
+			rider.steer = 0.0
+			rider.tuck = false
+			rider.brake = true
 		return
 	var drop: float = rider.global_position.y - course.snow_at(course.length).y
 	var stop := stop_m(rider.profile, spd, drop, left)
@@ -154,16 +157,20 @@ func _stop_at_shuttle(delta: float) -> void:
 # Stops for the shuttle down a pitch the brake can't hold with the plank straight down it. The autopilot goes on
 # steering down the line, no faster than check_ms(). Where the line itself is that steep the brake turns the plank
 # across it, back towards the line: the pull along the plank falls with the cosine of the turn, and the brake's
-# friction doesn't. Steered back each time it crosses, it swings about 2 m either side of the line.
-func _check_turns(left: float, spd: float, delta: float) -> void:
+# friction doesn't. Steered back each time it crosses, it swings 1 to 2 m either side of the line. In the air the
+# autopilot keeps the plank on its flight.
+func _check_turns(spd: float, delta: float) -> void:
 	var rider: CharacterBody3D = ride.rider
 	var course = ride.course
+	var most := check_ms(course.length - ride.s)  # none past the end, where s stays at the line's length
+	if rider.brake:
+		most *= CHECK_OFF
 	ride.autopilot.drive(rider, delta)
 	rider.tuck = false
-	rider.brake = rider.brake or spd > check_ms(left)
+	rider.brake = rider.brake or spd > most
 	var on: float = minf(ride.s + CHECK_AHEAD_M, course.length)
 	var drop: float = course.snow_at(on - CHECK_AHEAD_M).y - course.snow_at(on).y
-	if not rider.brake or brake_a(rider.profile, drop, CHECK_AHEAD_M) >= CHECK_A:
+	if not rider.brake or not rider.on_snow or brake_a(rider.profile, drop, CHECK_AHEAD_M) >= CHECK_A:
 		return
 	var at: float = minf(ride.s, course.length - 1.0)  # a line has no direction at its very end
 	var dir: Vector3 = course.direction_at(at)

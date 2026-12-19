@@ -1294,11 +1294,12 @@ func _course_in_event() -> bool:
 	await process_frame
 	ok = await _stop_on("snowboard", "on the board", 120.0) and ok
 	# From above the bend 125 m before the end, which the snowskate slid off at 9 to 10 m/s (task I25).
-	return await _stop_on("snowskate", "on the snowskate", 300.0) and ok
+	return await _stop_on("snowskate", "on the snowskate", 300.0, true) and ok
 
 
-## The cross's end and its shuttle again, on rider profile [param kind], in an event of its own.
-func _stop_on(kind: String, on: String, from_m: float) -> bool:
+## The cross's end and its shuttle again, on rider profile [param kind], in an event of its own, and with
+## [param handed] once more with the autopilot taking over at speed (_handed_over()).
+func _stop_on(kind: String, on: String, from_m: float, handed := false) -> bool:
 	var scene := _scene()
 	for i in 5:
 		await physics_frame
@@ -1318,10 +1319,42 @@ func _stop_on(kind: String, on: String, from_m: float) -> bool:
 	var ok := _check("the event is ridden %s" % on, ride.profile.kind == kind)
 	ok = _stop_checked("%s, after %.1f s and the 3 s stop the shuttle took the rider to %s," % [on, stop.t, ride.course.name], stop) and ok
 	ok = _check("that is the next on the list", ride.course == r.next_course(cross)) and ok
+	if handed:
+		ok = await _handed_over(ride, r, cross) and ok
 	ride.show_menu()
 	scene.queue_free()
 	await process_frame
 	return ok
+
+
+## The keys, none pressed, ride the cross from 80 m before its end, and the autopilot takes over 60 m before it, too fast
+## on the snowskate to stand by the end. The stop holds no speed past the end, so it stands there and rides back; holding
+## 5 m/s on down the hill, it had no shuttle in 300 s (task I25, its ride review).
+func _handed_over(ride: Node, r, cross) -> bool:
+	while ride.survival_ride.shuttle_pause > 0.0:
+		await physics_frame
+	ride.set_line(cross, 60.0)
+	await physics_frame
+	ride.toggle_autopilot()
+	ride.respawn(cross.length - 80.0)
+	var t := 0.0
+	while cross.length - ride.s > 60.0 and t < 30.0:
+		await physics_frame
+		t += 1.0 / 60.0
+	var spd: float = ride.rider.velocity.length()
+	ride.toggle_autopilot()
+	var end: Vector3 = cross.points[-1]
+	var farthest := -INF
+	t = 0.0
+	while ride.course == cross and t < 90.0:
+		var flat := Vector3(ride.rider.global_position.x - end.x, 0.0, ride.rider.global_position.z - end.z)
+		farthest = maxf(farthest, flat.dot(cross.direction_at(cross.length)))
+		await physics_frame
+		t += 1.0 / 60.0
+		if not r.offer.is_empty():
+			r.choose(0)
+	return _check("the autopilot taking over at %.1f m/s, 60 m before the end: %.1f m past it at the farthest, and the shuttle after %.1f s" % [spd, farthest, t],
+			spd > 10.0 and ride.course == r.next_course(cross))
 
 
 ## Rides the Admiral Way cross from [param from_m] before its end to its shuttle under the autopilot, taking each
