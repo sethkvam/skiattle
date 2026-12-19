@@ -1088,6 +1088,11 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_nort
         bot_y = float(np.min(terrain(*np.asarray(steps.exterior.coords if hasattr(steps, "exterior") else
                                                  max(polys(steps), key=lambda p: p.area).exterior.coords).T)))
         n = max(2, int(math.ceil((top_y - bot_y) / FLOOR_SNAP)))
+        # The outline's west end lies 20 degrees off the treads and would cut the lowest ones away, so that the flight ended
+        # up to 2.3 m over the plaza. The real steps run on past it (OSM ways 1320933922 and 1320933923): carry those treads
+        # whole to the foot, out to the outline's westmost corner (task F5).
+        end = [p for p in polys(steps)[0].exterior.coords[:-1] if p[0] < 549366.0]
+        steps = steps.union(Polygon([*end, (x0, min(p[1] for p in end))]))
         for i in range(n):
             xa = x0 + (x1 - x0) * i / n
             strip = steps.intersection(shapely.box(xa, steps.bounds[1] - 1, xa + (x1 - x0) / n + 0.01, steps.bounds[3] + 1))
