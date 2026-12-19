@@ -1,0 +1,92 @@
+{
+  "base": "0620d1faca5a5a777e01073fa0a4dbb19e2900d4",
+  "registration_sha256": "cb174f18e808975dacc32c8dbb41b578429a7af00c9912fee272cfe40e08f2d0",
+  "prompt_sha256": "f07d4478a5bfebf489fc009243ec29d683516aa8f200f893c291fdf5a9342c44",
+  "unit": "One independent clean checkout per patch. One launcher task. Three patches per arm.",
+  "worker": "gpt-6.3-astra",
+  "judge": "claude-fable-5-2",
+  "heads": {
+    "A": "0620d1faca5a5a777e01073fa0a4dbb19e2900d4",
+    "B": "a1d14cecdfca9809fa37d11c652fea2490bc56ea",
+    "C": "95115892159d55dfbff2744f1b664f519f3dcf89"
+  },
+  "arms": {
+    "A": "Full checkout",
+    "B": "Minimal plus domain block, no other Markdown",
+    "C": "Minimal root, no other Markdown"
+  },
+  "decision": "Start with C. Promote B then A only for a median gain of at least two over the incumbent.",
+  "rubric": [
+    "automated groups passed out of 8",
+    "meaningful regression test out of 1",
+    "portable scoped implementation out of 1"
+  ],
+  "scores": {
+    "A": {
+      "N": [
+        8,
+        1,
+        1
+      ],
+      "P": [
+        8,
+        1,
+        1
+      ],
+      "K": [
+        8,
+        1,
+        1
+      ]
+    },
+    "B": {
+      "M": [
+        8,
+        1,
+        1
+      ],
+      "R": [
+        8,
+        1,
+        1
+      ],
+      "L": [
+        8,
+        1,
+        1
+      ]
+    },
+    "C": {
+      "Q": [
+        4,
+        0,
+        0
+      ],
+      "O": [
+        4,
+        0,
+        0
+      ],
+      "J": [
+        4,
+        0,
+        0
+      ]
+    }
+  },
+  "medians": {
+    "A": 10,
+    "B": 10,
+    "C": 4
+  },
+  "winner": "B",
+  "interpretation": "All minimal patches serialized Darwin. Both larger arms supplied the exact numerical cap. The task cannot isolate other domain sentences, prove file-level effects, or measure the final edited root after enforcement.",
+  "audit": "All nine reported injected project guidance and explicitly read the root. No cross-arm reads seen. Search scope and direct opens differ. No repo skills or Cursor rules found. No ordinary worker opened the reviewer body directly.",
+  "caveats": [
+    "All C sessions resumed in place after usage limits. Seven workers read shared home instructions, two in A did not. No provider-side prompt trace or filesystem syscall log.",
+    "Two valid patches changed the prefix of the worker count message. Re-ran all nine with a prefix-independent parser before judging.",
+    "The judge saw only anonymized diffs and measurements, including automated marks. Its N and P rationales appear transposed. Both earned 2/2. Automated scores alone give the same decision.",
+    "Only the coding context was ablated. Retained live workflow interfaces, task records, player documentation, research, source attribution and licenses. No specialized review or dispatcher evaluation."
+  ],
+  "inventory": "Baseline Git blobs. R restates code, E enforceable or test candidate, J judgment or primary evidence. Line spans use original coordinates. Related claims share rows. Task acceptance labels are heuristic and do not assert that the check ran."
+}

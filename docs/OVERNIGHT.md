@@ -86,11 +86,7 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    `max_launches_per_night`.
    While running workers are fewer than `max_parallel` and tonight's launches
    are fewer than `max_launches_per_night`, launch the first task in
-   `tools/tracker.sh ready`. That list already leaves out tasks an agent has taken (a
-   `night/<id>-*` branch, or a `Branch:` line set on `main` or on the agent's own branch)
-   and every task in a lane that has one, unless that task's `Status:` on `main` is
-   `ready-for-human`: its PR has merged and it waits on a person, so it stays taken and is
-   never launched again, but its lane is free. Title `Night: <id> <title>`, a new worktree on
+   `tools/tracker.sh ready`. Title `Night: <id> <title>`, a new worktree on
    the branch `tools/tracker.sh branch <id>` prints, from `main`, `modelSelection` from
    `tools/tracker.sh model <id>`, and the message below. That prints the task's `Model:`
    line, or `worker_model` when it has none; without `modelSelection` the worker inherits
@@ -116,35 +112,18 @@ the desktop is linked and online, pass its `environmentId` to `t3_thread_launch`
 reads only the Mac's branches, so after launching a task there, make the same branch on the Mac
 (`git branch <branch> origin/main`), or a later tick launches the task again.
 
-When the desktop is offline, the thread runs on the Mac, capped: `RIDE_JOBS=4` for `tools/validate.sh` and
-`make rides`, at most `TRACE_JOBS=4` for `tools/ride_trace.sh` (AGENTS.md, "Where the heavy runs go"). The
-worker's message and the review brief below carry the cap, so a thread that ends up on the Mac follows it. The
-nightly gate stays on the Mac, since it tests the main checkout every PR's gate is cloned from, and runs with
-`RIDE_JOBS=4` too.
+When the desktop is offline, use the Mac. The nightly gate stays on the Mac to
+test the main checkout that supplies the workers' scenes.
 
 ## The worker's message
 
-> You are working on task `<id>` in this worktree. Run `tools/link_main_data.sh`, then
-> read `AGENTS.md` and `tasks/<file>`. Set the task's `Branch:` line in your first commit.
-> Do the task. Tick a **Done when** box only when its check has run. Before opening the PR,
-> run its gate as `AGENTS.md`'s "The gate" says (`tools/validate.sh quick`, the steps for what
-> you touched, and `make rides` for a change that can move a ride), and name each step and its
-> result in the PR. Open the PR against `main` with the task id in
-> the title and the description in `.github/pull_request_template.md`'s sections, link it
-> to this thread, start its review guide with `write_pull_request_guides`, and stop. Close
-> the task in the same PR once every box is ticked and the gate has passed
-> (`tasks/README.md`, step 4); a box only a person can check stays unticked and the task
-> stays open as `ready-for-human` (step 5). If the task is too big, ship the first slice
-> that passes and add the rest as a new task file. If you hit a usage limit, stop; you
-> will be resumed. On the Mac, run Godot capped: `RIDE_JOBS=4` for `tools/validate.sh` and
-> `make rides`, at most `TRACE_JOBS=4` for `tools/ride_trace.sh` (`AGENTS.md`, "Where the
-> heavy runs go").
+> Take task `<id>` in this worktree. Read `tasks/<file>` and follow `tasks/README.md`.
+> Run `make data` before game checks. Open the PR against `main`, link it to this
+> thread, start its review guide and stop. At a usage limit, stop for resume.
 
 ## The nightly gate
 
-A PR runs `tools/validate.sh quick` and the tests for what it touched, and the full ride runs only when it
-can move a ride (AGENTS.md, "The gate"); since 2026-11-11 nobody runs the whole gate on a PR, or again after
-merging `main`. The whole gate (about 25 min since G10) runs once a night on `main` instead. The first tick inside
+The full gate runs once a night on `main`. The first tick inside
 `hours` whose `tools/tick.sh built` passes launches it (step 5): title `Night: gate <date>`, a new worktree from
 `main` on the branch `night/gate-<date>`, `modelSelection` from `worker_model`, and this message:
 
@@ -187,34 +166,11 @@ taken, so no tick launches it again.
 
 ## Review
 
-The reviewer reads the diff (`git diff main...<branch>`; the branch is on this machine,
-so no `gh`), the task file, and the worker's thread (`t3_thread_read`), then answers four
-questions: does every ticked box have a check in the diff or the log that ran it, did the
-worker's gate cover what the diff touched (quick, the tests that read the changed code, and `make rides`
-for a change that can move a ride), and pass, does the change touch `rider.gd`,
-`autopilot.gd`, `ride.gd` or a format's file without a before-and-after trace, and does the task file close
-with the PR (`State: closed` and a dated note when every box is ticked, or
-`Status: ready-for-human` and what a person should look at). A change to the rider is one
-coupled system with the autopilot and the ride tests, so the reviewer traces the knock-on
-effects the way Windfall's `sim-reviewer` does: a rule that chatters at a boundary, a fix that moves a failure to
-another run, a test that passes by loosening its own threshold.
-
-When the diff touches a file that can move a ride, the brief is the body of
-`.claude/agents/ride-reviewer.md` (everything below its front matter), followed by the
-four questions, the PR number, the branch, the worker's worktree path, the task file, and on the Mac the cap
-from AGENTS.md's "Where the heavy runs go".
-Those files are `rider.gd`, `autopilot.gd`, `ride.gd` and the formats' files it hands a
-ride to (`ride_mode.gd`, `biathlon_ride.gd`, `survival_ride.gd`, task P3; `race_ride.gd`, `judged_ride.gd`,
-`freeride_ride.gd`, `free_ride_mode.gd`, `timed_ride.gd`, task P4; `net_ride.gd`, task M1), `ride_keys.gd` (input dispatch and the keys as the
- rider's driver), `ride_pause.gd` (pause transitions), `ride_setup.gd` (node insertion and signal order), `rider_profile.gd`,
-`game/riders/*.tres`, `test_runs.gd`, `pipeline/r20_lidar.py`, `r30_trees.py`,
-`r40_runs.py`, `r50_export.py`, `51_runs.py`, and a baseline in `tools/validate.sh`; the agent's
-`description` line is the list to keep in step with. The HUD (`hud.gd`), the run picker
-(`run_picker.gd`) and the markers (`markers.gd`), which P3 took out of `ride.gd`, and the riders'
-name tags (`name_tags.gd`, U5) write labels, buttons and poles and move no rider, so a change to them
-alone needs no ride review. That brief traces the change through
-the pipeline, rider, autopilot and ride test, and rides the changed runs in the worker's
-worktree. For any other diff the brief is the four questions alone.
+Read the task, diff and worker thread. Verify evidence for each ticked box, coverage of
+affected callers, trace comparisons for rider or mode changes, and the closing note or
+human handoff. Run `python3 -I tools/change_gate.py --base main` in the worker checkout.
+When it calls for ride review, include the body of `.claude/agents/ride-reviewer.md`
+below the front matter. Supply the PR number, branch, worktree and task file.
 
 With pstack installed, `interrogate` runs here as a second reviewer on a different model.
 Until then it is one `delegate_task` with the `reviewer` model from `queue.md`, its effort
@@ -403,14 +359,6 @@ rule and has to go before any allow can work. The owner runs
 python3 tools/overnight_permissions.py           # prints the change
 python3 tools/overnight_permissions.py --apply   # backs up the file, then writes it
 ```
-
-It removes the blanket `gh` and `git push` asks, allows `git push origin night/*`,
-`gh pr create` and `gh pr comment`, denies a push whose command names `main` (also after
-`git -C <dir>`, which is how J1's worker pushed to `main`), and asks for
-the `gh` commands that write elsewhere (issues, releases, workflows, secrets, auth and
-others). The denies for force pushes, branch deletes, `gh pr merge`, `gh pr close` and `gh repo`
-stay, and the force-push and delete denies gain `git * push` twins for `git -C <dir>`. A
-push to any other branch is no longer asked about; in auto mode the classifier decides it.
 
 The deny rules match `main` at the end of the command, or as a word, `:main` or `/main`
 before a flag, so they also deny a branch whose name ends in "main" (`night/x-domain`);
