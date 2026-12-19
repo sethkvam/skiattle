@@ -268,27 +268,6 @@ weighs five criteria equally (HB 8):
 - **Air & style:** airs, their height and their EFH.
 - **Deductions:** the FWT's table.
 
-## 4. Tasks, in the loop's order
-
-`tasks/queue.md` follows this order. What changed in each task:
-
-| Order | Task | Lane | Change |
-|---|---|---|---|
-| 1 | T1 Traverse at low speed | Rider | None: in progress. Freeride on Cowboy Cliffs needs it |
-| 2 | S1 Street spots in the game | City map | None: in progress. Slopestyle and Showoff need it |
-| 3 | **L1 Events, heats and medals** | Game mode | New, and the loop's core: event formats, the cross bracket, medals, the career file, and the four events placed from this doc. Heats run against the autopilot until X1 |
-| 4 | S3 Air tricks, landings and crashes | Rider | Moved before D1, since every judged event needs it. Adds EFH at landing (≤ 1.5 m clean, > 3 m a crash) and caps the pop off a lip |
-| 5 | B1 Biathlon | Game mode | Runs as an L1 event |
-| 6 | X1 Ghosts and rivals | Game mode | Needs L1 instead of S4. Rivals fill cross heats of 4 |
-| 7 | R2 Free-ride and cross-country | Game mode | Becomes the hub between event gates; the overlay marks them |
-| 8 | **J1 Built features** | City map | New: the Lumen Field big air, Kinnear Park's kickers and Admiral Way's berms and rollers, sized by EFH |
-| 9 | D1 Rider profiles | Rider | After S3. The board gets S3's tricks |
-| 10 | S4 Score, combos and boost | Game mode | Adds the simulated FIS and FWT judging above. Big air counts the best 2 of 3 different tricks. Showoff medals use thresholds |
-| 11 | S2, D3, S5, D2 | Rider | Order unchanged |
-| 12 | M1 Multiplayer | Game mode | Races a cross heat: 2–6 riders (FIS snowboard-cross heats of 4 or 6) |
-| 13 | C1, R3 | Game mode | R3's heli is unlocked by the city's goal |
-| 14 | K1 → K2 → K3, S6, V1, R4, E1 | own lanes | Unchanged. K3 is Baker's finale |
-
 ## Known gaps
 
 - **No run-time targets.** FIS gives none for cross [ICR 5102.1.1]. The session times above come from

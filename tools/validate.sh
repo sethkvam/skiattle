@@ -5,7 +5,7 @@
 #   tools/validate.sh quick        Fast subset for local iteration (about 1 minute).
 #   tools/validate.sh city         Quick steps plus all Seattle checks.
 #   GODOT=/path/to/godot tools/validate.sh
-#   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, 1 for serial).
+#   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, Mac cap 4, 1 for serial).
 #
 #   --list                         Print the selected mode's steps without running them.
 #   --keep-going                   Continue after failures and report all failing steps.
@@ -154,7 +154,7 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 
 # Ride steps run test_runs.gd for each map and plank. Each runs in its own Godot process
 # writing its own ride_test_out*.json, so the first ride step reached launches all selected
-# ride steps concurrently (up to RIDE_JOBS at once, default 8, or 1 for serial) and waits
+# ride steps concurrently (up to the platform limit) and waits
 # before continuing so timing-sensitive steps like survival do not compete with them.
 rides() { # this mode's ride steps, in the gate's order
 	[ "$mode" != quick ] || return 0
@@ -190,7 +190,8 @@ rides_started=0
 ride_together() { # starts every ride step this run takes, RIDE_JOBS at once, and waits for them all
 	[ "$rides_started" = 0 ] || return 0
 	rides_started=1
-	jobs=${RIDE_JOBS:-8} launched=0 names= t_all=$(date +%s)
+	jobs=$(sh tools/ride_jobs.sh RIDE_JOBS)
+	launched=0 names= t_all=$(date +%s)
 	for r in $(rides); do
 		will_run "$r" || continue
 		names="$names $r"

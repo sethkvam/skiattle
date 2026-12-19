@@ -5,7 +5,7 @@
 #   make rebuild                 the city's and the ski areas' pipelines, each with its scenes
 #   make resorts AREAS=crystal   one ski area's pipeline and scene
 #   make city FROM=51            a pipeline from one step on (tools/pipeline.sh names them)
-#   make quick                   tools/validate.sh quick: with the PR's own tests, most PRs' gate (AGENTS.md)
+#   make quick                   tools/validate.sh quick: with the PR's own tests, most PRs' gate
 #   make rides                   quick and the full ride runs, for a change that can move a ride
 #   make gate                    the full gate, which runs once a night on main
 #
@@ -30,7 +30,7 @@ RUNS ?=
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 .PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo underground needle resorts resort-runs osm fetch-crystal \
-	quick rides gate gate-city physics runs verify previews play editor captures resort-captures winter-captures bench \
+	check quick rides gate gate-city physics runs verify previews play editor captures resort-captures winter-captures bench \
 	tasks env data
 
 help: ## this list
@@ -109,6 +109,9 @@ fetch-crystal: ## Crystal's flight lines from rockyweb: 2.9 GB, ~2.5 h, resumabl
 	cd pipeline && $(PY) -I lazrange.py crystal
 
 ##@ Check
+
+check: ## select the PR gate from changes since BASE (default main), then run it
+	python3 -I tools/change_gate.py --run $(if $(BASE),--base "$(BASE)")
 
 quick: ## tools/validate.sh quick: tracker, tools, scenes, physics, the figure, ride mode (about a minute)
 	tools/validate.sh quick

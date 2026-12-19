@@ -38,7 +38,7 @@ FIXED_FPS = 30
 LENGTH_TOL_M = 0.01  # the same route's course length, between two logs
 DRIFT_M = 1.0  # position drift, per sample, past which a comparison flags DRIFT
 PRESETS = ("low", "medium", "high", "ultra")
-LIGHTS = ("day", "dusk", "morning", "overcast")  # docs/V3-ROLLOUT.md, "Light is a setting (V6)"
+LIGHTS = ("day", "dusk", "morning", "overcast")  # game/scripts/settings.gd
 V3_LIGHTS = ("dusk", "morning", "overcast")  # what game/v3/winter.gd takes; "day" is the production look
 IS_WINDOWS = os.name == "nt"
 ROUTES = {"james": "James Street (First Hill to Smith Tower)", "interlaken": "Interlaken ravine (carve)"}

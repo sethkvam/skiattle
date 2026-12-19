@@ -15,9 +15,7 @@ Task:
 1. In a new worktree, run `tools/link_main_data.sh`.
 2.
 
-The checks on this branch (AGENTS.md, "The gate"): `tools/validate.sh quick`, each step picked for what the
-PR touched and why, and for a change that can move a ride `make rides` and the ride review. Each with its
-run's last line. Docs, task files and comments run nothing: say so.
+<!-- Give the last line from make check and each affected step, or explain the exemption. Link any ride review. -->
 
 | Step | Result | Time |
 |---|---|---|

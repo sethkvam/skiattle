@@ -141,7 +141,6 @@ ol.queue .tt small { display: block; color: var(--muted); font-size: 11.5px; }
 .finding p { margin: 0; overflow-wrap: anywhere; }
 .finding .ids { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 .note { color: var(--muted); font-size: 12.5px; max-width: 80ch; }
-ul.known { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
 
 /* detail dialog */
 dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--fg); width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
@@ -206,10 +205,6 @@ dialog::backdrop { background: rgb(10 14 20 / 0.45); }
       <div style="display:flex;flex-direction:column;gap:10px">
         <div class="section-h"><h2>How bugs are marked</h2></div>
         <p class="note" id="bugrule"></p>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:10px">
-        <div class="section-h"><h2>Known issues with no task</h2><p>AGENTS.md's standing list. Most are constraints to work around, not defects to fix, so none is on the board.</p></div>
-        <ul class="known" id="known"></ul>
       </div>
     </div>
   </section>
@@ -382,7 +377,6 @@ function findings() {
     f.append(el("div", { class: "finding" }, el("div", { class: "kind" }, KIND[x.kind] || x.kind), body));
   }
   document.getElementById("bugrule").textContent = B.bugRule;
-  const k = document.getElementById("known"); k.replaceChildren(...B.known.map(s => el("li", {}, s)));
 }
 
 /* detail */

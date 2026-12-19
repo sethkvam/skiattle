@@ -1,0 +1,157 @@
+base_path	first_line	last_line	class	basis
+.claude/agents/ride-reviewer.md	1	3	E	review routing in change_gate.py
+.claude/agents/ride-reviewer.md	4	7	E	reviewer family and effort check plus tool metadata
+.claude/agents/ride-reviewer.md	8	12	J	scoped diff
+.claude/agents/ride-reviewer.md	13	21	J	cross-system review
+.claude/agents/ride-reviewer.md	22	23	E	make rides
+.claude/agents/ride-reviewer.md	24	27	J	sequence sensitivity beyond ride_order.sh
+.claude/agents/ride-reviewer.md	28	29	J	reject weaker thresholds
+.claude/agents/ride-reviewer.md	30	37	J	domain review and evidence
+.claude/agents/ride-reviewer.md	38	40	J	reading policy
+.claude/agents/ride-reviewer.md	41	45	R	make runs
+.claude/agents/ride-reviewer.md	46	47	E	ride_compare.py
+.claude/agents/ride-reviewer.md	48	51	R	godot.sh, link_main_data.sh
+.claude/agents/ride-reviewer.md	52	56	J	severity and observation
+.claude/agents/ride-reviewer.md	57	58	E	change_gate.py reviewer consistency
+.github/pull_request_template.md	1	13	J	task and change rationale
+.github/pull_request_template.md	14	18	J	reproduction steps
+.github/pull_request_template.md	19	21	E	change_gate.py selection
+.github/pull_request_template.md	22	31	J	evidence, risk and rebuild handoff
+AGENTS.md	1	5	J	task scope and reading priorities
+AGENTS.md	6	10	R	validate.sh entry point
+AGENTS.md	11	11	E	change_gate.py quick
+AGENTS.md	12	12	J	affected callers
+AGENTS.md	13	15	J	PR evidence
+AGENTS.md	16	19	E	change_gate.py rides and review
+AGENTS.md	20	20	E	Markdown exemption, comment-only by judgment
+AGENTS.md	21	21	J	merge exemption
+AGENTS.md	22	24	J	nightly scheduling and operator consent
+AGENTS.md	25	27	E	validate.sh timeout and log checks
+AGENTS.md	28	28	E	change_gate.py baseline regression
+AGENTS.md	29	30	R	validate.sh options
+AGENTS.md	31	35	J	remote routing
+AGENTS.md	36	36	E	ride_jobs.sh cap
+AGENTS.md	37	39	J	working Mac session scheduling
+AGENTS.md	40	44	J	tool discovery
+AGENTS.md	45	45	R	merge_check.sh
+AGENTS.md	46	49	R	ride_trace.sh and ride_compare.py
+AGENTS.md	50	51	R	ride_order.sh
+AGENTS.md	52	52	R	Makefile FROM
+AGENTS.md	53	53	R	count_courses.py
+AGENTS.md	54	56	E	check_copies.py
+AGENTS.md	57	59	E	board.py verify
+AGENTS.md	60	63	E	godot.sh and validate.sh
+AGENTS.md	64	66	J	visual evidence
+AGENTS.md	67	70	R	link_main_data.sh, Makefile, tick.sh
+AGENTS.md	71	74	E	check_scenes.py
+AGENTS.md	75	77	J	rebuild provenance
+AGENTS.md	78	79	J	winding diagnosis
+AGENTS.md	80	83	J	lidar provenance and access
+AGENTS.md	84	85	J	untrusted download isolation
+AGENTS.md	86	88	R	external shell guard
+AGENTS.md	89	97	J	worktree lifecycle
+AGENTS.md	98	100	J	cross-profile traces
+AGENTS.md	101	102	E	change_gate.py review selection
+AGENTS.md	103	105	J	reviewer handoff
+AGENTS.md	106	107	J	tool trust
+AGENTS.md	108	110	E	change_gate.py index guard
+AGENTS.md	111	116	J	cite sources and verify evidence
+AGENTS.md	117	120	R	tasks/README.md
+AGENTS.md	121	123	J	task ownership and PR scope
+BACKLOG.md	1	6	R	obsolete tracker pointer
+CLAUDE.md	1	1	J	provider import adapter
+LICENSE	1	21	J	license or third-party import template
+OWNER-TODO-THOUGHTS.md	1	17	J	owner requests
+README.md	1	977	J	map sources and measurements
+README.md	978	4576	J	player guide and feature tradeoffs
+README.md	4577	5250	J	graphics and audio reference
+README.md	5251	5957	J	historical verification evidence
+README.md	5958	6904	J	resort sources and limits
+README.md	6905	6913	J	setup and disk tradeoffs
+README.md	6914	6916	E	index guard
+README.md	6917	6932	R	Makefile and gate options
+README.md	6933	6935	E	change_gate.py
+README.md	6936	6947	J	recorded timing and scope
+README.md	6948	6955	R	board.py
+README.md	6956	6969	R	trace tools with measurement notes
+README.md	6970	6977	E	godot.sh and scene prerequisites
+README.md	6978	7004	J	scene measurements and failure history
+README.md	7005	7009	E	check_scenes.py rebuild
+README.md	7010	7034	J	known hash limitations and measured cost
+README.md	7035	7269	J	platform setup and rebuild constraints
+README.md	7270	7373	J	sources and licences
+docs/ENGINE_CHOICE.md	1	55	J	engine comparison, constraints and switch criteria
+docs/GAME_LOOP.md	1	62	J	rules and source rationale
+docs/GAME_LOOP.md	63	191	J	measured course design
+docs/GAME_LOOP.md	192	245	J	progression and rewards
+docs/GAME_LOOP.md	246	270	J	scoring rationale with rulebook citations
+docs/GAME_LOOP.md	271	291	R	queue and task state
+docs/GAME_LOOP.md	292	353	J	gaps and sources
+docs/OVERNIGHT.md	1	32	J	scheduling and state ownership
+docs/OVERNIGHT.md	33	58	E	tick.sh pull built fresh
+docs/OVERNIGHT.md	59	74	J	inventory and resumption
+docs/OVERNIGHT.md	75	83	J	review sequencing
+docs/OVERNIGHT.md	84	89	J	launch budget
+docs/OVERNIGHT.md	90	93	R	tracker.sh ready
+docs/OVERNIGHT.md	94	109	J	thread selection and reporting
+docs/OVERNIGHT.md	110	118	J	remote routing
+docs/OVERNIGHT.md	119	124	E	ride_jobs.sh
+docs/OVERNIGHT.md	125	142	J	worker prompt
+docs/OVERNIGHT.md	143	147	R	change_gate.py
+docs/OVERNIGHT.md	148	187	J	nightly failure handling and external state
+docs/OVERNIGHT.md	188	201	J	review quality
+docs/OVERNIGHT.md	202	216	E	change_gate.py trigger set
+docs/OVERNIGHT.md	217	224	J	review delivery
+docs/OVERNIGHT.md	225	251	J	budget history and owner decisions
+docs/OVERNIGHT.md	252	265	E	tick.sh built and check_scenes.py
+docs/OVERNIGHT.md	266	283	J	rebuilds outside hashed inputs
+docs/OVERNIGHT.md	284	369	J	scheduler configuration and rehearsal
+docs/OVERNIGHT.md	370	393	J	registered scheduler input
+docs/OVERNIGHT.md	394	406	J	operator permission decisions
+docs/OVERNIGHT.md	407	414	R	overnight_permissions.py
+docs/OVERNIGHT.md	415	433	J	protection limits and owner choice
+docs/STATUE_SOURCES.md	1	179	J	attribution and source provenance
+docs/STREET_SPOT_REFERENCE.md	1	259	J	observations, recall benchmark and limitations
+docs/V3-ROLLOUT.md	1	15	J	visual reference and acceptance
+docs/V3-ROLLOUT.md	16	25	J	rollout scope and workstation limits
+docs/V3-ROLLOUT.md	26	28	E	change_gate.py test registration
+docs/V3-ROLLOUT.md	29	56	J	measured evidence and visual judgment
+docs/V3-ROLLOUT.md	57	79	R	historical task order and dependencies
+docs/V3-ROLLOUT.md	80	105	E	test_facades.gd test_street_detail.gd test_street_sites.py, visual caveats retained
+docs/V3-ROLLOUT.md	106	123	J	measured export constraints
+docs/V3-ROLLOUT.md	124	130	E	test_city_light.gd test_settings.gd
+docs/V3-ROLLOUT.md	131	132	E	test_snow.gd
+docs/V3-ROLLOUT.md	133	134	E	test_snow_contact.gd
+docs/V3-ROLLOUT.md	135	139	E	test_visual_cells.gd
+docs/V3-ROLLOUT.md	140	149	E	test_street_sites.py and test_street_detail.gd
+docs/V3-ROLLOUT.md	150	155	J	production comparison
+docs/V3-ROLLOUT.md	156	159	E	test_visual_cells.gd and test_street_detail.gd
+docs/V3-ROLLOUT.md	160	163	J	protect authored landmarks
+docs/V3-ROLLOUT.md	164	168	R	gate entry points
+docs/V3-ROLLOUT.md	169	181	J	visual and performance evidence
+game/addons/terrain_3d/LICENSE.txt	1	21	J	license or third-party import template
+game/addons/terrain_3d/README.md	1	52	J	third-party documentation
+game/addons/terrain_3d/menu/channel_packer_import_template.txt	1	32	J	license or third-party import template
+tasks/README.md	1	8	R	tracker.sh discovery
+tasks/README.md	9	35	E	tracker.sh metadata and board labels
+tasks/README.md	36	41	J	ownership and overlap
+tasks/README.md	42	43	R	tracker.sh lane exclusion
+tasks/README.md	44	48	J	scope and checks
+tasks/README.md	49	54	E	change_gate.py selection
+tasks/README.md	55	69	J	close with evidence, human checks and PR guide
+tasks/README.md	70	82	R	headless and data tools
+tasks/README.md	83	105	R	lanes and queue order
+tasks/README.md	106	127	R	historical status in task files
+tasks/README.md	128	134	J	pending human judgment
+tasks/README.md	135	137	R	tracker.sh open
+tasks/README.md	138	141	J	manual grinds
+tasks/queue.md	1	5	J	ownership
+tasks/queue.md	6	14	J	dispatcher operational settings
+tasks/queue.md	15	18	E	tracker.sh model syntax and change_gate.py reviewer
+tasks/queue.md	19	24	J	owner model preferences
+tasks/queue.md	25	32	R	tracker.sh ready and live status
+tasks/queue.md	33	80	J	ordered dispatcher input and dependency rationale
+tasks/[A-Z][0-9]*-*.md	header	before Task	E	tracker.sh fields and board labels
+tasks/[A-Z][0-9]*-*.md	Task	Touches	J	scope and owner request
+tasks/[A-Z][0-9]*-*.md	Done when	before Comments	E,J	machine-checkable acceptance or manual review
+tasks/[A-Z][0-9]*-*.md	Comments	end	J	historical evidence
