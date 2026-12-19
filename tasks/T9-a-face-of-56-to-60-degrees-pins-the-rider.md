@@ -12,7 +12,8 @@ Filed by T8 (2026-12-19). The rider has two limits for a wall. Godot's slide tak
 and stops the body there. `rider.gd` calls a contact a wall only where its normal's `y` is under `WALL_NORMAL_Y` (0.5, 60°), and only
 then takes the speed or crashes the rider. At a face between the two, the body stops and the rider keeps its speed, and nothing
 ends it. T8 closed the gap for what the rider can step up (`STEP_UP`, 0.5 m) on a model or a feature. A taller face still pins it, and
-the terrain's are as they were: stepping up them lifts the rider up a hillside (`test_rider_physics.gd`, `_rough_hillside()`).
+so does one of any height on the terrain, as before: stepping up those lifts the rider up a hillside (`test_rider_physics.gd`,
+`_rough_hillside()`). T8's third ride review rode a 0.45 m ledge at 57° and 59° on the terrain's shape: pinned at all three speeds.
 
 T8 rode a plain ledge on level ground head on, on skis, nobody driving, for 2.5 s at each of three speeds. A 2.0 m face:
 
@@ -38,8 +39,8 @@ still rival), `game/tools/test_rider_physics.gd` (`_leaning_ledge()`, with a tal
 
 ## Done when
 
-- [ ] `test_rider_physics.gd` rides a 2 m face at 57° and 59°, at 4, 10 and 18 m/s on all three profiles, and the rider never stands
-  at it with its speed kept. The check fails on `main`.
+- [ ] `test_rider_physics.gd` rides a 2 m face at 57° and 59°, on a model and on the terrain's shape, at 4, 10 and 18 m/s on all three
+  profiles, and the rider never stands at it with its speed kept. The check fails on `main`.
 - [ ] A rival that doesn't move is taken off whatever its velocity reads, shown by a test.
 - [ ] `tools/ride_trace.sh compare`, on all three profiles, names every ride that moved, and no pass is lost.
 - [ ] `tools/validate.sh` passes, with `make rides`.
