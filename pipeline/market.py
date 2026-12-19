@@ -1088,6 +1088,18 @@ def overlook_walk(walk, pav, canopy_poly, kiosk, roads, y_north, y_south, z_nort
         bot_y = float(np.min(terrain(*np.asarray(steps.exterior.coords if hasattr(steps, "exterior") else
                                                  max(polys(steps), key=lambda p: p.area).exterior.coords).T)))
         n = max(2, int(math.ceil((top_y - bot_y) / FLOOR_SNAP)))
+        # The outline's west end lies 20 degrees off the treads and would cut the lowest ones away, so that the flight ended
+        # up to 2.4 m over the plaza. The real steps run on past it (OSM ways 1320933922 and 1320933923): carry those treads
+        # whole to the foot, out to the outline's westmost corner (task F5). Its end runs south from there until it turns back.
+        ring = np.asarray(max(polys(steps), key=lambda p: p.area).exterior.coords)[:-1]
+        ring = np.roll(ring, -int(ring[:, 0].argmin()), axis=0)
+        if ring[1, 1] > ring[0, 1]:
+            ring = np.roll(ring[::-1], 1, axis=0)
+        end = ring[:int(np.argmax(np.diff(ring[:, 1]) > 0)) + 1][::-1]
+        steps = steps.union(Polygon([*end, (x0, end[0, 1])]))
+        foot = terrain(np.full(50, x0), np.linspace(end[0, 1], end[-1, 1], 50))
+        last = bot_y + (top_y - bot_y) / n - float(foot.min())
+        assert last <= FLOOR_SNAP, f"the Salish Steps end {last:.2f} m over the plaza"
         for i in range(n):
             xa = x0 + (x1 - x0) * i / n
             strip = steps.intersection(shapely.box(xa, steps.bounds[1] - 1, xa + (x1 - x0) / n + 0.01, steps.bounds[3] + 1))

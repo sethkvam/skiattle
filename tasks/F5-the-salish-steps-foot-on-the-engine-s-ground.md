@@ -1,10 +1,9 @@
 # F5: The Salish Steps' foot on the engine's ground
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: -
-Branch: -
+Branch: night/F5-the-salish-steps-foot-on-the-engine-s-ground
 
 ## Task
 
@@ -36,10 +35,31 @@ Street's ride: `make rides` and the ride review.
 
 ## Done when
 
-- [ ] Along Pike Street's line no riser of the Salish Steps is over `FLOOR_SNAP`, the last one down to the plaza's snow
+- [x] Along Pike Street's line no riser of the Salish Steps is over `FLOOR_SNAP`, the last one down to the plaza's snow
   included, read off the built scene's collision with rays.
-- [ ] `make rides` passes with Pike Street to the piers leaving the steps' foot without a flight long enough to count as a
+- [x] `make rides` passes with Pike Street to the piers leaving the steps' foot without a flight long enough to count as a
   landing (0.15 s) on skis and the board, and no more falls than `main` on either profile; the ride review is answered.
-- [ ] In `test_rivals.gd` none of Kai, Ines and Wren falls on Pike Street past 1,950 m.
+- [x] In `test_rivals.gd` none of Kai, Ines and Wren falls on Pike Street past 1,950 m.
 
 ## Comments
+
+2026-12-19: The cause is the outline, not `bot_y`. `bot_y` comes out at 6.63 m, already under the plaza, so the flight's lowest
+treads lie at 7.22 and 7.82 m. They run north-south, but the west end of the walk's OSM outline lies 20° off them, so it cut
+those two away on Pike Street's line and left the third, at 8.42 m, as the last. 360c14a carries the lowest treads whole out
+to the outline's westmost corner, as the real steps run on past it (OSM ways 1320933922 and 1320933923). `bot_y`, the count,
+the 0.5965 m risers and the 0.62 m treads stay. Read off the rebuilt `overlook_walk.glb`, the line now comes down 8.42, 7.82
+and 7.22 m onto a plaza at about 7.17 m in `heights.exr`, which the rebuild wrote byte for byte as `main`'s.
+
+2026-12-19: Done in 360c14a (the treads, and `test_rivals.gd` printing where each rival falls) and the ride review's fixes after
+it, which build the same model byte for byte. The worktree's city was rebuilt with `make city FROM=50` (1,005 s).
+
+- Rays 5 cm apart down Pike Street's line in the built scene (`probe_collision.gd`): 27 risers, the highest 0.60 m, the last
+  0.06 m onto the plaza's snow. The same rays on `main`'s scene read 1.32 m there.
+- `make rides` (`RIDE_JOBS=4`): quick in 116 s, then 11 steps in 559 s, with 21/21, 45/45, 75/75 and 139/139 on skis and the
+  board. Pike Street takes 216.38 s on skis (223.97 s) and 237.18 s on the board (244.73 s), each with the one fall off
+  MarketFront's terrace it had. Traced every tick, neither leaves the snow on the steps or at their foot, where each flew
+  0.33 s before. `tools/ride_trace.sh compare` names no other city run that moved.
+- `test_rivals.gd`: Kai, Ines and Wren fall once each on Pike Street, at 1,918-1,919 m, and nowhere past 1,950 m. Before, each
+  also fell at 2,076 m, at 4.1-4.3 m EFH.
+- Ride review: no ride defect. The corner was picked by a fixed easting, which a shifted outline would have shrunk in silence;
+  it is now read off the outline, and the export stops if the foot ends over `FLOOR_SNAP`. The rest is answered in the PR.
