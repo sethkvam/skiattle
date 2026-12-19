@@ -1226,8 +1226,9 @@ func _leaning_ledge(world: Node3D) -> bool:
 
 ## Along the foot of a HILL_H m hillside on the terrain's own kind of shape, 1 m cells HILL_ROUGH_M rough, turned 10° into
 ## it, at each of HILL_DEGS and HILL_MS on HILL_SEEDS grounds, nobody driving (task T8's second review). Its facets read
-## either side of floor_max_angle, and the rider must ride them as a slope: no frame may lift it over 0.1 m past its own
-## speed's share. A step-up that takes any face past 55° lifts it 0.3–0.4 m at a time up the hill.
+## either side of floor_max_angle, and the rider must ride them as a slope: no frame may lift it over 0.1 m past three times
+## its own speed's share. A step-up that takes any face past 55° lifts it 0.3–0.4 m at a time up the hill. Every other ground
+## is a body with no node, as Terrain3D makes its own; the rest are a StaticBody3D, as events.gd's strip is.
 func _rough_hillside(world: Node3D) -> bool:
 	var rides := 0
 	var lifted := 0
@@ -1248,11 +1249,16 @@ func _rough_hillside(world: Node3D) -> bool:
 						y += HILL_ROUGH_M * (hash(Vector3i(i, j, ground + 1)) % 2001 / 1000.0 - 1.0)
 					data.append(y)
 			hm.map_data = data
-			var cs := CollisionShape3D.new()
-			cs.shape = hm
-			var body := StaticBody3D.new()
-			body.add_child(cs)
-			world.add_child(body)
+			var body: StaticBody3D = null
+			var bare := RID()
+			if ground % 2 == 1:
+				bare = _bare_body(world, hm.get_rid(), Transform3D.IDENTITY)
+			else:
+				var cs := CollisionShape3D.new()
+				cs.shape = hm
+				body = StaticBody3D.new()
+				body.add_child(cs)
+				world.add_child(body)
 			for v: float in HILL_MS:
 				var rider: CharacterBody3D = await _clear_rider(world)
 				rider.set_physics_process(false)
@@ -1274,7 +1280,10 @@ func _rough_hillside(world: Node3D) -> bool:
 				by += steps
 				rider.queue_free()
 				await physics_frame
-			body.queue_free()
+			if body == null:
+				PhysicsServer3D.free_rid(bare)
+			else:
+				body.queue_free()
 			await physics_frame
 	var ok := lifted == 0
 	print("along a %.0f m hillside at %s° and %s m/s, %.2f m rough: %d of %d rides lifted up it, by %.2f m in all  -> %s"
@@ -2728,6 +2737,11 @@ func _web_shots(world: Node3D) -> bool:
 func _body_with_no_node(world: Node3D, size: Vector3, at: Transform3D) -> Dictionary:
 	var shape := PhysicsServer3D.box_shape_create()
 	PhysicsServer3D.shape_set_data(shape, size * 0.5)
+	return {"body": _bare_body(world, shape, at), "shape": shape}
+
+
+## The body alone, of a shape its caller keeps.
+func _bare_body(world: Node3D, shape: RID, at: Transform3D) -> RID:
 	var body := PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
 	PhysicsServer3D.body_set_collision_layer(body, 1)
@@ -2735,7 +2749,7 @@ func _body_with_no_node(world: Node3D, size: Vector3, at: Transform3D) -> Dictio
 	PhysicsServer3D.body_attach_object_instance_id(body, world.get_instance_id())
 	PhysicsServer3D.body_add_shape(body, shape, at)
 	PhysicsServer3D.body_set_space(body, world.get_world_3d().space)
-	return {"body": body, "shape": shape}
+	return body
 
 
 func _free_body(b: Dictionary) -> void:

@@ -85,7 +85,7 @@ BUGS = {
     "T6": "three snowskate rides part on a trunk-and-ground contact",
     "T7": "a held trick key crashed the rider at the gate",
     "T8": "a ride parts by what rode before it where the ground and a feature touch",
-    "T9": "a face of 56 to 60 degrees taller than a step pins the rider with its speed kept",
+    "T9": "a face of 56 to 60 degrees the rider can't step up pins it with its speed kept",
     "U1": "the ride HUD's lines print over each other",
     "U2": "the run picker's rows run past its panel",
     "U3": "the controls page's fold and trick keys",
