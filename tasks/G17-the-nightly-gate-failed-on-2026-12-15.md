@@ -1,10 +1,9 @@
 # G17: The nightly gate failed on 2026-12-15
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Tools
 Needs: -
-Branch: -
+Branch: night/G17-the-nightly-gate-failed-on-2026-12-15
 
 ## Task
 
@@ -90,9 +89,23 @@ Nothing, if the whole gate passes when run again on AC power. Otherwise whatever
 
 ## Done when
 
-- [ ] `tools/validate.sh` passes on `main`.
+- [x] `tools/validate.sh` passes on `main`.
 
 ## Comments
 
 - 2026-12-16: filed by the nightly gate (`night/gate-2026-12-15`) for its run on `6028731`, which started at 22:42 local
   and stopped when the machine slept at 23:40. The harness stopped the gate's command after the 10:02 wake.
+- 2026-12-19: closed. The nightly gate of 2026-12-18 passed on `main` at `0620d1f`, 22:41 to 23:38 local:
+  `validate: ok (all) in 3465 s, load 16.04`, from `RIDE_JOBS=4 tools/validate.sh --keep-going`. Its log names all 69
+  steps of `tools/validate.sh --list`, the 29 that never ran on 2026-12-15 included, and no step log has a
+  `SCRIPT ERROR`. `main` was still at `0620d1f` when this closed, so the gate wasn't run again.
+  - `survival` passed in 272 s. At the zombie cap a tick's least of 3 passes was 1.126 ms at the 99th percentile at
+    rest and 0.796 ms at 15 m/s, against the 2.0 ms budget (5.492 and 3.151 ms on 2026-12-15).
+  - `rivals` passed in 443 s, all ten city races ridden.
+  - The ski areas rode 45 of 45, 75 of 75 and 139 of 139 on skis and on the board, and both city run steps passed.
+  - The Mac was on AC power (`pmset -g log`: `Using AC` from 22:06) and didn't sleep during the run. It wasn't alone
+    on the machine: T8's worker ran beside it, and the load at the steps' ends was 4.68 to 23.20, against up to 358.04
+    on 2026-12-15.
+  - Nothing here changed the game or the tests. The low battery and the load stay the likely cause rather than a
+    proven one: `rider.gd`, `autopilot.gd` and `survival_ride.gd` also changed between `6028731` and `0620d1f`
+    (I18, I19 and I24), and `6028731` wasn't run again.
