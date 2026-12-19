@@ -43,3 +43,10 @@ Street's ride: `make rides` and the ride review.
 - [ ] In `test_rivals.gd` none of Kai, Ines and Wren falls on Pike Street past 1,950 m.
 
 ## Comments
+
+2026-12-19: The cause is the outline, not `bot_y`. `bot_y` comes out at 6.63 m, already under the plaza, so the flight's lowest
+treads lie at 7.22 and 7.82 m. They run north-south, but the west end of the walk's OSM outline lies 20° off them, so it cut
+those two away on Pike Street's line and left the third, at 8.42 m, as the last. 360c14a carries the lowest treads whole out
+to the outline's westmost corner, as the real steps run on past it (OSM ways 1320933922 and 1320933923). `bot_y`, the count,
+the 0.5965 m risers and the 0.62 m treads stay. Read off the rebuilt `overlook_walk.glb`, the line now comes down 8.42, 7.82
+and 7.22 m onto a plaza at about 7.17 m in `heights.exr`, which the rebuild wrote byte for byte as `main`'s.
