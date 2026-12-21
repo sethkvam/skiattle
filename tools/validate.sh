@@ -318,6 +318,8 @@ if [ "$mode" = all ]; then
 		run_godot "tree_collision_$area" 300 --script res://tools/test_tree_collision.gd -- "$logdir/tree_probe_$area.json"
 	done
 	run_godot settings 300 --script res://tools/test_settings.gd
+	# The notes the owner sends an agent from inside the game (task G18): about 14 s, most of it Seattle's load.
+	run_godot dev_chat 180 --script res://tools/test_dev_chat.gd
 	# Seattle's snow surface (task V10): the mask on the exporters' colours, the splice, its teardown and its fallbacks,
 	# and the preset switch: about 20 s, most of it loading Seattle and Baker. The timeout leaves room for a loaded machine.
 	run_godot snow 300 --script res://tools/test_snow.gd

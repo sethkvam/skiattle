@@ -56,6 +56,8 @@ Check `tools/` before writing a script for one of these; each is one agents kept
   home (`course.gd`, `rider.gd`, `autopilot.gd`; task I10): read it there rather than typing it again.
 - **The tasks as a board, and where the files disagree with the branches and PRs:** `tools/board.py build`,
   then `tools/board.py verify`; it writes one page, `board.html`, to open or publish.
+- **Notes the owner sends while playing (F1 in the game):** each starts an agent of its own, which follows
+  `docs/GAME_NOTES.md`. They are in `game_chat/` in the repository's `.git` folder, each with what became of it.
 
 ## Known issues, so nobody rediscovers them
 
