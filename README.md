@@ -1152,7 +1152,7 @@ since a page takes only key events (task I6); it flies again when the picker com
 row pushes the rest along rather than printing over them. Under the clock, a column 1,000 px wide and centred, growing down from
 y 64: the trick line, which wraps a long landing and keeps two lines' room (81 px) so what is under it stays put, then a survival's
 pointer over its arrow, the bus prompt at a stop in a free-ride, a Trick run's score, and the spot line. On the bottom edge, growing up from 16 px above it: the legend, the
-trick keys over it (one to three lines, by rider and mode), and over those, 8 px up, the bars' column, 800 px wide and centred: a
+keys that work now over it (task U9, below; two lines' room, three on the snowskate), and over those, 8 px up, the bars' column, 800 px wide and centred: a
 timed run's boost meter, the distance line, the XP bar and a survival's health bar. The corners keep their anchors: the clock top
 left, the speed and the places top right, the count and a level-up's choices in the middle. At 1920 x 1080 on skis, a timed
 run's XP bar is at y 965–981 (it was 1024–1040, in the trick keys' first row) and a survival's pointer at 149–183, its arrow at
@@ -1178,6 +1178,25 @@ the spot line over the pointer, and a long landing running off the screen over t
 showed it only after the rider was picked again during the ride. Known limits: headless lays the HUD out with the same built-in
 default font and text server (ICU / HarfBuzz) as a display, but nobody has compared it with a display's render yet; the heats'
 places and the biathlon's lines aren't in the check.
+
+**The keys that work now** (task U9). The line over the legend follows the rider (`hud.gd`'s `keys_text()`), where the HUD
+used to list the snow's keys and the air's all the time:
+
+| The rider | The keys listed |
+|---|---|
+| in the count | the snow's, and the air's under them |
+| on the snow | steer, tuck, brake, jump, web; the boost where there is a meter, the manual on a snowskate, the skins and stepping out where they work |
+| in the air, or holding the jump on the snow | spin, flip, the profile's three grabs, wall ride, web, and a snowskate's flips |
+| on a wall, a rail, a web | hold on and kick off; lean and jump off; let go, spin, flip and grab |
+| on skins, on foot, climbing | their own |
+| down, sunk, changing over, on a biathlon's mat, finished | none |
+
+Holding Space on the snow lists the air's keys, and the snow's line says so, so they can be read before the first takeoff. The controls page
+still lists them all. The line changes once the rider has been in a state for 0.25 s, so a hop off a curb leaves it alone, and it keeps the room of its longest
+text, so the bars over it stay put. The legend under it now has only the keys that always work: checkpoint, autopilot, free camera and
+pause, with the map and the heli in a free-ride. `_keys_fit()` in the HUD's layout check puts each state's keys up on each rider, in
+each mode and at each size, and `_keys_follow()` takes a rider through a hop, a held jump and an air. Known limits: the keys are the keyboard's, as before;
+the autopilot's rider lists the keys a player would have; the mat's keys are in the trick line; and nobody has looked at it on a display yet.
 
 **Under the pages and the map** (task U7). The display checks of 2026-11-23 (U2, U3, U4) and `capture_ride.gd`'s frames of 2026-12-06, both at
 1920 x 1080, found the HUD reading through the controls page, the map's key line on the HUD's legend, the find banner over the
@@ -1282,8 +1301,8 @@ sliding back. Both paces are estimates, not measurements. Ledges up to 0.5 m (cu
 lip of a deck) are ridden up, even met at a glancing angle; anything taller needs a jump. It tops out
 near 30 m/s on the steepest blocks. The chase camera (`scripts/chase_camera.gd`) stands 6 m behind and 2.3 m over the soles,
 looking back from the head (1.6 m), and pulls in front of anything between it and the rider. It sweeps a ball of 0.15 m back
-to its spot rather than one ray, more than the 0.105 m its near plane reaches at its widest (84°) on a 16:9 display and the
-0.126 m on 2560 × 1080, so the near plane never stands in a wall. Where that leaves it under 3 m from the head, half the 6.04 m
+to its spot rather than one ray, more than the 0.114 m its near plane reaches at its widest (90°) on a 16:9 display and the
+0.138 m on 2560 × 1080, so the near plane never stands in a wall. Where that leaves it under 3 m from the head, half the 6.04 m
 it keeps on open ground, it looks round: 30° and then 60° higher, then 45° and 90° to either side, then those sides 30° higher,
 and takes the first spot clear all the way out, or else the one that reaches furthest. Rising comes first because it keeps
 the view along the way the rider goes. Its easing towards the spot is swept too: the eased eye pulls in front of anything
@@ -1306,6 +1325,35 @@ the eye never comes under 3 m. A frame takes two sweeps and two overlap tests at
 sweeps more. A ray and an overlap test at the eye run only when the ball touches something at the head (W3). With W2's
 rays and tests at the eye in every frame, it took 0.010 ms a frame downtown in the open and 0.038 ms looking round at the
 foot of a wall, where the one ray took 0.001–0.002 ms (1,000 frames each, at a load of 10 on 12 cores).
+
+**The camera down a hill (task U9).** Three things the rider does move the camera off that place, each eased. The numbers
+are choices, all exported at the top of `chase_camera.gd` to tune after a playtest; the idea came from a post praising
+another ski game's camera, and nothing describes how that one moves.
+
+- **A fast tuck brings it low, close and wide.** From 9 m/s (32 km/h) to 22 m/s (79 km/h) in a tuck on the snow, it goes from
+  6 m back and 2.3 m up to 4.6 m and 1.7 m, and adds 8° to the vertical field of view, which already widens from 70° by 0.35°
+  per m/s; 90° is the most it reaches (84° before). It also trails less: its easing alone left it 2.2 m further back at 20 m/s,
+  and now half that. Going in or out takes about 0.6 s. Down a slope, its way back tilts up by half the slope, or the
+  snow behind the rider would push so low a camera into looking round.
+- **A long air sends it back and up,** to 8.5 m and 3.2 m, so the trick and the landing are both in view. 0.1 s after the
+  snow is gone it follows the flight by rays (up to 20, once an air) to the ground, and pulls back by how long the whole
+  flight will be: not at all under 0.7 s, all the way from 1.2 s. A tapped jump on the flat flies 0.6 s, so hops, curbs and
+  bumps leave it alone, and a tuck with it.
+- **A landing over `EFH_CLEAN` (1.5 m) dips it once,** by 0.25 to 0.5 m by how hard it was, at its lowest after 0.1 s. The aim dips
+  as well as the eye, since the snow behind a rider on a steep pitch can leave the eye no room to drop. Three landings at an
+  EFH of 1.7, 2.0 and 2.6 m moved the rider 2.6°, 2.6° and 3.3° up the frame, back within 0.2° in 0.62–0.67 s.
+
+On foot, on skins, on a rail, a wall or a web, and down after a crash, it stands where it did, and looking round goes by the
+usual 6 m place. `tools/probe_chase_camera.gd` compares the two cameras. With `bomb` it holds W and never brakes, as a player takes a hill
+and the autopilot doesn't. Down James Street from First Hill for 45 s that way (up to 147 km/h), the camera's middle place over
+54 km/h went from 8.2 m back, 1.4 m over the snow and 77° to 6.0 m, 1.0 m and 85°; it looked round 2 times before and 0 now, and moved over
+1 m in a frame 3 times before and 0 now. Down W3's six runs on the autopilot the swaps within 0.5 s of the last are as they were
+(1 in all), the ray to the head is blocked in no frame and the eye never comes under 3 m, nor do they on the five bombed runs. On the slopestyle an air
+of 1.2 s takes it from 6.9 m to 9.9 m from the head, and one of 2.4 s to 11.0 m; the landing was in the frame for all of each air, as it was before. Terrain3D
+builds its collider round the camera, so the probe also hashes the rider's place and speed on every tick: all 11 rides are the
+same to the bit behind either camera. Known limits: nobody has played it yet; the flight is followed without drag and only to what collides on layer 1, so an
+air over water counts as a long one; and bombed down Blueberry Chutes the camera's angle crosses the probe's 20° line quickly
+5 times where it did once, while it looks round 3 times rather than 4, so these are glides over the line, not swaps.
 
 Water (the Sound, the lakes, Colman Pool, Drumheller Fountain) carries the skis while they plane on it, as in a spring pond
 skim. Planing lift goes with speed squared times the trim angle, so the skis trim up as they slow; below
@@ -5334,6 +5382,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 | What rode before a ride (`tools/ride_order.sh`, `test_rider_physics.gd`): High Point, the Interlaken ravine and Kinnear Park, on skis and on the board, each alone in a new scene and straight after Lumen Field's big air and after Red Square; and `place()` after a landing, a grind and, on the snowskate, a manual and a flick, against a new rider | 12 of 12 orders the same as the run alone, by the hash of every tick and the whole result (0 of 12 before T4, one of them sinking at 3,367 m). The 89 variables `place()` must clear read as on a new rider, with 4 kept for a named reason; no engine contact is left, and the first tick reads no floor (What rode before a ride, below) | ✅ every order the same on every tick; every variable but the 4 like a new rider's, on all three profiles |
 | The game mode (`test_ride_mode.gd`, with `test_biathlon.gd` and `test_survival.gd` for the mat and slow time): Esc mid-run, W on the keys, a finish written and read back after the map loads again, every `ride_` action against its row, against the InputMap | 120 frames after Esc the clock, the rider's position and `s` are identical; 5 s of W takes the board from 0.0 to 6.6 m/s; the best time, the rider and the career are read from the scratch folder; 29/29 actions named with their keys and pad controls. The rider's physics and the time scale each written in one place, the pause panel's six views and the holds of the pause, the count and the mat read as they are walked, and the free camera parked under the controls and settings pages (task I6) | ✅ |
 | The ride HUD's layout (`test_ride_mode.gd`'s `_hud_layout()`, task U1): the four riders in a timed run, a Trick run, a free-ride and a survival, at 1920 x 1080, 1280 x 720 and 2560 x 1080, with the trick line at its longest as two lines and as one string, the longest place name in the pointer, the three longest level-up choices and the longest spot found | 16 parts each on the screen and clear of every other in all 16 cases at all three sizes; on `main` at 26e4576 all 16 failed (the health bar over the legend, the trick keys over the legend, the XP bar in the trick keys, the trick line over the pointer); the HUD's trick keys read `trick_keys_text()` in every mode; three rides of `trace_game_mode.gd` on three riders, 87,358 ticks, byte for byte `main`'s | ✅ headless; a person on a display still to look |
+| The camera down a hill and the keys that work now (`probe_chase_camera.gd`, `test_ride_mode.gd`, task U9): W3's six runs on the autopilot and five with the tuck held, behind the old camera and the new; each state's keys on the four riders in the four modes at the three sizes | All 11 rides the same to the bit on every tick; the ray to the head blocked in no frame, the eye never under 3 m; every state's keys on the screen and the bars unmoved; a hop leaves the snow's keys up |
 | The HUD under the pages and the map (`test_ride_mode.gd`, `test_map_labels.gd`, `picker_layout.gd`, task U7): the four riders in a free-ride with the controls page open and with the map G opens; the menu's bus prompt and the longest find under the controls page, the Settings, the lobby and the map's pick; the you-are-here on each named mark of Seattle and the ski areas, facing 16 ways; every picker row with every best and medal held and every fold open, on Seattle and Crystal | At 1920 x 1080, 1280 x 720 and 2560 x 1080 (the map at 3024 x 1898 too): nothing of the HUD under any page or the map; the menu's two lines clear of the picker and of each other; the triangle, 7 px to its tip, on no name; no wrap between a figure and the word beside it, or inside "prone and standing". On `main` at 2a8f436 each failed: the distance, the XP bar and the trick keys under the controls page; seven of the HUD's parts under the map; the find banner over the score, the spot line and the picker, and under every page; the triangle at 13 px on a name 21 times on Seattle and 3 to 5 times on each ski area; "of / 2" on Seattle's run 9, "prone and / standing" and "153 / m" at Crystal | ✅ headless; a person on a display still to look |
 | Scoring (`test_ride_mode.gd`, `test_rider_physics.gd`): a scripted trick sequence on the rider's own signals on a Trick run, a boost meter held and let go on a timed run, and the thrust on the flat on all three profiles | 360 + Safety (2,000) clean and a Backflip (1,500, hard) chain to 3,500 ×2 and bank at 7,000 after 3 s; a 720 is lost to a crash; a grind, a wall ride and a manual (1,500 each) bank ×3 at the finish: 20,500. It is read back from the file, a worse run leaves it, and the menu shows it. A 720 fills half the meter; 1 s held spends a fifth at 1.5 m/s²; in the air it holds, empty it stops, a hard Backflip fills 0.375; a Trick run fills but doesn't spend. A boosted 1:25 goes beside a clean 1:30 and the button reads both, labelled, after a reload; a clean 1:28 moves only the clean best, a boosted 1:27 moves neither, and a web counts as an assist too. A save with no mark loads as clean, and one S4 marked boosted as assisted. Ghosts keep a file for each category. Thrust on the flat from 12 m/s for 2 s: 13.74 m/s on skis and 13.43 on the board and the snowskate, each its integrated figure, 2.88 and 2.81 m/s more than without; standing or braking it adds nothing | ✅ the score fixed; best scores kept as best times are; the meter as specified; a clean best and an assisted one, neither displacing the other |
 | Judges (`test_events.gd`): a scripted big air final from a seed, a scripted slopestyle, a scripted freeride on `Judging.Watch`'s frames with and without a 3 s stop, three real jumps with tricks on J1's big air, and scripted landings along Kinnear Park's line going back and a real run down it | Seed 2026: 89.25, 61.25 (the repeat), 58.50, counting 147.75 and not the repeat's 150.50; the same seed gives the same marks, another seed others; six judges a jump, the high and low out. The freeride scores 65.25, and 62.25 with a 3 s stop or side-slip: every judge 3 lower. Deductions 1–3, 15–20 by their bands. The real jumps: 72.25, 47.25, 65.50, 137.75, silver. Going back on Kinnear Park's line: a 1080 at 370 m counts, and after R to 300 m it doesn't, from there or from 360 m, nor does a rail, until past 370 m, nor a wall ride or a manual there, and each of the four counts as void, where before I7 only the landing did; the run's difficulty is 10.67, not 18.67. Ridden forward with tricks, 0.00 m back and 0 hits void. A crashed Backflip stays off the career's list, and landing it next counts as new | ✅ the same from a seed; a repeated trick counts once; a 3 s stop loses 3 points; ground scores once; a crash isn't landed |
@@ -7183,7 +7232,7 @@ godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd   
 godot --headless --fixed-fps 60 --path game --script res://tools/test_runs.gd -- --rider snowboard   # the same on the board
 godot --headless --fixed-fps 60 --path game --script res://tools/test_wall_rides.gd  # wall rides on the city's walls and facades, under a minute
 godot --headless --fixed-fps 60 --path game --script res://tools/test_web.gd        # webs in the city and the chase camera after them, about a minute; -- --search finds roof swings, ~5 min
-godot --headless --fixed-fps 60 --path game --script res://tools/probe_chase_camera.gd -- res://resorts/baker/baker.tscn   # the chase camera down a map's three steepest runs: its moves over 1 m and its swaps, ~10 s (20 s for res://seattle.tscn)
+godot --headless --fixed-fps 60 --path game --script res://tools/probe_chase_camera.gd -- res://resorts/baker/baker.tscn   # the chase camera down a map's three steepest runs: its moves over 1 m, its swaps, its place in a tuck and in the air, and a hash of the ride, ~10 s (20 s for res://seattle.tscn); `"First Hill to Smith Tower" 45 bomb` after it holds the tuck down James Street
 godot --headless --fixed-fps 60 --path game --script res://tools/capture_ride.gd -- race web skins walk   # no pictures: rides those views and prints the eye each view from beside took, ~30 s
 godot --headless --fixed-fps 60 --path game --script res://tools/capture_ride.gd -- suzzallo underground   # no pictures: frames the secret buildings' 38 views and prints each one's check, ~30 s
 godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd   # built features on their profiles, the big air's landings, ~10 s
