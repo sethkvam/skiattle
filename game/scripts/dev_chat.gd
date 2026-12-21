@@ -5,10 +5,9 @@ extends Node
 ## picture, which the mouse draws on, the notes so far with the agents' replies, and a box to write in. Send to Claude
 ## (Enter) or Send to Codex starts an agent on the note in a T3 thread of its own, and the ride goes on.
 ##
-## Each note is a folder under `inbox` with the picture and where the game was (`game_state()`). The signed request that
-## starts the agent holds only the note's id and the branch the game runs from; the agent reads the rest from the folder
-## with `tools/game_chat.py`, and what it replies comes up in the corner of the screen. docs/GAME_NOTES.md has the
-## agent's side.
+## Each note is a folder under `inbox` with the text, the picture and where the game was (`game_state()`). `t3-feedback`, a
+## program outside this repository, starts the agent on that folder and keeps what became of the note in it, in
+## `<agent>.json`. What the agent replies comes up in the corner of the screen. docs/GAME_NOTES.md has the agent's side.
 ##
 ## It frees itself in an exported game, so players never have it.
 
@@ -17,12 +16,12 @@ const WholeFile = preload("res://scripts/whole_file.gd")
 const ACTION := "dev_note"
 ## F1 sits behind fn on a Mac laptop, and ` doesn't.
 const KEYS := [KEY_F1, KEY_QUOTELEFT]
-## Who a note can go to: the name in `<inbox>/launchers.json`, and on the button. Enter sends to the first.
-const LAUNCHERS := {"claude": "Claude", "codex": "Codex"}
-## The wait for a launcher to take a note. T3's relay answers in about a second.
-const SEND_S := 15.0
-## How often the game looks for replies, once the window has been opened.
-const POLL_MS := 1000
+## Who a note can go to, by the names t3-feedback has for them. Enter sends to the first.
+const AGENTS := ["Claude", "Codex"]
+## What t3-feedback passes on to the agent.
+const INSTRUCTIONS := "Follow 'If a note started you' in docs/GAME_NOTES.md."
+## How often the game looks at what became of the notes, once the window has been opened.
+const POLL_MS := 250
 ## Notes the window lists, newest last.
 const LOG_NOTES := 12
 ## A 1920 x 1080 PNG held the ride up for half a second as it was sent.
@@ -32,6 +31,9 @@ const MARK_RGB := Color(1.0, 0.16, 0.1)
 ## Where notes go: `game_chat/` in the repository's .git folder, which every worktree's agent can reach. Empty until the
 ## window is built.
 var inbox := ""
+## The program that starts the agents, by its full path, since a game opened from the Finder doesn't have the shell's PATH.
+## A test puts its own in the place, after the shell that runs it.
+var feedback := [OS.get_environment("HOME").path_join(".local/bin/t3-feedback")]
 ## Returns the frame on screen. A test gives its own, since a headless run draws nothing.
 var shoot: Callable = func() -> Image: return get_viewport().get_texture().get_image()
 ## The window, null until it first opens. Being a Window, it takes every key while it is up, so a typed letter
@@ -42,7 +44,6 @@ var _shot: Shot
 var _log: RichTextLabel
 var _status: Label
 var _edit: TextEdit
-var _http: HTTPRequest
 var _send_buttons: Array[Button] = []
 var _toast: PanelContainer
 var _toast_text: Label
@@ -50,14 +51,13 @@ var _toast_until := 0
 var _state := {}           # game_state() as it was when the picture was taken
 var _kept := false         # true while a picture taken in a live heat waits for its note
 var _id := ""              # the folder this picture's note is in, once written. It goes out again under the same id
-var _sending := {}         # {id, to} while a launcher's answer is awaited
+var _sending := {}         # {id, to, pid} while t3-feedback starts an agent
+var _working := []         # {id, to, state} for each note an agent is on, with the state last shown
 var _git := {}             # {branch, commit} the game runs from
 var _paused_here := false  # true when opening the window paused the tree, so closing it lets the ride go on
 var _closed_frame := -1    # the frame close() ran in, so the F1 that closed the window doesn't open it again
 var _since := Time.get_datetime_string_from_system()
 var _next_poll := 0
-var _replies_bytes := 0    # length of the replies file when last read
-var _replies_seen := 0     # replies already shown
 
 
 ## The picture, with the marks drawn on it kept in the picture's own pixels.
@@ -196,8 +196,8 @@ func close() -> void:
 		get_tree().paused = false
 
 
-## Writes the note and asks a launcher (a key of LAUNCHERS) to start an agent on it. The window closes once the launcher
-## has taken it; until then it keeps the note, to send again. Does nothing without any text.
+## Writes the note and has t3-feedback start an agent (one of AGENTS) on it. The window closes once the agent has the note;
+## until then it keeps it, to send again. Does nothing without any text.
 func send(to: String) -> void:
 	var text := _edit.text.strip_edges()
 	if text == "" or not _sending.is_empty():
@@ -205,35 +205,34 @@ func send(to: String) -> void:
 	if not _write(text):
 		_status.text = "The note could not be written to %s" % inbox
 		return
-	var known = WholeFile.read_json(inbox.path_join("launchers.json"))
-	var launcher: Dictionary = known.get(to, {}) if known is Dictionary else {}
-	if not launcher.has_all(["url", "secret"]):
-		_status.text = "%s has no launcher on this computer yet: docs/GAME_NOTES.md sets one up. The note is kept." % LAUNCHERS[to]
+	if not FileAccess.file_exists(feedback[-1]):
+		_status.text = "This computer has no %s: docs/GAME_NOTES.md sets it up. The note is kept." % feedback[-1]
 		return
-	var body := JSON.stringify({"id": _id, "base": _git.branch if _git.branch != "HEAD" else _git.commit})
-	var digest := Crypto.new().hmac_digest(HashingContext.HASH_SHA256, launcher.secret.to_utf8_buffer(), body.to_utf8_buffer())
-	var headers := ["Content-Type: application/json", "X-Skiattle-Signature: sha256=" + digest.hex_encode()]
-	if _http.request(launcher.url, headers, HTTPClient.METHOD_POST, body) != OK:
-		_status.text = "%s's launcher has an address that doesn't work. The note is kept." % LAUNCHERS[to]
-		return
-	_sending = {"id": _id, "to": to}
-	_status.text = "Sending to %s…" % LAUNCHERS[to]
+	var args := feedback.slice(1) + ["send", "--project", "skiattle", "--agent", to, "--note", inbox.path_join(_id),
+			"--base", _git.commit, "--title", "Game note", "--instructions", INSTRUCTIONS, "--wait"]
+	_sending = {"id": _id, "to": to, "pid": OS.create_process(feedback[0], args)}
+	_status.text = "Sending to %s…" % to
 	_hold_note(true)
 
 
-func _on_answer(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
-	var to: String = LAUNCHERS[_sending.to]
+# t3-feedback runs until the agent has finished, or ends at once if it can't start one. A refusal counts only once it has
+# ended, since the note's record may still hold the refusal of an earlier try.
+func _check_sending() -> void:
+	var ended := not OS.is_process_running(_sending.pid)  # asked first, so that the record read next is its last
 	var id: String = _sending.id
+	var to: String = _sending.to
+	var record := _record(id, to)
+	if not _taken(record) and not ended:
+		return
 	_sending = {}
 	_hold_note(false)
-	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code > 299:
-		var why := "it answered %d" % code if result == HTTPRequest.RESULT_SUCCESS else \
-				"no answer in %d s" % SEND_S if result == HTTPRequest.RESULT_TIMEOUT else "no connection, error %d" % result
-		_status.text = "The note didn't reach %s: %s. It is kept, so send it again." % [to, why]
+	if not _taken(record):
+		var why: String = record.message if record.get("state") == "refused" else "t3-feedback stopped without saying why."
+		_status.text = "The note didn't reach %s. %s It is kept, so send it again." % [to, why]
 		if not is_open():
 			toast(_status.text, 8.0)
 		return
-	WholeFile.write(inbox.path_join(id).path_join("sent"), to)
+	_working.append({"id": id, "to": to, "state": "started"})
 	if id == _id:
 		_id = ""
 		_edit.text = ""
@@ -241,7 +240,7 @@ func _on_answer(result: int, code: int, _headers: PackedStringArray, _body: Pack
 	toast("Sent to %s. Its thread opens in T3." % to, 4.0)
 
 
-# While a launcher is asked, the note stays as it was sent.
+# While an agent is being started, the note stays as it was sent.
 func _hold_note(on: bool) -> void:
 	_edit.editable = not on
 	for button in _send_buttons:
@@ -318,7 +317,7 @@ func _find_git() -> void:
 		inbox = lines[0].path_join("game_chat") if lines.size() == 3 else _root().path_join(".work/game_chat")
 
 
-# note.json goes last and whole, since the agent's side takes a folder that has one as a finished note.
+# note.json goes last and whole, so a folder that has one is a finished note.
 func _write(text: String) -> bool:
 	var at := Time.get_datetime_string_from_system()
 	if _id == "":
@@ -342,63 +341,64 @@ func _write(text: String) -> bool:
 	return WholeFile.write(dir.path_join("note.json"), JSON.stringify({"id": _id, "at": at, "text": text, "game": _state}, "  "))
 
 
-## The agents' replies, oldest first: `{note, at, text}` each, a line of JSON in `<inbox>/replies.jsonl`.
-func _replies() -> Array:
-	var out := []
-	var f := FileAccess.open(inbox.path_join("replies.jsonl"), FileAccess.READ)
-	if f == null:
-		return out
-	_replies_bytes = f.get_length()
-	var json := JSON.new()
-	for line in f.get_as_text().split("\n", false):
-		if json.parse(line) == OK and json.data is Dictionary:
-			out.append(json.data)
-	return out
+## What t3-feedback last wrote about a note sent to an agent: its `state`, a `message` to show and when (`at`). Empty before.
+func _record(id: String, to: String) -> Dictionary:
+	var record = WholeFile.read_json(inbox.path_join(id).path_join(to + ".json"))
+	return record if record is Dictionary else {}
+
+
+# True once the agent has the note.
+func _taken(record: Dictionary) -> bool:
+	return record.get("state", "starting") not in ["starting", "refused"]
 
 
 func _poll() -> void:
-	var f := FileAccess.open(inbox.path_join("replies.jsonl"), FileAccess.READ)
-	if f == null or f.get_length() == _replies_bytes:
+	if not _sending.is_empty():
+		_check_sending()
+	var news := PackedStringArray()
+	for sent: Dictionary in _working:
+		var record := _record(sent.id, sent.to)
+		if record.get("state", sent.state) != sent.state:
+			sent.state = record.state
+			news.append(record.message if record.message.begins_with(sent.to) else "%s: %s" % [sent.to, record.message])
+	_working = _working.filter(_unfinished)
+	if news.is_empty():
 		return
 	if is_open():
 		_fill_log()
-		return
-	var all := _replies()
-	if all.size() > _replies_seen:
-		var lines := PackedStringArray()
-		for r: Dictionary in all.slice(_replies_seen):
-			lines.append("%s: %s" % [_sent_to(str(r.get("note", "")), "Agent"), r.get("text", "")])
-		toast("\n".join(lines), 10.0)
-	_replies_seen = all.size()
+	else:
+		toast("\n".join(news), 10.0)
+
+
+func _unfinished(record: Dictionary) -> bool:
+	return record.get("state") in ["started", "waiting"]
+
+
+# The latest notes' folders, oldest first.
+func _latest() -> Array:
+	var ids := Array(DirAccess.get_directories_at(inbox)) if DirAccess.dir_exists_absolute(inbox) else []
+	ids.sort()
+	return ids.slice(-LOG_NOTES)
 
 
 func _fill_log() -> void:
-	var replies := _replies()
-	_replies_seen = replies.size()
 	_log.clear()
-	var ids := Array(DirAccess.get_directories_at(inbox)) if DirAccess.dir_exists_absolute(inbox) else []
-	ids.sort()
-	for id: String in ids.slice(-LOG_NOTES):
+	for id: String in _latest():
 		var note = WholeFile.read_json(inbox.path_join(id).path_join("note.json"))
 		if not note is Dictionary:
 			continue
-		var to := _sent_to(id, "")
-		_say("You to %s" % to if to else "You, not sent", note, Color(1.0, 0.8, 0.45))
-		for r: Dictionary in replies.filter(func(r): return r.get("note") == id):
-			_say(to if to else "Agent", r, Color(0.55, 0.8, 1.0))
+		var to := AGENTS.filter(func(a): return _taken(_record(id, a)))
+		_say("You to %s" % " and ".join(to) if to else "You, not sent", note.at, note.text, Color(1.0, 0.8, 0.45))
+		for agent: String in to:
+			var record := _record(id, agent)
+			_say(agent, record.at, record.message, Color(0.55, 0.8, 1.0))
 
 
-# Who took a note, or `otherwise`.
-func _sent_to(id: String, otherwise: String) -> String:
-	var path := inbox.path_join(id).path_join("sent")
-	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else otherwise
-
-
-func _say(who: String, what: Dictionary, rgb: Color) -> void:
+func _say(who: String, at: String, text: String, rgb: Color) -> void:
 	_log.push_color(rgb)
-	_log.add_text("%s, %s\n" % [who, str(what.get("at", "")).replace("T", " ").left(16)])
+	_log.add_text("%s, %s\n" % [who, at.replace("T", " ").left(16)])
 	_log.pop()
-	_log.add_text("%s\n\n" % what.get("text", ""))
+	_log.add_text("%s\n\n" % text)
 
 
 func _fit_window() -> void:
@@ -412,21 +412,21 @@ func _on_key(event: InputEvent) -> void:
 		close()
 
 
-# Enter sends to the first launcher, and Shift+Enter starts a new line.
+# Enter sends to the first agent, and Shift+Enter starts a new line.
 func _on_edit_key(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not event.shift_pressed:
 		_edit.accept_event()
 		if not event.echo:
-			send(LAUNCHERS.keys()[0])
+			send(AGENTS[0])
 
 
 func _build() -> void:
 	_find_git()
-	_http = HTTPRequest.new()
-	_http.timeout = SEND_S
-	_http.max_redirects = 0  # the note goes to the address in launchers.json and nowhere else
-	_http.request_completed.connect(_on_answer)
-	add_child(_http)
+	for id: String in _latest():  # sent before the game was last closed
+		for to: String in AGENTS:
+			var record := _record(id, to)
+			if _unfinished(record):
+				_working.append({"id": id, "to": to, "state": record.state})
 	var layer := CanvasLayer.new()
 	layer.layer = 20  # over the bus screen's 10
 	add_child(layer)
@@ -492,9 +492,9 @@ func _build() -> void:
 	_edit.add_theme_font_size_override("font_size", 22)
 	_edit.gui_input.connect(_on_edit_key)
 	side.add_child(_edit)
-	for to: String in LAUNCHERS:
+	for to: String in AGENTS:
 		var hint := " (Enter)" if _send_buttons.is_empty() else ""
-		_send_buttons.append(_button("Send to %s%s" % [LAUNCHERS[to], hint], send.bind(to)))
+		_send_buttons.append(_button("Send to %s%s" % [to, hint], send.bind(to)))
 	_row(side, _send_buttons)
 	_row(side, [_button("Undo mark", _shot.undo), _button("Close (Esc)", close)])
 
