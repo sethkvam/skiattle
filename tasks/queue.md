@@ -12,8 +12,8 @@ file by day; the dispatcher reads it at every tick and never edits it.
 | max_launches_per_night | 6 | new workers per night, so two usage windows at most are spent |
 | auto_merge | off | `on` merges a PR whose gate and review both pass; `off` leaves every PR open with a verdict comment |
 | worker_provider | claude | `claude`, `codex`, or `alternate` (switch after each rate limit) |
-| dispatcher_model | claude-opus-5-5, effort low, fast mode off | what each tick runs on; set by the thread that registers the scheduled task (`docs/OVERNIGHT.md`, "Scheduling") |
-| worker_model | claude-opus-5-5, effort xhigh, fast mode off | what a worker is launched with when its task has no `Model:` line; passed explicitly, because a launched thread otherwise inherits the dispatcher's model |
+| dispatcher_model | opus, effort low | what each tick runs on; set by the thread that registers the scheduled task (`docs/OVERNIGHT.md`, "Scheduling") |
+| worker_model | opus, effort xhigh | what a worker is launched with when its task has no `Model:` line; passed explicitly, because a launched thread otherwise inherits the dispatcher's model |
 | reviewer | claude-fable-5-2, effort high | model and effort that review each finished PR; a different model from the workers', so it doesn't share their blind spots |
 
 The dispatcher, workers and reviewers run on Opus or Fable. A task's `Model:` line names another
