@@ -25,7 +25,8 @@ title() { sed -n '1s/^# [A-Z][0-9]*: *//p' "$1"; }
 id_of() { b=$(basename "$1"); printf '%s' "${b%%-*}"; }
 
 model_ok() { # model_ok <value>: true when it reads "<model>[, effort <level>][, fast mode on|off]"
-	printf '%s\n' "$1" | grep -Eq '^(claude|gpt)-[a-z0-9.-]+(, effort (low|medium|high|xhigh|max))?(, fast mode (on|off))?$'
+	# opus, sonnet, haiku and fable are T3's names for the newest model of each family.
+	printf '%s\n' "$1" | grep -Eq '^((claude|gpt)-[a-z0-9.-]+|opus|sonnet|haiku|fable)(, effort (low|medium|high|xhigh|max))?(, fast mode (on|off))?$'
 }
 
 queue_setting() { # queue_setting <name> -> its Value column in tasks/queue.md's Settings table

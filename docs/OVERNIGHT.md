@@ -95,7 +95,9 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    `tools/tracker.sh model <id>`, and the message below. That prints the task's `Model:`
    line, or `worker_model` when it has none; without `modelSelection` the worker inherits
    the dispatcher's own model. A `claude-` model runs on Claude and a `gpt-` model on
-   Codex. A task with no `Model:` line takes its provider from `worker_provider`. If the
+   Codex. `opus`, `sonnet`, `haiku` and `fable` run on Claude too: pass the name as it is,
+   and T3 picks the newest model of that family. Pass `fastMode` only when the value names
+   a fast mode, because T3 refuses an option the model lacks. A task with no `Model:` line takes its provider from `worker_provider`. If the
    launch fails because the branch exists, another tick launched that task: log it and
    launch nothing more this tick. Run `tools/tracker.sh ready` again before each launch.
    Launch on the Windows desktop when it is online, as "Where a thread runs" (below) says.
@@ -224,14 +226,14 @@ thread.
 
 ## Budget
 
-- Each tick costs a small call; the dispatcher runs on `dispatcher_model`, Opus 5.5 at low
+- Each tick costs a small call; the dispatcher runs on `dispatcher_model`, the newest Opus at low
   effort. A tick is about ten tool calls with a few conditions, and a wrong one (a duplicate
   worker) costs a usage window. Sonnet 5.5 ran 88 ticks without trouble at half the per-token
   price (`$2/$10` against `$4/$20` per million tokens in and out, Anthropic's API list prices
   on 2026-10-06); the owner moved it to Opus on 2026-11-03, when usage stopped being the limit
   on their plan. Workers and the reviewer are where the budget goes, and they run on Opus or
   Fable unless the owner names another model in a task's `Model:` line.
-- The reviewer runs on Fable 5.2, at 2.5 times Opus 5.5's per-token price. A review
+- The reviewer runs on Fable 5.2, at twice Opus 5.6's per-token price. A review
   reads one diff and one task file, so the price lands on a short job, and it is the
   call the owner's morning, and later `auto_merge`, rests on. A task that needs Fable
   for the work itself says so in its `Model:` line.
