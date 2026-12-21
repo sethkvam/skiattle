@@ -668,7 +668,8 @@ const BUS_FORMS := ["open", "closed"]  # the bus prompt's two forms (_bus_form()
 ## stretches canvas_items with aspect expand, so 1280 x 720 lays out as 1920 x 1080 and 2560 x 1080 is wider),
 ## with the trick line, the pointer, the level-up, the spot line and a secret building's find banner at their longest
 ## (_fill_hud), and in a free-ride the bus prompt for the two longest route titles, both ways it reads (U6). Each part
-## shown must lie on the screen and clear of every other, and the trick keys must read hud.gd's trick_keys_text(). Then
+## shown must lie on the screen and clear of every other, whichever state's keys the line over the legend lists
+## (_keys_fit), and that line must follow the rider (_keys_follow, U9). Then
 ## the bus prompt and the find banner at the menu (_menu_lines()). Headless lays Controls out with the same default font
 ## and text server as a display.
 func _hud_layout(ride: Node) -> bool:
@@ -728,8 +729,7 @@ func _hud_layout(ride: Node) -> bool:
 				maps.stops().erase(s)
 			ride.progression.career_mode = career_was
 			ride.career.goals = goals_was
-			if ride.hud.trick_keys.text != ride.hud.trick_keys_text():
-				bad.append("the trick keys read %s, not %s" % [ride.hud.trick_keys.text.replace("\n", " | "), ride.hud.trick_keys_text().replace("\n", " | ")])
+			bad.append_array(await _keys_fit(ride))
 			ok = _check("on the %s in a %s, the HUD's %d parts on the screen and apart at %s%s" % [ride.rider.profile.name, mode, n,
 					", ".join(LAYOUT_SIZES.map(func(v): return "%d x %d" % [v.x, v.y])), "" if bad.is_empty() else ":\n      " + "\n      ".join(bad)],
 					bad.is_empty()) and ok
@@ -737,6 +737,7 @@ func _hud_layout(ride: Node) -> bool:
 			ride.set_physics_process(true)
 			ride.show_menu()
 			await physics_frame
+	ok = _keys_follow(ride) and ok
 	ok = await _menu_lines(ride, maps) and ok
 	_unfind(ride)
 	ride.progression.career_mode = career_was
@@ -768,6 +769,61 @@ func _bus_form(ride: Node, maps: Node, planted: Array, form: String) -> void:
 	ride.progression.career_mode = form == "closed"
 	if form == "closed":
 		ride.career.goals = {}
+
+
+## What is wrong with the keys' line in each of the rider's states (U9), at each size: off the screen, over another part, or
+## moving the bars over it from where the count's keys, the longest, have them.
+func _keys_fit(ride: Node) -> Array:
+	var bad := []
+	var keys: Label = ride.hud.trick_keys
+	if keys.text != ride.hud.keys_text(ride.hud.Keys.COUNT):
+		bad.append("in the count the keys read %s" % keys.text.replace("\n", " | "))
+	ride.hud.set_process(false)  # it would put the rider's own keys back
+	for size in LAYOUT_SIZES:
+		get_root().size = size
+		var bars_y := INF
+		for state: String in ride.hud.Keys:
+			keys.text = ride.hud.keys_text(ride.hud.Keys[state])
+			for i in 2:
+				await process_frame
+			var y: float = ride.hud.bars.get_global_rect().position.y
+			bars_y = y if bars_y == INF else bars_y
+			if absf(y - bars_y) > 0.5:
+				bad.append("%d x %d: the %s keys move the bars from y %.0f to %.0f" % [size.x, size.y, state, bars_y, y])
+			for p in _hud_overlaps(_hud_parts(ride)):
+				bad.append("%d x %d, the %s keys: %s" % [size.x, size.y, state, p])
+	ride.hud.set_process(true)
+	return bad
+
+
+## The keys' line follows the rider's state once it has lasted KEYS_WAIT_S (U9): a hop shorter than that leaves the snow's
+## keys up, a longer air lists the air's, and so does holding the jump on the snow, before the first takeoff.
+func _keys_follow(ride: Node) -> bool:
+	var hud: Node = ride.hud
+	var rider: CharacterBody3D = ride.rider
+	var was_state: int = ride.state
+	hud.set_process(false)
+	rider.set_physics_process(false)
+	var was_up: bool = hud.riding.visible
+	ride.state = ride.State.RIDE
+	hud.riding.visible = true
+	var wait: float = hud.KEYS_WAIT_S
+	var read := []
+	for step: Array in [["riding", true, 0.0, wait * 1.5], ["a hop", false, 0.0, wait * 0.6], ["down from it", true, 0.0, wait * 0.6],
+			["the jump held", true, 0.3, wait * 1.5], ["riding on", true, 0.0, wait * 1.5], ["an air", false, 0.0, wait * 1.5]]:
+		rider.on_snow = step[1]
+		rider.charge = step[2]
+		hud._follow_keys(0.0)
+		hud._follow_keys(step[3])
+		read.append(hud.keys_shown)
+	rider.charge = 0.0
+	hud.riding.visible = was_up
+	ride.state = was_state
+	ride._apply_holds()
+	hud.set_process(true)
+	var k: Dictionary = hud.Keys
+	return _check("the keys' line follows the rider: %s" % ", ".join(read.map(func(v): return k.find_key(v))),
+			read == [k.SNOW, k.SNOW, k.SNOW, k.AIR, k.SNOW, k.AIR])
 
 
 ## At the menu the riding layer is down, and the free camera at a stop is offered the bus by a line of the HUD's own
@@ -890,15 +946,11 @@ static func _two_lines(l: Label, text: String) -> String:
 
 ## The HUD's parts that show, by name, each as the rect it covers on the screen; the arrow as the box it turns in.
 func _hud_parts(ride: Node) -> Dictionary:
-	var legend: Control = null
-	for l in ride.hud.get_node("Riding").find_children("*", "Label", true, false):
-		if l.text.begins_with("A/D steer"):
-			legend = l
 	var nodes := {"the clock": ride.hud.top, "the speed": ride.hud.speed, "the places": ride.hud.positions, "the middle line": ride.hud.middle,
 			"the trick line": ride.hud.trick, "the score": ride.scoring._score_label, "the spot line": ride.spot_book._line,
 			"the pointer": ride.hud.pointer, "the level-up": ride.hud.choices, "the boost bar": ride.scoring._bar,
 			"the distance": ride.hud.distance, "the XP bar": ride.hud.progress, "the health bar": ride.hud.health_bar,
-			"the trick keys": ride.hud.trick_keys, "the legend": legend}
+			"the trick keys": ride.hud.trick_keys, "the legend": ride.hud.legend}
 	var parts := _shown(nodes)
 	parts.merge(_bus_parts(ride))
 	parts.merge(_find_parts(ride))
