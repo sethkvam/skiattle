@@ -334,11 +334,9 @@ def build(a):
         elif br in merged_heads and br not in open_heads:
             stale.append(f"{w['worktree']} [{br}]")
     if stale:
-        add("stale-worktree", [], f"{len(stale)} worktrees hold a branch whose PR has merged, or a detached HEAD; AGENTS.md "
-            "says to remove them (10–20 GB each once data/ rebuilds): " + "; ".join(stale) + ".")
+        add("stale-worktree", [], f"{len(stale)} worktrees hold a branch whose PR has merged, or a detached HEAD. Check for local edits "
+            "before cleanup: " + "; ".join(stale) + ".")
 
-    agents = git("show", "HEAD:AGENTS.md")
-    known = re.findall(r"^- \*\*(.+?)\*\*", section(agents, "Known issues, so nobody rediscovers them"), re.M)
     board = {
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "sources": {"main": head[:7], "mainDate": git("log", "-1", "--format=%cs", "HEAD").strip(), "taskFiles": len(tasks),
@@ -347,7 +345,7 @@ def build(a):
         "lanes": sorted({t["lane"] for t in tasks.values()}),
         "order": order, "queueWaits": queue_waits, "ready": ready, "taken": taken,
         "openPrs": [p for p in prs if p["state"] == "OPEN"],
-        "findings": findings, "known": known,
+        "findings": findings,
         "bugRule": "A task is a bug when it fixes something already on main that fails, misbehaves, or makes a check "
                    "unreliable, rather than adding something new. Each label is a reading of the task's Task section "
                    "(tools/board.py, BUGS), and its card says what was wrong. The repo keeps no issue tracker, so bugs live as tasks.",

@@ -1,0 +1,16 @@
+name: Repository checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  policies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -I tools/change_gate.py --base "${{ github.event.pull_request.base.sha }}"
+      - run: python3 -I tools/test_change_gate.py
+      - run: sh tools/test_ride_jobs.sh
+      - run: tools/tracker.sh check

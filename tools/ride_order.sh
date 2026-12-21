@@ -58,6 +58,7 @@ one) # one <dir> <rider> <list>: what the step runs for each pair
 	fi
 	;;
 *)
+	jobs=$(sh tools/ride_jobs.sh ORDER_JOBS)
 	dir=$1
 	mkdir -p "$dir"
 	case $dir in /*) ;; *) dir="$PWD/$dir" ;; esac
@@ -66,7 +67,7 @@ one) # one <dir> <rider> <list>: what the step runs for each pair
 		for list in alone_high alone_ravine alone_kinnear after_lumen after_red; do
 			echo "$rider $list"
 		done
-	done | xargs -P "${ORDER_JOBS:-4}" -L 1 sh "$self" one "$dir"
+	done | xargs -P "$jobs" -L 1 sh "$self" one "$dir"
 	python3 -I tools/ride_compare.py --orders "$dir"
 	echo "ride_order: every order the same, in $(($(date +%s) - t0)) s"
 	;;

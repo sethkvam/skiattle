@@ -7027,31 +7027,18 @@ A git worktree starts with none of them. From inside it, `tools/link_main_data.s
 `.tools` to the main checkout's and clones `data/`, Godot's import cache and the generated game
 files from it (about 2 s). APFS clones share their blocks until one side writes, so a worktree can
 rebuild its data without touching the main checkout's and without using disk for the files it
-leaves alone. Never commit `.tools` or `data`: a checkout that pulls a tracked `.tools` loses the
-ignored environment it replaces.
+leaves alone.
 
-The `Makefile` names the steps below and those under Running the ski areas; `make` alone lists
-them. `make build` imports the assets and builds every scene from the data on disk (57 s on
-2026-10-25: the import 29 s, Seattle's scene 22 s, the ski areas' 6 s). `make resorts` reruns the
-ski areas' pipeline from their downloads and builds their scenes (52.5 min for all three, 48 min of
-it `r20_lidar.py`: Baker's stream 24.1 min, Crystal from its flight lines on disk 17.6, Stevens'
-stream 6.2; Baker alone took 17.2 min, its stream 15.7). `make city` does the same for the city,
-and `make rebuild` runs both. `AREAS=crystal` (or `AREAS="baker stevens"`) limits the ski-area
-steps to those areas, and `FROM=51` or `FROM=r48` starts `make city` or `make resorts` at that step
-and runs every step after it (`tools/pipeline.sh` holds both lists; `--dry-run` prints them). `make quick` and
-`make gate` run `tools/validate.sh`, and `make runs
-AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'` rides only those,
-with a trace each second). `tools/validate.sh --list` names the gate's steps; `--keep-going` runs on past a
-failure and names each step that failed, `--from <step>` and `--only <step>` run part of it, and each
-step's line gives the load average, to tell a real failure from a busy machine. A run with
-`--from` or `--only` ends `validate: partial`.
+Run `make` for the targets, `tools/validate.sh --list` for the steps and
+`tools/pipeline.sh` with `--dry-run` to inspect a rebuild.
 
-A PR runs `tools/validate.sh quick` and the steps for what it touched, `make rides` too when it can move a ride, and
-the whole gate runs once a night on `main` (AGENTS.md, "The gate").
+Use `make check` on a PR (`BASE=branch` for a different base). It runs the minimum
+gate, and `python3 -I tools/change_gate.py` prints that choice without launching Godot.
+Add the steps that exercise affected callers. The full gate runs nightly on `main`.
 
 The eight ride steps (`city_runs_ski`, `city_runs_snowboard` and the six `runs_<area>_<rider>`) ride side by side
 (task G10). Each is a Godot of its own writing its own `ride_test_out*.json`, so the first one a run reaches starts
-every ride step the run takes, `RIDE_JOBS` at once (default 8; `RIDE_JOBS=1` rides them one after another), and
+every ride step the run takes, `RIDE_JOBS` at once (up to four on macOS, eight by default elsewhere), and
 waits for them all before anything else runs. Each then reports in its place. On the same commit (`a570024`,
 2026-11-11), `make rides`' eleven steps took 1,017 s one after another, the eight rides 873 s of it, at loads of
 9 to 21; side by side they took 390 s, the rides about 250 s together (the slowest, the city's snowboard, 249 s), at
@@ -7061,14 +7048,7 @@ seconds it took, and `tools/ride_trace.sh diff` reads the city's traces on both 
 ridden alone and beside the other seven. The whole gate on the same commit took 1,482 s, against 1,987 s for
 the last whole gate before (on the audit's branch, merged as #114, 2026-11-10).
 
-`tools/board.py build` writes the tasks as a board (`$TMPDIR/skiattle-board/board.html`, one page): a
-column for each place in the workflow, taken from the task files at `HEAD`, `tools/tracker.sh ready` and
-`taken`, GitHub's PRs, and this machine's branches and worktrees; a roadmap of `queue.md`'s order and of
-which open task waits on which; and a list of where those sources disagree (a ticked task still open, a
-stale queue line, a worktree whose PR has merged). `tools/board.py verify` checks the board against the
-files again, by its own reading: one card per task, the Ready column equal to `tracker.sh ready`, every
-open PR placed, five cards field by field, and every task labelled bug or not. The labels are a reading
-of each task, kept in `tools/board.py`, so a new task needs one, and `verify` names it until it has.
+Use `tools/board.py build` and `tools/board.py verify` for the task board.
 `tools/ride_trace.sh record <dir>` rides every run on all three profiles (`TRACE_RIDERS="ski"` picks
 some) and writes a
 full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27)
@@ -7118,9 +7098,8 @@ points on disk, as Baker's are today. It leaves out `r20_lidar.py`, `r30_trees.p
 `r45_backdrop.py`, which K2 and K3 didn't change. The check can't tell what the PR changed, so if the
 PR that raised the baseline changed one of those, use `make resorts AREAS=baker` instead.
 
-**Rebuild the main checkout's scenes (`make build`) once after G2 merges, and again after any merge
-that moves one of those inputs.** `tools/link_main_data.sh` clones what the main checkout holds, so
-until then each worktree's first gate fails with the command above. A scene rebuilt from the same
+Rebuild scenes in the main checkout after changing any of their inputs.
+A scene rebuilt from the same
 files matches the old one: on 2026-11-03 all four `.tscn` files matched line for line apart from the
 stamp, ids aside. Each checkout that rebuilds keeps its 0.71 GB, because a write ends an APFS clone.
 

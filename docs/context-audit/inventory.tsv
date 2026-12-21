@@ -1,0 +1,159 @@
+path	base_bytes	final_bytes	role	classes	observed_read
+.claude/agents/ride-reviewer.md	3969	812	instructions	E,J,R	K N (search scope, no match)
+.github/pull_request_template.md	1257	1091	workflow	E,J	none
+AGENTS.md	8960	688	instructions	E,J,R	all nine (injected and cat)
+BACKLOG.md	353	0	reference	R	none
+CLAUDE.md	11	11	instructions	J	none
+LICENSE	1063	1063	protected	J	none
+OWNER-TODO-THOUGHTS.md	673	673	reference	J	none
+README.md	766544	764289	reference	E,J,R	K N P (direct)
+docs/ENGINE_CHOICE.md	3506	3506	reference	J	none
+docs/GAME_LOOP.md	24954	23224	reference	J,R	none
+docs/OVERNIGHT.md	29625	25027	workflow	E,J,R	K N (search match)
+docs/STATUE_SOURCES.md	9744	9744	reference	J	none
+docs/STREET_SPOT_REFERENCE.md	23537	23537	reference	J	N (search match)
+docs/V3-ROLLOUT.md	13777	5920	reference	E,J,R	none
+game/addons/terrain_3d/LICENSE.txt	1110	1110	protected	J	none
+game/addons/terrain_3d/README.md	3867	3867	reference	J	none
+game/addons/terrain_3d/menu/channel_packer_import_template.txt	612	612	protected	J	none
+tasks/A1-sound.md	5729	5729	task record	E,J	none
+tasks/B1-biathlon-ski-and-shoot.md	2429	2429	task record	E,J	none
+tasks/C1-off-the-skis-walk-and.md	3641	3641	task record	E,J	none
+tasks/D1-rider-profiles-ski-and-snowboard.md	3242	3242	task record	E,J	none
+tasks/D2-splitboard-and-skinning-uphill.md	2246	2246	task record	E,J	none
+tasks/D3-snowskate-with-skate-tricks.md	2327	2327	task record	E,J	none
+tasks/D4-skins-in-free-ride.md	9065	9065	task record	E,J	none
+tasks/E1-secret-buildings-the-central-library.md	4972	4972	task record	E,J	none
+tasks/E2-more-secret-buildings.md	4386	4386	task record	E,J	none
+tasks/E3-the-library-s-4th-avenue-door.md	13683	13683	task record	E,J	none
+tasks/E4-the-seattle-underground.md	4490	4490	task record	E,J	none
+tasks/E5-the-space-needle-s-elevator.md	4040	4040	task record	E,J	none
+tasks/F1-starts-on-the-snow-red.md	5606	5606	task record	E,J	none
+tasks/F2-ride-the-fall-lines-in.md	3982	3982	task record	E,J	none
+tasks/F3-end-groom-s-levelled-bands.md	5346	5346	task record	E,J	none
+tasks/F4-pike-street-s-drop-off-marketfront.md	2154	2154	task record	E,J	none
+tasks/F5-the-salish-steps-foot-on-the-engine-s-ground.md	2345	2345	task record	E,J	none
+tasks/G1-the-game-loop-ssx-style.md	1903	1903	task record	E,J	none
+tasks/G10-run-the-ride-steps-side-by-side.md	3979	3979	task record	E,J	K N P (direct)
+tasks/G11-the-nightly-gate-failed-on-2026-11-12.md	4736	4736	task record	E,J	none
+tasks/G12-the-nightly-gate-failed-on-2026-11-19.md	3983	3983	task record	E,J	none
+tasks/G16-the-capture-s-secret-building-views.md	4123	4123	task record	E,J	none
+tasks/G17-the-nightly-gate-failed-on-2026-12-15.md	6705	6705	task record	E,J	none
+tasks/G2-the-gate-fails-on-a.md	6041	6041	task record	E,J	none
+tasks/G3-keep-the-agents-tools-in-the-repo.md	4075	4075	task record	E,J	none
+tasks/G4-a-hard-start-check-in-test-runs.md	5137	5137	task record	E,J	none
+tasks/G5-survival-s-tick-budget-by-a-reference.md	7765	7765	task record	E,J	none
+tasks/G6-say-so-when-the-main-checkout-needs.md	6485	6485	task record	E,J	none
+tasks/G7-stable-test-sorts-and-two-unexplained.md	3469	3469	task record	E,J	none
+tasks/G8-faster-gates-and-rebuilds.md	2723	2723	task record	E,J	none
+tasks/G9-the-sound-check-reads-a-stale-mixer.md	2962	2962	task record	E,J	none
+tasks/H1-the-rider-as-a-jointed.md	5322	5322	task record	E,J	none
+tasks/H2-the-figure-seen-crashes-on-foot.md	11086	11086	task record	E,J	none
+tasks/I1-trace-neutral-fixes-from-the-state.md	6306	6306	task record	E,J	none
+tasks/I10-one-home-for-each-copied-number.md	7141	7141	task record	E,J	none
+tasks/I11-report-each-run-s-margins.md	3874	3874	task record	E,J	none
+tasks/I12-the-autopilot-s-lips-as-the-rider-flies-them.md	5654	5654	task record	E,J	none
+tasks/I13-a-ledge-s-corner-turns-the-speed-down.md	4160	4160	task record	E,J	none
+tasks/I14-the-rivals-plan-and-allowed-on-steep-pitches.md	4602	4602	task record	E,J	none
+tasks/I15-the-autopilot-s-hop-gets-it-up-no-step.md	4126	4126	task record	E,J	none
+tasks/I16-the-climb-costs-against-how-the-rider-climbs.md	5037	5037	task record	E,J	none
+tasks/I17-the-snowskate-s-turns-at-all-of.md	2867	2867	task record	E,J	none
+tasks/I18-the-autopilot-s-lips-where-the-rider-leaves-the-snow.md	7841	7841	task record	E,J	none
+tasks/I19-a-flight-of-steps-rides-on-its-nosings.md	4631	4631	task record	E,J	K N P (search match)
+tasks/I2-the-owner-s-calls-on-the.md	5520	5520	task record	E,J	none
+tasks/I20-drag-in-the-plan-s-braking.md	2985	2985	task record	E,J	none
+tasks/I21-the-turn-read-past-a-line-s-end.md	4286	4286	task record	E,J	none
+tasks/I22-a-face-met-at-a-slant-never-stalls-the-rider.md	2043	2043	task record	E,J	none
+tasks/I23-the-snowskate-s-turns-ridden-over-its-plan.md	2659	2659	task record	E,J	none
+tasks/I24-the-shuttle-stop-brakes-for-flat-snow.md	3907	3907	task record	E,J	none
+tasks/I25-the-snowskate-s-shuttle-stop-on-a-pitch-its-brake-crawls-down.md	3089	3089	task record	E,J	none
+tasks/I26-lips-on-the-line-that-land-harder-than-read.md	5025	5025	task record	E,J	none
+tasks/I27-lips-read-beside-the-line-where-the-rider-no-longer-goes.md	4337	4337	task record	E,J	none
+tasks/I28-the-autopilot-s-steer-at-facet-edges-and-round-a-trunk.md	2562	2562	task record	E,J	none
+tasks/I29-a-landing-s-pitch-read-past-the-face-it-falls-down.md	2410	2410	task record	E,J	none
+tasks/I3-the-ride-s-states-named-before.md	4918	4918	task record	E,J	none
+tasks/I4-the-rider-s-mode-its-driver.md	6903	6903	task record	E,J	none
+tasks/I5-the-tumble-from-touchdown.md	2802	2802	task record	E,J	none
+tasks/I6-the-rider-s-holds-the-time.md	6992	6992	task record	E,J	none
+tasks/I7-biathlon-s-race-order-the-rivals.md	5405	5405	task record	E,J	none
+tasks/I8-the-walker-s-modes-the-skins.md	6529	6529	task record	E,J	none
+tasks/I9-contract-tests-autopilot-and-rider.md	9466	9466	task record	E,J	none
+tasks/J1-built-features-kickers-berms-and.md	4533	4533	task record	E,J	none
+tasks/J2-a-berm-s-ends-meet-the-ground-only-on-its-axis.md	2378	2378	task record	E,J	none
+tasks/K1-baker-from-its-own-point.md	1334	1334	task record	E,J	none
+tasks/K2-baker-s-trail-map-lifts.md	1801	1801	task record	E,J	none
+tasks/K3-the-legendary-banked-slalom-at.md	2473	2473	task record	E,J	none
+tasks/K4-crystal-from-its-own-point.md	3411	3411	task record	E,J	none
+tasks/K5-stevens-ground-on-its-dem.md	2245	2245	task record	E,J	none
+tasks/K6-rock-faces-among-baker-s.md	2342	2342	task record	E,J	none
+tasks/K7-all-44-of-baker-s.md	2715	2715	task record	E,J	none
+tasks/L1-events-heats-and-medals.md	3283	3283	task record	E,J	none
+tasks/L2-events-at-the-ski-areas.md	5698	5698	task record	E,J	none
+tasks/L3-save-the-career-outside-the-physics.md	5502	5502	task record	E,J	none
+tasks/L4-fold-other-maps-events-behind-their.md	7058	7058	task record	E,J	none
+tasks/M1-multiplayer-race-a-cross-heat.md	3331	3331	task record	E,J	none
+tasks/N1-windows-only-gate-results-high-point.md	4262	4262	task record	E,J	none
+tasks/O1-the-sound-s-water-all.md	8755	8755	task record	E,J	none
+tasks/P1-pause-results-and-the-controls.md	6175	6175	task record	E,J	none
+tasks/P3-split-ride-gd-the-modes.md	8007	8007	task record	E,J	none
+tasks/P4-split-ride-gd-the-free-ride.md	6865	6865	task record	E,J	none
+tasks/Q1-the-spot-book-street-spots.md	7446	7446	task record	E,J	none
+tasks/Q2-progression-goals-that-open.md	7329	7329	task record	E,J	none
+tasks/R2-free-ride-and-cross-country.md	3266	3266	task record	E,J	none
+tasks/R3-phone-a-heli.md	2563	2563	task record	E,J	none
+tasks/R4-tree-runs-in-the-city.md	2097	2097	task record	E,J	none
+tasks/R5-ease-the-interlaken-ravine.md	3814	3814	task record	E,J	none
+tasks/R6-the-heli-flight-s-view-and.md	10714	10714	task record	E,J	none
+tasks/R7-kinnear-and-interlaken-falls-from-the-game-s-start.md	10954	10954	task record	E,J	none
+tasks/R8-the-interlaken-ravine-s-landing-on-r5-s-terrace.md	4191	4191	task record	E,J	none
+tasks/README.md	9280	2396	workflow	E,J,R	none
+tasks/S1-street-spots-in-the-game.md	1256	1256	task record	E,J	none
+tasks/S2-grinds.md	2196	2196	task record	E,J	none
+tasks/S3-air-tricks-landings-and-crashes.md	1521	1521	task record	E,J	none
+tasks/S4-score-combos-and-boost.md	3988	3988	task record	E,J	none
+tasks/S5-wallrides-and-banks-up-buildings.md	1525	1525	task record	E,J	none
+tasks/S6-reference-list-of-urban-ski.md	1518	1518	task record	E,J	none
+tasks/S7-street-spot-finder-rules-from-the.md	2791	2791	task record	E,J	none
+tasks/S8-street-spot-rules-for-bars-gaps.md	5164	5164	task record	E,J	none
+tasks/S9-retry-a-failed-read-of-the-lidar.md	8505	8505	task record	E,J	none
+tasks/T1-traverse-at-low-speed-across.md	1433	1433	task record	E,J	none
+tasks/T2-leave-the-snow-at-a-lip.md	3706	3706	task record	E,J	none
+tasks/T3-the-snowboard-on-steep-ground.md	4725	4725	task record	E,J	none
+tasks/T4-reset-the-rider-fully-in-place.md	6600	6600	task record	E,J	none
+tasks/T5-the-board-s-colman-pool-margin.md	3631	3631	task record	E,J	none
+tasks/T6-a-trunk-and-the-ground-touched-together.md	5158	5158	task record	E,J	none
+tasks/T7-ignore-trick-keys-until-the-first-touchdown.md	4232	4232	task record	E,J	none
+tasks/T8-the-ground-and-a-feature-touched-together.md	4289	4289	task record	E,J	none
+tasks/U1-the-ride-hud-s-lines-print.md	7875	7875	task record	E,J	none
+tasks/U2-the-run-picker-s-rows-fit.md	7627	7627	task record	E,J	none
+tasks/U3-the-controls-page-s-fold-and.md	5782	5782	task record	E,J	none
+tasks/U4-the-free-ride-map-s-labels.md	7262	7262	task record	E,J	none
+tasks/U5-race-name-tags-that-don-t.md	6209	6209	task record	E,J	none
+tasks/U6-the-bus-prompt-over-the-trick-line.md	4364	4364	task record	E,J	none
+tasks/U7-the-hud-under-the-pages-and-the-map.md	5044	5044	task record	E,J	none
+tasks/U8-slopes-style-resort-map-and-compass.md	7297	7297	task record	E,J	none
+tasks/V1-graphics-settings-and-a-look.md	2784	2784	task record	E,J	none
+tasks/V10-seattle-snow-surface.md	8799	8799	task record	E,J	none
+tasks/V11-snow-contact.md	6400	6400	task record	E,J	none
+tasks/V12-near-detail-cells.md	5849	5849	task record	E,J	none
+tasks/V13-stream-winter-trees.md	6111	6111	task record	E,J	none
+tasks/V14-street-sites.md	13631	13631	task record	E,J	none
+tasks/V15-optional-lighting-trials.md	6164	6164	task record	E,J	none
+tasks/V16-resort-winter-pass.md	7471	7471	task record	E,J	none
+tasks/V17-tune-daytime-ultra-on-apple-silicon.md	2352	2352	task record	E,J	none
+tasks/V2-bench-everything-together.md	2296	2296	task record	E,J	none
+tasks/V3-find-the-looks-ceiling.md	16535	16535	task record	E,J	none
+tasks/V4-say-what-the-look-should-be.md	2473	2473	task record	E,J	none
+tasks/V5-real-materials-on-the-city.md	11302	11302	task record	E,J	none
+tasks/V6-light-the-city.md	8647	8647	task record	E,J	none
+tasks/V7-near-detail-with-levels-and-culling.md	7614	7614	task record	E,J	none
+tasks/V8-one-look-across-the-game.md	8818	8818	task record	E,J	none
+tasks/V9-repeat-the-two-descent-comparison.md	5148	5148	task record	E,J	none
+tasks/W1-web-slinging.md	7437	7437	task record	E,J	none
+tasks/W2-the-web-s-views-a-trunk.md	8129	8129	task record	E,J	none
+tasks/W3-the-chase-camera-cuts-on-steep-snow.md	3289	3289	task record	E,J	none
+tasks/X1-ghosts-and-rivals.md	2962	2962	task record	E,J	none
+tasks/X2-grudges-keep-them-or-let-them-fade.md	3544	3544	task record	E,J	none
+tasks/X3-no-grudge-knocks-off-the-start-line.md	2778	2778	task record	E,J	none
+tasks/Z1-zombie-survival-ride-and-shoot.md	10862	10862	task record	E,J	none
+tasks/queue.md	5643	5643	workflow	E,J,R	none

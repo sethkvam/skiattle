@@ -43,6 +43,7 @@ one) # one <dir> <area> <rider>: what record runs for each pair
 	fi
 	;;
 record)
+	jobs=$(sh tools/ride_jobs.sh TRACE_JOBS)
 	dir=$2
 	shift 2
 	[ $# -gt 0 ] || set -- city baker stevens crystal
@@ -52,7 +53,7 @@ record)
 		for rider in ${TRACE_RIDERS:-ski snowboard snowskate}; do
 			echo "$area $rider"
 		done
-	done | xargs -P "${TRACE_JOBS:-3}" -L 1 sh "$self" one "$dir"
+	done | xargs -P "$jobs" -L 1 sh "$self" one "$dir"
 	echo "ride_trace: recorded in $(($(date +%s) - t0)) s"
 	;;
 diff)

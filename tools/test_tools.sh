@@ -22,6 +22,9 @@ says() { grep -q -- "$2" "$1"; }
 silent() { ! grep -q -- "$2" "$1"; }
 
 # --- tools/validate.sh, against a Godot that passes unless its script's name is in STUB_FAIL
+check "gate selection" python3 -I tools/test_change_gate.py
+check "repository checks" python3 -I tools/change_gate.py
+check "worker limits" sh tools/test_ride_jobs.sh
 stub=$work/godot
 cat >"$stub" <<EOF
 #!/bin/sh
@@ -77,7 +80,7 @@ check "an unknown mode exits 2" test "$rc" -eq 2
 # result at its own place, and RIDE_JOBS=1 rides them one after another.
 : >"$work/calls"
 t0=$(date +%s)
-STUB_RIDE_S=2 gate rides --only city_runs_ski,runs_baker_ski
+RIDE_JOBS=2 STUB_RIDE_S=2 gate rides --only city_runs_ski,runs_baker_ski
 t_both=$(($(date +%s) - t0))
 check "two ride steps pass together" test "$rc" -eq 0
 check "two ride steps ride at once ($t_both s for 2 s each)" test "$t_both" -lt 4
