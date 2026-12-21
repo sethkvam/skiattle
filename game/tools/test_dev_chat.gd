@@ -1,21 +1,28 @@
 # Headless check of the notes to the agent (scripts/dev_chat.gd, the DevChat autoload) on a ride in Seattle, with real
-# key presses, a web server on this machine in the place of T3's webhook, and tools/game_chat.py as the agent's end:
+# key presses and a stand-in for t3-feedback, the program that starts the agents:
 #   - F1 in a ride takes the picture before the window is up, and holds the ride still;
 #   - what is typed goes in the note alone: the letters that steer, open the map and pause do none of it;
 #   - a mark drawn on the picture is in marked.jpg and not in shot.jpg;
-#   - Enter asks Claude's launcher and the button Codex's, with a body openssl signs the same; until a launcher has taken the
-#     note the window keeps it, and a second try sends the same note; then the ride goes on;
-#   - the tool shows the agent the note, and the agent's reply shows in the game;
+#   - Enter sends the note to Claude and the button to Codex; until the agent has it the window keeps it, and a second try
+#     sends the same note; then the ride goes on;
+#   - the agent's reply shows in the game;
 #   - Esc keeps what was written, and leaves a paused game paused; in a heat that can't be held, F1 keeps the picture for after.
-# The notes go in a scratch folder (tools/scratch.gd), never the repository's inbox, so no test reaches a real launcher.
+# The notes go in a scratch folder (tools/scratch.gd), never the repository's inbox, and no agent starts.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_dev_chat.gd
 extends SceneTree
 
 const Scratch = preload("res://tools/scratch.gd")
+const WholeFile = preload("res://scripts/whole_file.gd")
+## Keeps what it was asked, and records the test's answer as t3-feedback would, after two of the game's looks at the record.
+const STAND_IN := """here=$(dirname "$0")
+printf '%s\\n' "$@" > "$here/asked"
+sleep 0.6
+cp "$here/answer.json" "$7/$5.json"
+"""
 
 var _ok := true
 var _chat: Node
-var _hook := TCPServer.new()  # what T3's webhook is to the game
+var _beside := ""  # the stand-in's folder
 
 
 func _initialize() -> void:
@@ -31,6 +38,9 @@ func _run() -> void:
 		quit(1)
 		return
 	_chat.inbox = inbox
+	_beside = inbox + "_stand_in"
+	DirAccess.make_dir_recursive_absolute(_beside)
+	_chat.feedback = ["sh", _beside.path_join("t3-feedback")]
 	get_root().size = Vector2i(1920, 1080)  # a headless window is 64 x 64
 	var open_in_shot := []
 	_chat.shoot = func() -> Image:
@@ -64,34 +74,24 @@ func _run() -> void:
 	_drag(from, from + r.size * 0.5)
 	await process_frame
 	await _tap(KEY_ENTER)
-	_check("with no launcher set up, Enter keeps the note and says what to do (\"%s\")" % _chat._status.text,
+	_check("with no t3-feedback here, Enter keeps the note and says what to do (\"%s\")" % _chat._status.text,
 			_chat.is_open() and _chat._status.text.contains("GAME_NOTES.md") and _chat._edit.text == "was g`p")
-	_hook.listen(0, "127.0.0.1")
-	var secret := _tool("launcher claude").strip_edges()
-	var launchers: String = inbox.path_join("launchers.json")
-	var known: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(launchers))
-	for to in ["claude", "codex"]:  # the tool takes https alone, so this address goes in by hand
-		known[to] = {"url": "http://127.0.0.1:%d/%s" % [_hook.get_local_port(), to], "secret": secret}
-	var f := FileAccess.open(launchers, FileAccess.WRITE)
-	f.store_string(JSON.stringify(known))
-	f.close()
+	WholeFile.write(_beside.path_join("t3-feedback"), STAND_IN)
+	_answer("refused", "T3 has no such model.")
 	await _tap(KEY_ENTER)
-	var first := await _asked("500 Internal Server Error")
+	_check("while it is sent, the note can't change", not _chat._edit.editable and _chat._send_buttons[0].disabled)
+	await _sent()
 	_check("refused, the note stays to send again (\"%s\")" % _chat._status.text,
-			_chat.is_open() and paused and _chat._status.text.contains("500") and _chat._edit.text == "was g`p" and _chat._edit.editable)
+			_chat.is_open() and paused and _chat._status.text.contains("no such model") and _chat._edit.text == "was g`p" and _chat._edit.editable)
+	_answer("started", "Claude is working on it.")
 	await _tap(KEY_ENTER)
-	var second := await _asked("202 Accepted")
+	var asked := await _sent()
 	_check("taken, the window closes and the ride goes on", not _chat.is_open() and not paused and _chat._edit.text == "")
 	var ids := DirAccess.get_directories_at(inbox)
-	_check("the second try sent the same note, and there is one", ids.size() == 1 and first.body == second.body and first.path == "/claude")
-	var body: Dictionary = JSON.parse_string(second.body)
-	_check("the request is the note's id and a branch or commit git knows (%s), and nothing else" % body.base,
-			body.size() == 2 and body.id == ids[0] and _sh("git rev-parse --verify --quiet '%s'" % body.base) != "")
-	f = FileAccess.open(inbox.path_join("body"), FileAccess.WRITE)  # in a file, since OS.execute() drops double quotes
-	f.store_string(second.body)
-	f.close()
-	var signed := _sh("openssl dgst -sha256 -hmac %s '%s'" % [secret, inbox.path_join("body")]).strip_edges()
-	_check("  signed as openssl signs it", secret.length() == 64 and signed.ends_with(second.signature))
+	_check("the second try sent the same note, and there is one", ids.size() == 1 and asked[6] == inbox.path_join(ids[0]))
+	_check("t3-feedback gets the note, the commit played from and what to tell the agent", asked == PackedStringArray([
+			"send", "--project", "skiattle", "--agent", "Claude", "--note", asked[6], "--base", _sh("git rev-parse HEAD").strip_edges(),
+			"--title", "Game note", "--instructions", "Follow 'If a note started you' in docs/GAME_NOTES.md.", "--wait"]))
 	var dir: String = inbox.path_join(ids[0])
 	var note = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("note.json")))
 	_check("the note has its text and where the ride was", note is Dictionary and note.text == "was g`p" and note.game.map == "seattle"
@@ -102,12 +102,7 @@ func _run() -> void:
 	_check("the mark is in marked.jpg alone", shot.get_pixel(480, 270).r < 0.1 and marked.get_pixel(480, 270).r > 0.9
 			and marked.get_pixel(40, 40).r < 0.1)
 
-	var told := _tool("show %s" % ids[0])
-	_check("the tool shows the agent the note", told.contains("to Claude): was g`p") and told.contains("marked.jpg")
-			and told.contains(ride.course.name))
-	_check("  and it is on the list until there is a reply", _tool("list").contains(ids[0]))
-	_tool("reply %s 'Fixed. Restart the game.'" % ids[0])
-	_check("  and off it after", _tool("list").strip_edges() == "")
+	_answer("replied", "Fixed. Restart the game.", dir.path_join("Claude.json"))
 	var until := Time.get_ticks_msec() + 3000
 	while not _chat._toast_text.text.contains("Restart the game") and Time.get_ticks_msec() < until:
 		await process_frame
@@ -125,11 +120,15 @@ func _run() -> void:
 	_check("Esc closes the window and not the pause menu under it", not _chat.is_open() and paused and ride.pause.panel.visible)
 	await _tap(KEY_F1)
 	_check("what was written is still there", _chat.is_open() and _chat._edit.text == "x")
+	_answer("started", "Codex is working on it.")
 	_chat._send_buttons[1].pressed.emit()
 	await _tap(KEY_F1)
 	_check("F1 closes it", not _chat.is_open())
-	_check("a note sent to Codex goes to its launcher, also with the window closed", (await _asked("200 OK")).path == "/codex"
-			and _chat._edit.text == "" and _tool("list").contains("to Codex): x"))
+	_check("a note goes to Codex by its button, also with the window closed", (await _sent())[4] == "Codex" and _chat._edit.text == "")
+	await _tap(KEY_F1)
+	_check("  and the list says who has it", _chat._log.get_parsed_text().contains("You to Codex")
+			and _chat._log.get_parsed_text().contains("Codex is working on it."))
+	_chat.close()
 	ride.pause.panel.close()
 
 	var mode = ride.mode
@@ -149,33 +148,17 @@ func _run() -> void:
 	quit(0 if _ok else 1)
 
 
-## Waits for the game's request, answers it, and returns its path, signature and body once the game has the answer.
-func _asked(answer: String) -> Dictionary:
-	var until := Time.get_ticks_msec() + 5000
-	var peer: StreamPeerTCP
-	var got := ""
-	while Time.get_ticks_msec() < until:
-		await process_frame
-		if peer == null:
-			peer = _hook.take_connection() if _hook.is_connection_available() else null
-			continue
-		peer.poll()
-		got += peer.get_utf8_string(peer.get_available_bytes())
-		if got.ends_with("}"):
-			break
-	if not got.ends_with("}"):
-		return {"path": "", "signature": "", "body": "{}"}
-	peer.put_data(("HTTP/1.1 %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" % answer).to_utf8_buffer())
+## Writes a record as t3-feedback does: the one the stand-in gives next, or a note's own.
+func _answer(state: String, message: String, path := _beside.path_join("answer.json")) -> void:
+	WholeFile.write(path, JSON.stringify({"state": state, "message": message, "at": Time.get_datetime_string_from_system()}))
+
+
+## Waits for the game to have the answer, and returns what it asked t3-feedback.
+func _sent() -> PackedStringArray:
+	var until := Time.get_ticks_msec() + 10000
 	while not _chat._sending.is_empty() and Time.get_ticks_msec() < until:
 		await process_frame
-	var signed := RegEx.create_from_string("(?i)x-skiattle-signature: sha256=([0-9a-f]{64})\r\n").search(got)
-	return {"path": got.get_slice(" ", 1), "signature": signed.get_string(1) if signed else "none",
-			"body": got.get_slice("\r\n\r\n", 1)}
-
-
-## Runs tools/game_chat.py on the scratch folder and returns what it prints.
-func _tool(args: String) -> String:
-	return _sh("python3 -I tools/game_chat.py --inbox '%s' %s" % [_chat.inbox, args])
+	return FileAccess.get_file_as_string(_beside.path_join("asked")).split("\n", false)
 
 
 ## Runs a command from the checkout's root through sh, where Windows has its python3, and returns what it prints.

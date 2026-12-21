@@ -57,7 +57,7 @@ Check `tools/` before writing a script for one of these; each is one agents kept
 - **The tasks as a board, and where the files disagree with the branches and PRs:** `tools/board.py build`,
   then `tools/board.py verify`; it writes one page, `board.html`, to open or publish.
 - **Notes the owner sends while playing (F1 in the game):** each starts an agent of its own, which follows
-  `docs/GAME_NOTES.md`. `tools/game_chat.py list` shows the ones nobody has replied to, from any worktree.
+  `docs/GAME_NOTES.md`. They are in `game_chat/` in the repository's `.git` folder, each with what became of it.
 
 ## Known issues, so nobody rediscovers them
 
