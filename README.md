@@ -2080,11 +2080,8 @@ The anchor is on a wall, so the arc can still reach that wall about a quarter of
 
 **The views of a swing.** The first renders of webs at 1920 × 1080 (W1, #72, on Windows) showed two views that missed the
 swing: a trunk filling the view from beside at 1.2 s of the first site's swing, and the chase camera against a wall after the
-second's. The first is `capture_ride.gd`'s own camera, 9 m to the rider's left and 1 m up, which a player never sees. Its
-`_beside()` now tries the other side, then 1.5, 3 and 6 m higher on both, until a ray from the eye to the chest meets nothing
-and nothing is within 0.15 m of the eye, and prints which it took. Headless, of the 16 views from beside in the ghost, web,
-skins and walk sections, 15 are clear at the first eye; the web's at 1.2 s meets the trunk (`TreeCollision`) on the left and
-takes the right. The second is the game's chase camera. Held for 4.5 s as the capture holds it, the second site's swing
+second's. The first is `capture_ride.gd`'s own camera, 9 m to the rider's left and 1 m up, which a player never sees. The
+second is the game's chase camera. Held for 4.5 s as the capture holds it, the second site's swing
 crashes into the west wall of a downtown tower (`tall_5_6`) on the rope, falls 20 m down it and stops at its foot. Under
 4 m/s the camera turns to the rider's heading, and its one ray met that wall 2.35 m behind the head, which left the camera
 0.4 m from the wall and 1.96 m from the head when the frame was taken (1.81 m at the closest). Now it stands there 6.08 m
@@ -2097,6 +2094,23 @@ widens). On `main` before W2, 7 of the 12 swings failed. The held second site fa
 within 0.09 m of the head, and its ray straight back met that wall 0.39 m out. Most of the rest failed where the camera's easing,
 up to 2.9 m behind its spot at 24 m/s (its 0.12 s lag), cut behind a building its ray never reached. Now all 12 pass,
 with the nearest frame 3.53 m from the head.
+
+The view from beside took two passes. The first (2026-12-03) moved the eye until one ray to the chest was clear, and on a
+display (2026-12-06) a trunk still filled the middle of a frame with the rider at its left edge, and another frame showed the
+rider in the wall with no web. The eye was chosen for one tick, and the picture was drawn at least three frames later. Run at
+12 frames a second, the rider was 4.07 m past the point the camera looked at by then (1.11 m at 60), in a frame that reaches
+5.2 m to each side, and the second site's web had let go. Now the game stops from the choice of the eye to the picture, so
+the frame checked is the frame saved, and `capture_ride.gd` picks the same eyes at 12 and at 60 frames a second.
+
+The whole frame is checked too, by the secret buildings' test (`_framed()`; see "Windows"). The figure's head, chest and
+shins and the first 2 m of its web from the hand must be in the frame, each on a clear ray both ways: walls have one side, so
+a ray out of a building meets nothing. Whatever stands nearer than the figure, other than the ground, may fill 10 % of the
+frame and 10 % of its middle half. A view tries up to 40 eyes: both sides, each swung round 20° and 40°, then all of them
+1.5, 3 and 6 m higher. With none clear it isn't saved, and with no web holding the rider it is skipped; the run says which.
+Headless, all 16 views from beside in the ghost, web, skins and walk sections are clear, 14 at the first eye. The web's at
+1.2 s of the first swing moves 20° round from a trunk, and the Blaine Street Stairs' takes the other side of a tree. Looked
+at every 0.1 s while a web held, the two swings had 8 or more clear eyes of the 40 until 2.8 s of the second. At 3.1 s, with
+its rider against the wall, it had none, so that swing is now seen at 1.2 and 1.6 s instead of 1.2 and 3.0 s.
 
 Known limits: the web passes through whatever comes between the hand and the anchor, and doesn't wrap a corner. It takes
 the highest of what is near in the cone, not the best for a swing. The 160 rays stand 2.2 m apart at 60 m and 4.8 m at 130 m, so a thin tower far off can fall between them. A rope can't add energy, so there
@@ -5404,7 +5418,7 @@ of 16 in 107.0 s (107.47 s before J2, 107.87 s before I18, 108.95 s before I21);
 | Grinds: dropped at 8 m/s on a level test rail, on each plank (`test_rider_physics.gd`), then along all 310 rideable rails at their higher end (`test_grinds.gd`) | The slide is 15.02 m against 15.08 m from the closed form (-0.4 %). All 202 candidate rails lock and 183 are slid end to end; on the longest rail 25° off locks and 45° off misses | ✅ the slide within 5 %; every candidate locks, at least 80 % slid whole |
 | The spot book (`test_spot_book.gd`): the 3 m reach and the height band on made spots; a rail ground twice, the Blaine Street Stairs' flagged rail, a wall ridden from the air and a spot cut back from a run; the autopilot down the Admiral Way cross, two timed runs, a line over a stair set and lines beside a ledge, a wall and a rail, with every tick on the snow scanned against all the book's spots, and a physics cast on the spots' layer round every tick; the map loaded again; the map renumbered | 1,319 rideable of 3,317 placed, each under a key of its own. Renumbered, as a rebuild does, the map keeps its finds. The rail and the wall are each found by their own route and the career file has them at once; a second grind adds nothing; Blaine's rail doesn't lock and isn't found. On each ride the book's finds equal the scan's (the cross, Admiral and Queen Anne find none; the stair set, ledge and wall one each, the rail's line two) and the physics confirms the 4 with colliders. After the reload the count and the picker's lines read back, and each run's list matches a scan of its line | ✅ finds equal the scan and the cast; a spot found twice counts once; read back after a reload |
 | Webs (`test_rider_physics.gd`), on all three profiles; a shot, the swing and the keys (`test_web.gd`, `test_ride_mode.gd`): a 20 m rope under gravity alone, a shot's limits, the higher anchor, a wall met with no key, a tow up a 20° slope, a shot into nothing, a release at the bottom and high up, and a swing downtown onto a roof | 19.81 m/s at the bottom against the drop's 19.81, at most 0.00002 m/s along the rope, and let go it keeps the speed. With drag 18.32 against 18.34 integrated. A wall 40 m out and 20 m up tows a stopped rider 2.53 m up in 2.5 s (2.47 integrated), and a shot into nothing rides the same to the bit. A tow across the flat meets its own wall at 7.09 m/s, under the 7.67 m/s of a crash. Let go at the bottom it lands clean at 12.8 m/s; let go high it crashes on an EFH of 8.75 m. From First Hill at 24 m/s a scripted swing lands clean on a roof 13.5 m over the ground and rides 81 m and off its edge, on skis, and 83 and 84 m on the board and the deck. A shot from the ground sticks to every landmark tried, T-Mobile Park's roof 63 of 600 and Husky Stadium's 8 of 1,020. A web's higher anchor stands up the wall from the nearest hit, and a wall met on a web at a wall ride's angle is ridden with no key, where the same run with no web isn't. The key shoots, the line and the HUD show it, and a run's end or the autopilot lets go of the web. With the key never pressed all 12 full-precision traces are byte for byte `main`'s (822 rides, 42,709 simulated seconds, `tools/ride_trace.sh`) | ✅ all but the feel, which needs a person |
-| The web's views (task W2): the chase camera for 3 s after letting go of each of `test_web.gd`'s six sites' swings on skis, let go on its roof rule and after `capture_ride.gd`'s 4.5 s; the eyes of `capture_ride.gd`'s views from beside, headless | All 2,160 frames have the head in view at 16:9 along a clear ray, 3 m or more from it (the nearest 3.53 m), with nothing as near the eye as its near plane's corners; on `main` at 490331c 7 of the 12 swings failed, the held second site in 138 of 180 frames. Each of the 16 views from beside sees the chest along a clear ray: 15 at the first eye, and the web's at 1.2 s from the other side, past a trunk | ✅ headless; a person on a display still to look |
+| The web's views (task W2): the chase camera for 3 s after letting go of each of `test_web.gd`'s six sites' swings on skis, let go on its roof rule and after `capture_ride.gd`'s 4.5 s; the eyes of `capture_ride.gd`'s views from beside, headless | All 2,160 frames have the head in view at 16:9 along a clear ray, 3 m or more from it (the nearest 3.53 m), with nothing as near the eye as its near plane's corners; on `main` at 490331c 7 of the 12 swings failed, the held second site in 138 of 180 frames. All 16 views from beside are clear in the frame they save, with the figure, the first 2 m of its web and nothing nearer over 10 % of it: 14 at the first eye, the first swing's at 1.2 s 20° round from a trunk, the stairs' from the other side of a tree. The eyes are the same at 12 and 60 frames a second, where the rider was up to 4.07 m past the frame's middle before | ✅ headless; a person on a display still to look |
 | The secret buildings' views (task G16): `capture_ride.gd -- suzzallo underground`, headless, each view's frame checked by 32 × 18 rays against the collision, the trees' crowns and the course's markers | All 38 views are clear: the named point seen, and nothing but the named building or the ground nearer than half the way on over 10 % of the middle or of the frame. Suzzallo's entrance looks to the elevator's foot, not 35° up into the lobby's ceiling; the Underground from the air looks down First Avenue from over its north end (a roof on 2 % of its frame, where the old eye's roof covered 75 % of the middle). Two took a later try: the sidewalk's, swung 20° (the frontage on 21 % of the frame from the first), and the ride's at 240 m, at 241.6 m (a banner's post down 18 % of the middle at 240 m) | ✅ headless; a person on a display still to look |
 | The book against the rider: the same ride traced tick by tick, position and velocity at full precision, through `ride.gd` on `main` and with the book (`trace_game_mode.gd`, since `tools/ride_trace.sh` rides `test_runs.gd`, which removes the Ride node): Admiral to Alki Beach, Queen Anne to the Needle and a line over a stair set, on all three profiles | 87,119 ticks, byte for byte equal (SHA-1 `7731f07`). With the book, each profile finds stair set 1279 on the stair line and saves it, so the find itself is in the comparison; `main` has no book and writes no career file | ✅ identical |
 | The career file (`test_career.gd`): a file cut at half, at one byte and at nothing, a second cut file, and JSON that isn't a career; a cut file that can't move and a whole one that won't open; a partial and a whole temp, beside a career and with none; five saves in a row and a reader holding the old file; a temp that can't be written and a rename that can't land; two finds in a physics step; a career dropped with a save due; on the map, the menu's message and leaving the map; then a quit, paused in a run, on the frame of a save, read back in a new process (`career_quit`, `career_after_quit`). A real grind's find in `test_spot_book.gd` | Each cut reads empty and stays byte for byte as `.bad`; no save writes over a held file; each save leaves no temp and a whole file; the reader still reads the old file; two finds write once, after the step, and the grind's find comes with `Engine.is_in_physics_frame()` true and nothing yet in the file; the quit's save is in the file. Breaking each of these in turn fails its check. The read-back has no gate check: it ran once by hand under `ulimit -f 40`, where a 214 kB save returned false and left the career as it was, and without the read-back cut it | ✅ on macOS; not run on Windows |
@@ -7389,7 +7403,9 @@ banners and poles. The frame is clear when a ray to the named point meets nothin
 is in the way, anything but the named building or the ground nearer than half the way, fills at most 10 % of the
 frame's middle half and 10 % of the whole. A view tries other eyes (swung round its point, higher, moved along the line)
 and is shot from the first clear one; a view of the ride waits up to 15 m past its mark for one. A view with none isn't
-saved, and the run prints its frame's map instead. Headless on the Mac, on `main` at af25a67's data, all 38 are clear:
+saved, and the run prints its frame's map instead. The views from beside a rider or a walker (task W2, "The views of a
+swing") are framed the same way, with whatever stands nearer than the figure counted as in the way. Headless on the Mac, on
+`main` at af25a67's data, all 38 are clear:
 
 - Suzzallo's entrance looks along the hall to the elevator. It looked 35° up, at the Reading Room's floor 7.6 m over
   the lobby's, and the ray met the lobby's ceiling.
@@ -7405,8 +7421,9 @@ Its limits:
 
 - **Headless, the gates' poles aren't seen.** The renderer keeps no instances of a MultiMesh built at run time. The
   banners are meshes, and are seen.
-- **A bare crown counts as solid** to its outline.
-- **Nothing past half the way is judged,** so whether a frame looks right is still a person's call.
+- **A bare crown counts as solid** to its outline, except in front of a swing's web, which shows through the limbs.
+- **Nothing past half the way is judged,** nor past the figure in a view from beside, so whether a frame looks right is
+  still a person's call.
 - **The desktop's trees differ from the Mac's** (a newer OSM extract), so its views may take other eyes. The canopy in
   its 2026-12-06 frame of the ramp up isn't in the Mac's: the nearest crown, 5.2 m from the eye, stands over the frame.
 
