@@ -1,12 +1,13 @@
 # Checks the built features (scripts/features.gd, from pipeline/features.py's res://features.json) in
 # res://seattle.tscn, headless:
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_features.gd
-# - Profiles: every PROBE_M along each feature, on its axis and PROBE_EDGE_M inside both edges, a physics
-#   ray straight down against the features' layer (front faces only) hits that feature's own collider
-#   within PROFILE_M of the height features.json gives there (its profile, and bank). Its ends (the big
-#   air's finish alone: its in-run starts in the air) meet the ground under them, the terrain or a model,
-#   within ENDS_M: features.json holds engine heights, so a terrain exported again without features.py
-#   run after it fails here.
+# - Profiles: every PROBE_M along each feature, on its axis and PROBE_EDGE_M inside both edges, and on a berm
+#   every PROBE_M across it, a physics ray straight down against the features' layer (front faces only) hits
+#   that feature's own collider within PROFILE_M of the height features.json gives there (its profile, bank
+#   and camber). Its ends (the big air's finish alone: its in-run starts in the air) meet the ground under
+#   them, the terrain or a model, within ENDS_M: on the axis, and on a berm every ENDS_PROBE_M across its
+#   whole width, between the points features.py lays it at as well as on them (task J2). features.json holds
+#   engine heights, so a terrain exported again without features.py run after it fails here.
 # - The big air: the rider (scripts/rider.gd, no input, so it flies standing up, in the drag the landing
 #   was shaped with) is sent off the lip at each of SOFT_MS along the takeoff's 25°, then at KNUCKLE_MS
 #   to come down on the deck short of the knuckle. Its flight from the lip is stepped as rider.gd flies
@@ -28,6 +29,7 @@ const PROBE_EDGE_M := 0.1
 const STEP_GAP_M := 0.05    # samples keep this far from a step (the lip's back face)
 const PROFILE_M := 0.1
 const ENDS_M := 0.15
+const ENDS_PROBE_M := 0.1
 const SOFT_MS := [15.0, 16.5, 18.0]
 const KNUCKLE_MS := 13.0
 const EFH_MAX := 1.8
@@ -92,12 +94,14 @@ func _run() -> void:
 		var sp := Features.span(f)
 		var a: float = f.across[0] + PROBE_EDGE_M
 		var b: float = f.across[1] - PROBE_EDGE_M
+		var berm: bool = f.type == "berm"
+		var vs: Array = _every(a, b, PROBE_M) if berm else ([a, 0.0, b] if a < 0.0 and b > 0.0 else [a, (a + b) / 2.0, b])
 		var u := sp.x + STEP_GAP_M
 		while u <= sp.y - STEP_GAP_M:
 			if steps.any(func(w: float) -> bool: return absf(u - w) < STEP_GAP_M):
 				u += PROBE_M
 				continue
-			for v in ([a, 0.0, b] if a < 0.0 and b > 0.0 else [a, (a + b) / 2.0, b]):
+			for v: float in vs:
 				var p := Features.frame_point(f, runs, u, v)
 				var want := Features.top_y(f, u, v)
 				var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, want + 5.0, p.y), Vector3(p.x, want - 5.0, p.y),
@@ -114,24 +118,33 @@ func _run() -> void:
 					r.worst_at = [snappedf(u, 0.01), snappedf(v, 0.01)]
 			u += PROBE_M
 		r.worst_m = snappedf(r.worst_m, 0.001)
-		r.ends_off_ground_m = []
+		r.ends_off_ground_m = []  # each end's furthest from the ground
+		r.ends_worst_v = []
 		for w in ([sp.y] if f.type == "big air" else [sp.x, sp.y]):
-			var p := Features.frame_point(f, runs, w, 0.0)
-			var y := Features.profile_at(f.profile, w)
-			var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 3.0, p.y), Vector3(p.x, y - 3.0, p.y), 1,
-					features_rids)
-			var hit := space.intersect_ray(q)
-			# Terrain3D's collision is only built round the camera: the terrain's own height, or a model's.
-			var g := terrain.data.get_height(Vector3(p.x, 0.0, p.y))
-			if not hit.is_empty():
-				g = hit.position.y if is_nan(g) else maxf(g, hit.position.y)
-			r.ends_off_ground_m.append(snappedf(y - g, 0.01) if not is_nan(g) else INF)
+			var worst := 0.0
+			var worst_v := 0.0
+			for v: float in (_every(f.across[0], f.across[1], ENDS_PROBE_M) if berm else [0.0]):
+				var p := Features.frame_point(f, runs, w, v)
+				var y := Features.top_y(f, w, v)
+				var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 3.0, p.y), Vector3(p.x, y - 3.0, p.y), 1,
+						features_rids)
+				var hit := space.intersect_ray(q)
+				# Terrain3D's collision is only built round the camera: the terrain's own height, or a model's.
+				var g := terrain.data.get_height(Vector3(p.x, 0.0, p.y))
+				if not hit.is_empty():
+					g = hit.position.y if is_nan(g) else maxf(g, hit.position.y)
+				var off := y - g if not is_nan(g) else INF
+				if absf(off) > absf(worst):
+					worst = off
+					worst_v = v
+			r.ends_off_ground_m.append(snappedf(worst, 0.01) if is_finite(worst) else INF)
+			r.ends_worst_v.append(worst_v)
 		r.pass = r.missed == 0 and r.worst_m <= PROFILE_M and r.ends_off_ground_m.all(
 				func(e: float) -> bool: return absf(e) <= ENDS_M)
 		ok = ok and r.pass
 		profiles.append(r)
-		print("%-18s %-8s %5d samples, %d missed, worst %.3f m at %s, ends %s m off the ground  %s" % [f.id,
-				f.type, r.samples, r.missed, r.worst_m, r.worst_at, r.ends_off_ground_m, "PASS" if r.pass else "FAIL"])
+		print("%-18s %-8s %5d samples, %d missed, worst %.3f m at %s, ends %s m off the ground at v %s  %s" % [f.id,
+				f.type, r.samples, r.missed, r.worst_m, r.worst_at, r.ends_off_ground_m, r.ends_worst_v, "PASS" if r.pass else "FAIL"])
 
 	# The big air.
 	var rider: CharacterBody3D = Rider.new()
@@ -162,6 +175,12 @@ func _run() -> void:
 	fo.close()
 	print("%s in %.1fs" % ["PASS" if ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if ok else 1)
+
+
+## Every step m from a to b, and b.
+func _every(a: float, b: float, step: float) -> Array:
+	var out := range(ceili((b - a) / step)).map(func(i: int) -> float: return a + i * step)
+	return out + [b]
 
 
 ## The ground and a feature touched at once (task T8; test_tree_collision.gd's _tie() is the same for a trunk).

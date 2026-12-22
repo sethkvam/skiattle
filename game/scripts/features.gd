@@ -15,7 +15,8 @@ extends Node3D
 ##   - run: {"run": name, "s0": s}, where u runs along a hand-picked course line
 ##     starting at arc length s0 and v runs right of its 4 m chord direction.
 ##
-## Surface elevation at (u, v) is profile(u) + v * tan(bank(u)). Course lines
+## Surface elevation at (u, v) is profile(u) + v * tan(bank(u)), plus camber(u, v)
+## where a berm's ends lie on a street that isn't level across. Course lines
 ## passing over features are elevated onto them by lift() so points sit
 ## Course.LINE_OVER_M above the snow. Features with "only_course" metadata stand
 ## only while that course is active via set_course() (such as banked slalom walls).
@@ -121,7 +122,18 @@ static func top_y(f: Dictionary, u: float, v: float) -> float:
 	var y := profile_at(f.profile, u)
 	if f.has("bank"):
 		y += v * tan(deg_to_rad(profile_at(f.bank, u)))
-	return y
+	return y + camber_at(f, u, v)
+
+
+## Returns the height a feature's "camber" adds to its top at (u, v): {"across": [v, ...], "rows": [[u, [dy, ...]], ...]},
+## linear between its points both ways. 0 for a feature without one.
+static func camber_at(f: Dictionary, u: float, v: float) -> float:
+	if not f.has("camber"):
+		return 0.0
+	var vs: Array = f.camber.across
+	var k := clampi(vs.bsearch(v, false) - 1, 0, vs.size() - 2)
+	var t := clampf(inverse_lerp(vs[k], vs[k + 1], v), 0.0, 1.0)
+	return profile_at(f.camber.rows.map(func(r: Array) -> Array: return [r[0], lerpf(r[1][k], r[1][k + 1], t)]), u)
 
 
 ## Returns Vector2(u_start, u_end) for the longitudinal extent of feature f.
@@ -160,24 +172,30 @@ static func build(data: Dictionary, terrain: Terrain3DData, courses: Array) -> D
 
 
 static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat: Material) -> AnimatableBody3D:
-	var a: float = f.across[0]
-	var b: float = f.across[1]
+	var vs: Array = f.camber.across if f.has("camber") else f.across
+	var last := vs.size() - 1
 	var prof: Array = f.profile
 	var parts: Dictionary = f.get("parts", {})
-	var top := []  # Per profile point: [left, right] top corners.
+	var top := []  # Per profile point, its top at each of vs, left to right.
+	var shaped := []  # Per profile point, whether camber bends its top.
 	var bot := PackedFloat32Array()
 	for q in prof:
 		var u: float = q[0]
-		var pl := frame_point(f, runs, u, a)
-		var pr := frame_point(f, runs, u, b)
-		var yl: float = q[1]
-		var yr: float = q[1]
-		if f.has("bank"):
-			var t := tan(deg_to_rad(profile_at(f.bank, u)))
-			yl += a * t
-			yr += b * t
-		top.append([Vector3(pl.x, yl, pl.y), Vector3(pr.x, yr, pr.y)])
-		var lo := minf(yl, yr)
+		var t := tan(deg_to_rad(profile_at(f.bank, u))) if f.has("bank") else 0.0
+		var row := []
+		var bent := false
+		var lo := INF
+		for v: float in vs:
+			var p := frame_point(f, runs, u, v)
+			var dy := camber_at(f, u, v)
+			var y: float = q[1] + v * t + dy
+			row.append(Vector3(p.x, y, p.y))
+			bent = bent or dy != 0.0
+			lo = minf(lo, y)
+		top.append(row)
+		shaped.append(bent)
+		var pl := frame_point(f, runs, u, vs[0])
+		var pr := frame_point(f, runs, u, vs[last])
 		for k in 5:
 			var p := pl.lerp(pr, k / 4.0)
 			var h := terrain.get_height(Vector3(p.x, 0.0, p.y))
@@ -190,12 +208,15 @@ static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat:
 	var n := prof.size()
 	for i in n - 1:
 		var l0: Vector3 = top[i][0]
-		var r0: Vector3 = top[i][1]
+		var r0: Vector3 = top[i][last]
 		var l1: Vector3 = top[i + 1][0]
-		var r1: Vector3 = top[i + 1][1]
+		var r1: Vector3 = top[i + 1][last]
 		var steel: bool = parts.has("box") and float(prof[i][0]) >= float(parts.box[0]) - 1e-6 \
 				and float(prof[i + 1][0]) <= float(parts.box[1]) + 1e-6
-		_quad(faces, colours, STEEL if steel else SNOW, l0, r0, r1, l1)
+		# One quad from side to side where both rows are straight across, one per step of vs where camber bends either.
+		var step := 1 if shaped[i] or shaped[i + 1] else last
+		for k in range(0, last, step):
+			_quad(faces, colours, STEEL if steel else SNOW, top[i][k], top[i][k + step], top[i + 1][k + step], top[i + 1][k])
 		var bl0 := Vector3(l0.x, bot[i], l0.z)
 		var bl1 := Vector3(l1.x, bot[i + 1], l1.z)
 		var br0 := Vector3(r0.x, bot[i], r0.z)
@@ -203,10 +224,14 @@ static func _sweep(f: Dictionary, runs: Dictionary, terrain: Terrain3DData, mat:
 		var sc := STEEL_SIDE if steel else side_colour
 		_quad(faces, colours, sc, l0, l1, bl1, bl0)
 		_quad(faces, colours, sc, r0, br0, br1, r1)
-	var e: Array = top[0]
-	_quad(faces, colours, side_colour, e[0], Vector3(e[0].x, bot[0], e[0].z), Vector3(e[1].x, bot[0], e[1].z), e[1])
-	e = top[n - 1]
-	_quad(faces, colours, side_colour, e[0], e[1], Vector3(e[1].x, bot[n - 1], e[1].z), Vector3(e[0].x, bot[n - 1], e[0].z))
+	for k in last:
+		var a: Vector3 = top[0][k]
+		var b: Vector3 = top[0][k + 1]
+		_quad(faces, colours, side_colour, a, Vector3(a.x, bot[0], a.z), Vector3(b.x, bot[0], b.z), b)
+	for k in last:
+		var a: Vector3 = top[n - 1][k]
+		var b: Vector3 = top[n - 1][k + 1]
+		_quad(faces, colours, side_colour, a, b, Vector3(b.x, bot[n - 1], b.z), Vector3(a.x, bot[n - 1], a.z))
 	# Kinematic though it never moves, as tree_collision.gd's cells are: Jolt resolves static terrain contacts
 	# before a kinematic body's, so a tick that meets both ends the same whatever rode before.
 	var body := AnimatableBody3D.new()
