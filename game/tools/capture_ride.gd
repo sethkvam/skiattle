@@ -28,6 +28,8 @@
 # Headless it draws nothing, but rides each view and places each camera as it would, so its checks and the eyes the
 # views from beside pick (_beside(), task W2) can be read without one, for example:
 #   <godot> --headless --fixed-fps 60 --path game --script res://tools/capture_ride.gd -- race web skins walk
+# A view from beside stops the game while it finds its eye and is drawn, so the frame it checks is the one it saves at any
+# frame rate, and it is framed as below, with the whole figure and the web it hangs from in view.
 # The suzzallo and underground views are framed (task G16, _framed()): each tries its eyes in turn and is shot from the
 # first whose frame shows what it names with nothing in the way, and a view of the ride waits a few metres for one. The
 # run prints each view's check, and the frame's map for one that isn't clear, which is not saved; ride_report.json's
@@ -66,6 +68,9 @@ const HELI_SHOTS := [0.1, 0.25, 0.4, 0.6, 0.8, 0.95]  # of the flight's time
 ## test_web.gd's first two sites: run, metres along it, m/s, degrees off the line.
 const WEB_SITES := [["First Hill to Smith Tower", 10.0, 24.0, 0.0], ["Pike Street to the piers", 250.0, 24.0, -30.0]]
 const WEB_SHOTS_S := [0.2, 0.6, 1.2, 2.0, 3.0, 4.0]
+## s into each site's swing that it is also seen from beside, or skipped if no web holds the rider then. From 1.8 s on the
+## second's rider is level with its anchor or over it, the web pointing away from these eyes, and at 3.3 s it hits a wall.
+const WEB_BESIDE_S := [[1.2, 3.0], [1.2, 1.6]]
 const WEB_LET_GO_S := 4.5
 const LIBRARY_RIDE_SHOTS := [30.0, 120.0, 300.0, 500.0, 700.0, 860.0]  # m along the found run, under the game's own ride
 const SUZZALLO_RIDE_SHOTS := [10.0, 60.0, 100.0, 150.0, 200.0, 240.0, 255.0]  # m along Suzzallo's run, the same
@@ -74,9 +79,11 @@ const UNDERGROUND_RIDE_SHOTS := [20.0, 38.0, 60.0, 90.0, 120.0, 145.0, 155.0]  #
 ## The run stands still along itself while a car carries the rider, so 7 and 136 m come in the cars.
 const NEEDLE_RIDE_SHOTS := [3.0, 7.0, 15.0, 45.0, 85.0, 125.0, 136.0, 148.0]
 const NEEDLE_RIDE_LIMIT_S := 200.0  # its run takes 110 s, 82 s of them in the cars
-## m higher than asked that a view from beside tries, each on both sides, when something stands between its eye and
-## the chest (task W2): the first frames from beside a swing had a trunk filling them.
+## m higher than asked that a view from beside tries, each on both sides and swung round by each of SWING_DEG, when its
+## frame isn't clear (task W2): the first frames from beside a swing had a trunk filling them.
 const BESIDE_RISE_M := [0.0, 1.5, 3.0, 6.0]
+## m of the web from the hand that a view from beside a swing shows: its frame reaches 2.9 m over the chest, 9 m away.
+const WEB_SEEN_M := 2.0
 ## m round a view's eye with nothing in it: its near plane (0.05 m away) reaches 0.06 m from it at 60° across a 16:9
 ## frame, so this leaves room.
 const EYE_CLEAR_M := 0.15
@@ -96,8 +103,13 @@ const SEEN_SLACK_M := 0.5
 ## post down 18 % of it (Suzzallo's run at 240 m), which a metre on still filled 13 % of the frame from its side.
 const WAY_MIDDLE := 0.1
 const WAY_FRAME := 0.1
+## Of the way to what a view names, how near a thing is in its way: half for a view down a hall or a street, whose walls
+## are part of it, and all of it for a view from beside a rider, with nothing to show before it.
+const WAY_NEAR := 0.5
+const WAY_NEAR_BESIDE := 1.0
 const CHEST_M := 0.9       # m over the rider's soles that a view of it names, as _beside()'s
 const TREE_REACH_M := 60.0  # m from a tree's origin its crown may reach: the tallest conifers stand 54 m, 28 m across
+const BARE := "a bare tree"  # what _drawn_near() calls a deciduous one
 const CROWN_BANDS := 20
 const CROWN_STEPS := 24
 ## The other eyes a view of a door or a street tries (_round()): swung round it, then higher.
@@ -686,6 +698,7 @@ func _web() -> void:
 		var held := 0.0
 		var what := ""
 		var most := 0.0
+		var beside: Array = WEB_BESIDE_S[i].duplicate()
 		while t < WEB_LET_GO_S and not r.fallen:
 			await physics_frame
 			t += 1.0 / Engine.physics_ticks_per_second
@@ -695,9 +708,15 @@ func _web() -> void:
 				most = maxf(most, r.global_position.y - ride.terrain.data.get_height(r.global_position))
 			if shot < WEB_SHOTS_S.size() and t >= WEB_SHOTS_S[shot]:
 				await _shoot("ride_web_%d_%.1fs.png" % [i, WEB_SHOTS_S[shot]])
-				if shot == 2 or shot == 4:
-					await _beside(ride, r, "ride_web_%d_%.1fs_beside.png" % [i, WEB_SHOTS_S[shot]], 9.0, 1.0, 60.0)
 				shot += 1
+			if not beside.is_empty() and t >= beside[0]:
+				var file := "ride_web_%d_%.1fs_beside.png" % [i, beside.pop_front()]
+				if r.rope != null:
+					await _beside(ride, r, file, 9.0, 1.0, 60.0)
+				else:
+					_skip_view(file, "no web holds the rider then")
+		for s: float in beside:
+			_skip_view("ride_web_%d_%.1fs_beside.png" % [i, s], "the swing was over at %.1f s" % t)
 		Input.action_release("ride_web")
 		await _seconds(1.0)
 		await _shoot("ride_web_%d_let_go.png" % i)
@@ -1111,7 +1130,7 @@ func _walk() -> void:
 		_check("on the wall (mode %d)" % w.mode, w.mode == Walker.Mode.CLIMB)
 		await _seconds(6.0)
 		await _shoot("ride_walk_climb.png")
-		await _beside(ride, w, "ride_walk_climb_beside.png", 5.0, 1.0)
+		await _beside(ride, w, "ride_walk_climb_beside.png", 5.0, 1.0, 50.0, PI / 2.0, [wall.what])
 		Input.action_release("ride_jump")
 		Input.action_release("ride_tuck")
 	ride.show_menu()
@@ -1155,7 +1174,7 @@ func _smith_tower(ride: Node, w: CharacterBody3D) -> Dictionary:
 		var ground: float = places.world.height(at.x, at.z)
 		if is_nan(ground) or absf(ground + 1.2 - hit.position.y) > 3.0 or places.world.spot(at.x, ground, at.z) != 0:
 			continue
-		return {"at": Vector3(at.x, ground, at.z), "n": n}
+		return {"at": Vector3(at.x, ground, at.z), "n": n, "what": Rider.collider_name(hit.collider)}
 	return {}
 
 
@@ -1195,69 +1214,89 @@ func _frames(n: int) -> void:
 		await process_frame
 
 
-## One view from beside what's moving, around radians round from its heading, without the HUD, then back to the game's camera.
-func _beside(ride: Node, body: Node3D, file: String, side_m := 4.0, up_m := 0.6, hfov := 50.0, around := PI / 2.0) -> void:
+## One view from beside what's moving, around radians round from its heading, without the HUD, then back to the game's
+## camera. The game stops from the choice of the eye to the picture (task W2): the eye and the frame are of one tick, and
+## the few frames a new camera needs took a swing up to 4 m on, out of the frame. It is framed (_framed()) with all of
+## _shown() in view and nothing in the way nearer than the figure, from the first of _beside_eyes() that is clear; when
+## none is, nothing is saved. named: as _framed()'s. Returns whether it was shot.
+func _beside(ride: Node, body: Node3D, file: String, side_m := 4.0, up_m := 0.6, hfov := 50.0, around := PI / 2.0, named := []) -> bool:
+	paused = true
 	var back := get_root().get_viewport().get_camera_3d()
 	var cam := Camera3D.new()
 	cam.far = 300000.0
 	current_scene.add_child(cam)
-	var at: Vector3 = body.global_position + Vector3.UP * 0.9
-	_look(cam, _beside_eye(ride, body, file, at, side_m, up_m, around), at, hfov)
-	cam.make_current()
-	ride.hud.visible = false
-	await _frames(3)
-	await _shoot(file)
-	ride.hud.visible = true
-	back.make_current()
+	var at: Vector3 = body.global_position + Vector3.UP * CHEST_M
+	var shown := _shown(body)
+	var tried := []
+	for e: Array in _beside_eyes(ride.terrain, body, at, side_m, up_m, around):
+		_look(cam, e[0], at, hfov)
+		var f := _framed(cam, at, named, shown, WAY_NEAR_BESIDE)
+		var touches := _round_eye(cam)
+		if not touches.is_empty():
+			f.unseen = "%s stands within %.2f m of the eye" % [touches, EYE_CLEAR_M]
+			f.seen = false
+			f.clear = false
+		f["how"] = e[1]
+		tried.append(f)
+		if f.clear:
+			break
+	var clear: bool = tried[-1].clear
+	if clear:
+		cam.make_current()
+		ride.hud.visible = false
+		await _settle()
+		await _shoot(file)
+		ride.hud.visible = true
+		back.make_current()
+	_note_view(file, "the figure from head to shins%s" % (" and its web" if body.get("rope") != null else ""), tried)
 	cam.queue_free()
+	paused = false
+	return clear
 
 
-## The eye for _beside(): side_m out, around radians round from the heading and up_m over the chest (at) or the ground
-## under it, from which a ray to the chest meets nothing and nothing is within EYE_CLEAR_M; else the other side, then
-## each of BESIDE_RISE_M higher on both, in that order. If none is clear, the first. It prints which it took, and adds it to
-## the report under "beside".
-func _beside_eye(ride: Node, body: Node3D, file: String, at: Vector3, side_m: float, up_m: float, around: float) -> Vector3:
+## The eyes _beside() tries, each [eye, how]: side_m out, around radians round from the heading and up_m over the chest (at)
+## or the ground under it, then the other side; both swung round by each of SWING_DEG; and all of those again each of
+## BESIDE_RISE_M higher.
+func _beside_eyes(terrain: Terrain3D, body: Node3D, at: Vector3, side_m: float, up_m: float, around: float) -> Array:
 	var way: Vector3 = body.heading
 	var flat := Vector3(way.x, 0.0, way.z).normalized()
 	var sides := [around] if absf(sin(around)) < 0.01 else [around, -around]  # behind or ahead has no other side
-	var space := body.get_world_3d().direct_space_state
-	var tried := PackedStringArray()
-	var took := {"around_deg": rad_to_deg(around), "up_m": up_m, "clear": false}
-	var chosen := _over(ride.terrain, at + flat.rotated(Vector3.UP, around) * side_m, at.y, up_m)
+	var eyes := []
 	for rise: float in BESIDE_RISE_M:
-		for a: float in sides:
-			var eye := _over(ride.terrain, at + flat.rotated(Vector3.UP, a) * side_m, at.y, up_m + rise)
-			var met := _between(space, eye, at)
-			if met.is_empty():
-				took = {"around_deg": rad_to_deg(a), "up_m": up_m + rise, "clear": true}
-				chosen = eye
-				break
-			tried.append("%s at %.1f m met %s" % [_side(a), up_m + rise, met])
-		if took.clear:
-			break
-	took["tried"] = tried
-	if not _report.has("beside"):
-		_report["beside"] = {}
-	_report["beside"][file] = took
-	print("  beside %s: %s" % [file, ("%s, %.1f m up%s" % [_side(deg_to_rad(took.around_deg)), took.up_m,
-			", the first try" if tried.is_empty() else "; before it %s" % "; ".join(tried)]) if took.clear else
-			"no clear eye found, so from the first (%s)" % "; ".join(tried)])
-	return chosen
+		for deg: float in SWING_DEG:
+			for side: float in sides:
+				var a := side + deg_to_rad(deg)
+				eyes.append([_over(terrain, at + flat.rotated(Vector3.UP, a) * side_m, at.y, up_m + rise),
+						"%s, %.1f m up" % [_side(a), up_m + rise]])
+	return eyes
 
 
-## What stands between an eye and the point it looks at, or within EYE_CLEAR_M of the eye: its name, or "".
-func _between(space: PhysicsDirectSpaceState3D, eye: Vector3, at: Vector3) -> String:
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, at, 1))
-	if not hit.is_empty():
-		return Rider.collider_name(hit.collider)
+## The points a view from beside a rider, a walker or a ghost must show, by name, each [point, whether a bare crown hides
+## it]: its figure's head, chest and shins, and, while it hangs on a web, the web's first WEB_SEEN_M from the hand. A web
+## shows through the limbs of a bare crown (winter_trees.gd), as the street trees a swing passes under are drawn.
+func _shown(body: Node3D) -> Dictionary:
+	var f: Node3D = body.figure
+	var shown := {"its head": [f.head_position(), true], "its chest": [body.global_position + Vector3.UP * CHEST_M, true],
+			"its shins": [(f.ankle_position(-1.0) + f.ankle_position(1.0)) / 2.0 + Vector3.UP * 0.2, true]}
+	var rope: Variant = body.get("rope")
+	if rope != null:
+		var hand: Vector3 = f.hand_position(f.rope_hand)
+		for k in 4:
+			var m := WEB_SEEN_M * (k + 1) / 4.0
+			shown["its web %.1f m from the hand" % m] = [hand + (rope.anchor - hand).normalized() * m, false]
+	return shown
+
+
+## What has collision within EYE_CLEAR_M of a camera's eye: its name, or "". A ray from inside a trunk doesn't meet it.
+func _round_eye(cam: Camera3D) -> String:
 	var ball := SphereShape3D.new()
 	ball.radius = EYE_CLEAR_M
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = ball
-	q.transform = Transform3D(Basis(), eye)
+	q.transform = Transform3D(Basis(), cam.global_position)
 	q.collision_mask = 1
-	var near := space.intersect_shape(q, 1)
-	return "" if near.is_empty() else "%s, round the eye" % Rider.collider_name(near[0].collider)
+	var near := cam.get_world_3d().direct_space_state.intersect_shape(q, 1)
+	return "" if near.is_empty() else Rider.collider_name(near[0].collider)
 
 
 ## A way round from the heading in words: its left (a quarter turn anticlockwise from above), its right, behind, ahead.
@@ -1343,25 +1382,36 @@ func _ahead(c, s: float, look_m: float) -> Vector3:
 
 
 ## Whether cam's frame shows what it names at `at` (task G16), by two tests:
-## - seen: a ray from the eye to `at` meets nothing more than SEEN_SLACK_M short of it;
+## - seen: a ray from the eye to `at` meets nothing more than SEEN_SLACK_M short of it, and each point of shown (_shown(),
+##   by name) is in the frame with nothing at all before it, by a ray each way;
 ## - nothing in the way: of the frame's rays (_frame_rays()), those meeting anything other than the named thing nearer than
-##   half the way to `at` fill at most WAY_MIDDLE of the middle half of its width and height, and WAY_FRAME of all of it.
+##   `near` of the way to `at` fill at most WAY_MIDDLE of the middle half of its width and height, and WAY_FRAME of all of it.
 ## named: the starts of the collider names (Rider.collider_name()) that are the thing itself; the ground (Terrain3D) always
 ## is, and what is only drawn (_drawn_near(): trees, the course's markers) never is. The walls of the corridor a view looks
 ## along are part of it, the roof beside a view from the air, a tree's crown or a banner's post in front of one are not.
-func _framed(cam: Camera3D, at: Vector3, named: Array) -> Dictionary:
+func _framed(cam: Camera3D, at: Vector3, named: Array, shown := {}, near := WAY_NEAR) -> Dictionary:
 	var eye := cam.global_position
 	var dist := eye.distance_to(at)
 	var drawn := _drawn_near(eye, dist)
 	var rays := _frame_rays(cam, dist, drawn)
 	var short := at + (eye - at).normalized() * minf(SEEN_SLACK_M, dist)
-	var met := ""
-	var hit := cam.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, short, 1))
-	if not hit.is_empty():
-		met = Rider.collider_name(hit.collider)
-	for d: Dictionary in drawn:
-		if met.is_empty() and _drawn_hit(d, eye, short) < INF:
-			met = d.name
+	var space := cam.get_world_3d().direct_space_state
+	var met := _before(space, eye, short, drawn)
+	var unseen := "" if met.is_empty() else "the ray to it met %s" % met
+	var tan_f := _frame_tan(cam)
+	for part: String in shown:
+		if not unseen.is_empty():
+			break
+		var to: Vector3 = shown[part][0]
+		var p := cam.global_transform.affine_inverse() * to
+		if p.z >= 0.0 or absf(p.x) > -p.z * tan_f.x or absf(p.y) > -p.z * tan_f.y:
+			unseen = "%s is out of the frame" % part
+			break
+		met = _before(space, eye, to, drawn if shown[part][1] else drawn.filter(func(d): return not d.name.begins_with(BARE)))
+		if met.is_empty():
+			met = _before(space, to, eye, [])  # a wall has one side: a ray out of a building meets nothing, one into it does
+		if not met.is_empty():
+			unseen = "the ray to %s met %s" % [part, met]
 	var way := {}
 	var middle := 0
 	var in_middle := 0
@@ -1371,14 +1421,25 @@ func _framed(cam: Camera3D, at: Vector3, named: Array) -> Dictionary:
 			var k := j * FRAME_COLS + i
 			var mid := absf((i + 0.5) / FRAME_COLS - 0.5) < 0.25 and absf((j + 0.5) / FRAME_ROWS - 0.5) < 0.25
 			in_middle += 1 if mid else 0
-			if rays.m[k] < dist / 2.0 and not _named(rays.what[k], named):
+			if rays.m[k] < dist * near and not _named(rays.what[k], named):
 				frame += 1
 				middle += 1 if mid else 0
 				way[rays.what[k]] = way.get(rays.what[k], 0) + 1
-	var f := {"eye": eye, "at": at, "dist_m": dist, "seen": met.is_empty(), "met": met, "middle": float(middle) / in_middle,
+	var f := {"eye": eye, "at": at, "near_m": dist * near, "seen": unseen.is_empty(), "unseen": unseen, "middle": float(middle) / in_middle,
 			"frame": float(frame) / (FRAME_COLS * FRAME_ROWS), "in_the_way": way, "rays": rays}
 	f["clear"] = f.seen and f.middle <= WAY_MIDDLE and f.frame <= WAY_FRAME
 	return f
+
+
+## What a ray between two points meets first, of the world's collision or what is only drawn (_drawn_near()): its name, or "".
+func _before(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, drawn: Array) -> String:
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+	if not hit.is_empty():
+		return Rider.collider_name(hit.collider)
+	for d: Dictionary in drawn:
+		if _drawn_hit(d, from, to) < INF:
+			return d.name
+	return ""
 
 
 func _named(what: String, named: Array) -> bool:
@@ -1400,7 +1461,7 @@ func _note_view(file: String, what: String, tried: Array) -> void:
 	if not _report.has("views"):
 		_report["views"] = {}
 	_report["views"][file] = {"what": what, "clear": f.clear, "how": f.how, "eye": _round_v(f.eye), "at": _round_v(f.at),
-			"seen": f.seen, "met": f.met, "middle": snappedf(f.middle, 0.001), "frame": snappedf(f.frame, 0.001),
+			"seen": f.seen, "unseen": f.unseen, "middle": snappedf(f.middle, 0.001), "frame": snappedf(f.frame, 0.001),
 			"in_the_way": f.in_the_way, "before": before}
 	if f.clear:
 		print("  view %s, %s: clear from %s (in the way: %.0f %% of the middle, %.0f %% of the frame)%s" % [file, what, f.how,
@@ -1412,10 +1473,18 @@ func _note_view(file: String, what: String, tried: Array) -> void:
 			print("    |%s|" % row)
 
 
+## A view that had nothing to show: it isn't shot, the run prints why, and the report keeps it under "views".
+func _skip_view(file: String, why: String) -> void:
+	if not _report.has("views"):
+		_report["views"] = {}
+	_report["views"][file] = {"clear": false, "skipped": why}
+	print("  view %s SKIPPED: %s" % [file, why])
+
+
 ## Why a try wasn't clear, or "clear".
 func _why(f: Dictionary) -> String:
 	if not f.seen:
-		return "the ray to it met %s" % f.met
+		return f.unseen
 	if f.clear:
 		return "clear"
 	var names := PackedStringArray()
@@ -1424,8 +1493,8 @@ func _why(f: Dictionary) -> String:
 	return "in the way: %.0f %% of the middle, %.0f %% of the frame: %s" % [f.middle * 100.0, f.frame * 100.0, ", ".join(names)]
 
 
-## A frame's rays as text, a row of characters each: "." for nothing nearer than half the way to what it names, ":" for the
-## named thing or the ground nearer, and a letter for something in the way, named in a last line.
+## A frame's rays as text, a row of characters each: "." for nothing near enough to be in the way, ":" for the named thing or
+## the ground that near, and a letter for something in the way, named in a last line.
 func _frame_map(f: Dictionary) -> PackedStringArray:
 	var letters := {}
 	var rows := PackedStringArray()
@@ -1434,7 +1503,7 @@ func _frame_map(f: Dictionary) -> PackedStringArray:
 		for i in FRAME_COLS:
 			var k := j * FRAME_COLS + i
 			var what: String = f.rays.what[k]
-			if f.rays.m[k] >= f.dist_m / 2.0:
+			if f.rays.m[k] >= f.near_m:
 				row += "."
 			elif what in f.in_the_way:
 				if not letters.has(what):
@@ -1462,16 +1531,14 @@ func _round_v(v: Vector3) -> Array:
 func _frame_rays(cam: Camera3D, reach_m: float, drawn: Array) -> Dictionary:
 	var eye := cam.global_position
 	var basis := cam.global_transform.basis
-	var half := tan(deg_to_rad(cam.fov) / 2.0)
-	var tan_w := half if cam.keep_aspect == Camera3D.KEEP_WIDTH else half * FRAME_ASPECT
-	var tan_h := tan_w / FRAME_ASPECT
+	var tan_f := _frame_tan(cam)
 	var space := cam.get_world_3d().direct_space_state
 	var m := PackedFloat32Array()
 	var what := PackedStringArray()
 	for j in FRAME_ROWS:
 		for i in FRAME_COLS:
-			var x := ((i + 0.5) / FRAME_COLS * 2.0 - 1.0) * tan_w
-			var y := (1.0 - (j + 0.5) / FRAME_ROWS * 2.0) * tan_h
+			var x := ((i + 0.5) / FRAME_COLS * 2.0 - 1.0) * tan_f.x
+			var y := (1.0 - (j + 0.5) / FRAME_ROWS * 2.0) * tan_f.y
 			var to := eye + (basis * Vector3(x, y, -1.0)).normalized() * reach_m
 			var best := INF
 			var name := ""
@@ -1487,6 +1554,13 @@ func _frame_rays(cam: Camera3D, reach_m: float, drawn: Array) -> Dictionary:
 			m.append(best)
 			what.append(name)
 	return {"m": m, "what": what}
+
+
+## The tangents of half the angles a camera's frame spans across and up, at the display's 16:9 (a headless window is 64 x 64).
+func _frame_tan(cam: Camera3D) -> Vector2:
+	var half := tan(deg_to_rad(cam.fov) / 2.0)
+	var across := half if cam.keep_aspect == Camera3D.KEEP_WIDTH else half * FRAME_ASPECT
+	return Vector2(across, across / FRAME_ASPECT)
 
 
 ## What is drawn without collision within reach_m of eye, for _drawn_hit(): [{"xf", "inv": Transform3D, "box": AABB, "crown":
@@ -1509,7 +1583,8 @@ func _drawn_near(eye: Vector3, reach_m: float) -> Array:
 			var z0 := o.y + int(ij[2]) * t
 			if eye.x + span < x0 or eye.x - span > x0 + t or eye.z + span < z0 or eye.z - span > z0 + t:
 				continue
-			_instances_near(out, mmi.multimesh, Transform3D.IDENTITY, eye, reach_m, "a tree (%s)" % mmi.name, true)
+			_instances_near(out, mmi.multimesh, Transform3D.IDENTITY, eye, reach_m,
+					"%s (%s)" % [BARE if ij[0] == "d" else "a tree", mmi.name], true)
 	var markers: Node = current_scene.find_child("CourseMarkers", true, false)
 	if markers:
 		for n: Node in markers.find_children("*", "", true, false):
