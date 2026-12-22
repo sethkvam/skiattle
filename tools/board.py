@@ -67,6 +67,7 @@ BUGS = {
     "I29": "the autopilot reads a landing at the foot of a face at the face's pitch",
     "I30": "the brake's slack brings the rider to a lip up to 2.4 m/s over its speed",
     "J2": "a berm's ends stand over a cambered street off its axis, and two cross rivals fall at one since I18",
+    "J3": "kicker, jump and roller ends stand over a cambered street off the axis",
     "K5": "Stevens' ground sat 1 m off its DEM",
     "K6": "lidar trees standing on rock faces",
     "L3": "a career save truncates the file mid-write",

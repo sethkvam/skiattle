@@ -1,10 +1,9 @@
 # J2: A berm's ends meet the ground only on its axis
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: City map
 Needs: J1
-Branch: -
+Branch: night/J2-a-berm-s-ends-meet-the-ground-only-on-its-axis
 
 ## Task
 
@@ -38,7 +37,26 @@ features (`make city FROM=` the features step) for the change to reach the scene
 
 ## Done when
 
-- [ ] Every berm's two ends are within `ENDS_M` of the ground every 0.5 m across their width (`test_features.gd`).
-- [ ] `test_events.gd`'s cross qualification has no rival fall at a berm's end, and `tools/validate.sh` passes.
+- [x] Every berm's two ends are within `ENDS_M` of the ground every 0.5 m across their width (`test_features.gd`).
+- [x] `test_events.gd`'s cross qualification has no rival fall at a berm's end, and `tools/validate.sh` passes.
 
 ## Comments
+
+### 2026-12-21
+
+Done in 65ad57d (`berm()`'s `camber`, its sweep in `scripts/features.gd`, the ends' check and J3) and 7141100 (the README).
+
+- **Box 1.** Every end is within 0.13 m of the ground, probed every 0.1 m across. The new check fails all four berms on the
+  old scene, at up to 1.22 m (berm 3's end), and passes the other eight features there.
+- **Box 2.** No rival falls anywhere in the qualification: 15 of 15 finish with no fall and no wall hit, each sooner than
+  before (Theo 108.0 s, Otis 108.5 s). They had stopped falling at berm 2 with T8, so this takes the cause away.
+- **The gate**, as `AGENTS.md` has it for a change that moves a ride, not the nightly's full run: `make rides` (`RIDE_JOBS=3`),
+  `validate: ok (quick) in 140 s` and `validate: partial: 11 steps passed in 981 s`, with 45/45, 75/75 and 139/139 on skis and
+  the board. Then the steps that read the features: `validate: partial: 6 steps passed in 124 s` and `validate: partial: 5
+  steps passed in 869 s`.
+- **What moved.** 19 of the city's 21 rides are the same on skis and on the board. Admiral Way's two courses part from their
+  old rides at berm 1. The other features and Baker's banked slalom are built the same to the bit.
+- **Beyond Touches.** `scripts/features.gd`: a flat bank can't meet the limit, because the street's section bends. It is hashed
+  into the ski areas' scenes too, so the main checkout needs `make city FROM=features` and `make resort-scenes` after the merge.
+
+Left for others: J3, the kickers', jumps' and rollers' ends.
