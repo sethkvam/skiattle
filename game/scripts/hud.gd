@@ -31,6 +31,11 @@ const BAR_W := 800.0
 const TRICK_W := 1000.0
 ## Duration in seconds that a secret building discovery banner stays visible.
 const FIND_S := 6.0
+## Which keys `trick_keys` lists: the ones that work in the rider's state (task U9). COUNT is the wait at the start, which
+## lists the snow's and the air's; NONE is down, sunk, changing over, on the mat and after the finish.
+enum Keys { NONE, COUNT, SNOW, AIR, WALL, RAIL, WEB, SKINS, FOOT, CLIMB }
+## Seconds the rider's state has to last before `trick_keys` follows it, so a hop off a curb leaves the line alone.
+const KEYS_WAIT_S := 0.25
 ## Horizontal margin in pixels between the run picker, menu notices column, and screen edge.
 const MENU_GAP := 24.0
 ## Track behind every HUD bar, and the colour of a bar's filled part. The fill stands at least 3:1 off the track, WCAG
@@ -69,10 +74,14 @@ var top_lines: VBoxContainer
 var bottom_lines: VBoxContainer
 ## Centered column inside `bottom_lines` holding progress, boost, XP, and health bars.
 var bars: VBoxContainer
-## Bottom-most keybinding legend shown across all ride modes.
+## Bottom-most keybinding legend: the keys that work in every state.
 var legend: Label
-## Profile-specific trick and mode key summary stacked directly above `legend`.
+## The keys that work in the rider's state now, stacked directly above `legend`. It keeps the room of its longest text.
 var trick_keys: Label
+## Which keys `trick_keys` lists, which it goes to next, and for how long (s) the rider has been in that state.
+var keys_shown := Keys.NONE
+var _keys_next := Keys.NONE
+var _keys_s := 0.0
 ## Two-line reserved top-column label for live air tricks and landing feedback.
 var trick: Label
 ## Bus stop prompt shown in `top_lines` during rides.
@@ -199,7 +208,7 @@ func _build_stacks(layer: Control) -> void:
 	legend = label(keys, 16, Vector2.ZERO)
 	legend.name = "Legend"
 	legend.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	legend.text = "A/D steer or lean on a rail   W tuck/push   S brake   Space jump or leave a rail   Q boost   R checkpoint   P autopilot   Tab free camera   Esc pause"
+	legend.text = legend_text()
 	keys.add_theme_constant_override("separation", legend.get_theme_constant("line_spacing"))
 
 
@@ -239,7 +248,8 @@ func covered() -> bool:
 	return false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_follow_keys(delta)
 	var up := not covered()
 	lines.visible = up
 	menu_lines.visible = up and not riding.visible
@@ -291,7 +301,8 @@ func build_trick() -> void:
 	trick_keys.name = "TrickKeys"
 	legend.get_parent().move_child(trick_keys, legend.get_index())
 	trick_keys.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	trick_keys.text = trick_keys_text()
+	trick_keys.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	show_trick_keys()
 
 
 ## Creates the top-right `positions` label directly below `speed`.
@@ -304,25 +315,118 @@ func build_positions() -> void:
 	positions.offset_top = 76
 
 
-## Returns the multi-line trick, touring, and free-ride key summary tailored to
-## the active rider profile and whether a free-ride session is active.
+## Returns the whole trick, touring, and free-ride key summary for the active rider profile and mode, as the controls
+## page lists it. The HUD itself shows only the part that works now (`keys_text()`).
 func trick_keys_text() -> String:
-	var profile: Resource = ride.profile
-	var keys := "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall   C web" % [
-			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower()]
-	if profile.deck_free:
-		keys += "\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)   On the snow: Shift manual (+W nose)"
-	if profile.skins_path != "":
+	var keys := _air_keys()
+	if ride.profile.deck_free:
+		keys += "   On the snow: Shift manual (+W nose)"
+	if ride.profile.skins_path != "":
 		keys += "\nT skins on or off: W walks uphill"
 	if ride.free_ride_mode.session:
 		keys += "\nFree-ride: G map   H heli   F out of the bindings: W/S walk, A/D turn, Space mantle or take a wall"
 	return keys
 
 
-## Refreshes `trick_keys` whenever the rider profile or free-ride state changes.
+func _air_keys() -> String:
+	var profile: Resource = ride.profile
+	return "In the air: J/L spin   I/K flip   Shift grab (+W %s, +S %s, else %s)   E ride a wall   C web%s" % [
+			profile.grab_tuck.to_lower(), profile.grab_brake.to_lower(), profile.grab_plain.to_lower(),
+			"\nU kickflip   O heelflip   M pop shove-it   N 360 shove-it (U+N a 360 flip)" if profile.deck_free else ""]
+
+
+## Returns the keys that work in state `which`, for the active rider profile and mode.
+func keys_text(which: Keys) -> String:
+	var free: bool = ride.free_ride_mode.session != null
+	match which:
+		Keys.COUNT:
+			return "%s\n%s" % [keys_text(Keys.SNOW), _air_keys()]
+		Keys.SNOW:
+			var keys := "On the snow: A/D steer   W tuck/push   S brake   Space jump (hold it to go higher and see the air keys)   C web"
+			if ride.scoring.mode == "race":
+				keys += "   Q boost"
+			if ride.profile.deck_free:
+				keys += "   Shift manual (+W nose)"
+			if ride.profile.skins_path != "" and (ride.tour_allowed or ride.active_event.is_empty()):
+				keys += "   T skins, stopped"
+			return keys + ("   F step out, stopped" if free else "")
+		Keys.AIR:
+			return _air_keys()
+		Keys.WALL:
+			return "On the wall: hold E to stay on   Space kick off"
+		Keys.RAIL:
+			return "On the rail: A/D lean   Space jump off"
+		Keys.WEB:
+			return "On the web: hold C, let go to fly off   J/L spin   I/K flip   Shift grab"
+		Keys.SKINS:
+			return "On skins: W walk uphill   A/D turn   S brake   T back to riding, stopped%s" % ("   F step out, stopped" if free else "")
+		Keys.FOOT:
+			return "On foot: W/S walk   A/D turn   Space mantle or take a wall   F back into the bindings"
+		Keys.CLIMB:
+			return "Climbing: W/S up and down   A/D along   Space let go"
+	return ""
+
+
+## Returns the keys that work in every state, for the bottom line.
+func legend_text() -> String:
+	return "%s   P autopilot   Tab free camera   Esc pause" % (
+			"G map   H heli   R nearest street or piste" if ride.free_ride_mode and ride.free_ride_mode.session else "R checkpoint")
+
+
+## The keys that work now. Holding the jump on the snow already lists the air's, so they can be read before the takeoff.
+func _keys_now() -> Keys:
+	if ride.state == ride.State.COUNT:
+		return Keys.COUNT
+	if ride.state != ride.State.RIDE:
+		return Keys.NONE
+	if ride.on_foot:
+		return Keys.CLIMB if ride.walker.mode == ride.walker.Mode.CLIMB else Keys.FOOT
+	match ride.rider.mode():
+		Rider.Mode.SNOW:
+			return Keys.AIR if ride.rider.charge > 0.0 else Keys.SNOW
+		Rider.Mode.AIR:
+			return Keys.AIR
+		Rider.Mode.WALL:
+			return Keys.WALL
+		Rider.Mode.GRIND:
+			return Keys.RAIL
+		Rider.Mode.ROPE:
+			return Keys.WEB
+		Rider.Mode.SKINS:
+			return Keys.SKINS
+	return Keys.NONE
+
+
+# Moves `trick_keys` to the keys that work now, once they have for KEYS_WAIT_S; the count's show at once.
+func _follow_keys(delta: float) -> void:
+	if trick_keys == null or ride.rider == null:
+		return
+	if not riding.visible:  # the menu, the free camera or the heli: the next ride starts afresh
+		keys_shown = Keys.NONE
+		_keys_next = Keys.NONE
+		_keys_s = 0.0
+		return
+	var now := _keys_now()
+	_keys_s = _keys_s + delta if now == _keys_next else 0.0
+	_keys_next = now
+	if now != keys_shown and (_keys_s >= KEYS_WAIT_S or now == Keys.COUNT):
+		keys_shown = now
+	trick_keys.text = keys_text(keys_shown)  # each frame: the same state lists other keys in another mode (the boost's)
+
+
+## Refreshes `trick_keys` and `legend` whenever the rider profile or free-ride state changes, and keeps `trick_keys` as tall
+## as its longest text, so the bars over it stay where they are when the keys change.
 func show_trick_keys() -> void:
-	if trick_keys:
-		trick_keys.text = trick_keys_text()
+	if trick_keys == null:
+		return
+	legend.text = legend_text()
+	trick_keys.custom_minimum_size.y = 0.0
+	var tall := 0.0
+	for which: Keys in Keys.values():
+		trick_keys.text = keys_text(which)
+		tall = maxf(tall, trick_keys.get_minimum_size().y)
+	trick_keys.custom_minimum_size.y = tall
+	trick_keys.text = keys_text(keys_shown)
 
 
 ## Displays `what` in the trick line for `seconds` physics seconds.
