@@ -11,8 +11,10 @@ A feature is a top surface swept across its width along a frame:
     as scripts/course.gd measures it), v across it to the right of the direction of travel, square to the
     line's direction over a 4 m chord (course.gd's direction_at).
 Its "profile" [[u, y], ...] is the top's engine height on the frame's axis (v = 0). A "bank" [[u, deg], ...]
-tilts the top across: y(u, v) = y(u) + v tan(bank(u)), positive rising to the right. The top reaches across
-from v = across[0] to across[1] (metres, negative on the left). Every size is in engine metres: the 3x relief
+tilts the top across: y(u, v) = y(u) + v tan(bank(u)), positive rising to the right. A berm's "camber" lays its
+ends on a street that isn't level across: {"across": [v, ...], "rows": [[u, [dy, ...]], ...]} adds dy at each v,
+straight between them both ways, and 0 on the axis. The top reaches across from v = across[0] to across[1]
+(metres, negative on the left). Every size is in engine metres: the 3x relief
 is in the ground a feature sits on, not in the feature, so a kicker is as tall as a real one.
 
 Jumps are sized by equivalent fall height (EFH, McNeil, Hubbard and Swedberg 2012): the speed into the
@@ -52,6 +54,8 @@ EFH_CLEAN = 1.5                              # m: clean up to (McNeil et al. 201
 W_CLEAN = math.sqrt(2 * G * EFH_CLEAN)       # m/s into the snow at EFH_CLEAN
 
 STEP = 0.25        # m between the points of a profile's curves
+CAMBER_STEP = 0.5  # m across between the points a berm's ends are laid on the ground at: at 1 m, a bank across
+                   # berm 4's end stands 0.17 m off it between two of them
 
 
 def load(name):
@@ -292,6 +296,9 @@ def top_y(f, u, v):
     y = profile_y(f["profile"], u)
     if "bank" in f:
         y += v * math.tan(math.radians(profile_y(f["bank"], u)))
+    if "camber" in f:
+        us, dy = zip(*f["camber"]["rows"])
+        y += float(np.interp(v, f["camber"]["across"], [np.interp(u, us, d) for d in zip(*dy)]))
     return y
 
 
@@ -472,7 +479,8 @@ def berm(name, run, s0, s1, ground, *, v, inside, width, ramp):
     rider at v, the speed the course gives there, needs no sideways grip in the line's turn: tan(bank) =
     v² / (g R), R the turn's mean radius between the ramps. Its inner edge is `inside` m inside the line, on
     the ground, and it rises across `width` m to the outside of the turn, easing in and out over `ramp` m
-    at each end."""
+    at each end. As the bank eases out, the street's own shape across the line (its height over the axis's)
+    eases in, so each end lies on the ground across its whole width and the axis's heights stay as they are."""
     u = np.arange(0.0, s1 - s0 + 1e-6, 0.5)
     t = s0 + u
     br = np.unwrap(np.radians(run.bearing(t)))
@@ -487,9 +495,17 @@ def berm(name, run, s0, s1, ground, *, v, inside, width, ramp):
     xz = run.at(t)[:, [0, 2]]
     g = ground.at(xz[:, 0], xz[:, 1])
     y = g + inside * np.tan(np.radians(np.abs(b)))
-    return {"id": name, "type": "berm", "event": "cross", "run": run.name, "frame": {"run": run.name, "s0": s0},
-            "across": [-inside, width - inside] if side > 0 else [inside - width, inside],
-            "profile": clean(zip(u, y)), "bank": clean(zip(u, b)),
+    frame = {"run": run.name, "s0": s0}
+    across = [-inside, width - inside] if side > 0 else [inside - width, inside]
+    vs = np.arange(math.ceil(across[0] / CAMBER_STEP), math.floor(across[1] / CAMBER_STEP) + 1) * CAMBER_STEP
+    vs = np.unique([across[0], *vs, across[1]])       # the axis among them
+    # Each ramp's rows, and the row past it, where the bank is whole and this is 0.
+    rows = np.convolve(ease < 1.0, [1, 1, 1], "same") > 0
+    street = np.column_stack([ground.at(*frame_xz(frame, u, v, {run.name: run}).T) for v in vs]) - g[:, None]
+    dy = np.round((1.0 - ease)[:, None] * street, 3) + 0.0
+    camber = {"across": vs.tolist(), "rows": [[float(q), d.tolist()] for q, d in zip(u[rows], dy[rows])]}
+    return {"id": name, "type": "berm", "event": "cross", "run": run.name, "frame": frame, "across": across,
+            "profile": clean(zip(u, y)), "bank": clean(zip(u, b)), "camber": camber,
             "design": {"speed_ms": v, "turn_deg": round(math.degrees(turn), 1), "radius_m": round(R, 1),
                        "bank_deg": round(bank, 1), "outside": "right" if side > 0 else "left",
                        "line_over_ground_m": round(inside * math.tan(math.radians(bank)), 2),
