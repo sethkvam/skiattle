@@ -111,6 +111,9 @@ var _dodged := []  # that obstacle: [collider id, shape index]
 var _snow := PackedFloat32Array()  # the snow's height under the line every RES, read once
 var _takeoff := PackedByteArray()  # 1 where that snow is a takeoff's (Rider.is_takeoff())
 var _model := PackedByteArray()  # 1 where it is a model's, not the terrain's
+## The share of the rider's weight that snow carries, every metre: the up part of its normal, its mean over the PLAN_STEP
+## from there. On a line across a slope it is less than the line's own pitch leaves, and the brake holds by it.
+var _load := PackedFloat32Array()
 ## The snow every RES under the line (_snow), then the terrain k m beside it for k from -BESIDE_M to BESIDE_M but 0
 ## (NAN where the rider couldn't get there from the line), and 1 in _wall where a reading is a face, no floor.
 var _beside := []
@@ -252,21 +255,23 @@ func allowed(t: float, turns := true) -> float:
 		var u := t + k * PLAN_STEP
 		if u > course.length - PLAN_STEP:
 			continue
-		v = _plan_step(v, u, _drop(u, u + PLAN_STEP), _turn(u) if turns else 0.0, _lips(u), turns, _profile)
+		v = _plan_step(v, u, _drop(u, u + PLAN_STEP), _load_at(u), _turn(u) if turns else 0.0, _lips(u), turns, _profile)
 	return v
 
 
 ## Samples per-meter course geometry for speed planning.
-## Returns [turns, pitches, lips] packed float arrays, reusable across multiple riders on
+## Returns [turns, pitches, lips, loads] packed float arrays, reusable across multiple riders on
 ## the same line (see rivals.gd's Lines.prepare()).
 func read_steps() -> Array:
 	var n: int = int(course.length) + 1
 	var turns := PackedFloat32Array()
 	var pitches := PackedFloat32Array()
 	var lips := PackedFloat32Array()
+	var loads := PackedFloat32Array()
 	turns.resize(n)
 	pitches.resize(n)
 	lips.resize(n)
+	loads.resize(n)
 	for m in n:
 		var u := float(m)
 		lips[m] = INF
@@ -275,7 +280,8 @@ func read_steps() -> Array:
 		pitches[m] = _drop(u, u + PLAN_STEP)
 		turns[m] = _turn(u)
 		lips[m] = _lips(u)
-	return [turns, pitches, lips]
+		loads[m] = _load_at(u)
+	return [turns, pitches, lips, loads]
 
 
 ## Builds the full-course backward speed plan for the given step arrays and rider profile.
@@ -285,6 +291,7 @@ func plan(steps: Array, plank: Resource) -> void:
 	var turns: PackedFloat32Array = steps[0]
 	var pitches: PackedFloat32Array = steps[1]
 	var lips: PackedFloat32Array = steps[2]
+	var loads: PackedFloat32Array = steps[3]
 	var n := turns.size()
 	var step := int(PLAN_STEP)
 	_plan.resize(n)
@@ -294,19 +301,20 @@ func plan(steps: Array, plank: Resource) -> void:
 		var v: float = _plan[m + step] if m + step < n else v_cap
 		var skim: float = _plan_skim[m + step] if m + step < n else 1000.0
 		if u <= course.length - PLAN_STEP:
-			v = _plan_step(v, u, pitches[m], turns[m], lips[m], true, plank)
-			skim = _plan_step(skim, u, pitches[m], 0.0, lips[m], false, plank)
+			v = _plan_step(v, u, pitches[m], loads[m], turns[m], lips[m], true, plank)
+			skim = _plan_step(skim, u, pitches[m], loads[m], 0.0, lips[m], false, plank)
 		_plan[m] = v
 		_plan_skim[m] = skim
 	_planned = [plank, a_lat, v_cap]
 
 
 ## Applies one PLAN_STEP backward transition using this pilot's turn and lip overrides.
-func _plan_step(v: float, u: float, pitch: float, turn: float, lip: float, turns: bool, plank: Resource) -> float:
+func _plan_step(v: float, u: float, pitch: float, load_n: float, turn: float, lip: float, turns: bool,
+		plank: Resource) -> float:
 	lip = _plan_lip(u, lip)
 	if not turns:
-		return carry_back(v, pitch, 0.0, a_lat, lip, plank)
-	return minf(carry_back(v, pitch, turn, _plan_a(u), lip, plank), v_cap)
+		return carry_back(v, pitch, load_n, 0.0, a_lat, lip, plank, plank.cda_tuck)
+	return minf(carry_back(v, pitch, load_n, turn, _plan_a(u), lip, plank, plank.cda_up), v_cap)
 
 
 ## Returns the lateral acceleration limit (m/s²) at arc length u. Overridden by rival bots.
@@ -320,12 +328,20 @@ func _plan_lip(_u: float, lip: float) -> float:
 
 
 ## Propagates a target speed v backward by PLAN_STEP under braking, turn, and lip limits.
-## pitch is the sine of the downward slope. On slopes steeper than braking can hold, speed
-## shrinks below v (floored at plank.skate_max) so braking starts earlier uphill.
-static func carry_back(v: float, pitch: float, turn: float, a: float, lip: float, plank: Resource) -> float:
+## pitch is the sine of the line's downward slope and load_n the share of the rider's weight the snow carries (_load),
+## cos θ or less. cda is the drag area (m²) the rider brakes with: cda_up, or cda_tuck on a skim's run-in, which it
+## brakes tucked. Braking takes decel + k v² off (rider.gd's _drag()) along the slope, so over d m of it the speed
+## squared, less the -decel / k it settles at, falls by e^(-2kd). The line is measured level, so a step is
+## PLAN_STEP / cos θ of slope. Where the pitch outpulls the brake and the drag at v, speed shrinks below v (floored at
+## plank.skate_max) so braking starts earlier uphill.
+static func carry_back(v: float, pitch: float, load_n: float, turn: float, a: float, lip: float, plank: Resource,
+		cda: float) -> float:
 	var cos_t := sqrt(maxf(1.0 - pitch * pitch, 0.0))
-	var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * cos_t - pitch)
-	v = sqrt(maxf(v * v + 2.0 * decel * PLAN_STEP, plank.skate_max * plank.skate_max))
+	var decel: float = Rider.G * ((plank.mu_brake + plank.mu_glide) * minf(load_n, cos_t) - pitch)
+	var k := 0.5 * Rider.RHO * cda / Rider.MASS
+	var settle := -decel / k
+	var grown := exp(2.0 * k * PLAN_STEP / maxf(cos_t, 0.1))
+	v = sqrt(maxf(settle + (v * v - settle) * grown, plank.skate_max * plank.skate_max))
 	if turn > 1e-3:
 		v = minf(v, sqrt(minf(a, EDGE_SHARE * plank.edge_hold * Rider.G * cos_t) * TURN_M / turn))
 	return minf(v, lip)
@@ -339,10 +355,16 @@ func _turn(u: float) -> float:
 	return acos(clampf(course.direction_at(u).dot(course.direction_at(ahead)), -1.0, 1.0))
 
 
-## The slowest lip speed (_lip) in the PLAN_STEP from arc length u, or INF.
+## The share of the rider's weight the snow carries over the PLAN_STEP from arc length u (_load), 1 before it is read.
+func _load_at(u: float) -> float:
+	return 1.0 if _load.is_empty() else _load[clampi(int(u), 0, _load.size() - 1)]
+
+
+## The slowest lip speed (_lip) in the PLAN_STEP from arc length u, or INF. The metre the step ends in counts, or from
+## between two metres a lip at the step's end would first count in the next step, up to 1 m past it.
 func _lips(u: float) -> float:
 	var lip := INF
-	for m in range(int(u), mini(int(u + PLAN_STEP), _lip.size())):
+	for m in range(int(u), mini(ceili(u + PLAN_STEP), _lip.size())):
 		lip = minf(lip, _lip[m])
 	return lip
 
@@ -593,6 +615,8 @@ func _read_snow(r) -> void:
 	_model.resize(n)
 	var wall := PackedByteArray()
 	wall.resize(n)
+	var up := PackedFloat32Array()  # the up part of the snow's normal
+	up.resize(n)
 	var steep := cos(r.floor_max_angle)
 	var pts := PackedVector3Array()
 	pts.resize(n)
@@ -602,11 +626,13 @@ func _read_snow(r) -> void:
 		pts[i] = p
 		var y := -INF
 		wall[i] = 0
+		up[i] = 1.0
 		if terrain:
 			var h: float = terrain.data.get_height(p)
 			if not is_nan(h):
 				y = h
-				wall[i] = 1 if _facet_y(terrain, p, corners) < steep else 0
+				up[i] = _facet_y(terrain, p, corners)
+				wall[i] = 1 if up[i] < steep else 0
 		# From just over the snow, so as not to read a roof the line runs under.
 		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40.0,
 				r.collision_mask, skip)
@@ -618,8 +644,17 @@ func _read_snow(r) -> void:
 			_takeoff[i] = 1 if Rider.is_takeoff(hit.collider) else 0
 			if hit.collider != terrain:
 				_model[i] = 1
-				wall[i] = 1 if hit.normal.y < steep else 0
+				up[i] = hit.normal.y
+				wall[i] = 1 if up[i] < steep else 0
 		_snow[i] = y if y > -INF else p.y - Course.LINE_OVER_M
+	_load.resize(int(course.length) + 1)
+	for m in _load.size():
+		var a := int(m / RES)
+		var b := mini(a + int(PLAN_STEP / RES), n)
+		var sum := 0.0
+		for i in range(a, b):
+			sum += up[i]
+		_load[m] = sum / (b - a)
 	_beside = [_snow]
 	_wall = [wall]
 	if terrain:
