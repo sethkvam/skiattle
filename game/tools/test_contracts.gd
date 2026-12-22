@@ -46,6 +46,7 @@ const BRAKE_CASES := [[30.0, 0.0], [40.0, 0.0], [30.0, 40.0]]  # [° the line fa
 const BRAKE_FROM_M := 10.0  # m down the slope the braking starts ...
 const BRAKE_M := 40.0  # ... and m on from there that the plan's limit stands
 const BRAKE_FOOT_M := 130.0  # m from the top of the course to the foot of the slope, 120 m of it
+const BRAKE_S := 16.0  # s to get to the limit or to a stop short of it: under the limit early, skis creep on at 1 m/s
 const TURN_R := [20.0, 60.0]  # m, the radius of each test turn, 90° round
 const TURN_OUT_M := 1.0  # m outside the line a turn may run before it has skidded past the plan
 const END_LINE_M := 200.0  # m of the end claim's straight line: past PLAN_M, so allowed() starts from the table on it too
@@ -425,15 +426,15 @@ func _braking(prof: Resource) -> void:
 				break
 			limit += 1.0
 		var t_lim := float(m)
-		var ride := await _brake_ride(r, c, ap, t0, entry, t_lim, limit, 8.0)
+		var ride := await _brake_ride(r, c, ap, t0, entry, t_lim, limit, BRAKE_S)
 		var plan_m := t_lim - t0
 		var text := "from %.1f m/s, allowed %.0f m/s %.0f m on: there at %.1f m/s" % [entry, limit, plan_m, ride.at]
 		if ride.stopped:  # braked to a stop short of it: slower than allowed
 			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: stopped %.1f m short of it, braking (%.2f m/s)" % [
 					entry, limit, plan_m, t_lim - ride.s, ride.v]
 		elif ride.at == INF:
-			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: never there in 8 s, %.1f m short at %.1f m/s, %d falls" % [
-					entry, limit, plan_m, t_lim - ride.s, ride.v, ride.falls]
+			text = "from %.1f m/s, allowed %.0f m/s %.0f m on: never there in %.0f s, %.1f m short at %.1f m/s, %d falls" % [
+					entry, limit, plan_m, BRAKE_S, t_lim - ride.s, ride.v, ride.falls]
 		if entry > limit:
 			text += ", down to it in %s of the plan's %.0f m" % [("%.1f m" % (ride.slow_at - t0)) if ride.slow_at < INF else "never", plan_m]
 		_report("brake", case, prof, ride.at <= limit, limit - ride.at, "m/s", text + ", at most %.1f m off the line" % ride.off)
@@ -785,12 +786,14 @@ func _rivals(ap, prof: Resource, case: String) -> void:
 	var bot = Rivals.Bot.new(ap.course)
 	bot._snow = ap._snow
 	bot._lip = ap._lip
+	bot._load = ap._load
 	bot._profile = prof
 	bot.plan(bot.read_steps(), prof)
 	var floored = Autopilot.new(ap.course)
 	floored._profile = prof
 	floored._snow = ap._snow
 	floored._lip = ap._lip.duplicate()
+	floored._load = ap._load
 	for m in floored._lip.size():
 		floored._lip[m] = maxf(floored._lip[m], Rivals.LIP_MIN_MS)
 	var worst := 0.0
