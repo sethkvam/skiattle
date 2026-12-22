@@ -1,10 +1,10 @@
 # W2: The web's views: a trunk in the capture, a wall in the chase camera
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: Game mode
 Needs: -
-Branch: -
+Branch: night/W2-the-web-s-views-a-trunk
 
 ## Task
 
@@ -49,6 +49,9 @@ camera check). The chase camera follows every ride, so `capture.gd -- --riders`,
 - [x] The chase camera check fails on `main` as it stands at the second site, and the PR shows that output and the surface
       the ray met.
 - [x] `test_web.gd` and `capture_riders` pass with no check dropped, and `tools/validate.sh` passes.
+- [x] Headless, at 12 and at 60 frames a second, every view from beside is drawn on the tick its eye was chosen, with the
+      figure (head, chest, shins) and the first 2 m of its web in the frame on clear rays, and nothing nearer than the figure
+      over 10 % of it; a view with no clear eye, or with no web holding the rider, isn't saved and the run says so.
 - [ ] A person looks at `capture_ride.gd`'s web frames at 1920 × 1080 on a display: the views from beside show the rider on the
       web, and the chase camera's after the second swing shows the rider, not the wall.
 
@@ -100,3 +103,27 @@ the web's anchor, say, or the share of the frame that is near geometry), and a s
 moves or is skipped and says so. The desktop's trees differ from the Mac's (it rebuilt on a newer OSM extract), which
 may be why the Mac's headless runs took the other side here. The chase camera's look-round, and whether its cut to a
 clear spot feels right riding past walls and trees, is still the owner's to judge by playing.
+
+### 2026-12-22
+
+The second pass, for the views from beside only; the chase camera is as it was. Two faults, both in `capture_ride.gd`:
+
+- **The picture was drawn after the rider had moved on.** `_beside()` chose its eye on one tick and shot at least three
+  frames later. Headless at 12 frames a second the rider was 4.07 m past the frame's middle by then (2.59 m at 20, 1.11 m at
+  60), in a frame 5.2 m to each side, and the second site's web had let go after 3.02 s, as the desktop reported. That is the
+  rider at the left edge, and the frame with no web. The game now stops from the choice of the eye to the picture.
+- **One ray to the chest said little of the frame.** The views from beside now use G16's frame check (`_framed()`): the
+  figure's head, chest and shins and 2 m of its web in the frame on clear rays, both ways since walls have one side, and
+  nothing nearer than the figure over 10 % of the frame or of its middle half. 40 eyes are tried where there were 8.
+
+The second swing's view at 3.0 s is now at 1.6 s: at 3.1 s, with the rider against the wall, none of the 40 eyes is clear.
+All 16 views from beside are clear headless, from the same eyes at 12 and 60 frames a second, and G16's 38 views take the
+same eyes as before. The frames were also ray-cast headless with the figure and the web drawn over them, which showed one
+eye inside a building (the climb's) before the rays went both ways.
+
+For a person, at 1920 × 1080 on a display: `capture_ride.gd -- web`. `ride_web_0_1.2s_beside.png`,
+`ride_web_0_3.0s_beside.png`, `ride_web_1_1.2s_beside.png` and `ride_web_1_1.6s_beside.png` should each show the whole rider
+in the middle with the web running from the hand. The run no longer writes `ride_web_1_3.0s_beside.png`; one in the folder is
+from an older run. The desktop's trees differ, so its eyes may too. If a line says `NOT CLEAR` or `SKIPPED`, send that line.
+Still the owner's to judge by playing: whether the chase camera's look-round, and its cut to a clear spot, feel right riding
+past walls and trees.
