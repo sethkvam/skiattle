@@ -1,10 +1,10 @@
 # I20: Drag in the plan's braking
 
 State: open
-Status: blocked
+Status: ready-for-agent
 Lane: Rider
 Needs: I14
-Branch: -
+Branch: night/I20-drag-in-the-plan-s-braking
 
 ## Task
 
