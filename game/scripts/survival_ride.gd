@@ -186,8 +186,8 @@ static func check_ms(left: float) -> float:
 	return minf(CHECK_MS, sqrt(2.0 * CHECK_A * maxf(left - STOP_SHORT_M, 0.0)))
 
 
-## What the brake and the glide take off a rider on [param profile] (m/s²), g (μ cos θ − sin θ) as
-## [code]Autopilot.carry_back()[/code] reckons it, the plank straight down a pitch that falls [param drop] metres in
+## What the brake and the glide take off a rider on [param profile] (m/s²), g (μ cos θ − sin θ), the part of
+## [code]Autopilot.carry_back()[/code]'s braking that isn't the air's, on snow that falls only along the line, the plank straight down a pitch that falls [param drop] metres in
 ## [param left] horizontal metres. Below zero the rider speeds up, where the pitch is steeper than atan μ: 34° on
 ## skis and the boards, 21° on the snowskate.
 static func brake_a(profile: Resource, drop: float, left: float) -> float:

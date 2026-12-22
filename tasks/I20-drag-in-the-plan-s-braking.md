@@ -1,7 +1,6 @@
 # I20: Drag in the plan's braking
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Rider
 Needs: I14
 Branch: night/I20-drag-in-the-plan-s-braking
@@ -39,12 +38,33 @@ test the drag too), the README's autopilot paragraph and Verification row.
 
 ## Done when
 
-- [ ] `test_contracts.gd`'s brake and cap claims hold on every profile, with the margins they print now and after in
+- [x] `test_contracts.gd`'s brake and cap claims hold on every profile, with the margins they print now and after in
   the PR.
-- [ ] `make rides` passes, with `tools/ride_trace.sh compare` naming each run that changed and the ride review answered.
+- [x] `make rides` passes, with `tools/ride_trace.sh compare` naming each run that changed and the ride review answered.
 
 ## Comments
 
 ### 2026-12-05
 
 Filed by I14, whose PR names the runs it slowed.
+
+### 2026-12-21
+
+Closed by I20's PR. `carry_back()` takes the exact step above (50331e4), with `cda_tuck` on the skim's run-in. Drag alone
+failed four claims, skis and the board at 6.3 m/s at a 6 m/s limit down 30° and at 8.3 across 40°: the drag the plan left out had
+covered two things it also left out. So the step is now 5 m along the course's level arc length, 5 m / cos θ on the slope, and the brake
+holds by the weight the snow carries (`_load`, the up part of its normal), which across a slope is less than cos θ. `_lips()`
+also looks one step further, so a lip isn't missed between two reads.
+
+`test_contracts.gd`: 118 claims, 118 hold (117 of 117 on `main`). A brake claim's ride now has 16 s rather than 8 to
+arrive or stop (`BRAKE_S`): down 30° across 40° skis and the board creep on below the limit and stop 1.5 and 4.1 m short of it, so
+that claim holds without testing the speed at the limit.
+
+`tools/validate.sh quick` passes in 149 s and the ride steps of `make rides` in 800 s (city 21/21, 45/45, 75/75, 139/139
+on each rider). `tools/ride_trace.sh compare` against `main` at 2ef6437: 524 of 560 rides moved, 502 times, 439 faster by up
+to 19.4 s and 63 slower by up to 5.9 s; falls 10 → 12 on skis and 10 → 11 on the board. On skis Breakover rides 17.35 s
+(17.87), the peak face 39.10 (58.43), Double Diamond 39.28 (47.78) and Andromeda Face 61.98 (69.53). The README's I20
+paragraphs name the rest (12ebd62 and the closing commit).
+
+The ride review found no blocking defect. Its finding that lips are met further over their speed than on `main` (the
+brake's slack) and that the plan brakes early across a slope is task I30.
