@@ -113,6 +113,14 @@ vec3 pr_fresh(vec3 c) {
 	return mix(vec3(1.0), PR_SNOW / max(c, vec3(0.2)), 0.72);
 }
 
+// A wood of snowy firs from so far off that a crown is a few pixels: dark, with the snow on it in clumps. `px` is a pixel's
+// size on the ground, metres.
+vec3 pr_far_forest(vec2 p, float px) {
+	float crowns = mix(surface_noise(p / 7.0), 0.5, smoothstep(3.0, 9.0, px));
+	float stands = surface_noise(p / 60.0) * 0.6 + surface_noise(p / 23.0) * 0.4;
+	return mix(vec3(0.022, 0.036, 0.030), PR_SNOW, clamp(0.17 + (crowns - 0.5) * 0.40 + (stands - 0.5) * 0.30, 0.02, 0.8));
+}
+
 // x how much of the forest floor shows through the snow at p, y the light and dark of it.
 vec2 pr_litter(vec2 p, float height) {
 	float patch_ = surface_noise(p * 0.33) * 0.55 + surface_noise(p * 1.1 + 9.0) * 0.45;

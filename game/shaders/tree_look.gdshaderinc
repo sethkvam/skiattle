@@ -6,6 +6,11 @@ const vec3 TREE_SNOW = vec3(0.84, 0.87, 0.92);
 
 varying float needles;   // 1 on needles, which let light through; 0 on bark and snow
 
+/** Height of salt water. A tree whose foot is well under it is a boat or a pile that the lidar caught, and is drawn as piles. */
+uniform float sea_level = -1e6;
+const float SEABED_M = 2.0;    // this far under and more
+const float PILE_M = 4.2;      // what stands out of the water
+
 // A number for a tree from where it stands, in eighths of a metre: the same in every drawing of it.
 uint tree_seed(vec3 foot) {
 	uvec2 q = uvec2(ivec2(floor(foot.xz * 8.0)));

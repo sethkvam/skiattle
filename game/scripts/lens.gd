@@ -31,7 +31,7 @@ var sun_up := true            # false: no sun to cast a contact shadow
 var rim := PackedColorArray() # the horizon's 32 colours, clockwise from the sun
 var haze_per_m := 2.0e-5      # extinction of the haze at sea level
 var air_per_m := 1.4e-5       # and of clear air, in blue
-var haze_height := 700.0      # m over which each thins to 1/e
+var haze_height := 1000.0     # m over which each thins to 1/e
 var air_height := 8000.0
 var sea_level := 0.0
 var sun_in_haze := 0.35
@@ -136,13 +136,31 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		_linear = _sampler(RenderingDevice.SAMPLER_FILTER_LINEAR)
 	_n += 1
 	var cam := scene.get_cam_transform()
-	var lens := scene.get_cam_projection()
+	var lens := _upright(scene.get_cam_projection())
 	_pack(cam, lens, size)
 	if _stage == STAGE_CONTACT:
 		_contact_shadows(buffers, size)
 	else:
 		_air_and_blur(buffers, size)
 	_prev_clip = lens * Projection(cam.affine_inverse())
+
+
+# The projection as the camera has it: the renderer hands over one with y down and this frame's anti-aliasing offset in it.
+static func _upright(lens: Projection) -> Projection:
+	if lens.y.y < 0.0:
+		for column in 4:
+			lens[column].y = -lens[column].y
+	lens.z.x = 0.0
+	lens.z.y = 0.0
+	return lens
+
+
+# How near and how far it sees. The renderer's depth runs from 1 at the near plane to 0 at the far one, which leaves
+# near over far, a millionth here, where a plain projection has -1.
+static func _reach(lens: Projection) -> Vector2:
+	if lens.z.z < -0.5:
+		return Vector2(lens.get_z_near(), lens.get_z_far())
+	return Vector2(lens.w.z / (1.0 + lens.z.z), lens.w.z / maxf(lens.z.z, 1e-8))
 
 
 func _contact_shadows(buffers: RenderSceneBuffersRD, size: Vector2i) -> void:
@@ -237,7 +255,8 @@ func _pack(cam: Transform3D, lens: Projection, size: Vector2i) -> void:
 		for column in 4:
 			for row in 4:
 				v.append(m[column][row])
-	v.append_array([lens.x.x, lens.y.y, lens.get_z_near(), lens.get_z_far(),
+	var reach := _reach(lens)
+	v.append_array([lens.x.x, lens.y.y, reach.x, reach.y,
 			size.x, size.y, 1.0 / size.x, 1.0 / size.y,
 			sun.x, sun.y, sun.z, 1.0 if sun_up else 0.0,
 			haze_per_m, air_per_m, haze_height, air_height,

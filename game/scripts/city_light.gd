@@ -71,14 +71,14 @@ const WINTER := {
 ## that faces it a radiance of E, so 3.6 at 28 degrees is 1.7 on level snow beside a sky of 0.55.
 const LIGHTS := {
 	"day": {"photo": "day", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
-			"env": {"tonemap_exposure": 0.95, "fog_density": 1.2e-5}, "haze": 1.6e-5, "air": 1.6e-5,
+			"env": {"tonemap_exposure": 0.85, "fog_density": 1.5e-5}, "haze": 2.0e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
 	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
 	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0,
-			"env": {"tonemap_exposure": 1.0, "fog_density": 5.0e-5}, "haze": 5.0e-5, "air": 1.6e-5,
+			"env": {"tonemap_exposure": 1.0, "fog_density": 2.4e-5}, "haze": 3.2e-5, "air": 1.6e-5,
 			"sun": {"visible": false}},
 	"morning": {"photo": "morning", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
-			"env": {"tonemap_exposure": 0.9, "fog_density": 2.0e-5}, "haze": 3.5e-5, "air": 1.6e-5,
+			"env": {"tonemap_exposure": 0.8, "fog_density": 2.6e-5}, "haze": 3.6e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
 	"overcast": {"photo": "overcast", "sky": 0.9, "disk": 0.0,
@@ -87,7 +87,7 @@ const LIGHTS := {
 }
 ## The ski areas' own light, a clear mountain day, whatever the setting says.
 const MOUNTAIN := {"photo": "mountain", "sky": 0.6, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
-		"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-5}, "haze": 8.0e-6, "air": 1.6e-5,
+		"env": {"tonemap_exposure": 0.72, "fog_density": 1.0e-5}, "haze": 8.0e-6, "air": 1.6e-5,
 		"sun": {"light_color": Color(1.0, 0.955, 0.88), "light_energy": 3.8}}
 ## The share of what falls on the ground that the snow sends back up to the undersides of things: an albedo of 0.8 (aged
 ## snow, Warren 1982), less the half of a town that is wall, street or in shadow.
