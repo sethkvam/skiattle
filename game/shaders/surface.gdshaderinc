@@ -1,0 +1,52 @@
+// What the photographed materials share (task V18): the scanned surfaces of pipeline/59_surfaces.py, snow lying on what
+// faces up, and the light on all of it. A shader includes this before its fragment() and lit.gdshaderinc after it, and
+// writes `lit_specular` in fragment().
+#include "res://shaders/sunlight.gdshaderinc"
+
+global uniform sampler2DArray surface_colour : filter_linear_mipmap_anisotropic, repeat_enable;
+global uniform sampler2DArray surface_form : filter_linear_mipmap_anisotropic, repeat_enable;
+// The radiance of a level white surface under the sky alone (scripts/city_light.gd): how bright what isn't seen is.
+global uniform vec3 skylight;
+
+// The layers of 59_surfaces.py, and the metres each covers.
+const int BRICK_OLD = 0;
+const int BRICK = 1;
+const int CONCRETE = 2;
+const int SANDSTONE = 3;
+const int PLASTER = 4;
+const int SIDING = 5;
+const int ROCK = 6;
+const int BARK_PINE = 7;
+const int BARK = 8;
+const float LAYER_M[9] = {1.05, 1.05, 3.0, 2.2, 3.0, 2.4, 4.0, 1.0, 1.0};
+
+varying float lit_specular;  // fragment()'s SPECULAR, which light() can't read
+
+// The colour a layer multiplies a material's own by, 1 on the mean.
+vec3 surface_ratio(vec2 m, int layer) {
+	vec3 c = texture(surface_colour, vec3(m / LAYER_M[layer], float(layer))).rgb;
+	return c * c * 4.0;
+}
+
+// xy the surface's lean along the two axes `m` is measured on, z its roughness.
+vec3 surface_lean(vec2 m, int layer) {
+	vec3 f = texture(surface_form, vec3(m / LAYER_M[layer], float(layer))).rgb;
+	vec2 xy = f.xy * 2.0 - 1.0;
+	return vec3(xy / sqrt(max(1.0 - dot(xy, xy), 0.05)), f.z);
+}
+
+float surface_hash(vec2 p) {
+	uvec2 q = uvec2(ivec2(floor(p)));
+	uint h = q.x * 1597334677u ^ q.y * 3812015801u;
+	h = (h ^ (h >> 16u)) * 2246822519u;
+	h ^= h >> 13u;
+	return float(h >> 8u) * (1.0 / 16777216.0);
+}
+
+float surface_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(surface_hash(i), surface_hash(i + vec2(1.0, 0.0)), f.x),
+			mix(surface_hash(i + vec2(0.0, 1.0)), surface_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}

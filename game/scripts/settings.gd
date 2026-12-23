@@ -61,7 +61,11 @@ const OPTIONS := {
 	"shadow_distance": [1000.0, 1500.0, 2000.0, 3000.0, 5000.0],
 	"ao": ["off", "low", "medium", "high"],
 	"ssil": [false, true],
-	"sky": ["procedural", "physical"],
+	"air": ["simple", "full", "lit"],
+	"contact_shadows": [false, true],
+	"reflections": ["off", "low", "high"],
+	"bloom": [false, true],
+	"motion_blur": ["off", "low", "high"],
 	"light": ["day", "dusk", "morning", "overcast"],
 	"volume_master": VOLUMES,
 	"volume_effects": VOLUMES,
@@ -79,13 +83,17 @@ const MUTED_DB := -80.0
 ## Graphics setting bundles for each named preset.
 const PRESETS := {
 	"low": {"render_scale": 0.67, "upscaler": "fsr", "msaa": "off", "taa": false, "screen_aa": "fxaa",
-			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "sky": "procedural", "light": "day"},
+			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "air": "simple",
+			"contact_shadows": false, "reflections": "off", "bloom": false, "motion_blur": "off", "light": "day"},
 	"medium": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": false, "screen_aa": "off",
-			"shadows": "medium", "shadow_distance": 3000.0, "ao": "off", "ssil": false, "sky": "procedural", "light": "day"},
+			"shadows": "medium", "shadow_distance": 3000.0, "ao": "off", "ssil": false, "air": "simple",
+			"contact_shadows": false, "reflections": "off", "bloom": true, "motion_blur": "off", "light": "day"},
 	"high": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": false, "screen_aa": "off",
-			"shadows": "high", "shadow_distance": 3000.0, "ao": "medium", "ssil": false, "sky": "physical", "light": "dusk"},
+			"shadows": "high", "shadow_distance": 3000.0, "ao": "medium", "ssil": false, "air": "full",
+			"contact_shadows": true, "reflections": "low", "bloom": true, "motion_blur": "low", "light": "dusk"},
 	"ultra": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": true, "screen_aa": "off",
-			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "sky": "physical", "light": "dusk"},
+			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "air": "lit",
+			"contact_shadows": true, "reflections": "high", "bloom": true, "motion_blur": "high", "light": "dusk"},
 }
 ## Directional shadow quality tiers: atlas size in pixels, cascade split mode, normalized cascade
 ## split distances, split blending, soft filter quality, and solar angular diameter in degrees
@@ -124,10 +132,10 @@ const AO := {
 	"medium": {"quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM, "half": true},
 	"high": {"quality": RenderingServer.ENV_SSAO_QUALITY_HIGH, "half": false},
 }
-## PhysicalSkyMaterial parameters tuned for a clear winter day (turbidity 3 on the Preetham scale)
-## and scaled by 3.8x so upward-facing sky irradiance matches the procedural sky in environment.tres
-## (0.055 raw linear cosine-weighted luminance vs 0.210 for the procedural sky).
-const PHYSICAL_SKY := {"turbidity": 3.0, "energy_multiplier": 3.8}
+## Steps a screen-space reflection takes, and whether it is traced at half the resolution.
+const REFLECTIONS := {"low": {"steps": 32, "half": true}, "high": {"steps": 96, "half": false}}
+## How much of the shutter's travel (`lens.gd`) each choice of motion blur draws.
+const MOTION_BLUR := {"off": 0.0, "low": 0.5, "high": 1.0}
 ## SSAO sampling radius in metres, sized around building eaves, decks, and tree crowns.
 const AO_RADIUS_M := 2.0
 ## SSAO darkening intensity applied to ambient sky light (direct sunlight is unaffected).
@@ -158,7 +166,6 @@ var load_status := ""
 var sun := {}
 
 var _window_applied := {}
-var _physical_sky: Sky
 
 
 func _ready() -> void:
@@ -252,7 +259,10 @@ static func read_file(p: String) -> Dictionary:
 	if not (d is Dictionary and d.get("values") is Dictionary):
 		return {"values": v, "status": "unreadable"}
 	var named = d.get("preset")
-	v.light = PRESETS[named].light if named is String and PRESETS.has(named) else "day"
+	if named is String and PRESETS.has(named):
+		v = preset_values(named)  # for the settings added since the file was saved
+	else:
+		v.light = "day"
 	for key in OPTIONS:
 		var i := option_index(key, d.values.get(key))
 		if i >= 0:
@@ -325,9 +335,18 @@ func apply() -> void:
 	RenderingServer.environment_set_ssao_quality(ao.quality, ao.half, 0.5, 2, AO_FADE_M[0], AO_FADE_M[1])
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4,
 			AO_FADE_M[0], AO_FADE_M[1])
+	RenderingServer.environment_set_ssr_half_size(REFLECTIONS.get(values.reflections, REFLECTIONS.low).half)
+	vp.use_debanding = true
 	for child in get_tree().root.get_children():
 		apply_map(child)
 	changed.emit()
+
+
+## What the lens (`scripts/lens.gd`, through `city_light.gd`) draws on the current settings: `contact` shadows, the `air` as
+## a pass of its own and not the engine's fog, whether that air is `lit` by the lamps and the sun, `bloom` and `blur`.
+func lens() -> Dictionary:
+	return {"contact": values.contact_shadows, "air": values.air != "simple", "lit": values.air == "lit", "bloom": values.bloom,
+			"blur": MOTION_BLUR[values.motion_blur]}
 
 
 func _apply_window() -> void:
@@ -392,7 +411,7 @@ func apply_map(root: Node) -> void:
 	if root.has_method("set_facade_detail"):
 		root.set_facade_detail(facade_detail())
 	if city_light:
-		city_light.apply(values.light, wants_light_effects(values))
+		city_light.apply(values.light, wants_light_effects(values), lens())
 
 
 # A map's snow surface, Seattle's or a ski area's, follows the preset: attached on High and Ultra, detached on Low and
@@ -425,25 +444,17 @@ func _apply_sun(light: DirectionalLight3D, map_key: String) -> void:
 
 
 func _apply_environment(env: Environment) -> void:
-	if not env.has_meta("procedural_sky"):
-		env.set_meta("procedural_sky", env.sky)  # cache environment.tres's procedural sky
-	env.sky = physical_sky() if values.sky == "physical" else env.get_meta("procedural_sky")
 	env.ssao_enabled = values.ao != "off"
 	env.ssao_radius = AO_RADIUS_M
 	env.ssao_intensity = AO_INTENSITY
 	env.ssao_light_affect = 0.0
 	env.ssil_enabled = values.ssil
-
-
-## Returns the shared PhysicalSky resource (Rayleigh and Mie scattering), creating it on first use.
-func physical_sky() -> Sky:
-	if _physical_sky == null:
-		var mat := PhysicalSkyMaterial.new()
-		mat.turbidity = PHYSICAL_SKY.turbidity
-		mat.energy_multiplier = PHYSICAL_SKY.energy_multiplier
-		_physical_sky = Sky.new()
-		_physical_sky.sky_material = mat
-	return _physical_sky
+	env.ssr_enabled = values.reflections != "off"
+	if env.ssr_enabled:
+		env.ssr_max_steps = REFLECTIONS[values.reflections].steps
+		env.ssr_fade_in = 0.05
+		env.ssr_fade_out = 2.0
+		env.ssr_depth_tolerance = 0.6
 
 
 # Applies settings to a newly entered root child on the next idle frame once all children are ready.
