@@ -64,7 +64,7 @@ void vertex() {
 }
 
 void fragment() {
-	float at = dither_at(FRAGCOORD.xy);
+	float at = dither_at(FRAGCOORD.xy, 0);
 	if (at < keep.x || at >= keep.y) {
 		discard;
 	}
@@ -106,7 +106,7 @@ void fragment() {
 			cover *= 1.0 - smoothstep(0.50, 0.62, surface_noise(blossom_m * 1.7) * 0.6 + surface_noise(blossom_m.yx * 4.1 + 9.0) * 0.4);
 			cover *= smoothstep(0.8, 2.4, length(VERTEX));
 		}
-		if (cover < mix(0.32, 0.05, fine) + mix(0.22, 0.90, fine) * fract(at * 7.0)) {
+		if (cover < mix(0.32, 0.05, fine) + mix(0.22, 0.90, fine) * dither_at(FRAGCOORD.xy, 1)) {
 			discard;
 		}
 		vec3 form = texture(sprays_form, on).rgb;
