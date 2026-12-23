@@ -23,6 +23,10 @@ const TREE_RANGE := 2600.0
 ## 15.2 ms a frame on an M3 Pro, over the 14 ms aim, and takes 13.7 at this one (README, "The winter pass").
 const CROWN_REACH := {"crystal": 0.6}
 
+## What this map changes of `snow_surface.gd`'s `PARAMS`: its trees are drawn out to `TREE_RANGE`, so the paint that stands
+## for a wood waits until there, and its steep ground is rock.
+var snow_params := {"pr_woods_m": Vector2(2250, 2850), "pr_crags": 1.0}
+
 
 func _ready() -> void:
 	var painted := Look.painted({"snow": 1.0})
@@ -39,7 +43,9 @@ func _ready() -> void:
 		else:
 			mi.material_override = painted
 			if String(mi.name).begins_with("lodges"):
-				Lodges.dress(mi, painted)
+				var boards := Look.painted({"snow": 1.0, "warm_grain": Look.Grain.SIDING})
+				mi.material_override = boards
+				Lodges.dress(mi, boards)
 			elif String(mi.name).begins_with("lift_towers"):
 				Lodges.dress_lifts(mi, painted)
 	WinterTrees.dress($Trees)

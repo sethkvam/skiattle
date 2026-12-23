@@ -45,14 +45,39 @@ void fragment() {
 	float rough = smoothstep(0.02, 0.22, steep);  // lowland is smooth, mountains are cut
 	vec2 lean = (vec2(wide.x, -wide.y) + near_lean * 0.7) * mix(0.25, 1.0, rough);
 	float hollow = (0.5 - wide.z) + (0.5 - near.z) * 0.7;
-	n = normalize(n + vec3(-lean.x, 0.0, -lean.y) * -0.9);
+	// A face too steep to be drawn on from above is cut from the side: buttresses and gullies, and beds of rock that dip
+	// across it, with a ledge of snow on each.
+	float cliff = smoothstep(0.16, 0.42, steep);
+	float ledge = 0.0;
+	float crack = 0.5;
+	if (cliff > 0.0) {
+		vec2 out_ = normalize(n.xz + vec2(1e-4));
+		vec2 on = abs(out_.x) > abs(out_.y) ? vec2(at.z * sign(out_.x), at.y) : vec2(-at.x * sign(out_.y), at.y);
+		vec3 along = abs(out_.x) > abs(out_.y) ? vec3(0.0, 0.0, sign(out_.x)) : vec3(-sign(out_.y), 0.0, 0.0);
+		vec3 cut = surface_lean(on * vec2(4.6, 2.3), PEAKS);
+		vec3 fine = surface_lean(TURN * on * 15.0, PEAKS);
+		vec2 way = cut.xy * 1.1 + (transpose(TURN) * fine.xy) * 0.8;
+		float dip = on.y + on.x * 0.22 + (surface_noise(on / 170.0) - 0.5) * 120.0 + (surface_noise(on / 37.0) - 0.5) * 26.0;
+		float px = max(fwidth(dip), 1e-3);
+		float bed = fract(dip / 46.0);
+		float seen = clamp(46.0 / (px * 5.0) - 0.4, 0.0, 1.0);
+		float deep = surface_noise(vec2(floor(dip / 46.0) * 7.7, on.x / 60.0)) * 0.42 - 0.06;
+		ledge = smoothstep(deep, deep - 0.10, bed) * seen * smoothstep(0.75, 0.45, steep);
+		crack = fine.z * 0.5 + cut.z * 0.5;
+		n = normalize(mix(n + vec3(-lean.x, 0.0, -lean.y) * -0.9, n - (along * way.x + vec3(0.0, way.y, 0.0)) * 0.9, cliff));
+		hollow = mix(hollow, (0.5 - cut.z) * 1.4 + (0.5 - fine.z) * 0.8, cliff);
+	} else {
+		n = normalize(n + vec3(-lean.x, 0.0, -lean.y) * -0.9);
+	}
 	// The colour map's own mix of forest and snow, 0 to 1, broken into stands and clearings.
 	float white = clamp((dot(c, vec3(0.333)) - 0.04) / 0.80, 0.0, 1.0);
 	float stands = surface_noise(at.xz / 640.0) * 0.5 + surface_noise(TURN * at.xz / 210.0) * 0.3 + (0.5 - hollow) * 0.4;
 	float open = smoothstep(stands - 0.16, stands + 0.16, white * 1.25 - 0.10);
 	vec3 trees = mix(FOREST, WHITE, 0.13 + 0.12 * surface_noise(at.xz / 90.0));
 	float bare = smoothstep(0.42, 0.62, 1.0 - n.y + (0.5 - hollow) * 0.10 - 0.06) * smoothstep(0.55, 0.9, white);
-	vec3 ground = mix(WHITE, STONE * mix(0.7, 1.3, near.z), bare);
+	bare *= 1.0 - ledge * 0.9;
+	vec3 stone = STONE * mix(0.7, 1.3, near.z) * mix(1.0, mix(0.45, 1.45, crack), cliff);
+	vec3 ground = mix(WHITE, stone, bare);
 	ALBEDO = lake ? vec3(0.05, 0.08, 0.10) : mix(trees, ground, open);
 	NORMAL = normalize((VIEW_MATRIX * vec4(lake ? vec3(0.0, 1.0, 0.0) : n, 0.0)).xyz);
 	ROUGHNESS = lake ? 0.35 : 0.92;

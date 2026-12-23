@@ -195,7 +195,7 @@ void fragment() {
 		}
 		shade *= mix(0.62, 1.0, smoothstep(0.0, 0.9, UV2.y - p.y));
 		// Snow blown against the foot of the wall.
-		float blown = smoothstep(0.9, -0.3, p.y - 0.35 - surface_noise(vec2(p.x * 0.8, wall_id * 90.0)) * 0.7 - (surface_noise(p * 14.0) - 0.5) * 0.7 * fine);
+		float blown = smoothstep(0.9, -0.3, p.y - 0.05 - surface_noise(vec2(p.x * 0.8, wall_id * 90.0)) * 0.7 - (surface_noise(p * 14.0) - 0.5) * 0.7 * fine);
 		base = mix(base, WHITE, blown * blown * 0.9 * (1.0 - dark_glass));
 	}
 	ALBEDO = base;

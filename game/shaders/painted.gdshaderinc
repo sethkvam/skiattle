@@ -10,7 +10,8 @@ uniform float metallic = 0.0;
 uniform float specular = 0.5;
 uniform vec3 glow : source_color = vec3(0.0);
 uniform float glow_energy = 0.0;
-uniform int grain = -1;                // a layer of surface.gdshaderinc, or -1: concrete for the greys and plaster for the rest
+uniform int grain = -1;                // a layer of surface.gdshaderinc, or -1: concrete for the greys and `warm_grain` for the rest
+uniform int warm_grain = 4;            // plaster
 uniform float grain_scale = 1.0;       // on the layer's own size
 uniform float grain_amount = 1.0;
 uniform float moves = 0.0;             // 1: the grain sticks to the thing and not to the world
@@ -51,7 +52,7 @@ void fragment() {
 	}
 	float top = max(base.r, max(base.g, base.b));
 	float sat = (top - min(base.r, min(base.g, base.b))) / max(top, 1e-3);
-	int layer = grain >= 0 ? grain : (sat < 0.22 && top < 0.62 ? CONCRETE : PLASTER);
+	int layer = grain >= 0 ? grain : (sat < 0.22 && top < 0.62 ? CONCRETE : warm_grain);
 	float m = LAYER_M[layer] / grain_scale;
 	vec3 uvw = vec3(vec2(dot(at, across), dot(at, upward)) / m, float(layer));
 	vec2 gx = vec2(dot(dx, across), dot(dx, upward)) / m;
