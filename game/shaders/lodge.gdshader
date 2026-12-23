@@ -43,12 +43,15 @@ void fragment() {
 	if (COLOR.a < 0.25) {
 		base = WHITE;
 		rough = 0.72;
-		vec2 m = at.xz * 1.0 + wn.xz * at.y;
-		float e = 0.06;
-		float h0 = surface_noise(m * 1.7) + surface_noise(m * 5.1) * 0.35 + surface_noise(m * 17.0) * 0.08;
-		float hx = surface_noise((m + vec2(e, 0.0)) * 1.7) + surface_noise((m + vec2(e, 0.0)) * 5.1) * 0.35 + surface_noise((m + vec2(e, 0.0)) * 17.0) * 0.08;
-		float hz = surface_noise((m + vec2(0.0, e)) * 1.7) + surface_noise((m + vec2(0.0, e)) * 5.1) * 0.35 + surface_noise((m + vec2(0.0, e)) * 17.0) * 0.08;
-		n = normalize(NORMAL + (VIEW_MATRIX * vec4(vec3(h0 - hx, 0.0, h0 - hz) * 0.9, 0.0)).xyz);
+		// The same snow as the ground's, laid from the three sides in the share each faces, so a steep roof has it undrawn.
+		vec3 share = pow(abs(wn), vec3(3.0)) + 1e-4;
+		share /= share.x + share.y + share.z;
+		vec3 top = surface_snow(at.xz);
+		vec3 east = surface_snow(at.zy);
+		vec3 south = surface_snow(at.xy);
+		vec3 lean = vec3(top.x, 0.0, top.y) * share.y + vec3(0.0, east.y, east.x) * share.x + vec3(south.x, south.y, 0.0) * share.z;
+		n = normalize(NORMAL + (VIEW_MATRIX * vec4(lean * 0.9, 0.0)).xyz);
+		shade = 1.0 + 0.10 * dot(share, vec3(east.z, top.z, south.z));
 	} else if (COLOR.a < 0.45) {
 		// A lift's terminal: panels in white enamel, a band of glass round it and a stripe of the maker's red.
 		base = from_srgb(COLOR.rgb);
