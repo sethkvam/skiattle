@@ -96,10 +96,11 @@ const PRESETS := {
 			"contact_shadows": true, "reflections": "high", "bloom": true, "motion_blur": "high", "light": "dusk"},
 }
 ## Directional shadow quality tiers: atlas size in pixels, cascade split mode, normalized cascade
-## split distances, split blending, soft filter quality, and solar angular diameter in degrees
-## (0.53 degrees on Ultra from Allen's Astrophysical Quantities). Medium uses Godot's defaults
-## (nearest cascade reaching 300 m at 3 km), while High and Ultra pull the nearest cascade in to
-## 60 m and 45 m to keep the skier and nearby trees crisp.
+## split distances, split blending, soft filter quality, and solar angular diameter in degrees. Medium uses Godot's
+## defaults (nearest cascade reaching 300 m at 3 km), while High and Ultra pull the nearest cascade in to 60 m and 24 m
+## to keep the shadows of the skier and nearby trees crisp. The sun is a point on every tier: given its 0.53 degrees,
+## Godot looks for what blocks it across the depth of the whole map (28 m either side at 3 km), which blurred the shadows
+## of trees and riders away on Ultra until task V18.
 const SHADOW := {
 	"low": {"atlas": 2048, "mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "splits": [0.2, 0.5, 1.0],
 			"blend": false, "filter": RenderingServer.SHADOW_QUALITY_HARD, "angular": 0.0},
@@ -107,8 +108,8 @@ const SHADOW := {
 			"blend": false, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "angular": 0.0},
 	"high": {"atlas": 4096, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.02, 0.08, 0.3],
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "angular": 0.0},
-	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.015, 0.06, 0.25],
-			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.53},
+	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.008, 0.032, 0.16],
+			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.0},
 }
 ## Shadow tiers at which a map's ground wears the snow surface (tasks V10, V16). It follows the shadow setting, as the
 ## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
