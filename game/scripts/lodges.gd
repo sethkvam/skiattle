@@ -2,12 +2,15 @@ extends RefCounted
 ## The ski areas' plain buildings, dressed (task V18). `r50_export.py` gives each one OpenStreetMap draws a box of one brown,
 ## as tall as the lidar saw it. dress() reads the boxes back out of `lodges.glb` and draws in their place boarded walls with
 ## windows and a door (shaders/lodge.gdshader) under eaves, a gable where the plan is a rectangle, and the winter's snow on
-## top. The boxes' collision stays as it was built. The two lodges modelled from the lidar keep their own walls and roofs.
+## top. The boxes' collision stays as it was built. The two lodges modelled from the lidar keep their walls, and the steps
+## of their roofs' cells go under a smooth load of snow.
 ## dress_lifts() does the same for the box that stands for each lift's terminal: a rounded shell in painted metal and glass.
 
 const SHADER := preload("res://shaders/lodge.gdshader")
 const BOX_WALL := Color8(112, 82, 62)      # WALL of pipeline/r50_export.py
 const BOX_TERMINAL := Color8(150, 64, 52)  # its TERMINAL
+const BOX_ROOF := Color8(236, 241, 248)    # its SNOW
+const MODEL_ROOFS: Array[Color] = [Color8(92, 94, 98), Color8(74, 54, 44)]  # `roof` of resort_spec.json's lodge_models
 const HANGING_M := 2.5                     # a box no taller is a roof on posts, and stays as it is
 const FOOT_M := 1.0                        # how far below the lowest ground r50_export.py starts a wall
 
@@ -75,6 +78,7 @@ func _dress(of: MeshInstance3D, plain: Material) -> int:
 			held[3] = maxf(held[3], q.y)
 		held[4].append(i)
 		walls[key] = held
+	var has_model := false
 	# Round each building, wall after wall.
 	var next := {}
 	for key in walls:
@@ -103,18 +107,91 @@ func _dress(of: MeshInstance3D, plain: Material) -> int:
 			gone[i] = true
 		_build(_straight(ring), tops[0], tops[1])
 		buildings += 1
-	if buildings == 0:
-		return 0
 	var kept := PackedInt32Array()
+	var modelled := PackedInt32Array()
 	for i in range(0, index.size(), 3):
 		var roof := true
 		for k in 3:
 			var q := verts[index[i + k]]
 			roof = roof and drawn.has(_corner(Vector2(q.x, q.z), q.y))
-		if not roof and not gone.has(i):
+		if roof or gone.has(i):
+			continue
+		var c := colours[index[i]]
+		if _is_box(c, MODEL_ROOFS[0]) or _is_box(c, MODEL_ROOFS[1]):
+			has_model = true
+		if _is_box(c, BOX_ROOF) or _is_box(c, MODEL_ROOFS[0]) or _is_box(c, MODEL_ROOFS[1]):
+			modelled.append_array(index.slice(i, i + 3))
+		else:
 			kept.append_array(index.slice(i, i + 3))
+	if has_model:
+		_lay_snow(verts, modelled)
+	else:
+		kept.append_array(modelled)
+	if _v.is_empty():
+		return 0
 	_put(of, a, kept, plain)
 	return buildings
+
+
+# Snow over roofs made of cells, each with corners of its own: the corners that meet become one, their heights even out, and
+# the whole lies SNOW_M higher but at its edges.
+func _lay_snow(verts: PackedVector3Array, tris: PackedInt32Array) -> void:
+	var one_of := {}
+	var points := PackedVector3Array()
+	var to := PackedInt32Array()
+	for i in tris:
+		var key := Vector3i((verts[i] * 20.0).round())
+		if not one_of.has(key):
+			one_of[key] = points.size()
+			points.append(verts[i])
+		to.append(one_of[key])
+	var sides := {}  # each edge, and how many triangles share it
+	for i in range(0, to.size(), 3):
+		for k in 3:
+			var a := to[i + k]
+			var b := to[i + (k + 1) % 3]
+			var side := Vector2i(mini(a, b), maxi(a, b))
+			sides[side] = sides.get(side, 0) + 1
+	var edge := PackedByteArray()
+	edge.resize(points.size())
+	for side: Vector2i in sides:
+		if sides[side] == 1:
+			edge[side.x] = 1
+			edge[side.y] = 1
+	var lift := PackedFloat32Array()
+	lift.resize(points.size())
+	lift.fill(SNOW_M)
+	for i in points.size():
+		if edge[i]:
+			lift[i] = SNOW_M * 0.3
+	for round_ in 10:
+		var sum := PackedFloat32Array()
+		var up := PackedFloat32Array()
+		var count := PackedInt32Array()
+		sum.resize(points.size())
+		up.resize(points.size())
+		count.resize(points.size())
+		for side: Vector2i in sides:
+			sum[side.x] += points[side.y].y
+			sum[side.y] += points[side.x].y
+			up[side.x] += lift[side.y]
+			up[side.y] += lift[side.x]
+			count[side.x] += 1
+			count[side.y] += 1
+		for i in points.size():
+			if not edge[i]:
+				points[i].y = lerpf(points[i].y, sum[i] / count[i], 0.7)
+				lift[i] = lerpf(lift[i], up[i] / count[i], 0.4)
+	var norms := PackedVector3Array()
+	norms.resize(points.size())
+	for i in points.size():
+		points[i].y += lift[i] + _lumps.get_noise_2d(points[i].x * 25.0, points[i].z * 25.0) * 0.25
+	for i in range(0, to.size(), 3):
+		var n := (points[to[i + 2]] - points[to[i]]).cross(points[to[i + 1]] - points[to[i]])
+		for k in 3:
+			norms[to[i + k]] += n if n.y > 0.0 else -n
+	for i in to:
+		_add(points[i], norms[i].normalized(), Color(1, 1, 1, SNOW), Vector2.ZERO, Vector2.ZERO)
 
 
 # The terminals come two to a lift, foot and head, each a box of twelve triangles after the one before.
@@ -212,6 +289,11 @@ func _build(ring: PackedVector2Array, foot: float, top: float) -> void:
 	stain = stain.darkened(roll.randf() * 0.15)
 	stain.a = WALL
 	trim.a = TRIM
+	# By a hut in the woods the lidar's height is the trees'. None is much taller than it is wide.
+	var round_ := 0.0
+	for i in ring.size():
+		round_ += ring[i].distance_to(ring[(i + 1) % ring.size()])
+	top = minf(top, foot + FOOT_M + maxf(4.5, 1.5 + 1.2 * 4.0 * absf(_area(ring)) / round_))
 	var square := ring.size() == 4
 	for i in ring.size():
 		var turn := (ring[i] - ring[i - 1]).normalized().dot((ring[(i + 1) % ring.size()] - ring[i]).normalized())

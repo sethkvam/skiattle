@@ -22,6 +22,9 @@ uniform vec3 pr_sss : source_color = vec3(0.84, 0.93, 1.0);
 uniform float pr_everywhere = 0.0; // 1 dresses every pixel whatever its colour, as the V3 descents did
 uniform float pr_snow_scale = 1.0; // multiplies the whole snow; 0 leaves the built ground, to repeat the mask-at-0 check
 
+uniform vec2 pr_woods_m = vec2(700.0, 2000.0);  // over these distances the ground under a wood comes to be painted as the wood is seen from afar, for the trees that aren't drawn
+uniform float pr_crags = 0.0;      // 1 where the exporter paints steep ground as rock (the ski areas' ROCK)
+
 varying vec3 pr_wpos;        // world position, metres
 varying float pr_footprint;  // the pixel's size on the ground, metres
 varying float pr_snow;       // snow_mask: 1 on snow, 0 on ground that keeps its own look
@@ -122,7 +125,28 @@ vec3 pr_fresh(vec3 c) {
 vec3 pr_far_forest(vec2 p, float px) {
 	float crowns = mix(surface_noise(p / 7.0), 0.5, smoothstep(3.0, 9.0, px));
 	float stands = surface_noise(p / 60.0) * 0.6 + surface_noise(p / 23.0) * 0.4;
-	return mix(vec3(0.022, 0.036, 0.030), PR_SNOW, clamp(0.17 + (crowns - 0.5) * 0.40 + (stands - 0.5) * 0.30, 0.02, 0.8));
+	return mix(vec3(0.022, 0.036, 0.030), PR_SNOW, clamp(0.10 + (crowns - 0.5) * 0.28 + (stands - 0.5) * 0.22, 0.01, 0.8));
+}
+
+// Bare rock on a steep face, seen at w from the side `n` faces: xyz its colour, w how much of it stands out of the snow,
+// which lies in its beds and gullies. `lean` is how far its surface leans along x, y and z.
+vec4 pr_crag(vec3 w, vec3 n, out vec3 lean) {
+	bool by_x = abs(n.x) > abs(n.z);
+	vec2 on = vec2(by_x ? w.z : w.x, w.y);
+	float dip = on.y + on.x * 0.18 + (surface_noise(on / 11.0) - 0.5) * 9.0;
+	float beds = surface_noise(vec2(on.x / 19.0, dip / 2.6)) * 0.55 + surface_noise(vec2(on.x / 5.0, dip / 0.9) + 7.0) * 0.45;
+	float masses = surface_noise(on / 23.0) * 0.6 + surface_noise(w.xz / 8.0) * 0.4;
+	vec3 form = surface_lean(on, ROCK);
+	vec3 wide = surface_lean(on * 0.23 + 3.0, ROCK);
+	vec2 g = form.xy * 0.8 + wide.xy * 0.8;
+	lean = by_x ? vec3(0.0, g.y, g.x) : vec3(g.x, g.y, 0.0);
+	vec3 stone = vec3(0.120, 0.112, 0.105) * surface_ratio(on, ROCK) * mix(vec3(1.0), surface_ratio(on * 0.23 + 3.0, ROCK), 0.7) * mix(0.65, 1.25, beds);
+	return vec4(stone, smoothstep(0.40, 0.52, beds * 0.55 + masses * 0.45 + wide.y * 0.12));
+}
+
+// How far c is on its way from snow to the ski areas' ROCK, the only grey of theirs that is warmer than it is blue.
+float pr_rocky(vec3 c) {
+	return smoothstep(0.004, 0.018, c.r - 0.9 * c.b) * (1.0 - pr_under_crowns(c));
 }
 
 // x how much of the forest floor shows through the snow at p, y the light and dark of it.
