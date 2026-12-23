@@ -4,7 +4,8 @@
 // What a vertex carries:
 //   COLOR  rgb = facade albedo (sRGB), a = openings (0 blank wall, 0.5 punched windows, 1 curtain wall);
 //   UV     the building's class and ID (pipeline/building_id.py). Landmarks have none, which reads as (0, 0): class 0,
-//          ID 0. Their openings come from COLOR.a alone, and their walls stay the colour they were modelled in.
+//          ID 0. Their openings come from COLOR.a alone, and their walls stay the colour they were modelled in, without the
+//          ordinary buildings' brick, stone, tints and trim.
 //   NORMAL flat, the face's own. Faces pointing up are snow-covered roofs.
 // The class and ID pick a finish and a window grid by facade_layout.gd's rules: the constants below are its numbers,
 // and tools/check_copies.py keeps them equal. walker.gd climbs the same grid.
@@ -12,7 +13,6 @@
 // Detail fades with the size of a window cell on screen:
 //   near (over ~20 px): a recessed opening with its reveal, frame and snowy sill, a room behind the glass (one ray
 //        against a box), panes tilted a little each, a scanned surface on the wall, panel joints and streaks under the sills;
-//        a landmark has none of these at any distance: its panes are flat, as before V5;
 //   mid  (over ~2 px): flat windows, lit or dark by their cell;
 //   far: the box-filtered mean, so it keeps the right tone at distance instead of shimmering.
 // pipeline/90_preview.py mirrors the far tone of a plain wall for the CPU preview.
@@ -182,10 +182,10 @@ vec4 across_the_street(vec3 from, vec3 r, float seed, bool downtown) {
 void fragment() {
 	vec3 n = normalize(world_normal);
 	if (n.y > 0.6) {
-		// Roof snow: wind-packed, with drifts a little brighter than the scoured patches, about the same mean.
-		float px = fwidth(world_pos.x) + fwidth(world_pos.z);
-		float drift = (fbm(world_pos.xz * 0.21) - 0.5) * clamp(1.0 - px * 0.3, 0.0, 1.0);
-		ALBEDO = min(snow * (1.0 + 0.1 * drift), vec3(1.0));
+		// Roof snow: wind-packed, in drifts and hollows about the same mean.
+		vec3 drift = surface_snow(world_pos.xz);
+		ALBEDO = min(snow * (1.0 + drift.z * vec3(0.30, 0.26, 0.19)), vec3(1.0));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(drift.x, 0.0, drift.y) * 0.8);
 		ROUGHNESS = 0.72;
 		SPECULAR = 0.3;
 		lit_specular = 0.3;
@@ -214,9 +214,7 @@ void fragment() {
 		vec2 f = fract(uv);
 		vec2 fw = fwidth(uv);
 		float fwm = max(fw.x, fw.y);
-		// A landmark (neutral) keeps the panes it always had, near and far: flat glass in its own wall, with none of
-		// the recess, reveal, frame, sash bar, room or tilt below.
-		float near = neutral ? 0.0 : clamp((0.08 - fwm) / 0.05, 0.0, 1.0);   // 1 once a cell is over ~33 px, 0 under ~12 px
+		float near = clamp((0.08 - fwm) / 0.05, 0.0, 1.0);   // 1 once a cell is over ~33 px, 0 under ~12 px
 		float mid = clamp((0.6 - fwm) / 0.3, 0.0, 1.0);      // 1 over ~3 px, 0 under ~1.7 px
 		vec2 lo = vec2(0.5 - 0.5 * wx, OPEN_MID - 0.5 * wy);
 		vec2 hi = vec2(0.5 + 0.5 * wx, OPEN_MID + 0.5 * wy);
@@ -372,21 +370,20 @@ void fragment() {
 		vec3 emit_mid = mix(light_col * mean_emit * (curtain ? 0.9 : 1.0), flat_emit, mid);
 		vec3 emit = mix(emit_mid, (interiors > 0.5) ? room_emit : flat_emit, near) * lit_energy;
 		// Coated curtain-wall glass reflects 15 to 45 % at normal incidence, tinted by its coating; clear double glazing
-		// about 8 %. With metallic m the engine's F0 is mix(0.04 to 0.08, albedo, m). A landmark keeps its own panes.
+		// about 8 %. With metallic m the engine's F0 is mix(0.04 to 0.08, albedo, m).
 		float see_in = near * step(0.5, interiors);
 		vec3 glass_albedo = curtain ? mix(coat, room_albedo, see_in * 0.5) : mix(vec3(0.03, 0.035, 0.04), room_albedo, see_in);
 		float glass_rough = mix(curtain ? 0.11 : 0.14, 0.05, mid * pane_wobble);   // unresolved, the panes' tilts are roughness
 		float glass_metal = curtain ? mix(0.9, 0.5, see_in) : 0.0;
 		if (neutral) {
-			glass_albedo = mix(glass, room_albedo, see_in * 0.5);
-			glass_rough = 0.12;
-			glass_metal = 0.5;
+			glass_albedo = mix(glass, room_albedo, see_in);
+			glass_metal = 0.5 * (1.0 - see_in);
 		}
 
 		// ---- sill: a stone strip under a punched window, with snow lying on it ----
 		float sill = 0.0;
 		float sill_snow = 0.0;
-		if (!curtain && !neutral) {
+		if (!curtain) {
 			float sy = (lo.y - f.y) * floor_h;   // metres below the opening
 			float sx = box(f.x, lo.x - 0.012, hi.x + 0.012, fw.x);
 			sill = box(sy, 0.0, 0.09, fw.y * floor_h) * sx * near * has_win;
@@ -426,7 +423,7 @@ void fragment() {
 		ALBEDO = mix(alb, snow, sill_snow);
 		ROUGHNESS = mix(rough, 0.75, sill_snow);
 		METALLIC = metal;
-		SPECULAR = mix(0.5, 1.0, neutral ? 0.0 : glass_w);
+		SPECULAR = mix(0.5, 1.0, glass_w);
 		lit_specular = SPECULAR;
 		EMISSION = emit * glass_w * (1.0 - frame) * (1.0 - sill_snow);
 		AO = 1.0 - 0.5 * reveal * near;
@@ -435,7 +432,7 @@ void fragment() {
 		// Glazing is never flat: each pane sits a fraction of a degree off, and sealed units bow.
 		vec2 pane = (vec2(room, room2) - 0.5) * (curtain ? 0.030 : 0.016) + (f2 - vec2(0.5, OPEN_MID)) * (curtain ? 0.05 : 0.03);
 		tilt *= 1.0 - glass_w;
-		tilt += pane * glass_w * (1.0 - frame) * pane_wobble * mid * (neutral ? 0.0 : 1.0);
+		tilt += pane * glass_w * (1.0 - frame) * pane_wobble * mid;
 		vec3 leans = normalize(n + t3 * tilt.x + up3 * tilt.y);
 		NORMAL = normalize(mat3(VIEW_MATRIX) * leans);
 		if (glass_w > 0.01) {

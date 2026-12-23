@@ -10,6 +10,8 @@ uniform sampler2D sprays : source_color, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D sprays_form : filter_linear_mipmap_anisotropic, repeat_disable;
 /** True for the middle crown, which also casts the shadow of the detailed one. */
 uniform bool middle = false;
+/** 1 for a cherry in bloom: `sprays` is then the one row of tree_blossom.webp (scripts/blossoms.gd). */
+uniform float blossom = 0.0;
 /** For the pictures of tools/bake_trees.gd: 0 the tree as it stands, 1 its colour, 2 its normal in its own frame. */
 uniform int bake = 0;
 
@@ -48,7 +50,7 @@ void vertex() {
 	}
 	bool spare = COLOR.a < 0.5 && UV.y > 0.5 && COLOR.g > clamp(length(MODEL_MATRIX[1].xyz) / 13.0, 0.35, 0.85);
 	bool pile = foot.y < sea_level - SEABED_M;  // the tile draws those, near and far
-	if (keep.x >= keep.y || (spare && bake == 0) || pile) {
+	if (keep.x >= keep.y || (spare && bake == 0 && blossom < 0.5) || pile) {
 		VERTEX = vec3(0.0);  // nothing of this tree is drawn at this level: every triangle is a point
 	}
 }
@@ -72,9 +74,10 @@ void fragment() {
 		needles = 0.0;
 		ROUGHNESS = 0.88;
 	} else {
-		vec4 c = texture(sprays, UV);
+		vec2 on = blossom > 0.5 ? vec2(UV.x, UV.y * 2.0 - 1.0) : UV;
+		vec4 c = texture(sprays, on);
 		// A cut-out thins as its mips blur it; this puts back what it loses (Golus 2017).
-		float cover = c.a * (1.0 + max(textureQueryLod(sprays, UV).x, 0.0) * 0.28);
+		float cover = c.a * (1.0 + max(textureQueryLod(sprays, on).x, 0.0) * 0.28);
 		if (bake == 0) {
 			// A card seen along its own plane is a line: it wears away before it gets there.
 			cover *= smoothstep(0.03, 0.20, abs(dot(normalize(cross(dFdx(VERTEX), dFdy(VERTEX))), VIEW)));
@@ -82,7 +85,7 @@ void fragment() {
 		if (cover < 0.32 + 0.22 * fract(at * 7.0)) {
 			discard;
 		}
-		vec3 form = texture(sprays_form, UV).rgb;
+		vec3 form = texture(sprays_form, on).rgb;
 		vec2 lean = form.xy * 2.0 - 1.0;
 		bool twigs = UV.y > 0.5;
 		float from_above = FRONT_FACING || twigs ? 1.0 : 0.0;
@@ -90,8 +93,12 @@ void fragment() {
 		lies = smoothstep(0.16, 0.40, form.b + laden) * from_above;
 		base = c.rgb * (twigs ? vec3(1.7, 1.65, 1.6) : tree_tint(roll));
 		base *= mix(0.38, 1.15, open) * mix(0.65, 1.0, from_above);
+		if (blossom > 0.5) {
+			base = c.rgb * vec3(1.0, 0.90, 0.94) * mix(0.80, 1.0, open);
+			lies = 0.0;
+		}
 		n = normalize((FRONT_FACING ? NORMAL : -NORMAL) + (TANGENT * lean.x + BINORMAL * lean.y) * mix(0.8, 1.1, lies));
-		needles = twigs ? 0.0 : 1.0 - lies;
+		needles = twigs ? blossom : 1.0 - lies;  // petals let light through too
 		ROUGHNESS = 0.75;
 	}
 	base = mix(base, TREE_SNOW * mix(0.72, 1.0, open), lies);
@@ -108,4 +115,6 @@ void fragment() {
 		EMISSION = bake == 1 ? base : vec3(own * 0.5 + 0.5);
 	}
 }
+#define THROUGH mix(vec3(0.95, 1.0, 0.45), vec3(1.0, 0.90, 0.93), blossom)
+#define SCATTERED (0.16 * blossom)
 #include "res://shaders/tree_light.gdshaderinc"
