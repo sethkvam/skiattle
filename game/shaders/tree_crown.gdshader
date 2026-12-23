@@ -66,12 +66,17 @@ void fragment() {
 		vec3 lean = surface_lean(bark_m, BARK);
 		base = vec3(0.085, 0.066, 0.052) * surface_ratio(bark_m, BARK);
 		// On top of a limb, and plastered up the side the storm came from.
-		float drift = surface_noise(bark_m * vec2(5.0, 7.0)) * 0.6 + surface_noise(bark_m * vec2(17.0, 21.0)) * 0.4;
-		lies = smoothstep(0.52, 0.66, max(world_up.y, dot(world_up, vec3(-0.76, 0.1, 0.64)) * 0.72) + (drift - 0.5) * 0.7);
+		float drift = surface_noise(bark_m * vec2(9.0, 4.0)) * 0.45 + surface_noise(bark_m * vec2(31.0, 13.0)) * 0.35 + surface_noise(bark_m * vec2(83.0, 47.0)) * 0.2;
+		lies = smoothstep(0.56, 0.74, max(world_up.y, dot(world_up, vec3(-0.76, 0.1, 0.64)) * 0.70) + (drift - 0.5) * 0.9 + (lean.x + lean.y) * 0.25);
 		n = normalize(NORMAL + (TANGENT * lean.x + BINORMAL * lean.y) * 0.9 * (1.0 - lies));
 		needles = 0.0;
 		ROUGHNESS = 0.88;
 	} else {
+		// A card seen along its own plane is a line: it goes before it gets there.
+		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		if (bake == 0 && !(PROJECTION_MATRIX[3][3] > 0.5) && smoothstep(0.06, 0.24, abs(dot(face, VIEW))) < 0.02 + 0.98 * at) {
+			discard;
+		}
 		vec4 c = texture(sprays, UV);
 		// A cut-out thins as its mips blur it; this puts back what it loses (Golus 2017).
 		float cover = c.a * (1.0 + max(textureQueryLod(sprays, UV).x, 0.0) * 0.28);
@@ -85,14 +90,14 @@ void fragment() {
 		float laden = twigs ? 0.10 : (COLOR.g - 1.0) * 0.45 + (roll.z - 0.5) * 0.14;
 		lies = smoothstep(0.16, 0.40, form.b + laden) * from_above;
 		base = c.rgb * (twigs ? vec3(1.7, 1.65, 1.6) : tree_tint(roll));
-		base *= mix(0.30, 1.0, open) * mix(0.55, 1.0, from_above);
-		n = normalize((FRONT_FACING ? NORMAL : -NORMAL) + (TANGENT * lean.x + BINORMAL * lean.y) * 0.8 * (1.0 - 0.6 * lies));
+		base *= mix(0.38, 1.15, open) * mix(0.65, 1.0, from_above);
+		n = normalize((FRONT_FACING ? NORMAL : -NORMAL) + (TANGENT * lean.x + BINORMAL * lean.y) * mix(0.8, 1.1, lies));
 		needles = twigs ? 0.0 : 1.0 - lies;
 		ROUGHNESS = 0.75;
 	}
 	base = mix(base, TREE_SNOW * mix(0.72, 1.0, open), lies);
 	ALBEDO = base;
-	AO = mix(0.45, 1.0, open);
+	AO = mix(0.55, 1.0, open);
 	AO_LIGHT_AFFECT = 0.25;
 	SPECULAR = 0.3;
 	lit_specular = 0.3;

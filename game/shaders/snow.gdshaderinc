@@ -73,22 +73,26 @@ vec3 pr_snow_form(vec2 p) {
 	return vec3(g, (near.z - 0.5) * 1.1 + (wide.z - 0.5) * 0.8 + (close.z - 0.5) * 0.5);
 }
 
-// Glints: the share of crystal facets in this pixel that mirror the light to the eye.
+// Glints: how brightly the crystal facets in this pixel mirror the light to the eye. A flash is a point: its cell is a
+// pixel or two wide at any distance, and most are faint for each one that is not.
 float pr_glints(vec3 wp, vec3 n, vec3 h, float footprint) {
-	const float CELL = 0.009;   // a facet, metres
-	float lvl = log2(max(footprint * 1.0 / CELL, 1.0));
+	const float CELL = 0.0025;   // a facet, metres
+	float lvl = log2(max(footprint * 1.4 / CELL, 1.0));
 	float l0 = floor(lvl);
 	float fr = lvl - l0;
 	float g = 0.0;
 	for (int i = 0; i < 2; i++) {
 		float cs = CELL * exp2(l0 + float(i));
-		vec3 r = pr_h33(floor(wp / cs) + float(i) * 17.0);
-		vec3 facet = normalize(n + (r * 2.0 - 1.0) * 0.85);
-		float s = smoothstep(0.9955, 0.9993, dot(facet, h));
+		vec3 cell = floor(wp / cs);
+		vec3 r = pr_h33(cell + float(i) * 17.0);
+		vec3 facet = normalize(n + (r * 2.0 - 1.0) * 0.8);
+		float s = smoothstep(0.9982, 0.9998, dot(facet, h));
+		vec3 off = (wp / cs - cell) - 0.5;
+		s *= smoothstep(0.75, 0.15, length(off)) * mix(0.08, 1.0, pow(fract(r.x * 91.7 + r.z * 37.3), 5.0));
 		g += s * (i == 0 ? 1.0 - fr : fr);
 	}
-	// Past a few metres a pixel holds many crystals: fewer, dimmer sparks.
-	return g / (1.0 + footprint * 25.0);
+	// Past a few metres a pixel holds many crystals, whose flashes even out into the sheen.
+	return g * smoothstep(0.045, 0.006, footprint);
 }
 
 // How the snow's shape shades it: hollows hold a little blue shadow and crests catch the light, which gives the eye a

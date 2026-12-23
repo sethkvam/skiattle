@@ -124,7 +124,7 @@ def bough(rng, sprigs, full: float) -> tuple[np.ndarray, np.ndarray]:
     foot = np.array([CELL_W / 2, CELL_H - 6.0])
     bend = rng.uniform(-0.05, 0.05)
     stem_at = lambda s: foot + np.array([np.sin(s * np.pi) * bend * CELL_W, -s * (CELL_H - 70)])
-    order = []
+    order, fingers = [], []
     stations = 19
     for i in range(stations):
         s = 0.05 + 0.93 * (i / (stations - 1)) ** 0.92
@@ -134,12 +134,17 @@ def bough(rng, sprigs, full: float) -> tuple[np.ndarray, np.ndarray]:
             out = np.array([np.sin(lean), -np.cos(lean)])
             long_ = reach * rng.uniform(0.78, 1.06)
             n = max(int(long_ / 34), 1)
+            if rng.random() < 0.9:
+                start = rng.uniform(0.0, 0.22)
+                fingers.append((stem_at(s) + out * long_ * start, out, long_ * rng.uniform(0.62, 0.92) * (1 - start), rng.uniform(15, 27) * (1.1 - 0.35 * s)))
             for k in range(n):
                 at = stem_at(s) + out * long_ * k / n + np.array([0, (k / n) ** 2 * -10])
                 size = (118 - 34 * s) * (1.05 - 0.3 * k / n) * rng.uniform(0.85, 1.15)
                 for turn in ((0.0,) if k == n - 1 else (-0.55, 0.55)):
                     order.append((s * 0.4 + rng.uniform(0, 0.5) + k / n * 0.25, at, lean + turn * rng.uniform(0.6, 1.2), size))
     order.append((2.0, stem_at(0.90), 0.0, 120))
+    for s in np.arange(0.06, 0.9, 0.09):
+        fingers.append((stem_at(s), np.array([0.0, -1.0]), rng.uniform(40, 95), rng.uniform(15, 26) * (1.15 - 0.5 * s)))
     order.sort(key=lambda o: o[0])
     for depth, at, angle, size in order:
         sprig = sprigs[rng.integers(len(sprigs))]
@@ -153,14 +158,32 @@ def bough(rng, sprigs, full: float) -> tuple[np.ndarray, np.ndarray]:
     under = stem[..., None] * (1 - sheet.cover[..., None])
     sheet.colour += under * np.array([0.028, 0.040, 0.060], np.float32)
     sheet.cover = np.maximum(sheet.cover, stem)
-    # Snow settles where the needles are close together, in lumps the size of a hand.
-    close = cv2.GaussianBlur(sheet.cover, (0, 0), 15)
-    lumps = 0.6 * noise(rng, sheet.cover.shape, 13) + 0.4 * noise(rng, sheet.cover.shape, 34)
-    snow = np.clip(close * 1.25 - 0.55 + 0.20 * lumps, 0, 1)
+    # Snow lies along each side branch in a finger of its own, broken where it has slid off, and runs together over the stem.
+    y, x = np.mgrid[0:CELL_H, 0:CELL_W].astype(np.float32)
+    lumps = 0.6 * noise(rng, sheet.cover.shape, 16) + 0.4 * noise(rng, sheet.cover.shape, 40)
+    grain = noise(rng, sheet.cover.shape, 120)
+    snow = np.zeros_like(x)
+    for foot_, out, long_, wide in fingers:
+        to = np.array([x - foot_[0], y - foot_[1]])
+        along = to[0] * out[0] + to[1] * out[1]
+        off = np.hypot(along - np.clip(along, 0, long_), to[0] * out[1] - to[1] * out[0]) + lumps * 3.4 + grain * 1.1
+        tall = np.sqrt(np.clip(1 - (off / (wide * (1.12 - 0.5 * np.clip(along / long_, 0, 1)))) ** 2, 0, 1))
+        snow = np.maximum(snow, tall * (0.62 + 0.38 * min(wide / 24, 1)))
+    slid = np.clip(noise(rng, sheet.cover.shape, 9) * 0.55 + 0.80, 0, 1)
+    snow = cv2.GaussianBlur(np.clip(snow * slid + 0.05 * lumps * (snow > 0) + 0.015 * grain * (snow > 0), 0, 1), (0, 0), 1.6)
+    # Between the fingers the needles wear a dusting.
+    dust = np.clip(0.17 + 0.09 * noise(rng, sheet.cover.shape, 22) + 0.07 * noise(rng, sheet.cover.shape, 170), 0, 0.36)
+    snow = np.maximum(snow, dust * np.clip(cv2.GaussianBlur(sheet.cover, (0, 0), 9) * 1.6 - 0.5, 0, 1))
     # Where it lies deepest it bridges the gaps between the needles.
-    bridge = np.clip((snow - 0.48) * 6, 0, 1)
+    bridge = np.clip((snow - 0.42) * 7, 0, 1)
     sheet.colour += ((1 - sheet.cover) * bridge)[..., None] * np.array([0.02, 0.05, 0.03], np.float32)
     sheet.cover = np.maximum(sheet.cover, bridge)
+    # The snow's own relief, over the needles' where it covers them.
+    round_ = cv2.GaussianBlur(snow.astype(np.float32), (0, 0), 2.5) * 20
+    lean = np.dstack([-cv2.Sobel(round_, cv2.CV_32F, 1, 0, scale=1 / 8), cv2.Sobel(round_, cv2.CV_32F, 0, 1, scale=1 / 8)])
+    lean /= np.sqrt(1 + (lean ** 2).sum(axis=2))[..., None]
+    over = np.clip((snow - 0.22) * 6, 0, 1)[..., None]
+    sheet.normal = sheet.normal * (1 - over) + lean * over
     return finish(sheet, snow)
 
 
