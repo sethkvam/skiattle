@@ -20,9 +20,9 @@ const Look = preload("res://scripts/look.gd")
 ## Maximum visibility range in metres for low-rise building tiles before fading out.
 const LOW_BUILDING_RANGE := 3500.0
 ## Maximum visibility range in metres for evergreen tree tiles before fading out.
-const TREE_RANGE := 2600.0
+const TREE_RANGE := 7000.0
 ## Maximum visibility range in metres for bare deciduous tree tiles before fading out.
-const DECIDUOUS_RANGE := 1600.0
+const DECIDUOUS_RANGE := 3500.0
 
 
 ## The materials on the ordinary buildings and on the hand-modelled landmarks' `_facade` walls, kept so that
@@ -30,6 +30,8 @@ const DECIDUOUS_RANGE := 1600.0
 ## Null until `_ready()`, and Settings may reach the map before that.
 var _building: ShaderMaterial
 var _landmark: ShaderMaterial
+## The Space Needle's own, which `set_facade_light()` lights with the rest.
+var _needle: ShaderMaterial
 ## `[lit_fraction, lit_energy]` last given to `set_facade_light()`, for the materials `_ready()` makes after it.
 var _lit := [0.05, 0.0]
 
@@ -42,6 +44,8 @@ func _ready() -> void:
 	landmark.set_shader_parameter("landmark", true)
 	_building = building
 	_landmark = landmark
+	_needle = ShaderMaterial.new()
+	_needle.shader = load("res://shaders/needle.gdshader")
 	use_settings_facade_detail()  # the preset's detail from the first frame, before Settings applies anything to the map
 	set_facade_light(_lit[0], _lit[1])
 	var painted := Look.painted({"snow": 1.0})  # vertex colors are authored in sRGB
@@ -66,6 +70,8 @@ func _ready() -> void:
 			mi.material_override = pool if path.contains("pool") else water
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
+		elif path.contains("space_needle"):
+			mi.material_override = _needle
 		elif path.contains("_facade"):  # landmark walls carrying the procedural window grid
 			mi.material_override = landmark
 		elif path.contains("backdrop"):
@@ -74,7 +80,7 @@ func _ready() -> void:
 			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
-	WinterTrees.dress($Trees)
+	WinterTrees.dress($Trees, $PugetSound.position.y)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
 		# Bare deciduous crowns (d_* tiles) become sub-pixel twigs beyond ~1.5 km, so fade them earlier.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
@@ -120,9 +126,9 @@ func set_facade_light(lit_fraction: float, lit_energy: float) -> void:
 			return  # before _ready(), which sets them from _lit
 		mat.set_shader_parameter("lit_fraction", lit_fraction)
 		mat.set_shader_parameter("lit_energy", lit_energy)
+	_needle.set_shader_parameter("lit_energy", lit_energy)
 
 
-# Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).
 func _water(more: Dictionary) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/water.gdshader")
@@ -131,6 +137,7 @@ func _water(more: Dictionary) -> ShaderMaterial:
 	return mat
 
 
+# Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).
 func _in_water(n: Node) -> bool:
 	while n and n != $Landmarks:
 		if n.is_in_group("water"):

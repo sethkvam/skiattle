@@ -205,8 +205,10 @@ void fragment() {
 		float win_far = coverage(uv.x, lo.x, hi.x, fw.x) * coverage(uv.y, lo.y, hi.y, fw.y) * has_win;
 
 		float rolli = floor(roll * 4096.0);
-		vec3 coat = mix(mix(vec3(0.26, 0.42, 0.58), vec3(0.36, 0.52, 0.48), step(0.5, fract(roll * 7.0))), vec3(0.55, 0.45, 0.33), step(0.86, fract(roll * 13.0)));
-		coat *= mix(0.45, 1.1, fract(roll * 29.0));
+		// Coated glass by its reflectance: blue-grey, green-grey, a silver, and now and then a bronze.
+		float ware = fract(roll * 13.0);
+		vec3 coat = ware < 0.40 ? vec3(0.17, 0.235, 0.31) : (ware < 0.68 ? vec3(0.19, 0.265, 0.26) : (ware < 0.90 ? vec3(0.29, 0.315, 0.34) : vec3(0.27, 0.215, 0.16)));
+		coat *= mix(0.6, 1.35, fract(roll * 29.0));
 		float room = h21(cell + rolli * vec2(1.0, 3.0));
 		float room2 = h21(cell + vec2(517.0, 133.0) + rolli);
 		// Some buildings are nearly dark and some nearly all lit; the landmarks, which share a roll, are in between.
@@ -263,7 +265,7 @@ void fragment() {
 			// What is not vision glass on a curtain wall: back-painted spandrel glass and metal caps.
 			wall_rough = 0.22;
 			wall_metal = 0.35;
-			wall = mix(base * 0.7, coat * 0.5, 0.5);
+			wall = mix(mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), 0.65) * 0.42, coat * 0.6, 0.55);
 			float cap = 1.0 - box(f.x, 0.03, 0.97, fw.x) * box(f.y, 0.015, 0.985, fw.y);
 			wall = mix(wall, vec3(0.30, 0.31, 0.33), cap * near);
 			wall_rough = mix(wall_rough, 0.45, cap * near);

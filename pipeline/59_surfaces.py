@@ -145,6 +145,33 @@ def sea() -> tuple[np.ndarray, float]:
     return moved(h, dx, dy).astype(np.float64), size
 
 
+def peaks() -> tuple[np.ndarray, float]:
+    """Mountainside, 6 km across: ridges and the gullies water and ice cut between them, by noise whose finer octaves fade
+    where the coarser ones are already steep (Quilez, "Value noise derivatives", 2008)."""
+    rng = np.random.default_rng(61)
+    y, x = np.mgrid[0:N, 0:N].astype(np.float64) / N
+    h, gx, gy = np.zeros((N, N)), np.zeros((N, N)), np.zeros((N, N))
+    wx = noise(rng, 3, 3, 0.6) * 0.02
+    wy = noise(rng, 3, 3, 0.6) * 0.02
+    for octave in range(7):
+        cells = 5 * 2 ** octave
+        turn = rng.uniform(0, 2 * np.pi, (cells, cells))
+        px, py = np.mod(x + wx, 1) * cells, np.mod(y + wy, 1) * cells
+        ix, iy = np.floor(px).astype(int) % cells, np.floor(py).astype(int) % cells
+        fx, fy = px % 1, py % 1
+        ux, uy = (f * f * f * (f * (f * 6 - 15) + 10) for f in (fx, fy))
+        at = lambda ax, ay: (np.cos(turn[(iy + ay) % cells, (ix + ax) % cells]) * (fx - ax)
+                             + np.sin(turn[(iy + ay) % cells, (ix + ax) % cells]) * (fy - ay))
+        n = (at(0, 0) * (1 - ux) + at(1, 0) * ux) * (1 - uy) + (at(0, 1) * (1 - ux) + at(1, 1) * ux) * uy
+        ridge = 1 - 2.6 * np.abs(n)
+        amp = 0.5 ** octave
+        h += amp * ridge / (1 + 0.35 * (gx ** 2 + gy ** 2))
+        gx += (np.roll(ridge, -1, 1) - np.roll(ridge, 1, 1)) * amp * N / 2 / 14
+        gy += (np.roll(ridge, -1, 0) - np.roll(ridge, 1, 0)) * amp * N / 2 / 14
+    h -= h.mean()
+    return h / h.std() * 170.0, 6000.0
+
+
 def form_of(h: np.ndarray, metres: float) -> np.ndarray:
     """R and G the normal, as a scan's, and B how high each point stands over its surroundings, 0.5 level with them."""
     step = 2 * metres / N
@@ -177,7 +204,7 @@ def main() -> None:
         normal = fetch(src, name, "nor_gl")  # B, G, R = z, y, x
         forms.append(np.dstack([grey(fetch(src, name, "rough")), normal[..., 1], normal[..., 2]]))
         print(f"{name}: luma ratio {np.percentile(out, 2):.2f} to {np.percentile(out, 98):.2f}, roughness {forms[-1][..., 0].mean():.2f}")
-    forms += [form_of(*wind_snow()), form_of(*close_snow()), form_of(*sea())]
+    forms += [form_of(*wind_snow()), form_of(*close_snow()), form_of(*sea()), form_of(*peaks())]
     for name, stack in (("surface_colour.jpg", colours), ("surface_form.jpg", forms)):
         cv2.imwrite(str(OUT / name), np.rint(np.vstack(stack) * 255).astype(np.uint8),
                     [cv2.IMWRITE_JPEG_QUALITY, 90, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])

@@ -31,6 +31,7 @@ varying flat vec2 height;    // which of the 3 heights likewise, and how much sh
 varying flat vec3 way_x;     // from the crowns' frame to the world, for its normals
 varying flat vec3 way_y;
 varying flat vec3 way_z;
+varying flat float pile;     // 1 on piles standing in the water
 
 bool marked(vec3 foot) {
 	// A tile starts on a multiple of 1,024 m, so the low four bits of the world's cell are the cell within the tile.
@@ -71,7 +72,16 @@ void vertex() {
 	way_z = m[2] / scale2.z;
 
 	keep = vec2(0.0, 1.0);
-	if (marked(foot)) {
+	pile = foot.y < sea_level - SEABED_M ? 1.0 : 0.0;
+	if (pile > 0.5) {
+		// A pile 0.7 m across, upright, a little out of the water and a little into it.
+		vec3 flat_right = normalize(m * right);
+		vec3 stands = vec3(foot.x, sea_level, foot.z) + flat_right * UV.x * 0.7 - flat_right * 0.35
+				+ vec3(0.0, mix(PILE_M * (0.7 + 0.6 * roll.x), -1.0, UV.y), 0.0);
+		VERTEX = ((stands - foot) * m) / scale2;
+		way_x = flat_right;
+		way_z = normalize(cross(flat_right, vec3(0.0, 1.0, 0.0)));
+	} else if (marked(foot)) {
 		keep.y = smoothstep(far_band.x, far_band.y, tree_distance(foot, MAIN_CAM_INV_VIEW_MATRIX));
 		if (IN_SHADOW_PASS) {
 			keep.y = step(0.5, keep.y);
@@ -87,6 +97,18 @@ void fragment() {
 	if (at >= keep.y) {
 		discard;
 	}
+	if (pile > 0.5) {
+		float round_ = UV.x * 2.0 - 1.0;
+		vec3 out_ = normalize(way_x * round_ + way_z * sqrt(max(1.0 - round_ * round_, 0.0)));
+		vec2 on = vec2(UV.x * 0.9 + roll.y * 7.0, UV.y * 5.0);
+		float cap = 1.0 - smoothstep(0.045, 0.06, UV.y);
+		needles = 0.0;
+		ALBEDO = mix(vec3(0.075, 0.060, 0.047) * surface_ratio(on, BARK) * mix(1.0, 0.35, smoothstep(0.60, 0.72, UV.y)), TREE_SNOW, cap);
+		NORMAL = normalize((VIEW_MATRIX * vec4(mix(out_, vec3(0.0, 1.0, 0.0), cap), 0.0)).xyz);
+		ROUGHNESS = 0.85;
+		SPECULAR = 0.3;
+		lit_specular = 0.3;
+	} else {
 	// Two sides mix over the middle of the turn between them, and two heights by the dither.
 	float up = min(floor(height.x) + step(fract(at * 13.0), smoothstep(0.3, 0.7, fract(height.x))), 2.0);
 	vec2 uv = vec2(UV.x, 0.5 + (UV.y - 0.5) * cos(radians(HEIGHTS[int(up)])) / height.y);
@@ -112,5 +134,6 @@ void fragment() {
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.3;
 	lit_specular = 0.3;
+	}
 }
 #include "res://shaders/tree_light.gdshaderinc"

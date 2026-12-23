@@ -23,7 +23,8 @@ const int BARK = 8;
 const int SNOW_WIND = 9;   // surface_form alone, with height for roughness
 const int SNOW_CLOSE = 10;
 const int SEA = 11;
-const float LAYER_M[12] = {1.05, 1.05, 3.0, 2.2, 3.0, 2.4, 4.0, 1.0, 1.0, 14.0, 1.4, 24.0};
+const int PEAKS = 12;
+const float LAYER_M[13] = {1.05, 1.05, 3.0, 2.2, 3.0, 2.4, 4.0, 1.0, 1.0, 14.0, 1.4, 24.0, 6000.0};
 
 varying float lit_specular;  // fragment()'s SPECULAR, which light() can't read
 

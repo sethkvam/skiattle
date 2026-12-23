@@ -47,7 +47,8 @@ void vertex() {
 		VERTEX.xz += vec2(0.006, 0.004) * sway * COLOR.b;
 	}
 	bool spare = COLOR.a < 0.5 && UV.y > 0.5 && COLOR.g > clamp(length(MODEL_MATRIX[1].xyz) / 13.0, 0.35, 0.85);
-	if (keep.x >= keep.y || (spare && bake == 0)) {
+	bool pile = foot.y < sea_level - SEABED_M;  // the tile draws those, near and far
+	if (keep.x >= keep.y || (spare && bake == 0) || pile) {
 		VERTEX = vec3(0.0);  // nothing of this tree is drawn at this level: every triangle is a point
 	}
 }

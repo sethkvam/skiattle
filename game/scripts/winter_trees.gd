@@ -205,9 +205,11 @@ class Grove extends Node3D:
 
 
 ## Gives every tile of `trees` its look: a card for each tree with the near crowns' picture on it, in place of the low mesh
-## the tile was built with.
-static func dress(trees: Node3D) -> void:
+## the tile was built with. `sea_level` is the height of salt water, for the boats and piles the lidar took for trees.
+static func dress(trees: Node3D, sea_level := -1e6) -> void:
 	var mat := _tile_look()
+	mat.set_shader_parameter("sea_level", sea_level)
+	trees.set_meta("sea_level", sea_level)
 	var cards: Array[ArrayMesh] = [_card(TreeCrowns.Kind.CONIFER), _card(TreeCrowns.Kind.BROADLEAF)]
 	for tile: MultiMeshInstance3D in trees.get_children():
 		tile.multimesh.mesh = cards[TreeCrowns.Kind.BROADLEAF if tile.name.begins_with("d_") else TreeCrowns.Kind.CONIFER]
@@ -249,6 +251,8 @@ static func attach(cells: Node3D, trees: Node3D, origin_xz: Vector2, at_reach :=
 		return null
 	var provider: VisualCells.Provider = load("res://scripts/winter_trees.gd").new()
 	provider._set_up(cells, trees, Vector2i(corner))
+	for mat: ShaderMaterial in provider._crown_materials + [provider._tile_material]:
+		mat.set_shader_parameter("sea_level", trees.get_meta("sea_level", -1e6))
 	provider._set_reach(at_reach)
 	if not cells.add_provider(ID, provider):
 		provider._grove.free()

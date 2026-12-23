@@ -38,6 +38,7 @@ const DRESS := """
 		ALBEDO *= mix(vec3(1.0), pr_fresh(color_map.rgb), pr_snow * pr_near);
 		ALBEDO = mix(ALBEDO, mix(PR_SNOW * 0.95, mix(vec3(0.045, 0.034, 0.022), vec3(0.13, 0.095, 0.06), pr_floor.y), pr_floor.x), pr_crowns);
 		pr_snow = max(pr_snow, pr_crowns * (1.0 - pr_floor.x));
+		ALBEDO = mix(ALBEDO, pr_far_forest(pr_wpos.xz, pr_footprint), pr_under_crowns(color_map.rgb) * (pr_snow_scale - pr_near));
 		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_form.z), pr_snow);
 		NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * vec3(pr_form.x, 0.0, pr_form.y) * -pr_micro * max(pr_snow, pr_crowns));
 		ROUGHNESS = mix(ROUGHNESS, 0.7, pr_snow);
