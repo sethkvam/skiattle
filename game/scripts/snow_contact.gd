@@ -270,10 +270,23 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 # hand higher. Anywhere the terrain is farther off, the planks run on something else, whose plane it keeps.
 func _on_ground(tip: Vector3) -> Vector3:
 	if is_instance_valid(ground):
-		var off: float = ground.data.get_height(tip) + LIFT_M - tip.y
+		var off := _drawn_height(tip) + LIFT_M - tip.y
 		if absf(off) < MAX_RISE_M:
 			tip.y += off
 	return tip
+
+
+# The height the terrain is drawn at. `get_height` blends a square's four corners into a curved sheet, where the mesh is two flat
+# triangles that meet along the line from the lowest x and z to the highest: on a hump the two are a hand apart.
+func _drawn_height(at: Vector3) -> float:
+	var step: float = ground.vertex_spacing
+	var corner := Vector3(floorf(at.x / step), 0.0, floorf(at.z / step)) * step
+	var x := (at.x - corner.x) / step
+	var z := (at.z - corner.z) / step
+	var near: float = ground.data.get_height(corner)
+	var far: float = ground.data.get_height(corner + Vector3(step, 0.0, step))
+	var side: float = ground.data.get_height(corner + (Vector3(step, 0.0, 0.0) if x > z else Vector3(0.0, 0.0, step)))
+	return near + (side - near) * maxf(x, z) + (far - side) * minf(x, z)
 
 
 # What the ground at `at` is painted (linear), so that the cut stops where swept brick or the forest floor shows. White, which is

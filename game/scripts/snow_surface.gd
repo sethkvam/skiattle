@@ -50,6 +50,16 @@ const DRESS := """
 	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
 	{
 		vec3 pr_form = pr_snow_form(pr_wpos.xz);
+		vec3 pr_grain = vec3(pr_form.x, 0.0, pr_form.y);
+		vec3 pr_faces = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		float pr_steep = 1.0 - smoothstep(0.50, 0.78, pr_faces.y);
+		if (pr_steep > 0.0) {
+			// Laid flat, the grain would be drawn out down a steep face: there it is laid on the face.
+			bool pr_by_x = abs(pr_faces.x) > abs(pr_faces.z);
+			vec3 pr_side = pr_snow_form(vec2(pr_by_x ? pr_wpos.z : pr_wpos.x, pr_wpos.y));
+			pr_grain = mix(pr_grain, pr_by_x ? vec3(0.0, pr_side.y, pr_side.x) : vec3(pr_side.x, pr_side.y, 0.0), pr_steep);
+			pr_form.z = mix(pr_form.z, pr_side.z, pr_steep);
+		}
 		float pr_near = (1.0 - smoothstep(700.0, 2000.0, length(VERTEX))) * pr_snow_scale;
 		float pr_crowns = pr_under_crowns(color_map.rgb) * (1.0 - smoothstep(pr_woods_m.x, pr_woods_m.y, length(VERTEX))) * pr_snow_scale;
 		vec2 pr_floor = pr_litter(pr_wpos.xz, pr_form.z);
@@ -81,6 +91,16 @@ const DRESS := """
 				ALBEDO = mix(pr_lying, vec3(0.86, 0.52, 0.64), pr_petals(pr_wpos.xz, pr_pink, pr_footprint));
 				pr_snow = 1.0;
 			}
+			// Snow slides off a face this steep: what shows is the glacial till the city's bluffs are cut in, with snow on its ledges.
+			float pr_bluff = (1.0 - smoothstep(0.42, 0.60, pr_faces.y + pr_form.z * 0.10)) * pr_snow * pr_snow_scale;
+			if (pr_bluff > 0.0) {
+				vec3 pr_leans;
+				vec4 pr_till = pr_crag(pr_wpos, pr_faces, pr_leans);
+				float pr_shows = pr_till.w * pr_bluff;
+				ALBEDO = mix(ALBEDO, pr_till.rgb * vec3(1.55, 1.22, 0.92), pr_shows);
+				pr_snow *= 1.0 - pr_shows;
+				NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * pr_leans * pr_shows);
+			}
 		}
 		if (pr_crags > 0.5) {
 			vec3 pr_lean;
@@ -91,7 +111,7 @@ const DRESS := """
 			NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * pr_lean * pr_bare * pr_stone.w);
 		}
 		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_form.z), pr_snow);
-		NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * vec3(pr_form.x, 0.0, pr_form.y) * -pr_micro * max(pr_snow, pr_crowns));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * pr_grain * pr_micro * max(pr_snow, pr_crowns));
 		ROUGHNESS = mix(ROUGHNESS, 0.7, pr_snow);
 		SPECULAR = mix(SPECULAR, 0.3, pr_snow);
 	}

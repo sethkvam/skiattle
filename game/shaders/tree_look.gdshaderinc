@@ -33,7 +33,7 @@ vec3 tree_hash(vec3 foot) {
 
 // No two trees quite the same green.
 vec3 tree_tint(vec3 roll) {
-	return mix(vec3(0.80, 0.86, 0.92), vec3(1.22, 1.12, 0.96), roll.x) * mix(0.85, 1.12, roll.y);
+	return mix(vec3(0.70, 0.86, 0.96), vec3(1.04, 1.05, 0.98), roll.x) * mix(0.85, 1.12, roll.y);
 }
 
 // Which way a normal of a crown's unit space faces in the world, for a tree of its own height and width: through the

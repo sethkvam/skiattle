@@ -18,7 +18,7 @@ varying flat vec3 ay;
 varying flat vec3 az;
 varying float across;       // metres right of the middle
 varying flat float widened;
-varying flat float deep;
+varying float deep;         // metres from the lips to the floor, less right under the lens, where its slices would show
 varying vec3 hit;           // where the line of sight ends: across, and over the lips (negative)
 varying vec3 card;          // where it meets the card, in the world
 varying flat vec3 under;    // INSTANCE_COLOR: the ground's own colour there
@@ -33,24 +33,24 @@ void vertex() {
 	az = m[2] / long_.z;
 	widened = INSTANCE_CUSTOM.x;
 	under = COLOR.rgb;
-	deep = DEPTH_M * long_.y;
 	VERTEX.x = sign(VERTEX.x) * (FLOOR_M + WALL_M + LIP_M + widened / long_.x);
 	across = VERTEX.x * long_.x;
 	VERTEX.z += across * (VERTEX.z > 0.0 ? -INSTANCE_CUSTOM.y : INSTANCE_CUSTOM.z) / long_.z;
 	card = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// On a convex break the chase camera can skim the snow: the nearest steps sink out of the lens's way.
-	VERTEX.y -= 0.13 * (1.0 - smoothstep(0.55, 2.3, distance(card, CAMERA_POSITION_WORLD)));
+	deep = DEPTH_M * long_.y * mix(0.3, 1.0, smoothstep(0.6, 2.2, distance(card, CAMERA_POSITION_WORLD)));
+	// On a convex break the chase camera can skim the snow: what is right under the lens sinks out of its way.
+	VERTEX.y -= 0.13 * (1.0 - smoothstep(0.20, 0.45, distance(card, CAMERA_POSITION_WORLD)));
 }
 
-// Two sizes of crumb at a place in the world, each -0.5 to 0.5.
+// Two sizes of crumb at a place in the world, each -0.5 to 0.5. The larger come in clusters, with clean stretches between.
 vec2 crumbs(vec2 at) {
-	return vec2(surface_noise(at * 21.0), surface_noise(at * 68.0 + 3.0)) - 0.5;
+	return vec2(surface_noise(at * 21.0) - 0.5, surface_noise(at * 68.0 + 3.0) - 0.5) * vec2(smoothstep(0.25, 0.75, surface_noise(at * 3.7 + 11.0)) * 1.3 + 0.2, 1.0);
 }
 
 // How high the cut stands over the card `x` metres out from the middle of an unwidened floor: 0 at the top of a
 // lip and negative everywhere else.
 float cut(float x, vec2 crumb, float to) {
-	x += crumb.x * 0.020 + crumb.y * 0.006;
+	x += crumb.x * 0.016 + crumb.y * 0.006;
 	float inside = mix(crumb.x * 0.012 + crumb.y * 0.006 - to, -0.004, smoothstep(FLOOR_M - 0.004, FLOOR_M + WALL_M, x));
 	float lip = 1.0 - smoothstep(FLOOR_M + WALL_M, FLOOR_M + WALL_M + LIP_M * 0.85, x);
 	float outside = mix(-SNOW_M - 0.004, crumb.x * 0.016 + crumb.y * 0.010 - 0.004, lip);

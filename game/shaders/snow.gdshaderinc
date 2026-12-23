@@ -142,7 +142,7 @@ vec4 pr_far_ground(vec3 ground, vec2 cover, vec2 p, float px) {
 	float stands = surface_noise(p / 60.0) - 0.5;
 	vec2 rim = smoothstep(0.0, 0.3, cover) * smoothstep(0.0, 0.3, 1.0 - cover);
 	cover = smoothstep(vec2(0.30, 0.20), vec2(0.70, 0.80), cover + (groves * 0.8 + crowns * 0.7) * rim);
-	vec3 wood = mix(vec3(0.022, 0.036, 0.030), PR_SNOW, clamp(0.10 + crowns * 0.28 + stands * 0.13 + groves * 0.09, 0.01, 0.8));
+	vec3 wood = mix(vec3(0.020, 0.033, 0.030), PR_SNOW, clamp(0.045 + crowns * 0.17 + stands * 0.06 + groves * 0.06, 0.004, 0.5));
 	float haze = clamp(0.42 + crowns * 0.55 + groves * 0.35 + stands * 0.25, 0.05, 0.85) * cover.y;
 	return vec4(mix(mix(ground, vec3(0.200, 0.172, 0.155), haze), wood, cover.x), 1.0 - max(haze, cover.x * 0.9));
 }
