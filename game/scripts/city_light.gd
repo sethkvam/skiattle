@@ -16,7 +16,8 @@ signal lit(light: String)
 
 const Sun = preload("res://scripts/sun.gd")
 const SnowSurface = preload("res://scripts/snow_surface.gd")
-const WINTER_SKY = preload("res://shaders/winter_sky.gdshader")
+const Lens = preload("res://scripts/lens.gd")
+const PHOTO_SKY = preload("res://shaders/hdri_sky.gdshader")
 
 ## Node name assigned to the `CityLight` instance under the map root.
 const NODE := "CityLight"
@@ -29,7 +30,8 @@ const SUNSET_DIR := Vector3(-0.961, 0.0, 0.276)
 ## for the streets it rakes, and not a time of day worked out by `sun.gd`.
 const MORNING_RAYS := Vector3(-1.0, -0.38, -0.35)
 
-## The environment every light but `day` starts from: lit by its sky through AgX, Godot's filmic curve with a soft shoulder.
+## The environment every light starts from: lit by its photographed sky through AgX, Godot's filmic curve with a soft
+## shoulder (Troy Sobotka's AgX, as Blender ships it).
 const WINTER := {
 	"background_mode": Environment.BG_SKY,
 	"ambient_light_source": Environment.AMBIENT_SOURCE_SKY,
@@ -37,50 +39,58 @@ const WINTER := {
 	"ambient_light_energy": 1.0,
 	"reflected_light_source": Environment.REFLECTION_SOURCE_SKY,
 	"tonemap_mode": Environment.TONE_MAPPER_AGX,
-	"tonemap_agx_contrast": 1.4,
-	"tonemap_agx_white": 10.0,
+	"tonemap_agx_contrast": 1.35,
+	"tonemap_agx_white": 12.0,
 	"adjustment_enabled": true,
-	"adjustment_saturation": 1.12,
-	"fog_enabled": true,
+	"adjustment_saturation": 1.1,
+	"fog_aerial_perspective": 1.0,
 	"fog_sky_affect": 0.0,
+	"glow_blend_mode": Environment.GLOW_BLEND_MODE_MIX,
+	"glow_normalized": true,
+	"glow_intensity": 1.0,
+	"glow_mix": 0.045,
+	"glow_bloom": 0.0,
+	"glow_hdr_threshold": 0.0,
+	"glow_hdr_scale": 1.0,
+	"glow_hdr_luminance_cap": 30.0,
+	"glow_levels/1": 0.6,
+	"glow_levels/2": 0.8,
+	"glow_levels/3": 1.0,
+	"glow_levels/4": 1.0,
+	"glow_levels/5": 1.0,
+	"glow_levels/6": 0.8,
+	"glow_levels/7": 0.0,
 }
-## What each light changes on the environment, over `WINTER` for every light but `day`: the V3 study's numbers
-## (`v3/winter.gd`, stage 5).
+## Each light: `photo`, its sky (`assets/sky`, pipeline/58_skies.py); `sky`, the radiance of a level white surface under
+## that sky; `disk`, the radiance the sun's own disk is drawn at; `env`, what it changes on the environment over `WINTER`;
+## and `sun`, what it changes on the map's `DirectionalLight3D`, whose shadows stay the preset's.
+##
+## The sun and the sky keep the proportions they have outdoors: with the sun 28 degrees up a clear sky puts about a fifth of
+## the light on level ground (Bird and Hulstrom 1981), and thin cloud more. A Godot light of energy E gives a white surface
+## that faces it a radiance of E, so 3.6 at 28 degrees is 1.7 on level snow beside a sky of 0.55.
 const LIGHTS := {
-	"day": {},
-	"dusk": {
-		"tonemap_exposure": 1.45,
-		# Cool skylight keeps the rider readable between lamps.
-		"ambient_light_source": Environment.AMBIENT_SOURCE_COLOR,
-		"ambient_light_color": Color("879cd5"),
-		"ambient_light_sky_contribution": 0.42,
-		"ambient_light_energy": 1.15,
-		"fog_light_color": Color("906caa"),
-		"fog_density": 0.00018,
-		"fog_aerial_perspective": 0.32,
-	},
-	"morning": {
-		"tonemap_exposure": 0.8,
-		"fog_light_color": Color(0.62, 0.72, 0.86),
-		"fog_density": 1.4e-5,
-		"fog_aerial_perspective": 0.9,
-	},
-	"overcast": {
-		"tonemap_exposure": 1.35,
-		"fog_light_color": Color(0.60, 0.62, 0.65),
-		"fog_density": 6.0e-5,
-		"fog_aerial_perspective": 0.3,
-	},
-}
-## What each light changes on the map's `DirectionalLight3D`, the study's numbers too. Its shadows and its width stay the
-## preset's, and its direction `sun.gd`'s in every light but the morning.
-const SUNS := {
-	# The twilight arch is too broad to cast the sharp shadows a DirectionalLight3D gives.
-	"dusk": {"visible": false},
-	"morning": {"light_color": Color(1.0, 0.93, 0.82), "light_energy": 4.2},
+	"day": {"photo": "day", "sky": 0.62, "disk": 60.0,
+			"env": {"tonemap_exposure": 0.62, "fog_density": 1.2e-5}, "haze": 1.6e-5, "air": 1.6e-5,
+			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
+	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
+	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0,
+			"env": {"tonemap_exposure": 1.0, "fog_density": 5.0e-5}, "haze": 5.0e-5, "air": 1.6e-5,
+			"sun": {"visible": false}},
+	"morning": {"photo": "morning", "sky": 0.62, "disk": 60.0,
+			"env": {"tonemap_exposure": 0.62, "fog_density": 2.0e-5}, "haze": 3.5e-5, "air": 1.6e-5,
+			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
-	"overcast": {"light_color": Color(1.0, 0.98, 0.95), "light_energy": 0.25, "shadow_opacity": 0.5},
+	"overcast": {"photo": "overcast", "sky": 0.9, "disk": 0.0,
+			"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-4}, "haze": 1.0e-4, "air": 1.4e-5,
+			"sun": {"light_color": Color(1.0, 0.98, 0.95), "light_energy": 0.25, "shadow_opacity": 0.5}},
 }
+## The ski areas' own light, a clear mountain day, whatever the setting says.
+const MOUNTAIN := {"photo": "mountain", "sky": 0.6, "disk": 60.0,
+		"env": {"tonemap_exposure": 0.58, "fog_density": 1.0e-5}, "haze": 8.0e-6, "air": 1.6e-5,
+		"sun": {"light_color": Color(1.0, 0.955, 0.88), "light_energy": 3.8}}
+## The share of what falls on the ground that the snow sends back up to the undersides of things: an albedo of 0.8 (aged
+## snow, Warren 1982), less the half of a town that is wall, street or in shadow.
+const SNOW_BACK := 0.42
 ## The sun's properties a light may change, read off the map as built so that the next light starts from them.
 const SUN_PROPERTIES := ["visible", "light_color", "light_energy", "shadow_opacity"]
 ## `[lit_fraction, lit_energy]` for `seattle.gd`'s `set_facade_light()`: at dusk most flats and many office floors have a
@@ -120,8 +130,10 @@ var _sun: DirectionalLight3D
 var _built: Environment   # assets/environment.tres, which every map shares: only ever read
 var _env: Environment     # this map's own copy of it
 var _built_sun := {}
-var _day_sky: Sky         # what Settings chose for the day: environment.tres's own, or the physical one
 var _skies := {}          # light -> the Sky this node made for it
+var _contact: Lens
+var _air: Lens
+static var _listed := {}  # assets/sky/skies.json
 var _flakes: CPUParticles3D
 
 
@@ -138,7 +150,7 @@ static func attach(root: Node) -> Node:
 
 ## Puts `to`, one of `LIGHTS`, on the map. `effects` is whether the preset has the falling snow
 ## (`Settings.wants_light_effects()`). Returns false, changing nothing, for a light it doesn't know and while `held`.
-func apply(to: String, effects: bool) -> bool:
+func apply(to: String, effects: bool, lens := {}) -> bool:
 	if not LIGHTS.has(to):
 		push_warning("city light: no light %s" % to)
 		return false
@@ -147,8 +159,9 @@ func apply(to: String, effects: bool) -> bool:
 	if not _follows():
 		to = "day"
 	light = to
-	_light_sky(to)
 	_light_sun(to)
+	_light_sky(to)
+	_light_air(to, lens)
 	if _map.has_method("set_facade_light"):
 		var rooms: Array = ROOMS.get(to, DARK_ROOMS)
 		_map.set_facade_light(rooms[0], rooms[1])
@@ -188,7 +201,6 @@ func _enter_tree() -> void:
 	_built = _world.environment
 	_env = _built.duplicate(true)
 	_world.environment = _env
-	_day_sky = _env.sky
 	if _sun:
 		for key in SUN_PROPERTIES:
 			_built_sun[key] = _sun.get(key)
@@ -199,6 +211,7 @@ func _exit_tree() -> void:
 	apply("day", false)
 	if _built != null and is_instance_valid(_world):
 		_world.environment = _built
+		_world.compositor = null
 	_built = null
 	_env = null
 
@@ -219,62 +232,109 @@ func _follows() -> bool:
 	return String(_map.get_meta("map_key", "seattle")) in MAPS
 
 
+# What is on the map in light `to`: a ski area has one of its own.
+func _look(to: String) -> Dictionary:
+	return LIGHTS[to] if _follows() else MOUNTAIN
+
+
 func _light_sky(to: String) -> void:
-	if not _env.sky in _skies.values():
-		_day_sky = _env.sky  # Settings sets the day's sky before it calls apply()
-	var look := {} if to == "day" else WINTER.merged(LIGHTS[to], true)
-	for other in [WINTER] + LIGHTS.values():
+	var look: Dictionary = WINTER.merged(_look(to).env, true)
+	for other in [WINTER, MOUNTAIN.env] + LIGHTS.values().map(func(l: Dictionary) -> Dictionary: return l.env):
 		for key in other:
 			_env.set(key, look.get(key, _built.get(key)))
-	_env.sky = _day_sky if to == "day" else _sky(to)
+	_env.sky = _sky(to)
 
 
 func _light_sun(to: String) -> void:
 	if not is_instance_valid(_sun):
 		return
 	for key in SUN_PROPERTIES:
-		_sun.set(key, SUNS.get(to, {}).get(key, _built_sun[key]))
-	if to == "morning":
+		_sun.set(key, _look(to).sun.get(key, _built_sun[key]))
+	if to == "morning" and _follows():
 		_sun.basis = Basis.looking_at(MORNING_RAYS)
 	else:
 		_sun.rotation_degrees = Sun.light_rotation_degrees(Sun.for_map(String(_map.get_meta("map_key", "seattle"))))
 
 
-# The sky of a light other than the day's, made the first time it is asked for.
-func _sky(of: String) -> Sky:
-	if _skies.has(of):
-		return _skies[of]
-	var sky := Sky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	if of == "dusk":
+## Toward the brightest part of light `to`'s sky: the sun, or where it went down.
+func toward_sun(to: String) -> Vector3:
+	if to == "dusk" and _follows():
+		return SUNSET_DIR
+	return _sun.global_basis.z.normalized() if is_instance_valid(_sun) else Vector3.UP
+
+
+# The sky of light `to`, made the first time it is asked for, turned so that its sun is the map's.
+func _sky(to: String) -> Sky:
+	var look := _look(to)
+	var facts: Dictionary = _facts()[look.photo]
+	if not _skies.has(to):
+		var sky := Sky.new()
+		sky.radiance_size = Sky.RADIANCE_SIZE_256
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
 		var mat := ShaderMaterial.new()
-		mat.shader = WINTER_SKY
-		mat.set_shader_parameter("sunset_dir", SUNSET_DIR)
-		mat.set_shader_parameter("energy", 0.42)
+		mat.shader = PHOTO_SKY
+		mat.set_shader_parameter("photo", load("res://assets/sky/%s.jpg" % look.photo))
+		mat.set_shader_parameter("top", facts.range)
 		sky.sky_material = mat
-	elif of == "overcast":
-		var mat := ProceduralSkyMaterial.new()
-		mat.sky_top_color = Color(0.46, 0.48, 0.51)
-		mat.sky_horizon_color = Color(0.62, 0.63, 0.65)
-		mat.ground_horizon_color = Color(0.60, 0.62, 0.65)
-		mat.ground_bottom_color = Color(0.50, 0.52, 0.56)
-		mat.sun_angle_max = 0.0
-		mat.sky_curve = 0.3
-		mat.energy_multiplier = 1.6
-		sky.sky_material = mat
+		_skies[to] = sky
+	var on: ShaderMaterial = _skies[to].sky_material
+	var sun := toward_sun(to)
+	var beam := Vector3.ZERO
+	if look.sun.get("visible", true):
+		beam = Vector3(look.sun.light_color.r, look.sun.light_color.g, look.sun.light_color.b) * float(look.sun.light_energy)
+	var level := Vector3(facts.mean[0], facts.mean[1], facts.mean[2]) * float(look.sky)
+	RenderingServer.global_shader_parameter_set(&"skylight", level)
+	on.set_shader_parameter("energy", look.sky)
+	on.set_shader_parameter("turn", atan2(sun.x, -sun.z))
+	on.set_shader_parameter("toward_sun", sun)
+	on.set_shader_parameter("disk", beam.normalized() * float(look.disk))
+	on.set_shader_parameter("snow", (level + beam * maxf(sun.y, 0.0)) * SNOW_BACK)
+	return _skies[to]
+
+
+# The haze, contact shadows and motion blur (scripts/lens.gd) and the bloom of light `to`, as `lens` (`Settings.lens()`) has
+# them. Without the lens's own haze the engine's fog stands in for it, in the sky's colour behind each thing.
+func _light_air(to: String, lens: Dictionary) -> void:
+	_env.glow_enabled = lens.get("bloom", false)
+	var full: bool = lens.get("air", false) and Lens.works()
+	_env.fog_enabled = not full
+	var look := _look(to)
+	var facts: Dictionary = _facts()[look.photo]
+	var sun := toward_sun(to)
+	var up: bool = look.sun.get("visible", true)
+	var effects: Array[CompositorEffect] = []
+	if lens.get("contact", false) and Lens.works():
+		_contact = _contact if _contact else Lens.new(Lens.STAGE_CONTACT)
+		effects.append(_contact)
 	else:
-		var mat := PhysicalSkyMaterial.new()
-		mat.turbidity = 2.2
-		mat.rayleigh_coefficient = 2.0
-		mat.mie_coefficient = 0.004
-		mat.mie_eccentricity = 0.8
-		mat.sun_disk_scale = 1.0
-		# The world below the horizon is snow in sun: it is what lights the underside of things.
-		mat.ground_color = Color(0.62, 0.66, 0.74)
-		mat.energy_multiplier = 3.4
-		sky.sky_material = mat
-	_skies[of] = sky
-	return sky
+		Lens.no_contact()
+	if full:
+		_air = _air if _air else Lens.new(Lens.STAGE_AIR)
+		_air.motion_blur = lens.get("blur", 0.0)
+		effects.append(_air)
+	for effect in effects:
+		effect.toward_sun = sun
+		effect.sun_up = up and look.sun.get("shadow_opacity", 1.0) > 0.0
+		effect.sun_colour = look.sun.get("light_color", Color.BLACK) * (float(look.sun.get("light_energy", 0.0)) if up else 0.0)
+		effect.haze_per_m = look.haze
+		effect.air_per_m = look.air
+		var rim := PackedColorArray()
+		for c in facts.horizon:
+			rim.append(Color(c[0], c[1], c[2]) * float(look.sky))
+		effect.rim = rim
+	if effects.is_empty():
+		_world.compositor = null
+	else:
+		if _world.compositor == null:
+			_world.compositor = Compositor.new()
+		_world.compositor.compositor_effects = effects
+
+
+# What pipeline/58_skies.py wrote down about each picture.
+static func _facts() -> Dictionary:
+	if _listed.is_empty():
+		_listed = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sky/skies.json"))
+	return _listed
 
 
 # Starts or stops the falling snow. The flakes keep the world's axes round the camera, so they fall straight down. They

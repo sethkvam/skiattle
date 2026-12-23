@@ -11,12 +11,13 @@
 //
 // Detail fades with the size of a window cell on screen:
 //   near (over ~20 px): a recessed opening with its reveal, frame and snowy sill, a room behind the glass (one ray
-//        against a box), panes tilted a little each, brick courses, panel joints and streaks under the sills;
+//        against a box), panes tilted a little each, a scanned surface on the wall, panel joints and streaks under the sills;
 //        a landmark has none of these at any distance: its panes are flat, as before V5;
 //   mid  (over ~2 px): flat windows, lit or dark by their cell;
 //   far: the box-filtered mean, so it keeps the right tone at distance instead of shimmering.
-// Nothing is a texture. pipeline/90_preview.py mirrors the far tone of a plain wall for the CPU preview.
+// pipeline/90_preview.py mirrors the far tone of a plain wall for the CPU preview.
 shader_type spatial;
+#include "res://shaders/surface.gdshaderinc"
 
 uniform vec3 snow : source_color = vec3(0.93, 0.95, 0.98);
 uniform vec3 glass : source_color = vec3(0.13, 0.17, 0.22);   // a landmark's panes
@@ -137,6 +138,29 @@ vec3 lamp_colour(float k) {
 	return mix(vec3(1.0, 0.62, 0.30), vec3(0.92, 0.95, 1.0), k);
 }
 
+// What glass sees of the town: the sky's picture has no buildings in it, so a pane that looks level or down would mirror
+// open sky. In their place stands a row of towers 60 m off, each its own height, with its own lit rooms. Returns their
+// radiance and how much of the sky they hide.
+vec4 across_the_street(vec3 from, vec3 r, float seed) {
+	const float AWAY_M = 60.0;
+	float level = max(length(r.xz), 0.02);
+	vec2 hit = from.xz + r.xz / level * AWAY_M;
+	float y = from.y + r.y / level * AWAY_M;
+	vec2 side = vec2(-r.z, r.x) / level;
+	float along = dot(hit, side) + dot(from.xz, vec2(0.37, 0.61));
+	float tower = floor(along / 24.0);
+	float tall = h21(vec2(tower, seed));
+	float roof = 25.0 + 170.0 * tall * tall;
+	float aa = max(fwidth(y), 0.5);
+	float hides = 1.0 - smoothstep(roof - aa, roof + aa, y);
+	vec2 grid = vec2(along / 2.4, y / 3.6);
+	float sharp = clamp(1.5 - 2.0 * max(fwidth(grid.x), fwidth(grid.y)), 0.0, 1.0);
+	float on = step(h21(floor(grid) + tower * 7.0), lit_fraction * 0.9) * box(fract(grid.x), 0.15, 0.85, 0.05) * box(fract(grid.y), 0.2, 0.8, 0.05);
+	vec3 wall = skylight * mix(0.10, 0.34, h21(vec2(tower, seed + 3.0)));
+	vec3 rooms = lamp_colour(h21(floor(grid) + 5.0) * 0.8) * lit_energy * 0.4;
+	return vec4(wall + rooms * mix(lit_fraction * 0.4, on, sharp), hides);
+}
+
 void fragment() {
 	vec3 n = normalize(world_normal);
 	if (n.y > 0.6) {
@@ -146,6 +170,7 @@ void fragment() {
 		ALBEDO = min(snow * (1.0 + 0.1 * drift), vec3(1.0));
 		ROUGHNESS = 0.72;
 		SPECULAR = 0.3;
+		lit_specular = 0.3;
 	} else {
 		vec3 base = srgb_to_linear(COLOR.rgb);
 		bool curtain = COLOR.a > CURTAIN_OVER;
@@ -189,6 +214,8 @@ void fragment() {
 		float lf = lit_fraction * (neutral ? 1.0 : mix(0.25, 1.7, fract(roll * 17.0)));
 		float floor_lit = step(h21(vec2(cell.y, rolli + 77.0)), lf * 1.1);
 		float lit = curtain ? floor_lit * step(room, 0.72) : step(room, lf);
+		// Rooms differ: most are dim, one in ten is far brighter than the rest.
+		lit *= 0.35 + 0.9 * room2 + 2.2 * pow(fract(room2 * 37.0), 9.0);
 		vec3 light_col = lamp_colour(curtain ? 0.45 + 0.5 * fract(roll * 41.0) : room2 * 0.7) * (curtain ? 0.6 : 1.0);
 
 		// ---- wall ----
@@ -207,29 +234,26 @@ void fragment() {
 		vec2 tilt = vec2(0.0);
 		// Blotches and rain streaks, on every ordinary wall.
 		float streak = fbm(vec2(xm * 1.3, ym * 0.09) + roll * 9.0);
-		// Brick: 215 x 65 mm stretchers on 10 mm joints, running bond.
-		float course = ym / 0.075;
-		float brick_w = clamp(1.5 - max(fwidth(course), fwidth(xm / 0.225) * 0.6) * 3.2, 0.0, 1.0) * brick;
-		if (brick_w > 0.0) {
-			float row = floor(course);
-			float bx = xm / 0.225 + 0.5 * mod(row, 2.0);
-			vec2 bf = vec2(fract(bx), fract(course));
-			float aw = fwidth(course) * 0.7;
-			float mx = box(bf.x, 0.045, 1.0, aw * 0.33);
-			float my = box(bf.y, 0.13, 1.0, aw);
-			float face = mx * my;
-			float tone = mix(0.72, 1.2, h21(vec2(floor(bx), row)));
-			vec3 mortar = vec3(0.42, 0.40, 0.37);
-			wall = mix(wall, mix(mortar, base * tone, face), brick_w);
-			tilt += vec2((1.0 - mx) * (bf.x < 0.5 ? -1.0 : 1.0), (1.0 - my) * (bf.y < 0.5 ? -1.0 : 1.0)) * 0.35 * brick_w;
+		// The wall's own surface, scanned (59_surfaces.py): brick, dressed stone, boards on a house, concrete and render.
+		int layer = PLASTER;
+		if (brick > 0.5) {
+			layer = roll < 0.18 ? BRICK_OLD : BRICK;
+		} else if (in_stone || (neutral && sat > 0.25)) {
+			layer = SANDSTONE;
+		} else if (house) {
+			layer = SIDING;
+		} else if (neutral || fract(roll * 23.0) < 0.6) {
+			layer = CONCRETE;
 		}
-		// Fine grain, and on concrete, stone and panel a joint a floor and a bay. A house's painted walls have no joints.
-		float panel_w = near * (1.0 - brick);
-		if (panel_w > 0.0 && !curtain && !neutral) {
-			float joint = house ? 0.0 : 1.0 - box(f.x, 0.012, 1.0, fw.x) * box(f.y, 0.014, 1.0, fw.y);
-			float grain = vnoise(vec2(xm, ym) * 14.0);
-			wall *= mix(1.0, mix(0.93, 1.05, grain) * (1.0 - 0.45 * joint), panel_w);
-			wall_rough = mix(wall_rough, mix(0.75, 0.95, grain), panel_w);
+		if (!curtain) {
+			vec2 on_wall = vec2(xm, ym);
+			vec3 lean = surface_lean(on_wall, layer);
+			wall *= surface_ratio(on_wall, layer);
+			tilt += lean.xy * (house ? 0.6 : 0.9);
+			wall_rough = clamp(wall_rough + (lean.z - 0.8) * 0.6, 0.35, 0.97);
+			// On concrete and panel a joint a floor and a bay. A house's boards have none.
+			float joint = house || neutral ? 0.0 : 1.0 - box(f.x, 0.012, 1.0, fw.x) * box(f.y, 0.014, 1.0, fw.y);
+			wall *= 1.0 - 0.45 * joint * near * (1.0 - brick);
 		}
 		if (!neutral) {
 			float blotch = fbm(vec2(xm, ym) * 0.07 + roll * 40.0);
@@ -383,13 +407,21 @@ void fragment() {
 		ROUGHNESS = mix(rough, 0.75, sill_snow);
 		METALLIC = metal;
 		SPECULAR = mix(0.5, 1.0, neutral ? 0.0 : glass_w);
+		lit_specular = SPECULAR;
 		EMISSION = emit * glass_w * (1.0 - frame) * (1.0 - sill_snow);
 		AO = 1.0 - 0.5 * reveal * near;
 		AO_LIGHT_AFFECT = 0.6;
 
 		// Glazing is never flat: each pane sits a fraction of a degree off, and sealed units bow.
 		vec2 pane = (vec2(room, room2) - 0.5) * (curtain ? 0.030 : 0.016) + (f2 - vec2(0.5, OPEN_MID)) * (curtain ? 0.05 : 0.03);
+		tilt *= 1.0 - glass_w;
 		tilt += pane * glass_w * (1.0 - frame) * pane_wobble * mid * (neutral ? 0.0 : 1.0);
-		NORMAL = normalize(mat3(VIEW_MATRIX) * normalize(n + t3 * tilt.x + up3 * tilt.y));
+		vec3 leans = normalize(n + t3 * tilt.x + up3 * tilt.y);
+		NORMAL = normalize(mat3(VIEW_MATRIX) * leans);
+		if (glass_w > 0.01) {
+			vec4 town = across_the_street(world_pos, reflect(vdir, leans), rolli);
+			RADIANCE = vec4(town.rgb, town.a * glass_w * (1.0 - frame));
+		}
 	}
 }
+#include "res://shaders/lit.gdshaderinc"

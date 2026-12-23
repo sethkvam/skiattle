@@ -15,6 +15,7 @@ const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
 const StreetDetail = preload("res://scripts/street_detail.gd")
+const Look = preload("res://scripts/look.gd")
 
 ## Maximum visibility range in metres for low-rise building tiles before fading out.
 const LOW_BUILDING_RANGE := 3500.0
@@ -43,12 +44,8 @@ func _ready() -> void:
 	_landmark = landmark
 	use_settings_facade_detail()  # the preset's detail from the first frame, before Settings applies anything to the map
 	set_facade_light(_lit[0], _lit[1])
-	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
-	painted.vertex_color_use_as_albedo = true
-	painted.vertex_color_is_srgb = true
-	painted.roughness = 0.85
-	var two_sided := painted.duplicate() as StandardMaterial3D
-	two_sided.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var painted := Look.painted({"snow": 1.0})  # vertex colors are authored in sRGB
+	var two_sided := Look.painted({"snow": 1.0}, true)
 	# Dark dielectric water with a seamless noise normal map so grazing shoreline views read as water
 	# rather than a flat sky mirror.
 	var water := StandardMaterial3D.new()

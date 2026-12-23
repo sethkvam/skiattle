@@ -1,0 +1,29 @@
+// One frame's numbers for the lens's passes (scripts/lens.gd packs them in this order).
+layout(set = 0, binding = 0, std140) uniform Frame {
+	mat4 to_world;       // camera to world
+	mat4 prev_clip;      // world to the last frame's clip space, y up
+	vec4 lens;           // projection x and y scale, near, far
+	vec4 size;           // width, height and one over each
+	vec4 to_sun;         // toward the sun in camera space; w: 1 when contact shadows have a sun
+	vec4 haze;           // extinction at sea level of haze and of clear air (1/m), and the height (m) each thins to 1/e over
+	vec4 haze_more;      // sea level's height, the share of its colour the haze takes from the sun, frame number, contact shadow reach
+	vec4 blur;           // frames of travel the shutter is open for, longest blur (px), vignette, 1 when blurring
+	vec4 sun_colour;     // the sun's light, for the glow of the haze round it; w: how tight the glow is
+	vec4 toward;         // toward the sun in the world
+	vec4 rim[32];        // the sky's colour at the horizon, clockwise from the sun
+} f;
+
+// Metres before the camera, from Godot's reversed depth.
+float metres(float d) {
+	return f.lens.z * f.lens.w / (d * (f.lens.w - f.lens.z) + f.lens.z);
+}
+
+vec3 seen_at(vec2 uv, float z) {
+	return vec3((uv.x * 2.0 - 1.0) * z / f.lens.x, (1.0 - uv.y * 2.0) * z / f.lens.y, -z);
+}
+
+// Interleaved gradient noise (Jimenez 2014), moved on each frame so that temporal anti-aliasing averages it.
+float grain(vec2 px, float n) {
+	px += 5.588238 * mod(n, 64.0);
+	return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+}

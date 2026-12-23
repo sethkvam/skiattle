@@ -1,3 +1,4 @@
+#include "res://shaders/sunlight.gdshaderinc"
 // The snow's light, appended by scripts/snow_surface.gd to Terrain3D's generated shader (see snow.gdshaderinc, which
 // declares the varyings and uniforms used here). Godot's lights arrive premultiplied by pi, so Lambert is
 // LIGHT_COLOR / PI (the shading-language docs). The functions before light() read no varyings.
@@ -56,20 +57,21 @@ vec2 pr_ground_light(vec3 n, vec3 l, vec3 v, float rough, float specular) {
 void light() {
 	vec3 diffuse = vec3(0.0);
 	float specular = 0.0;
+	float reaches = ATTENUATION * sun_through(FRAGCOORD, VIEWPORT_SIZE, LIGHT_IS_DIRECTIONAL);
 	if (pr_snow > 0.0) {
 		float ndl = dot(NORMAL, LIGHT);
 		// The blue of a penumbra belongs to a sun's shadow edge. A lamp's ATTENUATION is distance falloff, which would
 		// tint the snow blue at the edge of every street lamp's pool.
-		diffuse = pr_snow_diffuse(ndl, ATTENUATION, LIGHT_IS_DIRECTIONAL ? pr_sss : vec3(1.0));
+		diffuse = pr_snow_diffuse(ndl, reaches, LIGHT_IS_DIRECTIONAL ? pr_sss : vec3(1.0));
 		specular = pr_snow_specular(NORMAL, LIGHT, VIEW);
 		if (pr_glint > 0.0) {
 			mat3 to_world = mat3(INV_VIEW_MATRIX);
 			specular += pr_glints(pr_wpos, to_world * NORMAL, to_world * normalize(LIGHT + VIEW), pr_footprint) * 22.0 * pr_glint;
 		}
-		specular *= max(ndl, 0.0) * ATTENUATION * SPECULAR_AMOUNT;
+		specular *= max(ndl, 0.0) * reaches * SPECULAR_AMOUNT;
 	}
 	if (pr_snow < 1.0) {
-		vec2 ground = pr_ground_light(NORMAL, LIGHT, VIEW, ROUGHNESS, pr_specular) * ATTENUATION;
+		vec2 ground = pr_ground_light(NORMAL, LIGHT, VIEW, ROUGHNESS, pr_specular) * reaches;
 		diffuse = mix(vec3(ground.x), diffuse, pr_snow);
 		specular = mix(ground.y * SPECULAR_AMOUNT, specular, pr_snow);
 	}

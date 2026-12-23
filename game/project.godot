@@ -44,3 +44,22 @@ Maps="*res://scripts/maps.gd"
 Settings="*res://scripts/settings.gd"
 Sound="*res://scripts/sound.gd"
 DevChat="*res://scripts/dev_chat.gd"
+
+[shader_globals]
+
+contact_shadow={
+"type": "sampler2D",
+"value": ""
+}
+surface_colour={
+"type": "sampler2DArray",
+"value": "res://assets/textures/surface_colour.jpg"
+}
+surface_form={
+"type": "sampler2DArray",
+"value": "res://assets/textures/surface_form.jpg"
+}
+skylight={
+"type": "vec3",
+"value": Vector3(0.5, 0.55, 0.65)
+}

@@ -25,7 +25,11 @@ const LABELS := {
 	"shadow_distance": ["1 km", "1.5 km", "2 km", "3 km", "5 km"],
 	"ao": ["Off", "Low", "Medium", "High"],
 	"ssil": ["Off", "On"],
-	"sky": ["Procedural", "Physical"],
+	"air": ["Simple", "Full", "Full, lit by lamps"],
+	"contact_shadows": ["Off", "On"],
+	"reflections": ["Sky only", "Screen, half size", "Screen"],
+	"bloom": ["Off", "On"],
+	"motion_blur": ["Off", "Low", "High"],
 	"light": ["Day", "Blue hour", "Morning", "Overcast"],
 	"volume_master": VOLUME_LABELS,
 	"volume_effects": VOLUME_LABELS,
@@ -37,14 +41,16 @@ const ROWS := [
 	["render_scale", "Render scale"], ["upscaler", "Upscaler"],
 	["msaa", "MSAA"], ["taa", "TAA"], ["screen_aa", "Screen-space AA"],
 	["shadows", "Shadow quality"], ["shadow_distance", "Shadow distance"],
-	["ao", "Ambient occlusion"], ["ssil", "Indirect light (SSIL)"], ["sky", "Sky (by day)"],
+	["ao", "Ambient occlusion"], ["ssil", "Indirect light (SSIL)"],
+	["contact_shadows", "Contact shadows"], ["reflections", "Reflections"], ["air", "Haze"], ["bloom", "Bloom"],
+	["motion_blur", "Motion blur"],
 	["light", "Light (Seattle)"],
 	["volume_master", "Master volume"], ["volume_effects", "Effects volume"], ["volume_wind", "Wind volume"],
 ]
 ## What stands in for the sun's position in Seattle in a light whose sun isn't where `sun.gd` puts it.
 const SUN_LINES := {"dusk": "Blue hour: the sun has set.\n", "morning": "Morning: a low sun in the east.\n"}
 ## Display labels for the graphics preset selector, in preset order followed by Custom.
-const PRESET_LABELS := ["Low", "Medium (as before)", "High", "Ultra", "Custom"]
+const PRESET_LABELS := ["Low", "Medium", "High", "Ultra", "Custom"]
 
 ## Reference to the `Settings` autoload assigned before entering the scene tree.
 var settings: Node
