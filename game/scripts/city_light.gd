@@ -64,7 +64,8 @@ const WINTER := {
 ## Each light: `photo`, its sky (`assets/sky`, pipeline/58_skies.py); `sky`, the radiance of a level white surface under
 ## that sky; `disk`, the radiance the sun's own disk is drawn at; `balance`, the white balance of the sky's light, which a
 ## camera set for the sun leaves bluer than an eye in the shade sees it; `env`, what it changes on the environment over `WINTER`;
-## and `sun`, what it changes on the map's `DirectionalLight3D`, whose shadows stay the preset's.
+## `sun`, what it changes on the map's `DirectionalLight3D`, whose shadows stay the preset's; and `deep`, the height (m) over which its
+## haze thins to 1/e where that is not a clear day's 1,000, for cloud that hides the mountain.
 ##
 ## The sun and the sky keep the proportions they have outdoors: with the sun 28 degrees up a clear sky puts about a fifth of
 ## the light on level ground (Bird and Hulstrom 1981), and thin cloud more. A Godot light of energy E gives a white surface
@@ -82,7 +83,7 @@ const LIGHTS := {
 			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
 	"overcast": {"photo": "overcast", "sky": 0.9, "disk": 0.0,
-			"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-4}, "haze": 1.0e-4, "air": 1.4e-5,
+			"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-4}, "haze": 1.0e-4, "air": 1.4e-5, "deep": 3500.0,
 			"sun": {"light_color": Color(1.0, 0.98, 0.95), "light_energy": 0.25, "shadow_opacity": 0.5}},
 }
 ## The ski areas' own light, a clear mountain day, whatever the setting says.
@@ -296,6 +297,8 @@ func _sky(to: String) -> Sky:
 	var balance: Vector3 = look.get("balance", Vector3.ONE)
 	var level := Vector3(facts.mean[0], facts.mean[1], facts.mean[2]) * float(look.sky) * balance
 	RenderingServer.global_shader_parameter_set(&"skylight", level)
+	RenderingServer.global_shader_parameter_set(&"sunward", sun)
+	RenderingServer.global_shader_parameter_set(&"sunshine", beam)
 	var rim := PackedVector3Array()
 	for c in _rim(look):
 		rim.append(Vector3(c.r, c.g, c.b))
@@ -333,6 +336,7 @@ func _light_air(to: String, lens: Dictionary) -> void:
 		effect.sun_up = up and look.sun.get("shadow_opacity", 1.0) > 0.0
 		effect.sun_colour = look.sun.get("light_color", Color.BLACK) * (float(look.sun.get("light_energy", 0.0)) if up else 0.0)
 		effect.haze_per_m = look.haze
+		effect.haze_height = look.get("deep", 1000.0)
 		effect.air_per_m = look.air
 		effect.rim = _rim(look)
 	if effects.is_empty():

@@ -9,6 +9,9 @@ global uniform sampler2DArray surface_colour : filter_linear_mipmap_anisotropic,
 global uniform sampler2DArray surface_form : filter_linear_mipmap_anisotropic, repeat_enable;
 // The radiance of a level white surface under the sky alone (scripts/city_light.gd): how bright what isn't seen is.
 global uniform vec3 skylight;
+// Toward the sun, and the radiance it gives a white surface that faces it.
+global uniform vec3 sunward;
+global uniform vec3 sunshine;
 
 // The layers of 59_surfaces.py, and the metres each covers.
 const int BRICK_OLD = 0;

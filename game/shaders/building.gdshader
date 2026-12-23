@@ -138,27 +138,45 @@ vec3 lamp_colour(float k) {
 	return mix(vec3(1.0, 0.62, 0.30), vec3(0.92, 0.95, 1.0), k);
 }
 
-// What glass sees of the town: the sky's picture has no buildings in it, so a pane that looks level or down would mirror
-// open sky. In their place stands a row of towers 60 m off, each its own height, with its own lit rooms. Returns their
-// radiance and how much of the sky they hide.
-vec4 across_the_street(vec3 from, vec3 r, float seed) {
-	const float AWAY_M = 60.0;
+// One row of the buildings across the way, `away` metres off, as a pane sees it along r: their radiance, and how much of
+// what is behind them they hide. The sun lights the faces that look back at a pane in the shade.
+vec4 row_of_towers(vec3 from, vec3 r, float seed, float away, float wide, float foot, float height) {
 	float level = max(length(r.xz), 0.02);
-	vec2 hit = from.xz + r.xz / level * AWAY_M;
-	float y = from.y + r.y / level * AWAY_M;
-	vec2 side = vec2(-r.z, r.x) / level;
-	float along = dot(hit, side) + dot(from.xz, vec2(0.37, 0.61));
-	float tower = floor(along / 24.0);
+	vec2 way = r.xz / level;
+	float y = from.y + r.y / level * away;
+	vec2 side = vec2(-way.y, way.x);
+	float along = dot(from.xz + way * away, side) + dot(from.xz, vec2(0.37, 0.61));
+	float tower = floor(along / wide);
 	float tall = h21(vec2(tower, seed));
-	float roof = 25.0 + 170.0 * tall * tall;
+	// Some stand back from the lot's edge, so that the sky shows between them.
+	float inset = 0.10 * h21(vec2(tower, seed + 11.0));
+	float in_lot = fract(along / wide);
+	float px = max(fwidth(along) / wide, 0.004);
+	float between = box(in_lot, inset, 1.0 - inset, min(px, 0.2));
+	float roof = foot + height * (0.18 + 0.82 * tall * sqrt(tall));
 	float aa = max(fwidth(y), 0.5);
-	float hides = 1.0 - smoothstep(roof - aa, roof + aa, y);
+	float hides = (1.0 - smoothstep(roof - aa, roof + aa, y)) * between;
 	vec2 grid = vec2(along / 2.4, y / 3.6);
-	float sharp = clamp(1.5 - 2.0 * max(fwidth(grid.x), fwidth(grid.y)), 0.0, 1.0);
-	float on = step(h21(floor(grid) + tower * 7.0), lit_fraction * 0.9) * box(fract(grid.x), 0.15, 0.85, 0.05) * box(fract(grid.y), 0.2, 0.8, 0.05);
-	vec3 wall = skylight * mix(0.10, 0.34, h21(vec2(tower, seed + 3.0)));
+	float sharp = clamp(1.35 - 2.4 * max(fwidth(grid.x), fwidth(grid.y)), 0.0, 1.0);
+	float window = box(fract(grid.x), 0.15, 0.85, 0.05) * box(fract(grid.y), 0.2, 0.8, 0.05);
+	float on = step(h21(floor(grid) + tower * 7.0), lit_fraction * 0.9) * window;
+	float pale = h21(vec2(tower, seed + 3.0));
+	vec3 paint = mix(vec3(0.10, 0.11, 0.13), mix(vec3(0.30, 0.22, 0.17), vec3(0.42, 0.40, 0.37), step(0.5, fract(pale * 7.0))), step(0.35, pale)) * mix(0.7, 1.2, fract(pale * 13.0));
+	paint *= mix(0.72, mix(1.0, 0.35, window), sharp);
+	vec3 light = skylight * 0.5 + sunshine * max(-dot(way, sunward.xz), 0.0);
 	vec3 rooms = lamp_colour(h21(floor(grid) + 5.0) * 0.8) * lit_energy * 0.4;
-	return vec4(wall + rooms * mix(lit_fraction * 0.4, on, sharp), hides);
+	return vec4(paint * light + rooms * mix(lit_fraction * 0.4, on, sharp), hides);
+}
+
+// What glass sees of the town: the sky's picture has no buildings in it, so a pane that looks level or down would mirror
+// open sky. In their place stand two rows of towers, 45 and 170 m off, each its own height, with its own lit rooms.
+vec4 across_the_street(vec3 from, vec3 r, float seed, bool downtown) {
+	// In the game's stretched metres (README, "Vertical exaggeration") downtown's streets lie near 110 and its towers stand 80
+	// to 460 over them. Elsewhere a pane looks out on buildings much like its own, whatever hill they are on.
+	float foot = downtown ? 110.0 : from.y - 12.0;
+	vec4 near = row_of_towers(from, r, seed, 45.0, 27.0, foot, downtown ? 300.0 : 46.0);
+	vec4 far = row_of_towers(from, r, seed + 41.0, 170.0, 46.0, foot, downtown ? 460.0 : 80.0);
+	return vec4(mix(far.rgb, near.rgb, near.a), max(near.a, far.a));
 }
 
 void fragment() {
@@ -421,7 +439,7 @@ void fragment() {
 		vec3 leans = normalize(n + t3 * tilt.x + up3 * tilt.y);
 		NORMAL = normalize(mat3(VIEW_MATRIX) * leans);
 		if (glass_w > 0.01) {
-			vec4 town = across_the_street(world_pos, reflect(vdir, leans), rolli);
+			vec4 town = across_the_street(world_pos, reflect(vdir, leans), rolli, curtain);
 			RADIANCE = vec4(town.rgb, town.a * glass_w * (1.0 - frame));
 		}
 	}
