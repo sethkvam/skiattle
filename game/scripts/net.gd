@@ -12,11 +12,12 @@ extends Node
 ##   - `_begin` (host to all): sends heat number, riders, and lane offsets. Each peer starts its
 ##     countdown on receipt so every rider's race clock starts from its own GO signal.
 ##   - `_state` (client to host) and `_track` (host to clients): sends each rider's 11-float ghost
-##     snapshot (`ghost.gd`) plus a 12th float recording send latency past the frame's race time at
-##     `SEND_HZ`, unreliable and ordered. `SceneMultiplayer.server_relay` is disabled so clients
-##     upload each packet once to the host, which immediately forwards and flushes it to other peers.
-##   - `_finished` (client to host): reports finish time in physics frames from GO and distance past
-##     the finish line.
+##     snapshot (`ghost.gd`), its time the `moment()` its frame stands for, plus a 12th float recording
+##     how long after that it left, at `SEND_HZ`, unreliable and ordered. `SceneMultiplayer.server_relay`
+##     is disabled so clients upload each packet once to the host, which immediately forwards and
+##     flushes it to other peers.
+##   - `_finished` (client to host): reports finish time in physics frames from GO, distance past the
+##     finish line, and how far the rider's race clock runs behind its `clock()`.
 ##   - `_out` (client to host): reports early exit from a heat, handled like a disconnect.
 ##   - `_standings` (host to all, 4 Hz): broadcasts arc length, finish frames, and out status.
 ##   - `_results` (host to all): broadcasts the final finish order once every rider is in or out.
@@ -29,9 +30,11 @@ extends Node
 ## limit. Ordering ranks finishers by frame count, then overshoot distance, then active riders by
 ## distance reached.
 ##
-## Remote riders are interpolated `DELAY_S` behind their estimated race clocks (`render_time()`) via
-## `Ghost.Track.at()`. Clock offsets are estimated against the OS monotonic clock (`clock()`) to
-## avoid confounding frame jitter with network delay, and riders pass through each other like ghosts.
+## Remote riders are interpolated `DELAY_S` behind their estimated clocks (`render_time()`) via
+## `Ghost.Track.at()`, and ride straight on for up to `COAST_S` when their snapshots run out. Every
+## time that crosses the network is on the sender's `clock()`, the OS monotonic clock since its GO,
+## which neither a late frame nor time Godot drops (`tick()`) can shift. Riders pass through each
+## other like ghosts.
 ## Known limits: no NAT traversal, no rider-to-rider collisions, Admiral Way cross only, and the
 ## host must stay connected for a heat to finish.
 
@@ -48,8 +51,11 @@ const MIN_RIDERS := 2
 const MAX_RIDERS := 6
 ## Target snapshot transmission rate per rider in Hz.
 const SEND_HZ := 20
-## Interpolation buffer delay (s) behind remote riders' estimated race clocks (100 ms).
+## Interpolation buffer delay (s) behind remote riders' estimated clocks (100 ms).
 const DELAY_S := 0.1
+## Longest time (s) a remote rider is drawn riding straight on past its newest snapshot. Mostly linear motion
+## extrapolates well for "50-250ms or so" (Glenn Fiedler, "Snapshot Interpolation", gafferongames.com).
+const COAST_S := 0.25
 ## ENet peer timeout lower bound in milliseconds before checking for disconnect.
 const TIMEOUT_MIN_MS := 2000
 ## ENet peer timeout upper bound in milliseconds after which a silent peer is dropped.
@@ -67,7 +73,7 @@ const CLOSE_S := 60.0
 ## Maximum character length accepted for player display names.
 const NAME_MAX := 16
 ## Wire protocol version checked on `_hello`. Peers with a different version are refused.
-const VERSION := 1
+const VERSION := 2
 ## Event ID in `events.json` used for multiplayer heats.
 const EVENT := "admiral_cross"
 ## Combined IPv4 and UDP header overhead (bytes) per packet excluded from ENet byte counters.
@@ -115,7 +121,11 @@ var traffic := {}
 
 var _offset := {}
 var _offset_at := {}
-var _beat_us := INF
+var _go_us := 0.0
+var _behind := 0.0
+var _frame := -1
+var _frame_us := 0.0
+var _frame_ticks := 0
 var _course = null
 var _prog := {}
 var _heat_t := 0.0
@@ -133,6 +143,7 @@ func _ready() -> void:
 	api.connected_to_server.connect(_on_connected)
 	api.connection_failed.connect(_on_failed)
 	api.server_disconnected.connect(_on_server_gone)
+	get_tree().physics_frame.connect(_on_physics_frame)
 
 
 func _exit_tree() -> void:
@@ -264,8 +275,9 @@ func send_state(snap: PackedFloat32Array) -> void:
 	if not racing or not in_session():
 		return
 	var state := snap.duplicate()
+	state[0] = moment()
 	# Append send delay inside the packed float array (4 bytes instead of a separate 12-byte double arg).
-	state.append(clock() - snap[0])
+	state.append(clock() - state[0])
 	if is_host():
 		_pass_on(1, state)
 	else:
@@ -287,9 +299,9 @@ func finish(frames: int, over_m: float) -> void:
 	if not racing or not in_session():
 		return
 	if is_host():
-		_take_finish(1, frames, over_m)
+		_take_finish(1, frames, over_m, _behind)
 	else:
-		_finished.rpc_id(1, heat_no, frames, over_m)
+		_finished.rpc_id(1, heat_no, frames, over_m, _behind)
 
 
 ## Reports that the local rider exited heat `no` early, marking them out.
@@ -308,21 +320,37 @@ func out_of_heat() -> bool:
 	return not results.is_empty() or gone.has(my_id()) or not in_session()
 
 
-## Returns the estimated remote race time at which rider `id` should be rendered (`DELAY_S` behind live).
+## Returns the time on rider `id`'s estimated `clock()` at which it should be rendered (`DELAY_S` behind live).
 func render_time(id: int) -> float:
-	return race_t + _offset.get(id, 0.0) - DELAY_S
+	return moment() + _offset.get(id, 0.0) - DELAY_S
 
 
-## Samples remote rider `id`'s interpolated state at race time `t` for `Ghost.draw()`, or `{}` before first data.
+## Samples remote rider `id`'s interpolated state at time `t` on its `clock()` for `Ghost.draw()`, or `{}` before first data.
 ## Holds the earlier snapshot across jumps of `TELEPORT_M` or more so put-backs snap cleanly instead of sliding.
+## Past the newest snapshot the rider goes straight on at its last speed for up to `COAST_S`, then is held there.
 func drawn_state(id: int, t: float) -> Dictionary:
 	var track = tracks.get(id)
 	if track == null or track.size() == 0:
 		return {}
 	var i: int = track.index_at(t)
-	if i < track.size() - 1 and track.position_of(i).distance_to(track.position_of(i + 1)) >= TELEPORT_M:
+	var last: int = track.size() - 1
+	if i < last and _jumps(track, i):
 		return track.at(track.time_of(i))
-	return track.at(t)
+	var state: Dictionary = track.at(t)
+	var past: float = t - track.time_of(last)
+	if past > 0.0 and last > 0 and not _jumps(track, last - 1):
+		# Two snapshots are at least 1 / SEND_HZ of riding apart, however close a late clock reading puts their times.
+		var apart := maxf(track.time_of(last) - track.time_of(last - 1), 1.0 / SEND_HZ)
+		var v: Vector3 = (track.position_of(last) - track.position_of(last - 1)) / apart
+		state.pos += v * minf(past, COAST_S)
+		if past < COAST_S:
+			state.velocity = v
+	return state
+
+
+## Returns true if `track`'s rider was put back between snapshots `i` and `i + 1`.
+static func _jumps(track, i: int) -> bool:
+	return track.position_of(i).distance_to(track.position_of(i + 1)) >= TELEPORT_M
 
 
 ## Returns the physics-frame stride between consecutive outgoing state snapshots at `SEND_HZ`.
@@ -330,16 +358,44 @@ static func send_every() -> int:
 	return maxi(roundi(float(Engine.physics_ticks_per_second) / SEND_HZ), 1)
 
 
-## Anchors the local physics race clock `race_t` against the OS microsecond clock each physics tick.
-## Tracks the earliest observed frame beat with slow `OFFSET_DECAY` drift so late frames do not skew `clock()`.
+## Reads how far the race clock `race_t` runs behind `clock()`, once each physics tick.
+## A frame's last tick stands for the moment the engine's physics fraction of a step before the frame began, however late
+## it runs. The ticks before it read a step more each, so the least reading holds. It may rise by `OFFSET_DECAY`, enough
+## to follow Godot's delta smoothing, which shifts its time by up to a frame. Time Godot drops puts the race clock
+## further behind for good. It drops time only in a frame that has run `Engine.max_physics_steps_per_frame` ticks, so
+## the reading starts over at the last of those.
 func tick() -> void:
-	var b := float(Time.get_ticks_usec()) - race_t * 1e6
-	_beat_us = minf(_beat_us + OFFSET_DECAY * 1e6 / Engine.physics_ticks_per_second, b) if going else b
+	if not going:
+		_go_us = _frame_us - race_t * 1e6
+	var step := 1.0 / Engine.physics_ticks_per_second
+	var behind := (_frame_us - _go_us) / 1e6 - Engine.get_physics_interpolation_fraction() * step - race_t
+	if going and _frame_ticks < Engine.max_physics_steps_per_frame:
+		behind = minf(_behind + OFFSET_DECAY * step, behind)
+	_behind = behind
 
 
-## Returns the local rider's continuous race clock (s) read from the OS clock relative to the GO beat.
+## Returns the time (s) since the local rider's GO on the OS clock, which runs on through stalls and dropped time.
 func clock() -> float:
-	return (float(Time.get_ticks_usec()) - _beat_us) / 1e6
+	return (float(Time.get_ticks_usec()) - _go_us) / 1e6
+
+
+## Returns the time on `clock()` that the current physics tick stands for, however late it runs.
+func moment() -> float:
+	return race_t + _behind
+
+
+## Runs before each physics tick: notes when its frame began and how many ticks that has run, for `tick()`, and reads the
+## network. Godot itself polls after a frame's physics ticks, so the ticks that catch up after a stall would draw the
+## others from what had come in before it.
+func _on_physics_frame() -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _frame:
+		_frame = frame
+		_frame_us = float(Time.get_ticks_usec())
+		_frame_ticks = 0
+	_frame_ticks += 1
+	if racing and peer:
+		api.poll()
 
 
 func _physics_process(delta: float) -> void:
@@ -384,7 +440,7 @@ func _where(id: int) -> Dictionary:
 	if id == my_id():
 		if ride.mode != ride.net_ride or not going:
 			return {}
-		return {"pos": ride.rider.global_position, "speed": ride.rider.velocity.length(), "t": race_t}
+		return {"pos": ride.rider.global_position, "speed": ride.rider.velocity.length(), "t": moment()}
 	var track = tracks.get(id)
 	if track == null or track.size() == 0:
 		return {}
@@ -396,11 +452,11 @@ func _where(id: int) -> Dictionary:
 
 
 ## Records a pending finish claim for rider `id` and attempts to settle it against observed checkpoints.
-func _take_finish(id: int, frames: int, over_m: float) -> void:
+func _take_finish(id: int, frames: int, over_m: float, behind: float) -> void:
 	var p: Dictionary = _prog.get(id, {})
 	if p.is_empty() or p.out or p.frames >= 0 or frames <= 0:
 		return
-	p.claim = [frames, over_m]
+	p.claim = [frames, over_m, float(frames) / Engine.physics_ticks_per_second + behind]
 	_settle(id)
 
 
@@ -408,7 +464,7 @@ func _take_finish(id: int, frames: int, over_m: float) -> void:
 func _settle(id: int) -> void:
 	var p: Dictionary = _prog[id]
 	var frames: int = p.claim[0]
-	if p.checkpoint < _last_checkpoint or float(frames) / Engine.physics_ticks_per_second < p.cp_t:
+	if p.checkpoint < _last_checkpoint or p.claim[2] < p.cp_t:
 		return
 	p.frames = frames
 	p.over_m = p.claim[1]
@@ -664,9 +720,9 @@ func _take_state(id: int, state: PackedFloat32Array) -> bool:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _finished(no: int, frames: int, over_m: float) -> void:
-	if is_host() and racing and no == heat_no and is_finite(over_m):
-		_take_finish(api.get_remote_sender_id(), frames, over_m)
+func _finished(no: int, frames: int, over_m: float, behind: float) -> void:
+	if is_host() and racing and no == heat_no and is_finite(over_m) and is_finite(behind):
+		_take_finish(api.get_remote_sender_id(), frames, over_m, behind)
 
 
 @rpc("any_peer", "call_remote", "reliable")

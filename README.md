@@ -1107,7 +1107,7 @@ formats, interface, input, setup, pause, HUD, picker and markers live beside it:
 | `freeride_ride.gd` | 99 | freeride gate, arch, reset, markers and descent HUD; delegates judging to the same panel |
 | `free_ride_mode.gd` | 410 | free-ride session, put-back, skins lapse, map, walker, heli and its bus handling |
 | `net_ride.gd` | 186 | a multiplayer heat as a format: lanes, the others' figures, sending the rider's state, the finish, places and results |
-| `net.gd` | 665 | the multiplayer session over ENet: hosting, joining, the roster, the host's count, checkpoints, outs and order |
+| `net.gd` | 756 | the multiplayer session over ENet: hosting, joining, the roster, the host's count, checkpoints, outs and order |
 | `lobby.gd` | 203 | the multiplayer lobby: name, rider, address, host, join, the roster and Start the heat |
 
 Every running format has a `mode`, including a plain timed run and its Trick variant; the menu leaves it null. The ride asks
@@ -2889,14 +2889,23 @@ clients, each under a `SceneMultiplayer` of the Net node's own. The host owns th
 count, the checkpoints and the finish order. Each player simulates their own rider, as on a run alone, and sends its state 20
 times a second as X1's snapshot (Ghosts, above: 11 floats), unreliable and in order, with a 12th float for when it left. The
 host sends its own and passes each client's on to the others. Each draws every other rider 100 ms behind, straight between the
-snapshots either side, as a ghost is drawn, at its own race clock plus the other's clock's offset from it. The offset is read
-off the states as they come: each gives the other's clock as it left, and less ours as it is read, that is the offset less the
-time on the way, so the largest is the nearest. The estimate sinks 2 ms a second so that it follows a clock that falls behind.
-Both clocks are read off the OS clock against each machine's physics beat (below), not off the race time of the frame the
-state was made in, which stands for that frame's beat however late the frame ran. ENet sends each state as it is made
+snapshots either side, as a ghost is drawn, at its own clock plus the other's clock's offset from it. A player's clock is the
+OS clock since their GO, and runs on whatever their frames do. Their race time counts physics frames: it waits while one is
+late, and once more than 8 are due (133 ms) Godot drops the rest, which puts it behind for good. So each physics frame reads
+off Godot's own count how far the race time is behind the clock, and a snapshot carries the moment on the clock that its frame
+stands for, however late the frame ran (task G19). The offset is read off the states as they come: each gives the other's
+clock as it left, and less ours as it is read, that is the offset less the time on the way, so the largest is the nearest. The
+estimate sinks 2 ms a second so that it follows a clock that runs slower.
+
+Past the newest snapshot a figure rides straight on at its last speed for up to 0.25 s, then stands there until the next
+comes. That is the long end of the "50-250ms or so" for which Glenn Fiedler finds that "a simple extrapolation works well" on
+"mostly linear motion" ([Snapshot Interpolation](https://gafferongames.com/post/snapshot_interpolation/)). Each machine reads
+the network before every physics frame. Godot itself reads it once a process frame, after the physics, which would leave the
+frames that catch up after a stall drawing the others from what came in before it. ENet sends each state as it is made
 (`ENetConnection.flush()`), the host's passing on included, not at the next frame's poll. ENet's throttle, which drops a share
 of the unreliable packets it sends once round trips run longer than the least it has seen, is off (What it took, below). A gap
-of 4 m or more between two snapshots (a put-back) is drawn as a jump, not slid across.
+of 4 m or more between two snapshots (a put-back) is drawn as a jump, not slid across. Games on either side of a change to
+what is sent refuse each other in the lobby (`VERSION`, 2 since G19).
 
 Each player starts the count as the host's word comes in, so each clock starts at its own GO, the network's delay apart, and
 each finish time is the rider's own physics frames from its own GO. The host reads each rider's arc length off its
@@ -2912,25 +2921,36 @@ is in or out, so every machine shows the same rows.
 board and Cy on skis, once Ben is in, so the lanes come out the same each run. They ride two heats under the autopilot in
 real time, 60 physics frames a second by the wall clock rather than the `--fixed-fps` of the other tests, at up to 120 frames
 drawn a second, and each writes its own rider's place and where it drew the others at every physics frame, with the wall
-time. The test takes about 4.5 minutes, most of it the two heats' 2 minutes each.
+time. In heat 1 the test stops each process as a busy machine does (`STALLS`): Ben for 300 ms just after the GO, more than
+Godot makes up, then Ana, Ben and Cy in turn for 120 ms at 14–16 m/s, about as late as Ben's frames ran in the nightly gate
+that failed on 2026-12-21. The test takes about 4.5 minutes, most of it the two heats' 2 minutes each.
+
+The table is from the Windows desktop on 2026-12-22, otherwise idle. Three whole Seattles don't fit its 24 GB, so the test
+ran there on a copy of the map with the ground and buildings within 400 m of the cross, on which each rider rides the same line,
+0.000000 m apart.
 
 | Check | Measured | Limit |
 |---|---|---|
 | The lobby | All three read the roster Ana ski, Ben snowboard, Cy ski; Start the heat is the host's alone; each rides the rider it picked | |
-| Each draws every other rider against where that rider was 100 ms before, heat 1 (six pairs) | 0.281 m at worst (Cy draws Ben), 0.190 m at the 99th percentile, 0.030 m at the median, over 41,955 frames | 0.5 m, the task's |
-| The same, heat 2, Cy's 30 s included | 0.215 m at worst, 0.161 m at the 99th percentile, over 21,182 frames | 0.5 m |
-| The states each took of each other's | All of them: 2,332–2,334 a heat from each rider, none lost; ENet's throttle at 32 of 32 throughout | |
-| The finish order and times, heat 1 | Ana 1:51.750 (6,705 frames), Cy 1:52.900 (6,774), Ben 1:56.567 (6,994), the same rows on all three, and each rider's own time the frames the host took | to the frame |
-| Cy quits the game 30.0 s into heat 2 | Ana and Ben ride on to the line in the same 6,705 and 6,994 frames as heat 1, and both hold Cy out and last; they stop drawing Cy 0.04 s and 0.18 s after it quits | |
+| Each draws every other rider against where that rider was 100 ms before, heat 1 with its stops (six pairs) | 0.270 m at worst (Ben draws Cy), 0.229 m at the 99th percentile, 0.051 m at the median, over 41,357 frames | 0.5 m, the task's |
+| The same, heat 2, Cy's 30 s included | 0.198 m at worst, 0.139 m at the 99th percentile, over 20,975 frames | 0.5 m |
+| The states each took of each other's | All of them: 2,297–2,303 in heat 1 from each rider, none lost; ENet's throttle at 32 of 32 throughout | |
+| The finish order and times, heat 1 | Ana 1:50.183 (6,611 frames), Cy 1:51.667 (6,700), Ben 1:54.817 (6,889), the same rows on all three, and each rider's own time the frames the host took | to the frame |
+| Cy quits the game 30.0 s into heat 2 | Ana and Ben ride on to the line in the same 6,611 and 6,889 frames as heat 1, and both hold Cy out and last; they stop drawing Cy 0.09 s and 0.11 s after it quits | |
 
 Each process's physics frames keep a beat, a frame every 1/60 s by the wall clock, and run at or after it. A frame run late
 (another process on the machine, a slow frame) is judged at its beat, since the rider and the figures it draws then stand for
-that moment alike. The beat at a frame is its race time plus the least (wall time less race time) over that frame and every
-one after it, so a beat that moves on when Godot drops time, past 8 frames behind, is followed. The gate's run had frames up to
-18 ms behind their beats. With the test run twice at once, six Seattles on the machine, both drew within the limit: 0.281 m
-and 0.381 m at worst in heat 1, 0.171 m and 0.259 m at the 99th percentile.
+that moment alike. The beat is read off Godot's own count: the last physics frame of a process frame was due the physics
+fraction of a step before the process frame began. It moves on only where Godot drops time, in a process frame that ran 8
+of them, so between two of those the least reading counts: the system can stop a process between Godot's reading of the clock
+and the test's, which reads late. The test turns Godot's delta smoothing off, since a headless process calls its vsync on, and
+the smoothing then ran the race clock up to 233 ms ahead of the wall clock after a busy spell.
 
-**What it took.** Each change to the drawing came from a run of this test (heat 1, the six pairs):
+A machine that drops time can't tell the others until its next state. Until that comes, a figure counts as right anywhere from
+where its rider was to where it would have been with no time dropped. That covered 5 of a heat's 41,000 frames at most on the
+idle machine, and 46 under the load below, where they were up to 0.536 m from where the rider was; the test prints both.
+
+**What it took.** Each change to the drawing came from a run of this test (heat 1, the six pairs; G19's are further down):
 
 | Run | Worst | 99th percentile | Median |
 |---|---|---|---|
@@ -2938,7 +2958,7 @@ and 0.381 m at worst in heat 1, 0.171 m and 0.259 m at the 99th percentile.
 | 3: the same drawing, each frame judged at its beat | 0.441 m | 0.332 m | 0.066 m |
 | 4: each state stamped off the OS clock as it leaves, and sent at once | 0.268 m | 0.185 m | 0.030 m |
 | 5: the stamp as the snapshot's 12th float, 4 bytes where a float of its own is 12 | 2.544 m | 0.211 m | 0.034 m |
-| The gate's: ENet's throttle off | 0.281 m | 0.190 m | 0.030 m |
+| M1's gate run: ENet's throttle off | 0.281 m | 0.190 m | 0.030 m |
 
 - **Judged at the beats.** Judged at the wall time it ran, a frame's own lateness counted as an error of the drawing: in run 2
   Cy ran a frame 47 ms late, and 47 ms of the others' 15 m/s read as 0.803 m. That run shared the machine with another copy
@@ -2954,8 +2974,21 @@ and 0.381 m at worst in heat 1, 0.171 m and 0.259 m at the 99th percentile.
   the stop came about 5 s after Ben joined, the throttle's interval, and with the throttle on, run 6 lost 1–4 of each
   rider's 2,333 states while the throttle fell to 30 of 32. With it off, it stayed at 32 in the four runs since (two of
   them side by side), and the two that counted the gaps in each rider's states lost none on 127.0.0.1.
+- **Drawn through a stall (task G19).** The nightly gate of 2026-12-21 failed the four pairs with Ben in them, 0.736 to 0.883 m
+  at worst, with Ben's frames up to 118 ms late at a load of 18 to 21. Three things in `net.gd` drew a figure in the wrong
+  place around a stall. It stood on its last snapshot once 100 ms had passed without a new one. The stalled machine's own
+  frames, catching up, drew the others from what had come in before the stall. And after a stall long enough for Godot to drop
+  time, the others followed that rider's clock at 2 ms a second. The test now makes its own stalls, so this fails on an idle
+  machine too. `net.gd` before and after, each run judged by the test as it is now, on 16 threads:
 
-What is left, in the gate's run: drawn straight between snapshots 1/20 s apart, a rider's own track is off by 0.03 m at the
+  | Heat 1, with the test's stops | Worst | 99th percentile | Median |
+  |---|---|---|---|
+  | Before, idle | 1.179 m | 1.139 m | 0.275 m |
+  | After, idle, three runs | 0.240, 0.309 and 0.270 m | 0.199, 0.239 and 0.229 m | 0.039, 0.041 and 0.051 m |
+  | Before, 24 busy loops beside it | 5.785 m | 5.153 m | 0.669 m |
+  | After, 24 busy loops beside it, three runs | 0.305, 0.299 and 0.305 m | 0.124, 0.116 and 0.125 m | 0.019, 0.017 and 0.018 m |
+
+What is left, in M1's gate run: drawn straight between snapshots 1/20 s apart, a rider's own track is off by 0.03 m at the
 99th percentile and 0.10 m at worst; the rest is the clock. A rider the host draws, or one that draws the host, is drawn
 0–7 ms further back than 100 ms (the median over each 10 s of the heat); one client drawn by the other, through the host,
 2–11 ms, a wait at each of two machines.
@@ -2982,13 +3015,18 @@ the relay and 1,402 B/s without.
 Known limits:
 
 - **A LAN or a reachable address only.** There is no NAT traversal and no relay server: across the internet the host has
-  to forward the UDP port. The test runs on 127.0.0.1, where nothing is lost on the way. On Wi-Fi, a stall of more than
-  about 100 ms leaves a figure standing on its last snapshot until the next comes.
+  to forward the UDP port. The test runs on 127.0.0.1, where nothing is lost on the way.
 - **The host trusts each rider's own physics.** It checks the checkpoints and that a finish comes after the rider was seen
   past the last one, but a changed game could claim a faster time.
 - **The host has to stay.** A client who leaves is out and the rest ride on; the host leaving ends the session for everyone.
 - **The Admiral Way cross only,** with no rivals and no knocks: the riders pass through each other.
 - **Nothing is kept.** The name lasts the session; a heat leaves no best time, ghost, medal or career mark.
+- **A long stall still shows.** A machine that stops for more than 133 ms drops the rest of that time, so its rider stands
+  still while the others draw it riding on, and its figure goes back when the next state comes. With Ben stopped five times in
+  a heat at 14–17 m/s, 240 ms put its figure 0.41 m from where Ben was at worst, 270 ms 0.97 m and 300 ms 1.44 m. On Wi-Fi,
+  where a rider rides on while its states are held up, a straight line does better: with a recorded heat's states held up for
+  300 ms at a time, a figure came out 0.12 m off in the median case and 0.56 m at worst, and for 400 ms 1.14 m and 2.02 m.
+  That is worked out from the recording rather than ridden.
 - **The others are drawn a little late.** 100 ms by design, plus up to about 10 ms of the frames' wait above, which nothing in
   a state can show.
 - **The places are wordy.** They go 4 times a second as dictionaries, about 115 bytes a rider, a third of a client's download
@@ -5439,7 +5477,7 @@ rest under `failures`, and `r60_verify.py` does the same for the ski areas, acce
 the course's, fell at berm 2's start (task J2) from I18 to T8 and now finish in 108.0 and 108.5 s; the rider qualifies 1st
 of 16 in 107.0 s (107.47 s before J2, 107.87 s before I18, 108.95 s before I21); the quarterfinals hold every rider once, seeds k, 9 − k, 8 + k, 17 − k; it rides its quarterfinal, semifinal and big final against three rivals each with no wall hit by anyone, and takes gold, 1st in the big final (bronze, 3rd, before I18, silver before I21, and gold when this row was first written), a place that its own knocks on the line it shares with them make no measure of pace; the small final holds the semifinals' 3rd and 4th; the medal is read back from the career file and shown in the picker. The big air starts 0.00 m from the in-run's top; its three jumps, all without tricks, reach the hook, and only the best (95 of 95, 92 and 40) counts: bronze. The freeride starts 0.00 m from its gate, 280 m over the arch, and finishes through the arch, 0.0 m from its middle, in 78.6 s (0.9 m and 77.3 s before I18), put back 0 times; 100 m off the line it rides on 3 s later, 103 m off | ✅ the rankings as the rules give them; a 16-rider cross from qualification to its final with no wall hit; a medal from the big final kept across a restart; the big air's jumps counted by the rule; the freeride through its arch and never put back on the line |
 | Ghosts and rivals (`test_rivals.gd`): a ride recorded and replayed four ways (Ghosts and rivals, above); each of the ten runs raced by the plain autopilot and three rivals; a rival knocked down, across a restart, then all three at their worst grudge | The replay at most 0.0001 m off the ride it recorded, and the same inputs through the physics again 0.0000 m off. With the rider passing through them, all three rivals finish all ten runs with no wall hit, each over the plain autopilot's limits, in a finish order that goes by the line, with the place, time and medal in the career file (with touches on, Known limits above). A brush at 1 m/s closing knocks nobody down; 5 m/s closing does, each rider left at 12.5 m/s; the grudge is read back after a restart at 10.65 m/s² and 32.65 m/s for 10 and 32, and that rival steers at the rider from 6 m and knocks it down. With every grudge at its most all three are faster than without, with no wall hit | ✅ the replay within 0.1 m; no wall hit on any run with the rider passing through; every rival over 6 m/s² and 26 m/s; the grudge faster, with no wall hit |
-| Multiplayer (`test_net.gd`, task M1): a host and two clients as three Godot processes on 127.0.0.1, each with Seattle loaded, the lobby pressed as a player would; two heats of the Admiral Way cross under the autopilot in real time, Cy quitting the game 30 s into the second | Each draws every other rider 0.389 m at worst from where it was 100 ms before (0.172 m at the 99th percentile) in heat 1, 0.230 m in heat 2; every state taken, none lost; all three hold Ana 1:50.650, Cy 1:51.783 and Ben 1:55.450 to the frame (1:51.750, 1:52.900 and 1:56.567 before I21 read no turn past a line's end, with 0.281 and 0.215 m at worst, which move with the machine's load from run to run); after Cy quits, Ana and Ben ride on to the line in the same frames and hold Cy out and last; a client sends 1,475 B/s (2,140 with UDP and IP), the host 8,443 B/s | ✅ within the task's 0.5 m; the finish to the frame; the heat rides on without the one who quit. Nobody has looked at the lobby on a display or played a heat over a real network |
+| Multiplayer (`test_net.gd`, tasks M1 and G19): a host and two clients as three Godot processes on 127.0.0.1, each with Seattle loaded, the lobby pressed as a player would; two heats of the Admiral Way cross under the autopilot in real time, each process stopped for 120 ms at speed in the first, and Cy quitting the game 30 s into the second | Each draws every other rider 0.270 m at worst from where it was 100 ms before (0.229 m at the 99th percentile) in heat 1, 0.198 m in heat 2, on the Windows desktop with the ground and buildings near the cross; with `net.gd` as it was before G19, 1.179 m and all six pairs over. Every state taken, none lost; all three hold Ana 1:50.183, Cy 1:51.667 and Ben 1:54.817 to the frame (1:50.650, 1:51.783 and 1:55.450 when I21 merged, and 1:51.750, 1:52.900 and 1:56.567 before it read no turn past a line's end); after Cy quits, Ana and Ben ride on to the line in the same frames and hold Cy out and last; a client sends 1,476 B/s (2,147 with UDP and IP), the host 8,445 B/s | ✅ within the task's 0.5 m, through stalls of 120 ms; the finish to the frame; the heat rides on without the one who quit. The whole map's run waits for the Mac's nightly gate. Nobody has looked at the lobby on a display or played a heat over a real network |
 | The race's name tags (`test_rivals.gd`'s part 5, task U5): First Hill's race with a ghost out, at 1920 x 1080, 1280 x 720 and 2560 x 1080, at the count and 2, 5 and 10 s in on the chase camera, and the field moved onto one spot 150 px from the top of the screen | every tag in front of the camera shown with a screen rect (from `unproject_position()` and its text's measured size) that crosses no other and lies on the screen, or hidden by the rule (behind the camera, off the screen, or no room under the top), and the nearest rival's shown, at all 15 moments; on `main` at 667ba69 the `Label3D`s crossed at all 15, the count included; the eleven races of parts 3 and 4 hash the same as `main`'s | ✅ headless; a person on a display still to look |
 | Events at the ski areas (`test_resort_events.gd`): the Brennan's Trail cross from qualification to its final, the picker's layout on Crystal (U2), the Queens cross on both riders, the Exterminator on both riders, the Bear Pits freeride on both riders and then 100 m off the line; then each cross started again, Brennan's twice and Queens five times | The ground strip 0.000 m from Terrain3D's own collision by 385 rays. Brennan's, on skis against 15 rivals: 65.4 s (65.8 s before I20, 67.0 s before I18), seeded 1st, 1st in the big final, gold kept in the career file and shown in the picker, no wall hit. Queens: 64.2 s on skis, 1st in each round and 1st of 16; and 72.1 s on the board, seeded 10th, 3rd in its quarterfinal and 10th (from I18 to I20 64.6 s on skis, knocked down in its semifinal and 5th of 16, and 72.2 s on the board, 10th; before I18 64.7 s on skis, 1st in each round and 1st of 16, and 72.3 s on the board, 9th; 65.1 and 72.6 s before I21, in the same places; this row's 70.5 s, 2nd place and silver for Brennan's, and the knock-downs and 5th and 13th places for Queens, were written on 2026-11-03, and `main` no longer rides them so), on the lines read for the ski run (9th, not knocked down, before I7 kept them: the board read its own after the ski run, on which its rivals rode from 0.1 s faster to 2.6 s slower than on the ski run's; the 13 who hold no grudge from Brennan's ride the board start as in a newly loaded scene, to the tenth, and Mina and Ines, who do, as on the ski start). The Exterminator: 92.9 s and 93.6 s (96.3 and 97.1 s before I20, 95.7 and 96.3 s before I18), under gold's 99 s. Bear Pits: through the arch in 41.9 and 42.0 s, with no fall, put back 0 times, scoring 72.75 and 72.50 of 100, silver, in this gate (43.2 s on both before I20; 47.7 and 47.8 s before I18, each falling once at 157 m, scoring 44.50 and 43.25; the test doesn't seed the panel's noise, so a few points move from gate to gate). Started again, each cross keeps one set of its lines (Queens kept 7 after five starts before I7), and their rays meet none of the start's own strip, where a plain ray meets it 3 times of 3 (Brennan's met it 3 times before I7) | ✅ every event finishes on its ski area's ground, on each rider the box names |
 | Biathlon (`test_biathlon.gd`): scripted shots through the target geometry; the heart and the sway measured off their sines; the Hiawatha Playfield biathlon ridden by the autopilot with scripted shooting, then on its own, then a bout on the keys, then knocked down before R and before a put-back onto the penalty loop; the race's order (I7) | Prone hits at 22 mm off a centre and misses at 23; standing hits at 57 and misses at 58; a target already down takes no second hit. From 86 % of maximum heart rate at rest to 67.0 % in 27.9 s, against the figure's 67 %. Off a hard climb the sway's rms is 23.8 mm prone and 63.0 mm standing, and after 5 min at rest 18.6 and 40.5. Scripted, 3 of 5 prone and 4 of 5 standing: 3 laps of 149.8 m at 25.0 s each, the loop in 109.3 s with no falls, stopping within 4 m of the mat, 168 bpm on arrival and 133 at the bout's end, finishing in 7:40.4, 5.5 s of that the test leaving it off the oval. Jumped to the end of its laps or across the oval, the rider is still owed them, and left off it is put back. On its own, 5 of 5 prone and 3 of 5 standing, two penalty laps, 7:08.43 (4 of 5 and 5 of 5 in 6:44.15 before I21; 4 of 5 twice and 7:09.75 before each bout let the breath go, I1). On the snowboard, 5 of 5 and 4 of 5, 6:50.18 with no falls. Knocked down twice, 2 falls counted of 2 and the result says "2 falls" (0 before I7, and no count shown). No script but `biathlon.gd` writes the race's fields (7 writes in `ride.gd` before I7), the ride is on the mat on exactly the frames the race is (85,445 of 85,445), and once finished the race has no stance (before, an out-of-bounds read) | ✅ scored by the rule's sizes; the recovery at its cited rate; every miss a lap the course enforces; the run finishes |
@@ -7528,7 +7566,8 @@ Known limits:
   the run, as in one process. `test_returnkit.py` checks it with a stand-in that dies and one that raises. Two real tiles
   fetched that way, into a scratch cache, hold the same points as this checkout's, in another order.
 - A machine like this one, 24 GB and a page file of 5.4 GB on a full system drive, holds about two maps loading at once:
-  `ORDER_JOBS=2 tools/validate.sh` for the gate's `ride_order` step.
+  `ORDER_JOBS=2 tools/validate.sh` for the gate's `ride_order` step. The `net` step loads three whatever is set, 10.8 GB in
+  all: on 2026-12-22 it grew the page file until `C:` had 0.5 GB left, so leave it to the Mac (task G19).
 - A slower link than the Mac's sets `R20_COPC_TILE_S`: Baker's biggest tile took 368 s here with nothing else running,
   against a limit of 300, so it failed its six tries until given 900.
 - In a worktree `tools/link_main_data.sh` makes `.tools` and `data/` NTFS junctions, since `ln -s` makes a full copy
