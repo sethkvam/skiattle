@@ -2,7 +2,9 @@
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_rider_figure.gd
 # Reads the joints in a tuck, a carve each way, the air with each grab, a crash, getting up and prone, each
 # against standing in the joint the pose names; the segment lengths against Drillis and Contini; that the
-# feet stay on the plank and a grab's hand reaches the part it names; that a pose blends over about 0.15 s;
+# feet stay on the plank and a grab's hand reaches the part it names; that carving skis stay level on the snow
+# with the inside leg folded; the ski spacing; the wind-up and the whip into a spin; that a held grab grows with
+# its hand still on the plank; that a pose blends over about 0.15 s;
 # that the figure has no collision and writes nothing to the rider; and on skins that a stride slides the
 # skis apart with the feet on them, that the skins show over the ski, and that a change-over bends to the
 # plank and hands on to the next profile's figure with no jump. Down, the head and shoulders are out of the
@@ -137,6 +139,8 @@ func _riding() -> void:
 	await _frames(40)
 	var stand := fig.angles()
 	_snapshot("ride", rider)
+	if rider.profile.stance == 0:
+		_spacing(rider, "standing", 2.0 * Figure.SKI_X)
 
 	# A tuck, at speed on the slope.
 	await _to_slope(rider, 12.0)
@@ -167,6 +171,8 @@ func _riding() -> void:
 		_check("carve steer %+.0f: over %+.0f° (the edge %.0f°), and the spine stands back up %+.0f° roll, %+.0f° pitch" % [steer, _deg(a.lean), _deg(edge),
 				_deg(a.spine_roll), _deg(a.spine_pitch - stand.spine_pitch)],
 				a.lean * steer > 0.25 and absf(absf(a.lean) - edge) < 0.12)
+		if rider.profile.stance == 0:
+			_uneven(rider, steer, a, stand)
 	_check("the two carves lean opposite ways, by the same", leans[-1.0].lean * leans[1.0].lean < 0.0
 			and absf(absf(leans[-1.0].lean) - absf(leans[1.0].lean)) < 0.1)
 
@@ -179,10 +185,12 @@ func _riding() -> void:
 	_snapshot("skid", rider)
 	rider.brake = false
 
-	# A jump's crouch, its extension, then each grab.
+	# A jump's crouch, its extension, then each grab; with a spin held, the wind-up and the whip (not on a deck).
 	rider.place(Vector3(0.0, 0.05, 0.0), Vector3.FORWARD)
 	await _frames(20)
+	var spins: bool = rider.profile.kind != "snowskate"
 	rider.jump = true
+	rider.spin = 1.0 if spins else 0.0
 	await _frames(36)
 	var crouch := fig.angles()
 	_check("jump held: knee %.0f° (standing %.0f°)" % [_deg(crouch.knee_l), _deg(stand.knee_l)], crouch.knee_l > stand.knee_l + 0.4)
@@ -192,7 +200,16 @@ func _riding() -> void:
 	var long := fig.angles()
 	_check("off the jump: knee %.0f°, longer than standing" % _deg(long.knee_l), long.knee_l < stand.knee_l and not rider.on_snow)
 	_snapshot("extend", rider)
+	if spins:
+		var wound: float = crouch.spine_yaw - stand.spine_yaw
+		var whipped: float = long.spine_yaw - stand.spine_yaw
+		_check("spin right held: wound up %+.0f° against it in the crouch, %+.0f° into it off the lip" % [_deg(wound), _deg(whipped)], wound > 0.5 and whipped < -0.7)
+	if rider.profile.stance == 0:
+		_spacing(rider, "in the air", 2.0 * Figure.SKI_X_AIR)
+	rider.spin = 0.0
 	await _grabs(rider, stand)
+	if spins:
+		_held_grabs(rider)
 
 	# A crash, and getting up.
 	await _crash(rider, stand)
@@ -307,7 +324,7 @@ func _grabs(rider: CharacterBody3D, stand: Dictionary) -> void:
 		var side: float = hold[0]
 		var point: Vector3 = hold[1]
 		var named := point.z < -0.3 if g[1] else (point.z > 0.3 if g[2] else (absf(point.z) < 0.1 and absf(point.x) > 0.1))
-		var off: float = fig.hand_position(side).distance_to(fig.plank_position(point))
+		var off: float = fig.hand_position(side).distance_to(fig.grip_position(g[0]))
 		_check("%s in the air, %s hand on the plank at z %+.2f: %.3f m off it; knee %.0f° (standing %.0f°), plank %+.0f°" % [g[0], "left" if side < 0.0 else "right", point.z, off,
 				_deg(a.knee_l), _deg(stand.knee_l), _deg(a.plank_pitch)],
 				named and off < 0.03 and not rider.on_snow and a.knee_l > stand.knee_l + 0.2)
@@ -352,6 +369,56 @@ func _crash(rider: CharacterBody3D, stand: Dictionary) -> void:
 	await _frames(45)
 	var after := fig.angles()
 	_check("up: %.0f° over" % _deg(after.lean), absf(after.lean) < 0.05)
+
+
+## The skis' centre lines `want` m apart, across the heading.
+func _spacing(rider: CharacterBody3D, when: String, want: float) -> void:
+	var skis: Array[Node3D] = rider.figure._skis
+	var apart: float = absf((skis[1].global_position - skis[0].global_position).dot(rider.heading.cross(Vector3.UP).normalized()))
+	_check("%s: the skis %.3f m apart" % [when, apart], absf(apart - want) < 0.005)
+
+
+## Carving on skis both stay on the snow: the leg inside the turn folds, the outside one stays long, and the inside ski
+## runs ahead.
+func _uneven(rider: CharacterBody3D, steer: float, a: Dictionary, stand: Dictionary) -> void:
+	var skis: Array[Node3D] = rider.figure._skis
+	var inside: float = a.knee_r if steer > 0.0 else a.knee_l
+	var outside: float = a.knee_l if steer > 0.0 else a.knee_r
+	var between: Vector3 = skis[1 if steer > 0.0 else 0].global_position - skis[0 if steer > 0.0 else 1].global_position
+	var off_level: float = absf(between.dot(rider.ground_normal))
+	var ahead: float = between.dot(rider.heading)
+	_check("carve steer %+.0f: inside knee %.0f°, outside %.0f° (standing %.0f°), the skis level to %.3f m, the inside %.2f m ahead" % [steer, _deg(inside),
+			_deg(outside), _deg(stand.knee_l), off_level, ahead], inside > outside + 0.5 and outside < stand.knee_l + 0.15 and off_level < 0.01 and ahead > 0.08)
+
+
+## Each grab held for 1.5 s, handed straight to the figure: the knees fold further and the planks move, the hand still on
+## them and the feet on them.
+func _held_grabs(rider: CharacterBody3D) -> void:
+	var fig: Figure = rider.figure
+	var p: Resource = rider.profile
+	rider.set_physics_process(false)
+	for grab: String in [p.grab_tuck, p.grab_brake, p.grab_plain]:
+		rider.place(Vector3(0.0, 3.0, 0.0), Vector3.FORWARD)
+		var pose := Figure.Pose.new()
+		pose.air_s = 0.5
+		pose.grab_name = grab
+		fig.reset()
+		fig.pose(pose, 1.0 / 60.0)
+		var fresh := fig.angles()
+		var held_at: Vector3 = fig.grip_position(grab)
+		for i in 90:
+			fig.pose(pose, 1.0 / 60.0)
+		var a := fig.angles()
+		var side: float = fig.grab_point(grab)[0]
+		var off: float = fig.hand_position(side).distance_to(fig.grip_position(grab))
+		var folded: float = a.knee_l + a.knee_r - fresh.knee_l - fresh.knee_r
+		var moved: float = fig.grip_position(grab).distance_to(held_at)
+		_check("%s held 1.5 s: knees %+.0f° together, the grip moved %.2f m, the hand %.3f m off it" % [grab, _deg(folded), moved, off],
+				folded > 0.05 and moved > 0.05 and off < 0.03)
+		_feet_on_plank(rider, grab + " held")
+		_snapshot("grab_" + grab.to_snake_case() + "_held", rider)
+	fig.reset()
+	rider.set_physics_process(true)
 
 
 ## The grind's lean and the wall ride, handed straight to the figure: test_grinds.gd and test_wall_rides.gd
