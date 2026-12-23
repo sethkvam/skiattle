@@ -268,19 +268,21 @@ the returns stand at 50.1–50.3 m and the levelled ground stood at 49.2 m, 0.9 
 on there: 8 returns lie within 2 m of the line at 510–516 m and 5 at 516–518 m, against 14–29 in each 2 m of the 20 m
 before. So the grade runs on to 511 m, where the terrace starts: 28.9 %, 41° at 3×, on 155 returns a median 0.21 m off
 it. It moves 51 vertices, all within 5.9 m of the line, by a median 0.10 m and at most 0.31 m, 45 of them down, and the
-steepest face within 2 m of the line at the bend goes from 60° to 44°. Both riders now ride off the pitch onto the
-terrace and brake along it, and no start lands there. The other 20 city courses ride as before, to the last digit of
-every result, on skis and on the board. Where the grade ends decides it (22 starts each, on the Windows desktop, on the
-ground of `main` at 80b4593):
+steepest face within 2 m of the line at the bend, 507–512 m, goes from 64° to 46°. Faces are as the game cuts each 2 m
+cell, north-west to south-east (Terrain3D; `events.gd`'s `ground_strip`). The pipeline's ray scene (`51_runs.py`) cuts
+them the other way and reads the same change as 56° to 44°. Just above the bend, the face at 506 m, 2 m off the line,
+goes from 48° to 50°. Both riders now ride off the pitch onto the terrace and brake along it, and no start lands there.
+The other 20 city courses ride as before, to the last digit of every result, on skis and on the board. Where the grade
+ends decides it (22 starts each, on the Windows desktop, on the ground of `main` at 80b4593):
 
-| The pitch's grade ends at | Steepest face at the bend | Starts that fall | Hardest landing on the terrace | Speed at the steps, 523 m |
+| The pitch's grade ends at | Steepest face at the bend, as the game cuts it | Starts that fall | Hardest landing on the terrace | Speed at the steps, 523 m |
 |---|---|---|---|---|
-| 509 m (R5) | 60° | 4 | 3.21 m EFH | 4.8–7.8 m/s |
-| **511 m** | 44° | 0 | none | 7.9–8.1 m/s |
-| 513 m | 53° | 0 | 0.98 m | 7.9–8.3 m/s |
-| 515 m | 60° | 5 | 3.61 m | 5.0–8.0 m/s |
-| 517 m | 58° | 0 | 1.17 m | 7.8–8.1 m/s |
-| 519 m | 57° | 0 | 0.78 m | 8.0–8.2 m/s |
+| 509 m (R5) | 64° | 4 | 3.21 m EFH | 4.8–7.8 m/s |
+| **511 m** | 46° | 0 | none | 7.9–8.1 m/s |
+| 513 m | 61° | 0 | 0.98 m | 7.9–8.3 m/s |
+| 515 m | 68° | 5 | 3.61 m | 5.0–8.0 m/s |
+| 517 m | 66° | 0 | 1.17 m | 7.8–8.1 m/s |
+| 519 m | 64° | 0 | 0.78 m | 8.0–8.2 m/s |
 | 509 m, with a second grade over the landing, 511–517 m | 55° | 0 | none | 7.8–8.0 m/s |
 
 The last row is the grade R7 tried and took out, when it moved the falls to the steps; on the autopilot since I18, I20 and

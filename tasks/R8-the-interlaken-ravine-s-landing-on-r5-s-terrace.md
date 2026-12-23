@@ -1,7 +1,6 @@
 # R8: The Interlaken ravine's landing on R5's terrace
 
-State: open
-Status: ready-for-human
+State: closed
 Lane: City map
 Needs: R7
 Branch: fix/R8-interlaken-terrace-landing
@@ -51,7 +50,7 @@ extent and profile, from the pitch at 509 m to the steps at 529–544 m, with R7
 
 - [x] The Interlaken ravine rides with no fall on either profile from every start height of R7's sweep (0.05–0.50 m and
   1.15 m), or the README says which starts still fall and why.
-- [ ] `tools/validate.sh quick`, `make rides` and the ride review pass.
+- [x] `tools/validate.sh quick`, `make rides` and the ride review pass.
 
 ## Comments
 
@@ -148,3 +147,11 @@ The checks, each run's last line. The ride steps of `make rides` ran one or two 
 
 **Left open: the second box, for `tools`.** On the Mac, run `tools/validate.sh --only tools` on this branch. If it passes, tick
 the box, set `State: closed` and drop `Status:`.
+
+### 2026-12-22: closed
+
+Commits aae0608 (the grade's end), 2eadb2b (the sweep), a8fec5c (the ride review's answers) and 96c7222 (`main` merged),
+then this one (docs and one comment). `tools/validate.sh --only tools` passed on the Mac at 96c7222
+(`validate: partial: 1 steps passed in 34 s`). With `quick`'s other eight steps, `make rides` and the ride review on the
+Windows desktop (above), that ticks the second box. The faces quoted above mix the game's cell split and the pipeline's;
+the README now gives each on the game's.
