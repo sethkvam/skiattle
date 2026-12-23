@@ -52,13 +52,21 @@ const DRESS := """
 		vec3 pr_form = pr_snow_form(pr_wpos.xz);
 		vec3 pr_grain = vec3(pr_form.x, 0.0, pr_form.y);
 		vec3 pr_faces = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-		float pr_steep = 1.0 - smoothstep(0.50, 0.78, pr_faces.y);
+		vec3 pr_flat = normalize(cross(dFdy(pr_wpos), dFdx(pr_wpos)));  // the triangle's own face
+		float pr_steep = 1.0 - smoothstep(0.62, 0.88, min(pr_faces.y, pr_flat.y));
 		if (pr_steep > 0.0) {
-			// Laid flat, the grain would be drawn out down a steep face: there it is laid on the face.
-			bool pr_by_x = abs(pr_faces.x) > abs(pr_faces.z);
-			vec3 pr_side = pr_snow_form(vec2(pr_by_x ? pr_wpos.z : pr_wpos.x, pr_wpos.y));
-			pr_grain = mix(pr_grain, pr_by_x ? vec3(0.0, pr_side.y, pr_side.x) : vec3(pr_side.x, pr_side.y, 0.0), pr_steep);
-			pr_form.z = mix(pr_form.z, pr_side.z, pr_steep);
+			// Terrain3D turns its picture of the snow to the slope one 2 m square at a time, which on a steep face shows as patches and
+			// smears. There the grain takes over, laid from the three sides, each in the share that both the ground's slope and the
+			// triangle's own face it.
+			NORMAL_MAP_DEPTH *= 1.0 - pr_steep;
+			vec3 pr_share = abs(pr_faces * pr_flat) + 1e-4;
+			pr_share *= pr_share;
+			pr_share /= pr_share.x + pr_share.y + pr_share.z;
+			vec3 pr_east = pr_snow_form(pr_wpos.zy);
+			vec3 pr_south = pr_snow_form(pr_wpos.xy);
+			vec3 pr_all = pr_grain * pr_share.y + vec3(0.0, pr_east.y, pr_east.x) * pr_share.x + vec3(pr_south.x, pr_south.y, 0.0) * pr_share.z;
+			pr_grain = mix(pr_grain, pr_all, pr_steep);
+			pr_form.z = mix(pr_form.z, dot(pr_share, vec3(pr_east.z, pr_form.z, pr_south.z)), pr_steep);
 		}
 		float pr_near = (1.0 - smoothstep(700.0, 2000.0, length(VERTEX))) * pr_snow_scale;
 		float pr_crowns = pr_under_crowns(color_map.rgb) * (1.0 - smoothstep(pr_woods_m.x, pr_woods_m.y, length(VERTEX))) * pr_snow_scale;
