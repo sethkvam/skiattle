@@ -19,7 +19,8 @@ const Needle = preload("res://scripts/needle.gd")
 const StreetDetail = preload("res://scripts/street_detail.gd")
 const Look = preload("res://scripts/look.gd")
 
-## Maximum visibility range in metres for low-rise building tiles before fading out.
+## Maximum visibility range in metres for low-rise building tiles before fading out, on Low. The other presets draw them
+## farther (`Settings.FACADE_DETAIL`): without its houses a hill across the water is bare snow.
 const LOW_BUILDING_RANGE := 3500.0
 ## Maximum visibility range in metres for evergreen tree tiles before fading out.
 const TREE_RANGE := 7000.0
@@ -42,6 +43,8 @@ var _landmark: ShaderMaterial
 var _needle: ShaderMaterial
 ## `[lit_fraction, lit_energy]` last given to `set_facade_light()`, for the materials `_ready()` makes after it.
 var _lit := [0.05, 0.0]
+## How far off low-rise tiles are drawn now (m).
+var _houses_m := LOW_BUILDING_RANGE
 
 
 func _ready() -> void:
@@ -73,7 +76,7 @@ func _ready() -> void:
 		for mi: MeshInstance3D in tile.find_children("*", "MeshInstance3D", true, false):
 			mi.material_override = building
 			if tile.name.begins_with("low_"):
-				_fade_out(mi, LOW_BUILDING_RANGE)
+				_fade_out(mi, _houses_m)
 	for mi: MeshInstance3D in $Landmarks.find_children("*", "MeshInstance3D", true, false):
 		var path := String(mi.get_path())
 		if _in_water(mi):
@@ -113,9 +116,16 @@ func building_materials() -> Array[ShaderMaterial]:
 	return [_building, _landmark]
 
 
-## Sets the building shader's `interiors` and `pane_wobble` (0 or 1) on both materials: what Settings gives
-## each preset (`facade_detail()`).
+## Sets the building shader's `interiors` and `pane_wobble` (0 or 1) on both materials, and how far off houses are drawn
+## (`houses_m`): what Settings gives each preset (`facade_detail()`).
 func set_facade_detail(detail: Dictionary) -> void:
+	var far: float = detail.get("houses_m", _houses_m)
+	if far != _houses_m:
+		_houses_m = far
+		for tile in $Buildings.get_children():
+			if tile.name.begins_with("low_"):
+				for mi: MeshInstance3D in tile.find_children("*", "MeshInstance3D", true, false):
+					_fade_out(mi, far)
 	for mat in building_materials():
 		if mat == null:
 			return  # before _ready(), which asks for the preset's detail itself

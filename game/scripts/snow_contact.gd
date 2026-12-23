@@ -6,8 +6,8 @@ extends Node
 ## or the ride, so a ride is the same with and without it (the `snow_contact_same` step of tools/validate.sh).
 ##
 ## The grooves are the instances of one MultiMesh of `MAX_CUTS`, used as a ring: past the last slot the oldest cut is
-## overwritten. Each lies on the plane the rider stands on (`global_position`, `ground_normal`), not on the terrain's
-## height, so tracks follow bridges, piers, roofs and built features.
+## overwritten. Each lies on the plane the rider stands on (`global_position`, `ground_normal`), so tracks follow bridges,
+## piers, roofs and built features, and on the terrain where that is within a hand of the plane.
 ##
 ## `ride_setup.gd` attaches one to every map's `Ride` node. It draws while the graphics settings want the snow
 ## surface (`Settings.wants_snow_surface()`: every preset but Low) and frees its meshes and particles when they don't. Rivals,
@@ -45,6 +45,8 @@ const OVERLAP_M := 0.025
 const MOST_MITRE := 0.5
 ## The planks that cut one track, and their widths (m) in rider_figure.gd's build(). `plank_size` is the skis' alone.
 const BOARD_WIDTH_M := {"snowboard": 0.25, "splitboard": 0.25, "snowskate": 0.216}
+## Farther than this over the terrain (m), the snow underfoot lies on something else.
+const OFF_GROUND_M := 0.5
 ## Ticks after the rider (0) and before the sound (1000).
 const PRIORITY := 900
 ## The sky's light that a rider standing on the snow keeps off it: how dark it is under the boots, the size (m) of the patch
@@ -60,6 +62,8 @@ const PLUME_SPREAD := 26.0
 ## The rider followed, and its Ride node (null in a test that has none).
 var rider: Node
 var ride: Node
+## The map's Terrain3D node, whose paint says what the planks run over, or null.
+var ground: Node
 ## True while something else draws the tracks: the V3 study (v3/winter.gd), which lays its own.
 var stood_down := false:
 	set(on):
@@ -97,6 +101,7 @@ static func attach(on_ride: Node) -> Node:
 	contact.name = NODE
 	contact.ride = on_ride
 	contact.rider = on_ride.rider
+	contact.ground = on_ride.get_parent().get_node_or_null("Terrain3D")
 	on_ride.add_child(contact)
 	return contact
 
@@ -199,7 +204,7 @@ func follow(held := false) -> void:
 	foot += n * LIFT_M
 	var size := Vector2(0.9 + 0.26 * work, 0.85 + 0.55 * pace * work)
 	for lane in 1 if board else 2:
-		var tip := foot if board else foot + right * (RiderFigure.SKI_X * _side(lane))
+		var tip := _on_ground(foot if board else foot + right * (RiderFigure.SKI_X * _side(lane)))
 		if _tips[lane].is_finite():
 			_cut(lane, _tips[lane], tip, (_normal + n).normalized(), size, (width - SKI_WIDTH_M) / 2.0)
 		_tips[lane] = tip
@@ -248,6 +253,7 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 		turn = clampf(tan(before.signed_angle_to(along, -up) * 0.5), -MOST_MITRE, MOST_MITRE)
 		tracks.set_instance_custom_data(_last[lane], Color(_last_data[lane].x, _last_data[lane].y, turn))
 	tracks.set_instance_custom_data(_head, Color(spread, turn, 0.0))
+	tracks.set_instance_color(_head, _paint((from + to) * 0.5))
 	_last[lane] = _head
 	_last_way[lane] = d.normalized()
 	_last_data[lane] = Vector2(spread, turn)
@@ -258,6 +264,24 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 		tracks.custom_aabb = _bounds
 	laid.emit(_head, lane, at, spread)
 	_head = (_head + 1) % MAX_CUTS
+
+
+# `tip`, moved up or down to stand as far over the terrain as over the plane the rider stands on: beside the rider the snow can be a
+# hand higher. Anywhere the terrain is farther off, the planks run on something else, whose plane it keeps.
+func _on_ground(tip: Vector3) -> Vector3:
+	if is_instance_valid(ground):
+		var off: float = ground.data.get_height(tip) + LIFT_M - tip.y
+		if absf(off) < MAX_RISE_M:
+			tip.y += off
+	return tip
+
+
+# What the ground at `at` is painted (linear), so that the cut stops where swept brick or the forest floor shows. White, which is
+# snow, on a roof, a bridge or a built feature.
+func _paint(at: Vector3) -> Color:
+	if not is_instance_valid(ground) or not absf(ground.data.get_height(at) - at.y) < OFF_GROUND_M:
+		return Color.WHITE
+	return ground.data.get_color(at).srgb_to_linear()
 
 
 # The plumes off the planks' tails. V3's rules for each ski's; a board (`board_m` wide, 0 for skis) throws one, off the
@@ -312,6 +336,7 @@ func _put_up() -> void:
 	var tracks := MultiMesh.new()
 	tracks.transform_format = MultiMesh.TRANSFORM_3D
 	tracks.use_custom_data = true
+	tracks.use_colors = true
 	tracks.mesh = track_mesh()
 	tracks.instance_count = MAX_CUTS
 	trail = MultiMeshInstance3D.new()

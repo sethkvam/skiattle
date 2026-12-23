@@ -120,12 +120,31 @@ vec3 pr_fresh(vec3 c) {
 	return mix(vec3(1.0), PR_SNOW / max(c, vec3(0.2)), 0.72);
 }
 
-// A wood of snowy firs from so far off that a crown is a few pixels: dark, with the snow on it in clumps. `px` is a pixel's
-// size on the ground, metres.
-vec3 pr_far_forest(vec2 p, float px) {
-	float crowns = mix(surface_noise(p / 7.0), 0.5, smoothstep(3.0, 9.0, px));
-	float stands = surface_noise(p / 60.0) * 0.6 + surface_noise(p / 23.0) * 0.4;
-	return mix(vec3(0.022, 0.036, 0.030), PR_SNOW, clamp(0.10 + (crowns - 0.5) * 0.28 + (stands - 0.5) * 0.22, 0.01, 0.8));
+// How much of a patch of ground is painted as wood (x) and as snow under bare crowns (y), from the mean colour of the patch:
+// the exporters' SNOW, CANOPY and BARE differ in how far green stands over the other two and in how far red stands over blue.
+// SHORE is warmer than any of them. The ski areas' darker CANOPY is the one green they paint.
+vec2 pr_cover(vec3 c) {
+	float green = c.g - 0.5 * (c.r + c.b) + 0.0085;
+	float warm = c.r - c.b + 0.101;
+	if (pr_crags > 0.5) {
+		return vec2(clamp(green / 0.046, 0.0, 1.0), 0.0);
+	}
+	float shore = smoothstep(0.09, 0.16, 1.0 - c.b / max(c.r, 0.001));
+	return clamp(vec2(12.58 * green - 1.35 * warm, (7.87 * warm - 6.74 * green) * (1.0 - shore)), 0.0, 1.0);
+}
+
+// The ground seen from so far off that a crown is a few pixels, at p: a wood of snowy firs is dark, with the snow on it in
+// clumps, and bare crowns are a brown haze over the white. `ground` is its colour without either, `cover` pr_cover() of the
+// patch round p, whose edge the crowns break up, and `px` a pixel's size on the ground, metres. w is how much of it is snow.
+vec4 pr_far_ground(vec3 ground, vec2 cover, vec2 p, float px) {
+	float crowns = mix(surface_noise(p / 7.0), 0.5, smoothstep(3.0, 9.0, px)) - 0.5;
+	float groves = mix(surface_noise(p / 23.0), 0.5, smoothstep(10.0, 30.0, px)) - 0.5;
+	float stands = surface_noise(p / 60.0) - 0.5;
+	vec2 rim = smoothstep(0.0, 0.3, cover) * smoothstep(0.0, 0.3, 1.0 - cover);
+	cover = smoothstep(vec2(0.30, 0.20), vec2(0.70, 0.80), cover + (groves * 0.8 + crowns * 0.7) * rim);
+	vec3 wood = mix(vec3(0.022, 0.036, 0.030), PR_SNOW, clamp(0.10 + crowns * 0.28 + stands * 0.13 + groves * 0.09, 0.01, 0.8));
+	float haze = clamp(0.42 + crowns * 0.55 + groves * 0.35 + stands * 0.25, 0.05, 0.85) * cover.y;
+	return vec4(mix(mix(ground, vec3(0.200, 0.172, 0.155), haze), wood, cover.x), 1.0 - max(haze, cover.x * 0.9));
 }
 
 // Bare rock on a steep face, seen at w from the side `n` faces: xyz its colour, w how much of it stands out of the snow,

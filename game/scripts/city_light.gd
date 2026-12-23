@@ -73,14 +73,14 @@ const WINTER := {
 ## the light on level ground (Bird and Hulstrom 1981), and thin cloud more. A Godot light of energy E gives a white surface
 ## that faces it a radiance of E, so 3.6 at 28 degrees is 1.7 on level snow beside a sky of 0.55.
 const LIGHTS := {
-	"day": {"photo": "day", "sky": 0.62, "veil": 0.08, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
+	"day": {"photo": "day", "sky": 0.62, "veil": 0.22, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
 			"env": {"tonemap_exposure": 0.75, "fog_density": 1.5e-5}, "haze": 2.0e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
 	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
 	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0, "balance": Vector3(1.24, 1.02, 0.80), "glow": Vector3(0.62, 0.23, 0.15), "grey": 0.65,
 			"env": {"tonemap_exposure": 1.08, "fog_density": 2.4e-5}, "haze": 3.2e-5, "air": 1.6e-5,
 			"sun": {"visible": false}},
-	"morning": {"photo": "morning", "sky": 0.62, "veil": 0.05, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
+	"morning": {"photo": "morning", "sky": 0.62, "veil": 0.12, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
 			"env": {"tonemap_exposure": 0.8, "fog_density": 2.6e-5}, "haze": 3.6e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.

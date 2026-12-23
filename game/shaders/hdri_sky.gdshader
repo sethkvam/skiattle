@@ -16,7 +16,7 @@ uniform float turn = 0.0;            // the sun's azimuth (radians clockwise fro
 uniform vec3 toward_sun = vec3(0.0, 1.0, 0.0);
 uniform vec3 disk = vec3(0.0);       // the sun's own radiance as it is seen, nothing where it is behind cloud
 uniform vec3 snow = vec3(0.5);       // what the snow below sends back up
-uniform vec3 balance = vec3(1.0);    // tints the light on things and not the sky: a camera's white balance for shade
+uniform vec3 balance = vec3(1.0);    // a camera's white balance for shade: tints the light on things, and most of the way the sky
 uniform vec3 rim[32];                // the haze's colour, clockwise from the sun, as shaders/air.glsl has it
 uniform float veil = 0.0;            // the share of that haze a camera looks up through, which pales the zenith's blue
 const float HAZE_DEG = 3.2;          // up to here the sky runs into that haze, which the farthest hills fade into
@@ -52,7 +52,9 @@ void sky() {
 	if (AT_CUBEMAP_PASS) {
 		col = mix(col, snow, smoothstep(0.0, -3.0, el)) * balance;
 	} else {
-		col += haze * (veil * smoothstep(0.0, HAZE_DEG * 4.0, el));
+		// The camera's white balance is the whole picture's: it goes some way into the sky as well, from the haze on up.
+		float up = smoothstep(0.0, HAZE_DEG * 4.0, el);
+		col = col * mix(vec3(1.0), balance, 0.7 * up) + haze * (veil * up);
 		float off = degrees(acos(clamp(dot(d, toward_sun), -1.0, 1.0)));
 		// The disk is 0.53 degrees across (Allen's Astrophysical Quantities), darker toward its limb.
 		float r = off / 0.266;
