@@ -67,6 +67,7 @@ const WINTER := {
 ## the shade sees it; `env`, what it changes on the environment over `WINTER`; `sun`, what it changes on the map's
 ## `DirectionalLight3D`, whose shadows stay the preset's; and `deep`, the height (m) over which its haze thins to 1/e where
 ## that is not a clear day's 1,000, for cloud that hides the mountain.
+## `glow` is the light a sun just gone still throws on the far peaks, and `cloud` the height (m) of the cloud they stand in.
 ##
 ## The sun and the sky keep the proportions they have outdoors: with the sun 28 degrees up a clear sky puts about a fifth of
 ## the light on level ground (Bird and Hulstrom 1981), and thin cloud more. A Godot light of energy E gives a white surface
@@ -76,15 +77,15 @@ const LIGHTS := {
 			"env": {"tonemap_exposure": 0.75, "fog_density": 1.5e-5}, "haze": 2.0e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
 	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
-	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0,
-			"env": {"tonemap_exposure": 1.0, "fog_density": 2.4e-5}, "haze": 3.2e-5, "air": 1.6e-5,
+	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0, "balance": Vector3(1.24, 1.02, 0.80), "glow": Vector3(0.62, 0.23, 0.15), "grey": 0.65,
+			"env": {"tonemap_exposure": 1.08, "fog_density": 2.4e-5}, "haze": 3.2e-5, "air": 1.6e-5,
 			"sun": {"visible": false}},
 	"morning": {"photo": "morning", "sky": 0.62, "veil": 0.05, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
 			"env": {"tonemap_exposure": 0.8, "fog_density": 2.6e-5}, "haze": 3.6e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
 	"overcast": {"photo": "overcast", "sky": 0.9, "disk": 0.0,
-			"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-4}, "haze": 1.0e-4, "air": 1.4e-5, "deep": 3500.0,
+			"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-4}, "haze": 1.0e-4, "air": 1.4e-5, "deep": 3500.0, "cloud": 620.0,
 			"sun": {"light_color": Color(1.0, 0.98, 0.95), "light_energy": 0.25, "shadow_opacity": 0.5}},
 }
 ## The ski areas' own light, a clear mountain day, whatever the setting says.
@@ -303,6 +304,8 @@ func _sky(to: String) -> Sky:
 	RenderingServer.global_shader_parameter_set(&"skylight", level)
 	RenderingServer.global_shader_parameter_set(&"sunward", sun)
 	RenderingServer.global_shader_parameter_set(&"sunshine", beam)
+	RenderingServer.global_shader_parameter_set(&"alpenglow", look.get("glow", Vector3.ZERO))
+	RenderingServer.global_shader_parameter_set(&"cloud_base", look.get("cloud", 1e6))
 	var rim := PackedVector3Array()
 	for c in _rim(look):
 		rim.append(Vector3(c.r, c.g, c.b))
@@ -343,7 +346,7 @@ func _light_air(to: String, lens: Dictionary) -> void:
 		effect.haze_per_m = look.haze
 		effect.haze_height = look.get("deep", 1000.0)
 		effect.air_per_m = look.air
-		effect.rim = _rim(look)
+		effect.rim = _hazed(_rim(look), look.get("grey", 0.0), _facts()[look.photo].mean)
 	if effects.is_empty():
 		_world.compositor = null
 	else:
@@ -359,6 +362,15 @@ func _rim(look: Dictionary) -> PackedColorArray:
 	for c in _facts()[look.photo].horizon:
 		out.append(Color(c[0], c[1], c[2]) * float(look.sky))
 	return out
+
+
+# The same `share` of the way to the colour of the whole `sky`: haze a few kilometres deep scatters light from all round and
+# not just from behind it.
+static func _hazed(rim: PackedColorArray, share: float, sky: Array) -> PackedColorArray:
+	var all := Color(sky[0], sky[1], sky[2])
+	for i in rim.size():
+		rim[i] = rim[i].lerp(all * (minf(rim[i].get_luminance(), 0.4) / all.get_luminance()), share)
+	return rim
 
 
 # What pipeline/58_skies.py wrote down about each picture.

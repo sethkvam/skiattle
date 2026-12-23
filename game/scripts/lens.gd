@@ -21,8 +21,9 @@ const CONTEXT := &"skiattle_lens"
 const TILE_PX := 20
 const TEXTURE_USE := RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
-## Seconds the shutter is open, whatever the frame rate: 180 degrees at 48 frames a second.
-const SHUTTER_S := 1.0 / 96.0
+## Seconds the shutter is open, whatever the frame rate: 180 degrees at 72 frames a second, so that a slope a skier reads stays
+## readable at speed.
+const SHUTTER_S := 1.0 / 144.0
 ## The most of a frame's own travel a streak covers, so that a high frame rate doesn't draw several frames' worth.
 const MOST_TRAVEL := 1.2
 
@@ -41,7 +42,7 @@ var sun_glow := 0.76
 var contact_reach := 1.0
 var motion_blur := 1.0        # 0 turns it off
 var vignette := 0.16
-var longest_blur_px := 40.0
+var longest_blur_px := 28.0
 ## Reads the shaders' text off the disk and not their import: for trying a change out while the game runs.
 var from_text := false
 

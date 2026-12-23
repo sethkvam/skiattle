@@ -206,7 +206,7 @@ func _splice_checks(code: String) -> void:
 			and SnowSurface.splice_shader_code(code + "\n" + SnowSurface.LIGHT_INCLUDE) == "")
 	_check("pr_snow_scale scales the mask in the dressing and is declared by the include", SnowSurface.DRESS.contains("* pr_snow_scale;")
 			and FileAccess.get_file_as_string("res://shaders/snow.gdshaderinc").contains("uniform float pr_snow_scale = 1.0;"))
-	for anchor in [SnowSurface.FRAGMENT, SnowSurface.COLOR_MAP, SnowSurface.TAIL]:
+	for anchor in [SnowSurface.VERTEX, SnowSurface.PLACED, SnowSurface.FRAGMENT, SnowSurface.COLOR_MAP, SnowSurface.TAIL]:
 		_check("no \"%s\", or two: no splice" % anchor.strip_edges(), SnowSurface.splice_shader_code(code.replace(anchor, "")) == ""
 				and SnowSurface.splice_shader_code(code + anchor) == "")
 	_check("a shader with its own light(), or no code: no splice", SnowSurface.splice_shader_code(code + "void light() {}") == ""

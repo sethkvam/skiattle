@@ -34,6 +34,17 @@ void sky() {
 	float el_px = 96.0 / 2185.0;     // degrees a row
 	float v = (90.0 - max(el, el_px)) / (90.0 + LOWEST);
 	vec3 col = radiance(vec2(u, v), lod);
+	if (!AT_CUBEMAP_PASS) {
+		// In clear sky the picture's 8 bits and its compression leave steps and blocks fainter than any cloud: there the
+		// picture eight times coarser stands in, which ramps from one to the next.
+		vec3 fine = textureLod(photo, vec2(u, v), 0.0).rgb;
+		vec2 px = vec2(5.0 / WIDTH_PX, 5.0 / 2185.0);
+		vec3 coarse = (textureLod(photo, vec2(u, v) + px, 3.0).rgb + textureLod(photo, vec2(u, v) - px, 3.0).rgb
+				+ textureLod(photo, vec2(u, v) + vec2(px.x, -px.y), 3.0).rgb + textureLod(photo, vec2(u, v) - vec2(px.x, -px.y), 3.0).rgb) * 0.25;
+		vec3 off = abs(fine - coarse);
+		vec3 smooth_ = mix(coarse, fine, smoothstep(2.5 / 255.0, 7.0 / 255.0, max(off.r, max(off.g, off.b))));
+		col = smooth_ * smooth_ * smooth_ * (top * energy);
+	}
 	float at = fract(u) * 32.0;
 	int i = int(at);
 	vec3 haze = mix(rim[i % 32], rim[(i + 1) % 32], smoothstep(0.0, 1.0, fract(at)));

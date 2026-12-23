@@ -21,9 +21,26 @@ const NODE := "SnowSurface"
 const SURFACE_INCLUDE := "#include \"res://shaders/snow.gdshaderinc\""
 const LIGHT_INCLUDE := "#include \"res://shaders/snow_light.gdshaderinc\""
 ## Where the splice goes in Terrain3D 1.0's generated shader. Each must appear exactly once.
+const VERTEX := "void vertex()"
+const PLACED := "v_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;"
 const FRAGMENT := "void fragment()"
 const COLOR_MAP := "vec4 color_map ="
 const TAIL := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
+## Terrain3D's mesh stays under the camera by jumping a cell or two at a time, and Godot, which draws each vertex where it
+## was a frame ago to see how it moves, takes the jump for motion of the ground: temporal anti-aliasing and motion blur
+## then smear the snow for two frames in every eight at 50 km/h. `_steady()` tells the shader where the mesh jumped from and which view
+## is the last frame's, and in that one the vertices stand where they do now. Each level of the mesh stands on
+## multiples of twice its own cell, which is its scale.
+const STILL := """
+	if (distance(VIEW_MATRIX[3].xyz, pr_view_then) < 2e-3) {
+		vec4 pr_steps = floor(pr_moved / (2.0 * MODEL_MATRIX[0][0]) + 0.5);
+		v_vertex.xz += (pr_steps.zw - pr_steps.xy) * 2.0 * MODEL_MATRIX[0][0];
+	}
+"""
+const STILL_NUMBERS := """uniform vec4 pr_moved = vec4(0.0);  // where the mesh stood and where it stands, x and z of each
+uniform vec3 pr_view_then = vec3(1e9);  // the last frame's view, by its matrix's last column: nowhere when nothing jumped
+
+"""
 ## The end of fragment(): snow over what Terrain3D decided, in proportion to the mask.
 const DRESS := """
 	// Snow surface (scripts/snow_surface.gd)
@@ -97,6 +114,12 @@ var pinned := false
 # The terrain's material while this surface has the snow on it, else null. Held here because the terrain can be freed first.
 var _worn: Resource
 
+# Where the mesh stood in the last frame, where it jumped from, for how many frames Godot still counts that, and that frame's view.
+var _stood := Vector3.INF
+var _jumped_from := Vector3.ZERO
+var _counts := 0
+var _view := Vector3.INF
+
 # The materials that wear the snow, by instance ID: how many surfaces each has (`count`), and what it was before the first
 # of them: its override (`enabled`, `shader`) and those of `PARAMS` it had set (`params`).
 static var _dressed := {}
@@ -135,12 +158,12 @@ static func splice_shader_code(code: String) -> String:
 		return ""
 	if has_surface:
 		return code
-	for anchor in [FRAGMENT, COLOR_MAP, TAIL]:
+	for anchor in [VERTEX, PLACED, FRAGMENT, COLOR_MAP, TAIL]:
 		if code.count(anchor) != 1:
 			return ""
 	if code.contains("void light()"):
 		return ""
-	return code.replace(TAIL, TAIL + "\n" + DRESS).replace(FRAGMENT, SURFACE_INCLUDE + "\n\n" + FRAGMENT) \
+	return code.replace(VERTEX, STILL_NUMBERS + VERTEX).replace(PLACED, PLACED + STILL).replace(TAIL, TAIL + "\n" + DRESS).replace(FRAGMENT, SURFACE_INCLUDE + "\n\n" + FRAGMENT) \
 			+ "\n" + LIGHT_INCLUDE + "\n"
 
 
@@ -178,10 +201,32 @@ func apply_light(light: String) -> bool:
 
 func _enter_tree() -> void:
 	_dress()
+	RenderingServer.frame_pre_draw.connect(_steady)
 
 
 func _exit_tree() -> void:
+	RenderingServer.frame_pre_draw.disconnect(_steady)
 	_restore()
+
+
+# Before each frame is drawn: see `STILL`.
+func _steady() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not is_dressed() or camera == null or not is_instance_valid(terrain):
+		return
+	var stands: Vector3 = terrain.get_snapped_position()
+	var view := camera.get_camera_transform().affine_inverse().origin
+	if _stood != Vector3.INF and stands != _stood:
+		_jumped_from = _stood
+		_counts = 2  # Godot keeps an instance's last place for the frame it moves in and the next
+	if _counts >= 0:
+		var rid: RID = _worn.get_material_rid()
+		var on := _counts > 0 and view != _view
+		RenderingServer.material_set_param(rid, &"pr_moved", Vector4(_jumped_from.x, _jumped_from.z, stands.x, stands.z))
+		RenderingServer.material_set_param(rid, &"pr_view_then", _view if on else Vector3(1e9, 0.0, 0.0))
+		_counts -= 1
+	_stood = stands
+	_view = view
 
 
 func _dress() -> void:

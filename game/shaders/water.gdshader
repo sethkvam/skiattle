@@ -27,7 +27,7 @@ void fragment() {
 	vec2 p = world.xz;
 	// Gusts darken some of it and leave slicks between.
 	float gust = surface_noise(p * 0.006 + TIME * 0.01) * 0.55 + surface_noise(p * vec2(0.019, 0.031) - TIME * 0.02) * 0.45;
-	float high = wind * mix(0.45, 1.25, smoothstep(0.25, 0.75, gust));
+	float high = wind * mix(0.78, 1.10, smoothstep(0.15, 0.85, gust));
 	vec2 slope = waves(p, 4.3, bearing, 3.0 * TIME) * 0.45 + waves(p, 1.0, bearing + 0.5, 1.6 * TIME) * 0.60
 			+ waves(p, 0.83, bearing - 0.7, 1.35 * TIME) * 0.50 + waves(p, 0.21, bearing + 0.2, 0.55 * TIME) * 0.55;
 	slope *= high;
@@ -46,8 +46,10 @@ void fragment() {
 	// foam and film up in rows a few tens of metres apart (Langmuir 1938).
 	vec2 rows = vec2(p.x * cos(bearing) + p.y * sin(bearing), p.y * cos(bearing) - p.x * sin(bearing));
 	float row = surface_noise(rows * vec2(0.004, 0.045) + TIME * 0.004) * 0.6 + surface_noise(rows * vec2(0.013, 0.12)) * 0.4;
-	ALBEDO = deep * mix(1.22, 0.74, smoothstep(0.25, 0.75, gust)) * mix(0.82, 1.24, smoothstep(0.3, 0.75, row));
+	ALBEDO = deep * mix(1.08, 0.92, smoothstep(0.15, 0.85, gust)) * mix(0.90, 1.12, smoothstep(0.2, 0.85, row));
 	ROUGHNESS = clamp(sqrt(sqrt(2.0 * mss)), 0.06, 0.55);
+	// The faces of waves finer than a pixel mirror the sky from the horizon to overhead, not one patch of it.
+	RADIANCE = vec4(skylight * vec3(0.82, 1.08, 1.42), 0.30 + 0.40 * lost);
 	SPECULAR = 0.354;  // water's 0.02 head on (n = 1.33), as 0.16 of a square
 	lit_specular = 0.354;
 }
