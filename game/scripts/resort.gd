@@ -3,10 +3,10 @@ extends Node3D
 ##
 ## Applies the shared vertex-color material to lifts, lodges, and tree multimeshes, configures tree
 ## draw-distance fading, and assigns the curved-earth backdrop shader to surrounding mountain meshes.
-## Then attaches the winter pass (task V16), the render components Seattle wears (`seattle.gd`): on High and Ultra
+## Then attaches the winter pass (task V16), the render components Seattle wears (`seattle.gd`): on every preset but Low
 ## the snow's surface (`scripts/snow_surface.gd`) and the streamed winter crowns near the camera
-## (`scripts/winter_trees.gd` on `scripts/visual_cells.gd`). `ride_setup.gd` adds the tracks and powder. Low and Medium
-## keep the map as built, and a change of preset switches it live. The light stays the area's own mountain day
+## (`scripts/winter_trees.gd` on `scripts/visual_cells.gd`). `ride_setup.gd` adds the tracks and powder. Low
+## keeps the ground and trees as built, and a change of preset switches it live. The light stays the area's own mountain day
 ## (`CityLight.MAPS`), and Seattle's street kits stay in Seattle.
 
 const SnowSurface = preload("res://scripts/snow_surface.gd")

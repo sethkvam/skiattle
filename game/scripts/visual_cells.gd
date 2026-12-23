@@ -61,9 +61,9 @@ const LOST_MAX_S := 5.0
 const VELOCITY_SMOOTH_S := 0.25
 ## Environment variable that sets `mode` for one run: `on` or `off`.
 const ENV := "SKIATTLE_NEAR_DETAIL"
-## Shadow tiers (`settings.gd`) that get near detail. Each preset has its own tier, so Low and Medium go without, and
+## Shadow tiers (`settings.gd`) that get near detail. Each preset has its own tier, so Low goes without, and
 ## a custom mix goes by its shadows.
-const DETAIL_SHADOWS: Array[String] = ["high", "ultra"]
+const DETAIL_SHADOWS: Array[String] = ["medium", "high", "ultra"]
 
 ## AUTO follows the graphics settings, ON and OFF don't.
 enum Mode { AUTO, ON, OFF }

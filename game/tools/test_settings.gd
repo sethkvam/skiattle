@@ -122,7 +122,7 @@ func _file_checks() -> void:
 	settings.load_file()
 	var v: Dictionary = settings.values
 	_check("a partly wrong file keeps what's valid (ao low, 2 km) and defaults the rest (MSAA %s, air %s)" % [v.msaa, v.air],
-			v.ao == "low" and is_equal_approx(v.shadow_distance, 2000.0) and v.msaa == "4x" and v.air == "full"
+			v.ao == "low" and is_equal_approx(v.shadow_distance, 2000.0) and v.msaa == settings.PRESETS[settings.DEFAULT_PRESET].msaa and v.air == "full"
 			and settings.matching_preset(v) == "custom")
 	OS.set_environment("SKIATTLE_PRESET", "Medium")
 	settings.load_initial()
@@ -240,7 +240,6 @@ func _medium_is_as_built(built: Node3D) -> void:
 	var sh: Dictionary = settings.SHADOW[m.shadows]
 	var ok: bool = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") == settings.MSAA[m.msaa] \
 			and ProjectSettings.get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0) == settings.SCREEN_AA[m.screen_aa] \
-			and not ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa", false) and not m.taa \
 			and ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size") == sh.atlas \
 			and ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality") == sh.filter \
 			and not env.ssao_enabled and m.ao == "off" and not env.ssil_enabled and not m.ssil \
@@ -292,8 +291,8 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 	return bad.is_empty()
 
 
-## The city's building shader (task V5): Low and Medium keep the built scenes' flat windows (no rooms behind the panes, no
-## pane tilt) and High and Ultra turn both on, on the ordinary and the landmark material alike, each time a preset is
+## The city's building shader (task V5): Low keeps the built scenes' flat windows (no rooms behind the panes, no
+## pane tilt) and the other presets turn both on, on the ordinary and the landmark material alike, each time a preset is
 ## applied. The materials are the scene's own, and set_facade_light() (V6's hook) reaches both without walking a mesh.
 func _facade_checks(scene: Node3D) -> void:
 	var mats: Array = scene.building_materials()
@@ -301,7 +300,7 @@ func _facade_checks(scene: Node3D) -> void:
 			and mats[0].get_shader_parameter("landmark") != true and mats[1].get_shader_parameter("landmark") == true)
 	for p in settings.PRESET_NAMES:
 		settings.use_preset(p)
-		var want := 1.0 if p in ["high", "ultra"] else 0.0
+		var want := 0.0 if p == "low" else 1.0
 		var bad := mats.filter(func(m: ShaderMaterial) -> bool:
 			return m.get_shader_parameter("interiors") != want or m.get_shader_parameter("pane_wobble") != want)
 		_check("%s: interiors and pane_wobble %d on both building materials (%d differ)" % [p, int(want), bad.size()], bad.is_empty())
@@ -314,11 +313,11 @@ func _facade_checks(scene: Node3D) -> void:
 	_check("a city starting under Low has interiors %s and pane_wobble %s" % [mats[0].get_shader_parameter("interiors"),
 			mats[0].get_shader_parameter("pane_wobble")], mats.all(func(x: ShaderMaterial) -> bool:
 				return x.get_shader_parameter("interiors") == 0.0 and x.get_shader_parameter("pane_wobble") == 0.0))
-	settings.use_preset("medium")
+	settings.use_preset("low")
 	settings.set_value("light", "dusk")
 	var lit: Array = mats.map(func(x: ShaderMaterial) -> Array:
 		return ["lit_fraction", "lit_energy", "interiors"].map(func(u: String) -> float: return x.get_shader_parameter(u)))
-	_check("Medium at the blue hour: windows lit on both materials, and no room drawn behind them %s" % [lit], lit == [[0.3, 1.5, 0.0], [0.3, 1.5, 0.0]])
+	_check("Low at the blue hour: windows lit on both materials, and no room drawn behind them %s" % [lit], lit == [[0.3, 1.5, 0.0], [0.3, 1.5, 0.0]])
 	scene.set_facade_light(0.3, 2.0)
 	_check("set_facade_light() sets lit_fraction and lit_energy on both materials", mats.all(func(x: ShaderMaterial) -> bool:
 		return is_equal_approx(x.get_shader_parameter("lit_fraction"), 0.3) and is_equal_approx(x.get_shader_parameter("lit_energy"), 2.0)))

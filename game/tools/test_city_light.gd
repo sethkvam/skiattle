@@ -135,6 +135,7 @@ func _bad(city: Node3D, p: String, light: String) -> Array:
 	var env := _env(city)
 	var sun: DirectionalLight3D = city.get_node("Sun")
 	var rich: bool = p in ["high", "ultra"]
+	var snowy: bool = p != "low"
 	var bad := []
 	var look: Dictionary = CityLight.LIGHTS[light]
 	for key in look.env:
@@ -151,8 +152,8 @@ func _bad(city: Node3D, p: String, light: String) -> Array:
 	if rad_to_deg((-sun.global_basis.z).angle_to(rays)) > 0.01: bad.append("sun direction")
 	if _rooms(city) != (CityLight.ROOMS[light] if light in ["dusk", "morning"] else [0.05, 0.0]): bad.append("rooms %s" % [_rooms(city)])
 	if city.get_node(VisualCells.NODE).get_node(StreetDetail.NODE).lamps_lit != (light == "dusk"): bad.append("street lamps")
-	if rich and _glint(city) != SnowSurface.LIGHTS[light].pr_glint: bad.append("glints")
-	if not rich and city.get_node_or_null(SnowSurface.NODE) != null: bad.append("snow surface")
+	if snowy and _glint(city) != SnowSurface.LIGHTS[light].pr_glint: bad.append("glints")
+	if not snowy and city.get_node_or_null(SnowSurface.NODE) != null: bad.append("snow surface")
 	if _flakes(city).size() != (1 if rich and light == "overcast" else 0): bad.append("%d snowfalls" % _flakes(city).size())
 	if city.find_children("*", "DirectionalLight3D", true, false).size() != 1: bad.append("suns")
 	return bad

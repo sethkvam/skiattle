@@ -97,7 +97,7 @@ const SNOW_BACK := 0.42
 const SUN_PROPERTIES := ["visible", "light_color", "light_energy", "shadow_opacity"]
 ## `[lit_fraction, lit_energy]` for `seattle.gd`'s `set_facade_light()`: at dusk most flats and many office floors have a
 ## light on, and in the morning one room in twenty has, and it barely shows. It is two numbers for the facade shader, on
-## every preset: Low and Medium light the flat pane and draw no room behind it (`Settings.FACADE_DETAIL`).
+## every preset: Low lights the flat pane and draws no room behind it (`Settings.FACADE_DETAIL`).
 const ROOMS := {"dusk": [0.30, 1.5], "morning": [0.05, 0.12]}
 ## The same for every other light: no room glows.
 const DARK_ROOMS := [0.05, 0.0]
@@ -216,6 +216,9 @@ func _exit_tree() -> void:
 	if _built != null and is_instance_valid(_world):
 		_world.environment = _built
 		_world.compositor = null
+	if _sun != null and is_instance_valid(_sun):
+		for key: String in _built_sun:
+			_sun.set(key, _built_sun[key])
 	_built = null
 	_env = null
 

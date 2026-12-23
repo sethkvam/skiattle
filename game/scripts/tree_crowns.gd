@@ -77,11 +77,13 @@ func arrays(kind: Kind, variant: int, level: Level) -> Array:
 
 
 func _vertex(at: Vector3, normal: Vector3, tangent: Vector3, uv: Vector2, paint: Color) -> void:
-	# The outer third of a crown is drawn in as far as it takes to stay inside the unit circle.
+	# The outer third of a crown is drawn in as far as it takes to stay inside the unit circle, and the lowest boughs rest
+	# on the snow.
 	var out := Vector2(at.x, at.z).length()
 	if out > 0.7:
 		var to := (0.7 + 0.3 * (1.0 - exp((0.7 - out) / 0.3))) / out
 		at = Vector3(at.x * to, at.y, at.z * to)
+	at.y = clampf(at.y, 0.0, 4.0)
 	_at.append(at * TO_UNIT)
 	_normals.append((normal / TO_UNIT).normalized())
 	var t := ((tangent - normal * tangent.dot(normal) / normal.length_squared()) * TO_UNIT).normalized()

@@ -5,7 +5,7 @@ extends Node3D
 ## (buildings, landmarks, water surfaces, backdrop mountains, and tree tiles), then attaches the
 ## secret indoor locations via `scripts/secrets.gd`, the near-detail cell manager
 ## (`scripts/visual_cells.gd`) with the winter crowns (`scripts/winter_trees.gd`) and the street kits
-## (`scripts/street_detail.gd`) near the camera, on High and Ultra the snow's surface via `scripts/snow_surface.gd`
+## (`scripts/street_detail.gd`) near the camera, on every preset but Low the snow's surface via `scripts/snow_surface.gd`
 ## (`Settings.apply_map()` attaches and detaches it as the preset changes), and the light via `scripts/city_light.gd`,
 ## which `Settings.apply_map()` drives.
 
