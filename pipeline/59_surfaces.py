@@ -7,7 +7,8 @@ the first time. Each is one square of LAYERS, stacked from the top down, and til
   surface_colour  how much brighter or darker each point is than the material's mean, and how its colour leans, with its
                   ambient occlusion in it: sqrt(ratio / 4), so 0.5 is the mean. A material multiplies its own colour by
                   it, so one brick serves every brick building in its own red.
-  surface_form    R and G the tangent-space normal (OpenGL's, y up), B the roughness.
+  surface_form    R and G the tangent-space normal (OpenGL's, y up), B the roughness. Under LAYERS come two of snow, made
+                  here, with height in B: 14 m of it worked by the wind, and 1.4 m close to.
 
 shaders/surface.gdshaderinc reads them and has each layer's size on a wall, which is LAYERS' second number here.
 
@@ -79,6 +80,85 @@ def grey(im: np.ndarray) -> np.ndarray:
     return im if im.ndim == 2 else im.mean(axis=2)
 
 
+# ---- snow, which no scan has clean of footprints: made here, as heights in metres
+
+def noise(rng, fx: float, fy: float, spread: float) -> np.ndarray:
+    """Tiling noise whose power sits round fx, fy cycles a tile, `spread` e-folds either side."""
+    kx = np.fft.fftfreq(N)[None, :] * N
+    ky = np.fft.fftfreq(N)[:, None] * N
+    k = np.sqrt((kx / fx) ** 2 + (ky / fy) ** 2) + 1e-6
+    f = np.fft.ifft2(np.fft.fft2(rng.normal(size=(N, N))) * np.exp(-(np.log(k) / spread) ** 2)).real
+    f -= f.mean()
+    return f / f.std()
+
+
+def moved(h: np.ndarray, dx: np.ndarray, dy: np.ndarray | float) -> np.ndarray:
+    y, x = np.mgrid[0:N, 0:N].astype(np.float32)
+    padded = np.pad(h, 4, mode="wrap").astype(np.float32)
+    return cv2.remap(padded, (np.mod(x + dx, N) + 4).astype(np.float32), (np.mod(y + dy, N) + 4).astype(np.float32), cv2.INTER_CUBIC)
+
+
+def drifted(h: np.ndarray, px: float) -> np.ndarray:
+    """Carries the crests down wind, so that the lee side of each is the steep one, as wind packs snow."""
+    out = h
+    for _ in range(3):
+        out = moved(h, -px * out, 0.0)
+    return out
+
+
+def wind_snow() -> tuple[np.ndarray, float]:
+    """Snow the wind has worked, 14 m across: long low swells, broken crests between scoured floors, and ripples."""
+    rng = np.random.default_rng(58)
+    swell = noise(rng, 3, 5, 0.7) * 0.034
+    wx, wy = noise(rng, 4, 4, 0.6) * 9, noise(rng, 4, 4, 0.6) * 9
+    crest = drifted(moved(noise(rng, 11, 4.2, 0.5), wx, wy), 5.5)
+    ripple = drifted(moved(noise(rng, 34, 15, 0.45), wx, wy), 1.6)
+    loose = 1 / (1 + np.exp(-2.6 * (noise(rng, 4, 5, 0.6) - 0.1)))
+    crest = np.log1p(np.exp(2.2 * (crest + 0.35))) / 2.2
+    return (swell + crest * 0.021 * (0.3 + 0.7 * loose) + np.maximum(ripple, -0.5) * 0.003 * loose
+            + noise(rng, 95, 60, 0.6) * 0.0011 * (0.5 + loose)), 14.0
+
+
+def close_snow() -> tuple[np.ndarray, float]:
+    """The same snow at arm's length, 1.4 m across: clumps of new flakes on a packed surface."""
+    rng = np.random.default_rng(59)
+    loose = 1 / (1 + np.exp(-3 * noise(rng, 6, 6, 0.6)))
+    return (noise(rng, 7, 7, 0.7) * 0.0042 + np.maximum(noise(rng, 38, 38, 0.5), -0.3) * 0.0013 * (0.3 + 0.7 * loose)
+            + noise(rng, 120, 120, 0.5) * 0.00042 * (0.5 + 0.5 * loose) + noise(rng, 300, 300, 0.4) * 0.00016), 1.4
+
+
+def sea() -> tuple[np.ndarray, float]:
+    """A harbour's water under a light wind down x, 24 m across: Phillips' saturated spectrum (1958, height power over
+    wavenumber to the fourth) from 6 m waves down to 6 cm ripples, spread cos^2 either side of the wind, with the crests
+    drawn together as a choppy sea's are."""
+    rng = np.random.default_rng(60)
+    size = 24.0
+    kx = np.fft.fftfreq(N)[None, :] * N * 2 * np.pi / size
+    ky = np.fft.fftfreq(N)[:, None] * N * 2 * np.pi / size
+    k = np.sqrt(kx ** 2 + ky ** 2) + 1e-9
+    power = k ** -4.0 * (0.25 + 0.75 * (kx / k) ** 2) * np.exp(-(2 * np.pi / 6.0 / k) ** 2) * np.exp(-(k * 0.06 / (2 * np.pi)) ** 2)
+    f = np.fft.fft2(rng.normal(size=(N, N))) * np.sqrt(power)
+    h = np.fft.ifft2(f).real
+    rms = np.sqrt((np.fft.ifft2(1j * kx * f).real ** 2 + np.fft.ifft2(1j * ky * f).real ** 2).mean())
+    h *= 0.17 / rms  # a mean square slope of 0.029, what Cox and Munk (1954) measured in 5 m/s of wind
+    dx, dy = (np.fft.ifft2(1j * a / k * np.fft.fft2(h)).real * N / size * 0.7 for a in (kx, ky))
+    return moved(h, dx, dy).astype(np.float64), size
+
+
+def form_of(h: np.ndarray, metres: float) -> np.ndarray:
+    """R and G the normal, as a scan's, and B how high each point stands over its surroundings, 0.5 level with them."""
+    step = 2 * metres / N
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / step
+    gy = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) / step
+    over = np.zeros_like(h)
+    for sigma, share in ((4, 0.3), (14, 0.4), (48, 0.3)):
+        pad = 3 * sigma
+        around = cv2.GaussianBlur(np.pad(h, pad, mode="wrap").astype(np.float32), (0, 0), sigma)[pad:-pad, pad:-pad]
+        over += share * (h - around) / (h - around).std()
+    long_ = np.sqrt(gx ** 2 + gy ** 2 + 1.0)
+    return np.dstack([np.clip(0.5 + over * 0.17, 0, 1), 0.5 - 0.5 * gy / long_, 0.5 - 0.5 * gx / long_])
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--src", type=Path, default=ROOT / "data" / "look" / "surfaces")
@@ -97,12 +177,13 @@ def main() -> None:
         normal = fetch(src, name, "nor_gl")  # B, G, R = z, y, x
         forms.append(np.dstack([grey(fetch(src, name, "rough")), normal[..., 1], normal[..., 2]]))
         print(f"{name}: luma ratio {np.percentile(out, 2):.2f} to {np.percentile(out, 98):.2f}, roughness {forms[-1][..., 0].mean():.2f}")
+    forms += [form_of(*wind_snow()), form_of(*close_snow()), form_of(*sea())]
     for name, stack in (("surface_colour.jpg", colours), ("surface_form.jpg", forms)):
         cv2.imwrite(str(OUT / name), np.rint(np.vstack(stack) * 255).astype(np.uint8),
                     [cv2.IMWRITE_JPEG_QUALITY, 90, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
         meta = OUT / f"{name}.import"
         if not meta.exists():
-            meta.write_text(IMPORT.format(name=name, layers=len(LAYERS)), newline="\n")
+            meta.write_text(IMPORT.format(name=name, layers=len(stack)), newline="\n")
         print(f"{name}: {(OUT / name).stat().st_size / 1e6:.1f} MB")
 
 

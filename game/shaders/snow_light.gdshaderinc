@@ -58,6 +58,9 @@ void light() {
 	vec3 diffuse = vec3(0.0);
 	float specular = 0.0;
 	float reaches = ATTENUATION * sun_through(FRAGCOORD, VIEWPORT_SIZE, LIGHT_IS_DIRECTIONAL);
+#ifdef SNOW_OWN_SHADOW
+	reaches *= SNOW_OWN_SHADOW(LIGHT);  // a shader whose snow has a shape of its own says what of it the light passes
+#endif
 	if (pr_snow > 0.0) {
 		float ndl = dot(NORMAL, LIGHT);
 		// The blue of a penumbra belongs to a sun's shadow edge. A lamp's ATTENUATION is distance falloff, which would

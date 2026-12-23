@@ -27,12 +27,19 @@ const TAIL := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
 ## The end of fragment(): snow over what Terrain3D decided, in proportion to the mask.
 const DRESS := """
 	// Snow surface (scripts/snow_surface.gd)
-	pr_snow = max(pr_snow_mask(color_map.rgb), pr_everywhere) * pr_snow_scale;
 	pr_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	pr_footprint = sqrt(length(dFdx(pr_wpos)) * length(dFdy(pr_wpos)));
-	if (pr_snow > 0.0) {
-		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_wpos.xz, pr_footprint), pr_snow);
-		NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * pr_snow_bump(pr_wpos, pr_footprint) * pr_snow);
+	{
+		vec3 pr_form = pr_snow_form(pr_wpos.xz);
+		float pr_near = (1.0 - smoothstep(700.0, 2000.0, length(VERTEX))) * pr_snow_scale;
+		float pr_crowns = pr_under_crowns(color_map.rgb) * pr_near;
+		vec2 pr_floor = pr_litter(pr_wpos.xz, pr_form.z);
+		pr_snow = max(pr_snow_mask(color_map.rgb), pr_everywhere) * pr_snow_scale;
+		ALBEDO *= mix(vec3(1.0), pr_fresh(color_map.rgb), pr_snow * pr_near);
+		ALBEDO = mix(ALBEDO, mix(PR_SNOW * 0.95, mix(vec3(0.045, 0.034, 0.022), vec3(0.13, 0.095, 0.06), pr_floor.y), pr_floor.x), pr_crowns);
+		pr_snow = max(pr_snow, pr_crowns * (1.0 - pr_floor.x));
+		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_form.z), pr_snow);
+		NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * vec3(pr_form.x, 0.0, pr_form.y) * -pr_micro * max(pr_snow, pr_crowns));
 		ROUGHNESS = mix(ROUGHNESS, 0.7, pr_snow);
 		SPECULAR = mix(SPECULAR, 0.3, pr_snow);
 	}
@@ -42,7 +49,7 @@ const DRESS := """
 ## grain's normals, the tint of light that has travelled through the pack, 1 to dress every surface whatever
 ## its colour (the V3 reference does), and a scale on the whole snow: 0 repeats the mask-at-0 comparison with the
 ## map's built ground (README, "Seattle's snow (V10)").
-const PARAMS := {"pr_glint": 1.0, "pr_micro": 1.0, "pr_sss": Color(0.55, 0.78, 1.0), "pr_everywhere": 0.0,
+const PARAMS := {"pr_glint": 1.0, "pr_micro": 1.0, "pr_sss": Color(0.84, 0.93, 1.0), "pr_everywhere": 0.0,
 		"pr_snow_scale": 1.0}
 ## The parameters a light leaves alone: they belong to the study or the check that set them, not to the light.
 const KEPT := ["pr_everywhere", "pr_snow_scale"]

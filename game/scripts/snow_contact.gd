@@ -43,6 +43,8 @@ const SKI_WIDTH_M := 0.09
 ## a turn: V3's for a ski's, and as much more for a wider floor, whose edge swings further.
 const FLOOR_HALF_M := 0.074
 const OVERLAP_M := 0.025
+## Most a step's end is mitred: the tangent of half the turn to the next one.
+const MOST_MITRE := 0.5
 ## The planks that cut one track, and their widths (m) in rider_figure.gd's build(). `plank_size` is the skis' alone.
 const BOARD_WIDTH_M := {"snowboard": 0.25, "splitboard": 0.25, "snowskate": 0.216}
 ## What the powder's colours (`powder_emitter()`) are multiplied by, linear, in each of `CityLight.LIGHTS`. Chosen on the
@@ -83,6 +85,9 @@ var _bounds := AABB()           # round every groove so far, for culling
 var _foot := Vector3.INF        # where the last grooves ended, INF after a break
 var _normal := Vector3.UP       # the snow there
 var _tips: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _last := PackedInt32Array([-1, -1])                 # each lane's newest slot, -1 after a break
+var _last_way: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]   # the way it runs
+var _last_data: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # its spread and the mitre at its foot
 var _at := Vector3.INF          # the rider last tick
 var _clock := 0.0
 var _profile: Resource
@@ -234,6 +239,7 @@ static func _side(lane: int) -> float:
 # Ends the track: no groove joins the snow left to the snow met next.
 func _lift() -> void:
 	_foot = Vector3.INF
+	_last.fill(-1)
 	_tips.fill(Vector3.INF)
 
 
@@ -248,7 +254,17 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 	var at := Transform3D(basis, (from + to) * 0.5)
 	var tracks := trail.multimesh
 	tracks.set_instance_transform(_head, at)
-	tracks.set_instance_custom_data(_head, Color(spread, 0.0, 0.0, 0.0))
+	# Mitre this step to the last one of its lane: each end turns by half the angle between them.
+	var turn := 0.0
+	if _last[lane] >= 0:
+		var along := d.normalized()
+		var before := (_last_way[lane] - up * _last_way[lane].dot(up)).normalized()
+		turn = clampf(tan(before.signed_angle_to(along, -up) * 0.5), -MOST_MITRE, MOST_MITRE)
+		tracks.set_instance_custom_data(_last[lane], Color(_last_data[lane].x, _last_data[lane].y, turn))
+	tracks.set_instance_custom_data(_head, Color(spread, turn, 0.0))
+	_last[lane] = _head
+	_last_way[lane] = d.normalized()
+	_last_data[lane] = Vector2(spread, turn)
 	tracks.visible_instance_count = maxi(tracks.visible_instance_count, _head + 1)
 	if not (_bounds.has_point(from) and _bounds.has_point(to)):
 		# Set by hand, or the renderer goes through all 12,000 for it each frame one is laid.
@@ -304,7 +320,7 @@ func _put_up() -> void:
 	var tracks := MultiMesh.new()
 	tracks.transform_format = MultiMesh.TRANSFORM_3D
 	tracks.use_custom_data = true
-	tracks.mesh = groove_mesh()
+	tracks.mesh = track_mesh()
 	tracks.instance_count = MAX_CUTS
 	trail = MultiMeshInstance3D.new()
 	trail.name = "Tracks"
@@ -384,7 +400,22 @@ static func powder_mesh() -> Mesh:
 	return puff
 
 
-## One metre of a ski's groove along z: a low centre and two uneven shoulders, 16 vertices and 14 triangles. The floor
+## One metre of a track along z: the flat card shaders/snow_track.gdshader draws the cut on, which gives it its width too.
+static func track_mesh() -> ArrayMesh:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	strip.set_normal(Vector3.UP)
+	for corner: Vector3 in [Vector3(-0.129, 0, 0.5), Vector3(-0.129, 0, -0.5), Vector3(0.129, 0, 0.5), Vector3(0.129, 0, -0.5)]:
+		strip.add_vertex(corner)
+	for index in [0, 1, 2, 2, 1, 3]:
+		strip.add_index(index)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/snow_track.gdshader")
+	strip.set_material(mat)
+	return strip.commit()
+
+
+## The V3 study's groove (v3/winter.gd), one metre of it along z: a low centre and two uneven shoulders, 16 vertices and 14 triangles. The floor
 ## rides just over the snow, so the cut reads without changing terrain heights or collision.
 static func groove_mesh() -> ArrayMesh:
 	var strip := SurfaceTool.new()

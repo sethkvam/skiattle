@@ -16,6 +16,7 @@ uniform float turn = 0.0;            // the sun's azimuth (radians clockwise fro
 uniform vec3 toward_sun = vec3(0.0, 1.0, 0.0);
 uniform vec3 disk = vec3(0.0);       // the sun's own radiance as it is seen, nothing where it is behind cloud
 uniform vec3 snow = vec3(0.5);       // what the snow below sends back up
+uniform vec3 balance = vec3(1.0);    // tints the light on things and not the sky: a camera's white balance for shade
 uniform float haze_deg = 1.6;        // up to here the sky is the haze's own colour, which the farthest hills fade into
 
 vec3 radiance(vec2 uv, float lod) {
@@ -34,7 +35,7 @@ void sky() {
 	vec3 rim = radiance(vec2(u, (90.0 - haze_deg) / (90.0 + LOWEST)), 5.0);
 	col = mix(rim, col, smoothstep(0.0, haze_deg * 2.0, el));
 	if (AT_CUBEMAP_PASS) {
-		col = mix(col, snow, smoothstep(0.0, -3.0, el));
+		col = mix(col, snow, smoothstep(0.0, -3.0, el)) * balance;
 	} else {
 		float off = degrees(acos(clamp(dot(d, toward_sun), -1.0, 1.0)));
 		// The disk is 0.53 degrees across (Allen's Astrophysical Quantities), darker toward its limb.
