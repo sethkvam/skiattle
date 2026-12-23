@@ -8,15 +8,17 @@
 //   - light enters, scatters and leaves a few centimetres away, losing red on the way (ice absorbs red:
 //     Warren 1982, "Optical properties of snow"): a wrapped diffuse term whose terminator and penumbra
 //     are tinted blue;
-//   - the surface is grains and wind ripples: two octaves of procedural normal, each faded out before it
-//     falls under two pixels;
+//   - the surface is worked by the wind and grained close to: two made surfaces (pipeline/59_surfaces.py), one 14 m
+//     across laid twice at sizes and turns that never line up, one 1.4 m across under the rider;
 //   - single crystals mirror the sun: glints from a hashed grid of facets whose cell grows with the
 //     pixel's footprint, so they neither swim nor vanish as the ground recedes;
 //   - grazing light scatters forward: a broad sheen toward the light at low view angles.
 
+#include "res://shaders/surface.gdshaderinc"
+
 uniform float pr_glint = 1.0;      // glint strength; 0 turns them off
-uniform float pr_micro = 1.0;      // micro-normal strength
-uniform vec3 pr_sss : source_color = vec3(0.55, 0.78, 1.0);
+uniform float pr_micro = 1.0;      // strength of the snow's own shape
+uniform vec3 pr_sss : source_color = vec3(0.84, 0.93, 1.0);
 uniform float pr_everywhere = 0.0; // 1 dresses every pixel whatever its colour, as the V3 descents did
 uniform float pr_snow_scale = 1.0; // multiplies the whole snow; 0 leaves the built ground, to repeat the mask-at-0 check
 
@@ -58,29 +60,17 @@ vec3 pr_h33(vec3 p) {
 	return vec3(r >> 8u) * (1.0 / 16777216.0);
 }
 
-// Value noise and its gradient (xy = d/dx, d/dy; z = value).
-vec3 pr_noised(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	vec2 du = 6.0 * f * (1.0 - f);
-	float a = pr_h21(i);
-	float b = pr_h21(i + vec2(1.0, 0.0));
-	float c = pr_h21(i + vec2(0.0, 1.0));
-	float d = pr_h21(i + vec2(1.0, 1.0));
-	return vec3(du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx), a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y);
-}
-
-// World-space tilt of the snow's normal at wp for a pixel footprint (metres).
-vec3 pr_snow_bump(vec3 wp, float footprint) {
-	float ripple = clamp(1.0 - footprint / 0.35, 0.0, 1.0);
-	float grain = clamp(1.0 - footprint / 0.03, 0.0, 1.0);
-	// Wind ripples run across the wind: stretch the noise along x.
-	vec2 g1 = pr_noised(wp.xz * vec2(0.45, 1.1)).xy * vec2(0.45, 1.1);
-	vec2 g2 = pr_noised(wp.xz * 31.0).xy;
-	vec2 g3 = pr_noised(wp.xz * 5.7 + 13.0).xy;
-	vec2 g = g1 * 0.03 * ripple + g3 * 0.03 * ripple + g2 * 0.22 * grain;
-	return vec3(g.x, 0.0, g.y) * pr_micro;
+// The snow's own shape at p (metres), from its two made surfaces: xy the slope along x and z, z how high it stands over
+// what is round it, -1 to 1. A normal map's mips fade each out as it falls under a pixel.
+vec3 pr_snow_form(vec2 p) {
+	const mat2 TURN_A = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	const mat2 TURN_B = mat2(vec2(0.391, -0.920), vec2(0.920, 0.391));
+	vec3 near = surface_lean(TURN_A * p, SNOW_WIND);
+	vec3 wide = surface_lean(TURN_B * p * 0.31 + 4.7, SNOW_WIND);
+	vec3 close = surface_lean(p, SNOW_CLOSE);
+	// Out of each texture's frame into the world's: right is +x of it, up is -z.
+	vec2 g = transpose(TURN_A) * vec2(near.x, -near.y) + transpose(TURN_B) * vec2(wide.x, -wide.y) * 0.9 + vec2(close.x, -close.y) * 0.55;
+	return vec3(g, (near.z - 0.5) * 1.1 + (wide.z - 0.5) * 0.8 + (close.z - 0.5) * 0.5);
 }
 
 // Glints: the share of crystal facets in this pixel that mirror the light to the eye.
@@ -101,15 +91,31 @@ float pr_glints(vec3 wp, vec3 n, vec3 h, float footprint) {
 	return g / (1.0 + footprint * 25.0);
 }
 
-// World-anchored broken wind ridges give the eye a moving reference in shade.
-// Fade fine grains first to avoid sparkling bands at grazing angles.
-vec3 pr_wind_snow(vec2 p, float pixel) {
-	vec2 wind = vec2(dot(p, vec2(0.8,-0.6)), dot(p, vec2(0.6,0.8)));
-	float swell = pr_noised(wind * vec2(0.42,0.73)).z;
-	vec3 ridge = pr_noised(wind * vec2(0.95,5.2) + vec2(0.0,2.7*swell));
-	float flecks = pr_noised(p * 15.0).z - 0.5;
-	float drift = (swell-0.5) * 0.19 * (1.0-smoothstep(0.09,0.52,pixel));
-	drift += (ridge.z-0.5 + ridge.y*0.31) * 0.14 * (1.0-smoothstep(0.025,0.13,pixel));
-	drift += flecks * 0.15 * (1.0-smoothstep(0.008,0.052,pixel));
-	return vec3(1.0) + drift * vec3(1.1,1.0,0.72);
+// How the snow's shape shades it: hollows hold a little blue shadow and crests catch the light, which gives the eye a
+// reference that moves even where no sun falls.
+vec3 pr_wind_snow(float height) {
+	return vec3(1.0) + clamp(height, -0.6, 0.6) * vec3(0.34, 0.30, 0.22);
+}
+
+// The snow the exporters paint (their SNOW), linear.
+const vec3 PR_SNOW = vec3(0.838, 0.880, 0.939);
+
+// The ground under evergreens. The exporters paint it the green of the crowns, for where the trees themselves are no
+// longer drawn; under trees that are, it is snow with the needles they drop on it. Only that green stands over the mean of
+// the red and the blue, and it still does a sixth of the way into its blend with snow.
+float pr_under_crowns(vec3 c) {
+	return smoothstep(-0.006, 0.012, c.g - 0.5 * (c.r + c.b)) * smoothstep(1.0, 1.03, c.g / max(c.r, 0.001));
+}
+
+// What to multiply snow of colour c by to bring it most of the way to fresh snow. From afar the runs are painted darker and
+// the ground under bare crowns greyer, so that they read as such; from close to, a groomed run is as white as the rest.
+vec3 pr_fresh(vec3 c) {
+	return mix(vec3(1.0), PR_SNOW / max(c, vec3(0.2)), 0.72);
+}
+
+// x how much of the forest floor shows through the snow at p, y the light and dark of it.
+vec2 pr_litter(vec2 p, float height) {
+	float patch_ = surface_noise(p * 0.33) * 0.55 + surface_noise(p * 1.1 + 9.0) * 0.45;
+	float bits = surface_noise(p * 7.0) * 0.5 + surface_noise(p * 23.0) * 0.5;
+	return vec2(smoothstep(0.62, 0.80, patch_ + (bits - 0.5) * 0.5 - height * 0.25), bits);
 }

@@ -39,7 +39,7 @@ const WINTER := {
 	"ambient_light_energy": 1.0,
 	"reflected_light_source": Environment.REFLECTION_SOURCE_SKY,
 	"tonemap_mode": Environment.TONE_MAPPER_AGX,
-	"tonemap_agx_contrast": 1.35,
+	"tonemap_agx_contrast": 1.6,
 	"tonemap_agx_white": 12.0,
 	"adjustment_enabled": true,
 	"adjustment_saturation": 1.1,
@@ -62,22 +62,23 @@ const WINTER := {
 	"glow_levels/7": 0.0,
 }
 ## Each light: `photo`, its sky (`assets/sky`, pipeline/58_skies.py); `sky`, the radiance of a level white surface under
-## that sky; `disk`, the radiance the sun's own disk is drawn at; `env`, what it changes on the environment over `WINTER`;
+## that sky; `disk`, the radiance the sun's own disk is drawn at; `balance`, the white balance of the sky's light, which a
+## camera set for the sun leaves bluer than an eye in the shade sees it; `env`, what it changes on the environment over `WINTER`;
 ## and `sun`, what it changes on the map's `DirectionalLight3D`, whose shadows stay the preset's.
 ##
 ## The sun and the sky keep the proportions they have outdoors: with the sun 28 degrees up a clear sky puts about a fifth of
 ## the light on level ground (Bird and Hulstrom 1981), and thin cloud more. A Godot light of energy E gives a white surface
 ## that faces it a radiance of E, so 3.6 at 28 degrees is 1.7 on level snow beside a sky of 0.55.
 const LIGHTS := {
-	"day": {"photo": "day", "sky": 0.62, "disk": 60.0,
-			"env": {"tonemap_exposure": 0.62, "fog_density": 1.2e-5}, "haze": 1.6e-5, "air": 1.6e-5,
+	"day": {"photo": "day", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
+			"env": {"tonemap_exposure": 0.95, "fog_density": 1.2e-5}, "haze": 1.6e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
 	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
 	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0,
 			"env": {"tonemap_exposure": 1.0, "fog_density": 5.0e-5}, "haze": 5.0e-5, "air": 1.6e-5,
 			"sun": {"visible": false}},
-	"morning": {"photo": "morning", "sky": 0.62, "disk": 60.0,
-			"env": {"tonemap_exposure": 0.62, "fog_density": 2.0e-5}, "haze": 3.5e-5, "air": 1.6e-5,
+	"morning": {"photo": "morning", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
+			"env": {"tonemap_exposure": 0.9, "fog_density": 2.0e-5}, "haze": 3.5e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
 	"overcast": {"photo": "overcast", "sky": 0.9, "disk": 0.0,
@@ -85,8 +86,8 @@ const LIGHTS := {
 			"sun": {"light_color": Color(1.0, 0.98, 0.95), "light_energy": 0.25, "shadow_opacity": 0.5}},
 }
 ## The ski areas' own light, a clear mountain day, whatever the setting says.
-const MOUNTAIN := {"photo": "mountain", "sky": 0.6, "disk": 60.0,
-		"env": {"tonemap_exposure": 0.58, "fog_density": 1.0e-5}, "haze": 8.0e-6, "air": 1.6e-5,
+const MOUNTAIN := {"photo": "mountain", "sky": 0.6, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
+		"env": {"tonemap_exposure": 0.8, "fog_density": 1.0e-5}, "haze": 8.0e-6, "air": 1.6e-5,
 		"sun": {"light_color": Color(1.0, 0.955, 0.88), "light_energy": 3.8}}
 ## The share of what falls on the ground that the snow sends back up to the undersides of things: an albedo of 0.8 (aged
 ## snow, Warren 1982), less the half of a town that is wall, street or in shadow.
@@ -282,13 +283,15 @@ func _sky(to: String) -> Sky:
 	var beam := Vector3.ZERO
 	if look.sun.get("visible", true):
 		beam = Vector3(look.sun.light_color.r, look.sun.light_color.g, look.sun.light_color.b) * float(look.sun.light_energy)
-	var level := Vector3(facts.mean[0], facts.mean[1], facts.mean[2]) * float(look.sky)
+	var balance: Vector3 = look.get("balance", Vector3.ONE)
+	var level := Vector3(facts.mean[0], facts.mean[1], facts.mean[2]) * float(look.sky) * balance
 	RenderingServer.global_shader_parameter_set(&"skylight", level)
 	on.set_shader_parameter("energy", look.sky)
 	on.set_shader_parameter("turn", atan2(sun.x, -sun.z))
 	on.set_shader_parameter("toward_sun", sun)
 	on.set_shader_parameter("disk", beam.normalized() * float(look.disk))
-	on.set_shader_parameter("snow", (level + beam * maxf(sun.y, 0.0)) * SNOW_BACK)
+	on.set_shader_parameter("balance", balance)
+	on.set_shader_parameter("snow", (level + beam * maxf(sun.y, 0.0)) * SNOW_BACK / balance)
 	return _skies[to]
 
 

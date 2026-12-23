@@ -41,15 +41,16 @@ LUMA = np.array([0.0722, 0.7152, 0.2126], np.float32)  # BGR, as OpenCV has it
 URL = "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/{}_8k.hdr"
 
 # gains are R, G, B. `sun_deg` is the height the game's sun stands at in that light (sun.gd at 14:00 on 20 February for the
-# day and the mean of the three ski areas; city_light.gd's MORNING_RAYS), None where the photograph's own is kept. `mirror` swaps left and right: the morning's
+# day and the mean of the three ski areas; city_light.gd's MORNING_RAYS), None where the photograph's own is kept. `level` is the colour its light on
+# level snow is balanced most of the way to, as a camera's white balance would. `mirror` swaps left and right: the morning's
 # clouds stand over downtown as Kerry Park sees it, south of the sun, and not behind it.
 SKIES = {
     "day": dict(photo="kloofendal_48d_partly_cloudy_puresky", sun_deg=27.81, gains=(0.93, 1.02, 0.98), saturation=1.12, contrast=1.06, exposure=0.42),
     "dusk": dict(photo="syferfontein_0d_clear_puresky", clouds="belfast_sunset_puresky", sun_deg=None, gains=(1.0, 0.97, 1.04),
-                 saturation=1.2, contrast=0.72, exposure=0.2),
+                 saturation=1.02, contrast=0.72, exposure=0.2, level=(0.76, 0.98, 1.75)),
     "morning": dict(photo="table_mountain_1_puresky", mirror=True, sun_deg=19.7, gains=(1.02, 1.0, 0.95), saturation=1.1, contrast=1.05, exposure=0.36),
     "overcast": dict(photo="overcast_soil_puresky", sun_deg=None, gains=(0.95, 1.0, 1.07), saturation=0.9, contrast=0.9, exposure=0.5),
-    "mountain": dict(photo="rustig_koppie_puresky", sun_deg=27.32, gains=(0.98, 1.0, 0.97), saturation=1.04, contrast=1.0, exposure=0.36),
+    "mountain": dict(photo="rustig_koppie_puresky", sun_deg=27.32, gains=(0.98, 1.0, 0.97), saturation=0.88, contrast=1.0, exposure=0.36, level=(0.80, 1.01, 1.45)),
 }
 
 
@@ -170,6 +171,8 @@ def bake(name: str, src: Path) -> tuple[np.ndarray, dict]:
         caz, cel = sun_of(other)
         im = clouded(im, without_sun(upright(other, caz, cel, None), cel))
     im = graded(im, sky["gains"], sky["saturation"], sky["contrast"])
+    if "level" in sky:
+        im *= (np.array(sky["level"][::-1], np.float32) / level_light(im)) ** 0.8
     im /= float(level_light(im) @ LUMA)
     top = float(np.percentile((im.max(axis=2))[::4, ::4], 99.98))
     ring_rows = (elevations() > 0.3) & (elevations() < 3.0)

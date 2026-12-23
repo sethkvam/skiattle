@@ -1,3 +1,5 @@
+#ifndef SKIATTLE_SURFACE
+#define SKIATTLE_SURFACE
 // What the photographed materials share (task V18): the scanned surfaces of pipeline/59_surfaces.py, snow lying on what
 // faces up, and the light on all of it. A shader includes this before its fragment() and lit.gdshaderinc after it, and
 // writes `lit_specular` in fragment().
@@ -18,7 +20,10 @@ const int SIDING = 5;
 const int ROCK = 6;
 const int BARK_PINE = 7;
 const int BARK = 8;
-const float LAYER_M[9] = {1.05, 1.05, 3.0, 2.2, 3.0, 2.4, 4.0, 1.0, 1.0};
+const int SNOW_WIND = 9;   // surface_form alone, with height for roughness
+const int SNOW_CLOSE = 10;
+const int SEA = 11;
+const float LAYER_M[12] = {1.05, 1.05, 3.0, 2.2, 3.0, 2.4, 4.0, 1.0, 1.0, 14.0, 1.4, 24.0};
 
 varying float lit_specular;  // fragment()'s SPECULAR, which light() can't read
 
@@ -50,3 +55,4 @@ float surface_noise(vec2 p) {
 	return mix(mix(surface_hash(i), surface_hash(i + vec2(1.0, 0.0)), f.x),
 			mix(surface_hash(i + vec2(0.0, 1.0)), surface_hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+#endif

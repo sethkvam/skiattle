@@ -5,7 +5,8 @@ extends "res://scripts/visual_cells.gd".Provider
 ##
 ## A tree keeps the transform the pipeline gave it, so its foot, height, crown width and yaw are the tile's. Nothing is
 ## planted, and `TreeCollision` is neither read nor changed. Its stable ID is its place in its tile's file (`trees_in()`),
-## and its crown is one of three, picked by a hash of its foot as in the V3 study, so it looks the same on the way back.
+## and its crown is one of three, picked by its foot (`TreeCrowns.crown_of()`), so it looks the same on the way back and in
+## the picture of it a tile draws far off.
 ##
 ## Three levels share each tree by its distance from the camera (`shares()`, and the same sum in
 ## `shaders/tree_levels.gdshaderinc`): the detailed crown to NEAR_BAND, the middle crown on to FAR_BAND, then the tile's own
@@ -45,6 +46,12 @@ const CELLS := VisualCells.CELLS_PER_TILE
 ## The shaders of the two crowns and of a tile with marked cells.
 const CROWN_SHADER = preload("res://shaders/tree_crown.gdshader")
 const TILE_SHADER = preload("res://shaders/tree_tile.gdshader")
+## The boughs and twigs the crowns are cut out of (pipeline/60_sprays.py).
+const SPRAYS = preload("res://assets/textures/tree_sprays.webp")
+const SPRAYS_FORM = preload("res://assets/textures/tree_sprays_form.webp")
+## The crowns' pictures the tiles draw (pipeline/61_far_trees.py).
+const PICTURES := "res://assets/textures/tree_far.webp"
+const PICTURES_FORM := "res://assets/textures/tree_far_form.webp"
 
 ## Counters. `trees`, `batches` and `triangles` (the two levels' own meshes, before any culling) belong to the cells up now and
 ## `tiles_marked` and `tiles_indexed` are current too; `mask_writes` counts the changes to a tile's mask and `tile_loads` the
@@ -110,7 +117,7 @@ class TileJob extends RefCounted:
 				var foot := Vector3(data[o + 3], data[o + 7], data[o + 11])
 				# The cell within the tile as tree_tile.gdshader works it out: the low four bits of the world's cell.
 				var cell := (floori(foot.z / VisualCells.CELL_M) & 15) * CELLS + (floori(foot.x / VisualCells.CELL_M) & 15)
-				var group := cell * GROUPS + kind * TreeCrowns.VARIANTS + posmod(hash(foot), TreeCrowns.VARIANTS)
+				var group := cell * GROUPS + kind * TreeCrowns.VARIANTS + TreeCrowns.crown_of(foot)
 				groups.append(group)
 				first[group + 1] += 1
 				var wide := Vector2(data[o], data[o + 8]).length()  # no crown reaches past its unit circle
@@ -197,6 +204,41 @@ class Grove extends Node3D:
 			done.call(job)
 
 
+## Gives every tile of `trees` its look: a card for each tree with the near crowns' picture on it, in place of the low mesh
+## the tile was built with.
+static func dress(trees: Node3D) -> void:
+	var mat := _tile_look()
+	var cards: Array[ArrayMesh] = [_card(TreeCrowns.Kind.CONIFER), _card(TreeCrowns.Kind.BROADLEAF)]
+	for tile: MultiMeshInstance3D in trees.get_children():
+		tile.multimesh.mesh = cards[TreeCrowns.Kind.BROADLEAF if tile.name.begins_with("d_") else TreeCrowns.Kind.CONIFER]
+		tile.material_override = mat
+
+
+static func _tile_look() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = TILE_SHADER
+	mat.set_shader_parameter("pictures", load(PICTURES))
+	mat.set_shader_parameter("pictures_form", load(PICTURES_FORM))
+	return mat
+
+
+# One square 1 m across for tree_tile.gdshader to turn and stretch, with the kind of tree in its colour. Its box is the
+# whole tree's.
+static func _card(kind: TreeCrowns.Kind) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0.5, 0), Vector3(0.5, 0.5, 0), Vector3(-0.5, -0.5, 0), Vector3(0.5, -0.5, 0)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)])
+	var paint := Color(1.0 if kind == TreeCrowns.Kind.BROADLEAF else 0.0, 0.0, 0.0)
+	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([paint, paint, paint, paint])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 2, 1, 3])
+	var card := ArrayMesh.new()
+	card.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	card.custom_aabb = AABB(Vector3(-1.0, 0.0, -1.0), Vector3(2.0, 1.0, 2.0))
+	return card
+
+
 ## Registers the trees of `trees` (the map's `t_<i>_<j>` and `d_<i>_<j>` tiles) with `cells`, and returns the provider, or
 ## null if the tiles don't lie on the cells' grid. `origin_xz` is the north-west corner the tiles' names count from.
 ## `at_reach` sets `reach`.
@@ -242,9 +284,12 @@ static func shares(distance: float, up: bool, at_reach := 1.0) -> Vector3:
 
 func _init() -> void:
 	for level in 2:
-		_crown_materials.append(_material(CROWN_SHADER))
+		var mat := _material(CROWN_SHADER)
+		mat.set_shader_parameter("sprays", SPRAYS)
+		mat.set_shader_parameter("sprays_form", SPRAYS_FORM)
+		_crown_materials.append(mat)
 	_crown_materials[TreeCrowns.Level.MIDDLE].set_shader_parameter("middle", true)
-	_tile_material = _material(TILE_SHADER)
+	_tile_material = _tile_look()
 
 
 func _material(shader: Shader) -> ShaderMaterial:

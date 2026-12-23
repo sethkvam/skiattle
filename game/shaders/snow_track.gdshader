@@ -1,0 +1,123 @@
+// What a plank cuts in the snow (scripts/snow_contact.gd, task V18): a trench with crumbled lips, on one flat card laid at
+// the height of the lips. Each pixel follows its line of sight down into the trench's cross-section and shades what it
+// meets there with the snow's own light, so the cut has walls, a floor and the shadow of its own lip on it, and no ground
+// has to move.
+shader_type spatial;
+render_mode cull_disabled;
+
+const float FLOOR_M = 0.052;   // half the floor of a 9 cm ski's cut; INSTANCE_CUSTOM.x widens it
+const float WALL_M = 0.022;    // the run of its wall
+const float LIP_M = 0.055;     // from the top of the wall out to the snow
+const float DEPTH_M = 0.085;   // from the lips down to the floor
+const float SNOW_M = 0.022;    // from the lips down to the snow round it
+
+// One step of a track. INSTANCE_CUSTOM: x the metres its floor is widened a side, y and z the tangents of half the turn
+// from the step before and to the step after, right positive, which mitre its ends to theirs.
+varying flat vec3 ax;       // the card's own axes in the world: across to the right, up off the snow, and back along the track
+varying flat vec3 ay;
+varying flat vec3 az;
+varying float across;       // metres right of the middle
+varying flat float widened;
+varying flat float deep;
+varying vec3 hit;           // where the line of sight ends: across, and over the lips (negative)
+varying vec3 card;          // where it meets the card, in the world
+
+#include "res://shaders/snow.gdshaderinc"
+
+void vertex() {
+	mat3 m = mat3(MODEL_MATRIX);
+	vec3 long_ = vec3(length(m[0]), length(m[1]), length(m[2]));
+	ax = m[0] / long_.x;
+	ay = m[1] / long_.y;
+	az = m[2] / long_.z;
+	widened = INSTANCE_CUSTOM.x;
+	deep = DEPTH_M * long_.y;
+	VERTEX.x = sign(VERTEX.x) * (FLOOR_M + WALL_M + LIP_M + widened / long_.x);
+	across = VERTEX.x * long_.x;
+	VERTEX.z += across * (VERTEX.z > 0.0 ? -INSTANCE_CUSTOM.y : INSTANCE_CUSTOM.z) / long_.z;
+	card = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// On a convex break the chase camera can skim the snow: the nearest steps sink out of the lens's way.
+	VERTEX.y -= 0.13 * (1.0 - smoothstep(0.55, 2.3, distance(card, CAMERA_POSITION_WORLD)));
+}
+
+// Two sizes of crumb at a place in the world, each -0.5 to 0.5.
+vec2 crumbs(vec2 at) {
+	return vec2(surface_noise(at * 21.0), surface_noise(at * 68.0 + 3.0)) - 0.5;
+}
+
+// How high the cut stands over the card `x` metres out from the middle of an unwidened floor: 0 at the top of a
+// lip and negative everywhere else.
+float cut(float x, vec2 crumb, float to) {
+	x += crumb.x * 0.020 + crumb.y * 0.006;
+	float inside = mix(crumb.x * 0.012 + crumb.y * 0.006 - to, -0.004, smoothstep(FLOOR_M - 0.004, FLOOR_M + WALL_M, x));
+	float lip = 1.0 - smoothstep(FLOOR_M + WALL_M, FLOOR_M + WALL_M + LIP_M * 0.85, x);
+	float outside = mix(-SNOW_M - 0.004, crumb.x * 0.016 + crumb.y * 0.010 - 0.004, lip);
+	return min(mix(inside, outside, smoothstep(FLOOR_M + WALL_M * 0.6, FLOOR_M + WALL_M * 1.4, x)), 0.0);
+}
+
+// How much of a light toward `to_light` (in the world) reaches `from`, a point in the cut, past the cut's own lips.
+float passes(vec3 to_light, vec3 from, vec3 x_axis, vec3 y_axis, float wide, float to, vec2 crumb) {
+	vec2 way = vec2(dot(to_light, x_axis), dot(to_light, y_axis));
+	if (way.y <= 0.02) {
+		return 0.0;
+	}
+	float far = -from.y / way.y;
+	float light = 1.0;
+	for (int i = 1; i <= 6; i++) {
+		float t = far * float(i) / 6.5;
+		float clear = from.y + way.y * t - cut(abs(from.x + way.x * t) - wide, crumb, to);
+		light = min(light, 0.5 + clear / (0.004 + t * 0.10));
+	}
+	return clamp(light, 0.0, 1.0);
+}
+
+void fragment() {
+	vec3 world_view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+	vec3 down = -vec3(dot(world_view, ax), dot(world_view, ay), dot(world_view, az));
+	down /= max(abs(down.y), 0.06);  // a metre down for each metre of it
+	// Down the line of sight to the first thing under it.
+	const int STEPS = 12;
+	vec2 crumb = crumbs(card.xz);
+	float t = 0.0;
+	float dt = (deep + 0.01) / float(STEPS);
+	float over = 0.0;
+	float was = 0.0;
+	for (int i = 0; i < STEPS; i++) {
+		over = -t - cut(abs(across + down.x * t) - widened, crumb, deep);
+		if (over <= 0.0) {
+			break;
+		}
+		was = over;
+		t += dt;
+	}
+	t = max(t - dt * (over / min(over - was, -1e-4)), 0.0);
+	pr_wpos = card + (ax * down.x + ay * down.y + az * down.z) * t;
+	crumb = crumbs(pr_wpos.xz);
+	float x = across + down.x * t;
+	float h = cut(abs(x) - widened, crumb, deep);
+	hit = vec3(x, h, 0.0);
+	if (abs(x) - widened > FLOOR_M + WALL_M + LIP_M * (0.62 + crumb.x * 0.7)) {
+		discard;  // past the lip the snow itself is there
+	}
+	const float BESIDE = 0.004;
+	vec2 slope = vec2(cut(abs(x + BESIDE) - widened, crumbs(pr_wpos.xz + ax.xz * BESIDE), deep), cut(abs(x) - widened, crumbs(pr_wpos.xz + az.xz * BESIDE), deep)) - h;
+	slope *= 1.0 / (BESIDE * (1.0 + length(VERTEX) * 0.03));
+	vec3 n = normalize(ay - ax * slope.x - az * slope.y);
+
+	pr_footprint = sqrt(length(dFdx(card)) * length(dFdy(card)));
+	pr_snow = 1.0;
+	pr_specular = 0.3;
+	// Light that reaches the floor of a cut has been through more snow than the light off the top (Warren 1982: ice absorbs
+	// red), and less of the sky gets there.
+	float sunk = clamp(-h / DEPTH_M, 0.0, 1.0);
+	float open = mix(1.0, 0.50, sunk * smoothstep(0.03, -0.03, abs(x) - widened - FLOOR_M));
+	ALBEDO = PR_SNOW * mix(vec3(1.0), vec3(0.80, 0.90, 1.0), sunk) * mix(0.9, 1.0, open);
+	AO = open;
+	AO_LIGHT_AFFECT = 0.0;
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	ROUGHNESS = 0.7;
+	SPECULAR = 0.3;
+}
+
+#define SNOW_OWN_SHADOW(to) passes(mat3(INV_VIEW_MATRIX) * to, hit, ax, ay, widened, deep, vec2(0.0))
+#include "res://shaders/snow_light.gdshaderinc"

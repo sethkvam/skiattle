@@ -1,0 +1,29 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://d4f7xjh8tq5yw"
+path.bptc="res://.godot/imported/tree_far.webp-c2c4af1680ce92f9406c9928b5acc0fa.bptc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/textures/tree_far.webp"
+dest_files=["res://.godot/imported/tree_far.webp-c2c4af1680ce92f9406c9928b5acc0fa.bptc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=16
+slices/vertical=9

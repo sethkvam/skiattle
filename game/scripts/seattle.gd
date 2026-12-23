@@ -46,26 +46,8 @@ func _ready() -> void:
 	set_facade_light(_lit[0], _lit[1])
 	var painted := Look.painted({"snow": 1.0})  # vertex colors are authored in sRGB
 	var two_sided := Look.painted({"snow": 1.0}, true)
-	# Dark dielectric water with a seamless noise normal map so grazing shoreline views read as water
-	# rather than a flat sky mirror.
-	var water := StandardMaterial3D.new()
-	water.albedo_color = Color8(71, 97, 112)  # sRGB, matching the preview render and lakes.glb
-	water.roughness = 0.2
-	water.metallic = 0.0
-	var waves := NoiseTexture2D.new()
-	waves.noise = FastNoiseLite.new()
-	waves.seamless = true
-	waves.as_normal_map = true
-	waves.bump_strength = 6.0
-	water.normal_enabled = true
-	water.normal_texture = waves
-	water.normal_scale = 0.5
-	water.uv1_triplanar = true
-	water.uv1_scale = Vector3(0.05, 0.05, 0.05)
-	water.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var pool := water.duplicate() as StandardMaterial3D  # Colman Pool: saltwater over a pale floor
-	pool.albedo_color = Color8(64, 150, 168)
-	pool.normal_scale = 0.2
+	var water := _water({})
+	var pool := _water({"deep": Color8(64, 150, 168), "wind": 0.3})  # Colman Pool: saltwater over a pale floor
 	var backdrop := ShaderMaterial.new()
 	backdrop.shader = load("res://shaders/backdrop.gdshader")
 	var aoi: Array = get_meta("aoi_godot")
@@ -92,8 +74,8 @@ func _ready() -> void:
 			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
+	WinterTrees.dress($Trees)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
-		mmi.material_override = painted
 		# Bare deciduous crowns (d_* tiles) become sub-pixel twigs beyond ~1.5 km, so fade them earlier.
 		_fade_out(mmi, DECIDUOUS_RANGE if mmi.name.begins_with("d_") else TREE_RANGE)
 	Secrets.attach(self)
@@ -141,6 +123,14 @@ func set_facade_light(lit_fraction: float, lit_energy: float) -> void:
 
 
 # Returns true if `n` belongs to a water landmark group (lakes or Colman Pool).
+func _water(more: Dictionary) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/water.gdshader")
+	for key in more:
+		mat.set_shader_parameter(key, more[key])
+	return mat
+
+
 func _in_water(n: Node) -> bool:
 	while n and n != $Landmarks:
 		if n.is_in_group("water"):

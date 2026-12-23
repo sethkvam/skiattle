@@ -13,6 +13,7 @@ const SnowSurface = preload("res://scripts/snow_surface.gd")
 const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
+const Look = preload("res://scripts/look.gd")
 
 ## Maximum visibility range in metres for tree multimesh instances before fading out.
 const TREE_RANGE := 2600.0
@@ -23,10 +24,7 @@ const CROWN_REACH := {"crystal": 0.6}
 
 
 func _ready() -> void:
-	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
-	painted.vertex_color_use_as_albedo = true
-	painted.vertex_color_is_srgb = true
-	painted.roughness = 0.85
+	var painted := Look.painted({"snow": 1.0})
 	var backdrop := ShaderMaterial.new()
 	backdrop.shader = load("res://shaders/backdrop.gdshader")
 	var aoi: Array = get_meta("aoi_godot")
@@ -39,8 +37,8 @@ func _ready() -> void:
 			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
+	WinterTrees.dress($Trees)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
-		mmi.material_override = painted
 		mmi.visibility_range_end = TREE_RANGE
 		mmi.visibility_range_end_margin = 300.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

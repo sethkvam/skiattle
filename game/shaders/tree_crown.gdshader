@@ -1,26 +1,55 @@
-// A streamed tree's detailed or middle crown (scripts/winter_trees.gd, task V13), drawn inside its own band of distances.
+// A streamed tree's detailed or middle crown (scripts/winter_trees.gd, tasks V13, V18), drawn inside its own band of
+// distances: boughs and twigs cut out of the sprays of pipeline/60_sprays.py, and limbs in scanned bark.
 shader_type spatial;
+render_mode cull_disabled;
 
 #include "res://shaders/tree_levels.gdshaderinc"
+#include "res://shaders/tree_look.gdshaderinc"
 
+uniform sampler2D sprays : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D sprays_form : filter_linear_mipmap_anisotropic, repeat_disable;
 /** True for the middle crown, which also casts the shadow of the detailed one. */
 uniform bool middle = false;
+/** For the pictures of tools/bake_trees.gd: 0 the tree as it stands, 1 its colour, 2 its normal in its own frame. */
+uniform int bake = 0;
+
+varying flat vec3 roll;
+varying vec3 own_normal;
+varying vec3 world_up;
+varying vec2 bark_m;
 
 void vertex() {
-	float d = tree_distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX);
+	vec3 foot = MODEL_MATRIX[3].xyz;
+	float d = tree_distance(foot, MAIN_CAM_INV_VIEW_MATRIX);
 	float past_near = smoothstep(near_band.x, near_band.y, d);
 	float past_far = smoothstep(far_band.x, far_band.y, d);
 	if (IN_SHADOW_PASS) {
-		// The detailed crown casts nothing (its nodes have shadows off). The middle one, the same trunk and boughs without
-		// the twigs, casts for both, and hands over to the tile half way through the far band with no dither in the shadow.
+		// The detailed crown casts nothing (its nodes have shadows off). The middle one, the same trunk and boughs with
+		// fewer cards, casts for both, and hands over to the tile half way through the far band with no dither in the shadow.
 		past_near = 1.0;
 		past_far = step(0.5, past_far);
 	}
 	keep = middle ? vec2(past_far, past_near) : vec2(past_near, 1.0);
-	if (keep.x >= keep.y) {
+	if (bake > 0) {
+		keep = vec2(0.0, 1.0);
+	}
+	roll = bake > 0 ? vec3(0.5) : tree_hash(foot);
+	bark_m = vec2(UV.x, UV.y * length(MODEL_MATRIX[1].xyz) * 0.25);
+	own_normal = NORMAL * vec3(1.0, 0.25, 1.0);  // in the frame 4 m tall and 1 m round that the crowns are built in
+	world_up = tree_normal(NORMAL, MODEL_MATRIX);
+	mat3 back = inverse(MODEL_NORMAL_MATRIX);
+	NORMAL = back * world_up;
+	TANGENT = back * normalize(mat3(MODEL_MATRIX) * TANGENT);
+	BINORMAL = back * normalize(cross(world_up, mat3(MODEL_MATRIX) * TANGENT));
+	if (bake == 0) {
+		// A breath of wind: the tips move a few centimetres.
+		float sway = sin(TIME * 1.3 + foot.x * 0.7 + VERTEX.y * 9.0) + 0.5 * sin(TIME * 2.9 + foot.z + VERTEX.x * 5.0);
+		VERTEX.xz += vec2(0.006, 0.004) * sway * COLOR.b;
+	}
+	bool spare = COLOR.a < 0.5 && UV.y > 0.5 && COLOR.g > clamp(length(MODEL_MATRIX[1].xyz) / 13.0, 0.35, 0.85);
+	if (keep.x >= keep.y || (spare && bake == 0)) {
 		VERTEX = vec3(0.0);  // nothing of this tree is drawn at this level: every triangle is a point
 	}
-	COLOR.rgb = from_srgb(COLOR.rgb);
 }
 
 void fragment() {
@@ -28,7 +57,50 @@ void fragment() {
 	if (at < keep.x || at >= keep.y) {
 		discard;
 	}
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.5;
+	float open = COLOR.r;
+	vec3 base;
+	vec3 n = NORMAL;
+	float lies = 0.0;
+	if (COLOR.a > 0.5) {
+		vec3 lean = surface_lean(bark_m, BARK);
+		base = vec3(0.085, 0.066, 0.052) * surface_ratio(bark_m, BARK);
+		// On top of a limb, and plastered up the side the storm came from.
+		float drift = surface_noise(bark_m * vec2(5.0, 7.0)) * 0.6 + surface_noise(bark_m * vec2(17.0, 21.0)) * 0.4;
+		lies = smoothstep(0.52, 0.66, max(world_up.y, dot(world_up, vec3(-0.76, 0.1, 0.64)) * 0.72) + (drift - 0.5) * 0.7);
+		n = normalize(NORMAL + (TANGENT * lean.x + BINORMAL * lean.y) * 0.9 * (1.0 - lies));
+		needles = 0.0;
+		ROUGHNESS = 0.88;
+	} else {
+		vec4 c = texture(sprays, UV);
+		// A cut-out thins as its mips blur it; this puts back what it loses (Golus 2017).
+		float cover = c.a * (1.0 + max(textureQueryLod(sprays, UV).x, 0.0) * 0.28);
+		if (cover < 0.32 + 0.22 * fract(at * 7.0)) {
+			discard;
+		}
+		vec3 form = texture(sprays_form, UV).rgb;
+		vec2 lean = form.xy * 2.0 - 1.0;
+		bool twigs = UV.y > 0.5;
+		float from_above = FRONT_FACING || twigs ? 1.0 : 0.0;
+		float laden = twigs ? 0.10 : (COLOR.g - 1.0) * 0.45 + (roll.z - 0.5) * 0.14;
+		lies = smoothstep(0.16, 0.40, form.b + laden) * from_above;
+		base = c.rgb * (twigs ? vec3(1.7, 1.65, 1.6) : tree_tint(roll));
+		base *= mix(0.30, 1.0, open) * mix(0.55, 1.0, from_above);
+		n = normalize((FRONT_FACING ? NORMAL : -NORMAL) + (TANGENT * lean.x + BINORMAL * lean.y) * 0.8 * (1.0 - 0.6 * lies));
+		needles = twigs ? 0.0 : 1.0 - lies;
+		ROUGHNESS = 0.75;
+	}
+	base = mix(base, TREE_SNOW * mix(0.72, 1.0, open), lies);
+	ALBEDO = base;
+	AO = mix(0.45, 1.0, open);
+	AO_LIGHT_AFFECT = 0.25;
+	SPECULAR = 0.3;
+	lit_specular = 0.3;
+	NORMAL = n;
+	if (bake > 0) {
+		vec3 own = normalize(own_normal) * (FRONT_FACING ? 1.0 : -1.0);
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+		EMISSION = bake == 1 ? base : vec3(own * 0.5 + 0.5);
+	}
 }
+#include "res://shaders/tree_light.gdshaderinc"
