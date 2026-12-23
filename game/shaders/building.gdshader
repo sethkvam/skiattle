@@ -241,10 +241,18 @@ void fragment() {
 		float sat = (top - min(base.r, min(base.g, base.b))) / max(top, 1e-3);
 		float brick = curtain || neutral ? 0.0 : smoothstep(0.3, 0.5, sat) * step(base.b, base.r);
 		if (in_brick && has_win > 0.5) {
-			base = mix(base, vec3(0.31, 0.115, 0.071), 0.48);
+			base = mix(base, vec3(0.27, 0.112, 0.074), 0.48);
 			brick = 1.0;
 		} else if (in_stone && has_win > 0.5) {
 			base = mix(base, vec3(0.54, 0.42, 0.29), 0.32);
+		}
+		if (!neutral) {
+			// The map names some walls by a screen's pure colours ("red"), which no paint reaches, and every wall has weathered:
+			// both come down to the chroma and the brightness of masonry and exterior paint in the open.
+			float grey = dot(base, vec3(0.2126, 0.7152, 0.0722));
+			base = mix(vec3(grey), base, 0.80 / (1.0 + 1.6 * max(sat - 0.62, 0.0)));
+			float bright = max(base.r, max(base.g, base.b));
+			base *= 0.86 * min(1.0, mix(1.0, 0.34 / max(bright, 1e-3), smoothstep(0.6, 0.9, sat)));
 		}
 		vec3 wall = base;
 		float wall_rough = neutral ? 0.85 : 0.88;

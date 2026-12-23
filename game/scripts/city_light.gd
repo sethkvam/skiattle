@@ -62,23 +62,24 @@ const WINTER := {
 	"glow_levels/7": 0.0,
 }
 ## Each light: `photo`, its sky (`assets/sky`, pipeline/58_skies.py); `sky`, the radiance of a level white surface under
-## that sky; `disk`, the radiance the sun's own disk is drawn at; `balance`, the white balance of the sky's light, which a
-## camera set for the sun leaves bluer than an eye in the shade sees it; `env`, what it changes on the environment over `WINTER`;
-## `sun`, what it changes on the map's `DirectionalLight3D`, whose shadows stay the preset's; and `deep`, the height (m) over which its
-## haze thins to 1/e where that is not a clear day's 1,000, for cloud that hides the mountain.
+## that sky; `veil`, how much of the horizon's haze it is seen through higher up; `disk`, the radiance the sun's own disk
+## is drawn at; `balance`, the white balance of the sky's light, which a camera set for the sun leaves bluer than an eye in
+## the shade sees it; `env`, what it changes on the environment over `WINTER`; `sun`, what it changes on the map's
+## `DirectionalLight3D`, whose shadows stay the preset's; and `deep`, the height (m) over which its haze thins to 1/e where
+## that is not a clear day's 1,000, for cloud that hides the mountain.
 ##
 ## The sun and the sky keep the proportions they have outdoors: with the sun 28 degrees up a clear sky puts about a fifth of
 ## the light on level ground (Bird and Hulstrom 1981), and thin cloud more. A Godot light of energy E gives a white surface
 ## that faces it a radiance of E, so 3.6 at 28 degrees is 1.7 on level snow beside a sky of 0.55.
 const LIGHTS := {
-	"day": {"photo": "day", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
+	"day": {"photo": "day", "sky": 0.62, "veil": 0.08, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
 			"env": {"tonemap_exposure": 0.75, "fog_density": 1.5e-5}, "haze": 2.0e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
 	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
 	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0,
 			"env": {"tonemap_exposure": 1.0, "fog_density": 2.4e-5}, "haze": 3.2e-5, "air": 1.6e-5,
 			"sun": {"visible": false}},
-	"morning": {"photo": "morning", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
+	"morning": {"photo": "morning", "sky": 0.62, "veil": 0.05, "disk": 60.0, "balance": Vector3(1.08, 1.0, 0.88),
 			"env": {"tonemap_exposure": 0.8, "fog_density": 2.6e-5}, "haze": 3.6e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.86, 0.68), "light_energy": 3.6}},
 	# Under stratus the sun is a brighter patch of cloud: a little direct light, shadows barely there.
@@ -307,6 +308,7 @@ func _sky(to: String) -> Sky:
 		rim.append(Vector3(c.r, c.g, c.b))
 	on.set_shader_parameter("rim", rim)
 	on.set_shader_parameter("energy", look.sky)
+	on.set_shader_parameter("veil", look.get("veil", 0.0))
 	on.set_shader_parameter("turn", atan2(sun.x, -sun.z))
 	on.set_shader_parameter("toward_sun", sun)
 	on.set_shader_parameter("disk", beam.normalized() * float(look.disk))

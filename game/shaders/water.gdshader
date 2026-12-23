@@ -6,7 +6,7 @@ render_mode cull_disabled;
 
 #include "res://shaders/surface.gdshaderinc"
 
-uniform vec3 deep : source_color = vec3(0.11, 0.22, 0.24);  // the light that comes back up out of it
+uniform vec3 deep : source_color = vec3(0.085, 0.165, 0.225);  // the light that comes back up out of it
 uniform float wind = 1.0;       // how high its waves are beside the made patch's, a harbour's in 5 m/s of wind
 uniform float bearing = 0.6;    // the way they run, radians
 
@@ -42,7 +42,11 @@ void fragment() {
 	vec3 n = normalize(vec3(lean.x - slope.x, 1.0, lean.y - slope.y));
 	n = normalize(n + to_eye * max(0.03 - dot(n, to_eye), 0.0));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ALBEDO = deep * 0.9;
+	// From above, where little of the sky comes back, the ruffled water is the darker (cat's paws), and the wind lines its
+	// foam and film up in rows a few tens of metres apart (Langmuir 1938).
+	vec2 rows = vec2(p.x * cos(bearing) + p.y * sin(bearing), p.y * cos(bearing) - p.x * sin(bearing));
+	float row = surface_noise(rows * vec2(0.004, 0.045) + TIME * 0.004) * 0.6 + surface_noise(rows * vec2(0.013, 0.12)) * 0.4;
+	ALBEDO = deep * mix(1.22, 0.74, smoothstep(0.25, 0.75, gust)) * mix(0.82, 1.24, smoothstep(0.3, 0.75, row));
 	ROUGHNESS = clamp(sqrt(sqrt(2.0 * mss)), 0.06, 0.55);
 	SPECULAR = 0.354;  // water's 0.02 head on (n = 1.33), as 0.16 of a square
 	lit_specular = 0.354;
