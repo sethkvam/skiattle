@@ -78,6 +78,9 @@ ROUTABLE = {"primary", "secondary", "tertiary", "residential", "unclassified", "
 # the two ends, where the lidar shows a steady street or path that the engine's ground has stepped: James Street, where
 # the DEM's gap fill stepped it, the Interlaken ravine, where groom's levelling across the line ended in a shelf, and
 # 7th Avenue West's sidewalk on Kinnear Park's run, where the 2 m grid averaged the bank beside it into a hollow.
+# A grade that comes down to a terrace ends where the line flattens onto it, not where groom's levelled band begins: on
+# the ravine, 511 m against about 508 m. Its last pitch stopped 2 m short of the terrace, and the riders flew off the
+# ledge that left inside the bend (task R8).
 WALK = [(549379.0, 5273087.0), (549384.0, 5273064.0), (549397.0, 5273038.0), (549411.0, 5273012.0),
         (549398.0, 5272998.0), (549379.0, 5273001.0), (549356.0, 5273000.0), (549338.0, 5272993.0),
         (549318.0, 5272986.0)]
@@ -193,9 +196,9 @@ RUNS = {
                  "to East Interlaken Boulevard",
         "via": [("pt", 551972.5, 5275674.4), ("pt", 552134.7, 5276130.7)],
         "grade": [((552075.7, 5275955.2), (552087.2, 5275968.9)),                  # the spur's footway at 395-414,
-                  ((552108.2, 5276015.2), (552111.5, 5276030.8)),                  # 466-482 and 496-509 m, over
-                  ((552113.8, 5276044.7), (552118.2, 5276058.0)),                  # groom's shelves; and the
-                  ((552130.1, 5276062.7), (552135.7, 5276073.2))]},                # steps to the boulevard
+                  ((552108.2, 5276015.2), (552111.5, 5276030.8)),                  # 466-482 and 496-511 m, over
+                  ((552113.8, 5276044.7), (552119.0, 5276059.8)),                  # groom's shelves, the last on to
+                  ((552130.1, 5276062.7), (552135.7, 5276073.2))]},                # its level terrace; and the steps
 }
 
 
