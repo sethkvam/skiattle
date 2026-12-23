@@ -27,7 +27,7 @@ vec3 horizon(vec3 dir) {
 	float az = atan(dir.x, -dir.z) - atan(f.toward.x, -f.toward.z);
 	float at = fract(az / 6.2831853) * 32.0;
 	int i = int(at);
-	return mix(f.rim[i % 32].rgb, f.rim[(i + 1) % 32].rgb, fract(at));
+	return mix(f.rim[i % 32].rgb, f.rim[(i + 1) % 32].rgb, smoothstep(0.0, 1.0, fract(at)));
 }
 
 void main() {

@@ -13,10 +13,8 @@ extends Node
 ## surface (`Settings.wants_snow_surface()`: High and Ultra) and frees its meshes and particles when they don't. Rivals,
 ## ghosts and other players leave no tracks.
 ##
-## No light reaches the powder, so its colour follows the map's own (`city_light.gd`): `POWDER_TINT`, put on as the light
-## changes. Puffs already in the air change with the sky.
+## The powder is lit by the map's own sun and sky (`shaders/powder.gdshader`, task V18).
 
-const CityLight = preload("res://scripts/city_light.gd")
 const Rider = preload("res://scripts/rider.gd")
 const RiderFigure = preload("res://scripts/rider_figure.gd")
 
@@ -47,19 +45,17 @@ const OVERLAP_M := 0.025
 const MOST_MITRE := 0.5
 ## The planks that cut one track, and their widths (m) in rider_figure.gd's build(). `plank_size` is the skis' alone.
 const BOARD_WIDTH_M := {"snowboard": 0.25, "splitboard": 0.25, "snowskate": 0.216}
-## What the powder's colours (`powder_emitter()`) are multiplied by, linear, in each of `CityLight.LIGHTS`. Chosen on the
-## display (task V8), between two bounds. V3's colours glow warm white over dusk's blue snow. Tints that keep the day's
-## ratio to the open snow, (0.44, 0.52, 0.86) at dusk and (0.67, 0.65, 0.61) under cloud by the brightest tenth of James
-## Street's and Interlaken's, lose the thin puffs altogether. The morning's sunlit snow is over twice as bright as the
-## day's, so V3's colours stand.
-const POWDER_TINT := {
-	"day": Color(1.0, 1.0, 1.0),
-	"dusk": Color(0.65, 0.76, 1.0),
-	"morning": Color(1.0, 1.0, 1.0),
-	"overcast": Color(0.8, 0.8, 0.8),
-}
 ## Ticks after the rider (0) and before the sound (1000).
 const PRIORITY := 900
+## The sky's light that a rider standing on the snow keeps off it: how dark it is under the boots, the size (m) of the patch
+## across, up and along the planks, and the seconds it takes to go and come back with a jump.
+const SHADE := 0.75
+const SHADE_M := Vector3(1.5, 0.7, 2.3)
+const SHADE_FADE_S := 0.12
+## The share of the rider's own speed that thrown snow keeps, by eye from film of skiers: it hangs beside them and falls
+## behind, and doesn't stand in the air where they were. How wide a plume opens round the way it is thrown (degrees).
+const CARRIED := 0.45
+const PLUME_SPREAD := 26.0
 
 ## The rider followed, and its Ride node (null in a test that has none).
 var rider: Node
@@ -74,12 +70,11 @@ var trail: MultiMeshInstance3D
 ## A plume for each lane, then the burst a landing throws up.
 var plumes: Array[CPUParticles3D] = []
 var burst: CPUParticles3D
+## The soft shade under the rider, which no sun casts: at dusk and under cloud nothing else holds them to the snow.
+var shade: Decal
 
 var _powder: Array[CPUParticles3D] = []  # the plumes and the burst together
-var _puff: StandardMaterial3D  # the powder's, which all three share
 var _settings: Node
-var _city_light: Node           # the map's, while the powder follows it
-var _light := "day"
 var _head := 0                  # the slot the next groove takes
 var _bounds := AABB()           # round every groove so far, for culling
 var _foot := Vector3.INF        # where the last grooves ended, INF after a break
@@ -131,18 +126,6 @@ func forget() -> void:
 		p.emitting = false
 
 
-## Colours the powder for one of `POWDER_TINT`'s lights, in the air and still to come. Returns false, changing nothing, for
-## a light it doesn't know.
-func apply_light(light: String) -> bool:
-	if not POWDER_TINT.has(light):
-		push_warning("snow contact: no light %s" % light)
-		return false
-	_light = light
-	if _puff:
-		_puff.albedo_color = (POWDER_TINT[light] as Color).linear_to_srgb()  # the shader takes it back to linear
-	return true
-
-
 ## Whether planks are cutting snow: on it, and not on water, in a crash, a grind, a wall ride, the tick of a jump's pop
 ## or hidden (on foot, in the helicopter).
 static func in_contact(r: Node) -> bool:
@@ -154,11 +137,6 @@ func _enter_tree() -> void:
 	_settings = get_node_or_null("/root/Settings")
 	if _settings:
 		_settings.changed.connect(_refresh)
-	# seattle.gd and resort.gd give the map its light before the ride is set up. A rider without a map keeps the day.
-	_city_light = ride.get_parent().get_node_or_null(CityLight.NODE) if ride else null
-	if _city_light:
-		_city_light.lit.connect(apply_light)
-	apply_light(_city_light.light if _city_light else "day")
 	_refresh()
 
 
@@ -166,9 +144,6 @@ func _exit_tree() -> void:
 	if is_instance_valid(_settings):
 		_settings.changed.disconnect(_refresh)
 	_settings = null
-	if is_instance_valid(_city_light):
-		_city_light.lit.disconnect(apply_light)
-	_city_light = null
 	_take_down()
 
 
@@ -196,6 +171,7 @@ func follow(held := false) -> void:
 		e.speed_scale = 0.0 if held else 1.0
 	if held:
 		return
+	_shade_under(p)
 	var landed: bool = rider.landings.size() > _landings
 	_landings = rider.landings.size()
 	if not in_contact(rider):
@@ -229,6 +205,16 @@ func follow(held := false) -> void:
 		_tips[lane] = tip
 	_foot = foot - n * LIFT_M
 	_normal = n
+
+
+func _shade_under(p: Vector3) -> void:
+	var down: float = 1.0 if rider.visible and rider.on_snow and not (rider.on_water or rider.sunk) else 0.0
+	shade.albedo_mix = move_toward(shade.albedo_mix, down * SHADE, SHADE / SHADE_FADE_S * get_physics_process_delta_time())
+	shade.visible = shade.albedo_mix > 0.0
+	var n: Vector3 = rider.ground_normal
+	var ahead: Vector3 = rider.heading - n * rider.heading.dot(n)
+	if ahead.length() > 0.01:
+		shade.global_transform = Transform3D(Basis.looking_at(ahead, n), p)
 
 
 # -1 for the left ski, 1 for the right.
@@ -285,9 +271,15 @@ func _throw(foot: Vector3, n: Vector3, ahead: Vector3, right: Vector3, pace: flo
 		var side := clampf(slip, -1.0, 1.0) if board_m > 0.0 else _side(lane)
 		var force := pace * (0.21 + work * (1.0 if board_m > 0.0 else clampf(0.75 + side * slip * 0.15, 0.4, 1.0)))
 		plume.global_position = foot + right * side * (board_m / 2.0 if board_m > 0.0 else RiderFigure.SKI_X) - ahead * 0.38 + n * 0.06
-		plume.direction = (right * side * (0.44 + force) + n - ahead * 0.25).normalized()
-		plume.initial_velocity_min = 0.55 + force * 1.5
-		plume.initial_velocity_max = 1.0 + force * 4.2
+		var out := (right * side * (0.44 + force) + n * 0.8).normalized()
+		var least := 0.55 + force * 1.5
+		var most := 1.0 + force * 3.6
+		var with_rider: Vector3 = rider.velocity * CARRIED
+		var middle := with_rider + out * (least + most) * 0.5
+		plume.direction = middle.normalized()
+		plume.initial_velocity_min = (with_rider + out * least).length()
+		plume.initial_velocity_max = (with_rider + out * most).length()
+		plume.spread = rad_to_deg(atan2((least + most) * 0.5 * tan(deg_to_rad(PLUME_SPREAD)), middle.length()))
 		plume.scale_amount_min = 0.025 + force * 0.07
 		plume.scale_amount_max = 0.09 + force * 0.42
 
@@ -327,31 +319,51 @@ func _put_up() -> void:
 	trail.multimesh = tracks
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 3 cm lips, drawn again in each shadow cascade
 	add_child(trail)
-	var puff := powder_mesh()
-	_puff = (puff as QuadMesh).material
-	apply_light(_light)
+	var puff := puff_mesh()
 	for lane in 2:
-		plumes.append(_emitter("Plume%d" % lane, puff, 55, 0.32, 32.0, 11 + lane))
-	burst = _emitter("Burst", puff, 90, 0.6, 65.0, 13)
+		plumes.append(_emitter("Plume%d" % lane, puff, 110, 0.62, PLUME_SPREAD, 11 + lane))
+	burst = _emitter("Burst", puff, 170, 1.0, 65.0, 13)
 	burst.one_shot = true
 	burst.explosiveness = 0.9
 	_powder.assign(plumes + [burst])
+	shade = _shade_patch()
+	add_child(shade)
 	_landings = rider.landings.size() if is_instance_valid(rider) else 0
 	_at = Vector3.INF
 	clear()
 
 
 func _take_down() -> void:
-	for node in [trail, burst] + plumes:
+	for node in [trail, burst, shade] + plumes:
 		if is_instance_valid(node):
 			node.free()
 	trail = null
 	burst = null
+	shade = null
 	plumes.clear()
 	_powder.clear()
-	_puff = null
 	_clean = true
 	clear()
+
+
+static func _shade_patch() -> Decal:
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	soft.width = 128
+	soft.height = 128
+	soft.gradient = Gradient.new()
+	soft.gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
+	soft.gradient.colors = PackedColorArray([1.0, 0.74, 0.32, 0.08, 0.0].map(func(a: float) -> Color: return Color(0.02, 0.03, 0.06, a)))
+	var patch := Decal.new()
+	patch.name = "Shade"
+	patch.texture_albedo = soft
+	patch.size = SHADE_M
+	patch.upper_fade = 0.6
+	patch.lower_fade = 0.3
+	patch.albedo_mix = 0.0
+	return patch
 
 
 func _emitter(what: String, puff: Mesh, amount: int, lifetime: float, spread: float, fixed_seed: int) -> CPUParticles3D:
@@ -359,6 +371,12 @@ func _emitter(what: String, puff: Mesh, amount: int, lifetime: float, spread: fl
 	p.name = what
 	p.use_fixed_seed = true  # otherwise each restart() draws its seed from the game's own random numbers
 	p.seed = fixed_seed
+	# The air holds crystals this small back within a metre or two, and they come down slower than they went up.
+	p.gravity = Vector3.DOWN * 5.0
+	p.damping_min = 1.5
+	p.damping_max = 4.5
+	p.color_ramp.offsets = PackedFloat32Array([0.0, 0.12, 1.0])
+	p.color_ramp.colors = PackedColorArray([Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.42), Color(1, 1, 1, 0)])
 	add_child(p)
 	return p
 
@@ -380,7 +398,16 @@ static func powder_emitter(puff: Mesh, amount: int, lifetime: float, spread: flo
 	return p
 
 
-## Soft-edged powder that fades as it settles: a quad that faces the camera.
+## The quad each puff is drawn on.
+static func puff_mesh() -> Mesh:
+	var puff := QuadMesh.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/powder.gdshader")
+	puff.material = mat
+	return puff
+
+
+## The V3 study's (v3/winter.gd) powder: a soft-edged quad that faces the camera, in V3's colours whatever the light.
 static func powder_mesh() -> Mesh:
 	var puff := QuadMesh.new()
 	var mat := StandardMaterial3D.new()

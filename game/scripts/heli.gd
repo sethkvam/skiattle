@@ -14,6 +14,7 @@ extends RefCounted
 ## and input routing, and `scripts/free_ride_mode.gd` owns the phone flow, boarding, and drop.
 
 const Rider = preload("res://scripts/rider.gd")
+const Look = preload("res://scripts/look.gd")
 const Survival = preload("res://scripts/survival.gd")
 
 ## Maximum allowed equivalent fall height (m) from the helicopter door, matching clean landing tolerance.
@@ -372,10 +373,8 @@ class Machine extends Node3D:
 
 	func _ready() -> void:
 		name = "Heli"
-		var paint := StandardMaterial3D.new()
-		paint.albedo_color = Color(0.72, 0.09, 0.08)
-		var dark := StandardMaterial3D.new()
-		dark.albedo_color = Color(0.08, 0.08, 0.1)
+		var paint := Look.plain(Color(0.72, 0.09, 0.08), {"roughness": 0.3, "grain_amount": 0.15})
+		var dark := Look.plain(Color(0.08, 0.08, 0.1), {"roughness": 0.45, "grain_amount": 0.3})
 		# Node origin sits at the door sill and forward is -Z to match `look_at()`.
 		_box(Vector3(1.6, 1.7, 4.2), Vector3(0.0, 0.85, 0.3), paint)
 		_box(Vector3(0.35, 0.45, 5.6), Vector3(0.0, 1.5, 4.4), paint)

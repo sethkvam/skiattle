@@ -19,6 +19,8 @@ const FILES := {
 }
 const CONTEXT := &"skiattle_lens"
 const TILE_PX := 20
+const TEXTURE_USE := RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
 ## Seconds the shutter is open, whatever the frame rate: 180 degrees at 48 frames a second.
 const SHUTTER_S := 1.0 / 96.0
 ## The most of a frame's own travel a streak covers, so that a high frame rate doesn't draw several frames' worth.
@@ -53,6 +55,9 @@ var _linear: RID
 var _prev_clip := Projection.IDENTITY
 var _last_ms := 0
 var _n := 0
+var _drawn: RID               # the contact shadows, and those they replaced: [RID, when]
+var _drawn_size := Vector2i.ZERO
+var _spent := []
 static var _contact: Texture2DRD
 static var _white: ImageTexture
 
@@ -71,7 +76,10 @@ func _init(stage := STAGE_AIR) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd:
-		for rid in _shaders.values() + [_frame, _nearest, _linear]:  # a pipeline goes with its shader
+		if _drawn.is_valid() and _contact and _contact.texture_rd_rid == _drawn:
+			no_contact()
+			_contact = null
+		for rid in _shaders.values() + [_frame, _nearest, _linear, _drawn] + _spent.map(func(s: Array) -> RID: return s[0]):  # a pipeline goes with its shader
 			if rid is RID and rid.is_valid():
 				_rd.free_rid(rid)
 
@@ -164,9 +172,23 @@ static func _reach(lens: Projection) -> Vector2:
 
 
 func _contact_shadows(buffers: RenderSceneBuffersRD, size: Vector2i) -> void:
-	var fresh := not buffers.has_texture(CONTEXT, &"contact")
-	var out := _texture(buffers, &"contact", RenderingDevice.DATA_FORMAT_R8_UNORM, size)
-	if fresh or _contact == null or _contact.texture_rd_rid != out:
+	# The materials hold on to this texture, so it is this effect's own and not the viewport's, which lets its go the moment
+	# its size or anti-aliasing changes. One that is replaced stays until no frame on its way draws with it.
+	if size != _drawn_size:
+		if _drawn.is_valid():
+			_spent.append([_drawn, _n])
+		var format := RDTextureFormat.new()
+		format.format = RenderingDevice.DATA_FORMAT_R8_UNORM
+		format.width = size.x
+		format.height = size.y
+		format.usage_bits = TEXTURE_USE
+		_drawn = _rd.texture_create(format, RDTextureView.new())
+		_rd.texture_clear(_drawn, Color.WHITE, 0, 1, 0, 1)
+		_drawn_size = size
+	if not _spent.is_empty() and _n > int(_spent[0][1]) + 4:
+		_rd.free_rid(_spent.pop_front()[0])
+	var out := _drawn
+	if _contact == null or _contact.texture_rd_rid != out:
 		if _contact == null:
 			_contact = Texture2DRD.new()
 		_contact.texture_rd_rid = out
@@ -200,9 +222,7 @@ func _air_and_blur(buffers: RenderSceneBuffersRD, size: Vector2i) -> void:
 # A texture of the viewport's own, which goes with its buffers when its size changes.
 func _texture(buffers: RenderSceneBuffersRD, name: StringName, format: RenderingDevice.DataFormat, size: Vector2i) -> RID:
 	if not buffers.has_texture(CONTEXT, name):
-		var use := RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
-				| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
-		buffers.create_texture(CONTEXT, name, format, use, RenderingDevice.TEXTURE_SAMPLES_1, size, 1, 1, true, false)
+		buffers.create_texture(CONTEXT, name, format, TEXTURE_USE, RenderingDevice.TEXTURE_SAMPLES_1, size, 1, 1, true, false)
 	return buffers.get_texture_slice(CONTEXT, name, 0, 0, 1, 1)
 
 

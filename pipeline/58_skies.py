@@ -49,7 +49,7 @@ SKIES = {
     "dusk": dict(photo="syferfontein_0d_clear_puresky", clouds="belfast_sunset_puresky", sun_deg=None, gains=(1.0, 0.97, 1.04),
                  saturation=1.02, contrast=0.72, exposure=0.2, level=(0.76, 0.98, 1.75)),
     "morning": dict(photo="table_mountain_1_puresky", mirror=True, sun_deg=19.7, gains=(1.02, 1.0, 0.95), saturation=1.1, contrast=1.05, exposure=0.36),
-    "overcast": dict(photo="overcast_soil_puresky", sun_deg=None, gains=(0.95, 1.0, 1.07), saturation=0.9, contrast=0.9, exposure=0.5),
+    "overcast": dict(photo="overcast_soil_puresky", sun_deg=None, gains=(0.95, 1.0, 1.07), saturation=0.42, contrast=0.9, exposure=0.5, level=(0.95, 1.0, 1.10)),
     "mountain": dict(photo="rustig_koppie_puresky", sun_deg=27.32, gains=(0.98, 1.0, 0.97), saturation=0.88, contrast=1.0, exposure=0.36, level=(0.80, 1.01, 1.45)),
 }
 

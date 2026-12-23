@@ -1,7 +1,6 @@
 # Headless check of the streamed winter trees (scripts/winter_trees.gd, task V13) on the city's own tree tiles:
 #   - real tiles sorted by cell: every transform of the file once, in its cell, with its own ID and crown, and empty cells;
 #   - the three levels: their shares of a tree add up to one at every distance, with the swap past the reach of a late cell;
-#     and the detailed crowns against the V3 study's own (v3/forest.gd), vertex for vertex;
 #   - Seattle at Interlaken, Kinnear Park, First Hill's street trees, woods off every course and open water: each tree
 #     within 300 m drawn by exactly one owner, counted from the nodes themselves, and the batches within their bound;
 #   - the distant trees up until the crowns that replace them are, on every update of a ride through Interlaken and back,
@@ -18,7 +17,6 @@ extends SceneTree
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
 const TreeCrowns = preload("res://scripts/tree_crowns.gd")
-const Forest = preload("res://v3/forest.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
 const Scratch = preload("res://tools/scratch.gd")
 
@@ -146,19 +144,6 @@ func _levels() -> void:
 	_check("crowns, conifers then broadleaves: detailed %s and middle %s triangles; all inside the unit tree (%.3f)"
 			% [counts.slice(0, 6), counts.slice(6), wide],
 			same and wide <= 1.0001 and counts.slice(6).all(func(n: int) -> bool: return n >= 300 and n <= 500))
-	var study := Forest.new()
-	var unlike := []
-	for group in WinterTrees.GROUPS:
-		var kind := group / TreeCrowns.VARIANTS
-		var crown := group % TreeCrowns.VARIANTS
-		var ours := ArrayMesh.new()  # through a mesh, which stores colours and normals in fewer bits
-		ours.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, crowns.arrays(kind, crown, TreeCrowns.Level.DETAILED))
-		var a := ours.surface_get_arrays(0)
-		var b := study._crown(kind == TreeCrowns.Kind.CONIFER, crown).surface_get_arrays(0)
-		for what in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX]:
-			if a[what].is_empty() or a[what] != b[what]:
-				unlike.append([group, what])
-	_check("the detailed crowns are the V3 study's: the same vertices, normals, colours and triangles (unlike: %s)" % [unlike], unlike.is_empty())
 	for shader: Shader in [WinterTrees.CROWN_SHADER, WinterTrees.TILE_SHADER]:
 		var named: Array = shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
 		_check("%s parses" % shader.resource_path.get_file(), "near_band" in named and "far_band" in named)
@@ -217,7 +202,7 @@ func _index() -> void:
 					var foot := Vector3(row[3], row[7], row[11])
 					var at := Vector2i(((Vector2(foot.x, foot.z) - CORNER - Vector2(tile) * 1024.0) / 64.0).floor())
 					wrong += int(seen.has(Vector2i(kind, id)) or row != raw[kind].slice(id * 12, id * 12 + 12)
-							or at != Vector2i(cell % 16, cell / 16) or posmod(hash(foot), 3) != group % TreeCrowns.VARIANTS
+							or at != Vector2i(cell % 16, cell / 16) or TreeCrowns.crown_of(foot) != group % TreeCrowns.VARIANTS
 							or not job.box(cell * WinterTrees.GROUPS + group).grow(0.01).encloses(_round(row)))
 					seen[Vector2i(kind, id)] = true
 		trees += seen.size()

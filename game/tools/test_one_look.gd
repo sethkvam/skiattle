@@ -434,7 +434,7 @@ func _bad(preset: String, light: String) -> Array:
 		"snow surface": [surface != null and surface.is_dressed(), rich],
 		"glints": [surface.params.pr_glint if surface else null, SnowSurface.LIGHTS[light].pr_glint if rich else null],
 		"tracks": [contact.is_on(), rich],
-		"powder": [contact._puff.albedo_color.srgb_to_linear().is_equal_approx(SnowContact.POWDER_TINT[light]) if contact._puff else null, true if rich else null],
+		"powder": [contact.plumes.size(), 2 if rich else 0],
 		"near cells": [_cells.enabled, rich],
 		"trees up": [_cells.active_cells(WinterTrees.ID).size() > 0, rich],
 		"trees marked": [layers["winter trees"].stats.tiles_marked > 0, rich],

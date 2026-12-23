@@ -207,7 +207,7 @@ void fragment() {
 		float rolli = floor(roll * 4096.0);
 		// Coated glass by its reflectance: blue-grey, green-grey, a silver, and now and then a bronze.
 		float ware = fract(roll * 13.0);
-		vec3 coat = ware < 0.40 ? vec3(0.17, 0.235, 0.31) : (ware < 0.68 ? vec3(0.19, 0.265, 0.26) : (ware < 0.90 ? vec3(0.29, 0.315, 0.34) : vec3(0.27, 0.215, 0.16)));
+		vec3 coat = ware < 0.40 ? vec3(0.18, 0.235, 0.29) : (ware < 0.64 ? vec3(0.205, 0.255, 0.258) : (ware < 0.90 ? vec3(0.29, 0.315, 0.34) : vec3(0.27, 0.215, 0.16)));
 		coat *= mix(0.6, 1.35, fract(roll * 29.0));
 		float room = h21(cell + rolli * vec2(1.0, 3.0));
 		float room2 = h21(cell + vec2(517.0, 133.0) + rolli);

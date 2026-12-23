@@ -17,7 +17,8 @@ uniform vec3 toward_sun = vec3(0.0, 1.0, 0.0);
 uniform vec3 disk = vec3(0.0);       // the sun's own radiance as it is seen, nothing where it is behind cloud
 uniform vec3 snow = vec3(0.5);       // what the snow below sends back up
 uniform vec3 balance = vec3(1.0);    // tints the light on things and not the sky: a camera's white balance for shade
-uniform float haze_deg = 1.6;        // up to here the sky is the haze's own colour, which the farthest hills fade into
+uniform vec3 rim[32];                // the haze's colour, clockwise from the sun, as shaders/air.glsl has it
+const float HAZE_DEG = 3.2;          // up to here the sky runs into that haze, which the farthest hills fade into
 
 vec3 radiance(vec2 uv, float lod) {
 	vec3 c = textureLod(photo, uv, lod).rgb;
@@ -32,8 +33,10 @@ void sky() {
 	float el_px = 96.0 / 2185.0;     // degrees a row
 	float v = (90.0 - max(el, el_px)) / (90.0 + LOWEST);
 	vec3 col = radiance(vec2(u, v), lod);
-	vec3 rim = radiance(vec2(u, (90.0 - haze_deg) / (90.0 + LOWEST)), 5.0);
-	col = mix(rim, col, smoothstep(0.0, haze_deg * 2.0, el));
+	float at = fract(u) * 32.0;
+	int i = int(at);
+	vec3 haze = mix(rim[i % 32], rim[(i + 1) % 32], smoothstep(0.0, 1.0, fract(at)));
+	col = mix(haze, col, smoothstep(0.0, HAZE_DEG, el));
 	if (AT_CUBEMAP_PASS) {
 		col = mix(col, snow, smoothstep(0.0, -3.0, el)) * balance;
 	} else {

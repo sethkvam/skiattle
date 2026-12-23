@@ -28,6 +28,7 @@ varying flat vec3 roll;
 varying flat float crown;    // 0 to 2 firs, 3 to 5 broadleaves
 varying flat float side;     // which of the 8 sides faces the camera, and how far on to the next
 varying flat vec2 height;    // which of the 3 heights likewise, and how much shorter the trunk looks from here
+varying flat float below;    // 0 level with the tree or above it, 1 from 30 degrees below
 varying flat vec3 way_x;     // from the crowns' frame to the world, for its normals
 varying flat vec3 way_y;
 varying flat vec3 way_z;
@@ -64,6 +65,7 @@ void vertex() {
 	side = mod(turn, SIDES);
 	float over = degrees(asin(clamp(to_eye.y, -1.0, 1.0)));
 	height.x = over < HEIGHTS.y ? max(over, 0.0) / HEIGHTS.y : 1.0 + min((over - HEIGHTS.y) / (HEIGHTS.z - HEIGHTS.y), 1.0);
+	below = smoothstep(2.0, -30.0, over);
 	height.y = cos(radians(clamp(over, -50.0, 68.0)));
 	roll = tree_hash(foot);
 	crown = float(tree_crown(foot)) + (COLOR.r > 0.5 ? 3.0 : 0.0);
@@ -126,14 +128,20 @@ void fragment() {
 	}
 	vec3 form = mix(texture(pictures_form, vec3(uv, first + a)).rgb, texture(pictures_form, vec3(uv, first + b)).rgb, to_b) * 2.0 - 1.0;
 	vec3 n = normalize(way_x * form.x + way_y * form.y + way_z * form.z);
-	needles = crown < 3.0 ? 1.0 - smoothstep(0.08, 0.35, c.r) : 0.0;
+	float snow = smoothstep(0.08, 0.35, c.r);
+	needles = crown < 3.0 ? 1.0 - snow : 0.0;
 	ALBEDO = c.rgb * mix(vec3(1.0), tree_tint(roll), needles);
+	// From below, a fir shows the undersides of its boughs, which hold no snow.
+	ALBEDO *= mix(1.0, 0.22, below * snow * step(crown, 2.5));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	AO = 0.8;
+	AO = 0.62;
 	AO_LIGHT_AFFECT = 0.25;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.3;
 	lit_specular = 0.3;
 	}
 }
+// What the sun leaves of a crown whose own boughs stand in its way: matched by eye and by level to the near crowns, which
+// have it from the shadow map.
+#define SELF_SHADE(ndl) mix(0.05, 0.40, smoothstep(0.0, 1.0, ndl))
 #include "res://shaders/tree_light.gdshaderinc"

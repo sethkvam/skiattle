@@ -72,14 +72,13 @@ void fragment() {
 		needles = 0.0;
 		ROUGHNESS = 0.88;
 	} else {
-		// A card seen along its own plane is a line: it goes before it gets there.
-		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-		if (bake == 0 && !(PROJECTION_MATRIX[3][3] > 0.5) && smoothstep(0.06, 0.24, abs(dot(face, VIEW))) < 0.02 + 0.98 * at) {
-			discard;
-		}
 		vec4 c = texture(sprays, UV);
 		// A cut-out thins as its mips blur it; this puts back what it loses (Golus 2017).
 		float cover = c.a * (1.0 + max(textureQueryLod(sprays, UV).x, 0.0) * 0.28);
+		if (bake == 0) {
+			// A card seen along its own plane is a line: it wears away before it gets there.
+			cover *= smoothstep(0.03, 0.20, abs(dot(normalize(cross(dFdx(VERTEX), dFdy(VERTEX))), VIEW)));
+		}
 		if (cover < 0.32 + 0.22 * fract(at * 7.0)) {
 			discard;
 		}

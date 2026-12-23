@@ -20,6 +20,7 @@ extends Node3D
 signal found(id: String)
 
 const Course = preload("res://scripts/course.gd")
+const Look = preload("res://scripts/look.gd")
 const WholeFile = preload("res://scripts/whole_file.gd")
 
 ## Resource path to the secret building manifest JSON.
@@ -90,10 +91,7 @@ static func attach(root: Node3D) -> Node3D:
 
 func _ready() -> void:
 	_load()
-	var painted := StandardMaterial3D.new()
-	painted.vertex_color_use_as_albedo = true
-	painted.vertex_color_is_srgb = true
-	painted.roughness = 0.85
+	var painted := Look.painted({"roughness": 0.85})
 	var terrain: Node = get_parent().get_node_or_null("Terrain3D")
 	for b in buildings:
 		var inside: Node3D = load(b.glb).instantiate()
