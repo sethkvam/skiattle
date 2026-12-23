@@ -67,3 +67,55 @@ results' `"falls": falls, "slides": slides}` gained every landing, `rider.landin
 
 Triaged by the owner: change the terrain, not the line or the autopilot. `ready-for-agent`, with **Touches** narrowed to
 `51_runs.py`'s grades.
+
+### 2026-12-22: the sweep on today's `main`
+
+On `main` at 80b4593, on the Windows desktop, whose city was rebuilt from it first. The sweep rode R7's 11 heights on
+both riders with R7's two edits to `test_runs.gd`, in a scene cut to 200 m round the run; from the game's start it gives
+the full city's ride, tick for tick, on skis and on the board. Each cell is the hardest landing at 505–522 m, in m EFH.
+
+| Start | Skis on `main` | Skis now | Board on `main` | Board now |
+|---|---|---|---|---|
+| 0.05 m | 2.74 at 516 m | none | 2.72 at 516 m | none |
+| 0.10 m | 2.69 at 516 m | none | 2.75 at 516 m | none |
+| 0.15 m (the game's) | 2.64 at 515 m | none | 2.66 at 516 m | none |
+| 0.20 m | 2.73 at 516 m | none | 2.73 at 516 m | none |
+| 0.25 m | 2.80 at 516 m | none | 2.93 at 516 m | none |
+| 0.30 m | **3.21**, a fall | none | **3.10**, a fall | none |
+| 0.35 m | 2.80 at 516 m | none | 2.67 at 515 m | none |
+| 0.40 m | **3.15**, a fall | none | 2.73 at 516 m | none |
+| 0.45 m | 2.84 at 516 m | none | 1.50 at 515 m | none |
+| 0.50 m | 2.74 at 516 m | none | 2.81 at 516 m | none |
+| 1.15 m | 2.72 at 516 m | none | **3.10**, a fall | none |
+
+On `main` 4 of 22 fell and all but one landed hard. Now none falls and none lands there: the riders cross 516 m at
+11.0–11.2 m/s on the snow and brake along the terrace to 7.9–8.1 m/s at 523 m. Their hardest landing on the steps is
+0.71 m (0.68 m on `main`), and they finish in 64.45–64.68 s on skis and 65.20–65.50 s on the board, a spread of 0.3 s
+against 2.4 s.
+
+### 2026-12-22: what was wrong, and the fix
+
+**The ledge was ours, not the lidar's.** R7 read the steepening at 509–512 m as the returns' own. Along the line it is,
+but the riders come round the bend 1.3–1.6 m inside it, and there the ground was `groom`'s. The pitch's grade ended at line
+point 256, 509 m, and the terrace beyond is a stretch `groom` levels, since the bank inside the bend stands over 1 m above it
+4 m from the line. Between the grade's square end and that levelled band the grid stepped from 50.07 m at (552120, 5276058)
+to 49.21 m at (552122, 5276058), where the ungroomed grid has 50.11 m and the returns 50.13–50.32 m. At 3× the skis went
+from a 32° face to a 60° one there, at (552120.2, 5276058.2), and left the snow. Those two vertices are now 49.76 and
+49.47 m.
+
+The findings this started from hold. Of the returns within 2 m of the line only 8 lie at 510–516 m. A grade to 513 m fits
+its returns about as well as the old one (a median 0.20 m off, 0.50 m at most, against 0.20 and 0.44 m). And R7's grade over
+the landing no longer moves the falls to the steps: 0 of 22 on today's autopilot.
+
+**So the pitch's grade now ends at line point 257, 511 m, where the terrace starts.** Its end was swept from 509 to 519 m
+from the 22 starts, with R7's grade over the landing beside it; the README has the table (Vertical exaggeration). Ends at 509
+and 515 m fall (4 and 5 of 22). Ends at 513, 517 and 519 m don't, but the riders land on the terrace, at up to 0.98, 1.17
+and 0.78 m EFH. Only 511 m and R7's second grade leave no landing there, and 511 m has the gentler steepest face at the bend,
+44° against 55°. Its top doesn't matter: from 2 m higher and from 2 and 4 m lower (points 248, 250 and 251) no start falls or
+lands on the terrace either, so R5's stays. The change moves 51 vertices, by at most 0.31 m.
+
+**How far it holds.** 96 more starts from 0.02 to 1.26 m: none falls (17 on `main`, up to 3.28 m). The autopilot's cornering
+limit set to 4, 5, 7, 8 and 10 m/s², which brings the riders to 509 m at 9.4–11.8 m/s: none of 50 rides falls or lands on
+the terrace, and none is over 2.1 m off the line (10 fall on `main`, 5 of 5 on the board at 10 m/s²). The snowskate, which
+the gate doesn't ride, falls there either way: from all 11 starts on `main`, 4 of them failing the ride test, and from 10 of 11
+now, 6 of them failing. It reaches the pitch at 15 m/s, past what its brake holds, and leaves the terrace's edge at 543–548 m.
