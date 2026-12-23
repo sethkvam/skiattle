@@ -63,6 +63,14 @@ dither_turn={
 "type": "float",
 "value": 0.0
 }
+sunward={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sunshine={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 skylight={
 "type": "vec3",
 "value": Vector3(0.5, 0.55, 0.65)
