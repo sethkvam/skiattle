@@ -54,8 +54,13 @@ const REJOIN_M := 3.0
 const REJOIN_AHEAD_M := 80.0
 ## Lookahead time (s) for sphere-casting ahead to dodge tree trunks and lift towers.
 const LOOK_S := 0.7
+## Speed (m/s) under which the rider counts as stuck (_stuck), as test_runs.gd counts a ride stuck.
+const STUCK_V := 0.6
 ## Stall duration (s) against a hoppable step before initiating a back-off run-up.
 const HOP_STALL_S := 0.25
+## Distance (m) from where the rider met a face within which, pushing into it, it is stuck at any speed (_held_at_face()):
+## as far as STUCK_V takes it in HOP_STALL_S, so a rider that slides along the face any faster is not.
+const HELD_M := STUCK_V * HOP_STALL_S
 ## Maximum ground slope (deg) around a step where backing off and hopping is safe.
 const HOP_LEVEL_DEG := 10.0
 ## Target back-off distance (m) from a step face before turning to run at it.
@@ -96,6 +101,8 @@ var v_max := 0.0
 ## Physics RIDs excluded when scanning snow height under the line (for example race ground strips).
 var through: Array[RID] = []
 var _stuck := 0.0
+var _met := Vector3.INF  # where the rider met the face it pushes into (_held_at_face()), INF at none, and its level normal
+var _met_n := Vector3.ZERO
 var _hop := 0  # the hop at a step (_at_step()): 0 none, 1 backing off, 2 riding at it
 var _hop_s := 0.0  # ... s since it began
 var _tries := 0  # ... runs at the step last found (_face)
@@ -151,6 +158,7 @@ func drive(r, delta: float) -> void:
 	_clock = r.clock
 	if not counting:
 		_stuck = 0.0
+		_met = Vector3.INF
 		_hop = 0
 	if _snow.is_empty():
 		_read_snow(r)
@@ -201,7 +209,8 @@ func drive(r, delta: float) -> void:
 	r.brake = spd > v_max + (RUN_IN_SLACK if skim else BRAKE_SLACK) and not r.on_water
 	r.tuck = skim or (not r.brake and spd < v_max - 2.0)
 	if counting:
-		_stuck = _stuck + delta if spd < 0.6 else 0.0
+		var at_face := _held_at_face(r)
+		_stuck = _stuck + delta if spd < STUCK_V or at_face else 0.0
 	var gave_up := false
 	if _hop != 0:
 		_hop_s += delta
@@ -215,9 +224,8 @@ func drive(r, delta: float) -> void:
 	if _tries > 0 and r.on_snow and (r.global_position - _face).dot(_face_n) < -Rider.RADIUS \
 			and r.global_position.y > _face_top - HOP_EDGE:
 		_tries = 0
-	# Stalled at a step it can hop up, it rides at it, from HOP_STALL_S: against a face it can bounce off at more than
-	# 0.6 m/s before it stops. At most HOP_TRIES times at one step; anywhere else it hops where it stands after a second,
-	# as before.
+	# Stalled at a step it can hop up, it rides at it, from HOP_STALL_S. At most HOP_TRIES times at one step; anywhere else
+	# it hops where it stands after a second, as before.
 	if _hop == 0 and not gave_up and _stuck > HOP_STALL_S and _stuck - delta <= 1.0:
 		var last := _face
 		if _find_step(r):
@@ -233,7 +241,9 @@ func drive(r, delta: float) -> void:
 	if _hop != 0:
 		_at_step(r)
 	else:
-		r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go
+		r.jump = _stuck > 1.0 and _stuck < 1.5  # hold half a second, then let go ...
+		if _stuck >= 1.5:  # ... and count again: it can land held at the same face, at no speed that would start it again
+			_stuck = 0.0
 	r.wall_ride = false  # it stays off walls; this lets go of one if the keys handed over on it
 
 
@@ -428,6 +438,27 @@ func _dodge(r, spd: float, want: Vector3) -> float:
 		side = -side
 	_dodging = -side
 	return _dodging
+
+
+## Whether the rider pushes into a face (steeper than Rider.WALL_NORMAL_Y) and has got no further than HELD_M from where
+## it met it. Its speed doesn't show that: against a face 3° or 10° off square to its way the slide throws it to and fro
+## at up to 1 m/s within 4 cm, and it never kept under STUCK_V for HOP_STALL_S (I22).
+func _held_at_face(r) -> bool:
+	if not r.on_snow:
+		_met = Vector3.INF
+		return false
+	if _met != Vector3.INF:
+		if r.heading.dot(_met_n) < 0.0 and r.global_position.distance_to(_met) <= HELD_M:
+			return true
+		_met = Vector3.INF  # it got on or turned from the face: a frame that isn't held, so that the count starts again
+		return false
+	for i in r.get_slide_collision_count():
+		var n: Vector3 = r.get_slide_collision(i).get_normal()
+		if n.y < Rider.WALL_NORMAL_Y and r.heading.dot(n) < 0.0:
+			_met = r.global_position
+			_met_n = Vector3(n.x, 0.0, n.z)
+			return true
+	return false
 
 
 ## Detects whether the rider is stalled against a climbable step with clear headroom and
