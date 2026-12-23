@@ -152,5 +152,5 @@ void fragment() {
 	}
 }
 #define THROUGH mix(vec3(0.95, 1.0, 0.45), vec3(1.0, 0.90, 0.93), blossom)
-#define SCATTERED (0.16 * blossom)
+#define SCATTERED mix(0.05, 0.16, blossom)
 #include "res://shaders/tree_light.gdshaderinc"
