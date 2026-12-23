@@ -18,6 +18,12 @@ const vec3 FOREST = vec3(0.020, 0.034, 0.029);  // firs from afar, darker than a
 const vec3 STONE = vec3(0.115, 0.110, 0.108);
 const vec3 WHITE = vec3(0.838, 0.880, 0.939);   // the exporters' SNOW
 
+/** The light the sun below the horizon still throws on the peaks, and the height (m) of the cloud they stand in, both set with
+the light by scripts/city_light.gd. */
+global uniform vec3 alpenglow;
+global uniform float cloud_base;
+global uniform float dither_turn;
+
 varying vec3 at;
 varying vec3 facing;
 
@@ -33,6 +39,11 @@ void vertex() {
 }
 
 void fragment() {
+	// Up into the cloud: gone over a few hundred metres, a pixel here and a pixel there.
+	float in_cloud = smoothstep(-0.45, 0.10, at.y / (cloud_base * vscale) - 1.0 + (surface_noise(at.xz / 2300.0) - 0.5) * 0.35);
+	if (in_cloud > fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy) + dither_turn * 5.588238, vec2(0.06711056, 0.00583715))))) {
+		discard;
+	}
 	vec3 c = COLOR.rgb;
 	c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 	bool lake = c.b > c.r * 1.45 && c.b < 0.3;  // 47_backdrop.py's LAKE
@@ -80,6 +91,11 @@ void fragment() {
 	vec3 ground = mix(WHITE, stone, bare);
 	ALBEDO = lake ? vec3(0.05, 0.08, 0.10) : mix(trees, ground, open);
 	NORMAL = normalize((VIEW_MATRIX * vec4(lake ? vec3(0.0, 1.0, 0.0) : n, 0.0)).xyz);
+	// The last of the sun reaches over the horizon: the earth's shadow climbs the mountains, and what stands over it is lit from
+	// the side, level.
+	vec3 level = normalize(vec3(sunward.x, 0.06, sunward.z));
+	float over_shadow = smoothstep(500.0, 2600.0, at.y / vscale);
+	EMISSION = ALBEDO * alpenglow * clamp(dot(n, level) * 1.25 + 0.10, 0.0, 1.0) * over_shadow;
 	ROUGHNESS = lake ? 0.35 : 0.92;
 	SPECULAR = 0.2;
 	lit_specular = 0.2;

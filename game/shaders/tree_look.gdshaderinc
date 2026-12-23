@@ -10,6 +10,7 @@ varying float needles;   // 1 on needles, which let light through; 0 on bark and
 uniform float sea_level = -1e6;
 const float SEABED_M = 2.0;    // this far under and more
 const float PILE_M = 4.2;      // what stands out of the water
+const float DEEP_M = 14.0;     // where the sea floor is this far down there are no piers, and nothing is drawn
 
 // A number for a tree from where it stands, in eighths of a metre: the same in every drawing of it.
 uint tree_seed(vec3 foot) {

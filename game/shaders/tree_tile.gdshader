@@ -75,7 +75,9 @@ void vertex() {
 
 	keep = vec2(0.0, 1.0);
 	pile = foot.y < sea_level - SEABED_M ? 1.0 : 0.0;
-	if (pile > 0.5) {
+	if (foot.y < sea_level - DEEP_M) {
+		VERTEX = vec3(0.0);
+	} else if (pile > 0.5) {
 		// A pile 0.7 m across, upright, a little out of the water and a little into it.
 		vec3 flat_right = normalize(m * right);
 		vec3 stands = vec3(foot.x, sea_level, foot.z) + flat_right * UV.x * 0.7 - flat_right * 0.35
@@ -122,8 +124,13 @@ void fragment() {
 	float b = mod(a + 1.0, SIDES);
 	float to_b = smoothstep(0.35, 0.65, side - a);
 	vec4 c = mix(texture(pictures, vec3(uv, first + a)), texture(pictures, vec3(uv, first + b)), to_b);
-	float cover = c.a * (1.0 + textureQueryLod(pictures, uv).x * 0.25);
-	if (cover < 0.30 + 0.30 * fract(at * 7.0)) {
+	float lod = textureQueryLod(pictures, uv).x;
+	if (crown < 3.0) {
+		if (c.a * (1.0 + lod * 0.25) < 0.30 + 0.30 * fract(at * 7.0)) {
+			discard;
+		}
+	} else if (c.a * mix(1.25, 1.10, clamp(lod * 0.5, 0.0, 1.0)) < 0.08 + 0.88 * fract(at * 7.0)) {
+		// Bare twigs are finer than a texel: each lets through the share of the light that passes between them.
 		discard;
 	}
 	vec3 form = mix(texture(pictures_form, vec3(uv, first + a)).rgb, texture(pictures_form, vec3(uv, first + b)).rgb, to_b) * 2.0 - 1.0;
@@ -143,5 +150,6 @@ void fragment() {
 }
 // What the sun leaves of a crown whose own boughs stand in its way: matched by eye and by level to the near crowns, which
 // have it from the shadow map.
-#define SELF_SHADE(ndl) mix(0.05, 0.40, smoothstep(0.0, 1.0, ndl))
+// A bare crown stops far less of it.
+#define SELF_SHADE(ndl) mix(crown < 3.0 ? 0.05 : 0.22, crown < 3.0 ? 0.40 : 0.85, smoothstep(0.0, 1.0, ndl))
 #include "res://shaders/tree_light.gdshaderinc"

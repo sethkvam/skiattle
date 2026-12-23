@@ -234,7 +234,7 @@ void fragment() {
 		float lit = curtain ? floor_lit * step(room, 0.72) : step(room, lf);
 		// Rooms differ: most are dim, one in ten is far brighter than the rest.
 		lit *= 0.35 + 0.9 * room2 + 2.2 * pow(fract(room2 * 37.0), 9.0);
-		vec3 light_col = lamp_colour(curtain ? 0.45 + 0.5 * fract(roll * 41.0) : room2 * 0.7) * (curtain ? 0.6 : 1.0);
+		vec3 light_col = lamp_colour(curtain ? 0.10 + 0.55 * fract(roll * 41.0) + 0.15 * h21(vec2(cell.y, rolli + 5.0)) : room2 * 0.7) * (curtain ? 1.25 : 1.0);
 
 		// ---- wall ----
 		float top = max(base.r, max(base.g, base.b));
