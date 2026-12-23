@@ -25,6 +25,8 @@ const VERTEX := "void vertex()"
 const PLACED := "v_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;"
 const FRAGMENT := "void fragment()"
 const COLOR_MAP := "vec4 color_map ="
+const REGION := "vec3 region_uv = get_index_uv(uv2);"
+const MIP := "float region_mip ="
 const TAIL := "\tNORMAL_MAP_DEPTH = mat.normal_map_depth;"
 ## Terrain3D's mesh stays under the camera by jumping a cell or two at a time, and Godot, which draws each vertex where it
 ## was a frame ago to see how it moves, takes the jump for motion of the ground: temporal anti-aliasing and motion blur
@@ -56,20 +58,27 @@ const DRESS := """
 		ALBEDO = mix(ALBEDO, mix(PR_SNOW * 0.95, mix(vec3(0.045, 0.034, 0.022), vec3(0.13, 0.095, 0.06), pr_floor.y), pr_floor.x), pr_crowns);
 		pr_snow = max(pr_snow, pr_crowns * (1.0 - pr_floor.x));
 		float pr_afar = smoothstep(pr_woods_m.x, pr_woods_m.y, length(VERTEX)) * pr_snow_scale;
-		ALBEDO = mix(ALBEDO, pr_far_forest(pr_wpos.xz, pr_footprint), pr_under_crowns(color_map.rgb) * pr_afar);
+		if (pr_afar > 0.0 && region_uv.z > -1.0) {
+			vec2 pr_own = pr_cover(color_map.rgb);
+			vec2 pr_wide = pr_cover(textureLod(_color_maps, region_uv, max(region_mip, 2.5)).rgb);  // over some 11 m
+			vec4 pr_far = pr_far_ground(mix(ALBEDO, PR_SNOW * 0.9, min(pr_own.x + pr_own.y, 1.0)), pr_wide, pr_wpos.xz, pr_footprint);
+			ALBEDO = mix(ALBEDO, pr_far.rgb, pr_afar);
+			pr_snow = mix(pr_snow, max(pr_snow, min(pr_own.x + pr_own.y, 1.0)) * pr_far.w, pr_afar);
+		}
 		if (pr_crags < 0.5) {
 			// Brick paving and fallen petals, which only Seattle has.
 			float pr_pink = smoothstep(0.02, 0.09, min(color_map.r, color_map.b) - color_map.g) * pr_snow_scale;
 			float pr_brickwork = pr_paving(color_map.rgb) * pr_snow_scale;
-			if (pr_brickwork > 0.12) {
+			vec3 pr_lying = mat.albedo_height.rgb * PR_SNOW;  // what lies on both, as white as the snow round them
+			if (pr_brickwork > 0.02) {
 				vec2 pr_lean;
 				vec4 pr_floor_ = pr_brick(pr_wpos.xz, color_map.rgb, pr_brickwork, pr_form.z, pr_lean);
-				ALBEDO = mix(PR_SNOW * 0.96, pr_floor_.rgb, pr_floor_.w);
+				ALBEDO = mix(mix(ALBEDO, pr_lying, smoothstep(0.02, 0.15, pr_brickwork)), pr_floor_.rgb, pr_floor_.w);
 				pr_snow = 1.0 - pr_floor_.w;
 				NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(pr_lean.x, 0.0, -pr_lean.y) * pr_floor_.w);
 				ROUGHNESS = mix(ROUGHNESS, 0.62, pr_floor_.w);
 			} else if (pr_pink > 0.01) {
-				ALBEDO = mix(PR_SNOW * 0.96, vec3(0.86, 0.52, 0.64), pr_petals(pr_wpos.xz, pr_pink, pr_footprint));
+				ALBEDO = mix(pr_lying, vec3(0.86, 0.52, 0.64), pr_petals(pr_wpos.xz, pr_pink, pr_footprint));
 				pr_snow = 1.0;
 			}
 		}
@@ -158,7 +167,7 @@ static func splice_shader_code(code: String) -> String:
 		return ""
 	if has_surface:
 		return code
-	for anchor in [VERTEX, PLACED, FRAGMENT, COLOR_MAP, TAIL]:
+	for anchor in [VERTEX, PLACED, FRAGMENT, REGION, MIP, COLOR_MAP, TAIL]:
 		if code.count(anchor) != 1:
 			return ""
 	if code.contains("void light()"):

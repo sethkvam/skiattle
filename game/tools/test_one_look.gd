@@ -446,9 +446,19 @@ func _bad(preset: String, light: String) -> Array:
 	for mat: ShaderMaterial in _city.building_materials():
 		var name := "landmarks" if mat.get_shader_parameter("landmark") else "buildings"
 		got["rooms in the %s" % name] = [[mat.get_shader_parameter("lit_fraction"), mat.get_shader_parameter("lit_energy")], rooms]
-		got["detail of the %s" % name] = [{"interiors": mat.get_shader_parameter("interiors"), "pane_wobble": mat.get_shader_parameter("pane_wobble")},
-				SettingsScript.FACADE_DETAIL[preset]]
+		got["detail of the %s" % name] = [{"interiors": mat.get_shader_parameter("interiors"), "pane_wobble": mat.get_shader_parameter("pane_wobble"),
+				"houses_m": _houses_m()}, SettingsScript.FACADE_DETAIL[preset]]
 	return got.keys().filter(func(k: String) -> bool: return got[k][0] != got[k][1])
+
+
+# How far off every low-rise tile is drawn (m), or -1 when they differ.
+func _houses_m() -> float:
+	var far := {}
+	for tile in _city.get_node("Buildings").get_children():
+		if tile.name.begins_with("low_"):
+			for mi: MeshInstance3D in tile.find_children("*", "MeshInstance3D", true, false):
+				far[mi.visibility_range_end] = true
+	return far.keys()[0] if far.size() == 1 else -1.0
 
 
 # ---- the HUD over it all

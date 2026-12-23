@@ -123,12 +123,13 @@ const LIGHT_EFFECTS_SHADOWS := ["high", "ultra"]
 ## What the city's buildings (`shaders/building.gdshader`, task V5) spend on their windows, by shadow quality, which is what
 ## separates the presets' frame budgets: the room behind each pane (`interiors`, one ray against a box per pixel of a near
 ## window) and each pane's tilt (`pane_wobble`). Low keeps the built scenes' flat windows, and
-## every other preset turns both on.
+## every other preset turns both on. `houses_m` is how far off low-rise buildings are drawn: at 14 km, the length of the
+## map, every hill in sight has its houses, for 0.4 to 0.6 ms of an RTX 4070 SUPER's frame at 1080p.
 const FACADE_DETAIL := {
-	"low": {"interiors": 0.0, "pane_wobble": 0.0},
-	"medium": {"interiors": 1.0, "pane_wobble": 1.0},
-	"high": {"interiors": 1.0, "pane_wobble": 1.0},
-	"ultra": {"interiors": 1.0, "pane_wobble": 1.0},
+	"low": {"interiors": 0.0, "pane_wobble": 0.0, "houses_m": 3500.0},
+	"medium": {"interiors": 1.0, "pane_wobble": 1.0, "houses_m": 7000.0},
+	"high": {"interiors": 1.0, "pane_wobble": 1.0, "houses_m": 14000.0},
+	"ultra": {"interiors": 1.0, "pane_wobble": 1.0, "houses_m": 14000.0},
 }
 ## Screen-space ambient occlusion quality tiers mapping to RenderingServer quality and resolution.
 const AO := {
@@ -393,7 +394,8 @@ static func resolution_size(res: String) -> Vector2i:
 	return Vector2i(int(p[0]), int(p[1]))
 
 
-## The building shader's `interiors` and `pane_wobble` for the current shadow quality (FACADE_DETAIL).
+## The building shader's `interiors` and `pane_wobble`, and how far houses are drawn, for the current shadow quality
+## (FACADE_DETAIL).
 func facade_detail() -> Dictionary:
 	return FACADE_DETAIL.get(values.get("shadows", ""), FACADE_DETAIL.low)
 

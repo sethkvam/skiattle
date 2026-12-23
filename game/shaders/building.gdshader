@@ -219,12 +219,23 @@ void fragment() {
 		vec2 lo = vec2(0.5 - 0.5 * wx, OPEN_MID - 0.5 * wy);
 		vec2 hi = vec2(0.5 + 0.5 * wx, OPEN_MID + 0.5 * wy);
 		float win_far = coverage(uv.x, lo.x, hi.x, fw.x) * coverage(uv.y, lo.y, hi.y, fw.y) * has_win;
+		// Seattle's towers seen from Kerry Park: near half stand in a pale frame of concrete or stone, whose piers come every
+		// few bays and whose floors show as bands, some have the bands alone, and the rest are glass from edge to edge.
+		float dress = curtain && !neutral ? fract(roll * 53.0) : 1.0;
+		bool framed = dress < 0.62;
+		float piers = 0.0;
+		if (dress < 0.44) {
+			float every = 2.0 + floor(fract(roll * 71.0) * 4.0);
+			float share = (0.55 + 0.5 * fract(roll * 83.0)) / every;
+			piers = coverage(uv.x / every, 0.0, share, fw.x / every);
+			win_far *= 1.0 - piers;
+		}
 
 		float rolli = floor(roll * 4096.0);
 		// Coated glass by its reflectance: blue-grey, green-grey, a silver, and now and then a bronze.
 		float ware = fract(roll * 13.0);
 		vec3 coat = ware < 0.40 ? vec3(0.18, 0.235, 0.29) : (ware < 0.64 ? vec3(0.205, 0.255, 0.258) : (ware < 0.90 ? vec3(0.29, 0.315, 0.34) : vec3(0.27, 0.215, 0.16)));
-		coat *= mix(0.6, 1.35, fract(roll * 29.0));
+		coat *= mix(0.8, 1.6, fract(roll * 29.0));
 		float room = h21(cell + rolli * vec2(1.0, 3.0));
 		float room2 = h21(cell + vec2(517.0, 133.0) + rolli);
 		// Some buildings are nearly dark and some nearly all lit; the landmarks, which share a roll, are in between.
@@ -294,6 +305,18 @@ void fragment() {
 			wall = mix(wall, vec3(0.30, 0.31, 0.33), cap * near);
 			wall_rough = mix(wall_rough, 0.45, cap * near);
 			wall_metal = mix(wall_metal, 0.9, cap * near);
+			if (framed) {
+				// White, cream, grey and tan, in the shares they have in photographs of downtown.
+				float hue = fract(roll * 97.0);
+				vec3 cast = hue < 0.34 ? vec3(0.62, 0.61, 0.58) : (hue < 0.62 ? vec3(0.58, 0.51, 0.41) : (hue < 0.86 ? vec3(0.42, 0.42, 0.42) : vec3(0.40, 0.31, 0.24)));
+				vec2 on_wall = vec2(xm, ym);
+				cast *= surface_ratio(on_wall, CONCRETE) * mix(0.82, 1.06, fract(roll * 19.0)) * mix(1.0, mix(0.80, 1.04, streak), mid);
+				tilt += surface_lean(on_wall, CONCRETE).xy * 0.9 * near;
+				float slab = 1.0 - box(f.y, 0.014, 1.0, fw.y);
+				wall = cast * (1.0 - 0.35 * slab * near);
+				wall_rough = 0.85;
+				wall_metal = 0.0;
+			}
 		}
 
 		// ---- the opening, seen along the view ray ----
@@ -303,6 +326,7 @@ void fragment() {
 		vec2 f2 = f + vf.xy / vf.z * recess / vec2(bay, floor_h);
 		float open = box(f.x, lo.x, hi.x, fw.x) * box(f.y, lo.y, hi.y, fw.y) * has_win;
 		float through = box(f2.x, lo.x, hi.x, fw.x) * box(f2.y, lo.y, hi.y, fw.y);
+		open *= 1.0 - piers;
 		// Segmental brick arches: the same curve at the face and at the recessed glazing, so that the underside shows
 		// on oblique approaches.
 		if (arched == 1 && has_win > 0.5) {

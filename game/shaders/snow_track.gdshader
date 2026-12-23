@@ -8,7 +8,7 @@ render_mode cull_disabled;
 const float FLOOR_M = 0.052;   // half the floor of a 9 cm ski's cut; INSTANCE_CUSTOM.x widens it
 const float WALL_M = 0.022;    // the run of its wall
 const float LIP_M = 0.055;     // from the top of the wall out to the snow
-const float DEPTH_M = 0.085;   // from the lips down to the floor
+const float DEPTH_M = 0.068;   // from the lips down to the floor
 const float SNOW_M = 0.022;    // from the lips down to the snow round it
 
 // One step of a track. INSTANCE_CUSTOM: x the metres its floor is widened a side, y and z the tangents of half the turn
@@ -21,6 +21,7 @@ varying flat float widened;
 varying flat float deep;
 varying vec3 hit;           // where the line of sight ends: across, and over the lips (negative)
 varying vec3 card;          // where it meets the card, in the world
+varying flat vec3 under;    // INSTANCE_COLOR: the ground's own colour there
 
 #include "res://shaders/snow.gdshaderinc"
 
@@ -31,6 +32,7 @@ void vertex() {
 	ay = m[1] / long_.y;
 	az = m[2] / long_.z;
 	widened = INSTANCE_CUSTOM.x;
+	under = COLOR.rgb;
 	deep = DEPTH_M * long_.y;
 	VERTEX.x = sign(VERTEX.x) * (FLOOR_M + WALL_M + LIP_M + widened / long_.x);
 	across = VERTEX.x * long_.x;
@@ -71,7 +73,22 @@ float passes(vec3 to_light, vec3 from, vec3 x_axis, vec3 y_axis, float wide, flo
 	return clamp(light, 0.0, 1.0);
 }
 
+// Whether the snow at p is thin enough for the ground to show through, on brick paving or under crowns.
+bool worn_through(vec2 p) {
+	float brick = pr_paving(under);
+	float crowns = pr_under_crowns(under);
+	if (max(brick, crowns) < 0.12) {
+		return false;
+	}
+	float height = pr_snow_form(p).z;
+	vec2 lean;
+	return brick >= 0.12 ? pr_brick(p, under, brick, height, lean).w > 0.4 : pr_litter(p, height).x * crowns > 0.5;
+}
+
 void fragment() {
+	if (worn_through(card.xz)) {
+		discard;
+	}
 	vec3 world_view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
 	vec3 down = -vec3(dot(world_view, ax), dot(world_view, ay), dot(world_view, az));
 	down /= max(abs(down.y), 0.06);  // a metre down for each metre of it
@@ -107,17 +124,22 @@ void fragment() {
 	pr_footprint = sqrt(length(dFdx(card)) * length(dFdy(card)));
 	pr_snow = 1.0;
 	pr_specular = 0.3;
-	// Light that reaches the floor of a cut has been through more snow than the light off the top (Warren 1982: ice absorbs
-	// red), and less of the sky gets there.
+	// The floor of a cut sees `SKY` of the sky. The rest of what it sees is the cut's own snow, which hands on most of the light
+	// that falls on it, so the floor is darker by far less than the sky it misses: a cavity of white a, open by f, gives
+	// back f / (1 - a (1 - f)) of what flat snow does. Red, which ice absorbs (Warren 1982), dies out soonest.
+	const float SKY = 0.55;
 	float sunk = clamp(-h / DEPTH_M, 0.0, 1.0);
-	float open = mix(1.0, 0.50, sunk * smoothstep(0.03, -0.03, abs(x) - widened - FLOOR_M));
-	ALBEDO = PR_SNOW * mix(vec3(1.0), vec3(0.80, 0.90, 1.0), sunk) * mix(0.9, 1.0, open);
-	AO = open;
+	vec3 cavity = SKY / (1.0 - PR_SNOW * (1.0 - SKY));
+	vec3 open = mix(vec3(1.0), cavity, sunk);
+	const vec3 PHOTO = vec3(0.846, 0.879, 0.929);  // the mean of textures/snow_albedo.png, which the terrain lays over its paint
+	ALBEDO = PHOTO * mix(PR_SNOW, under * pr_fresh(under), pr_snow_mask(under)) * open;
+	AO = 1.0;
 	AO_LIGHT_AFFECT = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.3;
 }
 
-#define SNOW_OWN_SHADOW(to) passes(mat3(INV_VIEW_MATRIX) * to, hit, ax, ay, widened, deep, vec2(0.0))
+// The sunlit wall across the cut, and the light that comes through its lip, keep its shadow from being black.
+#define SNOW_OWN_SHADOW(to) mix(0.24, 1.0, passes(mat3(INV_VIEW_MATRIX) * to, hit, ax, ay, widened, deep, vec2(0.0)))
 #include "res://shaders/snow_light.gdshaderinc"
