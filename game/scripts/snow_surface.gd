@@ -40,6 +40,22 @@ const DRESS := """
 		pr_snow = max(pr_snow, pr_crowns * (1.0 - pr_floor.x));
 		float pr_afar = smoothstep(pr_woods_m.x, pr_woods_m.y, length(VERTEX)) * pr_snow_scale;
 		ALBEDO = mix(ALBEDO, pr_far_forest(pr_wpos.xz, pr_footprint), pr_under_crowns(color_map.rgb) * pr_afar);
+		if (pr_crags < 0.5) {
+			// Brick paving and fallen petals, which only Seattle has.
+			float pr_pink = smoothstep(0.02, 0.09, min(color_map.r, color_map.b) - color_map.g) * pr_snow_scale;
+			float pr_brickwork = pr_paving(color_map.rgb) * pr_snow_scale;
+			if (pr_brickwork > 0.12) {
+				vec2 pr_lean;
+				vec4 pr_floor_ = pr_brick(pr_wpos.xz, color_map.rgb, pr_brickwork, pr_form.z, pr_lean);
+				ALBEDO = mix(PR_SNOW * 0.96, pr_floor_.rgb, pr_floor_.w);
+				pr_snow = 1.0 - pr_floor_.w;
+				NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(pr_lean.x, 0.0, -pr_lean.y) * pr_floor_.w);
+				ROUGHNESS = mix(ROUGHNESS, 0.62, pr_floor_.w);
+			} else if (pr_pink > 0.01) {
+				ALBEDO = mix(PR_SNOW * 0.96, vec3(0.86, 0.52, 0.64), pr_petals(pr_wpos.xz, pr_pink, pr_footprint));
+				pr_snow = 1.0;
+			}
+		}
 		if (pr_crags > 0.5) {
 			vec3 pr_lean;
 			vec4 pr_stone = pr_crag(pr_wpos, mat3(INV_VIEW_MATRIX) * NORMAL, pr_lean);

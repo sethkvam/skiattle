@@ -237,6 +237,95 @@ def bare(rng) -> tuple[np.ndarray, np.ndarray]:
     return finish(sheet, np.clip(small(snow) * 1.3, 0, 1))
 
 
+def flower(rng, size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One Yoshino blossom seen from a chance side, `size` px wide: linear BGR, cover, and the way its surface leans.
+
+    Five notched petals, nearly white with a pink flush that deepens to the eye, and the stamens over it."""
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32) / (size - 1) * 2 - 1
+    tilt, turn, spin = rng.uniform(0.0, 1.05), rng.uniform(0, 2 * np.pi), rng.uniform(0, 2 * np.pi)
+    # Back from the picture onto the flower's own face, which leans `tilt` away toward `turn`.
+    along, across = x * np.cos(turn) + y * np.sin(turn), -x * np.sin(turn) + y * np.cos(turn)
+    along /= np.cos(tilt)
+    r, a = np.hypot(along, across), np.arctan2(across, along) + spin
+    lobe = np.abs(((a / (2 * np.pi) * 5) % 1) - 0.5) * 2          # 0 down the middle of a petal, 1 between two
+    edge = 0.93 * (1 - 0.55 * lobe ** 3.2) * (1 - 0.16 * np.clip(1 - lobe * 5, 0, 1))
+    soft = 2.2 / size
+    cover = np.clip((edge - r) / soft + 0.5, 0, 1)
+    flush = np.clip(1 - r / 0.62, 0, 1) ** 1.3
+    vein = 0.5 + 0.5 * np.cos(a * 5 * 7)
+    petal = np.array([0.84, 0.74, 0.93], np.float32) * (1 - flush[..., None]) + np.array([0.42, 0.20, 0.72], np.float32) * flush[..., None]
+    petal = petal * (1 - 0.10 * lobe ** 4 - 0.05 * vein)[..., None] * rng.uniform(0.86, 1.06)
+    stamens = (np.abs(np.sin(a * 9 + 1.0)) > 0.93) & (r < 0.42) | (r < 0.09)
+    petal[stamens] = np.array([0.16, 0.42, 0.62], np.float32) * rng.uniform(0.7, 1.2)
+    # A shallow cup: each petal leans in toward the eye.
+    lean = np.dstack([-x * 0.55 + np.sin(tilt) * np.cos(turn), y * 0.55 - np.sin(tilt) * np.sin(turn)])
+    return petal, cover, lean
+
+
+def blossom(rng) -> tuple[np.ndarray, np.ndarray]:
+    """The end of a cherry branch in full bloom: twigs that fork twice, with an umbel of four to six flowers every few
+    centimetres and buds at the tips. A cell stands for some 3 m, so a flower of 35 mm is drawn a little over its size."""
+    k = 2
+    h, w = CELL_H * k, int(CELL_W * k * BARE_WIDE)
+    wood = np.zeros((h, w), np.float32)
+    fine = lambda p: tuple(int(round(v * 16)) for v in p)
+    seats = []
+
+    def grow(at, angle, long_, thick, depth):
+        steps = max(int(long_ / (18 * k)), 3)
+        curl = rng.uniform(-0.04, 0.04)
+        for i in range(steps):
+            angle += curl + rng.uniform(-0.07, 0.07) - angle * 0.03
+            to = at + np.array([np.sin(angle), -np.cos(angle)]) * long_ / steps
+            wide = max(int(round(thick * (1 - 0.6 * i / steps))), 1)
+            cv2.line(wood, fine(at), fine(to), 1.0, wide, cv2.LINE_AA, 4)
+            if depth > 0 or i > steps * 0.25:
+                seats.append(to)
+            at = to
+            if depth < 3 and i >= 1 and rng.random() < (0.50, 0.30, 0.15)[depth]:
+                off = (1 if (i + depth) % 2 else -1) * rng.uniform(0.45, 1.0)
+                grow(at, np.clip(angle + off, -1.5, 1.5), long_ * rng.uniform(0.30, 0.48) * (1 - 0.7 * i / steps) + 18 * k, thick * 0.55, depth + 1)
+
+    grow(np.array([w / 2, h - 4.0]), 0.0, h * 0.90, 7 * k, 0)
+    colour = np.repeat(wood[..., None], 3, axis=2) * np.array([0.030, 0.034, 0.045], np.float32)
+    cover, normal = wood.copy(), np.zeros((h, w, 2), np.float32)
+    kinds = [flower(rng, int(rng.uniform(17, 26)) * k) for _ in range(72)]
+    laid = []
+    for seat in seats:
+        if rng.random() < 0.42:
+            continue
+        whole = rng.random()  # how far up the pile this umbel sits
+        for _ in range(int(rng.integers(5, 10))):
+            away = rng.normal(0, 8.5 * k, 2) + np.array([0, 3 * k])
+            laid.append((0.65 * whole + 0.35 * rng.random(), seat + away))
+    # The lowest of a cluster lie in the shade of the ones over them.
+    for depth, at in sorted(laid, key=lambda e: e[0]):
+        petal, over, lean = kinds[int(rng.integers(len(kinds)))]
+        n = len(over)
+        x0, y0 = int(at[0] - n / 2), int(at[1] - n / 2)
+        if x0 < 0 or y0 < 0 or x0 + n > w or y0 + n > h:
+            continue
+        here = np.s_[y0:y0 + n, x0:x0 + n]
+        a = over[..., None]
+        colour[here] = colour[here] * (1 - a) + petal * a * (0.40 + 0.60 * depth)
+        normal[here] = normal[here] * (1 - a) + lean * a
+        cover[here] = np.maximum(cover[here], over)
+    small = lambda im: cv2.resize(im, (CELL_W, CELL_H), interpolation=cv2.INTER_AREA)
+    sheet = Sheet()
+    sheet.cover = np.clip(small(cover) * 1.15, 0, 1)
+    sheet.colour = small(colour)
+    sheet.normal = np.clip(small(normal), -0.95, 0.95)
+    return finish(sheet, np.zeros((CELL_H, CELL_W), np.float32))
+
+
+def save(name: str, sheet: np.ndarray) -> None:
+    cv2.imwrite(str(OUT / name), np.rint(np.clip(sheet, 0, 1) * 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 92])
+    meta = OUT / f"{name}.import"
+    if not meta.exists():
+        meta.write_text(IMPORT.format(name=name), newline="\n")
+    print(f"{name}: {(OUT / name).stat().st_size / 1e6:.1f} MB")
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--src", type=Path, default=ROOT / "data" / "look" / "fir")
@@ -255,12 +344,10 @@ def main() -> None:
     rng = np.random.default_rng(60)
     rows = [[bough(rng, sprigs, full) for full in (1.0, 0.9, 1.05, 0.8)], [bare(rng) for _ in range(4)]]
     for name, i in (("tree_sprays.webp", 0), ("tree_sprays_form.webp", 1)):
-        sheet = np.vstack([np.hstack([cell[i] for cell in row]) for row in rows])
-        cv2.imwrite(str(OUT / name), np.rint(np.clip(sheet, 0, 1) * 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 92])
-        meta = OUT / f"{name}.import"
-        if not meta.exists():
-            meta.write_text(IMPORT.format(name=name), newline="\n")
-        print(f"{name}: {(OUT / name).stat().st_size / 1e6:.1f} MB")
+        save(name, np.vstack([np.hstack([cell[i] for cell in row]) for row in rows]))
+    blooms = [blossom(rng) for _ in range(4)]
+    for name, i in (("tree_blossom.webp", 0), ("tree_blossom_form.webp", 1)):
+        save(name, np.hstack([cell[i] for cell in blooms]))
 
 
 if __name__ == "__main__":

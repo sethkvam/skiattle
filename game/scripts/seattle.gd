@@ -14,6 +14,8 @@ const SnowSurface = preload("res://scripts/snow_surface.gd")
 const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
+const Blossoms = preload("res://scripts/blossoms.gd")
+const Needle = preload("res://scripts/needle.gd")
 const StreetDetail = preload("res://scripts/street_detail.gd")
 const Look = preload("res://scripts/look.gd")
 
@@ -25,6 +27,12 @@ const TREE_RANGE := 7000.0
 const DECIDUOUS_RANGE := 3500.0
 
 
+## The Space Needle's axis on the map (x and z), from its lidar fit (`pipeline/45_space_needle.py`).
+const NEEDLE_AXIS := Vector2(-1345.39, -2711.29)
+## Landmarks whose strong colours are brick, by their files' names. On the others such a colour is paint, tile or steel.
+const BUILT_OF_BRICK: Array[String] = ["suzzallo", "kane_hall", "odegaard", "gerberding", "meany", "savery", "raitt", "miller_hall",
+		"gowen", "smith_hall", "music_building", "art_building", "thomson", "founders", "red_square", "water_tower", "king_street_station",
+		"union_station", "colman_pool", "high_point_library", "market_heritage"]
 ## The materials on the ordinary buildings and on the hand-modelled landmarks' `_facade` walls, kept so that
 ## `set_facade_detail()` and `set_facade_light()` change the shader's uniforms without walking any mesh.
 ## Null until `_ready()`, and Settings may reach the map before that.
@@ -46,9 +54,11 @@ func _ready() -> void:
 	_landmark = landmark
 	_needle = ShaderMaterial.new()
 	_needle.shader = load("res://shaders/needle.gdshader")
+	_needle.set_shader_parameter("axis", NEEDLE_AXIS)
 	use_settings_facade_detail()  # the preset's detail from the first frame, before Settings applies anything to the map
 	set_facade_light(_lit[0], _lit[1])
 	var painted := Look.painted({"snow": 1.0})  # vertex colors are authored in sRGB
+	var masonry := Look.painted({"snow": 1.0, "rich_grain": Look.Grain.BRICK, "warm_grain": Look.Grain.SANDSTONE})
 	var two_sided := Look.painted({"snow": 1.0}, true)
 	var water := _water({})
 	var pool := _water({"deep": Color8(64, 150, 168), "wind": 0.3})  # Colman Pool: saltwater over a pale floor
@@ -71,6 +81,7 @@ func _ready() -> void:
 		elif path.contains("bridges"):
 			mi.material_override = two_sided
 		elif path.contains("space_needle"):
+			Needle.dress(mi, _needle.get_shader_parameter("axis"))
 			mi.material_override = _needle
 		elif path.contains("_facade"):  # landmark walls carrying the procedural window grid
 			mi.material_override = landmark
@@ -78,8 +89,11 @@ func _ready() -> void:
 			mi.material_override = backdrop
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
+		elif BUILT_OF_BRICK.any(func(name: String) -> bool: return path.contains(name)):
+			mi.material_override = masonry
 		else:
 			mi.material_override = painted
+	Blossoms.dress($Landmarks)
 	WinterTrees.dress($Trees, $PugetSound.position.y)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
 		# Bare deciduous crowns (d_* tiles) become sub-pixel twigs beyond ~1.5 km, so fade them earlier.

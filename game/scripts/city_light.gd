@@ -72,7 +72,7 @@ const WINTER := {
 ## that faces it a radiance of E, so 3.6 at 28 degrees is 1.7 on level snow beside a sky of 0.55.
 const LIGHTS := {
 	"day": {"photo": "day", "sky": 0.62, "disk": 60.0, "balance": Vector3(1.10, 1.0, 0.86),
-			"env": {"tonemap_exposure": 0.85, "fog_density": 1.5e-5}, "haze": 2.0e-5, "air": 1.6e-5,
+			"env": {"tonemap_exposure": 0.75, "fog_density": 1.5e-5}, "haze": 2.0e-5, "air": 1.6e-5,
 			"sun": {"light_color": Color(1.0, 0.945, 0.86), "light_energy": 3.6}},
 	# The sun is down: the arch it left is in the picture, and lights the snow from the west.
 	"dusk": {"photo": "dusk", "sky": 0.2, "disk": 0.0,

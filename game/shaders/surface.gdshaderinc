@@ -52,6 +52,16 @@ float surface_hash(vec2 p) {
 	return float(h >> 8u) * (1.0 / 16777216.0);
 }
 
+// Snow that lies on something built, at p (metres): xy how it leans along the world's x and z, z how high it stands over
+// what is round it, -1 to 1. The ground's own snow (snow.gdshaderinc) is made of the same surfaces.
+vec3 surface_snow(vec2 p) {
+	const mat2 TURN = mat2(vec2(0.391, -0.920), vec2(0.920, 0.391));
+	vec3 near = surface_lean(p, SNOW_WIND);
+	vec3 wide = surface_lean(TURN * p * 0.31 + 4.7, SNOW_WIND);
+	vec2 g = vec2(near.x, -near.y) + transpose(TURN) * vec2(wide.x, -wide.y) * 0.9;
+	return vec3(g, clamp((near.z - 0.5) * 1.1 + (wide.z - 0.5) * 0.8, -0.6, 0.6));
+}
+
 float surface_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);

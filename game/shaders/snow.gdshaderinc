@@ -149,6 +149,42 @@ float pr_rocky(vec3 c) {
 	return smoothstep(0.004, 0.018, c.r - 0.9 * c.b) * (1.0 - pr_under_crowns(c));
 }
 
+// How far c is on its way from snow to the exporters' brick paving (RS_BRICK, QUAD_PATH, BRICK_PAVERS), which stands out
+// by how much redder than green it is. Their petals are red over a blue that beats the green, and SHORE's green keeps up.
+float pr_paving(vec3 c) {
+	float red = c.r - c.g;
+	return clamp((red + 0.042) / 0.19, 0.0, 1.0) * step(c.g - c.b, 0.9 * red) * (1.0 - smoothstep(-0.03, 0.03, min(c.r, c.b) - c.g + 0.6 * max(c.g - 0.5, 0.0) - 0.02));
+}
+
+// Swept brick at p under windblown snow: xyz its colour, w how much of it shows, by `t`, how far the paint is on its way
+// to brick. The paint changes over 2 m; the snow on it ends at a line.
+vec4 pr_brick(vec2 p, vec3 paint, float t, float height, out vec2 lean) {
+	vec2 on = mat2(vec2(0.72, 0.69), vec2(-0.69, 0.72)) * p * 1.35;
+	float drifts = surface_noise(p * vec2(0.16, 0.24) + 31.0) * 0.50 + surface_noise(p * 0.7 + 5.0) * 0.28 + surface_noise(p * 2.9) * 0.14 + surface_noise(p * 11.0) * 0.08;
+	float shows = smoothstep(0.0, 0.10, t + (drifts - 0.5) * 1.5 - height * 0.16 - 1.08);
+	vec3 form = surface_lean(on, BRICK);
+	lean = form.xy * 0.8;
+	// Snow keeps in the joints, which lie low.
+	float worn = 0.75 + 0.5 * surface_noise(p * 0.9 + 77.0);
+	vec3 brick = paint * surface_ratio(on, BRICK) * worn * 0.72;
+	return vec4(mix(brick, PR_SNOW * 0.8, smoothstep(0.52, 0.80, surface_noise(p * 5.0) * 0.6 + surface_noise(p * 19.0) * 0.4) * 0.6), shows);
+}
+
+// Cherry petals on the snow at p: how much of a pixel `px` metres wide they cover, by `t`, how thick the paint is.
+float pr_petals(vec2 p, float t, float px) {
+	float thick = t * (0.35 + 0.65 * surface_noise(p * 0.45 + 3.0));
+	float each = 0.0;
+	for (int i = 0; i < 2; i++) {
+		vec2 q = p / 0.042 + float(i) * 13.7;
+		vec2 cell = floor(q);
+		vec2 seat = vec2(surface_hash(cell + 3.0), surface_hash(cell + 91.0)) * 0.6 + 0.2;
+		vec2 off = fract(q) - seat;
+		off.x *= 1.0 + surface_hash(cell + 17.0);
+		each = max(each, step(surface_hash(cell + 41.0), thick * 0.75) * smoothstep(0.24, 0.16, length(off)));
+	}
+	return mix(each, thick * 0.22, smoothstep(0.008, 0.03, px));
+}
+
 // x how much of the forest floor shows through the snow at p, y the light and dark of it.
 vec2 pr_litter(vec2 p, float height) {
 	float patch_ = surface_noise(p * 0.33) * 0.55 + surface_noise(p * 1.1 + 9.0) * 0.45;
