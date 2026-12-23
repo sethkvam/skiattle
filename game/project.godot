@@ -59,6 +59,10 @@ surface_form={
 "type": "sampler2DArray",
 "value": "res://assets/textures/surface_form.jpg"
 }
+blue_noise={
+"type": "sampler2D",
+"value": "res://assets/textures/blue_noise.png"
+}
 dither_turn={
 "type": "float",
 "value": 0.0

@@ -289,12 +289,18 @@ func _drawn_height(at: Vector3) -> float:
 	return near + (side - near) * maxf(x, z) + (far - side) * minf(x, z)
 
 
-# What the ground at `at` is painted (linear), so that the cut stops where swept brick or the forest floor shows. White, which is
-# snow, on a roof, a bridge or a built feature.
+# What the ground at `at` is painted (linear, blended between the painted points as the terrain's shader does it), so that the
+# cut stops where swept brick or the forest floor shows. White, which is snow, on a roof, a bridge or a built feature.
 func _paint(at: Vector3) -> Color:
 	if not is_instance_valid(ground) or not absf(ground.data.get_height(at) - at.y) < OFF_GROUND_M:
 		return Color.WHITE
-	return ground.data.get_color(at).srgb_to_linear()
+	var step: float = ground.vertex_spacing
+	var corner := Vector3(floorf(at.x / step), 0.0, floorf(at.z / step)) * step
+	var x := (at.x - corner.x) / step
+	var row := func(z: float) -> Color:
+		var from: Color = ground.data.get_color(corner + Vector3(0.0, 0.0, z)).srgb_to_linear()
+		return from.lerp(ground.data.get_color(corner + Vector3(step, 0.0, z)).srgb_to_linear(), x)
+	return row.call(0.0).lerp(row.call(step), (at.z - corner.z) / step)
 
 
 # The plumes off the planks' tails. V3's rules for each ski's; a board (`board_m` wide, 0 for skis) throws one, off the

@@ -97,7 +97,7 @@ void vertex() {
 }
 
 void fragment() {
-	float at = dither_at(FRAGCOORD.xy);
+	float at = dither_at(FRAGCOORD.xy, 0);
 	if (at >= keep.y) {
 		discard;
 	}
@@ -114,7 +114,7 @@ void fragment() {
 		lit_specular = 0.3;
 	} else {
 	// Two sides mix over the middle of the turn between them, and two heights by the dither.
-	float up = min(floor(height.x) + step(fract(at * 13.0), smoothstep(0.3, 0.7, fract(height.x))), 2.0);
+	float up = min(floor(height.x) + step(dither_at(FRAGCOORD.xy, 2), smoothstep(0.3, 0.7, fract(height.x))), 2.0);
 	vec2 uv = vec2(UV.x, 0.5 + (UV.y - 0.5) * cos(radians(HEIGHTS[int(up)])) / height.y);
 	if (uv.y < 0.0 || uv.y > 1.0) {
 		discard;
@@ -123,13 +123,14 @@ void fragment() {
 	float a = floor(side);
 	float b = mod(a + 1.0, SIDES);
 	float to_b = smoothstep(0.35, 0.65, side - a);
+	float thin = dither_at(FRAGCOORD.xy, 1);
 	vec4 c = mix(texture(pictures, vec3(uv, first + a)), texture(pictures, vec3(uv, first + b)), to_b);
 	float lod = textureQueryLod(pictures, uv).x;
 	if (crown < 3.0) {
-		if (c.a * (1.0 + lod * 0.25) < 0.30 + 0.30 * fract(at * 7.0)) {
+		if (c.a * (1.0 + lod * 0.25) < 0.30 + 0.30 * thin) {
 			discard;
 		}
-	} else if (c.a * mix(1.25, 1.10, clamp(lod * 0.5, 0.0, 1.0)) < 0.08 + 0.88 * fract(at * 7.0)) {
+	} else if (c.a * mix(1.25, 1.10, clamp(lod * 0.5, 0.0, 1.0)) < 0.08 + 0.88 * thin) {
 		// Bare twigs are finer than a texel: each lets through the share of the light that passes between them.
 		discard;
 	}

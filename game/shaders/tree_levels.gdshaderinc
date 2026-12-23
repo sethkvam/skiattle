@@ -16,10 +16,4 @@ float tree_distance(vec3 foot, mat4 main_camera) {
 	return distance(foot, main_camera[3].xyz);
 }
 
-/** Steps with each frame where temporal anti-aliasing averages them, and stands still elsewhere (scripts/city_light.gd). */
-global uniform float dither_turn;
-
-// Interleaved gradient noise (Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare", 2014), in [0, 1).
-float dither_at(vec2 pixel) {
-	return fract(52.9829189 * fract(dot(floor(pixel) + dither_turn * 5.588238, vec2(0.06711056, 0.00583715))));
-}
+#include "res://shaders/dither.gdshaderinc"

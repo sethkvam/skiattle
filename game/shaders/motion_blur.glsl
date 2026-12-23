@@ -11,7 +11,8 @@ layout(set = 0, binding = 2) uniform sampler2D motion;
 layout(set = 0, binding = 3) uniform sampler2D longest;
 layout(set = 0, binding = 4, rgba16f) uniform restrict writeonly image2D colour;
 
-const int SAMPLES = 10;
+const float APART_PX = 2.8;  // between samples: farther, and the grain that hides the steps shows as a weave
+const float MOST = 20.0;
 const float TILE = 20.0;
 
 float nearer(float a, float b) {  // 1 where a is in front of b, easing over a twentieth of the distance
@@ -31,12 +32,13 @@ void main() {
 	vec2 way = texelFetch(longest, clamp(ivec2(vec2(px) / TILE + jitter), ivec2(0), textureSize(longest, 0) - 1), 0).rg;
 	float reach = length(way);
 	if (reach > 0.75) {
+		float samples = floor(clamp(2.0 * reach / APART_PX, 4.0, MOST));
 		vec3 mine = texelFetch(motion, px, 0).xyz;
 		float own = max(length(mine.xy), 0.5);
-		float weight = float(SAMPLES) / (own * 6.0 + 1.0) + 1e-3;
+		float weight = samples / (own * 6.0 + 1.0) + 1e-3;
 		vec3 sum = min(c.rgb, vec3(24.0)) * weight;
-		for (int i = 0; i < SAMPLES; i++) {
-			float t = mix(-1.0, 1.0, (float(i) + 0.5 + shift) / float(SAMPLES));
+		for (float i = 0.5; i < samples; i++) {
+			float t = mix(-1.0, 1.0, (i + shift) / samples);
 			vec2 at = uv + way * t * f.size.zw;
 			if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) continue;
 			ivec2 q = ivec2(at * f.size.xy);

@@ -12,7 +12,10 @@ the first time. Each is one square of LAYERS, stacked from the top down, and til
 
 shaders/surface.gdshaderinc reads them and has each layer's size on a wall, which is LAYERS' second number here.
 
-    ../.tools/env/bin/python 59_surfaces.py [--src DIR]      about 6 s
+blue_noise.png is made here too: the thresholds that twigs, boughs and clouded peaks are cut out by
+(shaders/dither.gdshaderinc), each value as far as can be from the values near it (void and cluster, Ulichney 1993).
+
+    ../.tools/env/bin/python 59_surfaces.py [--src DIR]      about 9 s
 """
 
 import argparse
@@ -56,6 +59,22 @@ compress/channel_pack=1
 mipmaps/generate=true
 slices/horizontal=1
 slices/vertical={layers}
+"""
+NOISE_N = 128
+NOISE_IMPORT = """[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+
+[deps]
+
+source_file="res://assets/textures/blue_noise.png"
+
+[params]
+
+compress/mode=0
+mipmaps/generate=false
+detect_3d/compress_to=0
 """
 
 
@@ -186,10 +205,45 @@ def form_of(h: np.ndarray, metres: float) -> np.ndarray:
     return np.dstack([np.clip(0.5 + over * 0.17, 0, 1), 0.5 - 0.5 * gy / long_, 0.5 - 0.5 * gx / long_])
 
 
+def blue_noise(n: int = NOISE_N, sigma: float = 1.9) -> np.ndarray:
+    """Every rank from 0 to n * n - 1 once, tiling, so that the points under any threshold are evenly spread."""
+    d = np.minimum(np.arange(n), n - np.arange(n)).astype(np.float64)
+    bell = np.exp(-(d[:, None] ** 2 + d[None] ** 2) / (2 * sigma ** 2))
+    around = lambda at: np.roll(bell, divmod(int(at), n), (0, 1)).ravel()
+    on = np.zeros(n * n, bool)
+    on[np.random.default_rng(18).choice(n * n, n * n // 10, replace=False)] = True
+    crowd = np.real(np.fft.ifft2(np.fft.fft2(on.reshape(n, n)) * np.fft.fft2(bell))).ravel()
+    while True:  # move the most crowded point into the widest gap until it is the same place
+        tight = np.argmax(np.where(on, crowd, -np.inf))
+        on[tight] = False
+        crowd -= around(tight)
+        gap = np.argmin(np.where(on, np.inf, crowd))
+        on[gap] = True
+        crowd += around(gap)
+        if gap == tight:
+            break
+    rank = np.zeros(n * n, np.int64)
+    left, thin = on.copy(), crowd.copy()
+    for r in range(int(on.sum()) - 1, -1, -1):
+        tight = np.argmax(np.where(left, thin, -np.inf))
+        left[tight] = False
+        thin -= around(tight)
+        rank[tight] = r
+    for r in range(int(on.sum()), n * n):
+        gap = np.argmin(np.where(on, np.inf, crowd))
+        on[gap] = True
+        crowd += around(gap)
+        rank[gap] = r
+    return rank.reshape(n, n)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--src", type=Path, default=ROOT / "data" / "look" / "surfaces")
     src = p.parse_args().src
+    cv2.imwrite(str(OUT / "blue_noise.png"), (blue_noise() * 256 // NOISE_N ** 2).astype(np.uint8))
+    if not (OUT / "blue_noise.png.import").exists():
+        (OUT / "blue_noise.png.import").write_text(NOISE_IMPORT, newline="\n")
     colours, forms = [], []
     for name, _, hue in LAYERS:
         c = linear(fetch(src, name, "diff")) * (0.35 + 0.65 * grey(fetch(src, name, "ao")))[..., None]

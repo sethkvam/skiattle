@@ -22,7 +22,7 @@ const vec3 WHITE = vec3(0.838, 0.880, 0.939);   // the exporters' SNOW
 the light by scripts/city_light.gd. */
 global uniform vec3 alpenglow;
 global uniform float cloud_base;
-global uniform float dither_turn;
+#include "res://shaders/dither.gdshaderinc"
 
 varying vec3 at;
 varying vec3 facing;
@@ -41,7 +41,7 @@ void vertex() {
 void fragment() {
 	// Up into the cloud: gone over a few hundred metres, a pixel here and a pixel there.
 	float in_cloud = smoothstep(-0.45, 0.10, at.y / (cloud_base * vscale) - 1.0 + (surface_noise(at.xz / 2300.0) - 0.5) * 0.35);
-	if (in_cloud > fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy) + dither_turn * 5.588238, vec2(0.06711056, 0.00583715))))) {
+	if (in_cloud > dither_at(FRAGCOORD.xy, 0)) {
 		discard;
 	}
 	vec3 c = COLOR.rgb;
