@@ -16,6 +16,7 @@
 extends SceneTree
 
 const SnowContact = preload("res://scripts/snow_contact.gd")
+const RiderFigure = preload("res://scripts/rider_figure.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
 const CityLight = preload("res://scripts/city_light.gd")
 const Rider = preload("res://scripts/rider.gd")
@@ -128,7 +129,7 @@ func _plank_checks(rider: CharacterBody3D, contact: Node, kind: String) -> void:
 	if lanes == 2 and sides.size() > 1:
 		apart = (sides[1] as Vector3).distance_to(sides[0])
 	_check("%s: %d track%s of %.3f m%s, square to the slope (%d grooves)" % [kind, lanes, "s" if lanes == 2 else "", width, ", %.2f m apart" % apart if lanes == 2 else "", _cuts.size()],
-			_cuts.size() > 25 * lanes and _lanes() == range(lanes) and lie and spreads and (lanes == 1 or absf(apart - 0.26) < 0.002))
+			_cuts.size() > 25 * lanes and _lanes() == range(lanes) and lie and spreads and (lanes == 1 or absf(apart - 2.0 * RiderFigure.SKI_X) < 0.002))
 
 	var bad := []
 	# Each leaves the snow or the plank's hold of it: [what, fields, the plumes stop].

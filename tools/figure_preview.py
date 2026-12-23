@@ -70,7 +70,7 @@ def faces_of(part):
         r, h = part["cylinder"]
         verts, quads = lathe([(0.0, -h / 2.0), (r, -h / 2.0), (r, h / 2.0), (0.0, h / 2.0)], 8)
     elif "sphere" in part:
-        r = part["sphere"]
+        r = part["sphere"][0]
         verts, quads = lathe([(r * math.cos(a), r * math.sin(a)) for a in np.linspace(-math.pi / 2.0, math.pi / 2.0, 9)])
     else:
         return []
