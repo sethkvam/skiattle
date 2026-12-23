@@ -14,7 +14,8 @@
 #      if less, I17), the rider keeps within TURN_OUT_M outside the line with no slide; and on a straight line that
 #      heads east, allowed() is v_cap every metre to its end: the plan reads no turn past the end (end, I21);
 #   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out, up to
-#      Autopilot.HOP_TOP on level snow and on snow falling STEP_SLOPE_DEG to it, and 1.0 m up snow rising to it (I15);
+#      Autopilot.HOP_TOP on level snow and on snow falling STEP_SLOPE_DEG to it, and 1.0 m up snow rising to it (I15),
+#      and 1.0 m where the face is turned 3° to 30° off square to the line (I22);
 #   5. climb: at the pipeline's grades, read from its files (which must agree): the rider still skates up SKATE_DEG, the
 #      cost per metre climbed matches the height the rider gains a second, the stall STEEP_CLIMB_X stands for is there,
 #      and a free climb across steep ground holds where the plank's edges hold;
@@ -53,6 +54,7 @@ const END_LINE_M := 200.0  # m of the end claim's straight line: past PLAN_M, so
 const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is for, and then the tallest (Autopilot.HOP_TOP)
 const STEP_S := 20.0  # s each step is ridden for at most: the claim is the time under STALL_V, not this
 const STEP_SLOPE_DEG := Autopilot.HOP_LEVEL_DEG - 1.0  # ° the snow falls or rises to a step in the sloped claims
+const STEP_YAW_DEG := [3.0, 6.0, 10.0, 15.0, 30.0]  # ° off square to the line of a 1.0 m step's face
 const CLIMB_S := 10.0  # s each climb is timed over
 const STALL_V := 0.6  # m/s: slower than this test_runs.gd counts a ride stuck (for STUCK_S), and the autopilot hops after 1 s;
 		# a third copy of their 0.6, for I10 to give one home
@@ -582,23 +584,30 @@ func _straight_end(prof: Resource) -> void:
 
 ## On flat snow, a step up across the line just over what the rider steps up unaided (Rider.STEP_UP), higher, and the
 ## tallest the hop is for (Autopilot.HOP_TOP); then on snow STEP_SLOPE_DEG from level falling to the step (at 1.0 m and
-## HOP_TOP) and rising to it (at 1.0 m), each step's height over the snow at its face: the autopilot from a standstill
+## HOP_TOP) and rising to it (at 1.0 m), each step's height over the snow at its face; then on level snow with the face
+## turned STEP_YAW_DEG off square to the line, where the rider bounces along it faster than STALL_V (I22): the autopilot from a standstill
 ## 6 m before it pushes into it, stalls, and hops (_stuck): it backs off and rides at the step to hop onto it (task I15).
 ## It holds if the rider is up on the step with no fall before the ride test's stall limit (test_runs.gd's STUCK_S under
 ## 0.6 m/s), counted over the whole ride to it.
 func _steps(prof: Resource) -> void:
-	var cases := []  # [m high, ° the snow rises to it]
+	var cases := []  # [m high, ° the snow rises to it, ° its face is turned off square to the line]
 	for over in STEP_OVER:
-		cases.append([Rider.STEP_UP + over, 0.0])
-	cases.append([Autopilot.HOP_TOP, 0.0])
-	cases.append([Rider.STEP_UP + STEP_OVER[-1], -STEP_SLOPE_DEG])
-	cases.append([Autopilot.HOP_TOP, -STEP_SLOPE_DEG])
-	cases.append([Rider.STEP_UP + STEP_OVER[-1], STEP_SLOPE_DEG])
+		cases.append([Rider.STEP_UP + over, 0.0, 0.0])
+	cases.append([Autopilot.HOP_TOP, 0.0, 0.0])
+	cases.append([Rider.STEP_UP + STEP_OVER[-1], -STEP_SLOPE_DEG, 0.0])
+	cases.append([Autopilot.HOP_TOP, -STEP_SLOPE_DEG, 0.0])
+	cases.append([Rider.STEP_UP + STEP_OVER[-1], STEP_SLOPE_DEG, 0.0])
+	for yaw in STEP_YAW_DEG:
+		cases.append([Rider.STEP_UP + STEP_OVER[-1], 0.0, yaw])
 	for case in cases:
 		var h: float = case[0]
 		var rise := tan(deg_to_rad(case[1]))
 		var low := _ground(func(_x: float, d: float) -> float: return -rise * maxf(20.0 - d, 0.0), 30.0)
 		var high := _block(20.0, 120.0, h)
+		var foot := Vector3(0.0, 0.0, -20.0)  # where the line meets the face
+		var turned := Basis(Vector3.UP, deg_to_rad(case[2]))
+		high.transform = Transform3D(turned, foot + turned * (high.position - foot))
+		var out := turned * Vector3.BACK  # the face's normal, towards the rider
 		var c = await _straight(0.0, 110.0)
 		var r := await _rider(prof)
 		var ap = _autopilot(c, r)
@@ -619,7 +628,7 @@ func _steps(prof: Resource) -> void:
 				hops += 1
 			held = r.jump
 			top = maxf(top, r.global_position.y)
-			var off: float = 20.0 + r.global_position.z  # m from the face to the rider's middle
+			var off: float = (r.global_position - foot).dot(out)  # m from the face to the rider's middle
 			met = met or off < Rider.RADIUS + 0.1
 			if met:
 				back = maxf(back, off)
@@ -631,11 +640,13 @@ func _steps(prof: Resource) -> void:
 				up_at, slow, STALL_V, hops, "" if hops == 1 else "s", back, top - h, r.crashes.size(), land.get("efh", 0.0)]) \
 				if up_at < INF else \
 				"not up in %.0f s: %.1f s under %.1f m/s, %d hops, the soles up to %.2f m over the step, %d falls, back %.2f m short of its edge" % [
-				STEP_S, slow, STALL_V, hops, top - h, r.crashes.size(), 20.0 + r.global_position.z]
+				STEP_S, slow, STALL_V, hops, top - h, r.crashes.size(), (r.global_position - foot).dot(out)]
 		var up: bool = up_at < INF and slow < Runs.STUCK_S and r.crashes.is_empty()
 		var name := "%.1f m step" % h
 		if case[1] != 0.0:
 			name += ", %.0f° %s" % [absf(case[1]), "up to it" if case[1] > 0.0 else "down to it"]
+		if case[2] != 0.0:
+			name += ", face %.0f° off" % case[2]
 		_report("stuck", name, prof, up, Runs.STUCK_S - slow, "s", text)
 		await _clear([low, high, r])
 
