@@ -447,10 +447,11 @@ func _held_at_face(r) -> bool:
 	if not r.on_snow:
 		_met = Vector3.INF
 		return false
-	if _met != Vector3.INF and (r.heading.dot(_met_n) >= 0.0 or r.global_position.distance_to(_met) > HELD_M):
-		_met = Vector3.INF
 	if _met != Vector3.INF:
-		return true
+		if r.heading.dot(_met_n) < 0.0 and r.global_position.distance_to(_met) <= HELD_M:
+			return true
+		_met = Vector3.INF  # it got on or turned from the face: a frame that isn't held, so that the count starts again
+		return false
 	for i in r.get_slide_collision_count():
 		var n: Vector3 = r.get_slide_collision(i).get_normal()
 		if n.y < Rider.WALL_NORMAL_Y and r.heading.dot(n) < 0.0:
