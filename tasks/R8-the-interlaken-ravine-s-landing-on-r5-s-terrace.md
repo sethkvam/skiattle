@@ -4,7 +4,7 @@ State: open
 Status: ready-for-agent
 Lane: City map
 Needs: R7
-Branch: -
+Branch: fix/R8-interlaken-terrace-landing
 
 ## Task
 
