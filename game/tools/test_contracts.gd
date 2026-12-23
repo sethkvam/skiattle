@@ -15,7 +15,8 @@
 #      heads east, allowed() is v_cap every metre to its end: the plan reads no turn past the end (end, I21);
 #   4. stuck: the hop (_stuck) gets the rider up a step over Rider.STEP_UP before test_runs.gd's STUCK_S runs out, up to
 #      Autopilot.HOP_TOP on level snow and on snow falling STEP_SLOPE_DEG to it, and 1.0 m up snow rising to it (I15),
-#      and 1.0 m where the face is turned 3° to 30° off square to the line (I22);
+#      and 1.0 m where the face is turned 3° to 30° off square to the line; and a rider sliding along a wall isn't
+#      counted stuck (I22);
 #   5. climb: at the pipeline's grades, read from its files (which must agree): the rider still skates up SKATE_DEG, the
 #      cost per metre climbed matches the height the rider gains a second, the stall STEEP_CLIMB_X stands for is there,
 #      and a free climb across steep ground holds where the plank's edges hold;
@@ -55,6 +56,9 @@ const STEP_OVER := [0.1, 0.5]  # m over Rider.STEP_UP of each step the hop is fo
 const STEP_S := 20.0  # s each step is ridden for at most: the claim is the time under STALL_V, not this
 const STEP_SLOPE_DEG := Autopilot.HOP_LEVEL_DEG - 1.0  # ° the snow falls or rises to a step in the sloped claims
 const STEP_YAW_DEG := [3.0, 6.0, 10.0, 15.0, 30.0]  # ° off square to the line of a 1.0 m step's face
+const WALL_ALONG_DEG := 10.0  # ° between the line and the wall the rider slides along ...
+const WALL_V := 10.0  # m/s it sets off at towards it, 12 m short of where they cross ...
+const WALL_SLID_V := 2.0  # m/s, faster than which it is sliding along it, not held at it
 const CLIMB_S := 10.0  # s each climb is timed over
 const STALL_V := 0.6  # m/s: slower than this test_runs.gd counts a ride stuck (for STUCK_S), and the autopilot hops after 1 s;
 		# a third copy of their 0.6, for I10 to give one home
@@ -143,6 +147,7 @@ func _run() -> void:
 		await _braking(prof)
 		await _turns(prof)
 		await _steps(prof)
+		await _along_wall(prof)
 		await _climbs(prof)
 	var secs := (Time.get_ticks_msec() - t0) / 1000.0
 	print("contracts: %d claims, %d hold, %d known (KNOWN), %d fail%s, in %.1f s  -> %s" % [_rows,
@@ -649,6 +654,39 @@ func _steps(prof: Resource) -> void:
 			name += ", face %.0f° off" % case[2]
 		_report("stuck", name, prof, up, Runs.STUCK_S - slow, "s", text)
 		await _clear([low, high, r])
+
+
+## Along a wall 3 m tall that crosses the line at WALL_ALONG_DEG, met at WALL_V, on level snow: while the rider slides along
+## it faster than WALL_SLID_V, its stuck count stays short of the stall that sends it at a step (HOP_STALL_S), so it
+## never jumps there. It holds by how far short.
+func _along_wall(prof: Resource) -> void:
+	var low := _ground(func(_x: float, _d: float) -> float: return 0.0, 60.0)
+	var wall := _block(20.0, 40.0, 3.0)
+	var foot := Vector3(0.0, 0.0, -20.0)
+	var turned := Basis(Vector3.UP, deg_to_rad(90.0 - WALL_ALONG_DEG))
+	wall.transform = Transform3D(turned, foot + turned * (wall.position - foot))
+	var c = await _straight(0.0, 55.0)
+	var r := await _rider(prof)
+	var ap = _autopilot(c, r)
+	r.driver = ap
+	await _set_going(r, c, 8.0, WALL_V)
+	var most := 0.0
+	var slid := 0.0
+	var jumps := 0
+	for i in 3 * Engine.physics_ticks_per_second:
+		await physics_frame
+		if r.velocity.length() < WALL_SLID_V:
+			continue
+		most = maxf(most, ap._stuck)
+		jumps += 1 if r.jump else 0
+		for k in r.get_slide_collision_count():
+			if r.get_slide_collision(k).get_normal().y < Rider.WALL_NORMAL_Y:
+				slid += 1.0 / Engine.physics_ticks_per_second
+				break
+	_report("stuck", "along a wall, %.0f° off" % WALL_ALONG_DEG, prof, slid > 0.5 and jumps == 0 and most < Autopilot.HOP_STALL_S,
+			Autopilot.HOP_STALL_S - most, "s", "%.1f s against it over %.0f m/s: counted stuck %.2f s at most, %d frames of a jump held" % [
+			slid, WALL_SLID_V, most, jumps])
+	await _clear([low, wall, r])
 
 
 # --- 5. Climbing ------------------------------------------------------------------------------------------------------
