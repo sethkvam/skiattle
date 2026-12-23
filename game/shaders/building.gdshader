@@ -6,6 +6,9 @@
 //   UV     the building's class and ID (pipeline/building_id.py). Landmarks have none, which reads as (0, 0): class 0,
 //          ID 0. Their openings come from COLOR.a alone, and their walls stay the colour they were modelled in, without the
 //          ordinary buildings' brick, stone, tints and trim.
+//   UV2    on buildings over 25 m, where on its wall it is (pipeline/meshkit.py's wall_spans()): metres from the wall's right-hand
+//          end, and the wall's width plus 512 times its number. A curtain wall's bays are fitted to it, and no window is cut by
+//          a corner. Elsewhere (0, 0): the bays run on past the corners, as facade_layout.gd counts them.
 //   NORMAL flat, the face's own. Faces pointing up are snow-covered roofs.
 // The class and ID pick a finish and a window grid by facade_layout.gd's rules: the constants below are its numbers,
 // and tools/check_copies.py keeps them equal. walker.gd climbs the same grid.
@@ -57,6 +60,7 @@ const float STONE_OPEN_H = 0.64;
 const float CURTAIN_OPEN_H = 0.72;
 const float OPEN_MID = 0.55;
 const float ARCH_DROP = 0.135;
+const float WALL_STEP = 512.0;
 const float ARCH_RED = 1.12;
 const uint MIX_A = 2146121005u;
 const uint MIX_B = 2221713035u;
@@ -67,10 +71,14 @@ varying flat int cls;
 varying flat int finish;
 varying flat int arched;
 varying flat float roll;             // the building's own random number in [0, 1), from its ID
+varying float wall_at;               // metres from the wall's right-hand end
+varying flat vec2 wall;              // the wall's width in metres (0 unknown), and its number on the building
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wall_at = UV2.x;
+	wall = landmark ? vec2(0.0) : vec2(mod(UV2.y, WALL_STEP), floor(UV2.y / WALL_STEP));
 	// Decoded here, where the UV is exact: interpolated over a triangle it would be a whole number give or take.
 	int u = int(UV.x + 0.5);
 	int v = int(UV.y + 0.5);
@@ -210,6 +218,12 @@ void fragment() {
 		float xm = dot(world_pos.xz, t3.xz);
 		float ym = world_pos.y;
 		vec2 uv = vec2(xm / bay, ym / floor_h);
+		bool fitted = curtain && wall.x > 0.0;
+		float bays = max(floor(wall.x / bay + 0.5), 1.0);
+		if (fitted) {
+			bay = wall.x / bays;
+			uv.x = wall_at / bay;
+		}
 		vec2 cell = floor(uv);
 		vec2 f = fract(uv);
 		vec2 fw = fwidth(uv);
@@ -218,7 +232,13 @@ void fragment() {
 		float mid = clamp((0.6 - fwm) / 0.3, 0.0, 1.0);      // 1 over ~3 px, 0 under ~1.7 px
 		vec2 lo = vec2(0.5 - 0.5 * wx, OPEN_MID - 0.5 * wy);
 		vec2 hi = vec2(0.5 + 0.5 * wx, OPEN_MID + 0.5 * wy);
-		float win_far = coverage(uv.x, lo.x, hi.x, fw.x) * coverage(uv.y, lo.y, hi.y, fw.y) * has_win;
+		// A window that a corner would cut isn't there, nor one on a wall too narrow for it.
+		float whole = 1.0;
+		if (wall.x > 0.0) {
+			vec2 ends = curtain ? vec2(-1.0, step(0.7, wall.x) * 1e5) : xm - wall_at + vec2(0.12, wall.x - 0.12);
+			whole = mix(1.0, step(ends.x, (cell.x + lo.x) * bay) * step((cell.x + hi.x) * bay, ends.y), mid);
+		}
+		float win_far = coverage(uv.x, lo.x, hi.x, fw.x) * coverage(uv.y, lo.y, hi.y, fw.y) * has_win * whole;
 		// Seattle's towers seen from Kerry Park: near half stand in a pale frame of concrete or stone, whose piers come every
 		// few bays and whose floors show as bands, some have the bands alone, and the rest are glass from edge to edge.
 		float dress = curtain && !neutral ? fract(roll * 53.0) : 1.0;
@@ -226,8 +246,10 @@ void fragment() {
 		float piers = 0.0;
 		if (dress < 0.44) {
 			float every = 2.0 + floor(fract(roll * 71.0) * 4.0);
-			float share = (0.55 + 0.5 * fract(roll * 83.0)) / every;
-			piers = coverage(uv.x / every, 0.0, share, fw.x / every);
+			// Where the wall's ends are known there is a pier at each, shared with the next wall round the corner.
+			every = fitted ? bays / max(floor(bays / every + 0.5), 1.0) : every;
+			float share = min((0.55 + 0.5 * fract(roll * 83.0)) / every, 0.34);
+			piers = coverage(uv.x / every + 0.5 * share, 0.0, share, fw.x / every);
 			win_far *= 1.0 - piers;
 		}
 
@@ -236,8 +258,9 @@ void fragment() {
 		float ware = fract(roll * 13.0);
 		vec3 coat = ware < 0.40 ? vec3(0.18, 0.235, 0.29) : (ware < 0.64 ? vec3(0.205, 0.255, 0.258) : (ware < 0.90 ? vec3(0.29, 0.315, 0.34) : vec3(0.27, 0.215, 0.16)));
 		coat *= mix(0.8, 1.6, fract(roll * 29.0));
-		float room = h21(cell + rolli * vec2(1.0, 3.0));
-		float room2 = h21(cell + vec2(517.0, 133.0) + rolli);
+		vec2 own = fitted ? cell + vec2(wall.y * 997.0, 0.0) : cell;
+		float room = h21(own + rolli * vec2(1.0, 3.0));
+		float room2 = h21(own + vec2(517.0, 133.0) + rolli);
 		// Some buildings are nearly dark and some nearly all lit; the landmarks, which share a roll, are in between.
 		// Offices light by the floor, flats by the room.
 		float lf = lit_fraction * (neutral ? 1.0 : mix(0.25, 1.7, fract(roll * 17.0)));
@@ -265,7 +288,7 @@ void fragment() {
 			float bright = max(base.r, max(base.g, base.b));
 			base *= 0.86 * min(1.0, mix(1.0, 0.34 / max(bright, 1e-3), smoothstep(0.6, 0.9, sat)));
 		}
-		vec3 wall = base;
+		vec3 face = base;
 		float wall_rough = neutral ? 0.85 : 0.88;
 		float wall_metal = 0.0;
 		vec2 tilt = vec2(0.0);
@@ -285,24 +308,24 @@ void fragment() {
 		if (!curtain) {
 			vec2 on_wall = vec2(xm, ym);
 			vec3 lean = surface_lean(on_wall, layer);
-			wall *= surface_ratio(on_wall, layer);
+			face *= surface_ratio(on_wall, layer);
 			tilt += lean.xy * (house ? 0.6 : 0.9);
 			wall_rough = clamp(wall_rough + (lean.z - 0.8) * 0.6, 0.35, 0.97);
 			// On concrete and panel a joint a floor and a bay. A house's boards have none.
 			float joint = house || neutral ? 0.0 : 1.0 - box(f.x, 0.012, 1.0, fw.x) * box(f.y, 0.014, 1.0, fw.y);
-			wall *= 1.0 - 0.45 * joint * near * (1.0 - brick);
+			face *= 1.0 - 0.45 * joint * near * (1.0 - brick);
 		}
 		if (!neutral) {
 			float blotch = fbm(vec2(xm, ym) * 0.07 + roll * 40.0);
-			wall *= mix(1.0, mix(0.72, 1.08, blotch) * mix(0.80, 1.04, streak), mid);
+			face *= mix(1.0, mix(0.72, 1.08, blotch) * mix(0.80, 1.04, streak), mid);
 		}
 		if (curtain && !neutral) {
 			// What is not vision glass on a curtain wall: back-painted spandrel glass and metal caps.
 			wall_rough = 0.22;
 			wall_metal = 0.35;
-			wall = mix(mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), 0.65) * 0.42, coat * 0.6, 0.55);
+			face = mix(mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), 0.65) * 0.42, coat * 0.6, 0.55);
 			float cap = 1.0 - box(f.x, 0.03, 0.97, fw.x) * box(f.y, 0.015, 0.985, fw.y);
-			wall = mix(wall, vec3(0.30, 0.31, 0.33), cap * near);
+			face = mix(face, vec3(0.30, 0.31, 0.33), cap * near);
 			wall_rough = mix(wall_rough, 0.45, cap * near);
 			wall_metal = mix(wall_metal, 0.9, cap * near);
 			if (framed) {
@@ -313,7 +336,7 @@ void fragment() {
 				cast *= surface_ratio(on_wall, CONCRETE) * mix(0.82, 1.06, fract(roll * 19.0)) * mix(1.0, mix(0.80, 1.04, streak), mid);
 				tilt += surface_lean(on_wall, CONCRETE).xy * 0.9 * near;
 				float slab = 1.0 - box(f.y, 0.014, 1.0, fw.y);
-				wall = cast * (1.0 - 0.35 * slab * near);
+				face = cast * (1.0 - 0.35 * slab * near);
 				wall_rough = 0.85;
 				wall_metal = 0.0;
 			}
@@ -324,7 +347,7 @@ void fragment() {
 		vec3 vf = vec3(dot(vdir, t3), dot(vdir, up3), max(-dot(vdir, n), 0.05));   // along the wall, up, inward
 		float recess = curtain ? 0.05 : 0.22;                                       // metres from wall face to glass
 		vec2 f2 = f + vf.xy / vf.z * recess / vec2(bay, floor_h);
-		float open = box(f.x, lo.x, hi.x, fw.x) * box(f.y, lo.y, hi.y, fw.y) * has_win;
+		float open = box(f.x, lo.x, hi.x, fw.x) * box(f.y, lo.y, hi.y, fw.y) * has_win * whole;
 		float through = box(f2.x, lo.x, hi.x, fw.x) * box(f2.y, lo.y, hi.y, fw.y);
 		open *= 1.0 - piers;
 		// Segmental brick arches: the same curve at the face and at the recessed glazing, so that the underside shows
@@ -336,8 +359,8 @@ void fragment() {
 			float aa = max(fw.y + abs(dx) * fw.x * 0.73, 0.0001);
 			open *= 1.0 - smoothstep(crown - aa, crown + aa, f.y);
 			through *= 1.0 - smoothstep(-aa, aa, f2.y - hi.y + ARCH_DROP * dx2 * dx2);
-			float arch = box(f.y - crown, 0.0, 0.059, aa) * box(dx, -1.12, 1.12, fw.x * 3.0);
-			wall = mix(wall, vec3(0.56, 0.38, 0.24), arch * near);
+			float arch = box(f.y - crown, 0.0, 0.059, aa) * box(dx, -1.12, 1.12, fw.x * 3.0) * whole;
+			face = mix(face, vec3(0.56, 0.38, 0.24), arch * near);
 		}
 		float glass_near = open * through;
 		float reveal = open * (1.0 - through);
@@ -417,12 +440,12 @@ void fragment() {
 		float sill_snow = 0.0;
 		if (!curtain) {
 			float sy = (lo.y - f.y) * floor_h;   // metres below the opening
-			float sx = box(f.x, lo.x - 0.012, hi.x + 0.012, fw.x);
+			float sx = box(f.x, lo.x - 0.012, hi.x + 0.012, fw.x) * whole;
 			sill = box(sy, 0.0, 0.09, fw.y * floor_h) * sx * near * has_win;
 			sill_snow = box(sy, -0.05, 0.02, fw.y * floor_h) * sx * near * has_win;
 			// Streaks run down from the ends of the sill.
 			float under = smoothstep(0.0, 0.3, sy) * (1.0 - smoothstep(0.6, 1.6, sy)) * sx;
-			wall *= 1.0 - 0.16 * under * streak * near * has_win;
+			face *= 1.0 - 0.16 * under * streak * near * has_win;
 		}
 
 		// ---- trim: a stone building's surrounds, a brick one's piers, a belt course a floor on the other midrises ----
@@ -430,22 +453,22 @@ void fragment() {
 			if (in_stone) {
 				float casing = box(f.x, lo.x - 0.049, hi.x + 0.049, fw.x) * box(f.y, lo.y - 0.04, hi.y + 0.065, fw.y);
 				float lintel = box(f.x, lo.x - 0.08, hi.x + 0.08, fw.x) * box(f.y, hi.y + 0.04, hi.y + 0.096, fw.y);
-				wall = mix(wall, vec3(0.63, 0.54, 0.42), max(casing * 0.72, lintel) * near);
+				face = mix(face, vec3(0.63, 0.54, 0.42), max(casing * 0.72, lintel) * near * whole);
 			}
 			if (!house) {
 				float band = box(f.y, 0.065, 0.13, fw.y) * mid;
 				float pier = box(f.x, 0.04, 0.10, fw.x) * mid;
-				wall = mix(wall, in_brick ? vec3(0.39, 0.30, 0.23) : vec3(0.48, 0.46, 0.42), 0.56 * (in_brick ? pier : band));
-				wall *= 1.0 - 0.28 * box(f.y, 0.02, 0.065, fw.y) * near;
+				face = mix(face, in_brick ? vec3(0.39, 0.30, 0.23) : vec3(0.48, 0.46, 0.42), 0.56 * (in_brick ? pier : band));
+				face *= 1.0 - 0.28 * box(f.y, 0.02, 0.065, fw.y) * near;
 				if (!in_brick) {
-					wall = mix(wall, snow, box(f.y, 0.13, 0.15 + 0.024 * streak, fw.y) * near);
+					face = mix(face, snow, box(f.y, 0.13, 0.15 + 0.024 * streak, fw.y) * near);
 				}
 			}
 		}
 
 		// ---- compose ----
-		vec3 alb = mix(wall, vec3(0.60, 0.59, 0.56), sill);
-		alb = mix(alb, wall * 0.45, reveal * near);
+		vec3 alb = mix(face, vec3(0.60, 0.59, 0.56), sill);
+		alb = mix(alb, face * 0.45, reveal * near);
 		alb = mix(alb, glass_albedo, glass_w);
 		float rough = mix(wall_rough, glass_rough, glass_w);
 		float metal = mix(wall_metal, glass_metal, glass_w);
