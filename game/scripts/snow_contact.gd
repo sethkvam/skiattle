@@ -18,6 +18,7 @@ extends Node
 
 const CityLight = preload("res://scripts/city_light.gd")
 const Rider = preload("res://scripts/rider.gd")
+const RiderFigure = preload("res://scripts/rider_figure.gd")
 
 ## Emitted for each groove laid: its slot in the ring, 0 for the left ski or the board and 1 for the right ski, where it
 ## lies, and how far its floor is widened a side (m). Headless Godot keeps no MultiMesh data, so the test reads this.
@@ -35,8 +36,6 @@ const BREAK_M := 2.0
 const MAX_RISE_M := 0.1
 ## Height of a groove's floor over the snow (m), V3's: its outer edges are 0.026 m lower, just under the surface.
 const LIFT_M := 0.025
-## Each ski's distance from the middle (m), where rider_figure.gd's build() puts them.
-const SKI_X := 0.13
 ## Width of the plank the groove mesh is drawn for (m): rider_profile.gd's ski.
 const SKI_WIDTH_M := 0.09
 ## Half the width of that groove's floor and lips (m), the crests of groove_mesh()'s profile: shaders/groove.gdshader moves
@@ -219,7 +218,7 @@ func follow(held := false) -> void:
 	foot += n * LIFT_M
 	var size := Vector2(0.9 + 0.26 * work, 0.85 + 0.55 * pace * work)
 	for lane in 1 if board else 2:
-		var tip := foot if board else foot + right * (SKI_X * _side(lane))
+		var tip := foot if board else foot + right * (RiderFigure.SKI_X * _side(lane))
 		if _tips[lane].is_finite():
 			_cut(lane, _tips[lane], tip, (_normal + n).normalized(), size, (width - SKI_WIDTH_M) / 2.0)
 		_tips[lane] = tip
@@ -269,7 +268,7 @@ func _throw(foot: Vector3, n: Vector3, ahead: Vector3, right: Vector3, pace: flo
 			continue
 		var side := clampf(slip, -1.0, 1.0) if board_m > 0.0 else _side(lane)
 		var force := pace * (0.21 + work * (1.0 if board_m > 0.0 else clampf(0.75 + side * slip * 0.15, 0.4, 1.0)))
-		plume.global_position = foot + right * side * (board_m / 2.0 if board_m > 0.0 else SKI_X) - ahead * 0.38 + n * 0.06
+		plume.global_position = foot + right * side * (board_m / 2.0 if board_m > 0.0 else RiderFigure.SKI_X) - ahead * 0.38 + n * 0.06
 		plume.direction = (right * side * (0.44 + force) + n - ahead * 0.25).normalized()
 		plume.initial_velocity_min = 0.55 + force * 1.5
 		plume.initial_velocity_max = 1.0 + force * 4.2
