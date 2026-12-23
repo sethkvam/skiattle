@@ -2,9 +2,9 @@
 # race the Admiral Way cross under the autopilot as three Godot processes on 127.0.0.1, each with Seattle loaded.
 #   1. The lobby on each, pressed as a player would: Ana hosts on skis, Ben (on the snowboard) and Cy (on skis) join by
 #      address; the roster reads all three on their profiles and only the host can start.
-#   2. Heat 1, all three to the line: each draws every other rider within DRAW_LIMIT_M of where that rider was 100 ms
-#      earlier, on the wall clock the three processes share, each physics frame taken at its beat (_beats()); all three
-#      hold the same finish order and times to the frame,
+#   2. Heat 1, all three to the line, each process stopped now and then as a busy machine stops one (STALLS): each draws
+#      every other rider within DRAW_LIMIT_M of where that rider was 100 ms earlier, on the wall clock the three processes
+#      share, each physics frame taken at its beat (_beats()); all three hold the same finish order and times to the frame,
 #      and each rider's own time is the frames the host took; and the bandwidth per rider, from ENet's counts.
 #   3. Heat 2, started by the host's Enter over heat 1's results: Cy quits the game QUIT_AT_S into it, and Ana and Ben ride
 #      on to the line, with Cy out, and agree on the order.
@@ -23,6 +23,13 @@ const QUIT_AT_S := 30.0      # s into heat 2 that Cy quits the game
 const DRAW_LIMIT_M := 0.5    # the task's: within this of where the rider was DELAY_S earlier
 const LIMIT_S := 840.0       # s each process may take, under validate.sh's 900
 const AROUND_JUMP_S := 0.1   # s either side of a put-back left out of the drawing check: the jump lands between snapshots
+# The stops in heat 1: who, at what race time (s), for how long (ms), each just before a state is due to be sent.
+#   120 ms, about the 118 ms the gate's Ben ran late on 2026-12-21 (task G19), leaves the others 70 ms past the last state
+#   they have. The riders do 14-16 m/s there on a fairly straight stretch: a figure held on that state came out 1.0 m off or
+#   more, and one that rides straight on 0.12 m at most.
+#   300 ms is more than the 8 frames (133 ms) Godot makes up, so Ben's race clock is behind for the rest of the heat. It
+#   comes just after the GO, under 1 m/s, so that what it measures is the heat after it and not the stop.
+const STALLS := [["Ben", 0.5, 300], ["Ana", 61.0, 120], ["Ben", 63.0, 120], ["Cy", 65.0, 120]]
 
 
 func _initialize() -> void:
@@ -73,6 +80,7 @@ func _player(o: Dictionary) -> int:
 	_who = o.name
 	Engine.max_fps = 120             # headless runs frames as fast as it can; a player's display paces them
 	Engine.physics_jitter_fix = 0.0  # each physics frame on the wall clock's beat, for the drawing check's truth
+	OS.delta_smoothing = false       # the same: headless calls its vsync on, so smoothing counts a short frame as a whole one
 	Scratch.saves()
 	var out := {"name": o.name, "role": o.role, "heats": [], "lobby": {}, "error": ""}
 	var scene: Node = load("res://seattle.tscn").instantiate()
@@ -102,18 +110,6 @@ func _player(o: Dictionary) -> int:
 		_say("FAIL: %s" % out.error)
 	_write(o.out, out)
 	return 0 if out.error == "" else 1
-
-
-## Each other rider's states taken, and those that never came: the gaps in their times, at SEND_HZ.
-static func _missed(net: Node) -> Dictionary:
-	var out := {}
-	for id in net.tracks:
-		var tr = net.tracks[id]
-		var miss := 0
-		for i in range(1, tr.size()):
-			miss += maxi(roundi((tr.time_of(i) - tr.time_of(i - 1)) * Net.SEND_HZ) - 1, 0)
-		out[str(id)] = [tr.size(), miss]
-	return out
 
 
 static func _row_of(net: Node, id: int) -> Dictionary:
@@ -183,9 +179,11 @@ func _lobby(ride: Node, net: Node, o: Dictionary, out: Dictionary) -> String:
 
 
 ## One heat: from its count to its results (or Cy's quit), with each physics frame's own position and the other riders'
-## figures as drawn, by race time, and the wall clock at each.
+## figures as drawn, by race time, the wall clock at each, and what _beats() needs: the process frame it ran in, the wall
+## clock as that began, and Godot's physics fraction in it.
 func _race(ride: Node, net: Node, o: Dictionary, k: int) -> Dictionary:
-	var h := {"heat": k + 1, "own": [], "drawn": {}, "autopilot_frames": 0, "frames": 0}
+	var h := {"heat": k + 1, "own": [], "drawn": {}, "autopilot_frames": 0, "frames": 0, "frame": -1, "began": 0.0, "stops": 0}
+	var stalls := STALLS.filter(func(st: Array) -> bool: return k == 0 and st[0] == o.name)
 	while not (net.heat_no == k + 1 and ride.mode == ride.net_ride and ride.state == ride.State.COUNT):
 		await physics_frame
 		if _late():
@@ -203,7 +201,7 @@ func _race(ride: Node, net: Node, o: Dictionary, k: int) -> Dictionary:
 	net.tick_hook = func() -> void:
 		var p: Vector3 = ride.rider.global_position
 		var w := Time.get_unix_time_from_system()
-		h.own.append([net.race_t, w, p.x, p.y, p.z])
+		h.own.append([net.race_t, w, p.x, p.y, p.z, h.frame, h.began, Engine.get_physics_interpolation_fraction()])
 		for id in ride.net_ride._figures:
 			var f: Node3D = ride.net_ride._figures[id]
 			if f.visible:
@@ -224,19 +222,23 @@ func _race(ride: Node, net: Node, o: Dictionary, k: int) -> Dictionary:
 	var t_go := Time.get_ticks_msec()
 	while ride.result_state != ride.Result.OVER and net.heat_no == k + 1:
 		await physics_frame
+		if h.frame != Engine.get_process_frames():
+			h.frame = Engine.get_process_frames()
+			h.began = Time.get_unix_time_from_system()
+		if h.stops < stalls.size() and net.race_t >= stalls[h.stops][1] and h.frames % Net.send_every() == 0:
+			OS.delay_msec(stalls[h.stops][2])
+			h.stops += 1
 		if o.quit and k == 1 and net.race_t >= QUIT_AT_S:
 			h.quit = true
 			h.quit_t = net.race_t
 			h.quit_wall = Time.get_unix_time_from_system()
 			net.tick_hook = Callable()
-			h.missed = _missed(net)
 			return h
 		if _late():
 			h.error = "heat %d never ended (%s)" % [k + 1, ride.hud.middle.text.replace("\n", " | ")]
 			net.tick_hook = Callable()
 			return h
 	net.tick_hook = Callable()
-	h.missed = _missed(net)
 	h.results = net.results.duplicate(true)
 	h.traffic = net.traffic.duplicate()
 	h.middle = ride.hud.middle.text
@@ -306,6 +308,8 @@ func _judge(players: Array) -> bool:
 	var one: Array = players.map(func(p): return p.heats[0])
 	ok = _check("all three rode it under the autopilot from the GO to the line, the lobby hidden: %s" % [one.map(func(h): return "%d of %d frames" % [h.autopilot_frames, h.frames])],
 			one.all(func(h): return h.lobby_hidden and h.frames > 0 and h.autopilot_frames == h.frames and h.get("finish_frames", -1) > 0)) and ok
+	ok = _check("each was stopped as a busy machine stops one: %s" % ", ".join(PackedStringArray(STALLS.map(func(st): return "%s for %d ms at %.1f s" % [st[0], st[2], st[1]]))),
+			one.reduce(func(n, h): return n + int(h.stops), 0) == STALLS.size()) and ok
 	ok = _drawing(players, 0) and ok
 	ok = _agree(players, one, [0, 1, 2]) and ok
 	_bandwidth(players, one)
@@ -335,18 +339,31 @@ static func _at(own: Array, keys: PackedFloat64Array, x: float) -> Vector3:
 	return Vector3(a[2], a[3], a[4]).lerp(Vector3(b[2], b[3], b[4]), f)
 
 
-## Each physics frame's beat: the wall time it stands for, which it runs at or after, never before. A process's frames
-## keep its beat but for the time Godot drops past 8 frames behind, which moves the beat on for good, so the beat at a
-## frame is its race time plus the least (wall - race time) over that frame and every one after it. A frame run late
-## (another process on the machine, a slow frame) is judged at its beat: the rider and the figures it draws then stand
-## for that moment alike, and the wall time it ran at would count its own lateness as an error of the drawing.
+## Each physics frame's beat: the wall time it was due at, which it runs at or after. By Godot's own count the last one of a
+## process frame was due the physics fraction of a step before the process frame began. That stays a fixed time ahead of the
+## race clock until Godot drops frames, which it does only in a process frame that ran max_physics_steps_per_frame of them;
+## from the last of those it is further ahead for good. So the least read between two such process frames is the beat of all
+## between them: the system can stop a process between Godot's reading of the clock and ours, which reads late and never
+## early. A frame run late (another process on the machine, a slow frame) is judged at its beat: the rider and the figures it
+## draws then stand for that moment alike, and the wall time it ran at would count its own lateness as an error of the
+## drawing.
 static func _beats(own: Array) -> PackedFloat64Array:
 	var out := PackedFloat64Array()
-	out.resize(own.size())
-	var least := INF
-	for i in range(own.size() - 1, -1, -1):
-		least = minf(least, own[i][1] - own[i][0])
-		out[i] = own[i][0] + least
+	var ahead := INF  # of the race clock, s
+	var i := 0
+	while i < own.size():
+		var n := 1  # the physics frames of this process frame
+		while i + n < own.size() and own[i + n][5] == own[i][5]:
+			n += 1
+		i += n
+		var last: Array = own[i - 1]
+		if n == Engine.max_physics_steps_per_frame and i > n:
+			while out.size() < i - 1:
+				out.append(own[out.size()][0] + ahead)
+			ahead = INF
+		ahead = minf(ahead, last[6] - last[7] / Engine.physics_ticks_per_second - last[0])
+	while out.size() < own.size():
+		out.append(own[out.size()][0] + ahead)
 	return out
 
 
@@ -358,11 +375,30 @@ static func _lag(own: Array, beats: PackedFloat64Array) -> float:
 	return worst
 
 
+## How much time Godot dropped in a process over the heat, s: how far its beat moved on.
+static func _dropped(own: Array, beats: PackedFloat64Array) -> float:
+	return (beats[-1] - own[-1][0]) - (beats[0] - own[0][0])
+
+
+## How many of a rider's states never reached the drawer: those sent by the wall time of a drawn frame less those taken by
+## then, at the least over the drawer's last second, so that one still on its way doesn't count.
+static func _lost(rows: Array, own: Array) -> int:
+	var sent := PackedFloat64Array()
+	for i in range(0, own.size(), Net.send_every()):
+		sent.append(own[i][1])
+	var least: int = rows.slice(-60).reduce(func(m: int, r: Array) -> int: return mini(m, sent.bsearch(r[1], false) - int(r[5])), sent.size())
+	return maxi(least, 0)
+
+
 ## Each drawer's figures of each other rider against where that rider was DELAY_S before, on the wall clock the processes
 ## share: each drawn frame at its beat b, against the rider at the moment its own frames' beats put at b - DELAY_S.
+## Time that Godot drops in the rider's process can't be known to the drawer until the next state comes. Past the newest
+## state it had, a figure is right anywhere from where the rider was to where it would have been had no time been dropped
+## since that state; the last line counts the frames where the two differ, and says how far those were from where it was.
 func _drawing(players: Array, k: int) -> bool:
 	var ok := true
 	var all_errs := PackedFloat32Array()
+	var unknown := PackedFloat32Array()
 	var beats := {}
 	var times := {}
 	for p in players:
@@ -392,7 +428,15 @@ func _drawing(players: Array, k: int) -> bool:
 				if jumps.any(func(j: float) -> bool: return absf(j - then) < AROUND_JUMP_S):
 					skipped += 1
 					continue
-				errs.append(Vector3(d[2], d[3], d[4]).distance_to(_at(sh.own, sb, then)))
+				var drawn := Vector3(d[2], d[3], d[4])
+				var was := _at(sh.own, sb, then)
+				var would := was
+				var newest := clampi((int(d[5]) - 1) * Net.send_every(), 0, sb.size() - 1)  # the frame that state was made in
+				if then > sb[newest]:
+					would = _at(sh.own, times[s.name], then - (sb[newest] - times[s.name][newest]))
+				if was.distance_to(would) > 0.05:
+					unknown.append(drawn.distance_to(was))
+				errs.append(drawn.distance_to(Geometry3D.get_closest_point_to_segment(drawn, was, would)))
 			errs.sort()
 			all_errs.append_array(errs)
 			var n := errs.size()
@@ -403,30 +447,24 @@ func _drawing(players: Array, k: int) -> bool:
 	all_errs.sort()
 	if all_errs.is_empty():
 		return _check("heat %d: some frames drawn to measure" % (k + 1), false)
-	var lags := players.filter(func(p): return beats.has(p.name)).map(func(p): return "%s %.0f ms" % [p.name, _lag(p.heats[k].own, beats[p.name]) * 1000.0])
+	var rode := players.filter(func(p): return beats.has(p.name))
+	var lags := rode.map(func(p): return "%s %.0f ms" % [p.name, _lag(p.heats[k].own, beats[p.name]) * 1000.0])
+	var drops := rode.map(func(p): return "%s %.0f ms" % [p.name, _dropped(p.heats[k].own, beats[p.name]) * 1000.0])
 	var got := PackedStringArray()
-	for r in players:
-		if r.heats.size() > k:
-			for id in r.heats[k].drawn:
-				var rows: Array = r.heats[k].drawn[id]
-				if not rows.is_empty():
-					var m: Array = r.heats[k].get("missed", {}).get(id, [rows[-1][5], -1])
-					got.append("%s %d of %s's, %s lost (at most %.0f ms without a new one)" % [r.name, int(m[0]), _name_of(players, int(id)),
-							str(int(m[1])) if m[1] >= 0 else "?", _held_ms(rows)])
+	for r in rode:
+		for s in rode:
+			var rows: Array = r.heats[k].drawn.get(str(int(s.heats[k].me)), [])
+			if not rows.is_empty():
+				got.append("%s %d of %s's, %d lost (at most %.0f ms without a new one)" % [r.name, int(rows[-1][5]), s.name,
+						_lost(rows, s.heats[k].own), _held_ms(rows)])
 	var thr := players.filter(func(p): return p.heats.size() > k and not p.heats[k].get("throttle", []).is_empty()).map(func(p):
 			return "%s %d" % [p.name, p.heats[k].throttle.reduce(func(m, row): return mini(m, row.slice(1).min() if row.size() > 1 else 32), 32)])
 	print("    heat %d: states taken: %s; ENet's throttle at least (of 32): %s" % [k + 1, ", ".join(got), ", ".join(PackedStringArray(thr))])
-	print("    heat %d, all pairs: %d frames, median %.3f m, 99th %.3f m, worst %.3f m; a frame run behind its beat at worst: %s"
-			% [k + 1, all_errs.size(), all_errs[all_errs.size() / 2], all_errs[all_errs.size() * 99 / 100], all_errs[-1], ", ".join(PackedStringArray(lags))])
+	print("    heat %d, all pairs: %d frames, median %.3f m, 99th %.3f m, worst %.3f m; a frame run behind its beat at worst: %s; time Godot dropped: %s, not known yet at %d frames, at most %.3f m from where the rider was"
+			% [k + 1, all_errs.size(), all_errs[all_errs.size() / 2], all_errs[all_errs.size() * 99 / 100], all_errs[-1],
+				", ".join(PackedStringArray(lags)), ", ".join(PackedStringArray(drops)), unknown.size(),
+				Array(unknown).max() if unknown.size() else 0.0])
 	return ok
-
-
-static func _name_of(players: Array, id: int) -> String:
-	for p in players:
-		for h in p.heats:
-			if int(h.get("me", 0)) == id:
-				return p.name
-	return str(id)
 
 
 ## The longest a figure went without a new state, ms: the race time between the frames either side of a stretch with the
