@@ -15,6 +15,7 @@ extends RefCounted
 ## prone and 115 mm standing hit circles).
 
 const Course = preload("res://scripts/course.gd")
+const Look = preload("res://scripts/look.gd")
 
 ## Number of shots and targets per shooting bout.
 const SHOTS := 5
@@ -535,7 +536,5 @@ static func _box(size: Vector3) -> BoxMesh:
 	return b
 
 
-static func _paint(c: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	return m
+static func _paint(c: Color) -> Material:
+	return Look.plain(c)

@@ -194,6 +194,7 @@ func release() -> void:
 
 func _enter_tree() -> void:
 	process_priority = 100  # after the cameras have moved
+	RenderingServer.frame_pre_draw.connect(_turn_dither)
 	_map = get_parent()
 	_world = _world_of(_map)
 	_sun = _map.get_node_or_null("Sun") as DirectionalLight3D
@@ -208,6 +209,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	RenderingServer.frame_pre_draw.disconnect(_turn_dither)
 	held = false
 	apply("day", false)
 	if _built != null and is_instance_valid(_world):
@@ -219,6 +221,14 @@ func _exit_tree() -> void:
 
 func _process(_delta: float) -> void:
 	_follow_camera()
+
+
+# Before each frame, in a paused game too. Trees change from one drawing to the next through a dither. Where frames are
+# averaged it moves, and blends.
+func _turn_dither() -> void:
+	var view := get_viewport()
+	var averaged := view.use_taa or view.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2
+	RenderingServer.global_shader_parameter_set(&"dither_turn", float(Engine.get_frames_drawn() % 64) if averaged else 0.0)
 
 
 static func _world_of(root: Node) -> WorldEnvironment:
@@ -286,6 +296,10 @@ func _sky(to: String) -> Sky:
 	var balance: Vector3 = look.get("balance", Vector3.ONE)
 	var level := Vector3(facts.mean[0], facts.mean[1], facts.mean[2]) * float(look.sky) * balance
 	RenderingServer.global_shader_parameter_set(&"skylight", level)
+	var rim := PackedVector3Array()
+	for c in _rim(look):
+		rim.append(Vector3(c.r, c.g, c.b))
+	on.set_shader_parameter("rim", rim)
 	on.set_shader_parameter("energy", look.sky)
 	on.set_shader_parameter("turn", atan2(sun.x, -sun.z))
 	on.set_shader_parameter("toward_sun", sun)
@@ -302,7 +316,6 @@ func _light_air(to: String, lens: Dictionary) -> void:
 	var full: bool = lens.get("air", false) and Lens.works()
 	_env.fog_enabled = not full
 	var look := _look(to)
-	var facts: Dictionary = _facts()[look.photo]
 	var sun := toward_sun(to)
 	var up: bool = look.sun.get("visible", true)
 	var effects: Array[CompositorEffect] = []
@@ -321,16 +334,22 @@ func _light_air(to: String, lens: Dictionary) -> void:
 		effect.sun_colour = look.sun.get("light_color", Color.BLACK) * (float(look.sun.get("light_energy", 0.0)) if up else 0.0)
 		effect.haze_per_m = look.haze
 		effect.air_per_m = look.air
-		var rim := PackedColorArray()
-		for c in facts.horizon:
-			rim.append(Color(c[0], c[1], c[2]) * float(look.sky))
-		effect.rim = rim
+		effect.rim = _rim(look)
 	if effects.is_empty():
 		_world.compositor = null
 	else:
 		if _world.compositor == null:
 			_world.compositor = Compositor.new()
 		_world.compositor.compositor_effects = effects
+
+
+# The colour of the haze round the horizon, 32 of them clockwise from the sun: what the sky and the air (scripts/lens.gd)
+# both fade into.
+func _rim(look: Dictionary) -> PackedColorArray:
+	var out := PackedColorArray()
+	for c in _facts()[look.photo].horizon:
+		out.append(Color(c[0], c[1], c[2]) * float(look.sky))
+	return out
 
 
 # What pipeline/58_skies.py wrote down about each picture.

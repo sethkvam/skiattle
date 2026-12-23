@@ -16,6 +16,8 @@ extends Node
 ## Emitted after a bus trip finishes loading and switching to the destination map with key `key`.
 signal travelled(key: String)
 
+const Look = preload("res://scripts/look.gd")
+
 ## Resource path to the JSON file defining bus routes and the Seattle scene path.
 const BUSES := "res://resorts/buses.json"
 ## Horizontal boarding radius in metres around a bus stop sign.
@@ -315,8 +317,7 @@ func _sign(p: Vector3, r: Dictionary, here := []) -> Node3D:
 	var s := Node3D.new()
 	s.name = "BusStop_%s" % String(r.key)
 	s.position = p
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = SIGN_RGB
+	var mat := Look.plain(SIGN_RGB, {"roughness": 0.45, "grain_amount": 0.4})
 	var post := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.05

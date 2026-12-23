@@ -101,6 +101,16 @@ resort-runs: ## the ski areas' lodges and runs on the ground on disk, then their
 	$(IMPORT)
 	$(RESORT_SCENES)
 
+# Their pictures are in git, so a checkout has them: this is for a change to one of the steps. The first run fetches the sources
+# into data/look (360 MB, Poly Haven, CC0), and the last step photographs the crowns in Godot, on a display.
+look: ## the photographed skies, scanned surfaces, boughs and far trees (task V18; ~3 min once fetched)
+	cd pipeline && $(PY) 58_skies.py
+	cd pipeline && $(PY) -I 59_surfaces.py
+	cd pipeline && $(PY) -I 60_sprays.py
+	$(IMPORT)
+	cd pipeline && $(PY) 61_far_trees.py
+	$(IMPORT)
+
 osm: ## the ski areas' OSM again from Overpass (it can move the runs, so resorts skips it)
 	cd pipeline && $(PY) r10_osm.py $(AREAS)
 

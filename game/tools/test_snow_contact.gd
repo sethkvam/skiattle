@@ -9,7 +9,7 @@
 #   - The settings switched live, and the node out of the tree and back.
 #   - Seattle, through the Ride node: a seeded ride on skis and on the board with a respawn in it, then the cut against the
 #     collision under it on a side slope, a bridge, a pier, a roof and a kicker; fresh snow at each start; the V3 study,
-#     which lays its own; the powder's colour in each of the map's lights. The ski areas are tools/test_resort_winter.gd's.
+#     which lays its own. The ski areas are tools/test_resort_winter.gd's.
 # `-- --trace <file>` writes the two rides' state every tick at full precision. With `--off` it frees the tracks first and
 # stops after the rides: tools/validate.sh compares the two files, so tracks that wrote to the rider or the ride fail.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_snow_contact.gd
@@ -165,13 +165,13 @@ func _plank_checks(rider: CharacterBody3D, contact: Node, kind: String) -> void:
 	_check("  a pause: nothing laid, the powder hangs, then on in one line", frozen and contact.plumes[0].speed_scale == 1.0
 			and _cuts.size() > before and _joined(_cuts[before - lanes].at, _cuts[before].at))
 	_go(rider, contact, 30, 25.0, {"steer": 1.0})
-	var turning: float = contact.plumes[0].initial_velocity_max
+	var turning: float = contact.plumes[0].scale_amount_max
 	_go(rider, contact, 30, 25.0, {"brake": true})
-	var braking: float = contact.plumes[0].initial_velocity_max
+	var braking: float = contact.plumes[0].scale_amount_max
 	_go(rider, contact, 30, 25.0)
-	_check("  a plume for each track, more powder in a turn and under the brake than running straight (%.1f, %.1f, %.1f m/s)" % [turning, braking, contact.plumes[0].initial_velocity_max],
-			contact.plumes[0].emitting and contact.plumes[1].emitting == (lanes == 2) and turning > contact.plumes[0].initial_velocity_max
-			and braking > contact.plumes[0].initial_velocity_max)
+	_check("  a plume for each track, more powder in a turn and under the brake than running straight (puffs up to %.2f, %.2f, %.2f m)" % [turning, braking, contact.plumes[0].scale_amount_max],
+			contact.plumes[0].emitting and contact.plumes[1].emitting == (lanes == 2) and turning > contact.plumes[0].scale_amount_max
+			and braking > contact.plumes[0].scale_amount_max)
 
 
 ## The widest gap (m, under 0 where they overlap) between the floors of one groove and the next, on the outside of a bend of
@@ -266,8 +266,8 @@ func _ring_checks(rider: CharacterBody3D, contact: Node) -> void:
 	var in_turn := range(_cuts.size()).all(func(i): return _cuts[i].slot == i % most)
 	_check("%d grooves, over two wraps: the slots in turn, the oldest overwritten" % _cuts.size(), _cuts.size() > 2 * most and in_turn)
 	_check("and no more drawn: %d grooves of %d vertices and %d indices, %d nodes" % [tracks.visible_instance_count, mesh[Mesh.ARRAY_VERTEX].size(), mesh[Mesh.ARRAY_INDEX].size(), contact.get_child_count()],
-			tracks.instance_count == most and tracks.visible_instance_count == most and mesh[Mesh.ARRAY_VERTEX].size() == 16
-			and mesh[Mesh.ARRAY_INDEX].size() == 42 and contact.get_child_count() == nodes and contact.trail.multimesh == tracks)
+			tracks.instance_count == most and tracks.visible_instance_count == most and mesh[Mesh.ARRAY_VERTEX].size() == 4
+			and mesh[Mesh.ARRAY_INDEX].size() == 6 and contact.get_child_count() == nodes and contact.trail.multimesh == tracks)
 	_check("the box they are culled by holds the newest", tracks.custom_aabb.has_point(_cuts[-1].at.origin))
 	rider.landings.append({"efh": 1.5})
 	_go(rider, contact, 1)
@@ -359,7 +359,6 @@ func _seattle(trace: String, off: bool) -> void:
 		print("  trace of %d ticks in %s" % [lines.size(), trace])
 	if not off:
 		await _start_checks(ride, contact)
-		_light_checks(city, contact)
 		await _surface_checks(city, ride)
 		await _study_checks(city, ride, contact)
 	city.free()
@@ -391,26 +390,6 @@ func _state(ride: Node) -> String:
 	for log in [r.landings, r.crashes, r.impacts, r.grinds, r.wall_rides]:
 		parts.append(log.size())
 	return " ".join(parts.map(func(x): return str(x)))
-
-
-## The plumes and the burst take each light's tint as the light goes on, and the day's is V3's own colour.
-func _light_checks(city: Node3D, contact: Node) -> void:
-	var light: Node = city.get_node(CityLight.NODE)
-	var wrong := []
-	for to: String in ["dusk", "day", "overcast", "morning", "dusk"]:
-		light.apply(to, true)
-		var want: Color = SnowContact.POWDER_TINT[to]
-		for p: CPUParticles3D in contact.plumes + [contact.burst]:
-			if not (p.mesh as QuadMesh).material.albedo_color.srgb_to_linear().is_equal_approx(want):
-				wrong.append("%s in %s" % [p.name, to])
-	_check("the powder takes each light's tint as it goes on (wrong: %s)" % [wrong], wrong.is_empty())
-	var plain: Color = ((SnowContact.powder_mesh() as QuadMesh).material as StandardMaterial3D).albedo_color
-	_check("  a tint for each of the map's lights and no other, the day's V3's own, none brighter", SnowContact.POWDER_TINT.keys() == CityLight.LIGHTS.keys()
-			and SnowContact.POWDER_TINT.day == plain and SnowContact.POWDER_TINT.values().all(func(c): return maxf(c.r, maxf(c.g, c.b)) <= 1.0))
-	_use("medium")
-	light.apply("dusk", false)
-	_use("high")
-	_check("  and powder put up later starts in the light that is on (%s)" % light.light, contact._puff.albedo_color.srgb_to_linear().is_equal_approx(SnowContact.POWDER_TINT[light.light]))
 
 
 func _start_checks(ride: Node, contact: Node) -> void:

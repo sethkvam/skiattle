@@ -14,6 +14,7 @@ const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
 const Look = preload("res://scripts/look.gd")
+const Lodges = preload("res://scripts/lodges.gd")
 
 ## Maximum visibility range in metres for tree multimesh instances before fading out.
 const TREE_RANGE := 2600.0
@@ -37,6 +38,10 @@ func _ready() -> void:
 			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
+			if String(mi.name).begins_with("lodges"):
+				Lodges.dress(mi, painted)
+			elif String(mi.name).begins_with("lift_towers"):
+				Lodges.dress_lifts(mi, painted)
 	WinterTrees.dress($Trees)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
 		mmi.visibility_range_end = TREE_RANGE

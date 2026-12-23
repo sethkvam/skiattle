@@ -22,6 +22,7 @@ extends RefCounted
 ##     grinding) latch the key dead until released so the player must press again.
 
 const Self = preload("res://scripts/web.gd")
+const Look = preload("res://scripts/look.gd")
 
 ## Maximum web shot length (m), tuned so a 45 deg ground shot reaches Husky Stadium's 90 m roof.
 const REACH := 130.0
@@ -258,9 +259,7 @@ class View extends Node3D:
 
 	func _ready() -> void:
 		top_level = true
-		var white := StandardMaterial3D.new()
-		white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		white.albedo_color = Color(0.96, 0.97, 1.0)
+		var white := Look.plain(Color(0.96, 0.97, 1.0), {"roughness": 0.4, "grain_amount": 0.0})
 		var cord := CylinderMesh.new()
 		cord.top_radius = 0.035
 		cord.bottom_radius = 0.035

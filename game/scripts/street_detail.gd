@@ -17,6 +17,7 @@ extends Node3D
 const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const FacadeLayout = preload("res://scripts/facade_layout.gd")
+const Look = preload("res://scripts/look.gd")
 const Kits = preload("res://scripts/street_kits.gd")
 
 ## Node name given by `attach()`, under the `VisualCells` node, and the provider's name there.
@@ -253,10 +254,7 @@ static func _runs(root: Node) -> Array[PackedVector2Array]:
 
 
 func _make_meshes() -> void:
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.vertex_color_is_srgb = true
-	paint.roughness = 0.85
+	var paint := Look.painted({"roughness": 0.7, "snow": 1.0})
 	_glass = ShaderMaterial.new()
 	_glass.shader = load("res://shaders/street_glass.gdshader")
 	var snow := ShaderMaterial.new()
