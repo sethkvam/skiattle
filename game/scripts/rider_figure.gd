@@ -62,7 +62,8 @@ class Pose:
 	var air_s := 0.0
 	## Forward flip pitch angle while airborne in radians, positive pitching forward.
 	var air_pitch := 0.0
-	## Active spin input or direction while airborne.
+	## Spin input from -1 (left) to +1 (right). Airborne it turns the rider; on snow while a jump charges, the shoulders and
+	## arms wind up against it.
 	var spin := 0.0
 	## Active flip input while airborne.
 	var flip := 0.0
@@ -186,6 +187,22 @@ const SAT_PELVIS := 0.25
 const DECK_SLIDE := 1.1
 ## Half stance width in meters between ankles when walking on foot.
 const WALK_FEET := 0.12
+## Half the spacing between the skis' centre lines on snow (m): 35 cm apart, a little over the 33 cm between the hip
+## joints. snow_contact.gd lays its two grooves at the same.
+const SKI_X := 0.175
+## The same in the air and just after a landing (m): 40 cm, a wider base to come down on.
+const SKI_X_AIR := 0.20
+## How far ahead of the outside ski the inside one runs at [constant EDGE_MAX] (m).
+const TIP_LEAD := 0.14
+## How far beyond its ski's centre line a safety grab's hand takes the outside edge (m).
+const SAFETY_OUT := 0.06
+## How far the shoulders and arms wind up against a spin while a jump charges with a spin key held (rad, at full charge).
+const WINDUP := 0.9
+## The extra twist the other way, into the spin, as they whip through off the lip (rad), gone by [constant WHIP_S] s.
+const WHIP := 0.6
+const WHIP_S := 0.35
+## Seconds a grab is held to reach its full tweak.
+const TWEAK_S := 1.2
 ## Vertical height in meters from pack anchor ([constant CARRY_Y]) to the crossed tips of an A-frame ski carry.
 const A_TOP := 1.10
 ## Lateral offset in meters for each ski tail in an A-frame back carry.
@@ -204,7 +221,7 @@ enum {
 	PLANK_LIFT, PLANK_PITCH, PLANK_YAW, WEDGE, FOOT_LIFT, FOOT_PITCH, KNEE_DOWN,
 	HAND_LX, HAND_LY, HAND_LZ, HAND_RX, HAND_RY, HAND_RZ, ELBOW_DOWN, POLE_ANGLE,
 	RIG_X, RIG_Y, RIG_Z, STRIDE, FOOT_LY, FOOT_LZ, FOOT_RY, FOOT_RZ,
-	PLANK_FLAT, KNEE_UP, DECK_OUT, NUMBERS,
+	PLANK_FLAT, KNEE_UP, DECK_OUT, PLANK_ROLL, SKI_HALF, CARVE, CROSS, NUMBERS,
 }
 
 ## Active rider profile resource driving equipment geometry, stance, and colors.
@@ -256,6 +273,8 @@ var _was_fallen := false
 var _getup := 0.0           # remaining get-up animation time in seconds
 var _last_air := 0.0
 var _absorb := 0.0          # landing compression weight, 1.0 on touchdown and decaying over time
+var _grab_s := 0.0          # seconds the grab under way has been held
+var _grab_was := ""         # the grab held at the last pose
 var _torso_yaw := 0.0       # chest yaw relative to plank nose for the current frame
 var _hips_yaw := 0.0        # pelvis yaw relative to plank nose for the current frame
 var _look_yaw := 0.0        # head yaw relative to chest looking along travel direction
@@ -300,7 +319,7 @@ func build(prof: Resource, radius: float) -> void:
 			_part(_plank, _box(Vector3(0.01, 0.004, 1.40)), _paint(Color(0.10, 0.12, 0.18)), Vector3(0.0, 0.031, 0.0))
 	else:
 		var size: Vector2 = profile.plank_size
-		for x in [-0.13, 0.13]:
+		for x in [-SKI_X, SKI_X]:
 			var ski := Node3D.new()
 			ski.position.x = x
 			_plank.add_child(ski)
@@ -334,7 +353,7 @@ func _build_skin(ski: Node3D, size: Vector2) -> void:
 # Computes the resting ankle offset and yaw on the plank for one foot (-1 left, +1 right).
 func _rest_foot(side: float, top: float) -> void:
 	var yaw := 0.0
-	var at := Vector3(side * 0.13, top + ANKLE_Y, 0.0)
+	var at := Vector3(side * SKI_X, top + ANKLE_Y, 0.0)
 	if profile.stance != 0:
 		var front: bool = side * profile.stance < 0.0
 		var z: float = 0.22 if _shape == "snowskate" else 0.28
@@ -453,6 +472,8 @@ func reset() -> void:
 	_was_fallen = false
 	_absorb = 0.0
 	_last_air = 0.0
+	_grab_s = 0.0
+	_grab_was = ""
 	_snap_next = true
 
 
@@ -476,7 +497,9 @@ func _physics_process(delta: float) -> void:
 	if _posed_on == Engine.get_physics_frames() or _unposed > 30:  # 30 frames finish any blend
 		return
 	var unposed := _unposed + 1
+	var held_s := _grab_s
 	pose(_last, delta)
+	_grab_s = held_s  # a paused rider's grab grows no further
 	_posed_on = -1
 	_unposed = unposed
 
@@ -492,6 +515,9 @@ func pose(p: Pose, delta: float) -> void:
 	if _snap_next:  # honor reset() even if it occurred while hidden
 		delta = 1.0
 		_snap_next = false
+	var held := "" if p.on_snow else p.grab_name
+	_grab_s = _grab_s + delta if held != "" and held == _grab_was else 0.0
+	_grab_was = held
 	var right := _place_root(p, delta)
 	_choose(p, delta, right)
 	var k := 1.0 - exp(-delta * BLEND_RATE)
@@ -637,6 +663,7 @@ func _stand(w: PackedFloat64Array) -> void:
 	w[SPINE_YAW] = _torso_yaw - _hips_yaw
 	w[HEAD_YAW] = _look_yaw
 	w[POLE_ANGLE] = 0.5
+	w[SKI_HALF] = SKI_X
 	_at(w, 0.90 if profile.stance == 0 else 0.87, 0.06, 0.25, 0.10)
 	if profile.stance == 0:
 		_hands(w, 0.30, 1.02, 0.27)
@@ -690,6 +717,7 @@ func _choose(p: Pose, delta: float, right: Vector3) -> void:
 	if p.rope_up != Vector3.ZERO and not (_prone or p.fallen or p.grinding or p.wall_riding):
 		_on_the_web(w, p)
 	w[PELVIS_Y] -= 0.16 * _absorb if not _prone else 0.0
+	w[SKI_HALF] = lerpf(w[SKI_HALF], SKI_X_AIR, _absorb)  # a wider base under a landing
 
 
 # Upright touring stride on climbing skins, sliding alternate skis forward with opposing arm swing.
@@ -729,6 +757,7 @@ func _on_foot(w: PackedFloat64Array, p: Pose) -> void:
 
 
 func _in_air(w: PackedFloat64Array, p: Pose) -> void:
+	w[SKI_HALF] = SKI_X_AIR
 	if p.grab_name != "":
 		_grabbing(w, p)
 	elif p.flip != 0.0:
@@ -744,6 +773,9 @@ func _in_air(w: PackedFloat64Array, p: Pose) -> void:
 		_hands(w, 0.42, 1.12, 0.12)
 		w[POLE_ANGLE] = 1.0
 	w[SPINE_YAW] -= p.spin * 0.45  # shoulders lead the spin
+	if p.popped and p.air_s < WHIP_S and p.grab_name == "" and _shape != "snowskate":
+		# Off the lip the arms swing through into the spin, out of any wind-up, and settle by WHIP_S.
+		_twist(w, -p.spin * WHIP * (1.0 - smoothstep(EXTEND_S / 2.0, WHIP_S, p.air_s)))
 	if _deck and p.deck_turning:
 		# Lift the deck clear of the snow and raise the feet above it while it flips or spins.
 		w[PLANK_LIFT] = DECK_LIFT
@@ -776,18 +808,19 @@ func grab_point(grab: String) -> Array:
 	var stance: int = profile.stance
 	var back_hand := -1.0 if stance < 0 else 1.0
 	var half: float = GRAB_HALF[_shape]
-	var on_ski := 0.13 if stance == 0 else 0.0
+	var on_ski := SKI_X if stance == 0 else 0.0
 	if grab == profile.grab_tuck:
 		var hand := back_hand if stance == 0 else -back_hand
 		return [hand, Vector3(hand * on_ski, 0.03, -half)]
 	if grab == profile.grab_brake:
 		return [back_hand, Vector3(back_hand * on_ski, 0.03, half)]
 	if stance == 0:
-		return [back_hand, Vector3(back_hand * 0.19, 0.03, 0.05)]
+		return [back_hand, Vector3(back_hand * (SKI_X + SAFETY_OUT), 0.03, 0.05)]
 	return [back_hand, Vector3(stance * 0.125, 0.03, 0.05)]
 
 
-# Tucks the knees, pitches the plank to meet the grabbing hand, and extends the opposite arm for balance.
+# Tucks the knees, pitches the plank to meet the grabbing hand, and extends the opposite arm for balance. Held on, the
+# grab grows into a tweak (not on a deck): see _tweak().
 func _grabbing(w: PackedFloat64Array, p: Pose) -> void:
 	var tip: float = GRAB_TIP[_shape]
 	if p.grab_name == profile.grab_tuck:
@@ -801,14 +834,47 @@ func _grabbing(w: PackedFloat64Array, p: Pose) -> void:
 	else:
 		w[PLANK_LIFT] = 0.25
 		_at(w, 0.60, 0.15, 0.75, 0.45)
-	var hold := grab_point(p.grab_name)
-	var side: float = hold[0]
+	var side: float = grab_point(p.grab_name)[0]
+	var tweak := 0.0 if _shape == "snowskate" else smoothstep(0.0, TWEAK_S, _grab_s)
+	_tweak(w, p.grab_name, tweak)
 	if p.grab_name == profile.grab_brake:
 		w[SPINE_YAW] += side * -0.4  # open the shoulder back toward the tail
-	_hand(w, -side, 0.48, 1.05, 0.12)
+	_hand(w, -side, 0.48 + 0.18 * tweak, 1.05 + 0.28 * tweak, 0.12 - 0.20 * tweak)  # thrown wide as it grows
 	w[POLE_ANGLE] = 1.1
-	var plank := Transform3D(Basis.from_euler(Vector3(w[PLANK_PITCH], w[PLANK_YAW], 0.0)), Vector3(0.0, w[PLANK_LIFT], 0.0))
-	_hand_at(w, side, plank * (hold[1] as Vector3))
+	var plank := Transform3D(Basis.from_euler(Vector3(w[PLANK_PITCH], w[PLANK_YAW], w[PLANK_ROLL])), Vector3(0.0, w[PLANK_LIFT], 0.0))
+	_hand_at(w, side, plank * _grip(p.grab_name, w))
+
+
+# How a held grab grows, `t` from 0 to 1: the knees fold a little further and the planks move under the hand. Skis
+# cross on a tip grab. Otherwise the plank swings out sideways, tipping further on a tail grab and rolling on a safety
+# or an indy.
+func _tweak(w: PackedFloat64Array, grab: String, t: float) -> void:
+	var fold := 1.0 if grab == profile.grab_tuck or grab == profile.grab_brake else 0.6  # a safety or indy is deep already
+	# The grabs' knees are at 144 to 149° before any tweak, so the plank comes up only a little more: 155° at most.
+	w[PLANK_LIFT] += 0.05 * fold * t
+	w[PELVIS_Y] -= 0.03 * fold * t
+	var mirror := -1.0 if profile.stance < 0 else 1.0
+	if grab == profile.grab_tuck:
+		if _skis.is_empty():
+			w[PLANK_YAW] = -0.45 * mirror * t
+		else:
+			w[CROSS] = 0.35 * t
+	elif grab == profile.grab_brake:
+		w[PLANK_YAW] = 0.45 * mirror * t
+		w[PLANK_PITCH] -= 0.15 * t
+	else:
+		w[PLANK_ROLL] = 0.30 * mirror * t
+		w[PLANK_YAW] = 0.35 * mirror * t
+
+
+# The plank-space spot a grab's hand holds for the channel values `s`, carried with its ski where the skis have moved.
+func _grip(grab: String, s: PackedFloat64Array) -> Vector3:
+	var hold := grab_point(grab)
+	var at: Vector3 = hold[1]
+	if _skis.is_empty():
+		return at
+	var i := 0 if hold[0] < 0.0 else 1  # on skis the hand holds its own side's ski
+	return _ski_xf(i, s) * (at - Vector3(SKI_X if i == 1 else -SKI_X, 0.0, 0.0))
 
 
 func _on_snow(w: PackedFloat64Array, p: Pose, right: Vector3) -> void:
@@ -819,17 +885,35 @@ func _on_snow(w: PackedFloat64Array, p: Pose, right: Vector3) -> void:
 		_at(w, lerpf(0.82, 0.60, c), lerpf(0.08, 0.18, c), lerpf(0.35, 0.65, c), lerpf(0.10, 0.30, c))
 		_hands(w, 0.30, lerpf(0.95, 0.75, c), lerpf(0.10, -0.22, c))
 		w[POLE_ANGLE] = 1.0
+		if p.spin != 0.0 and _shape != "snowskate":
+			_twist(w, p.spin * WINDUP * lerpf(0.5, 1.0, c))  # wound up against the spin to come
 	elif p.manual:
 		_manual(w, p)
 	elif p.tuck and v > profile.skate_max:
 		_tucked(w)
 	elif skid > 0.0:
 		_skidding(w, p, right, skid)
-	# Lower the hips and angulate the upper body upright during a carve.
-	var over := absf(_lean) / EDGE_MAX
-	w[PELVIS_Y] -= 0.06 * over
-	w[PELVIS_X] -= signf(_lean) * 0.05 * over * cos(_hips_yaw)
+	# Angulate the upper body upright during a carve. On a board the hips give. On skis both stay on the snow under the
+	# lean (_ski_xf): the inside leg folds up, the hips high enough to leave it room, and the outside one stays long.
+	if _skis.is_empty():
+		var over := absf(_lean) / EDGE_MAX
+		w[PELVIS_Y] -= 0.06 * over
+		w[PELVIS_X] -= signf(_lean) * 0.05 * over * cos(_hips_yaw)
+	else:
+		w[CARVE] = 1.0
+		w[PELVIS_Y] = maxf(w[PELVIS_Y], 2.0 * SKI_X * sin(minf(absf(_lean), EDGE_MAX)) + 0.50)
 	_counter_lean(w, _lean * 0.35)
+
+
+# Turns the shoulders and both hands about the spine by `a` rad (positive to the left), the head held back toward where
+# it looked.
+func _twist(w: PackedFloat64Array, a: float) -> void:
+	w[SPINE_YAW] += a
+	w[HEAD_YAW] -= a * 0.7
+	var pivot := Vector3(w[PELVIS_X], 0.0, w[PELVIS_Z])
+	for side in [-1.0, 1.0]:
+		var i := HAND_LX if side < 0.0 else HAND_RX
+		_hand_at(w, side, (Vector3(w[i], w[i + 1], w[i + 2]) - pivot).rotated(Vector3.UP, a) + pivot)
 
 
 func _tucked(w: PackedFloat64Array) -> void:
@@ -965,11 +1049,14 @@ func _pelvis_transform(s: PackedFloat64Array) -> Transform3D:
 # Applies blended channel values to the rig, plank, spine, neck, snowskate deck, and two-bone limb IK.
 func _apply(p: Pose) -> void:
 	var s := _now
-	_rig.position = Vector3(s[RIG_X], s[RIG_Y], s[RIG_Z])
+	# The outside ski of a carve stays on the snow (_ski_xf): the rig moves out and down with it.
+	var lean := clampf(_lean, -EDGE_MAX, EDGE_MAX)
+	var carve := Vector3(signf(lean) * (1.0 - cos(lean)), -sin(absf(lean)), 0.0) * s[SKI_HALF] * s[CARVE]
+	_rig.position = Vector3(s[RIG_X], s[RIG_Y], s[RIG_Z]) + carve
 	_rig.rotation = Vector3(0.0, (PI if p.riding_switch else 0.0) + _yaw_ease, 0.0)
 	_plank.position = Vector3(0.0, s[PLANK_LIFT], 0.0)
 	# Flatten the plank back onto the snow during a heelside fall, accounting for switch rig rotation.
-	_plank.rotation = Vector3(s[PLANK_PITCH], s[PLANK_YAW], _lean * s[PLANK_FLAT] * (-1.0 if p.riding_switch else 1.0))
+	_plank.rotation = Vector3(s[PLANK_PITCH], s[PLANK_YAW], _lean * s[PLANK_FLAT] * (-1.0 if p.riding_switch else 1.0) + s[PLANK_ROLL])
 	var plank_xf := _plank.transform
 	var pelvis_xf := _pelvis_transform(s)
 	_pelvis.transform = pelvis_xf
@@ -988,15 +1075,37 @@ func _apply(p: Pose) -> void:
 		_arm(i, side, s, spine_xf)
 
 
+# Where ski `i` (0 the left, 1 the right) lies in plank space for the channel values `s`: its half of the spacing out,
+# yawed in by the wedge or crossed over by a tweak, slid by a skinning stride. Carving, both stay on the snow under the
+# leaning body: the one inside the turn is drawn up and in and runs ahead, and _apply() moves the rig out and down.
+# That takes plank x to be the figure's x, which holds since no skis ride switch (rider_profile.gd's rides_switch).
+func _ski_xf(i: int, s: PackedFloat64Array) -> Transform3D:
+	var side := -1.0 if i == 0 else 1.0
+	var at := Vector3(side * (s[SKI_HALF] + s[WEDGE] * 0.4), side * s[CROSS] * 0.12, side * s[STRIDE])
+	var lean := clampf(_lean, -EDGE_MAX, EDGE_MAX)
+	if side * lean > 0.0:
+		var half := s[SKI_HALF]
+		at += Vector3(-2.0 * side * half * (1.0 - cos(lean)), 2.0 * half * sin(absf(lean)), -TIP_LEAD * absf(lean) / EDGE_MAX) * s[CARVE]
+	return Transform3D(Basis(Vector3.UP, side * (s[WEDGE] + s[CROSS])), at)
+
+
+# Where ankle `i` rests in plank space: on its ski, or on the board's or deck's bindings.
+func _sole(i: int, s: PackedFloat64Array) -> Vector3:
+	if not _skis.is_empty():
+		return _ski_xf(i, s) * Vector3(0.0, _top + ANKLE_Y, BOOT_BACK)
+	return _foot_rest[i] + Vector3(0.0, 0.0, (-1.0 if i == 0 else 1.0) * s[STRIDE])
+
+
 # Solves two-bone leg IK from hip to ankle on the plank, or under the hip when walking on foot.
 func _leg(i: int, side: float, s: PackedFloat64Array, plank_xf: Transform3D, pelvis_xf: Transform3D, on_foot: bool, sky: Vector3) -> void:
-	var wedge := s[WEDGE] * side
 	if not _skis.is_empty():
-		_skis[i].rotation = Vector3(0.0, wedge, 0.0)
-		_skis[i].position = Vector3(side * (0.13 + s[WEDGE] * 0.4), 0.0, side * s[STRIDE])
-	var at := Vector3(side * WALK_FEET, ANKLE_Y, BOOT_BACK) if on_foot else _foot_rest[i]
-	var rest := at + Vector3(side * s[WEDGE] * 0.4, s[FOOT_LIFT] + s[FOOT_LY + 2 * i], side * s[STRIDE] + s[FOOT_LZ + 2 * i])
-	var foot_basis := plank_xf.basis * Basis(Vector3.UP, (0.0 if on_foot else _foot_yaw[i]) + wedge)
+		_skis[i].transform = _ski_xf(i, s)
+	var rest := Vector3(side * WALK_FEET, ANKLE_Y, BOOT_BACK) if on_foot else _sole(i, s)
+	rest += Vector3(0.0, s[FOOT_LIFT] + s[FOOT_LY + 2 * i], s[FOOT_LZ + 2 * i])
+	var foot := Basis.IDENTITY
+	if not on_foot:
+		foot = _skis[i].basis if not _skis.is_empty() else Basis(Vector3.UP, _foot_yaw[i])
+	var foot_basis := plank_xf.basis * foot
 	var ankle: Vector3 = plank_xf * rest
 	var hip: Vector3 = pelvis_xf * Vector3(side * HIP_WIDTH / 2.0, 0.0, 0.0)
 	var toes := (foot_basis * Vector3.FORWARD).slide(Vector3.UP)
@@ -1092,9 +1201,14 @@ func plank_position(at: Vector3) -> Vector3:
 
 
 ## Returns the resting ankle position on the plank for the left (`side < 0`) or right (`side >= 0`)
-## foot in world space, including any active skin stride offset.
+## foot in world space, on its ski where the skis carry it, including any active skin stride offset.
 func foot_rest_position(side: float) -> Vector3:
-	return _plank.global_transform * (_foot_rest[0 if side < 0.0 else 1] + Vector3(0.0, 0.0, side * _now[STRIDE]))
+	return _plank.global_transform * _sole(0 if side < 0.0 else 1, _now)
+
+
+## Returns the world-space spot the hand holds in [param grab], moved with its ski where the skis have moved.
+func grip_position(grab: String) -> Vector3:
+	return _plank.global_transform * _grip(grab, _now)
 
 
 ## Returns the solved world-space ankle position for the left (`side < 0`) or right (`side >= 0`) boot.
