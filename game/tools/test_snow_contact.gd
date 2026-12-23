@@ -303,7 +303,7 @@ func _second_burst(rider: Node, contact: Node) -> bool:
 
 
 func _settings_checks(rider: Node, contact: Node) -> void:
-	for row in [["low", false], ["high", true], ["medium", false], ["ultra", true], ["low", false], ["high", true]]:
+	for row in [["low", false], ["medium", true], ["low", false], ["ultra", true], ["low", false], ["high", true]]:
 		_use(row[0])
 		_cuts.clear()
 		if row[1]:
@@ -311,7 +311,7 @@ func _settings_checks(rider: Node, contact: Node) -> void:
 		else:
 			contact._physics_process(DT)  # what the engine calls: off, it doesn't reach follow()
 		_check("%s: %s" % [row[0], "tracks, from an empty ring" if row[1] else "none, and their nodes freed"],
-				(contact.is_on() and _cuts.size() > 20 and _cuts[0].slot == 0 and contact.get_child_count() == 4) if row[1]
+				(contact.is_on() and _cuts.size() > 20 and _cuts[0].slot == 0 and contact.get_child_count() == 5) if row[1]
 				else (not contact.is_on() and contact.trail == null and contact.burst == null and contact.plumes.is_empty() and contact.get_child_count() == 0))
 
 

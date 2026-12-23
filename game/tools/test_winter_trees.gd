@@ -143,7 +143,7 @@ func _levels() -> void:
 				wide = maxf(wide, maxf(Vector2(p.x, p.z).length(), maxf(p.y, 1.0 - p.y)))
 	_check("crowns, conifers then broadleaves: detailed %s and middle %s triangles; all inside the unit tree (%.3f)"
 			% [counts.slice(0, 6), counts.slice(6), wide],
-			same and wide <= 1.0001 and counts.slice(6).all(func(n: int) -> bool: return n >= 300 and n <= 500))
+			same and wide <= 1.0001 and counts.slice(6).all(func(n: int) -> bool: return n >= 300 and n <= 800))
 	for shader: Shader in [WinterTrees.CROWN_SHADER, WinterTrees.TILE_SHADER]:
 		var named: Array = shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
 		_check("%s parses" % shader.resource_path.get_file(), "near_band" in named and "far_band" in named)
@@ -589,10 +589,10 @@ func _collision() -> void:
 func _presets(settings: Node, own: Dictionary) -> void:
 	_go(PLACES["Interlaken"])
 	var got := []
-	for preset in ["high", "low", "ultra", "medium", "high"]:
+	for preset in ["high", "low", "medium", "low", "ultra"]:
 		settings.values = SettingsScript.preset_values(preset)
 		settings.apply()  # nothing is saved
-		if preset in ["low", "medium"]:
+		if preset == "low":
 			# In the same frame as the switch, before any update.
 			got.append(_grove().get_child_count() == 0 and _unlike(own, true) == 0 and _provider.stats.trees == 0 and _owners()[1] == 0)
 			for i in 30:
@@ -601,7 +601,7 @@ func _presets(settings: Node, own: Dictionary) -> void:
 		else:
 			_settle()
 			got.append(_provider.stats.trees > 100 and _owners()[1] == 0)
-	_check("High, Low, Ultra, Medium and High: crowns, or every tile with its own material and no mark in the frame of the switch: %s" % [got],
+	_check("High, Low, Medium, Low and Ultra: crowns, or every tile with its own material and no mark in the frame of the switch: %s" % [got],
 			got == [true, true, true, true, true])
 
 

@@ -337,14 +337,14 @@ func _map_checks() -> void:
 
 
 ## Seattle, loaded on High, switched live by the preset: plain on Low and Medium with the map's material as it was, on one
-## collision body from first to last (another would change the order Jolt meets the ground in), dressed again with its parameters on High and Ultra, the glints those of the preset's light, a
+## collision body from first to last (another would change the order Jolt meets the ground in), dressed again with its parameters on every preset but Low, the glints those of the preset's light, a
 ## custom mix by its shadow tier, and a surface the V3 study pinned through a change, until the study leaves. Ends on
 ## High, as it began (not saved to disk).
 func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 	var settings = get_root().get_node("Settings")
 	var terrain: Terrain3D = city.get_node("Terrain3D")
 	var body := terrain.collision.get_rid()
-	var rows := [["low", false], ["medium", false], ["high", true], ["ultra", true], ["low", false], ["high", true]]
+	var rows := [["low", false], ["medium", true], ["low", false], ["ultra", true], ["low", false], ["high", true]]
 	for row in rows:
 		settings.values = SettingsScript.preset_values(row[0])
 		settings.apply()
@@ -361,8 +361,8 @@ func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 		mix.shadows = tier
 		settings.values = mix
 		settings.apply()
-		_check("a Low preset with %s shadows: %s" % [tier, "snow" if tier in ["high", "ultra"] else "plain"],
-				(city.get_node_or_null(SnowSurface.NODE) != null) == (tier in ["high", "ultra"]))
+		_check("a Low preset with %s shadows: %s" % [tier, "plain" if tier == "low" else "snow"],
+				(city.get_node_or_null(SnowSurface.NODE) != null) == (tier != "low"))
 	settings.values = SettingsScript.preset_values("low")
 	settings.apply()
 	var winter := Winter.new()

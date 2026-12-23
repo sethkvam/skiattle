@@ -10,7 +10,7 @@ extends Node
 ## height, so tracks follow bridges, piers, roofs and built features.
 ##
 ## `ride_setup.gd` attaches one to every map's `Ride` node. It draws while the graphics settings want the snow
-## surface (`Settings.wants_snow_surface()`: High and Ultra) and frees its meshes and particles when they don't. Rivals,
+## surface (`Settings.wants_snow_surface()`: every preset but Low) and frees its meshes and particles when they don't. Rivals,
 ## ghosts and other players leave no tracks.
 ##
 ## The powder is lit by the map's own sun and sky (`shaders/powder.gdshader`, task V18).

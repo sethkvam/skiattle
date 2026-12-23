@@ -419,7 +419,7 @@ func build(ticket: VisualCells.Ticket) -> void:
 			# box, which is round these trees alone, so a batch goes as its own last tree does.
 			var band := NEAR_BAND if level == TreeCrowns.Level.DETAILED else FAR_BAND
 			node.visibility_range_end = band.y * reach + box.size.length() * 0.5
-			# The middle crown casts the shadow of both levels, at a thirteenth of the detailed conifer's triangles.
+			# The middle crown casts the shadow of both levels, at a third of the detailed conifer's triangles.
 			if level == TreeCrowns.Level.DETAILED:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			stand.add_child(node)

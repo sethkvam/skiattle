@@ -8,7 +8,7 @@
 #       once the camera has gone, and TreeCollision the same with the crowns and without;
 #       two tracks or one for all six profiles, lying on the snow they cut;
 #       its own mountain day in every light, and nothing of Seattle's street kits;
-#       Low, Ultra, Medium and High chosen live: the map as built, to the same material objects, or the whole pass.
+#       Low, Medium, Low, Ultra and High chosen live: the map as built, to the same material objects, or the whole pass.
 #     After each leg everything of the last map is freed. Back in Seattle: the same node count, the same listeners to Settings,
 #     no orphan, and no engine or script error in any of it. The player's own settings file stays as it was.
 # `-- --trace <file>` writes the rides' state every tick at full precision. `--off` rides on Low, without the pass, and stops
@@ -520,9 +520,9 @@ func _preset_checks(line: Curve3D) -> void:
 	await _stand(line.sample_baked(line.get_baked_length() / 2.0))
 	var off_look := []
 	var wrong := []
-	for preset: String in ["low", "ultra", "medium", "high"]:
+	for preset: String in ["low", "medium", "low", "ultra", "high"]:
 		_settings.use_preset(preset)
-		var on := preset in ["high", "ultra"]
+		var on := preset != "low"
 		if on:
 			await _stand(line.sample_baked(line.get_baked_length() / 2.0))
 		# Off, it is all gone within the call that switched it.
@@ -538,7 +538,7 @@ func _preset_checks(line: Curve3D) -> void:
 		if bad:
 			wrong.append("%s: %s" % [preset, ", ".join(bad)])
 	var plain: bool = off_look[0].all(func(t: Array) -> bool: return t[3].count(0) == 16)
-	_check("  Low, Ultra, Medium and High chosen live: the map as built, its own materials back, or the whole pass, and one collision body throughout %s" % [wrong],
+	_check("  Low, Medium, Low, Ultra and High chosen live: the map as built, its own materials back, or the whole pass, and one collision body throughout %s" % [wrong],
 			wrong.is_empty() and plain and off_look[0] == off_look[1])
 	var contact: Node = _map.get_node("Ride/" + SnowContact.NODE)
 	var surface: Node = _map.get_node(SnowSurface.NODE)
