@@ -1,7 +1,7 @@
 # R8: The Interlaken ravine's landing on R5's terrace
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Lane: City map
 Needs: R7
 Branch: fix/R8-interlaken-terrace-landing
@@ -49,7 +49,7 @@ extent and profile, from the pitch at 509 m to the steps at 529–544 m, with R7
 
 ## Done when
 
-- [ ] The Interlaken ravine rides with no fall on either profile from every start height of R7's sweep (0.05–0.50 m and
+- [x] The Interlaken ravine rides with no fall on either profile from every start height of R7's sweep (0.05–0.50 m and
   1.15 m), or the README says which starts still fall and why.
 - [ ] `tools/validate.sh quick`, `make rides` and the ride review pass.
 
@@ -119,3 +119,32 @@ limit set to 4, 5, 7, 8 and 10 m/s², which brings the riders to 509 m at 9.4–
 the terrace, and none is over 2.1 m off the line (10 fall on `main`, 5 of 5 on the board at 10 m/s²). The snowskate, which
 the gate doesn't ride, falls there either way: from all 11 starts on `main`, 4 of them failing the ride test, and from 10 of 11
 now, 6 of them failing. It reaches the pitch at 15 m/s, past what its brake holds, and leaves the terrace's edge at 543–548 m.
+
+### 2026-12-22: the checks, and what is left
+
+Fixed on this branch: aae0608 moves the grade's end (`51_runs.py`, with the README), 2eadb2b adds the sweep above, and the
+commit after it answers the ride review. The desktop's city was rebuilt on the grade with `51_runs.py`, `50_export_engine.py
+3 2`, `51_runs.py`, the interiors, `make import` and `make city-scene` (958 s in all, 5,895 vertices levelled as on `main`;
+`tools/check_scenes.py` ok). Against `main`'s build, 52 of its 150 million ground vertices differ and, in the manifest, only
+the heights of the ravine's points.
+
+The checks, each run's last line. The ride steps of `make rides` ran one or two at a time, for the desktop's memory:
+
+- The city, 21/21 on skis and on the board: `validate: partial: 2 steps passed in 636 s`. From the game's start the ravine
+  takes 64.50 s on skis and 65.28 s on the board, with no fall. Against `main`'s own ground, ridden the same evening, the
+  other 20 courses give the same result to the last digit on both riders.
+- Baker 45/45, Stevens 75/75 and Crystal 139/139, on both riders: `validate: partial: 6 steps passed in 645 s`.
+- `ride_order`, every order the same: `validate: partial: 1 steps passed in 577 s`.
+- `start_check`, with `winter_trees` and `one_look`, which ride the ravine's line: `validate: partial: 3 steps passed in 127 s`.
+  `tree_collision_city`: `validate: partial: 1 steps passed in 5 s`.
+- `tools/validate.sh quick`: `validate: FAILED: tools, in 1027 s`. Its other eight steps pass, `physics` with them. `tools` fails
+  on two checks that can't pass on this Windows desktop and that read nothing this branch changes. `test_tools.sh` looks for
+  `game/riders/snowboard.tres` in a message where `check_copies.py` prints the path with Windows' backslashes, and
+  `test_street_sites.py` makes a symbolic link, which needs a privilege the account doesn't have (WinError 1314).
+- The ride review (`ride-reviewer`): no ride defect. It rode the 22 starts again and got the same landings, and 84 rides more
+  with the autopilot's top speed set to 11, 13 and 15 m/s and its cornering limit to 3, 6.5 and 9 m/s²: none falls, lands
+  on the terrace or hits anything. It found two README figures off, the ravine's top speed (16.3 m/s) and the returns at
+  516–518 m, and asked for the desktop to be named beside its figures. All three are fixed.
+
+**Left open: the second box, for `tools`.** On the Mac, run `tools/validate.sh --only tools` on this branch. If it passes, tick
+the box, set `State: closed` and drop `Status:`.
