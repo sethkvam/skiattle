@@ -1,4 +1,4 @@
-"""Pack photographed surfaces into the two texture arrays every wall, trunk and rock wears (task V18):
+"""Pack photographed surfaces into the two texture arrays every wall, trunk and rock wears (task V19):
 game/assets/textures/surface_colour.jpg and surface_form.jpg.
 
 Source: Poly Haven's scanned materials (CC0, https://polyhaven.com/license) at 1024 px, fetched into data/look/surfaces/

@@ -2,7 +2,7 @@
 
 usage: import_settings.py        before an import; tools/godot.sh runs it before every one (standard library only)
 
-A model whose one mesh reaches across a whole map is cut into tiles as it is imported (game/tools/cut_to_tiles.gd, task V18).
+A model whose one mesh reaches across a whole map is cut into tiles as it is imported (game/tools/cut_to_tiles.gd, task V19).
 """
 from pathlib import Path
 

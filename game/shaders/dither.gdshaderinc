@@ -1,4 +1,4 @@
-// The threshold a surface that lets part of the light through is cut out by, pixel by pixel (task V18). Whatever the share,
+// The threshold a surface that lets part of the light through is cut out by, pixel by pixel (task V19). Whatever the share,
 // the pixels kept are evenly spread, so that a share of a twig reads as a fine even grain and never as a pattern of its own.
 
 /** 128 x 128 thresholds, pipeline/59_surfaces.py's blue_noise(). */

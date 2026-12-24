@@ -1,4 +1,4 @@
-# Takes the pictures that stand in for the trees far off (task V18): each of the six near crowns (scripts/tree_crowns.gd in
+# Takes the pictures that stand in for the trees far off (task V19): each of the six near crowns (scripts/tree_crowns.gd in
 # shaders/tree_crown.gdshader) from 8 sides at 3 heights, its colour and its normals. pipeline/61_far_trees.py runs it and
 # packs what it writes. It needs a display.
 #

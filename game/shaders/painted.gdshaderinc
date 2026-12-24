@@ -1,4 +1,4 @@
-// Whatever is modelled in plain colour (task V18): landmarks, bridges, piers, street furniture, lifts, vehicles, the
+// Whatever is modelled in plain colour (task V19): landmarks, bridges, piers, street furniture, lifts, vehicles, the
 // rider. Its colour comes from the vertices or from `tint`; its grain, relief and roughness from a scanned surface laid on
 // the face it points along most; and outdoors snow lies on what faces up.
 #include "res://shaders/surface.gdshaderinc"

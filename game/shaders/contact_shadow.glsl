@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// Contact shadows (task V18): from every pixel a short walk toward the sun through the depth the camera sees, for the
+// Contact shadows (task V19): from every pixel a short walk toward the sun through the depth the camera sees, for the
 // shadow of what is too small or too close for the shadow map: a ski on the snow, a sill, a rail, the foot of a trunk.
 // The materials multiply the sun by it (shaders/sunlight.gdshaderinc).
 #include "lens_frame.glslinc"

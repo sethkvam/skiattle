@@ -1,5 +1,5 @@
 extends RefCounted
-## The Quad's cherries in bloom (task V18). `pipeline/campus.py` puts 28 of them where OpenStreetMap has them, as trunks to
+## The Quad's cherries in bloom (task V19). `pipeline/campus.py` puts 28 of them where OpenStreetMap has them, as trunks to
 ## ride into and rough crowns that give each its height. This stands a branching crown at each trunk in place of the rough
 ## one: `tree_crowns.gd`'s broadleaf, with sprays of blossom (`assets/textures/tree_blossom.webp`, pipeline/60_sprays.py)
 ## where a winter tree has bare twigs.

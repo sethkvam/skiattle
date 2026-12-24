@@ -1,6 +1,6 @@
 #ifndef SKIATTLE_SURFACE
 #define SKIATTLE_SURFACE
-// What the photographed materials share (task V18): the scanned surfaces of pipeline/59_surfaces.py, snow lying on what
+// What the photographed materials share (task V19): the scanned surfaces of pipeline/59_surfaces.py, snow lying on what
 // faces up, and the light on all of it. A shader includes this before its fragment() and lit.gdshaderinc after it, and
 // writes `lit_specular` in fragment().
 #include "res://shaders/sunlight.gdshaderinc"

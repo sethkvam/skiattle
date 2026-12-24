@@ -1,4 +1,4 @@
-// The Space Needle (task V18). Its shape is lidar's, a lathe with no detail of its own (pipeline/45_space_needle.py), so
+// The Space Needle (task V19). Its shape is lidar's, a lathe with no detail of its own (pipeline/45_space_needle.py), so
 // what the shape can't hold is drawn here by height and by the turn round its axis: the restaurant's glass and the
 // observation deck's, the ribs under the halo and over the roof, the lattice of the core, and at night the floodlights that
 // climb it from the ground and the lamps under its rings.

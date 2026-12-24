@@ -1,4 +1,4 @@
-// What every drawing of a tree shares (task V18): how snow, needles and bark look and how they take the light, so that a
+// What every drawing of a tree shares (task V19): how snow, needles and bark look and how they take the light, so that a
 // crown (tree_crown.gdshader) and the picture of it that stands in for it far off (tree_tile.gdshader) match.
 #include "res://shaders/surface.gdshaderinc"
 

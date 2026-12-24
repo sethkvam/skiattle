@@ -1,7 +1,7 @@
 // Shop windows, lamps and dark panes of the street kits (scripts/street_kits.gd, task V7), all in one draw call a cell.
 // An instance's colour is its light's, and its alpha says what it is: 0 a dark pane, 0.5 a lamp's own glass, 1 a window
 // onto a shop. `lit` is one uniform on the one material they share, so evening comes to every cell at once.
-// Behind a shop's window is the shop (task V18): one ray to its ceiling, its floor or the shelves on its back wall, as
+// Behind a shop's window is the shop (task V19): one ray to its ceiling, its floor or the shelves on its back wall, as
 // building.gdshader's rooms have. A lamp's glass is as much brighter than what it lights as a real one's, so that it blooms.
 shader_type spatial;
 

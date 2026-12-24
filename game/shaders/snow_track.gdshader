@@ -1,4 +1,4 @@
-// What a plank cuts in the snow (scripts/snow_contact.gd, task V18): a trench with crumbled lips, on one flat card laid at
+// What a plank cuts in the snow (scripts/snow_contact.gd, task V19): a trench with crumbled lips, on one flat card laid at
 // the height of the lips. Each pixel follows its line of sight down into the trench's cross-section and shades what it
 // meets there with the snow's own light, so the cut has walls, a floor and the shadow of its own lip on it, and no ground
 // has to move.

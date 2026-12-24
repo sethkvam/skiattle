@@ -1,6 +1,6 @@
 @tool
 extends EditorScenePostImport
-## Cuts a model whose one mesh reaches across a whole map into tiles, as Godot imports it (task V18).
+## Cuts a model whose one mesh reaches across a whole map into tiles, as Godot imports it (task V19).
 ##
 ## Godot leaves out a mesh that is off the picture and draws a far one with fewer triangles, but only as a whole. Every bridge in
 ## Seattle is one mesh, and so are the mountains round each map: the camera always stands inside them, so all of their

@@ -1,5 +1,5 @@
 extends CompositorEffect
-## What stands between the map and the picture of it (task V18): contact shadows before the scene is lit, then the air's
+## What stands between the map and the picture of it (task V19): contact shadows before the scene is lit, then the air's
 ## haze and the motion blur over what was drawn, each a compute shader on the renderer's own buffers.
 ##
 ## `scripts/city_light.gd` makes one compositor per map with two of these on it: one `STAGE_CONTACT`, run between the depth

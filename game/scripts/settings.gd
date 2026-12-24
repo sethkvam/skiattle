@@ -101,7 +101,7 @@ const PRESETS := {
 ## defaults (nearest cascade reaching 300 m at 3 km), while High and Ultra pull the nearest cascade in to 60 m and 24 m
 ## to keep the shadows of the skier and nearby trees crisp. The sun is a point on every tier: given its 0.53 degrees,
 ## Godot looks for what blocks it across the depth of the whole map (28 m either side at 3 km), which blurred the shadows
-## of trees and riders away on Ultra until task V18.
+## of trees and riders away on Ultra until task V19.
 const SHADOW := {
 	"low": {"atlas": 2048, "mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "splits": [0.2, 0.5, 1.0],
 			"blend": false, "filter": RenderingServer.SHADOW_QUALITY_HARD, "angular": 0.0},
@@ -114,7 +114,7 @@ const SHADOW := {
 }
 ## Shadow tiers at which a map's ground wears the snow surface (tasks V10, V16). It follows the shadow setting, as the
 ## near trees and street kits do (`VisualCells.DETAIL_SHADOWS`), so a custom mix of settings behaves the same whichever
-## preset it started from. Low keeps the plain ground as built. Medium has worn it since task V18: with the near trees and
+## preset it started from. Low keeps the plain ground as built. Medium has worn it since task V19: with the near trees and
 ## the tracks it is 0.6 ms of an RTX 4070 SUPER's frame at 1080p.
 const SNOW_SURFACE_SHADOWS := ["medium", "high", "ultra"]
 ## Shadow tiers at which a light brings its falling snow (task V6), by the same rule. Its sky, sun, haze and lit windows are

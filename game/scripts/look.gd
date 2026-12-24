@@ -1,5 +1,5 @@
 extends RefCounted
-## The material of everything modelled in plain colour (task V18): `shaders/painted.gdshader`, which lays a scanned surface
+## The material of everything modelled in plain colour (task V19): `shaders/painted.gdshader`, which lays a scanned surface
 ## over it and takes the lens's contact shadows. Every script that makes such a thing asks here, so all of it is lit alike.
 
 const PAINTED := preload("res://shaders/painted.gdshader")

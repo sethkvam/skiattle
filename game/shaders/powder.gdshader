@@ -1,4 +1,4 @@
-// Snow thrown into the air by planks (scripts/snow_contact.gd, task V18): each particle a puff of crystals that opens out,
+// Snow thrown into the air by planks (scripts/snow_contact.gd, task V19): each particle a puff of crystals that opens out,
 // breaks up and settles. The sky and the sun light it and shadows fall on it; with the sun behind it, it glows, since
 // crystals this fine send most of the light on ahead (Warren 1982).
 shader_type spatial;

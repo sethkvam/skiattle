@@ -4,7 +4,7 @@
 // stretched like the mountains (vscale = tower scale). It fades in over the
 // first 5 km outside the lidar area, where the backdrop meets the flat map.
 //
-// The mesh is a sample every 150 to 600 m. What stands between them is made here (task V18): ridges and gullies
+// The mesh is a sample every 150 to 600 m. What stands between them is made here (task V19): ridges and gullies
 // (pipeline/59_surfaces.py's `PEAKS`), snow that slides off what is steep and lies in what is hollow, and forest that thins
 // into it, in stands and clearings.
 shader_type spatial;

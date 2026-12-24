@@ -1,4 +1,4 @@
-// Puget Sound, the lakes and Colman Pool (task V18). Waves of one made patch of sea (pipeline/59_surfaces.py's `SEA`), laid
+// Puget Sound, the lakes and Colman Pool (task V19). Waves of one made patch of sea (pipeline/59_surfaces.py's `SEA`), laid
 // four times at sizes and turns that never line up and each running at its own waves' speed. Far off, the waves are smaller
 // than a pixel; what they do to a reflection stays, as roughness and as a lean toward the eye.
 shader_type spatial;

@@ -1,4 +1,4 @@
-// The ski areas' plain buildings (scripts/lodges.gd, task V18): boarded walls on a stone foot, with windows in rows, a door,
+// The ski areas' plain buildings (scripts/lodges.gd, task V19): boarded walls on a stone foot, with windows in rows, a door,
 // and snow on every ledge; boards for the eaves; and the snow on the roof. The mesh says which is which in COLOR.a, and
 // where on its wall a point is, in metres: UV from the wall's left end and the lowest ground, UV2 how long and high it is.
 shader_type spatial;

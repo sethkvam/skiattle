@@ -1,5 +1,5 @@
 extends RefCounted
-## The winter crowns `winter_trees.gd` draws near the camera (tasks V13, V18): three snow-laden firs and three bare
+## The winter crowns `winter_trees.gd` draws near the camera (tasks V13, V19): three snow-laden firs and three bare
 ## broadleaves, each as a detailed crown and as a middle crown for further off.
 ##
 ## A fir is a trunk with boughs round it, each a card of scanned needles (`assets/textures/tree_sprays.webp`,
