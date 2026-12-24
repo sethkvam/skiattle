@@ -18,12 +18,14 @@ varying flat vec3 ay;
 varying flat vec3 az;
 varying float across;       // metres right of the middle
 varying flat float widened;
-varying float deep;         // metres from the lips to the floor, less right under the lens, where its slices would show
+varying float deep;         // metres from the lips to the floor, less near the lens, where the trench fades out
+varying float left_;         // how much of the cut is left that near to the lens, 0 to 1
 varying vec3 hit;           // where the line of sight ends: across, and over the lips (negative)
 varying vec3 card;          // where it meets the card, in the world
 varying flat vec3 under;    // INSTANCE_COLOR: the ground's own colour there
 
 #include "res://shaders/snow.gdshaderinc"
+#include "res://shaders/dither.gdshaderinc"
 
 void vertex() {
 	mat3 m = mat3(MODEL_MATRIX);
@@ -37,9 +39,13 @@ void vertex() {
 	across = VERTEX.x * long_.x;
 	VERTEX.z += across * (VERTEX.z > 0.0 ? -INSTANCE_CUSTOM.y : INSTANCE_CUSTOM.z) / long_.z;
 	card = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	deep = DEPTH_M * long_.y * mix(0.3, 1.0, smoothstep(0.6, 2.2, distance(card, CAMERA_POSITION_WORLD)));
-	// On a convex break the chase camera can skim the snow: what is right under the lens sinks out of its way.
-	VERTEX.y -= 0.13 * (1.0 - smoothstep(0.20, 0.45, distance(card, CAMERA_POSITION_WORLD)));
+	// Down a pitch of 22 degrees or more the chase camera skims the snow, and a card has no more to show than a flat card
+	// can from a hand's height: the cut grows shallow and thins out into the snow before it reaches the lens.
+	float away = distance(card, CAMERA_POSITION_WORLD);
+	deep = DEPTH_M * long_.y * mix(0.15, 1.0, smoothstep(0.4, 1.8, away));
+	left_ = smoothstep(0.35, 1.05, away);
+	// It comes down onto the snow as it does: the contact shadows (shaders/contact_shadow.glsl) would fill the gap under it.
+	VERTEX.y -= SNOW_M * (1.0 - smoothstep(0.7, 1.8, away)) / long_.y;
 }
 
 // Two sizes of crumb at a place in the world, each -0.5 to 0.5. The larger come in clusters, with clean stretches between.
@@ -86,7 +92,7 @@ bool worn_through(vec2 p) {
 }
 
 void fragment() {
-	if (worn_through(card.xz)) {
+	if (left_ < dither_at(FRAGCOORD.xy, 0) || worn_through(card.xz)) {
 		discard;
 	}
 	vec3 world_view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
@@ -131,8 +137,7 @@ void fragment() {
 	float sunk = clamp(-h / DEPTH_M, 0.0, 1.0);
 	vec3 cavity = SKY / (1.0 - PR_SNOW * (1.0 - SKY));
 	vec3 open = mix(vec3(1.0), cavity, sunk);
-	const vec3 PHOTO = vec3(0.846, 0.879, 0.929);  // the mean of textures/snow_albedo.png, which the terrain lays over its paint
-	ALBEDO = PHOTO * mix(PR_SNOW, under * pr_fresh(under), pr_snow_mask(under)) * open;
+	ALBEDO = PR_PHOTO * mix(PR_SNOW, under * pr_fresh(under), pr_snow_mask(under)) * open;
 	AO = 1.0;
 	AO_LIGHT_AFFECT = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

@@ -2,8 +2,9 @@ extends RefCounted
 ## The ski areas' plain buildings, dressed (task V18). `r50_export.py` gives each one OpenStreetMap draws a box of one brown,
 ## as tall as the lidar saw it. dress() reads the boxes back out of `lodges.glb` and draws in their place boarded walls with
 ## windows and a door (shaders/lodge.gdshader) under eaves, a gable where the plan is a rectangle, and the winter's snow on
-## top. The boxes' collision stays as it was built. The two lodges modelled from the lidar keep their walls, and the steps
-## of their roofs' cells go under a smooth load of snow.
+## top. The boxes' collision stays as it was built. The two lodges modelled from the lidar keep their walls, and the half-metre
+## steps of their roofs' cells go under a smooth load of snow, with a straight eave where the cells left a saw's edge and bare
+## roofing where a face is too steep to hold any. dress_windows() glazes their windows.
 ## dress_lifts() does the same for the box that stands for each lift's terminal: a rounded shell in painted metal and glass.
 
 const SHADER := preload("res://shaders/lodge.gdshader")
@@ -11,11 +12,16 @@ const BOX_WALL := Color8(112, 82, 62)      # WALL of pipeline/r50_export.py
 const BOX_TERMINAL := Color8(150, 64, 52)  # its TERMINAL
 const BOX_ROOF := Color8(236, 241, 248)    # its SNOW
 const MODEL_ROOFS: Array[Color] = [Color8(92, 94, 98), Color8(74, 54, 44)]  # `roof` of resort_spec.json's lodge_models
+const MODEL_TRIMS: Array[Color] = [Color8(96, 62, 38), Color8(38, 92, 86)]  # and its `trim`
+const MODEL_PANE := Color8(38, 46, 54)     # the glass of r50_export.py's modelled_lodge()
 const HANGING_M := 2.5                     # a box no taller is a roof on posts, and stays as it is
 const FOOT_M := 1.0                        # how far below the lowest ground r50_export.py starts a wall
 
 const EAVE_M := 0.6                        # the roof stands out this far
 const DECK_M := 0.24                       # its thickness at the edge
+const FASCIA_M := 0.34                     # the board along a modelled lodge's eave, over the pipeline's 0.3 m
+const STEEP_DEG := 56.0                    # snow slides off a roof steeper than this
+const STEPS_M := 0.42                      # how far a modelled eave's corners may move to lie in a line
 const SNOW_M := 0.55                       # on top of it: Stevens Pass and Crystal hold metres on the ground by midwinter
 const PITCH := 0.42                        # a gable's rise over its run, about 5 in 12
 const RISE_M := 3.0                        # and at most this
@@ -26,6 +32,7 @@ const TRIMS: Array[Color] = [Color8(206, 200, 188), Color8(58, 46, 38), Color8(4
 ## COLOR.a, as the shader reads it.
 const SNOW := 0.0
 const SHELL := 0.3
+const GLASS := 0.5
 const TRIM := 0.6
 const WALL := 1.0
 
@@ -45,6 +52,11 @@ static func dress(of: MeshInstance3D, plain: Material) -> int:
 ## Dresses the lifts' terminals in `of`, whose other faces wear `plain`. Returns how many it drew.
 static func dress_lifts(of: MeshInstance3D, plain: Material) -> int:
 	return new()._dress_lifts(of, plain)
+
+
+## Glazes the windows of `of`, the modelled lodges' details, whose other faces wear `plain`. Returns how many it glazed.
+static func dress_windows(of: MeshInstance3D, plain: Material) -> int:
+	return new()._dress_windows(of, plain)
 
 
 func _dress(of: MeshInstance3D, plain: Material) -> int:
@@ -109,6 +121,7 @@ func _dress(of: MeshInstance3D, plain: Material) -> int:
 		buildings += 1
 	var kept := PackedInt32Array()
 	var modelled := PackedInt32Array()
+	var boards := {}  # the colour of the eaves' boards by the corners they hang from
 	for i in range(0, index.size(), 3):
 		var roof := true
 		for k in 3:
@@ -117,6 +130,11 @@ func _dress(of: MeshInstance3D, plain: Material) -> int:
 		if roof or gone.has(i):
 			continue
 		var c := colours[index[i]]
+		if _is_box(c, MODEL_TRIMS[0]) or _is_box(c, MODEL_TRIMS[1]):
+			if absf(norms[index[i]].y) < 0.1:
+				for k in 3:
+					boards[_weld(verts[index[i + k]])] = c
+			continue  # with the eave's underside
 		if _is_box(c, MODEL_ROOFS[0]) or _is_box(c, MODEL_ROOFS[1]):
 			has_model = true
 		if _is_box(c, BOX_ROOF) or _is_box(c, MODEL_ROOFS[0]) or _is_box(c, MODEL_ROOFS[1]):
@@ -124,7 +142,7 @@ func _dress(of: MeshInstance3D, plain: Material) -> int:
 		else:
 			kept.append_array(index.slice(i, i + 3))
 	if has_model:
-		_lay_snow(verts, modelled)
+		_lay_snow(verts, modelled, boards)
 	else:
 		kept.append_array(modelled)
 	if _v.is_empty():
@@ -133,65 +151,301 @@ func _dress(of: MeshInstance3D, plain: Material) -> int:
 	return buildings
 
 
+static func _weld(p: Vector3) -> Vector3i:
+	return Vector3i((p * 20.0).round())
+
+
 # Snow over roofs made of cells, each with corners of its own: the corners that meet become one, their heights even out, and
-# the whole lies SNOW_M higher but at its edges.
-func _lay_snow(verts: PackedVector3Array, tris: PackedInt32Array) -> void:
+# the whole lies SNOW_M higher but at its edges and where it is too steep for any. Along an eave with a board (`boards`) the
+# cells' steps are drawn out into a line, and the snow's lip and the board are drawn anew under it.
+func _lay_snow(verts: PackedVector3Array, tris: PackedInt32Array, boards: Dictionary) -> void:
 	var one_of := {}
 	var points := PackedVector3Array()
 	var to := PackedInt32Array()
+	var bare := PackedFloat32Array()  # how much of the roof shows at a point, for being too steep for snow
+	var faces := PackedVector3Array()
+	var roofing := PackedColorArray()
+	var board := []
 	for i in tris:
-		var key := Vector3i((verts[i] * 20.0).round())
+		var key := _weld(verts[i])
 		if not one_of.has(key):
 			one_of[key] = points.size()
 			points.append(verts[i])
-		to.append(one_of[key])
-	var sides := {}  # each edge, and how many triangles share it
+			bare.append(0.0)
+			faces.append(Vector3.ZERO)
+			roofing.append(MODEL_ROOFS[0])
+			board.append(boards.get(key))
+		var at: int = one_of[key]
+		to.append(at)
+	var sides := {}  # each edge: how many triangles share it, and the third corner of one
 	for i in range(0, to.size(), 3):
+		var n := (points[to[i + 2]] - points[to[i]]).cross(points[to[i + 1]] - points[to[i]])
 		for k in 3:
 			var a := to[i + k]
 			var b := to[i + (k + 1) % 3]
+			faces[a] += n if n.y > 0.0 else -n
 			var side := Vector2i(mini(a, b), maxi(a, b))
-			sides[side] = sides.get(side, 0) + 1
+			var held: Vector2i = sides.get(side, Vector2i.ZERO)
+			sides[side] = Vector2i(held.x + 1, to[i + (k + 2) % 3])
 	var edge := PackedByteArray()
 	edge.resize(points.size())
+	# Each lodge's roof is of one stuff, which its eaves' boards tell, from there inward.
+	var beside := {}
 	for side: Vector2i in sides:
-		if sides[side] == 1:
+		for pair: Vector2i in [side, Vector2i(side.y, side.x)]:
+			if not beside.has(pair.x):
+				beside[pair.x] = []
+			beside[pair.x].append(pair.y)
+	var front := range(points.size()).filter(func(i: int) -> bool: return board[i] != null)
+	for i: int in front:
+		roofing[i] = MODEL_ROOFS[0 if _is_box(board[i], MODEL_TRIMS[0]) else 1]
+	var reached := {}
+	while not front.is_empty():
+		var ahead := []
+		for i: int in front:
+			reached[i] = true
+		for i: int in front:
+			for j: int in beside[i]:
+				if not reached.has(j):
+					reached[j] = true
+					roofing[j] = roofing[i]
+					ahead.append(j)
+		front = ahead
+	var out := PackedVector3Array()  # the way out over the eave, from each corner on it
+	out.resize(points.size())
+	for side: Vector2i in sides:
+		if sides[side].x == 1:
 			edge[side.x] = 1
 			edge[side.y] = 1
+			var way := (points[side.y] - points[side.x]).cross(Vector3.UP)
+			way = way if way.dot(points[sides[side].y] - points[side.x]) < 0.0 else -way
+			out[side.x] += way
+			out[side.y] += way
 	var lift := PackedFloat32Array()
 	lift.resize(points.size())
-	lift.fill(SNOW_M)
 	for i in points.size():
-		if edge[i]:
-			lift[i] = SNOW_M * 0.3
-	for round_ in 10:
-		var sum := PackedFloat32Array()
-		var up := PackedFloat32Array()
+		bare[i] = 1.0 - smoothstep(cos(deg_to_rad(STEEP_DEG + 6.0)), cos(deg_to_rad(STEEP_DEG - 6.0)), faces[i].normalized().y)
+		lift[i] = SNOW_M * (0.3 if edge[i] else 1.0) * (1.0 - bare[i])
+	var built := points.duplicate()
+	var corner := _corners(points, sides)
+	for round_ in 14:
+		var sum := PackedVector3Array()
+		var up := PackedVector2Array()
 		var count := PackedInt32Array()
 		sum.resize(points.size())
 		up.resize(points.size())
 		count.resize(points.size())
 		for side: Vector2i in sides:
-			sum[side.x] += points[side.y].y
-			sum[side.y] += points[side.x].y
-			up[side.x] += lift[side.y]
-			up[side.y] += lift[side.x]
-			count[side.x] += 1
-			count[side.y] += 1
+			var a := side.x
+			var b := side.y
+			var rim: bool = sides[side].x == 1
+			if rim or not edge[a]:
+				sum[a] += points[b]
+				up[a] += Vector2(lift[b], bare[b])
+				count[a] += 1
+			if rim or not edge[b]:
+				sum[b] += points[a]
+				up[b] += Vector2(lift[a], bare[a])
+				count[b] += 1
 		for i in points.size():
+			var mean := sum[i] / count[i]
 			if not edge[i]:
-				points[i].y = lerpf(points[i].y, sum[i] / count[i], 0.7)
-				lift[i] = lerpf(lift[i], up[i] / count[i], 0.4)
+				points[i] = Vector3(lerpf(points[i].x, mean.x, 0.3), lerpf(points[i].y, mean.y, 0.7), lerpf(points[i].z, mean.z, 0.3))
+				lift[i] = lerpf(lift[i], up[i].x / count[i], 0.4)
+				bare[i] = lerpf(bare[i], up[i].y / count[i], 0.3)
+			elif board[i] != null and not corner[i]:
+				points[i] = built[i] + (points[i].lerp(mean, 0.5) - built[i]).limit_length(STEPS_M)
+	for i in points.size():
+		if board[i] != null and edge[i]:
+			out[i] = Vector3(out[i].x, 0.0, out[i].z).normalized()
+	# The way out turns as slowly as the line does.
+	for round_ in 4:
+		var sum := out.duplicate()
+		for side: Vector2i in sides:
+			if sides[side].x == 1:
+				sum[side.x] += out[side.y]
+				sum[side.y] += out[side.x]
+		for i in points.size():
+			if edge[i]:
+				out[i] = sum[i].normalized()
+	for i in points.size():
+		if edge[i] and board[i] != null:
+			points[i] += out[i] * 0.16  # over the steps that are left in the eave's underside
 	var norms := PackedVector3Array()
 	norms.resize(points.size())
+	var tops := points.duplicate()
 	for i in points.size():
-		points[i].y += lift[i] + _lumps.get_noise_2d(points[i].x * 25.0, points[i].z * 25.0) * 0.25
+		tops[i].y += lift[i] + _lumps.get_noise_2d(points[i].x * 25.0, points[i].z * 25.0) * 0.25 * (1.0 - bare[i]) * (0.3 if edge[i] else 1.0)
 	for i in range(0, to.size(), 3):
-		var n := (points[to[i + 2]] - points[to[i]]).cross(points[to[i + 1]] - points[to[i]])
+		var n := (tops[to[i + 2]] - tops[to[i]]).cross(tops[to[i + 1]] - tops[to[i]])
 		for k in 3:
 			norms[to[i + k]] += n if n.y > 0.0 else -n
-	for i in to:
-		_add(points[i], norms[i].normalized(), Color(1, 1, 1, SNOW), Vector2.ZERO, Vector2.ZERO)
+	for i in to.size():
+		var at := to[i]
+		_add(tops[at], _rounded(norms[at], out[at] if edge[at] else Vector3.ZERO), _roofing(roofing[at]), Vector2(bare[at], 0.0), Vector2.ZERO)
+	for side: Vector2i in sides:
+		if sides[side].x != 1 or board[side.x] == null or board[side.y] == null:
+			continue
+		var a := side.x
+		var b := side.y
+		var way := (out[a] + out[b]).normalized()
+		if (points[b] - points[a]).cross(Vector3.DOWN).dot(way) > 0.0:  # so that every face below runs round the roof one way
+			a = side.y
+			b = side.x
+		var lip := []
+		for i: int in [a, b]:
+			var deep := maxf(tops[i].y - points[i].y, 0.02)
+			lip.append([tops[i], points[i] + out[i] * minf(deep * 0.5, 0.08) + Vector3.UP * deep * 0.5, points[i]])
+		for r in 2:
+			var tilt := [0.8, 0.0, -0.5]
+			for k: Array in [[0, r], [1, r], [1, r + 1], [0, r], [1, r + 1], [0, r + 1]]:
+				var i: int = [a, b][k[0]]
+				_add(lip[k[0]][k[1]], (out[i] + Vector3.UP * tilt[k[1]]).normalized(), _roofing(roofing[i]), Vector2(bare[i], 0.0), Vector2.ZERO)
+		var wood: Color = board[a]
+		wood.a = TRIM
+		var foot := Vector3.DOWN * FASCIA_M
+		_face(PackedVector3Array([points[a], points[b], points[b] + foot, points[a] + foot]), way, wood)
+	# The underside, a hand above the board's foot.
+	var reach := []
+	for round_ in 4:  # as far in as the walls
+		for side: Vector2i in sides:
+			if board[side.x] == null and board[side.y] != null:
+				reach.append([side.x, board[side.y]])
+			elif board[side.y] == null and board[side.x] != null:
+				reach.append([side.y, board[side.x]])
+		for one: Array in reach:
+			board[one[0]] = one[1]
+		reach.clear()
+	for i in range(0, to.size(), 3):
+		if board[to[i]] == null or board[to[i + 1]] == null or board[to[i + 2]] == null:
+			continue
+		var wood: Color = board[to[i]]
+		wood.a = TRIM
+		var under := Vector3.DOWN * (FASCIA_M - 0.06)
+		_face(PackedVector3Array([points[to[i]] + under, points[to[i + 1]] + under, points[to[i + 2]] + under]), Vector3.DOWN, wood)
+
+
+# The corners of a roof's outline, which are to stay: where the way along it turns most, seen over eight steps of its cells.
+static func _corners(points: PackedVector3Array, sides: Dictionary) -> PackedByteArray:
+	const REACH := 4
+	var next := {}
+	for side: Vector2i in sides:
+		if sides[side].x == 1:
+			for pair: Vector2i in [side, Vector2i(side.y, side.x)]:
+				if not next.has(pair.x):
+					next[pair.x] = []
+				next[pair.x].append(pair.y)
+	var out := PackedByteArray()
+	out.resize(points.size())
+	var seen := {}
+	for start: int in next:
+		if seen.has(start) or next[start].size() != 2:
+			continue
+		var line := PackedInt32Array([start])
+		seen[start] = true
+		var at: int = next[start][0]
+		while at != start and not seen.has(at) and next[at].size() == 2:
+			line.append(at)
+			seen[at] = true
+			at = next[at][1] if next[at][0] == line[-2] else next[at][0]
+		if at != start:  # it ends where two outlines touch
+			continue
+		var n := line.size()
+		var turns := PackedFloat32Array()
+		for i in n:
+			var before := points[line[i]] - points[line[(i - REACH + n * REACH) % n]]
+			var after := points[line[(i + REACH) % n]] - points[line[i]]
+			turns.append(before.angle_to(after))
+		for i in n:
+			var most := turns[i] > deg_to_rad(38.0)
+			for k in range(-REACH, REACH + 1):
+				most = most and turns[i] >= turns[(i + k + n * REACH) % n]
+			if most:
+				out[line[i]] = 1
+	return out
+
+
+static func _rounded(n: Vector3, out: Vector3) -> Vector3:
+	return (n.normalized() + out * 0.5).normalized()
+
+
+static func _roofing(c: Color) -> Color:
+	return Color(c.r, c.g, c.b, SNOW)
+
+
+# Each window comes as two boxes, a frame and before it a pane 3 cm nearer.
+func _dress_windows(of: MeshInstance3D, plain: Material) -> int:
+	var a := of.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var colours: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	var faces := {true: [], false: []}  # of panes, and of frames
+	for i in range(0, index.size(), 3):
+		var pane := _is_box(colours[index[i]], MODEL_PANE)
+		faces[pane].append(i)
+		if not pane:
+			kept.append_array(index.slice(i, i + 3))
+	var boxes := {}
+	for pane: bool in faces:
+		var root := {}  # corners of one box lead to one of them
+		for i: int in faces[pane]:
+			var keys := [_weld(verts[index[i]]), _weld(verts[index[i + 1]]), _weld(verts[index[i + 2]])].map(func(k: Vector3i) -> Vector3i:
+				while root.get(k, k) != k:
+					k = root[k]
+				return k)
+			for k: Vector3i in keys:
+				root[k] = keys[0]
+		var held := {}
+		for i: int in faces[pane]:
+			for k in 3:
+				var at := _weld(verts[index[i + k]])
+				var place := at
+				while root[place] != place:
+					place = root[place]
+				if not held.has(place):
+					held[place] = {}
+				held[place][at] = verts[index[i + k]]
+		boxes[pane] = held.values().map(func(corners: Dictionary) -> Array: return corners.values())
+	var middles := PackedVector3Array()
+	var tints := PackedColorArray()
+	for corners: Array in boxes[false]:
+		middles.append(corners.reduce(func(sum: Vector3, p: Vector3) -> Vector3: return sum + p, Vector3.ZERO) / corners.size())
+	for i in kept:
+		tints.append(colours[i])
+	var glazed := 0
+	for corners: Array in boxes[true]:
+		if corners.size() != 8 or middles.is_empty():
+			continue
+		var middle: Vector3 = corners.reduce(func(sum: Vector3, p: Vector3) -> Vector3: return sum + p, Vector3.ZERO) / 8.0
+		var frame := middles[0]
+		for m in middles:
+			if m.distance_squared_to(middle) < frame.distance_squared_to(middle):
+				frame = m
+		var way := middle - frame
+		way = Vector3(way.x, 0.0, way.z).normalized()
+		var right := Vector3.UP.cross(way)
+		var half := Vector3.ZERO  # to the right, up and out
+		for p: Vector3 in corners:
+			var d := p - middle
+			half = half.max(Vector3(absf(d.dot(right)), absf(d.y), absf(d.dot(way))))
+		var tint := Color8(46, 78, 58) if tints.is_empty() else tints[0]
+		for i in range(0, kept.size(), 3):
+			if verts[kept[i]].distance_squared_to(frame) < 4.0:
+				tint = tints[i]
+				break
+		tint.a = GLASS
+		var at := middle + way * half.z
+		var points := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			points.append(at + right * half.x * c.x + Vector3.UP * half.y * c.y)
+			uvs.append(Vector2(half.x * c.x, half.y * c.y))
+		_face(points, way, tint, uvs, Vector2(half.x, half.y))
+		glazed += 1
+	if glazed:
+		_put(of, a, kept, plain)
+	return glazed
 
 
 # The terminals come two to a lift, foot and head, each a box of twelve triangles after the one before.

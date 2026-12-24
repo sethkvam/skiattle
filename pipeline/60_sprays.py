@@ -1,5 +1,6 @@
 """Compose the boughs and twigs the winter trees are built of (task V18): game/assets/textures/tree_sprays.webp and
-tree_sprays_form.webp, for scripts/tree_crowns.gd.
+tree_sprays_form.webp, for scripts/tree_crowns.gd, and the cherry blossom of scripts/blossoms.gd, tree_blossom.webp and
+tree_blossom_form.webp.
 
 Source: the needle twigs of Poly Haven's "Fir Sapling Medium" (CC0, https://polyhaven.com/license), seven scanned sprigs on
 black, fetched into data/look/fir/ the first time. The bare broadleaf twigs are drawn here.

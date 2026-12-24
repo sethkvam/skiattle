@@ -31,7 +31,7 @@ RUNS ?=
 .NOTPARALLEL:
 .PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo underground needle resorts resort-runs osm fetch-crystal \
 	quick rides gate gate-city physics runs verify previews play editor captures resort-captures winter-captures bench \
-	tasks env data
+	look tasks env data
 
 help: ## this list
 	@awk 'BEGIN {FS = ":.*## "} /^##@/ {printf "\n%s\n", substr($$0, 5)} /^[a-z][a-z-]*:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -102,7 +102,7 @@ resort-runs: ## the ski areas' lodges and runs on the ground on disk, then their
 	$(RESORT_SCENES)
 
 # Their pictures are in git, so a checkout has them: this is for a change to one of the steps. The first run fetches the sources
-# into data/look (360 MB, Poly Haven, CC0), and the last step photographs the crowns in Godot, on a display.
+# into data/look (some 600 MB, Poly Haven, CC0), and the last step photographs the crowns in Godot, on a display.
 look: ## the photographed skies, scanned surfaces, boughs and far trees (task V18; ~3 min once fetched)
 	cd pipeline && $(PY) 58_skies.py
 	cd pipeline && $(PY) -I 59_surfaces.py
