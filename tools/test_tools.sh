@@ -111,6 +111,28 @@ if [ ! -e game/override.cfg ]; then
 	check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
 fi
 
+# --- tools/headless.sh: a machine's Godots share its slots, whichever command starts them
+cat >"$work/busy" <<EOF
+#!/bin/sh
+echo start >>"$work/busy.log"; sleep 2; echo end >>"$work/busy.log"
+EOF
+chmod +x "$work/busy"
+together() { # together <slots>: three at once -> the most that ran side by side, in $most
+	: >"$work/busy.log"
+	for i in 1 2 3; do GODOT_SLOTS=$1 RIDE_THREADS=0 GODOT=$work/busy tools/headless.sh 60 one 2>>"$work/busy.err" & done
+	wait
+	most=$(awk '/start/ { n++ } /end/ { n-- } n > most { most = n } END { print most }' "$work/busy.log")
+}
+together 1
+check "one slot runs one Godot at a time ($most)" test "$most" -eq 1
+check "a Godot that waits says so" says "$work/busy.err" 'waiting for one of this machine'
+rc=0
+GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=$work/busy tools/headless.sh 1 one 2>/dev/null || rc=$?
+check "the timeout still stops it ($rc)" test "$rc" -gt 128
+t0=$(date +%s)
+GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=/usr/bin/true tools/headless.sh 60 one
+check "a Godot that was stopped gives its slot back" test "$(($(date +%s) - t0))" -lt 5
+
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"
 base='{"name":"Same","pass":true,"time_s":1.0,"falls":[],"wall_s":5.0}'

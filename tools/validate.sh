@@ -118,8 +118,7 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 	shift 2
 	begin "$name" || return 0
 	t0=$(date +%s)
-	# perl alarm: portable timeout on macOS without coreutils.
-	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$logdir/$name.log" 2>&1; then
+	if RIDE_THREADS=0 GODOT=$godot tools/headless.sh "$limit" "$@" >"$logdir/$name.log" 2>&1; then
 		rc=0
 	else
 		rc=$?
