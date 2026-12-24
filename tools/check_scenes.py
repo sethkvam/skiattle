@@ -12,6 +12,9 @@ timestamps because clones and git checkouts reset file modification times.
 
 Exits with status 0 when all scenes are up to date, or prints the single command needed
 to rebuild out-of-date targets and exits with status 1.
+
+It also checks that Godot has imported every asset with a .import file. A merge that adds a
+texture leaves the main checkout's import cache behind, and every worktree clones that cache.
 """
 import hashlib
 import json
@@ -79,6 +82,7 @@ class Check:
         self.stale_areas = []
         self.behind_areas = []
         self.summary = []
+        self.unimported = False
 
     def scene(self, label, scene, manifest, inputs, target, area=None, baseline=None):
         """Validate one scene's manifest count, built_from hashes, and course node count."""
@@ -126,11 +130,34 @@ class Check:
                               f"rebuild with make {target}")
             stale()
 
+    def imports(self):
+        """Name the assets whose imported files Godot's cache lacks; a ride that loads one logs an error and fails."""
+        game = os.path.join(ROOT, "game")
+        if not os.path.isdir(os.path.join(game, ".godot/imported")):
+            return  # never imported: make build, which the scene checks name, imports first
+        missing = []
+        for folder, dirs, files in os.walk(game):
+            dirs[:] = [d for d in dirs if d != ".godot"]
+            for name in files:
+                if not name.endswith(".import"):
+                    continue
+                rel = os.path.relpath(os.path.join(folder, name), ROOT)
+                dest = re.search(r"^dest_files=\[(.*)\]$", read_text(rel), re.M)
+                made = re.findall(r'"res://([^"]+)"', dest.group(1)) if dest else []
+                if not all(os.path.exists(os.path.join(game, p)) for p in made):
+                    missing.append(rel.removesuffix(".import"))
+        if missing:
+            more = f" and {len(missing) - 1} more" if len(missing) > 1 else ""
+            self.lines.append(f"{min(missing)}{more} not imported by Godot: rebuild with make import")
+            self.unimported = True
+
     def command(self):
         """Return a single shell command that fixes all reported issues, cheapest first."""
         if self.no_data:
             return "tools/link_main_data.sh" if os.path.isfile(os.path.join(ROOT, ".git")) else "make rebuild"
         parts = []
+        if self.unimported and not self.behind_areas and not self.no_stamp:  # those two import first themselves
+            parts.append("make import")
         if self.behind_areas:
             parts.append("make resort-runs " + areas_arg(self.behind_areas))
         if self.no_stamp:
@@ -156,6 +183,7 @@ def main():
     for key, baseline in baselines:
         check.scene(key, f"game/resorts/{key}/{key}.tscn", f"game/resorts/{key}/manifest.json",
                     [p.format(key=key) for p in RESORT_INPUTS], f"resort-scenes AREAS={key}", key, int(baseline))
+    check.imports()
     secs = time.perf_counter() - t0
     if not check.lines:
         print(f"scenes: ok, each built from the files beside it ({', '.join(check.summary)} runs) in {secs:.2f} s")
