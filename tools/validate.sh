@@ -356,6 +356,10 @@ if [ "$mode" = all ]; then
 fi
 
 [ "$listing" = 0 ] || exit 0
+# A whole full gate on a clean checkout is on record for tools/tick.sh gate, which skips a night with nothing new to test.
+if [ "$mode" = all ] && [ -z "$from$only" ] && git diff --quiet HEAD 2>/dev/null; then
+	echo "$(git rev-parse HEAD) $started ${failed:+FAILED:}${failed:-ok}" >"$(git rev-parse --git-common-dir)/last-full-gate" || true
+fi
 if [ -n "$failed" ]; then
 	echo "validate: FAILED:$failed, in $(elapsed "$started")" >&2
 	exit 1

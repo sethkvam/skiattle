@@ -268,6 +268,44 @@ check "it names the shader's number" says "$work/copies" "building.gdshader's BR
 check "it names the class code" says "$work/copies" "building_id.py's CLASS_CODES.house is 5 but"
 check "it names nothing else" says "$work/copies" "^check_copies: 2 of the copies"
 
+# --- tools/tick.sh gate: due when code or data moved since the last whole gate, and not for a task file
+night=$work/night
+mkdir -p "$night/tools" "$night/tasks" "$night/game/assets"
+cp tools/tick.sh "$night/tools/"
+echo a >"$night/game/rider.gd"
+echo a >"$night/game/assets/pier.glb"
+in_night() { git -C "$night" -c user.name=t -c user.email=t@example.com "$@"; }
+in_night init -q --template=
+in_night add tools game/rider.gd
+in_night commit -qm one
+tick_gate() { rc=0; sh "$night/tools/tick.sh" gate >"$work/tick_gate" 2>&1 || rc=$?; }
+ran() { echo "$(in_night rev-parse HEAD) $(($(date +%s) - ${1:-60})) ${2:-ok}" >"$night/.git/last-full-gate"; }
+tick_gate
+check "a gate is due with none on record" test "$rc" -eq 0
+touch -t 202601010000 "$night/game/assets/pier.glb"
+ran
+tick_gate
+check "no gate on the same code and data" test "$rc" -eq 1
+echo note >"$night/tasks/T1.md"
+in_night add tasks
+in_night commit -qm two
+tick_gate
+check "a task file alone makes no gate due" test "$rc" -eq 1
+ran 700000
+tick_gate
+check "a gate is due after a week" test "$rc" -eq 0
+ran 60 "FAILED: net"
+tick_gate
+check "a failed gate isn't run again on the same files" says "$work/tick_gate" 'ended FAILED: net'
+touch -t 203001010000 "$night/game/assets/pier.glb"
+tick_gate
+check "rebuilt data makes a gate due" says "$work/tick_gate" 'game/assets/pier.glb was built since'
+touch -t 202601010000 "$night/game/assets/pier.glb"
+echo b >"$night/game/rider.gd"
+in_night commit -qam three
+tick_gate
+check "changed code makes a gate due" says "$work/tick_gate" 'game/rider.gd changed since'
+
 # --- tools/v3_compare.py (task V9): saved-pass fixtures for the parser and the comparison, and the whole command line
 # against a stub Godot that prints what game/v3/descent.gd prints (a timeout, a script error, a short recording)
 python3 -I tools/test_v3_compare.py >"$work/v3_compare" 2>&1 || { cat "$work/v3_compare" >&2; check "v3_compare's tests pass" false; }

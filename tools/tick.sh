@@ -6,6 +6,8 @@
 #   tools/tick.sh fresh  Exit 0 if the current tick is under 10 minutes old, else exit 1.
 #   tools/tick.sh built  Exit 0 if all scenes match their inputs and required interior GLB
 #                        assets exist. Otherwise print a one-line rebuild command and exit 1.
+#   tools/tick.sh gate   Exit 0 if tonight's full gate has something new to test, else exit 1. Either
+#                        way print one line saying why.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -101,5 +103,24 @@ built)
 	fi
 	printf '%s\n' "$out"
 	;;
-*) sed -n '2,8p' "$0" >&2; exit 2 ;;
+gate)
+	# tools/validate.sh leaves "<commit> <seconds since 1970> <result>" here after a whole full gate, from any worktree.
+	last=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/last-full-gate
+	due() { echo "tick: the gate is due: $1"; exit 0; }
+	[ -f "$last" ] || due "no whole gate is on record"
+	read -r commit at result <"$last"
+	git -C "$root" cat-file -e "$commit^{commit}" 2>/dev/null || due "its last commit, $commit, is gone"
+	days=$((($(date +%s) - at) / 86400))
+	[ "$days" -lt 7 ] || due "the last one ran $days days ago"
+	# What no step reads: notes, tasks and the board's page. A file that isn't on this list counts.
+	moved=$(git -C "$root" diff --name-only "$commit" HEAD -- . ':!docs' ':!tasks' ':!*.md' ':!.github' ':!.claude' ':!tools/board.*' | head -1)
+	[ -z "$moved" ] || due "$moved changed since $(echo "$commit" | cut -c1-7)"
+	# The data is outside git, so a rebuild shows only as files written since.
+	built=$(cd "$root/game" && find manifest.json seattle.tscn terrain_data assets resorts .godot/imported -type f \
+		! -name '*_out*.json' -newer "$last" 2>/dev/null | head -1)
+	[ -z "$built" ] || due "game/$built was built since the last one"
+	echo "tick: no gate tonight: nothing it tests has changed since $(echo "$commit" | cut -c1-7), which ended $result"
+	exit 1
+	;;
+*) sed -n '2,10p' "$0" >&2; exit 2 ;;
 esac
