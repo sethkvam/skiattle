@@ -4894,7 +4894,7 @@ are shaded half as much again, for a rider to read the ground by. Both are choic
 cut's cross-section, 6.8 cm deep with crumbled lips, and shades what it meets, with the lip's own shadow on the floor. The snow in a cut lights itself:
 at an albedo near 0.9, a floor that sees 55 % of the sky is a fifth darker than flat snow and bluer, not half as bright.
 A card stands on the triangle Terrain3D draws there and not on the smooth sheet `get_height()` gives, which are a hand apart on a hump, and on a roof, a pier or a banked turn on the face a ray meets. Down a pitch of 22° or more the chase camera skims the snow, so within
-1.8 m of the lens the cut grows shallow and fades out.
+1.8 m of the lens the cut grows shallow and fades out. Thrown snow between the camera and the rider thins to an eighth over their back: a board throws its plume straight at the camera, and at 77 km/h it hid the rider.
 
 **The camera's steps,** in order. `scripts/lens.gd` is a `CompositorEffect` that runs those marked * as compute shaders.
 

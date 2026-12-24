@@ -6,10 +6,12 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "res://shaders/surface.gdshaderinc"
 
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
+uniform vec4 body = vec4(0.0);  // the middle of the rider's back, and 1 when there is a rider to keep in sight
 
 varying flat float age;    // 0 as it is thrown, 1 as it is gone
 varying flat vec2 own;     // where this puff lies in the noise
 varying flat float across; // its width, metres
+varying flat vec3 body_at; // the rider, before the camera
 
 void vertex() {
 	age = INSTANCE_CUSTOM.y;
@@ -21,6 +23,7 @@ void vertex() {
 	vec2 corner = VERTEX.xy;
 	mat2 spun = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn)));
 	vec3 middle = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz;
+	body_at = (VIEW_MATRIX * vec4(body.xyz, 1.0)).xyz;
 	MODELVIEW_MATRIX = VIEW_MATRIX;
 	VERTEX = (INV_VIEW_MATRIX * vec4(middle + vec3(spun * corner * across, 0.0), 1.0)).xyz;
 	UV = vec2(UV.x, 1.0 - UV.y) * 2.0 - 1.0;
@@ -42,6 +45,12 @@ void fragment() {
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, stands, 1.0);
 	float room = VERTEX.z - behind.z / behind.w;
 	a *= clamp(room / max(across * 0.4, 0.02), 0.0, 1.0) * smoothstep(1.4, 3.6, -VERTEX.z);
+	if (body.w > 0.5) {
+		// What hangs between the camera and the rider thins out over them, for the player to see how they stand.
+		vec2 aside = (VERTEX.xy * (body_at.z / VERTEX.z) - body_at.xy) / vec2(0.55, 0.90);
+		float beyond = 1.0 - smoothstep(-0.5, 0.1, VERTEX.z - body_at.z);
+		a *= mix(0.12, 1.0, max(smoothstep(0.60, 1.60, length(aside)), beyond));
+	}
 	ALBEDO = vec3(0.90, 0.93, 0.97);
 	ALPHA = a;
 	ROUGHNESS = 1.0;
