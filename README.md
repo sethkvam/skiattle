@@ -7354,6 +7354,12 @@ time: 2,173 s of CPU on 12, 1,036 of them in the kernel, against 1,184 s on two 
 with less beside them. `RIDE_THREADS` sets another number, 0 for Godot's own. Only a project setting sizes the pool, so
 `game/override.cfg` holds it for the five seconds a ride takes to start, and the game you play keeps every worker.
 
+`RIDE_JOBS`, `TRACE_JOBS` and `ORDER_JOBS` each cap one command. Across every worktree, the Godots these scripts start
+share the machine's slots (`tools/headless.sh`, locks in `.git/godot-slots`): one for each 4.5 GB of memory, 4 on the
+18 GB Mac, and the next waits for one. On 2026-12-22 four city rides beside two other workers' jobs had grown eight 1 GB
+swapfiles. `GODOT_SLOTS` sets another number, 0 for none. Known limits: the `net` step's three Godots take one slot, a
+ski area's ride takes a whole one though it needs less memory, and `tools/godot.sh`, the game and the captures take none.
+
 `tools/board.py build` writes the tasks as a board (`$TMPDIR/skiattle-board/board.html`, one page): a
 column for each place in the workflow, taken from the task files at `HEAD`, `tools/tracker.sh ready` and
 `taken`, GitHub's PRs, and this machine's branches and worktrees; a roadmap of `queue.md`'s order and of
