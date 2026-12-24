@@ -32,6 +32,8 @@ const STEP_M := 0.22
 const BREAK_M := 2.0
 ## A step that leaves the plane of the snow by more than this (m) is a curb or a ledge: the track starts again past it.
 const MAX_RISE_M := 0.1
+## And over something built, by more than this share of its length: a banked turn's strips meet at up to 30 degrees.
+const MOST_FOLD := 0.5
 ## Height of a groove's floor over the snow (m), V3's: its outer edges are 0.026 m lower, just under the surface.
 const LIFT_M := 0.025
 ## Width of the plank the groove mesh is drawn for (m): rider_profile.gd's ski.
@@ -86,7 +88,7 @@ var _normal := Vector3.UP       # the snow there
 var _tips: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var _last := PackedInt32Array([-1, -1])                 # each lane's newest slot, -1 after a break
 var _last_way: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]   # the way it runs
-var _last_data: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # its spread and the mitre at its foot
+var _last_data: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # its spread, the mitre at its foot, and whether it lies on something built
 var _at := Vector3.INF          # the rider last tick
 var _clock := 0.0
 var _profile: Resource
@@ -204,7 +206,7 @@ func follow(held := false) -> void:
 	foot += n * LIFT_M
 	var size := Vector2(0.9 + 0.26 * work, 0.85 + 0.55 * pace * work)
 	for lane in 1 if board else 2:
-		var tip := _on_ground(foot if board else foot + right * (RiderFigure.SKI_X * _side(lane)))
+		var tip := _on_ground(foot if board else foot + right * (RiderFigure.SKI_X * _side(lane)), n)
 		if _tips[lane].is_finite():
 			_cut(lane, _tips[lane], tip, (_normal + n).normalized(), size, (width - SKI_WIDTH_M) / 2.0)
 		_tips[lane] = tip
@@ -236,7 +238,8 @@ func _lift() -> void:
 
 func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spread: float) -> void:
 	var d := to - from
-	if d.length() < 0.01 or absf(d.dot(up)) > MAX_RISE_M:
+	var built := _off_ground((from + to) * 0.5)
+	if d.length() < 0.01 or absf(d.dot(up)) > (maxf(MAX_RISE_M, d.length() * MOST_FOLD) if built else MAX_RISE_M):
 		return
 	var basis := Basis.looking_at(d, up)
 	basis.x *= size.x
@@ -251,12 +254,12 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 		var along := d.normalized()
 		var before := (_last_way[lane] - up * _last_way[lane].dot(up)).normalized()
 		turn = clampf(tan(before.signed_angle_to(along, -up) * 0.5), -MOST_MITRE, MOST_MITRE)
-		tracks.set_instance_custom_data(_last[lane], Color(_last_data[lane].x, _last_data[lane].y, turn))
-	tracks.set_instance_custom_data(_head, Color(spread, turn, 0.0))
+		tracks.set_instance_custom_data(_last[lane], Color(_last_data[lane].x, _last_data[lane].y, turn, _last_data[lane].z))
+	tracks.set_instance_custom_data(_head, Color(spread, turn, 0.0, float(built)))
 	tracks.set_instance_color(_head, _paint((from + to) * 0.5))
 	_last[lane] = _head
 	_last_way[lane] = d.normalized()
-	_last_data[lane] = Vector2(spread, turn)
+	_last_data[lane] = Vector3(spread, turn, float(built))
 	tracks.visible_instance_count = maxi(tracks.visible_instance_count, _head + 1)
 	if not (_bounds.has_point(from) and _bounds.has_point(to)):
 		# Set by hand, or the renderer goes through all 12,000 for it each frame one is laid.
@@ -266,19 +269,21 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 	_head = (_head + 1) % MAX_CUTS
 
 
-# `tip`, moved up or down to stand as far over the terrain as over the plane the rider stands on: beside the rider the snow can be a
-# hand higher. Where the first thing under it is not the terrain (a pier's deck stands a few cm over the shore), it keeps the plane.
-func _on_ground(tip: Vector3) -> Vector3:
+# `tip`, moved to stand as far over what is under it as over the plane the rider stands on, whose normal is `n`: beside the rider
+# the snow can be a hand higher. Over the terrain that is the height it is drawn at, and over a roof, a deck or a banked turn the
+# face the ray meets.
+func _on_ground(tip: Vector3, n: Vector3) -> Vector3:
 	if not is_instance_valid(ground):
 		return tip
-	var off := _drawn_height(tip) + LIFT_M - tip.y
-	if absf(off) >= MAX_RISE_M:
-		return tip
-	var reach := Vector3.UP * 2.0 * MAX_RISE_M
+	var reach := n * 2.0 * MAX_RISE_M
 	var under := PhysicsRayQueryParameters3D.create(tip + reach, tip - reach, rider.collision_mask, [rider.get_rid()])
-	if rider.get_world_3d().direct_space_state.intersect_ray(under).get("collider") == ground:
-		tip.y += off
-	return tip
+	var met: Dictionary = rider.get_world_3d().direct_space_state.intersect_ray(under)
+	if met.is_empty():
+		return tip
+	if met.collider != ground:
+		return met.position + n * LIFT_M
+	var off := _drawn_height(tip) + LIFT_M - tip.y
+	return tip + Vector3.UP * off if absf(off) < MAX_RISE_M else tip
 
 
 # The height the terrain is drawn at. `get_height` blends a square's four corners into a curved sheet, where the mesh is two flat
@@ -294,10 +299,15 @@ func _drawn_height(at: Vector3) -> float:
 	return near + (side - near) * maxf(x, z) + (far - side) * minf(x, z)
 
 
+# Whether `at` is on a roof, a bridge or a built feature, and not on the ground.
+func _off_ground(at: Vector3) -> bool:
+	return not is_instance_valid(ground) or not absf(ground.data.get_height(at) - at.y) < OFF_GROUND_M
+
+
 # What the ground at `at` is painted (linear, blended between the painted points as the terrain's shader does it), so that the
 # cut stops where swept brick or the forest floor shows. White, which is snow, on a roof, a bridge or a built feature.
 func _paint(at: Vector3) -> Color:
-	if not is_instance_valid(ground) or not absf(ground.data.get_height(at) - at.y) < OFF_GROUND_M:
+	if _off_ground(at):
 		return Color.WHITE
 	var step: float = ground.vertex_spacing
 	var corner := Vector3(floorf(at.x / step), 0.0, floorf(at.z / step)) * step

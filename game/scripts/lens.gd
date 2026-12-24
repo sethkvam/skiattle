@@ -26,6 +26,10 @@ const TEXTURE_USE := RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevic
 const SHUTTER_S := 1.0 / 144.0
 ## The most of a frame's own travel a streak covers, so that a high frame rate doesn't draw several frames' worth.
 const MOST_TRAVEL := 1.2
+## Lamps the air shows the light of at once, and what a metre of it sends on to the eye of the light of one, by colour. The ice in
+## the air is thicker here than the haze over the city, which a lamp 200 m off would hardly show in: a choice by eye.
+const MOST_LAMPS := 24
+const LAMP_LIGHT := Vector3(0.0080, 0.0056, 0.0030)
 
 ## What `city_light.gd` sets for the light and the preset. Radiances are the scene's own.
 var toward_sun := Vector3.UP
@@ -43,6 +47,9 @@ var contact_reach := 1.0
 var motion_blur := 1.0        # 0 turns it off
 var vignette := 0.16
 var longest_blur_px := 28.0
+var lit_by_lamps := false     # the street lamps have a halo in the air
+## The street lamps nearest the camera, four numbers each: where it is and how bright beside `LAMP_LIGHT`. `street_detail.gd` keeps it.
+static var lamps := PackedFloat32Array()
 ## Reads the shaders' text off the disk and not their import: for trying a change out while the game runs.
 var from_text := false
 
@@ -287,6 +294,11 @@ func _pack(cam: Transform3D, lens: Projection, size: Vector2i) -> void:
 			toward_sun.x, toward_sun.y, toward_sun.z, 0.0])
 	for c in rim:
 		v.append_array([c.r, c.g, c.b, 0.0])
+	var shown := lamps.slice(0, MOST_LAMPS * 4) if lit_by_lamps else PackedFloat32Array()
+	var how_many := shown.size() / 4
+	shown.resize(MOST_LAMPS * 4)
+	v.append_array(shown)
+	v.append_array([LAMP_LIGHT.x, LAMP_LIGHT.y, LAMP_LIGHT.z, how_many])
 	var bytes := v.to_byte_array()
 	if not _frame.is_valid():
 		_frame = _rd.uniform_buffer_create(bytes.size(), bytes)

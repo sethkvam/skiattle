@@ -9,10 +9,11 @@ const float FLOOR_M = 0.052;   // half the floor of a 9 cm ski's cut; INSTANCE_C
 const float WALL_M = 0.022;    // the run of its wall
 const float LIP_M = 0.055;     // from the top of the wall out to the snow
 const float DEPTH_M = 0.068;   // from the lips down to the floor
+const float BUILT_M = 0.09;    // how much nearer to the eye a card on something built is drawn
 const float SNOW_M = 0.022;    // from the lips down to the snow round it
 
 // One step of a track. INSTANCE_CUSTOM: x the metres its floor is widened a side, y and z the tangents of half the turn
-// from the step before and to the step after, right positive, which mitre its ends to theirs.
+// from the step before and to the step after, right positive, which mitre its ends to theirs, w 1 on something built.
 varying flat vec3 ax;       // the card's own axes in the world: across to the right, up off the snow, and back along the track
 varying flat vec3 ay;
 varying flat vec3 az;
@@ -46,6 +47,15 @@ void vertex() {
 	left_ = smoothstep(0.35, 1.05, away);
 	// It comes down onto the snow as it does: the contact shadows (shaders/contact_shadow.glsl) would fill the gap under it.
 	VERTEX.y -= SNOW_M * (1.0 - smoothstep(0.7, 1.8, away)) / long_.y;
+	if (INSTANCE_CUSTOM.w > 0.5) {
+		// The facets of a built bank stand up to a hand over the line from step to step: the card is drawn that much nearer.
+		vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec4 nearer = PROJECTION_MATRIX * vec4(seen * (1.0 - min(BUILT_M / length(seen), 0.5)), 1.0);
+		POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
+		POSITION.z = nearer.z / nearer.w * POSITION.w;
+	} else {
+		POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	}
 }
 
 // Two sizes of crumb at a place in the world, each -0.5 to 0.5. The larger come in clusters, with clean stretches between.

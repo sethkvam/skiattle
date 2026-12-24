@@ -11,6 +11,8 @@ layout(set = 0, binding = 0, std140) uniform Frame {
 	vec4 sun_colour;     // the sun's light, for the glow of the haze round it; w: how tight the glow is
 	vec4 toward;         // toward the sun in the world
 	vec4 rim[32];        // the sky's colour at the horizon, clockwise from the sun
+	vec4 lamps[24];      // the street lamps the air shows the light of: where, and how bright (scripts/street_detail.gd)
+	vec4 lamp_air;       // a lamp's colour times the share of its light a metre of air sends on; w: how many lamps
 } f;
 
 // Metres before the camera, from Godot's reversed depth.

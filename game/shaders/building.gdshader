@@ -2,7 +2,9 @@
 // every wall in the city (task V5).
 //
 // What a vertex carries:
-//   COLOR  rgb = facade albedo (sRGB), a = openings (0 blank wall, 0.5 punched windows, 1 curtain wall);
+//   COLOR  rgb = facade albedo (sRGB), a = openings (0 blank wall, 0.5 punched windows, 1 curtain wall). A house's or a
+//          midrise's punched wall has 56 to 182 of 255, which also says which is the last floor whose windows stand whole
+//          under the roof (facade_layout.gd's last_floor_of());
 //   UV     the building's class and ID (pipeline/building_id.py). Landmarks have none, which reads as (0, 0): class 0,
 //          ID 0. Their openings come from COLOR.a alone, and their walls stay the colour they were modelled in, without the
 //          ordinary buildings' brick, stone, tints and trim.
@@ -60,6 +62,8 @@ const float STONE_OPEN_H = 0.64;
 const float CURTAIN_OPEN_H = 0.72;
 const float OPEN_MID = 0.55;
 const float ARCH_DROP = 0.135;
+const int LAST_FLOOR_FROM = 56;
+const float LAST_FLOORS = 64.0;
 const float WALL_STEP = 512.0;
 const float ARCH_RED = 1.12;
 const uint MIX_A = 2146121005u;
@@ -71,6 +75,7 @@ varying flat int cls;
 varying flat int finish;
 varying flat int arched;
 varying flat float roll;             // the building's own random number in [0, 1), from its ID
+varying flat float last_floor;       // the highest floor with windows, modulo LAST_FLOORS; under 0 where nobody says
 varying float wall_at;               // metres from the wall's right-hand end
 varying flat vec2 wall;              // the wall's width in metres (0 unknown), and its number on the building
 
@@ -98,6 +103,8 @@ void vertex() {
 	} else if (cls == CLASS_HOUSE || cls == CLASS_MIDRISE) {
 		finish = roll > STONE_OVER ? FINISH_STONE : (cls == CLASS_MIDRISE && roll < BRICK_BELOW ? FINISH_BRICK : FINISH_PAINTED);
 	}
+	int style = int(round(COLOR.a * 255.0));
+	last_floor = cls == CLASS_HOUSE || cls == CLASS_MIDRISE ? float((style - LAST_FLOOR_FROM) / 2) : -1.0;
 	// By the wall's own colour, before any tint: segmental arches in red brick, square industrial panes in the rest.
 	arched = finish == FINISH_BRICK && round(COLOR.r * 255.0) - round(COLOR.b * 255.0) * ARCH_RED > 0.005 ? 1 : 0;
 }
@@ -237,6 +244,11 @@ void fragment() {
 		if (wall.x > 0.0) {
 			vec2 ends = curtain ? vec2(-1.0, step(0.7, wall.x) * 1e5) : xm - wall_at + vec2(0.12, wall.x - 0.12);
 			whole = mix(1.0, step(ends.x, (cell.x + lo.x) * bay) * step((cell.x + hi.x) * bay, ends.y), mid);
+		}
+		// Nor one that the roof would cut: the wall goes on up past the last whole floor without windows.
+		if (last_floor > -0.5 && !curtain) {
+			float over = mod(cell.y - last_floor, LAST_FLOORS);
+			whole *= 1.0 - mid * step(0.5, over) * step(over, 0.5 * LAST_FLOORS);
 		}
 		float win_far = coverage(uv.x, lo.x, hi.x, fw.x) * coverage(uv.y, lo.y, hi.y, fw.y) * has_win * whole;
 		// Seattle's towers seen from Kerry Park: near half stand in a pale frame of concrete or stone, whose piers come every

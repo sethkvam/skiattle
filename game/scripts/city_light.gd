@@ -338,6 +338,7 @@ func _light_air(to: String, lens: Dictionary) -> void:
 	if full:
 		_air = _air if _air else Lens.new(Lens.STAGE_AIR)
 		_air.motion_blur = lens.get("blur", 0.0)
+		_air.lit_by_lamps = lens.get("lit", false)
 		effects.append(_air)
 	for effect in effects:
 		effect.toward_sun = sun

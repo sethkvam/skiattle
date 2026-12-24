@@ -12,9 +12,9 @@ extends RefCounted
 ## gives it its height, crown width and yaw. `arrays()` touches nothing but its own data and runs on a worker thread.
 ##
 ## What a vertex carries for `shaders/tree_crown.gdshader`: UV its place in the sprays, or on the bark in turns round the limb
-## and metres along it; COLOR r how open to the sky it is, g how much snow a bough holds or, on twigs, which cards a small tree
-## goes without (those over the share it keeps), b how far it sways, a 1 on bark and 0 on a spray; and a tangent for the
-## sprays' normals.
+## (FIR_BARK more on a fir) and metres along it; COLOR r how open to the sky it is, g how much snow a bough holds, on twigs which
+## cards a small tree goes without (those over the share it keeps), or on bark the limb's girth in GIRTHS, b how far it sways, a 1
+## on bark and 0 on a spray; and a tangent for the normals.
 
 enum Kind { CONIFER, BROADLEAF }
 enum Level { DETAILED, MIDDLE }
@@ -31,6 +31,16 @@ const CELLS := 4
 const BARE_WIDE := 1.6
 ## The angle a turn of a golden spiral makes, which spaces the boughs round the trunk without a pattern.
 const GOLDEN := 2.39996
+## The radius of limb that a bark vertex's green of 1 stands for, and the turns a fir's bark starts at, which tell it from the rest.
+const GIRTHS := 0.1
+const FIR_BARK := 4.0
+## A trunk spreads into its roots by this share of its radius between them and this much more along each, over this height.
+const FLARE := Vector2(0.30, 0.50)
+const FLARE_TALL := 0.075
+const ROOTS := 5
+## A trunk's lowest ring stays at the tree's foot where the shader stands all from this height on up on the ground, so that no root
+## ends over a hollow.
+const SKIRT := 0.008
 
 var _rng := RandomNumberGenerator.new()
 var _middle := false
@@ -98,24 +108,59 @@ func _join(a: int, b: int, wide: int) -> void:
 		_index.append_array([a + i, b + i, a + i + 1, a + i + 1, b + i, b + i + 1])
 
 
-# One tapered limb of bark through `points`, each with its radius. `open` is how much sky it sees at its foot and its head.
-func _limb(points: Array[Vector3], radii: PackedFloat32Array, sides: int, open := Vector2(0.6, 0.9), sway := Vector2.ZERO) -> void:
+# The place `s` along the bend through `points`, 0 at the first and 1 more at each after it. `before` is where it comes from.
+static func _bend(points: Array[Vector3], before: Vector3, s: float) -> Vector3:
+	var i := clampi(floori(s), 0, points.size() - 2)
+	var last := points[i + 2] if i + 2 < points.size() else points[i + 1] * 2.0 - points[i]
+	return points[i].cubic_interpolate(points[i + 1], points[i - 1] if i > 0 else before, last, s - i)
+
+
+# One tapered limb of bark along the bend through `points` from `before`, each with its radius, with a ring at each of `rings` along it.
+# `open` is how much sky it sees at its foot and its head.
+func _limb(points: Array[Vector3], before: Vector3, radii: PackedFloat32Array, rings: Array, sides: int, open: Vector2, sway: Vector2) -> void:
+	var line: Array[Vector3] = []
+	var thick := PackedFloat32Array()
+	for s: float in rings:
+		var i := mini(floori(s), points.size() - 2)
+		line.append(_bend(points, before, s))
+		thick.append(lerpf(radii[i], radii[i + 1], s - i))
+	_bark(line, thick, sides, open, sway, 0.0, radii[0], false)
+
+
+# The bark of a limb: a ring of `sides` round each point of `line`, `thick` its radius there. A `rooted` one is a trunk, which
+# spreads into its roots at the foot and is fluted above them.
+func _bark(line: Array[Vector3], thick: PackedFloat32Array, sides: int, open: Vector2, sway: Vector2, bark: float, girth: float,
+		rooted: bool) -> void:
+	var phase := float(_rng.seed) * 1.7
+	var rows := []
+	var side := Vector3.ZERO
+	for p in line.size():
+		var axis := (line[mini(p + 1, line.size() - 1)] - line[maxi(p - 1, 0)]).normalized()
+		if p == 0:
+			side = axis.cross(Vector3.UP if absf(axis.y) < 0.95 else Vector3.RIGHT)
+		side = side.slide(axis).normalized()  # carried on from the ring before, so that no ring turns against the next
+		var row := PackedVector3Array()
+		for i in sides:
+			var turn := TAU * i / sides
+			var r := thick[p]
+			if rooted:
+				var root := pow(0.5 + 0.5 * sin(turn * ROOTS + phase + 0.7 * sin(turn + phase)), 1.5)
+				r *= 1.0 + (FLARE.x + FLARE.y * root) * exp(-line[p].y / FLARE_TALL) + 0.05 * sin(turn * 3.0 + phase + line[p].y * 2.0)
+			row.append(line[p] + side.rotated(axis, -turn) * r)
+		rows.append(row)
 	var along := 0.0
-	var before := -1
-	for p in points.size():
-		var axis := (points[mini(p + 1, points.size() - 1)] - points[maxi(p - 1, 0)]).normalized()
-		var side := axis.cross(Vector3.UP if absf(axis.y) < 0.95 else Vector3.RIGHT).normalized()
-		var first := _at.size()
+	for p in line.size():
 		if p > 0:
-			along += points[p].distance_to(points[p - 1])
-		var t := p / float(points.size() - 1)
+			along += line[p].distance_to(line[p - 1])
+		var t := p / float(line.size() - 1)
+		var first := _at.size()
 		for i in sides + 1:
-			var out := side.rotated(axis, -TAU * i / sides)
-			_vertex(points[p] + out * radii[p], out, axis.cross(out), Vector2(i / float(sides), along),
-					Color(lerpf(open.x, open.y, t), 1.0, lerpf(sway.x, sway.y, t), 1.0))
-		if before >= 0:
-			_join(before, first, sides + 1)
-		before = first
+			var round_: Vector3 = rows[p][(i + 1) % sides] - rows[p][(i + sides - 1) % sides]
+			var up: Vector3 = rows[mini(p + 1, line.size() - 1)][i % sides] - rows[maxi(p - 1, 0)][i % sides]
+			_vertex(rows[p][i % sides], up.cross(round_).normalized(), round_.normalized(), Vector2(bark + i / float(sides), along),
+					Color(lerpf(open.x, open.y, t), girth / GIRTHS, lerpf(sway.x, sway.y, t), 1.0))
+		if p > 0:
+			_join(first - sides - 1, first, sides + 1)
 
 
 # A card of one spray along a bent stem: `stem` its points from foot to tip, `level` the way across it to its right, `wide`
@@ -148,10 +193,10 @@ func _conifer() -> void:
 	var bole := func(y: float) -> Vector3: return Vector3.UP * y + lean * y * y * 0.25
 	var points: Array[Vector3] = []
 	var radii := PackedFloat32Array()
-	for y: float in ([0.0, 1.2, 3.9] if _middle else [0.0, 0.18, 1.2, 2.6, 3.92]):
+	for y: float in ([0.0, SKIRT, 0.10, 1.2, 3.9] if _middle else [0.0, SKIRT, 0.03, 0.07, 0.13, 0.24, 0.6, 1.2, 2.6, 3.92]):
 		points.append(bole.call(y))
-		radii.append(lerpf(0.060, 0.004, pow(y / 3.92, 0.8)) + (0.022 if y == 0.0 else 0.0))
-	_limb(points, radii, 5 if _middle else 9, Vector2(0.75, 0.5))
+		radii.append(lerpf(0.060, 0.004, pow(y / 3.92, 0.8)))
+	_bark(points, radii, 5 if _middle else 15, Vector2(0.75, 0.5), Vector2.ZERO, FIR_BARK, radii[0], not _middle)
 	var many: int = BOUGHS[0]
 	var skip := many / float(BOUGHS[1])
 	var bare := _rng.randf_range(0.05, 0.12)  # the share of the trunk below the first bough
@@ -195,37 +240,45 @@ func _conifer() -> void:
 # A trunk that forks, forks that branch, and cards of twigs along every branch, all reaching for the light. The forks nearest
 # the middle go up highest and the outer ones lean out, so the crown is a dome from near the ground up.
 func _broadleaf() -> void:
-	var sides := 4 if _middle else 7
 	var fork_at := _rng.randf_range(0.70, 0.95)
 	var bow := Vector3(_rng.randf_range(-0.05, 0.05), 0.0, _rng.randf_range(-0.05, 0.05))
-	var trunk: Array[Vector3] = [Vector3.ZERO, Vector3.UP * 0.10, Vector3.UP * fork_at * 0.6 + bow, Vector3.UP * fork_at]
-	_limb(trunk, PackedFloat32Array([0.082, 0.058, 0.049, 0.044]), sides + 1, Vector2(0.8, 0.8))
+	var trunk: Array[Vector3] = [Vector3.ZERO, Vector3.UP * fork_at * 0.5 + bow, Vector3.UP * fork_at]
+	var line: Array[Vector3] = []
+	var thick := PackedFloat32Array()
+	for s: float in ([0.0, 0.02, 0.3, 1.0, 2.0] if _middle else [0.0, 0.02, 0.08, 0.17, 0.3, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]):
+		line.append(_bend(trunk, Vector3.DOWN * fork_at * 0.5, s))
+		thick.append(lerpf(0.056, 0.042, s * 0.5))
+	_bark(line, thick, 5 if _middle else 15, Vector2(0.8, 0.8), Vector2.ZERO, 0.0, 0.052, not _middle)
 	var forks := 7
 	for i in forks:
 		var turn := i * GOLDEN + _rng.randf_range(-0.3, 0.3)
 		var d := Vector3(cos(turn), 0.0, sin(turn))
 		var spread := [0.10, 0.34, 0.42, 0.50, 0.56, 0.62, 0.66][i] * _rng.randf_range(0.9, 1.1) as float
 		var tall := sqrt(1.0 - spread * spread)  # how far up the dome this fork can go
-		var root := Vector3.UP * (fork_at - _rng.randf_range(0.0, 0.25))
+		var root := _bend(trunk, Vector3.DOWN * fork_at * 0.5, 2.0 - _rng.randf_range(0.0, 0.25) / fork_at * 2.0)
 		var knee := root + d * spread * 0.55 + Vector3.UP * _rng.randf_range(0.55, 0.75) * tall
 		var fork := knee + d * spread * 0.42 + Vector3.UP * _rng.randf_range(0.65, 0.95) * tall
-		_limb([root, knee, fork] as Array[Vector3], PackedFloat32Array([0.036, 0.026, 0.016]), maxi(sides - 2, 3), Vector2(0.8, 0.9),
-				Vector2(0.0, 0.1))
+		var limb: Array[Vector3] = [root, knee, fork]
+		var below := root + Vector3.DOWN * 0.45  # it leaves the trunk going up, and bends out
+		_limb(limb, below, PackedFloat32Array([0.037, 0.026, 0.016]), [0.0, 0.5, 1.0, 2.0] if _middle else [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0],
+				3 if _middle else 8, Vector2(0.8, 0.9), Vector2(0.0, 0.1))
 		for j in 5:
 			var out := d.rotated(Vector3.UP, (j - 2.0) * 0.8 + _rng.randf_range(-0.25, 0.25))
-			var from := root.lerp(knee, 0.75) if j == 0 else knee.lerp(fork, [0.0, 0.35, 1.0, 1.0, 0.7][j])
+			var from := _bend(limb, below, [0.75, 1.35, 2.0, 2.0, 1.7][j])
 			var lift := tall * (0.6 if j < 2 else 1.0)
 			var elbow := from + out * _rng.randf_range(0.11, 0.18) + Vector3.UP * _rng.randf_range(0.16, 0.30) * lift
 			var tip := elbow + out * _rng.randf_range(0.10, 0.17) + Vector3.UP * _rng.randf_range(0.24, 0.46) * lift
-			_limb([from, elbow, tip] as Array[Vector3], PackedFloat32Array([0.014, 0.009, 0.004]), 3 if _middle else 5, Vector2(0.9, 1.0),
-					Vector2(0.1, 0.3))
+			var branch: Array[Vector3] = [from, elbow, tip]
+			var behind := from + (from - elbow).lerp(limb[1] - limb[2], 0.5)
+			_limb(branch, behind, PackedFloat32Array([0.015, 0.009, 0.004]), [0.0, 1.0, 2.0] if _middle else [0.0, 0.5, 1.0, 1.5, 2.0],
+					3 if _middle else 5, Vector2(0.9, 1.0), Vector2(0.1, 0.3))
 			for k in 4:
 				var cell := Vector2i(_rng.randi_range(0, 3), 1)
 				var way := (out.rotated(Vector3.UP, (k - 1.5) * 0.75 + _rng.randf_range(-0.2, 0.2)) * _rng.randf_range(0.3, 0.85)
 						+ Vector3.UP * _rng.randf_range(0.55, 1.0) * lift).normalized()
 				var long_ := _rng.randf_range(0.66, 0.98)
 				var order := _rng.randf()
-				var foot := from.lerp(tip, [0.25, 0.5, 0.75, 0.9][k])
+				var foot := _bend(branch, behind, [0.5, 1.0, 1.5, 1.8][k])
 				var turned := way.cross(Vector3.UP).normalized().rotated(way, _rng.randf_range(-1.2, 1.2))
 				if _middle and k == 1:
 					continue

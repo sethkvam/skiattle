@@ -50,6 +50,7 @@ func _ready() -> void:
 				Lodges.dress_windows(mi, painted)
 			elif String(mi.name).begins_with("lift_towers"):
 				Lodges.dress_lifts(mi, painted)
+	Look.dress_features(self)
 	WinterTrees.dress($Trees)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
 		mmi.visibility_range_end = TREE_RANGE

@@ -30,6 +30,26 @@ vec3 horizon(vec3 dir) {
 	return mix(f.rim[i % 32].rgb, f.rim[(i + 1) % 32].rgb, smoothstep(0.0, 1.0, fract(at)));
 }
 
+// The light of the street lamps in the ice that hangs in the air of a cold night: what a line of sight gathers as it passes a
+// point that shines evenly all round has a closed form (Sun et al. 2005, whose thinning of the light over so few metres is left out).
+vec3 lamplight(vec3 dir, float far) {
+	const float HEAD = 0.22;   // m, the lamp's own glass
+	const float REACH = 9.0;   // m, where the last of it goes
+	float sum = 0.0;
+	for (int i = 0; i < int(f.lamp_air.w); i++) {
+		vec3 to = f.lamps[i].xyz - f.to_world[3].xyz;
+		float along = dot(to, dir);
+		float past2 = dot(to, to) - along * along;
+		if (past2 > REACH * REACH || along < -REACH) {
+			continue;
+		}
+		float h = sqrt(max(past2, 0.0) + HEAD * HEAD);
+		float edge = 1.0 - max(past2, 0.0) / (REACH * REACH);
+		sum += f.lamps[i].w * (atan((far - along) / h) + atan(along / h)) / h * edge * edge;
+	}
+	return f.lamp_air.rgb * sum;
+}
+
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(px, ivec2(f.size.xy)))) {
@@ -54,6 +74,10 @@ void main() {
 		float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c_sun, 1.5) * 0.0796;
 		vec3 glow = horizon(dir) + f.sun_colour.rgb * phase * f.haze_more.y;
 		c.rgb = c.rgb * through + glow * (1.0 - through);
+	}
+	if (f.lamp_air.w > 0.5) {
+		float far = d > 0.0 ? length(ray) : 1e4;
+		c.rgb += lamplight(normalize(ray), far);
 	}
 	if (f.blur.w < 0.5) {
 		vec2 off = (uv - 0.5) * vec2(f.size.x * f.size.w, 1.0);
