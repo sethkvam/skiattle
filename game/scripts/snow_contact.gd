@@ -60,6 +60,8 @@ const SHADE_FADE_S := 0.12
 ## behind, and doesn't stand in the air where they were. How wide a plume opens round the way it is thrown (degrees).
 const CARRIED := 0.45
 const PLUME_SPREAD := 26.0
+## How far over the snow the middle of the rider's back is, which the thrown snow keeps in sight.
+const BACK_M := 1.05
 
 ## The rider followed, and its Ride node (null in a test that has none).
 var rider: Node
@@ -80,6 +82,7 @@ var burst: CPUParticles3D
 var shade: Decal
 
 var _powder: Array[CPUParticles3D] = []  # the plumes and the burst together
+var _puffs: ShaderMaterial               # what they wear, which is told where the rider is
 var _settings: Node
 var _head := 0                  # the slot the next groove takes
 var _bounds := AABB()           # round every groove so far, for culling
@@ -179,6 +182,7 @@ func follow(held := false) -> void:
 	if held:
 		return
 	_shade_under(p)
+	_puffs.set_shader_parameter(&"body", Vector4(p.x, p.y + BACK_M, p.z, 1.0))
 	var landed: bool = rider.landings.size() > _landings
 	_landings = rider.landings.size()
 	if not in_contact(rider):
@@ -379,6 +383,7 @@ func _put_up() -> void:
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 3 cm lips, drawn again in each shadow cascade
 	add_child(trail)
 	var puff := puff_mesh()
+	_puffs = puff.material
 	for lane in 2:
 		plumes.append(_emitter("Plume%d" % lane, puff, 110, 0.62, PLUME_SPREAD, 11 + lane))
 	burst = _emitter("Burst", puff, 170, 1.0, 65.0, 13)
