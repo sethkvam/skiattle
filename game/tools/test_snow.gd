@@ -198,7 +198,7 @@ func _splice_checks(code: String) -> void:
 	_check("the snow goes in ahead of fragment(), at its end and after it", once.find(SnowSurface.SURFACE_INCLUDE) < once.find(SnowSurface.FRAGMENT)
 			and once.find(SnowSurface.TAIL) < once.find("pr_snow = ") and once.find("pr_snow = ") < once.find(SnowSurface.LIGHT_INCLUDE))
 	_check("nothing Terrain3D wrote is lost", once.replace(SnowSurface.SURFACE_INCLUDE + "\n\n", "").replace("\n" + SnowSurface.DRESS, "")
-			.replace("\n" + SnowSurface.LIGHT_INCLUDE + "\n", "") == code)
+			.replace("\n" + SnowSurface.LIGHT_INCLUDE + "\n", "").replace(SnowSurface.STILL_NUMBERS, "").replace(SnowSurface.STILL, "") == code)
 	_check("spliced again: unchanged", SnowSurface.splice_shader_code(once) == once)
 	_check("one include without the other: no splice, not a second copy", SnowSurface.splice_shader_code(once.replace(SnowSurface.LIGHT_INCLUDE, "")) == ""
 			and SnowSurface.splice_shader_code(once.replace(SnowSurface.SURFACE_INCLUDE, "")) == ""
@@ -206,7 +206,7 @@ func _splice_checks(code: String) -> void:
 			and SnowSurface.splice_shader_code(code + "\n" + SnowSurface.LIGHT_INCLUDE) == "")
 	_check("pr_snow_scale scales the mask in the dressing and is declared by the include", SnowSurface.DRESS.contains("* pr_snow_scale;")
 			and FileAccess.get_file_as_string("res://shaders/snow.gdshaderinc").contains("uniform float pr_snow_scale = 1.0;"))
-	for anchor in [SnowSurface.FRAGMENT, SnowSurface.COLOR_MAP, SnowSurface.TAIL]:
+	for anchor in [SnowSurface.VERTEX, SnowSurface.PLACED, SnowSurface.FRAGMENT, SnowSurface.REGION, SnowSurface.MIP, SnowSurface.COLOR_MAP, SnowSurface.TAIL]:
 		_check("no \"%s\", or two: no splice" % anchor.strip_edges(), SnowSurface.splice_shader_code(code.replace(anchor, "")) == ""
 				and SnowSurface.splice_shader_code(code + anchor) == "")
 	_check("a shader with its own light(), or no code: no splice", SnowSurface.splice_shader_code(code + "void light() {}") == ""
@@ -337,14 +337,14 @@ func _map_checks() -> void:
 
 
 ## Seattle, loaded on High, switched live by the preset: plain on Low and Medium with the map's material as it was, on one
-## collision body from first to last (another would change the order Jolt meets the ground in), dressed again with its parameters on High and Ultra, the glints those of the preset's light, a
+## collision body from first to last (another would change the order Jolt meets the ground in), dressed again with its parameters on every preset but Low, the glints those of the preset's light, a
 ## custom mix by its shadow tier, and a surface the V3 study pinned through a change, until the study leaves. Ends on
 ## High, as it began (not saved to disk).
 func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 	var settings = get_root().get_node("Settings")
 	var terrain: Terrain3D = city.get_node("Terrain3D")
 	var body := terrain.collision.get_rid()
-	var rows := [["low", false], ["medium", false], ["high", true], ["ultra", true], ["low", false], ["high", true]]
+	var rows := [["low", false], ["medium", true], ["low", false], ["ultra", true], ["low", false], ["high", true]]
 	for row in rows:
 		settings.values = SettingsScript.preset_values(row[0])
 		settings.apply()
@@ -361,8 +361,8 @@ func _preset_checks(city: Node3D, own: Resource, before: Dictionary) -> void:
 		mix.shadows = tier
 		settings.values = mix
 		settings.apply()
-		_check("a Low preset with %s shadows: %s" % [tier, "snow" if tier in ["high", "ultra"] else "plain"],
-				(city.get_node_or_null(SnowSurface.NODE) != null) == (tier in ["high", "ultra"]))
+		_check("a Low preset with %s shadows: %s" % [tier, "plain" if tier == "low" else "snow"],
+				(city.get_node_or_null(SnowSurface.NODE) != null) == (tier != "low"))
 	settings.values = SettingsScript.preset_values("low")
 	settings.apply()
 	var winter := Winter.new()

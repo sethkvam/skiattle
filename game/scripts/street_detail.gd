@@ -17,6 +17,8 @@ extends Node3D
 const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const FacadeLayout = preload("res://scripts/facade_layout.gd")
+const Look = preload("res://scripts/look.gd")
+const Lens = preload("res://scripts/lens.gd")
 const Kits = preload("res://scripts/street_kits.gd")
 
 ## Node name given by `attach()`, under the `VisualCells` node, and the provider's name there.
@@ -59,6 +61,9 @@ const LAMP_REACH_M := 70.0
 const LAMP_FADE_M := 14.0
 ## V3's lamp.
 const LAMP_RANGE_M := 11.0
+## The lamps nearer than this (m) have a halo in the air (`lens.gd`), which comes up over the last of it.
+const HALO_REACH_M := 150.0
+const HALO_FADE_M := 40.0
 const LAMP_ENERGY := 3.5
 const LAMP_COLOUR := Color("ffca83")
 ## The lights of V6's setting, and whether windows and lamps are on in each: at the blue hour alone, as in the V3 study.
@@ -159,12 +164,14 @@ func light_lamps(at: Vector3) -> void:
 	var near := []
 	if lamps_lit and at.is_finite():
 		for cell: Vector2i in _lamps:
-			if VisualCells.distance_to_cell(Vector2(at.x, at.z), cell) < LAMP_REACH_M + Kits.LAMP_REACH_M:
+			if VisualCells.distance_to_cell(Vector2(at.x, at.z), cell) < HALO_REACH_M + Kits.LAMP_REACH_M:
 				for head: Vector3 in _lamps[cell]:
 					var d := at.distance_to(head)
-					if d < LAMP_REACH_M:
+					if d < HALO_REACH_M:
 						near.append([d, head])
 		near.sort()
+	_light_air(near)
+	near = near.filter(func(l: Array) -> bool: return l[0] < LAMP_REACH_M)
 	while _lights.size() < mini(near.size(), LAMP_CAP):
 		_lights.append(_new_light())
 	# The first lamp left out sets the distance at which the others' lights have faded to nothing.
@@ -175,6 +182,16 @@ func light_lamps(at: Vector3) -> void:
 		if on:
 			_lights[i].global_position = near[i][1]
 			_lights[i].light_energy = LAMP_ENERGY * (1.0 - smoothstep(edge - LAMP_FADE_M, edge, near[i][0]))
+
+
+# The halos of the lamps in `near`, each its distance and its head, nearest first.
+func _light_air(near: Array) -> void:
+	var edge: float = near[Lens.MOST_LAMPS][0] if near.size() > Lens.MOST_LAMPS else HALO_REACH_M
+	var halos := PackedFloat32Array()
+	for l: Array in near.slice(0, Lens.MOST_LAMPS):
+		var head: Vector3 = l[1]
+		halos.append_array([head.x, head.y, head.z, LAMP_ENERGY * (1.0 - smoothstep(edge - HALO_FADE_M, edge, l[0]))])
+	Lens.lamps = halos
 
 
 ## How many of the pool's lights are on.
@@ -253,10 +270,7 @@ static func _runs(root: Node) -> Array[PackedVector2Array]:
 
 
 func _make_meshes() -> void:
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.vertex_color_is_srgb = true
-	paint.roughness = 0.85
+	var paint := Look.painted({"roughness": 0.7, "snow": 1.0})
 	_glass = ShaderMaterial.new()
 	_glass.shader = load("res://shaders/street_glass.gdshader")
 	var snow := ShaderMaterial.new()

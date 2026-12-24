@@ -30,6 +30,8 @@ for c in godot /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/G
 done
 [ -n "$godot" ] || { echo "godot.sh: no Godot found; set GODOT=" >&2; exit 2; }
 
+case " $* " in *" --import "*) python3 -I pipeline/import_settings.py ;; esac
+
 log=$(mktemp "${TMPDIR:-/tmp}/skiattle-godot.XXXXXX")
 try=1
 while :; do

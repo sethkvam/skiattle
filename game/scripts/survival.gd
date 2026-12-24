@@ -10,6 +10,7 @@ extends RefCounted
 ## while unit tests supply a synthetic world.
 
 const Biathlon = preload("res://scripts/biathlon.gd")
+const Look = preload("res://scripts/look.gd")
 
 ## The clock, s. Medals are in events.json, by time survived.
 const TIMER_S := 600.0            # then the Final Swarm
@@ -1320,9 +1321,7 @@ class View extends Node3D:
 		mm.mesh = mesh
 		mm.instance_count = cap
 		mm.visible_instance_count = 0
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.roughness = 0.9
+		var mat := Look.painted({"moves": 1.0, "roughness": 0.9})
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = mat

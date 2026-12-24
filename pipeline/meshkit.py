@@ -15,6 +15,7 @@ from shapely.geometry.polygon import orient
 from trimesh.visual import TextureVisuals
 
 from config import ORIGIN_E, ORIGIN_N
+from import_settings import pin_import  # noqa: F401  (the exporters take it from here)
 
 
 def gx(e):
@@ -138,9 +139,43 @@ def polygon_mesh(poly, z_bottom, z_top, wall_rgb, roof_rgb):
     return join(prism(poly, z_bottom, z_top, wall_rgb, roof_rgb)) if poly.area > 1e-9 else None
 
 
-def merge(parts, uvs=None):
+STRAIGHT_DEG = 4.0  # walls that turn less than this at a corner are one wall
+WALL_STEP = 512.0   # over the longest wall (m): UV2.y counts walls in it
+
+
+def wall_spans(parts):
+    """Where each vertex of prism()'s parts is on its wall, (n, 2) for Godot's UV2: metres from the wall's right-hand end
+    seen from outside, and the wall's width to 1/64 m plus WALL_STEP times its number (mod 512, so that a float32 holds
+    it exactly). A roof or a floor has (0, 0), which no wall has."""
+    out, number = [], 0
+    for v, _, _ in parts:
+        if np.ptp(v[:, 1]) < 1e-9:
+            out.append(np.zeros((len(v), 2)))
+            continue
+        a, b = v[0::4][:, [0, 2]], v[1::4][:, [0, 2]]  # prism()'s quads: near end, far end, and the same again on top
+        d = b - a
+        ln = np.hypot(d[:, 0], d[:, 1])
+        d /= ln[:, None]
+        before = np.roll(d, 1, axis=0)
+        corner = (d * before).sum(1) < math.cos(math.radians(STRAIGHT_DEG))
+        corner |= np.abs(a - np.roll(b, 1, axis=0)).max(1) > 1e-3
+        first = int(np.argmax(corner))  # a ring starts anywhere: count its walls from a corner
+        order = np.roll(np.arange(len(ln)), -first)
+        wall = np.cumsum(corner[order]) - (1 if corner.any() else 0)
+        width = np.bincount(wall, ln[order])
+        to_far = width[wall] - (np.cumsum(ln[order]) - np.concatenate([[0.0], np.cumsum(width)[:-1]])[wall])
+        far = np.empty(len(ln))
+        far[order] = to_far
+        code = np.empty(len(ln))
+        code[order] = np.round(np.minimum(width[wall], WALL_STEP - 1) * 64) / 64 + (number + wall) % 512 * WALL_STEP
+        number += len(width)
+        out.append(np.column_stack([np.column_stack([far + ln, far, far, far + ln]).ravel(), np.repeat(code, 4)]))
+    return np.vstack(out)
+
+
+def merge(parts, uvs=None, spans=None):
     """Mesh parts -> one Trimesh (None if empty). uvs: one (u, v) per part, which every vertex of it
-    carries as Godot's UV (a building's identity, building_id.encode)."""
+    carries as Godot's UV (a building's identity, building_id.encode). spans: wall_spans() of each part, for UV2."""
     keep = [i for i, p in enumerate(parts) if p is not None]
     if not keep:
         return None
@@ -153,7 +188,13 @@ def merge(parts, uvs=None):
         cs.append(c if c.shape[1] == 4 else np.hstack([c, np.full((len(c), 1), 255)]))
         n += len(v)
     uv = None if uvs is None else np.repeat(np.asarray([uvs[i] for i in keep], float), [len(v) for v in vs], axis=0)
-    return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False, **painted(np.vstack(cs).astype(np.uint8), uv))
+    out = trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False, **painted(np.vstack(cs).astype(np.uint8), uv))
+    if spans is not None:
+        out.vertex_attributes[UV2] = np.vstack([spans[i] for i in keep]).astype(np.float32)
+    return out
+
+
+UV2 = "_UV2"  # trimesh writes attributes of its own names only: export_glb() gives this one glTF's
 
 
 def painted(rgba, uv=None):
@@ -188,17 +229,21 @@ def flat_shaded(m):
     rgba, uv = paint_of(m)
     out = trimesh.Trimesh(m.vertices[vi], inv.reshape(-1, 3), vertex_normals=np.repeat(fn, 3, axis=0)[first],
                           process=False, **painted(rgba[vi], None if uv is None else uv[vi]))
+    if UV2 in m.vertex_attributes:
+        out.vertex_attributes[UV2] = m.vertex_attributes[UV2][vi]
     return out
 
 
 def strip_materials(tree):
-    """Take the placeholder material off a glTF tree whose meshes carry UVs: the game dresses them itself, and
+    """Name the second UVs as glTF does, and take the placeholder material off a tree whose meshes carry UVs: the game dresses them itself, and
     with a material trimesh would read the glb back without the vertex colours that 90_preview.py reads."""
     for key in ("materials", "textures", "images", "samplers"):
         tree.pop(key, None)
     for mesh in tree["meshes"]:
         for primitive in mesh["primitives"]:
             primitive.pop("material", None)
+            if UV2 in primitive["attributes"]:
+                primitive["attributes"]["TEXCOORD_1"] = primitive["attributes"].pop(UV2)
 
 
 def export_glb(meshes, path):
@@ -214,33 +259,6 @@ def export_glb(meshes, path):
         scene.export(path, include_normals=True, **({"tree_postprocessor": strip_materials} if with_uv else {}))
         return True
     return False
-
-
-def pin_import(glb, params):
-    """Make Godot import `glb` with `params` ({"meshes/force_disable_compression": "true"}), whatever the importer's
-    defaults say and whether or not the file has an .import yet. Godot fills in every option the file leaves out, and
-    reimports a glb whose .import changed. An existing file keeps its other lines. Returns whether anything changed."""
-    path = glb.with_name(glb.name + ".import")
-    lines = path.read_text().splitlines() if path.exists() else ['[remap]', '', 'importer="scene"', 'type="PackedScene"']
-    if "[params]" not in lines:
-        lines += ["", "[params]", ""]
-    changed = False
-    for key, value in params.items():
-        want = f"{key}={value}"
-        at = lines.index("[params]") + 1
-        end = next((i for i in range(at, len(lines)) if lines[i].startswith("[")), len(lines))
-        have = [i for i in range(at, end) if lines[i].startswith(key + "=")]
-        if have and lines[have[0]] != want:
-            lines[have[0]] = want
-            changed = True
-        elif not have:
-            while end > at and lines[end - 1] == "":
-                end -= 1
-            lines.insert(end, want)
-            changed = True
-    if changed or not path.exists():
-        path.write_text("\n".join(lines) + "\n")
-    return changed
 
 
 def lathe(ax_e, ax_n, rows, apex=None, seg=48):

@@ -688,15 +688,15 @@ func _disabled() -> void:
 	s.cells.set_mode(VisualCells.Mode.AUTO)
 	var own: Dictionary = settings.values
 	var got := []
-	for preset: String in ["high", "low", "ultra", "medium"]:
+	for preset: String in ["high", "low", "ultra", "low", "medium"]:
 		settings.values = SettingsScript.preset_values(preset)
 		settings.apply()  # nothing is saved
 		var asked := f.asked
 		for i in 60:
 			_step(s)
 		var off: bool = f.shown.is_empty() and f.made == f.freed and f.asked == asked and not s.cells.is_processing()
-		got.append(off if preset in ["low", "medium"] else _right_cells(s) and s.cells.is_processing())
-	_check("High and Ultra show detail; Low and Medium take it all down and ask for nothing: %s" % [got], got == [true, true, true, true])
+		got.append(off if preset == "low" else _right_cells(s) and s.cells.is_processing())
+	_check("High, Ultra and Medium show detail; Low takes it all down and asks for nothing: %s" % [got], got == [true, true, true, true, true])
 	settings.values = SettingsScript.preset_values("high")
 	settings.apply()
 	for i in 4:

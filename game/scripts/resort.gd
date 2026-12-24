@@ -3,16 +3,18 @@ extends Node3D
 ##
 ## Applies the shared vertex-color material to lifts, lodges, and tree multimeshes, configures tree
 ## draw-distance fading, and assigns the curved-earth backdrop shader to surrounding mountain meshes.
-## Then attaches the winter pass (task V16), the render components Seattle wears (`seattle.gd`): on High and Ultra
+## Then attaches the winter pass (task V16), the render components Seattle wears (`seattle.gd`): on every preset but Low
 ## the snow's surface (`scripts/snow_surface.gd`) and the streamed winter crowns near the camera
-## (`scripts/winter_trees.gd` on `scripts/visual_cells.gd`). `ride_setup.gd` adds the tracks and powder. Low and Medium
-## keep the map as built, and a change of preset switches it live. The light stays the area's own mountain day
+## (`scripts/winter_trees.gd` on `scripts/visual_cells.gd`). `ride_setup.gd` adds the tracks and powder. Low
+## keeps the ground and trees as built, and a change of preset switches it live. The light stays the area's own mountain day
 ## (`CityLight.MAPS`), and Seattle's street kits stay in Seattle.
 
 const SnowSurface = preload("res://scripts/snow_surface.gd")
 const CityLight = preload("res://scripts/city_light.gd")
 const VisualCells = preload("res://scripts/visual_cells.gd")
 const WinterTrees = preload("res://scripts/winter_trees.gd")
+const Look = preload("res://scripts/look.gd")
+const Lodges = preload("res://scripts/lodges.gd")
 
 ## Maximum visibility range in metres for tree multimesh instances before fading out.
 const TREE_RANGE := 2600.0
@@ -21,12 +23,13 @@ const TREE_RANGE := 2600.0
 ## 15.2 ms a frame on an M3 Pro, over the 14 ms aim, and takes 13.7 at this one (README, "The winter pass").
 const CROWN_REACH := {"crystal": 0.6}
 
+## What this map changes of `snow_surface.gd`'s `PARAMS`: its trees are drawn out to `TREE_RANGE`, so the paint that stands
+## for a wood waits until there, and its steep ground is rock.
+var snow_params := {"pr_woods_m": Vector2(2250, 2850), "pr_crags": 1.0}
+
 
 func _ready() -> void:
-	var painted := StandardMaterial3D.new()  # vertex colors are authored in sRGB
-	painted.vertex_color_use_as_albedo = true
-	painted.vertex_color_is_srgb = true
-	painted.roughness = 0.85
+	var painted := Look.painted({"snow": 1.0})
 	var backdrop := ShaderMaterial.new()
 	backdrop.shader = load("res://shaders/backdrop.gdshader")
 	var aoi: Array = get_meta("aoi_godot")
@@ -39,8 +42,17 @@ func _ready() -> void:
 			mi.extra_cull_margin = 4000.0  # earth curvature drops vertices below the static AABB
 		else:
 			mi.material_override = painted
+			if String(mi.name).begins_with("lodges"):
+				var boards := Look.painted({"snow": 1.0, "warm_grain": Look.Grain.SIDING})
+				mi.material_override = boards
+				Lodges.dress(mi, boards)
+			elif mi.name == "lodge_details":
+				Lodges.dress_windows(mi, painted)
+			elif String(mi.name).begins_with("lift_towers"):
+				Lodges.dress_lifts(mi, painted)
+	Look.dress_features(self)
+	WinterTrees.dress($Trees)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
-		mmi.material_override = painted
 		mmi.visibility_range_end = TREE_RANGE
 		mmi.visibility_range_end_margin = 300.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

@@ -59,7 +59,7 @@ from config import (CRS, ENGINE_SPACING, ORIGIN_E, ORIGIN_N, OUT, REGION_M, ROOT
                     XMIN, YMAX, YMIN)
 from lidarkit import pier_deck  # noqa: E402
 from meshkit import (arch, beam, export_glb, flat_mesh, gx, gz, join, lathe, merge, pin_import,  # noqa: E402
-                     polygon_mesh, prism, wall_panel)
+                     polygon_mesh, prism, wall_panel, wall_spans)
 import building_id  # noqa: E402
 import campus  # noqa: E402
 import downtown  # noqa: E402
@@ -298,6 +298,10 @@ def facade(b):
 HANGING = {"roof": 1.0, "carport": 1.0, "bridge": 5.0}
 
 
+PUNCHED = 128   # facade()'s alpha for a wall of punched windows
+WINDOWED = (building_id.CLASS_CODES["house"], building_id.CLASS_CODES["midrise"])
+
+
 # Godot's importer quantises a mesh's UVs to 16 bits when it compresses its attributes, which it does for a mesh
 # without tangents: every building ID would come back changed. force_disable_compression keeps TEXCOORD_0 a float32
 # (building_id.py), and test_facades.gd reads it back. ensure_tangents stays on: its tangents (4 of a vertex's 32 bytes)
@@ -318,22 +322,28 @@ def building_tiles(b, k, tower_scale, modelled):
     for (tx, ty), grp in b.groupby(["tx", "ty"]):
         out = {}
         for label, sel in (("tall", grp.height >= TALL), ("low", grp.height < TALL)):
-            parts, uvs = [], []
+            parts, uvs, spans = [], [], []
             for geom, base, top, i, kind, h in zip(grp.geometry[sel], grp.base[sel], grp.top[sel], grp.index[sel],
                                                    grp.building[sel], grp.height[sel]):
                 polys = geom.geoms if isinstance(geom, MultiPolygon) else [geom]
                 depth = HANGING.get(kind)
                 hangs = depth is not None and h > depth + 2.0
                 cls = building_id.CLASS_CODES["blank"] if hangs and kind != "bridge" else codes[i]
+                wall = fac[i]
+                if wall[3] == PUNCHED and cls in WINDOWED:
+                    wall = (*wall[:3], building_id.punched_alpha(ids[i], cls, top))
                 for p in polys:
                     uvs.append(building_id.encode(ids[i], cls))
                     if hangs:
-                        blank = (*fac[i][:3], 0) if kind != "bridge" else fac[i]
+                        blank = (*fac[i][:3], 0) if kind != "bridge" else wall
                         bottom = top - structure_scale(h, tower_scale) * depth
-                        parts.append(join(prism(p, bottom, top, blank, (*SNOW, 255), floor=(*fac[i][:3], 0))))
+                        solid = prism(p, bottom, top, blank, (*SNOW, 255), floor=(*fac[i][:3], 0))
                     else:
-                        parts.append(polygon_mesh(p, engine_y(base, k) - 2.0, top, fac[i], (*SNOW, 255)))
-            out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts, uvs)
+                        solid = prism(p, engine_y(base, k) - 2.0, top, wall, (*SNOW, 255)) if p.area > 1e-9 else []
+                    parts.append(join(solid))
+                    spans.append(wall_spans(solid) if solid and label == "tall" else None)
+            # The windows of the tall tiles, 2 % of the buildings' vertices, are laid out wall by wall (UV2).
+            out[f"bldg_{label}_{tx}_{ty}-col"] = merge(parts, uvs, spans if label == "tall" else None)
         for label in ("tall", "low"):
             f = ASSETS / "buildings" / f"{label}_{tx}_{ty}.glb"
             if export_glb({kk: v for kk, v in out.items() if f"_{label}_" in kk}, f):

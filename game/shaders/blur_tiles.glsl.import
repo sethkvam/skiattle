@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dc6clbwhdu3ix"
+path="res://.godot/imported/blur_tiles.glsl-4009322f0f0174d81105c312a66ff50e.res"
+
+[deps]
+
+source_file="res://shaders/blur_tiles.glsl"
+dest_files=["res://.godot/imported/blur_tiles.glsl-4009322f0f0174d81105c312a66ff50e.res"]
+
+[params]
+

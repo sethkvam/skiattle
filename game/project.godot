@@ -35,7 +35,7 @@ jolt_physics_3d/limits/world_boundary_shape_size=40000.0
 [rendering]
 
 renderer/rendering_method="forward_plus"
-anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d=1
 camera/depth/far=40000.0
 
 [autoload]
@@ -44,3 +44,46 @@ Maps="*res://scripts/maps.gd"
 Settings="*res://scripts/settings.gd"
 Sound="*res://scripts/sound.gd"
 DevChat="*res://scripts/dev_chat.gd"
+
+[shader_globals]
+
+contact_shadow={
+"type": "sampler2D",
+"value": ""
+}
+surface_colour={
+"type": "sampler2DArray",
+"value": "res://assets/textures/surface_colour.jpg"
+}
+surface_form={
+"type": "sampler2DArray",
+"value": "res://assets/textures/surface_form.jpg"
+}
+blue_noise={
+"type": "sampler2D",
+"value": "res://assets/textures/blue_noise.png"
+}
+dither_turn={
+"type": "float",
+"value": 0.0
+}
+sunward={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sunshine={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+skylight={
+"type": "vec3",
+"value": Vector3(0.5, 0.55, 0.65)
+}
+alpenglow={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+cloud_base={
+"type": "float",
+"value": 1e+06
+}

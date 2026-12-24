@@ -410,7 +410,7 @@ func _matrix() -> void:
 	await _stand_at(_line(RUNS[0]).sample_baked(300.0) + Vector3.UP * EYE_M)
 	for light: String in CityLight.LIGHTS:
 		var wrong := []
-		for preset: String in ["low", "high", "medium", "ultra"]:  # on and off by turns
+		for preset: String in ["medium", "low", "high", "low", "ultra"]:  # on and off by turns
 			_use(preset, light)
 			await _settle()
 			await process_frame
@@ -422,7 +422,8 @@ func _matrix() -> void:
 
 # The layers that aren't as `preset` and `light` have them.
 func _bad(preset: String, light: String) -> Array:
-	var rich := preset in ["high", "ultra"]
+	var near := preset != "low"  # the snow and what stands on it
+	var rich := preset in ["high", "ultra"]  # what a light adds
 	var layers := _layers()
 	var streets: Node = layers["street kits"]
 	var contact: Node = layers["tracks and powder"]
@@ -431,23 +432,33 @@ func _bad(preset: String, light: String) -> Array:
 	var got := {
 		"the light": [layers.light.light, light],
 		"snowfall": [layers.light.get_node_or_null("Snowfall") != null, rich and light == CityLight.SNOWS],
-		"snow surface": [surface != null and surface.is_dressed(), rich],
-		"glints": [surface.params.pr_glint if surface else null, SnowSurface.LIGHTS[light].pr_glint if rich else null],
-		"tracks": [contact.is_on(), rich],
-		"powder": [contact._puff.albedo_color.srgb_to_linear().is_equal_approx(SnowContact.POWDER_TINT[light]) if contact._puff else null, true if rich else null],
-		"near cells": [_cells.enabled, rich],
-		"trees up": [_cells.active_cells(WinterTrees.ID).size() > 0, rich],
-		"trees marked": [layers["winter trees"].stats.tiles_marked > 0, rich],
-		"kits up": [_cells.active_cells(StreetDetail.PROVIDER).size() > 0, rich],
+		"snow surface": [surface != null and surface.is_dressed(), near],
+		"glints": [surface.params.pr_glint if surface else null, SnowSurface.LIGHTS[light].pr_glint if near else null],
+		"tracks": [contact.is_on(), near],
+		"powder": [contact.plumes.size(), 2 if near else 0],
+		"near cells": [_cells.enabled, near],
+		"trees up": [_cells.active_cells(WinterTrees.ID).size() > 0, near],
+		"trees marked": [layers["winter trees"].stats.tiles_marked > 0, near],
+		"kits up": [_cells.active_cells(StreetDetail.PROVIDER).size() > 0, near],
 		"street lamps": [streets.lamps_lit, light == "dusk"],
-		"lamps' lights": [streets.lights_on() > 0, rich and light == "dusk"],
+		"lamps' lights": [streets.lights_on() > 0, near and light == "dusk"],
 	}
 	for mat: ShaderMaterial in _city.building_materials():
 		var name := "landmarks" if mat.get_shader_parameter("landmark") else "buildings"
 		got["rooms in the %s" % name] = [[mat.get_shader_parameter("lit_fraction"), mat.get_shader_parameter("lit_energy")], rooms]
-		got["detail of the %s" % name] = [{"interiors": mat.get_shader_parameter("interiors"), "pane_wobble": mat.get_shader_parameter("pane_wobble")},
-				SettingsScript.FACADE_DETAIL[preset]]
+		got["detail of the %s" % name] = [{"interiors": mat.get_shader_parameter("interiors"), "pane_wobble": mat.get_shader_parameter("pane_wobble"),
+				"houses_m": _houses_m()}, SettingsScript.FACADE_DETAIL[preset]]
 	return got.keys().filter(func(k: String) -> bool: return got[k][0] != got[k][1])
+
+
+# How far off every low-rise tile is drawn (m), or -1 when they differ.
+func _houses_m() -> float:
+	var far := {}
+	for tile in _city.get_node("Buildings").get_children():
+		if tile.name.begins_with("low_"):
+			for mi: MeshInstance3D in tile.find_children("*", "MeshInstance3D", true, false):
+				far[mi.visibility_range_end] = true
+	return far.keys()[0] if far.size() == 1 else -1.0
 
 
 # ---- the HUD over it all

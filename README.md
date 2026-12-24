@@ -348,12 +348,13 @@ Masonry floors are 3.4 m. Windows show a room behind the glass up close, flat pa
 distance. A brick wall's openings are arched where the red of its facade colour is over 1.12 times its blue, before any
 tint. The rooms' lights come on at dusk and in the morning (Seattle's light, below); `seattle.gd` keeps both
 materials and `set_facade_light(lit_fraction, lit_energy)` sets them without walking a mesh. The hand-modelled landmarks (the 15 `_facade`
-meshes) have a material of their own with `landmark` on: their own wall colours and panes at every distance, flat as before
-V5, and no tints, arches, brick, sills, recess, reveal, frame, sash bar, room or pane tilt.
+meshes) have a material of their own with `landmark` on: they keep the wall colours they were modelled in, without the lots' tints, brick and stone,
+and since V19 their windows are the city's, with a recess, a frame and a room behind the pane.
 
 **Presets.** The rooms behind the panes (`interiors`, a ray against a box for each pixel of a near window) and each pane's
-tilt (`pane_wobble`) are on at High and Ultra and off at Low and Medium, which keep the built scenes' flat windows
-(`Settings.FACADE_DETAIL`, by the shadow quality that tells the presets apart). `Settings.apply_map()` sets them on the city
+tilt (`pane_wobble`) are on at Medium, High and Ultra and off at Low, which keeps the built scenes' flat windows
+(`Settings.FACADE_DETAIL`, by the shadow quality that tells the presets apart). `houses_m` there is how far off the buildings under 25 m are drawn: 3.5 km on Low, 7 km
+on Medium and 14 km, the length of the map, above, where every hill in sight then has its houses for 0.4 to 0.6 ms (RTX 4070 SUPER, 1080p). `Settings.apply_map()` sets them on the city
 whenever a preset is applied, and `seattle.gd` sets them in `_ready()` so a city entering the tree under Low never draws a room.
 
 **Class and ID.** `building_id.py` writes both into each vertex's UV. The ID is the OSM way, up to 1,568,982,153 here, and
@@ -372,7 +373,8 @@ new ways upward. The first building in a newer extract at or over it stops the e
 `building_id.py`'s `ASSIGNED` then has to move up or the UV's split widen. Moving it changes every ID made from a centroid.
 
 **The window grid.** `game/scripts/facade_layout.gd` has its numbers and gives any wall's bays, floors and opening
-centres. The walker climbs by it and the street kits are to hang on it. The shader and the CPU preview hold copies,
+centres. The walker climbs by it and the street kits are to hang on it. Since V19 the shader fits a building over 25 m its own bays, between the corners of each wall
+("The rendering pipeline", below); under that it draws this grid. The shader and the CPU preview hold copies,
 which `tools/check_copies.py` keeps equal. The grid counts from the world's origin, so a wall's normal has to be the one
 Godot stores, in two 16-bit numbers: 0.00003 rad out moves a window 0.3 m on a wall 10 km away (`stored_normal()`).
 
@@ -388,8 +390,7 @@ and colours the same to the byte, and the scene's 236 building collision shapes 
 
 Known limits: the finishes are drawn by lot, not surveyed. OSM's `building:material` picks a building's class and colour but
 not its finish, so one tagged brick can get stone surrounds. The bricks are the 215 x 65 mm British size of V3's study.
-The grid takes no notice of a wall's ends, so a corner can cut a window. How it looks and what a frame costs on a display
-are still to be checked (`tasks/V5-real-materials-on-the-city.md`).
+Under 25 m the grid takes no notice of a wall's ends, so a corner can cut a window.
 
 ### The fall lines, ridden
 
@@ -4593,7 +4594,7 @@ are ranked the same way among the ones inside `load_m`, so the band still holds 
 crossing `load_m` on each 10 m dither, none is built or taken down in 24 plans (71 and 72 when the band was ranked last). The
 cells round the camera, those held ones included, come before the ones wanted only ahead of it.
 
-**Off.** Detail needs the High or Ultra shadow tier. Each preset has its own tier, so Low and Medium go without, and a custom
+**Off.** Detail needs shadows of Medium or better (High until V19). Each preset has its own tier, so Low goes without, and a custom
 mix goes by its shadows. `SKIATTLE_NEAR_DETAIL=off` or `on` overrides that for one run, `set_mode()` in code. Turning it off
 takes every cell down in that frame and leaves the distant visuals.
 
@@ -4601,7 +4602,7 @@ takes every cell down in that frame and leaves the distant visuals.
 `frame_builds`, `frame_activations` and `frame_evicts` for the last update; totals such as `plans`, `builds`, `evicts`, `stale`,
 `over_cap`, `jumps`, `camera_changes` and `bad_frames`; and `last_update_usec` and `max_update_usec`. `is_settled()` says when a
 still camera's cells are all up, and is true at once while the node is off or has no provider, so a capture that waits on it
-at Low or Medium doesn't hang.
+at Low doesn't hang.
 
 What the test measured on an M3 Pro, headless, on 2026-12-12, with a provider whose cells are empty nodes that say they
 weigh 1,000 bytes:
@@ -4622,10 +4623,10 @@ Known limits:
 
 ### Winter trees near the camera (V13)
 
-On High and Ultra, `game/scripts/winter_trees.gd` draws the lidar trees round the camera as the V3 study's crowns
-(`game/v3/forest.gd`): snow-laden conifers and snow-dusted bare broadleaves, three shapes of each. It is a provider on the
+On Medium, High and Ultra, `game/scripts/winter_trees.gd` draws the lidar trees round the camera as winter crowns:
+snow-laden conifers and snow-dusted bare broadleaves, three shapes of each. They were the V3 study's (`game/v3/forest.gd`) until V19 built them again of scanned boughs. It is a provider on the
 near-detail cells, registered by `seattle.gd`, so every wood, park and street tree in the city gets them and no course is
-needed. The ski areas' trees have them too ("The winter pass", V16, below). Low and Medium keep the trees as built.
+needed. The ski areas' trees have them too ("The winter pass", V16, below). Low draws the trees past the crowns' reach, V19's cards, at every distance.
 
 **The same trees.** A crown wears the transform the pipeline gave its tree, so foot, height, crown width and yaw are the
 kilometre tile's. Nothing is planted. A tree's stable ID is its tile, its kind and its place in that kind's `.bin` file, and
@@ -4634,18 +4635,17 @@ read for this nor changed: its cells, trunks and boughs at Interlaken are the sa
 
 | Level | Drawn | Conifer | Broadleaf | Shadow |
 |---|---|---:|---:|---|
-| Detailed crown, the study's own mesh | to 80 m, gone by 100 m | 6,580 triangles | 1,682 | none of its own |
-| Middle crown | from 80–100 m to 150–180 m | 482 | 488 | to 165 m, for both crowns |
-| The tile's mesh, as built | from 150–180 m out | 36 | 57 | past 165 m, as before |
+| Detailed crown | to 80 m, gone by 100 m | 2,354 | 3,156 | none |
+| Middle crown | from 80–100 m to 150–180 m | 684 | 796 | to 165 m, for both |
+| The tile's card, a photograph of the crown (V19) | from 150–180 m out | 2 | 2 | past 165 m |
 
-`game/scripts/tree_crowns.gd` makes both crowns from the study's seeds. The detailed ones match the study's vertex for vertex.
-The middle one is the same walk without the twigs, so its trunk and boughs lie where the detailed crown's do. Wider boughs
-(1.5 times) and thicker limbs (1.3 times) make up for the twigs: from the side its outline covers 59.5 m² against 58.0 m² for a
-22 m conifer, and 19.8 against 20.6 m² for a 14 m broadleaf (a CPU raster, one side). **The shadow budget** follows from that.
-The middle crown casts the near shadows, at a thirteenth of a detailed conifer's triangles, and the detailed crown casts none.
+`game/scripts/tree_crowns.gd` makes both crowns. A fir is a trunk with 104 boughs round it, each a card of scanned needles that bends under its snow and folds along
+its stem like a roof, with a second one hanging from it so that it has a side. A broadleaf has a trunk, forks and branches of real thickness that end in cards of twigs.
+The middle crown is the same walk with 64 boughs and fewer bends, so the change between them moves nothing. **The shadow budget** follows from that:
+the middle crown casts for both, at under a third of the detailed one's triangles, and the detailed crown casts none.
 
 **The change from level to level** goes by each tree's own distance from the camera, height included. Across a band the two
-drawings share the tree's pixels by a fixed dither (interleaved gradient noise, Jimenez 2014), one taking exactly those the
+drawings share the tree's pixels by a dither (blue noise, which moves on each frame where frames are averaged, V19), one taking exactly those the
 other leaves, so their shares always add up to one tree. `shares()` in GDScript and `shaders/tree_levels.gdshaderinc` hold the
 same sum, and the script sets the shader's distances. A cell is built 196 m out and kept to 240 m, past the last band, so when
 it comes up or goes the camera is too far off for any of its trees to look different. A map with thicker woods can shorten all of these together
@@ -4655,16 +4655,16 @@ it comes up or goes the camera is too far off for any of its trees to look diffe
 mask of its 64 m cells, in four instance uniforms of `shaders/tree_tile.gdshader`, and the shader leaves a marked cell's trees
 out of the tile inside the far band. `activate` adds the crowns and sets the bit in one call; `evict` clears it and frees them.
 A cell that isn't built is not marked, so its trees are the tile's. The first mark in a tile puts that shader on, and the
-last one leaving gives the tile its own material back, so Low, Medium and a map on its way out have the trees as built.
+last one leaving gives the tile its own material back, so Low and a map on its way out have the plain cards.
 
 **The work.** The crowns' meshes (about 30 ms of work) and each tile's trees sorted by cell (4.8 ms for the fullest, 4,519
 trees) are made on worker threads from the files beside the tiles, the first time a plan asks. `has_cell()` is a table
 lookup, and answers no until they are ready, when the provider asks for a new plan. At most 8 tiles stay indexed. A cell's own
-build has no task: it slices the sorted buffer into at most 12 batches. Each batch has the box of its own trees, which the camera
+build has no task: it slices the sorted buffer into at most 12 batches, and reads the height and slope of the ground at each tree for the shader to stand it on (V19). Each batch has the box of its own trees, which the camera
 and the shadow cascades cull by, and it goes a band's end past that box. The `WinterTrees` node under `VisualCells` owns the
 tasks and waits for each one before it leaves the tree.
 
-What `test_winter_trees.gd` found, headless, on 2026-12-12:
+What `test_winter_trees.gd` found, headless, on 2026-12-12, with the crowns before V19's:
 
 | Standing at | Trees within 300 m | Cells, trees with crowns | Batches | In reach before the frustum: detailed, middle, triangles | Middle crowns that cast |
 |---|---:|---|---:|---|---:|
@@ -4691,10 +4691,6 @@ tasks still running and leaves nothing behind.
 
 Known limits:
 
-- **No moving pass has been timed or looked at,** on the Mac or on Windows, and the shadow passes haven't been timed by
-  themselves. The draws above say where to look first: Interlaken's shadow passes.
-- **The tile's conifer is a fuller, darker cone than the crowns.** It covers about 81 m² where the middle crown covers 59, so a
-  wood thins and brightens as it comes inside 180 m. The dither spreads that over 30 m and doesn't hide it.
 - **After a jump the crowns come in over about 22 updates** (a third of a second), 2 cells an update, and near trees change
   in view. A ride up to 40 m/s never shows it.
 - **A scope's zoom doesn't count.** The levels go by distance, so a tree 200 m off is the tile's mesh through the biathlon scope too.
@@ -4806,54 +4802,37 @@ changed, so `build_scene.gd` and `build_resort_scene.gd` build what they always 
 | Window, resolution, vsync | windowed at 1280×720 to 3840×2160, fullscreen, exclusive fullscreen | Fullscreen draws at the screen's own size, which on a Retina screen is far over 1080p. The HUD scales with the window |
 | Render scale, upscaler | 50, 59, 67, 77, 100 %; bilinear, AMD FSR 1 and 2, MetalFX spatial and temporal | The 3D image's resolution and how it is scaled up to the window. MetalFX needs Godot's Metal driver, the default on macOS |
 | MSAA, TAA, screen-space AA | off to 8×; off, on; off, FXAA, SMAA | |
-| Shadow quality, distance | Low to Ultra (below); 1 to 5 km | |
+| Shadow quality, distance | Low to Ultra (below); 1 to 5 km | The snow's surface, the near trees and kits, the tracks and the rooms follow it too: every choice but Low has them |
 | Ambient occlusion | off, low, medium, high | Godot's SSAO over 2 m (an eave, a deck over the street, a crown over the snow), fading out from 50 to 300 m. It darkens the sky's light, not the sun's |
 | Indirect light | off, on | Godot's SSIL: light off sunlit snow and walls onto what faces them |
-| Sky | procedural, physical | `environment.tres`'s sky, or Godot's physical sky (below), by day |
+| Contact shadows | off, on | Short shadows traced on the screen, where a thing meets the ground ("The rendering pipeline", below, as are the next four) |
+| Reflections | sky only; the screen at half size; the screen | On water, glass and wet or polished surfaces |
+| Haze | simple, full, full and lit by lamps | Godot's fog; the air worked out by height; the same with a halo round each street lamp |
+| Bloom | off, on | |
+| Motion blur | off, low, high | Half of a 1/144 s shutter's, or all of it |
 | Light | day, blue hour, morning, overcast | Seattle's alone (Seattle's light, below) |
 
 | Preset | Low | Medium | High (the default) | Ultra |
 |---|---|---|---|---|
 | 3D resolution | 67 %, FSR 1 | 100 % | 100 % | 100 % |
-| Anti-aliasing | FXAA | 4× MSAA | 4× MSAA | 4× MSAA and TAA |
-| Shadow cascades | 2 over 1.5 km, the first to 300 m | 4 over 3 km, the first to 300 m | 4 over 3 km, the first to 60 m, blended | 4 over 3 km, the first to 45 m, blended |
-| Shadow atlas, filter | 2048, hard | 4096, soft low | 4096, soft low | 8192, soft high, a sun 0.53° wide |
+| Anti-aliasing | FXAA | 2× MSAA and TAA | 2× MSAA and TAA | 4× MSAA and TAA |
+| Shadow cascades | 2 over 1.5 km, the first to 300 m | 4 over 3 km, the first to 300 m | 4 over 3 km, the first to 60 m, blended | 4 over 3 km, the first to 24 m, blended |
+| Shadow atlas, filter | 2048, hard | 4096, soft low | 4096, soft low | 8192, soft high |
+| Contact shadows | off | off | on | on |
+| Snow's surface, near trees, street kits, tracks, rooms | off | on | on | on |
 | Ambient occlusion | off | off | medium, half resolution | high, full resolution |
 | Indirect light | off | off | off | on |
-| Sky | procedural | procedural | physical | physical |
+| Reflections | sky only | sky only | the screen at half size | the screen |
+| Haze | simple | simple | full | full, lit by lamps |
+| Bloom | off | on | on | on |
+| Motion blur | off | off | low | high |
 | Light | day | day | blue hour | blue hour |
 
-**Medium is the game as it looked before the settings**, bar the buildings' finishes (Building materials, above), which
-every preset has: 4× MSAA, Godot's default cascades, the procedural sky and no ambient occlusion. `test_settings.gd` checks it against the scene as built; the one
-change is the sun's direction, by 0.42° (below). High's nearest cascade ends at 60 m instead of 300 m, so
+Every preset has the photographed skies, the scanned surfaces and the film curve. High's nearest cascade ends at 60 m instead of 300 m, so
 on the same atlas the shadows round the skier are five times sharper, while the far cascades still reach
-the hills 3 km off. Ultra's twice-as-wide atlas and 45 m first cascade make them 2.7 times sharper
-again, and its sun, as wide as the real one (0.53°, Allen's Astrophysical Quantities), softens shadows
-with distance from what casts them and draws a sun disk.
-
-The owner's bench on 2026-10-23 (`tools/bench.gd` on an M3 Pro with 18 GB, under Metal, in a 1920 × 1080
-window with vsync off, over the three stops below) put every preset under 60 fps's 16.7 ms frame at p95:
-
-| Preset | Frame p50, all stops | Frame p95, all stops | 60 fps |
-|---|---|---|---|
-| Low | 4.13 ms | 8.70 ms | yes |
-| Medium | 6.96 ms | 8.80 ms | yes |
-| High | 7.92 ms | 9.42 ms | yes |
-| Ultra | 12.79 ms | 14.34 ms | yes |
-
-Against the predictions it was run to test:
-
-- Low is the cheapest, as predicted (45 % of the pixels, two cascades over half the distance): 59 % of
-  Medium's median frame.
-- High costs Medium plus 0.96 ms at the median, just under the predicted 1–3 ms for the ambient
-  occlusion at half resolution and the blend between cascades. It holds 60 fps with 7.3 ms to spare at
-  p95. The physical sky is redrawn behind the map each frame, but the radiance map it lights the map with
-  is redrawn only when the sky or the sun changes.
-- Ultra holds 60 fps, which overturns the prediction that SSIL, full-resolution ambient occlusion, TAA,
-  the 8192 atlas and the soft sun together would miss it. Its slowest stop, downtown, has 1.9 ms to spare
-  at p95 (14.77 ms), so it is the preset a busier scene would push over first.
-- At every stop the second Medium pass ran faster than the first (downtown's median 8.15 → 6.90 ms), so
-  the first pass carries warm-up rather than slowdown from heat.
+the hills 3 km off. Ultra's twice-as-wide atlas and 24 m first cascade make them five times sharper again. The sun is a point on every preset. Until V19
+Ultra gave it its real width of 0.53°, for which Godot looks for what blocks it across the depth of the whole map, 28 m to either side at 3 km, and the shadows of trees and riders were blurred away.
+What each preset costs is under "The rendering pipeline (V19)", below. V8's and V15's tables are of the picture before it.
 
 **The sun** stands where NOAA's solar calculator puts it (`scripts/sun.gd`: NOAA's equations, after
 Meeus, with its refraction) on 20 Feb 2027 at 14:00 PST, the date and hour the pipeline already uses
@@ -4863,18 +4842,123 @@ A Working Manual, 1987), so on the map the sun comes from 206.63°, 0.42° off w
 point it. Each ski area is lit from its base lodge at the same date and hour: Baker 26.51° up from 207.52°
 (206.53° on its grid), Stevens 27.31° from 208.40° (206.99°), Crystal 28.14° from 208.20° (207.09°).
 
-**The physical sky** is Godot's (Rayleigh and Mie scattering, with Preetham's turbidity) at a clear
-day's turbidity of 3, brightened 3.8×. At Godot's own settings it gives an upward face 0.055 of sky
-light (linear luminance, cosine-weighted over the sky) where `environment.tres`'s procedural sky gives
-0.210, so High would have dimmed every shadow and sky-lit face to a quarter. `tools/sky_radiance.py`
-runs both skies' shader code from Godot 4.7's source to find the factor. It isn't the procedural sky's
-colour: paler at the zenith, bright toward the sun, darker away from it.
+### The rendering pipeline (V19)
+
+V19 rebuilt how every map is lit, shaded and photographed: skies from photographs light it, scanned surfaces cover it, and the picture goes through
+a camera's own steps: haze, motion blur, bloom, a film curve and temporal anti-aliasing. It changes no height, collision or ride. The look it goes for is the
+game's own shapes in real light, not a photograph. The sections after this one describe the layers it took over (V5 to V16);
+where V19 changed one, this section has how it is now.
+
+**The sky lights everything.** `pipeline/58_skies.py` bakes five of Poly Haven's 8K "pure sky" photographs, one for each of Seattle's lights and
+one for the mountains, into `game/assets/sky/`. Each is turned until its sun stands at the game's azimuth and its elevations are bent until it stands at the game's
+height (27.81° by day). The disk comes off, since the game's `DirectionalLight3D` is the sun. Each is scaled until a level white surface under it has
+a radiance of 1, so one energy means the same light in every sky. Godot filters the picture into the ambient light and every rough reflection;
+below the horizon the light sees snow, at an albedo of 0.42 (aged snow's 0.8, Warren 1982, less the half of a town that is wall, street or shade), which fills the undersides of eaves and boughs.
+
+| | Day | Blue hour | Morning | Overcast | Ski areas |
+|---|---|---|---|---|---|
+| Sun's energy, colour | 3.6, warm white | down | 3.6, orange | 0.25 | 3.8, warm white |
+| Radiance of level white under the sky | 0.62 | 0.20 | 0.62 | 0.90 | 0.60 |
+| Exposure, AgX | 0.75 | 1.08 | 0.80 | 0.80 | 0.72 |
+| Haze at sea level, per metre | 0.000020 | 0.000032 | 0.000036 | 0.000100 | 0.000008 |
+
+With the sun 28° up that puts a quarter of the day's light on level snow down to the sky, near the fifth that Bird and Hulstrom's clear-sky model
+(1981) gives. The film curve is AgX (Troy Sobotka's, as Godot ships it) in every light; `environment.tres`'s filmic curve and the procedural and physical skies are no longer used, and the
+Sky setting is gone.
+
+**The surfaces.** `pipeline/59_surfaces.py` packs nine of Poly Haven's scans (two bricks, concrete, sandstone, plaster, plank siding, rock and two barks, 1,024 px each) into two
+texture arrays: how much brighter or darker each point is than the material's mean, and its normal and roughness. A material multiplies its own
+colour by the first, so one scan serves every brick building in its own red. Snow, sea and mountain gullies are made there too, as height fields with their slopes.
+`shaders/surface.gdshaderinc` reads them for everything:
+
+| What | How it is drawn now |
+|---|---|
+| Buildings (`building.gdshader`) | Scanned walls, a room behind each near pane, coated glass by its real reflectance, streaks, joints and snowy sills. Towers have frames of pale stone, metal or concrete by lot. Over 25 m the bays are fitted between a wall's own corners (below). Shop windows have goods, shelves and lamps behind them, and drawn blinds and curtains glow from a lamp to one side |
+| Everything modelled in plain colour (`look.gd`, `painted.gdshader`) | Landmarks, bridges, piers, lifts, features, markers and the helicopter: the scan that suits the colour, snow with grain on what faces up |
+| The landmarks' own facades | The same walls and windows as the city's. The Space Needle's legs are three pairs of beams (`needle.gd`), where the lidar's outline had an elevator car and trees in them |
+| Trees (`tree_crowns.gd`, `tree_crown.gdshader`) | Boughs and twigs cut out of `pipeline/60_sprays.py`'s pictures (Poly Haven's fir sprigs, and bare twigs drawn there), lit through and from behind, with snow on the boughs that crumbles at its edge into dusted needles. Limbs bend and fork in curves and trunks spread into roots, in scanned bark whose grain runs up them. The pipeline sets a tree's foot 0.3 m or more under the lowest ground round it, so each trunk is stood on the snow it is drawn in, along its slope, with snow banked against it up to a slope of some 40° |
+| Trees from 150 m out (`tree_tile.gdshader`) | One card each, which shows a photograph of the near crown from that side, 8 sides at 3 heights (`tools/bake_trees.gd`), with its normals. The change at 180 m barely shows |
+| The Quad's cherries (`blossoms.gd`) | 28 branching crowns in blossom at OpenStreetMap's trunks, and petals on the snow under them |
+| Water (`water.gdshader`) | Four sizes of wave, each at its own speed, with what is too small for a pixel kept as roughness (slopes after Cox and Munk 1954), and the skyline and shore reflected on the screen |
+| Mountains (`backdrop.gdshader`) | Gullies, stands and clearings between the mesh's points, 150 to 600 m apart, snow that slides off what is steep, and the last red light on the peaks at the blue hour |
+| Ski areas' buildings (`lodges.gd`, `lodge.gdshader`) | "Baker's lodges" and "The winter pass", below |
+
+**The snow** keeps V10's mask, glints and light. V19 adds: wind-worked form at two scales, whose normals fade by the pixel's size; grain laid from three sides on slopes over
+28°, since Terrain3D turns its picture of the snow one 2 m square at a time and each square's edge showed (`enable_projection` is off while the snow is on);
+glacial till where a bluff is too steep to hold snow (over 53 to 65°); brick, petals and forest litter where the exporters paint them; and the ski areas' ploughed roads. The
+same grain covers roofs, decks, piers, lodge roofs and the street kits' heaps. The sun and the lamps show all of the grain's relief and the sky two fifths of it, since skylight
+goes into the pack and comes out centimetres away: lit in full by a blue sky on one side and a red one on the other, the snow at the blue hour came out in two colours of blotch. Where no sun falls the hollows
+are shaded half as much again, for a rider to read the ground by. Both are choices by eye.
+
+**Tracks** are no longer raised grooves. `snow_contact.gd` lays a flat card for each step at the height of the lips, and `shaders/snow_track.gdshader` follows each pixel's line of sight down into the
+cut's cross-section, 6.8 cm deep with crumbled lips, and shades what it meets, with the lip's own shadow on the floor. The snow in a cut lights itself:
+at an albedo near 0.9, a floor that sees 55 % of the sky is a fifth darker than flat snow and bluer, not half as bright.
+A card stands on the triangle Terrain3D draws there and not on the smooth sheet `get_height()` gives, which are a hand apart on a hump, and on a roof, a pier or a banked turn on the face a ray meets. Down a pitch of 22° or more the chase camera skims the snow, so within
+1.8 m of the lens the cut grows shallow and fades out. Thrown snow between the camera and the rider thins to an eighth over their back: a board throws its plume straight at the camera, and at 77 km/h it hid the rider.
+
+**The camera's steps,** in order. `scripts/lens.gd` is a `CompositorEffect` that runs those marked * as compute shaders.
+
+| Step | What it is | Presets |
+|---|---|---|
+| Contact shadows * (`contact_shadow.glsl`) | 14 steps from every pixel toward the sun through the depth the camera sees, for what the shadow map is too coarse for: a ski on the snow, a sill, the foot of a trunk. Every material multiplies the sun by it | High, Ultra |
+| Ambient occlusion, bounced light | Godot's SSAO, and SSIL on Ultra. Godot 4.7's leaves the last column of pixels black at every quality, so the air's step writes the column before it to both | High, Ultra |
+| Reflections | Godot's screen-space reflections: 32 steps at half size on High, 96 at full size on Ultra. What is not on the screen comes from the sky | High, Ultra |
+| Air * (`air.glsl`) | Haze that thins with height and clear air that scatters blue (Rayleigh's wavelength to the −4, Bucholtz 1995), each integrated in closed form along the line of sight. What it adds is the sky's own colour on the horizon that way round, so the last ridge fades into the sky behind it, with a glow round the sun (Henyey and Greenstein 1941). Low and Medium have Godot's fog in the same colours | High, Ultra |
+| Street lamps' halos (in `air.glsl`) | The light each of the 24 nearest lamps within 150 m scatters toward the camera out of the cold air, in closed form (after Sun, Ramamoorthi, Narasimhan and Nayar 2005), which fades over the last 40 m. 0.3 ms on James Street at the blue hour | Ultra |
+| Motion blur * (`motion_blur.glsl`) | A shutter open for 1/144 s, from each pixel's own velocity (McGuire et al. 2012). The rider moves with the camera and stays sharp. High draws half of it, Ultra all | High, Ultra |
+| Bloom | 4.5 % of the light spread over six sizes, with no threshold, as a lens does it: only what is far brighter than the picture shows a halo | Medium up |
+| Film curve | AgX | all |
+| Anti-aliasing | Temporal, over 2x MSAA, or 4x on Ultra. FXAA on Low | Medium up |
+
+**Where the picture is averaged over frames, nothing may jitter.** Twigs, crowns that change level and clouded peaks are cut out by blue noise that moves on each frame (void and cluster, Ulichney
+1993; `dither.gdshaderinc`). Terrain3D's mesh stays under the camera by jumping a cell at a time, which Godot took for motion of the ground: the snow smeared for two frames in every eight at 50 km/h.
+`snow_surface.gd` now tells the shader where the mesh jumped from.
+
+**Windows between corners, and under the roof.** V5's bays count from the world's origin, so a corner could cut a window. `meshkit.wall_spans()` now writes into UV2 of every building over 25 m
+how far each vertex is from its wall's right-hand end, with the wall's width and number, and the shader fits a whole number of bays to it. Lower buildings
+keep V5's grid, which the walker climbs. V5's floors count from the ground up, so the roof cut through the top row on most houses and mid-rises: `building_id.punched_alpha()` now writes the last floor that fits
+under the roof, with 0.25 m over its heads, into the wall's vertex alpha, and the wall above it is blank. A city built before V19 needs `50_export_engine.py --buildings-only` (about 1 min) and an import; until then its walls draw as they did.
+
+**Jumps, banked turns and stadiums.** The features `features.gd` builds had one flat colour. `look.gd` gives them `shaders/feature.gdshader`: the ground's own snow on what is ridden, steel, and a scaffold of tubes, drawn into the wall,
+under a ramp. A banked turn is a twisted sheet of long strips, two triangles each, and lit flat they made it striped, so its drawn copy's normals run smoothly over every fold under 35°; what is ridden is the same mesh as before. The three stadiums' bowls came from the lidar as one bare
+surface: `shaders/stands.gdshaderinc` puts rows of seats where it slopes, and decks with parapets, columns, doors and lamps where it stands. T-Mobile Park's seats are snowed on, and the other two keep dry ones under their roofs.
+
+**Map-wide meshes are cut into tiles.** All of Seattle's bridges are one mesh of 622,920 triangles, and the mountains round each map one of 1.5 M. Godot culls and simplifies a mesh as a whole, and the camera always
+stands inside these, so every pass and every shadow cascade drew all of them. `tools/godot.sh` now runs `pipeline/import_settings.py` before an import, which names `game/tools/cut_to_tiles.gd` in those models' `.import` files, and that cuts each into
+tiles of at most 16,000 triangles with levels of detail of their own: 96 for the bridges and 202 for Seattle's mountains. Every triangle is kept, and the bridges' collision shape is the same face for face. It also ended a fault: Godot had packed the bridges' vertices to
+1/65,536 of the mesh's 33 km, up to 25 cm off the deck the physics rides on. On James Street the view went from 4.55 to 2.76 M triangles and the shadows from 6.21 to 3.83 M.
+
+**What it costs.** GPU time of a still camera on an RTX 4070 SUPER (`your-desktop`) at 1920 × 1080, median in ms, by day, when the sun's shadows make every preset dearest:
+
+| Preset | James Street | Interlaken ravine | Kerry Park |
+|---|---:|---:|---:|
+| Low | 0.83 | 0.96 | 0.86 |
+| Medium | 2.38 | 2.76 | 2.14 |
+| High | 4.30 | 4.87 | 3.42 |
+| Ultra | 6.17 | 7.01 | 5.54 |
+
+Cutting the map-wide meshes into tiles (above) took 0.65 to 1.15 ms off every one of these.
+
+**Making it again.** `make look` runs the four steps that make the pictures (`58` to `61`), which are in git: about 3 min once the sources (some 600 MB) are fetched. The far trees' pictures are
+taken in Godot, on a display, and must be made again after a change to the near crowns.
+
+Known limits:
+
+- **The Mac hasn't been timed or looked at.** V8 measured the same ride at 8.9 ms there and 2.75 ms here, 3.2 times as long. By that ratio High would take 11 to 16 ms on the owner's M3 Pro at these three places and Ultra 18 to 22, against 16.7 ms for 60 frames a second.
+- **The Compatibility renderer** has no compositor, so it gets Godot's fog and none of the steps marked *. It hasn't been looked at.
+- **Reflections and contact shadows know only what is on the screen.** A tower that leaves the picture leaves the water with it.
+- **Low is the plain game.** It has the skies, the scans, the haze's colours and the film curve, and none of the snow's surface, near trees, tracks or rooms, so its forest floor is the painted green.
+- **Near conifers show their cards** at four times' zoom, as pads of needles. From the chase camera they read as boughs.
+- **Bare twigs close to the camera break up into grain** while they rush past: they are finer than a pixel, cut out by noise, and averaged over frames that have moved on.
+- **A low building's corner can still cut a window,** since its bays count from the world's origin, and the walker's holds go on up the blank wall under a roof.
+- **The stadiums' stands have ragged edges,** where the lidar's outline of the seats is.
+- **Tower roofs are bare** but for V7's roof pieces near the camera, and walls meet the snow in a hard line where no kit stands.
 
 ### Seattle's snow (V10)
 
-On High and Ultra, Seattle's ground wears the snow of the V3 descents on every run and in free-ride: fine grain, broken
-wind ridges, glints and light that comes back blue from inside the pack. Low and Medium keep the plain ground the map was
-built with. `scripts/seattle.gd` attaches one `scripts/snow_surface.gd` as the map loads when the preset asks for it
+On Medium, High and Ultra, Seattle's ground wears the snow of the V3 descents on every run and in free-ride: fine grain, broken
+wind ridges, glints and light that comes back blue from inside the pack. Low keeps the plain ground the map was
+built with. (Medium has had it since V19, which also drew the surface again: "The rendering pipeline", above.) `scripts/seattle.gd` attaches one `scripts/snow_surface.gd` as the map loads when the preset asks for it
 (below). It has Terrain3D write out the shader of the `Terrain3DMaterial` the terrain wears, and splices
 `shaders/snow.gdshaderinc` and `shaders/snow_light.gdshaderinc` into it. The pattern is fixed to world
 coordinates, so it runs through Terrain3D's region edges, and each layer fades out before it falls under a couple of
@@ -4885,10 +4969,10 @@ instance of a map's scene wears the one material its file holds, so the script c
 puts the snow on, and the last to leave puts back the shader and parameters from before the first, whichever leaves first and
 even when its terrain has been freed already.
 
-**Presets.** The surface follows the shadow setting: `Settings.SNOW_SURFACE_SHADOWS` is `["high", "ultra"]`, as the
-tighter High and Ultra shadow cascades are, so a custom mix of settings behaves the same whichever preset it began from (a
-Low preset with High shadows has the snow, a High preset with Medium shadows does not). `Settings.apply_map()` attaches
-the surface on those tiers and, on Low and Medium, frees it, which puts the terrain's material back as it was (Terrain3D's own
+**Presets.** The surface follows the shadow setting: `Settings.SNOW_SURFACE_SHADOWS` is `["medium", "high", "ultra"]`,
+so a custom mix of settings behaves the same whichever preset it began from (a
+Low preset with High shadows has the snow, a High preset with Low shadows does not). `Settings.apply_map()` attaches
+the surface on those tiers and, on Low, frees it, which puts the terrain's material back as it was (Terrain3D's own
 shader, the parameters it had) in `_exit_tree()`. A preset change in the settings screen does this live; a surface attached
 again starts from the `PARAMS` defaults. `v3/winter.gd` (the V3 descents, stage 5) wears the snow on every preset: it
 attaches the surface itself and pins it, so `Settings` leaves it through a preset change until the study leaves, and takes a
@@ -4945,26 +5029,25 @@ other work on the machine (load 6.5 to 8.4). The middle of the three:
 
 The passes of one view differ by up to 1.5 ms, so read this as roughly 0 to 1.5 ms on High and under 1 ms on Low.
 Metal gives Godot no GPU timer here. Moving rides are timed in "One look across Seattle" (V8), below. The "Low, snow" column is the surface forced
-on for the measurement, which Low and Medium don't ship; it is what a custom Low mix with High shadows pays.
+on for the measurement, which Low doesn't ship; it is what a custom Low mix with High shadows pays.
 
 `set_light_params()` sets the glints, the grain and the tint inside the pack, and `apply_light()` picks one of `day`,
 `morning`, `dusk` and `overcast`, the V3 study's values with `day` as `morning`. A light first resets the parameters
 lights change to their `PARAMS` defaults, so going from a modified tint back to `day` restores it. The game picks it with the
-light setting (Seattle's light, below). The ski areas' snow wears `day`'s values in every light. Known limits: the grain covers the terrain alone, so
-roofs, decks, bridges and built features keep their flat snow, and the colour map's 2 m steps still show at the edge of a
-plaza or a road.
+light setting (Seattle's light, below). The ski areas' snow wears `day`'s values in every light. Known limit: the colour map's 2 m steps still show at the edge of a
+plaza. (Roofs, decks, bridges and features have had the grain since V19, and the ski areas' roads an edge of their own.)
 
 ### Tracks and powder (V11)
 
-On High and Ultra the player cuts tracks in Seattle's snow and throws powder off the planks, on every run and in free-ride.
+On Medium, High and Ultra the player cuts tracks in Seattle's snow and throws powder off the planks, on every run and in free-ride.
+V19 draws the cut and the puffs anew ("The rendering pipeline", above); where the tracks lie, stop and start is as here.
 `scripts/ride_setup.gd` adds one `scripts/snow_contact.gd` to the `Ride` node. After each tick of the rider's it reads where
 the rider is, the snow's normal, the speed, the steering and the brake, and writes nothing back.
 
-**The cut.** One metre of groove is a 16-vertex strip, the V3 descents' own: a shaded floor between two raised lips. A
+**The cut.** Each step of a track is one flat card, on which `shaders/snow_track.gdshader` draws the trench. A
 MultiMesh draws up to 12,000 of them, V3's count, each at least 0.22 m long: 1.3 km of a pair of
-skis' track at the shortest, 2.6 km of a board's. V3 stopped when they ran out. This is a ring, and the oldest groove makes room for
-the newest. Two grooves in a row overlap, by V3's 2.5 cm for a ski's and in proportion to its width for a wider floor, 5.2 cm for a
-board's, which keeps the outer edge closed on a bend of up to 17° a groove. `shaders/groove.gdshader` widens the floor and leaves the lips as they are, so one mesh serves every plank:
+skis' track at the shortest, 2.6 km of a board's. V3 stopped when they ran out. This is a ring, and the oldest step makes room for
+the newest. Two steps in a row are mitred to each other, by half the angle between them each, so a bend has no notch. The shader widens the floor and leaves the lips as they are, so one card serves every plank:
 
 | Profile | Tracks | Width | Where it comes from |
 |---|---|---|---|
@@ -4982,25 +5065,16 @@ surfaces, skis and board, the floors lie 0.004 m under to 0.030 m over it, for a
 steering and the brake. A board throws one, off the edge it slides towards. A landing throws a burst of 90, full size at
 the 3 m equivalent fall height a rider crashes from. The burst's sizes are choices. A pause stops the powder in the air.
 
-No light reaches a puff, so its colour follows the map's `CityLight` instead (V8). `POWDER_TINT` in `snow_contact.gd` multiplies
-V3's colours by a tint for each light, and it changes with the sky, puffs already in the air included:
-
-| | Day | Blue hour | Morning | Overcast |
-|---|---|---|---|---|
-| Open snow on the two V3 routes, its brightest tenth, linear | 0.39, 0.47, 0.67 | 0.17, 0.25, 0.57 | 0.96, 1.03, 1.14 | 0.26, 0.31, 0.41 |
-| Powder as it leaves the planks, V3's being 0.85, 0.93, 1 | V3's | 0.55, 0.71, 1 | V3's | 0.68, 0.74, 0.8 |
-
-V3's colours glowed warm white over dusk's blue snow. Tints in strict proportion to the snow (0.44, 0.52, 0.86 at dusk) lost the
-thin puffs altogether, so the two tints between were chosen on the display. The morning's sunlit snow is over twice as
-bright as the day's, so V3's colours stand. The V3 study keeps its own powder, untinted.
+The sun and the sky light each puff (`powder.gdshader`, V19), so it darkens in a building's shade and glows with a low sun behind it.
+The V3 study keeps its own powder, unlit.
 
 **Breaks.** The track stops where no plank cuts snow: in the air and from the tick of a jump's pop, on water, in a grind or a
 wall ride, in a crash and on foot. It also stops at a curb or ledge over 0.1 m. After a respawn, a helicopter drop, a lift, a walk or a change of
 profile it starts again at the new place with the old powder gone. A respawn keeps the tracks already cut; the count
 at the start of a run, a stage or a free-ride clears them.
 
-**Presets.** The tracks follow the snow surface's own rule, `Settings.wants_snow_surface()`, so Low, Medium and any mix with
-their shadows have none. A change of preset frees the meshes and particles at once, and going back to High starts with
+**Presets.** The tracks follow the snow surface's own rule, `Settings.wants_snow_surface()`, so Low and any mix with
+its shadows have none. A change of preset frees the meshes and particles at once, and going back to High starts with
 none laid. The V3 study (`v3/winter.gd`) draws its own tracks from the same mesh and powder, and the game's stand down while it runs.
 
 **The ride is the same with them.** `tools/validate.sh` rides First Hill to Smith Tower on skis and on the board through the
@@ -5011,33 +5085,27 @@ none laid. The V3 study (`v3/winter.gd`) draws its own tracks from the same mesh
 The ski areas have the same tracks and powder ("The winter pass", V16, below).
 
 Known limits: rivals, ghosts and other players leave no tracks. Whatever the rider
-stands on that isn't water takes the cut, an indoor floor included. A groove is straight, so on a tight bend the lips show a small step
-between two. The powder has one colour over the whole map in each light: it doesn't darken in a building's shade or warm under a
-street lamp, as the grooves do. Its frame times are in "One look across Seattle" (V8), below.
+stands on that isn't water takes the cut, an indoor floor included. Its frame times are in "One look across Seattle" (V8), below.
 
 ### Seattle's light (V6)
 
 **Light** on the settings screen picks one of four looks for Seattle, and each applies at once. `day` is the game as it
-was. The other three have the environment, sky and sun of the V3 study (`v3/winter.gd`), number for number. The lit rooms are
-the study's too, but for overcast, where it lit 18 % of them and the game none, and the flakes are the game's own. High and Ultra
+was. The other three began as the V3 study's (`v3/winter.gd`), and V19 lit all four again from photographed skies: "The rendering pipeline", above, has their suns, skies,
+haze and exposure. High and Ultra
 start at the blue hour, V4's choice of look, and Low and Medium in the day. `scripts/city_light.gd` holds them all.
 
 | | Day | Blue hour (`dusk`) | Morning | Overcast |
 |---|---|---|---|---|
-| Sky | the Sky setting's | `shaders/winter_sky.gdshader`: the arch over the sunset, at 254° true on 20 Feb, and the Belt of Venus opposite | Godot's physical sky, turbidity 2.2 | a flat grey dome |
-| Sun | NOAA's, 14:00 | below the horizon: no light, no shadows | 19.7° up from 109° on the grid | NOAA's direction at a quarter of the energy, shadows half as dark |
-| Film curve, exposure | filmic, 1.0 | AgX, 1.45 | AgX, 0.8 | AgX, 1.35 |
-| Haze, per metre | 0.000007 | 0.00018, violet | 0.000014 | 0.00006 |
+| Sun | NOAA's, 14:00 | below the horizon at 254° true, where it sets on 20 Feb: no light, no shadows | 19.7° up from 109° on the grid | NOAA's direction, shadows half as dark |
 | Rooms lit | none | 30 % at 1.5 | 5 % at 0.12 | none |
-| Street lamps, shop windows and signs (High, Ultra) | off | on | off | off |
-| Glints on the snow (High, Ultra) | full | 7 % | full | 10 % |
+| Street lamps, shop windows and signs (Medium up) | off | on | off | off |
+| Glints on the snow (Medium up) | full | 7 % | full | 10 % |
 | Falling snow (High, Ultra) | none | none | none | 2,400 flakes |
 
-**Presets.** The glints, the street kits' lamps and the falling snow (`Settings.LIGHT_EFFECTS_SHADOWS`) follow the shadow setting,
+**Presets.** The glints, the street kits' lamps and the falling snow (`Settings.LIGHT_EFFECTS_SHADOWS`, High and Ultra alone) follow the shadow setting,
 as the snow surface, the near-detail cells and the window rooms do. The sky, the sun, the haze and the lit windows are every
-preset's. Pick the blue hour on Medium and the windows light up as flat panes, with no room drawn behind them: two values in the
-facade shader and no draw call. The sun's shadows and its width stay the preset's in every light, where the study sets the width itself.
-The Sky setting is the day's, and the ski areas'.
+preset's. Pick the blue hour on Low and the windows light up as flat panes, with no room drawn behind them: two values in the
+facade shader and no draw call. The sun's shadows stay the preset's in every light.
 
 **Saved settings.** The light is saved with the rest, and changing it makes a preset Custom. A file saved before V6 has no light:
 it takes the light of the preset it names, so a saved Medium stays Medium and a saved High moves to the blue hour, and a
@@ -5059,7 +5127,7 @@ fade in to 1.5 m. Inside a secret building there are none: `secrets.gd`'s `is_in
 ceiling of the building's own. The Underground's open ramps and the Space Needle's deck count as outdoors.
 
 **The V3 study** asks the map to hold its day (`hold_day()`) before it lights anything, and gives the light back when it leaves.
-Its environment, sky, sun, snow parameters and snowfall at stages 1, 3 and 5, in its three lights on Medium, High and Ultra, are the
+Its environment, sky, sun, snow parameters and snowfall at stages 1, 3 and 5, in its three lights on Medium, High and Ultra, were the
 same as on the commit before V6, read from a headless run of each.
 
 Known limits:
@@ -5068,7 +5136,7 @@ Known limits:
   the rider and the HUD read against them, and the frame times.
 - **The morning isn't a time of day.** The sun's direction is the study's, chosen for how it rakes the streets. On 20 Feb
   the sun stands 19.7° up at about 9:27, from 132° on the grid, 23° further south (`sun.gd`).
-- **The blue hour on Low and Medium has no street lamps.** They come with the street kits (V7), which those presets don't have, so
+- **The blue hour on Low has no street lamps.** They come with the street kits (V7), which it doesn't have, so
   the sky and the windows are all that lights a street.
 - **Snow goes by where the camera is.** It falls under a deck or a bridge, and from inside a secret building none falls past the
   windows.
@@ -5079,7 +5147,8 @@ Known limits:
 ### One look across Seattle (V8)
 
 The parts above run together: facades and rooms (V5), the light (V6), street kits (V7), snow (V10), tracks and powder (V11), cells
-(V12), winter trees (V13) and sites (V14). V8 rode and drew them at once, changed what clashed and measured the whole. What it changed:
+(V12), winter trees (V13) and sites (V14). V8 rode and drew them at once, changed what clashed and measured the whole, **before V19 changed the light and most of the
+surfaces**: its frame times, costs and stills are of that picture, and "The rendering pipeline" (V19), above, has today's. What it changed:
 
 - **The powder follows the light** ("Tracks and powder", above).
 - **Roof pieces go as late as shop fronts.** The cells ride below found towers whose roof kits faded before the fine props at their
@@ -5185,17 +5254,17 @@ walls. With them off, High's day drops 0.7 ms on James Street and 2.0 ms in the 
 
 | Layer | Off for a player | Off for one run, or in code |
 |---|---|---|
-| Near cells: both kinds | Shadows below High | `SKIATTLE_NEAR_DETAIL=off`; `VisualCells.set_mode(VisualCells.Mode.OFF)` |
+| Near cells: both kinds | Shadows on Low | `SKIATTLE_NEAR_DETAIL=off`; `VisualCells.set_mode(VisualCells.Mode.OFF)` |
 | Street kits alone | — | `StreetDetail.stood_down = true`. Without `game/assets/street_sites/` there are none either |
 | Winter trees alone | — | `WinterTrees.detach(cells)`, and `attach(cells, trees, origin_xz)` to bring them back |
-| Snow surface | Shadows below High | `SnowSurface.detach(map)`, and `attach(map)` |
-| Tracks and powder | Shadows below High | `SnowContact.stood_down = true` |
-| Street lamps and falling snow | Shadows below High, or Light to Day | `SKIATTLE_LIGHT=day` |
-| Glints on the snow | Shadows below High | `SnowSurface.set_light_params()` |
-| Rooms behind the panes | Shadows below High | `seattle.gd`'s `set_facade_detail()` |
+| Snow surface | Shadows on Low | `SnowSurface.detach(map)`, and `attach(map)` |
+| Tracks and powder | Shadows on Low | `SnowContact.stood_down = true` |
+| Street lamps and falling snow | Shadows on Low (the falling snow, below High), or Light to Day | `SKIATTLE_LIGHT=day` |
+| Glints on the snow | Shadows on Low | `SnowSurface.set_light_params()` |
+| Rooms behind the panes | Shadows on Low | `seattle.gd`'s `set_facade_detail()` |
 | Sky, sun and haze | Light to Day | `SKIATTLE_LIGHT=day` |
 
-Low and Medium have none of them but the last, and that only when a player picks another light, so they are the fallback for a
+Low has none of them but the last, and that only when a player picks another light, so it is the fallback for a
 slower machine. A missing layer changes no height, collision or ride.
 
 **Stills.** `tools/capture_look.gd` draws six views in each light from one ride: James Street at the V3 film's frames 270 and 525, the ravine at
@@ -5213,16 +5282,13 @@ Known limits:
 - **The owner hasn't judged it.** An agent read the stills and the numbers; nobody has ridden the whole look with a controller for V8.
 - **A bough can fill the view.** Near conifers have real branches, and the chase camera doesn't avoid them. At the ravine's frame 300 one
   covers the lower left of the picture for a moment, as it does in V3.
-- **Plain things stand out more.** Decks, piers and bridges keep a flat white with no grain (V10), bright in the day's sun: the Fauntleroy dock, Overlook
-  Walk and the bridge over the Lander Street run. Past 180 m a conifer is still its tile's smooth cone, which shows on an open slope
-  beside the near crowns, as in Volunteer Park.
 - **One machine, one night.** The two passes at the blue hour differ by 0.2 ms. The layers' costs are single readings, and taking away the tracks or the
   rooms read anywhere from 0.1 ms faster to 0.2 ms slower, so take less than 0.2 ms as none. Metal reports no GPU time, so these are whole frames.
 
 ### Optional lighting, measured (V15)
 
-V15 tried six effects the game doesn't have over V8's finished look, on Ultra, the one preset that could take them. **None was kept, and
-nothing in the game changed.** Glow is the one worth having. It needs about 0.4 ms that Ultra doesn't have on its slowest route.
+V15 tried six effects the game didn't have over V8's finished look, on Ultra, the one preset that could take them. **None was kept then.** V19 has since put in two of them, bloom and
+screen-space reflections, over a cheaper frame ("The rendering pipeline", above); the figures here are the reasons as they stood. Glow is the one worth having. It needs about 0.4 ms that Ultra doesn't have on its slowest route.
 
 **The defects,** ranked from Ultra's stills in all four lights (James Street, the ravine, the roofs, East Olive Way and Kerry Park):
 
@@ -5376,8 +5442,8 @@ Known limits:
 - GPU times read 0.00 ms under Metal, so the bench's numbers are whole frames and don't say whether
   the CPU or the GPU sets them.
 - The captures at Medium (main's look) and High are rendered, in `game/captures-medium/` and
-  `game/captures-high/`, each with its `capture_report.json`. The physical sky's colour and the ambient
-  occlusion's radius haven't been tuned against them.
+  `game/captures-high/`, each with its `capture_report.json`. They are of the picture before V19; `capture_look.gd`'s are of
+  the one since.
 - The resolution sets the window. Fullscreen draws at the screen's size, and the render scale brings
   it down.
 
@@ -6489,7 +6555,10 @@ the returns:
 The check runs against the returns the roof was fitted to, so it shows the mesh holds what the lidar saw, not that the
 fit would predict new points. Known limits: the flight is from August 2016, so anything added since isn't there; windows
 are spaced evenly, as nothing here places them, and the porches' log trusses and stone piers in the White Salmon photo
-aren't modelled. Nobody has looked at either lodge in the engine yet (`capture_resorts.gd` needs a display).
+aren't modelled.
+
+**Dressed (V19).** `lodges.gd` keeps these walls and roofs and lays the winter on them. The roof's grid of 0.5 m left a saw's edge along each eave: its corners move at most 0.42 m to lie in line, with a snow lip,
+a board and a soffit. Faces steeper than 56° shed their snow and show the resort's own roofing, by the colour of the board under them. The windows are glazed, and the walls are the city's scanned siding.
 
 ### The Legendary Banked Slalom
 
@@ -7068,19 +7137,19 @@ rider and maps that don't exist.
 
 ### The winter pass (V16)
 
-On High and Ultra the ski areas wear Seattle's winter: the snow's surface (V10), the tracks and powder (V11) and the streamed
+On Medium, High and Ultra the ski areas wear Seattle's winter: the snow's surface (V10), the tracks and powder (V11) and the streamed
 winter crowns (V13, on V12's cells), each from the one script Seattle uses. `scripts/resort.gd` attaches them as the map loads and
-`ride_setup.gd` adds the tracks to every map's `Ride` node. Low and Medium keep the map as built, and a change of preset switches
-it live, with every material as it was. Everything goes on at run time, so `build_resort_scene.gd` and the scene files are as they were.
+`ride_setup.gd` adds the tracks to every map's `Ride` node. Low goes without, and a change of preset switches
+it live, with every material as it was. V19 lit the areas from a photographed mountain sky and dressed their roads, lodges, lifts and far mountains (below). Everything goes on at run time, so `build_resort_scene.gd` and the scene files are as they were.
 
 | Layer | What it reads at a ski area | What it leaves as built |
 |---|---|---|
-| Snow's surface | The terrain's colour map. `SNOW` and `GROOMED` take it, at 1 on `pr_snow_mask()` | `ROCK`, `ROAD` and `CANOPY`, at 0 |
+| Snow's surface | The terrain's colour map. `SNOW` and `GROOMED` take it, at 1 on `pr_snow_mask()` | `ROCK`, `ROAD` and `CANOPY`, at 0, which V19 draws as stone, ploughed road and forest floor |
 | Tracks and powder | The rider and the plane it stands on, for all six profiles | The ride: it writes nothing back |
 | Winter crowns | The area's own tiles, `game/resorts/<key>/trees/t_<i>_<j>.bin`, from `TreeCollision`'s `origin_xz`. The trees are all conifers | Every foot, height, width and yaw, the tiles' `MultiMesh`es, `TreeCollision`, and the trees past 180 m (108 m at Crystal) |
 
-**What stays local.** Each area keeps its own mountain day, sky and sun in every light, with the glints and powder of `day`. Lifts,
-run markers, lodges and the mountains round the map are untouched, and the treeline is the lidar's: no tree is added or moved. Seattle's facades,
+**What stays local.** Each area keeps its own mountain day, sky and sun in every light, with the glints and powder of `day`. Every lift,
+run marker and lodge stands where it did, and the treeline is the lidar's: no tree is added or moved. Seattle's facades,
 street kits and `street_sites` stay in Seattle.
 
 **On each area's own data.** `game/tools/test_resort_winter.gd` (the `resort_winter` step, about 40 s) goes by bus from Seattle to Baker, Stevens,
@@ -7105,6 +7174,10 @@ distances I-5 took 15.2 ms a frame on High, over the rollout's 14 ms. `resort.gd
 "Winter trees" together for that area: detailed crowns to 48–60 m, middle ones to 90–108 m, cells from 124 m. Shortening one of the two bands alone, at
 half or 0.6 of its length, left I-5 at 14.3 to 14.5 ms, and 0.72 of both at 14.1. Baker and Stevens keep the full reach.
 
+**What V19 dressed.** Where OpenStreetMap has a building and nothing more, `r50_export.py` draws a box of one brown. `lodges.gd` reads the boxes back out of the model and draws boarded walls with windows and a door
+in their place, a gable where the plan is a rectangle and half a metre of snow on top, and a shell of painted metal and glass for each lift's terminal. The boxes' collision stays. The areas' roads are painted on squares of
+2 m, a saw's edge along any that runs askew: the snow's shader takes the road's share of the 9 m round each pixel and cuts it at the half, which is a line again, with the plough's banks beside it and packed snow worn through to the asphalt.
+
 **The ride is the same with it.** `tools/ride_trace.sh` recorded every run of the three areas at `c6579dd`, the rollout's base, and with the winter pass, on
 High: 45, 75 and 139 runs on skis and again on the board, and all six traces are the same byte for byte. So are the city's two, of 21 runs each.
 The first try wasn't. V10 put its shader on a copy of the terrain's material, and Terrain3D drops its
@@ -7114,7 +7187,7 @@ the new body's place in Jolt's order; the order itself wasn't read. Since T8 a f
 which keeps the body, in Seattle too. The 36 stills of Baker and Stevens drawn both ways are the same, but for one pixel in each of four. `resort_winter_same`
 compares six 12 s rides with the pass on and off whenever the gate runs.
 
-**Frame times.** M3 Pro, 1920 × 1080 in a window, vertical sync off, 45 s of each run on skis by the autopilot in real time, 2026-12-13, with no other Godot
+**Frame times,** before V19. M3 Pro, 1920 × 1080 in a window, vertical sync off, 45 s of each run on skis by the autopilot in real time, 2026-12-13, with no other Godot
 running (`capture_resorts.gd -- --time`). The rollout aims at a 14 ms median and a 95th percentile below 16.7 ms on High.
 
 | Run | Medium: median, 95th percentile, worst 10 s's 95th (ms) | High: the same (ms) | High: frames over 16.7 ms |
@@ -7147,15 +7220,9 @@ Known limits:
 
 - **Windows isn't timed.** `your-desktop` is still to do, with the `--time` command under "Running the ski areas".
 - **The owner hasn't judged it.** An agent read the stills and the numbers; nobody has ridden it with a controller. V8's look is still to be approved too.
-- **The ground under the trees is the built dark green.** `CANOPY` keeps its colour, as the mask was made to, so a stand beside a run stands on
-  a green patch with snow-laden crowns over it. It was there before under the plain cones, and shows more now.
-- **The forest changes at 180 m, and at 108 m at Crystal,** where the change is plainer for being nearer. The tiles' pale cones stand behind the darker crowns on an open slope, as in Seattle ("Winter trees", above), and a
-  mountainside shows more of them than a street does.
 - **At Crystal a tree's shadow changes at 99 m, all at once.** The crowns and cones share a tree's pixels across 90 to 108 m, but the shadow passes
   from the middle crown's to the cone's half way through, with no dither (`IN_SHADOW_PASS` in `tree_crown.gdshader` and `tree_tile.gdshader`). Elsewhere
   that is at 165 m. Nobody has looked for it in motion.
-- **Toward a low sun the snow burns out.** V10's forward sheen clips to white below Stevens' Hogsback Express, looking south into the sun.
-- **The grain covers the terrain alone.** Snow on lodge roofs and on the mountains round the map keeps its flat colour.
 
 ### Running the ski areas
 
@@ -7477,7 +7544,7 @@ The game builds and runs on Windows 11 with the same commands, from Git Bash, an
 figures are from 2026-11-03, on a Ryzen 7 5800X3D, an RTX 4070 SUPER (driver 621.01), 24 GB and a 1920 × 1080 monitor,
 under Vulkan. Godot is the official `4.7-stable` standard build from `godotengine/godot-builds`, checked against its
 `SHA512-SUMS.txt`. The project has no C#, so it doesn't need the Mac's mono build, and Terrain3D ships a Windows DLL.
-`tools/sky_radiance.py` names `4.7-stable`, and L3 names 4.7.2 (`ed1daf0bf`) as the engine the game runs (Tricks, landings
+`tools/sky_radiance.py` (which compares Godot's two skies, neither worn since V19) names `4.7-stable`, and L3 names 4.7.2 (`ed1daf0bf`) as the engine the game runs (Tricks, landings
 and crashes); every figure here is from `4.7-stable` (`5b4e0cb0f`). 4.7.2's build, checked the same way, rides the one run
 tried on it, the board's High Point, to the same tick (below).
 
@@ -7730,6 +7797,10 @@ redistributed. Each landmark model's sources, with URLs, are in
   © OpenStreetMap contributors (ODbL) · the resorts' own stats pages and trail maps (Mt. Baker Ski Area
   2025-26, Stevens Pass 2024/2025, Crystal Mountain's VistaMap map), used for the figures in
   `resort_spec.json` only and not redistributed · Seattle Ski Shuttle's schedule.
+- **Skies, surfaces and needles (V19):** Poly Haven, all CC0. Skies: Kloofendal 48d Partly Cloudy, Syferfontein 0d Clear, Belfast
+  Sunset, Table Mountain 1, Overcast Soil and Rustig Koppie, each in its "pure sky" version. Surfaces: Red Brick 03, Brick 4, Concrete Wall 008, Sandstone
+  Blocks 08, Painted Plaster Wall, Weathered Plank Siding, Rock Face 03, Pine Bark and Bark Willow. The needle sprigs of Fir Sapling
+  Medium. The snow, the sea's waves, the gullies, the bare twigs and the blue noise are made in `pipeline/59_surfaces.py` and `60_sprays.py`.
 
 Terrain3D (MIT) · Godot (MIT).
 

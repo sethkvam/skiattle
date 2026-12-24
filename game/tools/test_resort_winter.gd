@@ -8,7 +8,7 @@
 #       once the camera has gone, and TreeCollision the same with the crowns and without;
 #       two tracks or one for all six profiles, lying on the snow they cut;
 #       its own mountain day in every light, and nothing of Seattle's street kits;
-#       Low, Ultra, Medium and High chosen live: the map as built, to the same material objects, or the whole pass.
+#       Low, Medium, Low, Ultra and High chosen live: the map as built, to the same material objects, or the whole pass.
 #     After each leg everything of the last map is freed. Back in Seattle: the same node count, the same listeners to Settings,
 #     no orphan, and no engine or script error in any of it. The player's own settings file stays as it was.
 # `-- --trace <file>` writes the rides' state every tick at full precision. `--off` rides on Low, without the pass, and stops
@@ -235,7 +235,7 @@ func _held() -> Dictionary:
 	var contact: Node = _map.get_node("Ride/" + SnowContact.NODE)
 	var all := {
 		"the map": _map, "snow surface": _map.get_node(SnowSurface.NODE), "snow shader": _map.get_node("Terrain3D").material.shader_override,
-		"tracks": contact, "grooves": contact.trail.multimesh, "powder material": contact._puff,
+		"tracks": contact, "grooves": contact.trail.multimesh, "powder material": contact.burst.mesh.material,
 		"light": _map.get_node(CityLight.NODE), "environment": _map.get_node(CityLight.NODE)._env,
 		"cells": _cells, "winter trees": _trees, "crowns": _trees._grove, "crown mesh": _trees._meshes[0][0],
 		"crown material": _trees._crown_materials[0], "tile material": _trees._tile_material,
@@ -427,7 +427,7 @@ func _owners(corner: Vector2) -> Array:
 	for stand in _trees._grove.get_children():
 		for node: MultiMeshInstance3D in stand.get_children():
 			var b := node.multimesh.buffer
-			for o in range(0, b.size(), WinterTrees.STRIDE):
+			for o in range(0, b.size(), WinterTrees.CROWN_STRIDE):
 				var foot := Vector3(b[o + 3], b[o + 7], b[o + 11])
 				if not stands.has(foot):
 					stands[foot] = [0, 0]
@@ -520,9 +520,9 @@ func _preset_checks(line: Curve3D) -> void:
 	await _stand(line.sample_baked(line.get_baked_length() / 2.0))
 	var off_look := []
 	var wrong := []
-	for preset: String in ["low", "ultra", "medium", "high"]:
+	for preset: String in ["low", "medium", "low", "ultra", "high"]:
 		_settings.use_preset(preset)
-		var on := preset in ["high", "ultra"]
+		var on := preset != "low"
 		if on:
 			await _stand(line.sample_baked(line.get_baked_length() / 2.0))
 		# Off, it is all gone within the call that switched it.
@@ -537,8 +537,8 @@ func _preset_checks(line: Curve3D) -> void:
 			off_look.append(_tile_look())
 		if bad:
 			wrong.append("%s: %s" % [preset, ", ".join(bad)])
-	var plain: bool = off_look[0].all(func(t: Array) -> bool: return t[2] is StandardMaterial3D and t[3].count(0) == 16)
-	_check("  Low, Ultra, Medium and High chosen live: the map as built, its own materials back, or the whole pass, and one collision body throughout %s" % [wrong],
+	var plain: bool = off_look[0].all(func(t: Array) -> bool: return t[3].count(0) == 16)
+	_check("  Low, Medium, Low, Ultra and High chosen live: the map as built, its own materials back, or the whole pass, and one collision body throughout %s" % [wrong],
 			wrong.is_empty() and plain and off_look[0] == off_look[1])
 	var contact: Node = _map.get_node("Ride/" + SnowContact.NODE)
 	var surface: Node = _map.get_node(SnowSurface.NODE)
@@ -546,12 +546,11 @@ func _preset_checks(line: Curve3D) -> void:
 	var moved := []
 	for light: String in CityLight.LIGHTS:
 		_use("high", light)
-		var tint: Color = contact._puff.albedo_color.srgb_to_linear()
-		if not (_wrong(true).is_empty() and surface.params.pr_glint == SnowSurface.LIGHTS.day.pr_glint and tint.is_equal_approx(SnowContact.POWDER_TINT.day)
+		if not (_wrong(true).is_empty() and surface.params.pr_glint == SnowSurface.LIGHTS.day.pr_glint
 				and _map.get_node(CityLight.NODE)._env.sky == sky):
 			moved.append(light)
 	_use("high")
-	_check("  its own mountain day, sky, glints and powder whichever light is chosen (moved by: %s)" % [moved], moved.is_empty())
+	_check("  its own mountain day, sky and glints whichever light is chosen (moved by: %s)" % [moved], moved.is_empty())
 
 
 func _check(what: String, cond: bool) -> bool:
