@@ -67,6 +67,12 @@ const ARCH_DROP := 0.135
 ## A brick wall's openings are arched where its facade colour's red is over this many times its blue.
 const ARCH_RED := 1.12
 
+## A punched wall's alpha also says which is the last floor whose windows stand whole under its roof, with ROOF_CLEAR_M (m)
+## of wall over them: LAST_FLOOR_FROM + 2 * (that floor modulo LAST_FLOORS), of 255. The shader draws no windows over it (V19).
+const LAST_FLOOR_FROM := 56
+const LAST_FLOORS := 64
+const ROOF_CLEAR_M := 0.25
+
 ## Multipliers of the 32-bit mixer that turns an ID into a roll (Wellons' "lowbias32").
 const MIX_A := 2146121005
 const MIX_B := 2221713035
@@ -182,6 +188,16 @@ static func finish_of(cls: int, roll: float) -> int:
 			return FINISH_STONE
 		return FINISH_BRICK if cls == CLASS_MIDRISE and roll < BRICK_BELOW else FINISH_PAINTED
 	return FINISH_NEUTRAL
+
+
+## The last floor whose openings stand whole under a roof at height [param top], where they end [param lintel_m] over their floor.
+static func last_floor(top: float, lintel_m: float) -> int:
+	return floori((top - ROOF_CLEAR_M - lintel_m) / FLOOR_M)
+
+
+## The same as a punched wall's facade colour carries it, modulo LAST_FLOORS.
+static func last_floor_of(rgba: Color) -> int:
+	return (rgba.a8 - LAST_FLOOR_FROM) / 2
 
 
 ## The normal an imported mesh keeps for a wall whose true normal is [param n]: Godot stores two 16-bit

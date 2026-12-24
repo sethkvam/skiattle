@@ -52,6 +52,8 @@ const DRESS := """
 		vec3 pr_form = pr_snow_form(pr_wpos.xz);
 		vec3 pr_grain = vec3(pr_form.x, 0.0, pr_form.y);
 		vec3 pr_faces = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		vec3 pr_facet = cross(dFdx(pr_wpos), dFdy(pr_wpos));  // the triangle's own normal
+		float pr_level = abs(pr_facet.y) / max(length(pr_facet), 1e-12);
 		float pr_steep = 1.0 - smoothstep(0.62, 0.88, pr_faces.y);
 		if (pr_steep > 0.0) {
 			// The picture of the snow is laid from above, which would smear it down a steep face. There the grain takes over, laid from
@@ -59,7 +61,7 @@ const DRESS := """
 			NORMAL_MAP_DEPTH *= 1.0 - pr_steep;
 			ALBEDO = mix(ALBEDO, PR_PHOTO * color_map.rgb * macrov, pr_steep);
 			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, PR_PHOTO, pr_steep);
-			vec3 pr_share = pow(abs(pr_faces), vec3(4.0)) + 1e-4;
+			vec3 pr_share = pow(vec3(abs(pr_faces.x), max(abs(pr_faces.y), pr_level), abs(pr_faces.z)), vec3(4.0)) + 1e-4;
 			pr_share /= pr_share.x + pr_share.y + pr_share.z;
 			vec3 pr_east = pr_snow_form(pr_wpos.zy);
 			vec3 pr_south = pr_snow_form(pr_wpos.xy);
@@ -102,7 +104,7 @@ const DRESS := """
 			float pr_bluff = (1.0 - smoothstep(0.42, 0.60, pr_faces.y + pr_form.z * 0.10)) * pr_snow * pr_snow_scale;
 			if (pr_bluff > 0.0) {
 				vec3 pr_leans;
-				vec4 pr_till = pr_crag(pr_wpos, pr_faces, pr_leans);
+				vec4 pr_till = pr_crag(pr_wpos, pr_faces, pr_level, pr_leans);
 				float pr_shows = pr_till.w * pr_bluff;
 				ALBEDO = mix(ALBEDO, pr_till.rgb * vec3(1.55, 1.22, 0.92), pr_shows);
 				pr_snow *= 1.0 - pr_shows;
@@ -111,7 +113,7 @@ const DRESS := """
 		}
 		if (pr_crags > 0.5) {
 			vec3 pr_lean;
-			vec4 pr_stone = pr_crag(pr_wpos, mat3(INV_VIEW_MATRIX) * NORMAL, pr_lean);
+			vec4 pr_stone = pr_crag(pr_wpos, mat3(INV_VIEW_MATRIX) * NORMAL, pr_level, pr_lean);
 			float pr_bare = pr_rocky(color_map.rgb) * pr_snow_scale;
 			ALBEDO = mix(ALBEDO, mix(PR_SNOW, pr_stone.rgb, pr_stone.w), pr_bare);
 			pr_snow = max(pr_snow, pr_bare * (1.0 - pr_stone.w));

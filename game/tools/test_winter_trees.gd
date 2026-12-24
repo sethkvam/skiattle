@@ -378,7 +378,7 @@ func _owners() -> Array:
 		for node: MultiMeshInstance3D in stand.get_children():
 			var level := int(node.name.begins_with("middle"))
 			var b := node.multimesh.buffer
-			for o in range(0, b.size(), 12):
+			for o in range(0, b.size(), WinterTrees.CROWN_STRIDE):
 				var foot := Vector3(b[o + 3], b[o + 7], b[o + 11])
 				if not stands.has(foot):
 					stands[foot] = [0, 0]

@@ -150,17 +150,19 @@ vec4 pr_far_ground(vec3 ground, vec2 cover, vec2 p, float px) {
 }
 
 // Bare rock on a steep face, seen at w from the side `n` faces: xyz its colour, w how much of it stands out of the snow,
-// which lies in its beds and gullies. `lean` is how far its surface leans along x, y and z.
-vec4 pr_crag(vec3 w, vec3 n, out vec3 lean) {
+// which lies in its beds and gullies. `lean` is how far its surface leans along x, y and z. `level` is how level the ground's own
+// triangle is, whatever its smoothed normal says: at the foot of a bank it lies nearly flat, and is seen from above.
+vec4 pr_crag(vec3 w, vec3 n, float level, out vec3 lean) {
+	bool above = level > 0.80;
 	bool by_x = abs(n.x) > abs(n.z);
-	vec2 on = vec2(by_x ? w.z : w.x, w.y);
+	vec2 on = above ? w.xz : vec2(by_x ? w.z : w.x, w.y);
 	float dip = on.y + on.x * 0.18 + (surface_noise(on / 11.0) - 0.5) * 9.0;
 	float beds = surface_noise(vec2(on.x / 19.0, dip / 2.6)) * 0.55 + surface_noise(vec2(on.x / 5.0, dip / 0.9) + 7.0) * 0.45;
 	float masses = surface_noise(on / 23.0) * 0.6 + surface_noise(w.xz / 8.0) * 0.4;
 	vec3 form = surface_lean(on, ROCK);
 	vec3 wide = surface_lean(on * 0.23 + 3.0, ROCK);
 	vec2 g = form.xy * 0.8 + wide.xy * 0.8;
-	lean = by_x ? vec3(0.0, g.y, g.x) : vec3(g.x, g.y, 0.0);
+	lean = above ? vec3(g.x, 0.0, g.y) : (by_x ? vec3(0.0, g.y, g.x) : vec3(g.x, g.y, 0.0));
 	vec3 stone = vec3(0.120, 0.112, 0.105) * surface_ratio(on, ROCK) * mix(vec3(1.0), surface_ratio(on * 0.23 + 3.0, ROCK), 0.7) * mix(0.65, 1.25, beds);
 	return vec4(stone, smoothstep(0.40, 0.52, beds * 0.55 + masses * 0.45 + wide.y * 0.12));
 }

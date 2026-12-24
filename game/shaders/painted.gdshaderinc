@@ -33,6 +33,10 @@ vec3 from_srgb(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
+#ifdef STANDS
+#include "res://shaders/stands.gdshaderinc"
+#endif
+
 void fragment() {
 	vec3 base = tint.rgb * mix(vec3(1.0), from_srgb(COLOR.rgb), from_vertices);
 	vec3 n = normalize(facing);
@@ -72,10 +76,17 @@ void fragment() {
 	float rough = mix(clamp(roughness + (form.z - 0.8) * 0.5 * grain_amount, 0.05, 1.0), 0.07, glazed);
 	float metal = metallic;
 	vec3 wn = normalize(up_facing);
+#ifdef STANDS
+	vec3 lamps_in = vec3(0.0);
+#endif
 	vec3 bent = lean.x * across + lean.y * upward;
 	if (moves > 0.5) {
 		bent = mat3(MODEL_MATRIX) * bent;
 	}
+#ifdef STANDS
+	rough = mix(rough, 0.8, glazed);
+	concourse(wn, normalize(at - CAMERA_POSITION_WORLD), base, bent, rough, lamps_in);
+#endif
 	if (snow > 0.0) {
 		// It keeps to a roof of up to some 50 degrees, and comes away from a steeper one in sheets.
 		float lump = surface_noise(at.xz * 0.45) * 0.55 + surface_noise(at.xz * 1.6 + 9.0) * 0.30 + surface_noise(at.xz * 6.0) * 0.15;
@@ -86,12 +97,18 @@ void fragment() {
 		metal *= 1.0 - lies;
 		bent = mix(bent, vec3(drift.x, 0.0, drift.y) * 0.8, lies);
 	}
+#ifdef STANDS
+	rows(wn, base, bent);
+#endif
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = specular;
 	lit_specular = specular;
 	EMISSION = glow * glow_energy;
+#ifdef STANDS
+	EMISSION += lamps_in;
+#endif
 	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * bent * (FRONT_FACING ? 1.0 : -1.0));
 }
 #include "res://shaders/lit.gdshaderinc"

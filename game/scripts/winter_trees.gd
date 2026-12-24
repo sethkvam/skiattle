@@ -40,6 +40,10 @@ const UNLOAD_M := 240.0
 const MAX_TILES := 8
 ## Floats a tree takes in a tile's buffer: a 3 x 4 transform, row by row.
 const STRIDE := 12
+## And in a crown's: the transform, and the ground it stands on (`_ground_at()`), kept within these bounds.
+const CROWN_STRIDE := 16
+const MOST_BURIED_M := 3.0
+const STEEPEST := 1.5
 ## Batches a cell may hold at each level: two kinds of three crowns.
 const GROUPS := 2 * TreeCrowns.VARIANTS
 const CELLS := VisualCells.CELLS_PER_TILE
@@ -64,6 +68,7 @@ var reach := 1.0
 
 var _cells: Node3D        # the VisualCells this is registered with
 var _trees: Node3D        # the map's tree tiles
+var _ground: Node         # its Terrain3D, or null
 var _grove: Grove         # freed by detach(), or with the map
 var _tiles := {}          # tile -> Tile, every tile of the map that has trees
 var _index := {}          # tile -> TileJob, finished
@@ -315,6 +320,7 @@ func _set_reach(to: float) -> void:
 func _set_up(cells: Node3D, trees: Node3D, corner: Vector2i) -> void:
 	_cells = cells
 	_trees = trees
+	_ground = trees.get_parent().get_node_or_null("Terrain3D") if trees.get_parent() else null
 	_grove = Grove.new()
 	_grove.name = NODE
 	_grove.done = _on_job
@@ -403,10 +409,15 @@ func build(ticket: VisualCells.Ticket) -> void:
 			continue
 		trees += count
 		var box := index.box(g)
-		var buffer := index.buffer.slice(index.first[g] * STRIDE, index.first[g + 1] * STRIDE)
+		var buffer := PackedFloat32Array()
+		for i in range(index.first[g], index.first[g + 1]):
+			var row := index.buffer.slice(i * STRIDE, (i + 1) * STRIDE)
+			buffer.append_array(row)
+			buffer.append_array(_ground_at(Vector3(row[3], row[7], row[11])))
 		for level in 2:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
 			mm.mesh = _meshes[level][group]
 			mm.instance_count = count
 			mm.buffer = buffer
@@ -426,7 +437,19 @@ func build(ticket: VisualCells.Ticket) -> void:
 			triangles += count * _triangles(level, group)
 	stand.set_meta("trees", trees)
 	stand.set_meta("triangles", triangles)
-	ticket.finish(stand, trees * STRIDE * 4 * 2)  # each level has its own copy of the transforms, in floats
+	ticket.finish(stand, trees * CROWN_STRIDE * 4 * 2)  # each level has its own copy of the transforms, in floats
+
+
+# How far (m) the ground stands over a tree's foot, which the pipeline sets at the lowest ground round it, and lower; then how much
+# the ground rises in a metre east and in one south.
+func _ground_at(foot: Vector3) -> PackedFloat32Array:
+	if not is_instance_valid(_ground):
+		return [0.0, 0.0, 0.0, 0.0]
+	var high := func(x: float, z: float) -> float: return _ground.data.get_height(foot + Vector3(x, 0.0, z))
+	var out := PackedFloat32Array([clampf(high.call(0.0, 0.0) - foot.y, 0.0, MOST_BURIED_M)])
+	for across: float in [high.call(0.5, 0.0) - high.call(-0.5, 0.0), high.call(0.0, 0.5) - high.call(0.0, -0.5), 0.0]:
+		out.append(clampf(across, -STEEPEST, STEEPEST))
+	return out if is_finite(out[0] + out[1] + out[2]) else PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
 
 ## Nothing to stop: a build has answered by the time it returns.

@@ -41,6 +41,8 @@ var _building: ShaderMaterial
 var _landmark: ShaderMaterial
 ## The Space Needle's own, which `set_facade_light()` lights with the rest.
 var _needle: ShaderMaterial
+## The three stadiums' stands, whose decks it lights too.
+var _stands: Array[ShaderMaterial] = []
 ## `[lit_fraction, lit_energy]` last given to `set_facade_light()`, for the materials `_ready()` makes after it.
 var _lit := [0.05, 0.0]
 ## How far off low-rise tiles are drawn now (m).
@@ -95,7 +97,12 @@ func _ready() -> void:
 		elif BUILT_OF_BRICK.any(func(name: String) -> bool: return path.contains(name)):
 			mi.material_override = masonry
 		else:
-			mi.material_override = painted
+			var stands := Look.stands(path)
+			mi.material_override = painted if stands == null else stands
+			if stands != null:
+				stands.set_shader_parameter("lit_energy", _lit[1])
+				_stands.append(stands)
+	Look.dress_features(self)
 	Blossoms.dress($Landmarks)
 	WinterTrees.dress($Trees, $PugetSound.position.y)
 	for mmi: MultiMeshInstance3D in $Trees.get_children():
@@ -151,6 +158,8 @@ func set_facade_light(lit_fraction: float, lit_energy: float) -> void:
 		mat.set_shader_parameter("lit_fraction", lit_fraction)
 		mat.set_shader_parameter("lit_energy", lit_energy)
 	_needle.set_shader_parameter("lit_energy", lit_energy)
+	for mat in _stands:
+		mat.set_shader_parameter("lit_energy", lit_energy)
 
 
 func _water(more: Dictionary) -> ShaderMaterial:

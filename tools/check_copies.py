@@ -48,13 +48,16 @@ COPIES = [
     ("pipeline/building_id.py", "CLASS_BITS", FACADE, "CLASS_BITS"),
     ("pipeline/building_id.py", "LOW_BITS", FACADE, "LOW_BITS"),
 ]
+LAST_FLOOR = ["LAST_FLOOR_FROM", "LAST_FLOORS"]
+COPIES += [("pipeline/building_id.py", name, FACADE, name) for name in LAST_FLOOR + [
+    "ROOF_CLEAR_M", "FLOOR_M", "OPEN_H", "STONE_OPEN_H", "OPEN_MID", "STONE_OVER", "MIX_A", "MIX_B"]]
 # The CPU preview draws the plain wall and the curtain wall; the shader draws every finish.
 PREVIEW_FACADE = ["WINDOWS_OVER", "CURTAIN_OVER", "FLOOR_M", "CURTAIN_FLOOR_M", "BAY_M", "CURTAIN_BAY_M",
                   "OPEN_W", "CURTAIN_OPEN_W", "OPEN_H", "CURTAIN_OPEN_H", "OPEN_MID"]
 SHADER_FACADE = PREVIEW_FACADE + [
     "CLASS_BLANK", "CLASS_HOUSE", "CLASS_MIDRISE", "CLASS_CURTAIN", "CLASS_BITS", "LOW_BITS",
     "FINISH_NEUTRAL", "FINISH_PAINTED", "FINISH_BRICK", "FINISH_STONE", "FINISH_GLASS", "BRICK_BELOW", "STONE_OVER",
-    "BRICK_BAY_M", "STONE_BAY_M", "BRICK_OPEN_W", "STONE_OPEN_H", "ARCH_DROP", "ARCH_RED", "MIX_A", "MIX_B"]
+    "BRICK_BAY_M", "STONE_BAY_M", "BRICK_OPEN_W", "STONE_OPEN_H", "ARCH_DROP", "ARCH_RED", "MIX_A", "MIX_B"] + LAST_FLOOR
 COPIES += [("pipeline/90_preview.py", name, FACADE, name) for name in PREVIEW_FACADE]
 COPIES += [("game/shaders/building.gdshader", name, FACADE, name) for name in SHADER_FACADE]
 

@@ -4635,14 +4635,14 @@ read for this nor changed: its cells, trunks and boughs at Interlaken are the sa
 
 | Level | Drawn | Conifer | Broadleaf | Shadow |
 |---|---|---:|---:|---|
-| Detailed crown | to 80 m, gone by 100 m | 2,156 | 1,448 | none |
-| Middle crown | from 80–100 m to 150–180 m | 664 | 744 | to 165 m, for both |
+| Detailed crown | to 80 m, gone by 100 m | 2,354 | 3,156 | none |
+| Middle crown | from 80–100 m to 150–180 m | 684 | 796 | to 165 m, for both |
 | The tile's card, a photograph of the crown (V19) | from 150–180 m out | 2 | 2 | past 165 m |
 
 `game/scripts/tree_crowns.gd` makes both crowns. A fir is a trunk with 104 boughs round it, each a card of scanned needles that bends under its snow and folds along
 its stem like a roof, with a second one hanging from it so that it has a side. A broadleaf has a trunk, forks and branches of real thickness that end in cards of twigs.
 The middle crown is the same walk with 64 boughs and fewer bends, so the change between them moves nothing. **The shadow budget** follows from that:
-the middle crown casts for both, at a third of the detailed one's triangles, and the detailed crown casts none.
+the middle crown casts for both, at under a third of the detailed one's triangles, and the detailed crown casts none.
 
 **The change from level to level** goes by each tree's own distance from the camera, height included. Across a band the two
 drawings share the tree's pixels by a dither (blue noise, which moves on each frame where frames are averaged, V19), one taking exactly those the
@@ -4660,7 +4660,7 @@ last one leaving gives the tile its own material back, so Low and a map on its w
 **The work.** The crowns' meshes (about 30 ms of work) and each tile's trees sorted by cell (4.8 ms for the fullest, 4,519
 trees) are made on worker threads from the files beside the tiles, the first time a plan asks. `has_cell()` is a table
 lookup, and answers no until they are ready, when the provider asks for a new plan. At most 8 tiles stay indexed. A cell's own
-build has no task: it slices the sorted buffer into at most 12 batches. Each batch has the box of its own trees, which the camera
+build has no task: it slices the sorted buffer into at most 12 batches, and reads the height and slope of the ground at each tree for the shader to stand it on (V19). Each batch has the box of its own trees, which the camera
 and the shadow cascades cull by, and it goes a band's end past that box. The `WinterTrees` node under `VisualCells` owns the
 tasks and waits for each one before it leaves the tree.
 
@@ -4876,7 +4876,7 @@ colour by the first, so one scan serves every brick building in its own red. Sno
 | Buildings (`building.gdshader`) | Scanned walls, a room behind each near pane, coated glass by its real reflectance, streaks, joints and snowy sills. Towers have frames of pale stone, metal or concrete by lot. Over 25 m the bays are fitted between a wall's own corners (below). Shop windows have goods, shelves and lamps behind them |
 | Everything modelled in plain colour (`look.gd`, `painted.gdshader`) | Landmarks, bridges, piers, lifts, features, markers and the helicopter: the scan that suits the colour, snow with grain on what faces up |
 | The landmarks' own facades | The same walls and windows as the city's. The Space Needle's legs are three pairs of beams (`needle.gd`), where the lidar's outline had an elevator car and trees in them |
-| Trees (`tree_crowns.gd`, `tree_crown.gdshader`) | Boughs and twigs cut out of `pipeline/60_sprays.py`'s pictures (Poly Haven's fir sprigs, and bare twigs drawn there), lit through and from behind |
+| Trees (`tree_crowns.gd`, `tree_crown.gdshader`) | Boughs and twigs cut out of `pipeline/60_sprays.py`'s pictures (Poly Haven's fir sprigs, and bare twigs drawn there), lit through and from behind. Limbs bend and fork in curves and trunks spread into roots, in scanned bark whose grain runs up them. The pipeline sets a tree's foot 0.3 m or more under the lowest ground round it, so each trunk is stood on the snow it is drawn in, along its slope, with snow banked against it |
 | Trees from 150 m out (`tree_tile.gdshader`) | One card each, which shows a photograph of the near crown from that side, 8 sides at 3 heights (`tools/bake_trees.gd`), with its normals. The change at 180 m barely shows |
 | The Quad's cherries (`blossoms.gd`) | 28 branching crowns in blossom at OpenStreetMap's trunks, and petals on the snow under them |
 | Water (`water.gdshader`) | Four sizes of wave, each at its own speed, with what is too small for a pixel kept as roughness (slopes after Cox and Munk 1954), and the skyline and shore reflected on the screen |
@@ -4891,7 +4891,7 @@ same grain covers roofs, decks, piers and lodge roofs.
 **Tracks** are no longer raised grooves. `snow_contact.gd` lays a flat card for each step at the height of the lips, and `shaders/snow_track.gdshader` follows each pixel's line of sight down into the
 cut's cross-section, 6.8 cm deep with crumbled lips, and shades what it meets, with the lip's own shadow on the floor. The snow in a cut lights itself:
 at an albedo near 0.9, a floor that sees 55 % of the sky is a fifth darker than flat snow and bluer, not half as bright.
-A card stands on the triangle Terrain3D draws there and not on the smooth sheet `get_height()` gives, which are a hand apart on a hump. Down a pitch of 22° or more the chase camera skims the snow, so within
+A card stands on the triangle Terrain3D draws there and not on the smooth sheet `get_height()` gives, which are a hand apart on a hump, and on a roof, a pier or a banked turn on the face a ray meets. Down a pitch of 22° or more the chase camera skims the snow, so within
 1.8 m of the lens the cut grows shallow and fades out.
 
 **The camera's steps,** in order. `scripts/lens.gd` is a `CompositorEffect` that runs those marked * as compute shaders.
@@ -4902,7 +4902,7 @@ A card stands on the triangle Terrain3D draws there and not on the smooth sheet 
 | Ambient occlusion, bounced light | Godot's SSAO, and SSIL on Ultra | High, Ultra |
 | Reflections | Godot's screen-space reflections: 32 steps at half size on High, 96 at full size on Ultra. What is not on the screen comes from the sky | High, Ultra |
 | Air * (`air.glsl`) | Haze that thins with height and clear air that scatters blue (Rayleigh's wavelength to the −4, Bucholtz 1995), each integrated in closed form along the line of sight. What it adds is the sky's own colour on the horizon that way round, so the last ridge fades into the sky behind it, with a glow round the sun (Henyey and Greenstein 1941). Low and Medium have Godot's fog in the same colours | High, Ultra |
-@@HALO@@
+| Street lamps' halos (in `air.glsl`) | The light each of the 24 nearest lamps within 150 m scatters toward the camera out of the cold air, in closed form (after Sun, Ramamoorthi, Narasimhan and Nayar 2005), which fades over the last 40 m. 0.3 ms on James Street at the blue hour | Ultra |
 | Motion blur * (`motion_blur.glsl`) | A shutter open for 1/144 s, from each pixel's own velocity (McGuire et al. 2012). The rider moves with the camera and stays sharp. High draws half of it, Ultra all | High, Ultra |
 | Bloom | 4.5 % of the light spread over six sizes, with no threshold, as a lens does it: only what is far brighter than the picture shows a halo | Medium up |
 | Film curve | AgX | all |
@@ -4912,9 +4912,14 @@ A card stands on the triangle Terrain3D draws there and not on the smooth sheet 
 1993; `dither.gdshaderinc`). Terrain3D's mesh stays under the camera by jumping a cell at a time, which Godot took for motion of the ground: the snow smeared for two frames in every eight at 50 km/h.
 `snow_surface.gd` now tells the shader where the mesh jumped from.
 
-**Windows between corners.** V5's bays count from the world's origin, so a corner could cut a window. `meshkit.wall_spans()` now writes into UV2 of every building over 25 m
+**Windows between corners, and under the roof.** V5's bays count from the world's origin, so a corner could cut a window. `meshkit.wall_spans()` now writes into UV2 of every building over 25 m
 how far each vertex is from its wall's right-hand end, with the wall's width and number, and the shader fits a whole number of bays to it. Lower buildings
-keep V5's grid, which the walker climbs. A city built before V19 needs `50_export_engine.py --buildings-only` (about 1 min) and an import; until then its towers draw as they did.
+keep V5's grid, which the walker climbs. V5's floors count from the ground up, so the roof cut through the top row on most houses and mid-rises: `building_id.punched_alpha()` now writes the last floor that fits
+under the roof, with 0.25 m over its heads, into the wall's vertex alpha, and the wall above it is blank. A city built before V19 needs `50_export_engine.py --buildings-only` (about 1 min) and an import; until then its walls draw as they did.
+
+**Jumps, banked turns and stadiums.** The features `features.gd` builds had one flat colour. `look.gd` gives them `shaders/feature.gdshader`: the ground's own snow on what is ridden, steel, and a scaffold of tubes, drawn into the wall,
+under a ramp. A banked turn is a twisted sheet of long strips, two triangles each, and lit flat they made it striped, so its drawn copy's normals run smoothly over every fold under 35°; what is ridden is the same mesh as before. The three stadiums' bowls came from the lidar as one bare
+surface: `shaders/stands.gdshaderinc` puts rows of seats where it slopes, and decks with parapets, columns, doors and lamps where it stands. T-Mobile Park's seats are snowed on, and the other two keep dry ones under their roofs.
 
 **Map-wide meshes are cut into tiles.** All of Seattle's bridges are one mesh of 622,920 triangles, and the mountains round each map one of 1.5 M. Godot culls and simplifies a mesh as a whole, and the camera always
 stands inside these, so every pass and every shadow cascade drew all of them. `tools/godot.sh` now runs `pipeline/import_settings.py` before an import, which names `game/tools/cut_to_tiles.gd` in those models' `.import` files, and that cuts each into
@@ -4923,18 +4928,27 @@ tiles of at most 16,000 triangles with levels of detail of their own: 96 for the
 
 **What it costs.** GPU time of a still camera on an RTX 4070 SUPER (`your-desktop`) at 1920 × 1080, median in ms, by day, when the sun's shadows make every preset dearest:
 
-@@COSTS@@
+| Preset | James Street | Interlaken ravine | Kerry Park |
+|---|---:|---:|---:|
+| Low | 0.82 | 0.96 | 0.83 |
+| Medium | 2.37 | 2.74 | 2.13 |
+| High | 4.27 | 4.63 | 3.40 |
+| Ultra | 6.16 | 6.93 | 5.51 |
+
+Cutting the map-wide meshes into tiles (above) took 0.65 to 1.15 ms off every one of these.
 
 **Making it again.** `make look` runs the four steps that make the pictures (`58` to `61`), which are in git: about 3 min once the sources (some 600 MB) are fetched. The far trees' pictures are
 taken in Godot, on a display, and must be made again after a change to the near crowns.
 
 Known limits:
 
-- **The Mac hasn't been timed or looked at.** V8 measured the same ride at 8.9 ms there and 2.75 ms here, 3.2 times as long. By that ratio @@MAC@@
+- **The Mac hasn't been timed or looked at.** V8 measured the same ride at 8.9 ms there and 2.75 ms here, 3.2 times as long. By that ratio High would take 11 to 15 ms on the owner's M3 Pro at these three places and Ultra 18 to 22, against 16.7 ms for 60 frames a second.
 - **The Compatibility renderer** has no compositor, so it gets Godot's fog and none of the steps marked *. It hasn't been looked at.
 - **Reflections and contact shadows know only what is on the screen.** A tower that leaves the picture leaves the water with it.
 - **Low is the plain game.** It has the skies, the scans, the haze's colours and the film curve, and none of the snow's surface, near trees, tracks or rooms, so its forest floor is the painted green.
 - **Near conifers show their cards** at four times' zoom, as pads of needles. From the chase camera they read as boughs.
+- **A low building's corner can still cut a window,** since its bays count from the world's origin, and the walker's holds go on up the blank wall under a roof.
+- **The stadiums' stands have ragged edges,** where the lidar's outline of the seats is.
 - **Tower roofs are bare** but for V7's roof pieces near the camera, and walls meet the snow in a hard line where no kit stands.
 
 ### Seattle's snow (V10)

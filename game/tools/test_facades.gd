@@ -31,6 +31,7 @@ const ENCODED := {
 }
 const WALL_NY := 0.6        # a face whose normal rises less than this is a wall: the shader's split
 const SAME_M := 0.02        # m: how near two reckonings of one opening's centre must be
+const ROOFS_EVERY := 40        # walls of a tile whose last floor is checked against their roof
 const SAMPLES_PER_TILE := 240  # vertices of each tile looked up in its glb (4.), and their walls' openings compared (5.)
 
 var _failed := 0
@@ -159,11 +160,12 @@ func _tiles() -> void:
 	var ids := {}
 	var by_class := [0, 0, 0, 0, 0]
 	var n := {"vertices": 0, "bytes": 0, "no_uv": 0, "pairs": 0, "sampled": 0, "lost": 0, "class": 0, "wall": 0, "walls": 0, "apart": 0.0,
-			"compressed": 0, "unpinned": 0, "spanned": 0, "unspanned": 0}
+			"compressed": 0, "unpinned": 0, "spanned": 0, "unspanned": 0, "roofed": 0, "misroofed": 0}
 	for tile in manifest.buildings:
 		if not FileAccess.get_file_as_string(String(tile.path) + ".import").contains(FORCE_UNCOMPRESSED):
 			n.unpinned += 1
 		var glb := _glb(tile.path)
+		_last_floors(glb, n)
 		var root: Node = (load(tile.path) as PackedScene).instantiate()
 		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 			_tile(mi.mesh, glb, ids, by_class, n)
@@ -179,6 +181,8 @@ func _tiles() -> void:
 	_check("wall vertices whose class and openings disagree: %d" % n.wall, n.wall == 0)
 	_check("tall buildings' wall vertices with a place on their wall (UV2) as exported: %d, and without one between its corners: %d" % [n.spanned, n.unspanned],
 			n.spanned > 0 and n.unspanned == 0)
+	_check("walls of punched windows, one in %d of each tile's: %d, whose colour doesn't say which is the last floor under their roof: %d%s" % [ROOFS_EVERY,
+			n.roofed, n.misroofed, "" if n.misroofed == 0 else ": " + REBUILD], n.roofed > 0 and n.misroofed == 0)
 	_check("%d walls' openings from their exported normals, %.1f mm at most from those the imported normals give" % [n.walls, n.apart * 1000.0],
 			n.walls > 0 and n.apart < SAME_M)
 	print("  %d buildings: %d vertices on blank ones, %d on houses, %d on midrises, %d on curtain walls, %d on named landmarks left in the tiles"
@@ -258,6 +262,26 @@ func _spans(spans: PackedVector2Array, nrm: PackedVector3Array, n: Dictionary) -
 			n.unspanned += 0 if wide > 0.0 and spans[i].x > -0.02 and spans[i].x < wide + 0.02 else 1
 		elif spans[i] != Vector2.ZERO:
 			n.unspanned += 1
+
+
+# Whether the alpha of every ROOFS_EVERY-th punched wall says which is the last floor whose windows its roof leaves whole. A wall is four vertices
+# in a row in the glb, one normal, the roof's height the highest of them.
+func _last_floors(glb: Dictionary, n: Dictionary) -> void:
+	var i := 0
+	var walls := 0
+	while i < glb.POSITION.size():
+		if absf(glb.NORMAL[i].y) >= WALL_NY:
+			i += 1
+			continue
+		var rgba := Color.from_rgba8(glb.COLOR_0[i] & 255, (glb.COLOR_0[i] >> 8) & 255, (glb.COLOR_0[i] >> 16) & 255, (glb.COLOR_0[i] >> 24) & 255)
+		var cls := FacadeLayout.class_of(glb.TEXCOORD_0[i]) if glb.has("TEXCOORD_0") else 0
+		if (cls == FacadeLayout.CLASS_HOUSE or cls == FacadeLayout.CLASS_MIDRISE) and walls % ROOFS_EVERY == 0:
+			var top := maxf(maxf(glb.POSITION[i].y, glb.POSITION[i + 1].y), maxf(glb.POSITION[i + 2].y, glb.POSITION[i + 3].y))
+			var wall := FacadeLayout.wall(cls, FacadeLayout.id_of(glb.TEXCOORD_0[i]), rgba, glb.POSITION[i], glb.NORMAL[i])
+			n.roofed += 1
+			n.misroofed += 0 if FacadeLayout.last_floor_of(rgba) == posmod(FacadeLayout.last_floor(top, wall.lintel_m), FacadeLayout.LAST_FLOORS) else 1
+		walls += 1
+		i += 4
 
 
 # How many vertices have each UV and colour. One building's follow each other, so most steps only count on.

@@ -15,11 +15,15 @@ uniform float blossom = 0.0;
 /** For the pictures of tools/bake_trees.gd: 0 the tree as it stands, 1 its colour, 2 its normal in its own frame. */
 uniform int bake = 0;
 
+const float GIRTHS = 0.1;  // tree_crowns.gd's
+const float SUNK_M = 0.16;  // how far the ends of the roots go under the snow
+
 varying flat vec3 roll;
 varying vec3 own_normal;
 varying vec3 world_up;
 varying vec2 bark_m;
-varying float foot_m;    // metres over the tree's foot
+varying float foot_m;    // metres over the snow it stands in
+varying flat vec3 ground_up;  // the snow's own normal there, before the camera
 varying vec2 blossom_m;
 varying vec3 out_;       // from the middle of the crown, before the camera and in the tree's own frame
 varying vec3 own_out;
@@ -40,9 +44,20 @@ void vertex() {
 		keep = vec2(0.0, 1.0);
 	}
 	roll = bake > 0 ? vec3(0.5) : tree_hash(foot);
-	bark_m = vec2(UV.x, UV.y * length(MODEL_MATRIX[1].xyz) * 0.25);
+	float tall = length(MODEL_MATRIX[1].xyz);
+	// As many whole metres of bark as go round the limb, so that it joins up.
+	bark_m = vec2(UV.x * max(round(6.283 * COLOR.g * GIRTHS * length(MODEL_MATRIX[0].xyz)), 1.0), UV.y * tall * 0.25);
+	// The ground stands over the foot the lidar's trees were given by INSTANCE_CUSTOM.x, and rises by yz of it a metre east and south
+	// (winter_trees.gd): the tree stands in it, and its roots lie along it. A trunk's lowest ring stays at the foot, under the snow.
+	foot_m = VERTEX.y * tall;
+	float buried = INSTANCE_CUSTOM.x + dot((MODEL_MATRIX * vec4(VERTEX.x, 0.0, VERTEX.z, 0.0)).xz, INSTANCE_CUSTOM.yz);
+	if (COLOR.a < 0.5 || VERTEX.y > 0.0005) {
+		VERTEX.y += (max(INSTANCE_CUSTOM.x - SUNK_M, 0.0) * (1.0 - smoothstep(0.0, max(2.0, INSTANCE_CUSTOM.x * 2.5), foot_m))
+				+ (buried - INSTANCE_CUSTOM.x) * (1.0 - smoothstep(0.0, 1.2, foot_m))) / tall;
+	}
+	foot_m = VERTEX.y * tall - buried;
+	ground_up = mat3(VIEW_MATRIX) * normalize(vec3(-INSTANCE_CUSTOM.y, 1.0, -INSTANCE_CUSTOM.z));
 	blossom_m = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz + (MODEL_MATRIX * vec4(VERTEX, 1.0)).yy * vec2(0.6, -0.8);
-	foot_m = VERTEX.y * length(MODEL_MATRIX[1].xyz);
 	own_out = normalize(VERTEX * vec3(1.0, 4.0, 1.0) - vec3(0.0, 2.1, 0.0));
 	out_ = (VIEW_MATRIX * vec4(tree_normal(own_out * vec3(1.0, 0.25, 1.0), MODEL_MATRIX), 0.0)).xyz;
 	own_normal = NORMAL * vec3(1.0, 0.25, 1.0);  // in the frame 4 m tall and 1 m round that the crowns are built in
@@ -73,14 +88,30 @@ void fragment() {
 	vec3 n = NORMAL;
 	float lies = 0.0;
 	if (COLOR.a > 0.5) {
-		vec3 lean = surface_lean(bark_m, BARK);
-		base = vec3(0.085, 0.066, 0.052) * surface_ratio(bark_m, BARK);
+		vec3 lean;
+		if (UV.x > 2.0) {
+			// A fir's: thick plates between furrows.
+			lean = surface_lean(bark_m, BARK_PINE);
+			vec3 plates = surface_ratio(bark_m, BARK_PINE);
+			base = vec3(0.088, 0.068, 0.053) * mix(vec3(dot(plates, vec3(0.333))), plates, 0.35);
+		} else {
+			// The willow was scanned with its grain leaning: this stands it up.
+			const float LEANS = 0.55;
+			vec2 grain = vec2(bark_m.x + bark_m.y * LEANS, bark_m.y);
+			lean = surface_lean(grain, BARK);
+			lean.y -= lean.x * LEANS;
+			base = vec3(0.085, 0.066, 0.052) * surface_ratio(grain, BARK);
+		}
 		// On top of a limb, and plastered up the side the storm came from.
 		float drift = surface_noise(bark_m * vec2(9.0, 4.0)) * 0.45 + surface_noise(bark_m * vec2(31.0, 13.0)) * 0.35 + surface_noise(bark_m * vec2(83.0, 47.0)) * 0.2;
 		lies = smoothstep(0.56, 0.74, max(world_up.y, dot(world_up, vec3(-0.76, 0.1, 0.64)) * 0.70) + (drift - 0.5) * 0.9 + (lean.x + lean.y) * 0.25);
 		// Snow banks up round the foot.
-		lies = max(lies, 1.0 - smoothstep(0.30, 0.62, foot_m + (drift - 0.5) * 0.55));
+		lies = max(lies, 1.0 - smoothstep(0.06, 0.24, foot_m + (drift - 0.5) * 0.40));
 		n = normalize(NORMAL + (TANGENT * lean.x + BINORMAL * lean.y) * 0.9 * (1.0 - lies));
+		// The bank turns into the ground, and takes its light.
+		float level = lies * (1.0 - smoothstep(-0.02, 0.22, foot_m));
+		n = normalize(mix(n, ground_up, level));
+		open = mix(open, 1.0, level);
 		needles = 0.0;
 		ROUGHNESS = 0.88;
 	} else {
