@@ -43,7 +43,7 @@ const STRIDE := 12
 ## And in a crown's: the transform, and the ground it stands on (`_ground_at()`), kept within these bounds.
 const CROWN_STRIDE := 16
 const MOST_BURIED_M := 3.0
-const STEEPEST := 1.5
+const STEEPEST := 2.5
 ## Batches a cell may hold at each level: two kinds of three crowns.
 const GROUPS := 2 * TreeCrowns.VARIANTS
 const CELLS := VisualCells.CELLS_PER_TILE

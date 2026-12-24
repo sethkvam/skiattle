@@ -46,7 +46,9 @@ void fragment() {
 	ALPHA = a;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	NORMAL = normalize(vec3(UV + (lumps - 0.5) * 0.8, sqrt(max(1.0 - r * r, 0.0)) + 0.35));
+	// Light goes in on every side of a puff and comes out on every other, so it takes the sky's light much as the ground does.
+	vec3 round_ = normalize(vec3(UV + (lumps - 0.5) * 0.8, sqrt(max(1.0 - r * r, 0.0)) + 0.35));
+	NORMAL = normalize(round_ * 0.45 + VIEW_MATRIX[1].xyz);
 }
 
 void light() {

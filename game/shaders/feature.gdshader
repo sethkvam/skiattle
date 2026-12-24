@@ -80,6 +80,9 @@ void fragment() {
 		AO = 0.7;
 	}
 	pr_specular = SPECULAR;
-	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * bent);
+	bent = mat3(VIEW_MATRIX) * bent;
+	float sky = mix(1.0, PR_SKY_RELIEF, pr_snow);
+	NORMAL = normalize(NORMAL + bent * sky);
+	pr_crisp = bent * (1.0 - sky);
 }
 #include "res://shaders/snow_light.gdshaderinc"

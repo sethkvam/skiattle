@@ -428,10 +428,15 @@ void fragment() {
 			room_emit = lit_room * 0.55;
 			room_albedo = surf * 0.22 * depth_fade;
 			// Blinds, some of the way down.
-			float blind = step(curtain ? 0.88 : 0.62, room2) * step(1.0 - (0.25 + 0.75 * room), (f2.y - lo.y) / (hi.y - lo.y));
+			float blind = step(curtain ? 0.88 : 0.68, room2) * step(1.0 - (0.25 + 0.75 * room), (f2.y - lo.y) / (hi.y - lo.y));
 			float slat = 0.85 + 0.15 * step(0.5, fract(f2.y * floor_h / 0.05));
+			// In half of the flats a cloth in folds, and in all a lamp behind it, off to one side, whose light dies away toward the edges.
+			float folds = f2.x * bay * 7.0;
+			slat = !curtain && fract(room2 * 53.0) > 0.5 ? 0.72 + 0.28 * sin(folds * 6.283 + 2.0 * sin(folds * 1.7 + room * 40.0)) : slat;
+			vec2 off = (f2 - vec2(0.25 + 0.5 * fract(room * 31.0), 0.45 + 0.25 * fract(room * 17.0))) * vec2(bay, floor_h);
+			float glow = 0.22 + 0.78 * exp(-dot(off, off) * 1.6);
 			room_albedo = mix(room_albedo, vec3(0.62, 0.60, 0.56) * slat, blind);
-			room_emit = mix(room_emit, light_col * lit * 0.30 * slat, blind);
+			room_emit = mix(room_emit, light_col * lit * 0.30 * slat * glow, blind);
 		}
 		vec3 flat_emit = light_col * lit * 0.45;
 		vec3 emit_mid = mix(light_col * mean_emit * (curtain ? 0.9 : 1.0), flat_emit, mid);

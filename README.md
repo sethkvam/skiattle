@@ -4873,10 +4873,10 @@ colour by the first, so one scan serves every brick building in its own red. Sno
 
 | What | How it is drawn now |
 |---|---|
-| Buildings (`building.gdshader`) | Scanned walls, a room behind each near pane, coated glass by its real reflectance, streaks, joints and snowy sills. Towers have frames of pale stone, metal or concrete by lot. Over 25 m the bays are fitted between a wall's own corners (below). Shop windows have goods, shelves and lamps behind them |
+| Buildings (`building.gdshader`) | Scanned walls, a room behind each near pane, coated glass by its real reflectance, streaks, joints and snowy sills. Towers have frames of pale stone, metal or concrete by lot. Over 25 m the bays are fitted between a wall's own corners (below). Shop windows have goods, shelves and lamps behind them, and drawn blinds and curtains glow from a lamp to one side |
 | Everything modelled in plain colour (`look.gd`, `painted.gdshader`) | Landmarks, bridges, piers, lifts, features, markers and the helicopter: the scan that suits the colour, snow with grain on what faces up |
 | The landmarks' own facades | The same walls and windows as the city's. The Space Needle's legs are three pairs of beams (`needle.gd`), where the lidar's outline had an elevator car and trees in them |
-| Trees (`tree_crowns.gd`, `tree_crown.gdshader`) | Boughs and twigs cut out of `pipeline/60_sprays.py`'s pictures (Poly Haven's fir sprigs, and bare twigs drawn there), lit through and from behind. Limbs bend and fork in curves and trunks spread into roots, in scanned bark whose grain runs up them. The pipeline sets a tree's foot 0.3 m or more under the lowest ground round it, so each trunk is stood on the snow it is drawn in, along its slope, with snow banked against it |
+| Trees (`tree_crowns.gd`, `tree_crown.gdshader`) | Boughs and twigs cut out of `pipeline/60_sprays.py`'s pictures (Poly Haven's fir sprigs, and bare twigs drawn there), lit through and from behind, with snow on the boughs that crumbles at its edge into dusted needles. Limbs bend and fork in curves and trunks spread into roots, in scanned bark whose grain runs up them. The pipeline sets a tree's foot 0.3 m or more under the lowest ground round it, so each trunk is stood on the snow it is drawn in, along its slope, with snow banked against it up to a slope of some 40° |
 | Trees from 150 m out (`tree_tile.gdshader`) | One card each, which shows a photograph of the near crown from that side, 8 sides at 3 heights (`tools/bake_trees.gd`), with its normals. The change at 180 m barely shows |
 | The Quad's cherries (`blossoms.gd`) | 28 branching crowns in blossom at OpenStreetMap's trunks, and petals on the snow under them |
 | Water (`water.gdshader`) | Four sizes of wave, each at its own speed, with what is too small for a pixel kept as roughness (slopes after Cox and Munk 1954), and the skyline and shore reflected on the screen |
@@ -4886,7 +4886,9 @@ colour by the first, so one scan serves every brick building in its own red. Sno
 **The snow** keeps V10's mask, glints and light. V19 adds: wind-worked form at two scales, whose normals fade by the pixel's size; grain laid from three sides on slopes over
 28°, since Terrain3D turns its picture of the snow one 2 m square at a time and each square's edge showed (`enable_projection` is off while the snow is on);
 glacial till where a bluff is too steep to hold snow (over 53 to 65°); brick, petals and forest litter where the exporters paint them; and the ski areas' ploughed roads. The
-same grain covers roofs, decks, piers and lodge roofs.
+same grain covers roofs, decks, piers, lodge roofs and the street kits' heaps. The sun and the lamps show all of the grain's relief and the sky two fifths of it, since skylight
+goes into the pack and comes out centimetres away: lit in full by a blue sky on one side and a red one on the other, the snow at the blue hour came out in two colours of blotch. Where no sun falls the hollows
+are shaded half as much again, for a rider to read the ground by. Both are choices by eye.
 
 **Tracks** are no longer raised grooves. `snow_contact.gd` lays a flat card for each step at the height of the lips, and `shaders/snow_track.gdshader` follows each pixel's line of sight down into the
 cut's cross-section, 6.8 cm deep with crumbled lips, and shades what it meets, with the lip's own shadow on the floor. The snow in a cut lights itself:
@@ -4899,7 +4901,7 @@ A card stands on the triangle Terrain3D draws there and not on the smooth sheet 
 | Step | What it is | Presets |
 |---|---|---|
 | Contact shadows * (`contact_shadow.glsl`) | 14 steps from every pixel toward the sun through the depth the camera sees, for what the shadow map is too coarse for: a ski on the snow, a sill, the foot of a trunk. Every material multiplies the sun by it | High, Ultra |
-| Ambient occlusion, bounced light | Godot's SSAO, and SSIL on Ultra | High, Ultra |
+| Ambient occlusion, bounced light | Godot's SSAO, and SSIL on Ultra. Godot 4.7's leaves the last column of pixels black at every quality, so the air's step writes the column before it to both | High, Ultra |
 | Reflections | Godot's screen-space reflections: 32 steps at half size on High, 96 at full size on Ultra. What is not on the screen comes from the sky | High, Ultra |
 | Air * (`air.glsl`) | Haze that thins with height and clear air that scatters blue (Rayleigh's wavelength to the −4, Bucholtz 1995), each integrated in closed form along the line of sight. What it adds is the sky's own colour on the horizon that way round, so the last ridge fades into the sky behind it, with a glow round the sun (Henyey and Greenstein 1941). Low and Medium have Godot's fog in the same colours | High, Ultra |
 | Street lamps' halos (in `air.glsl`) | The light each of the 24 nearest lamps within 150 m scatters toward the camera out of the cold air, in closed form (after Sun, Ramamoorthi, Narasimhan and Nayar 2005), which fades over the last 40 m. 0.3 ms on James Street at the blue hour | Ultra |
@@ -4930,10 +4932,10 @@ tiles of at most 16,000 triangles with levels of detail of their own: 96 for the
 
 | Preset | James Street | Interlaken ravine | Kerry Park |
 |---|---:|---:|---:|
-| Low | 0.82 | 0.96 | 0.83 |
-| Medium | 2.37 | 2.74 | 2.13 |
-| High | 4.27 | 4.63 | 3.40 |
-| Ultra | 6.16 | 6.93 | 5.51 |
+| Low | 0.83 | 0.96 | 0.86 |
+| Medium | 2.38 | 2.76 | 2.14 |
+| High | 4.30 | 4.87 | 3.42 |
+| Ultra | 6.17 | 7.01 | 5.54 |
 
 Cutting the map-wide meshes into tiles (above) took 0.65 to 1.15 ms off every one of these.
 
@@ -4942,11 +4944,12 @@ taken in Godot, on a display, and must be made again after a change to the near 
 
 Known limits:
 
-- **The Mac hasn't been timed or looked at.** V8 measured the same ride at 8.9 ms there and 2.75 ms here, 3.2 times as long. By that ratio High would take 11 to 15 ms on the owner's M3 Pro at these three places and Ultra 18 to 22, against 16.7 ms for 60 frames a second.
+- **The Mac hasn't been timed or looked at.** V8 measured the same ride at 8.9 ms there and 2.75 ms here, 3.2 times as long. By that ratio High would take 11 to 16 ms on the owner's M3 Pro at these three places and Ultra 18 to 22, against 16.7 ms for 60 frames a second.
 - **The Compatibility renderer** has no compositor, so it gets Godot's fog and none of the steps marked *. It hasn't been looked at.
 - **Reflections and contact shadows know only what is on the screen.** A tower that leaves the picture leaves the water with it.
 - **Low is the plain game.** It has the skies, the scans, the haze's colours and the film curve, and none of the snow's surface, near trees, tracks or rooms, so its forest floor is the painted green.
 - **Near conifers show their cards** at four times' zoom, as pads of needles. From the chase camera they read as boughs.
+- **Bare twigs close to the camera break up into grain** while they rush past: they are finer than a pixel, cut out by noise, and averaged over frames that have moved on.
 - **A low building's corner can still cut a window,** since its bays count from the world's origin, and the walker's holds go on up the blank wall under a roof.
 - **The stadiums' stands have ragged edges,** where the lidar's outline of the seats is.
 - **Tower roofs are bare** but for V7's roof pieces near the camera, and walls meet the snow in a hard line where no kit stands.

@@ -66,8 +66,8 @@ vec2 crumbs(vec2 at) {
 // How high the cut stands over the card `x` metres out from the middle of an unwidened floor: 0 at the top of a
 // lip and negative everywhere else.
 float cut(float x, vec2 crumb, float to) {
-	x += crumb.x * 0.016 + crumb.y * 0.006;
-	float inside = mix(crumb.x * 0.012 + crumb.y * 0.006 - to, -0.004, smoothstep(FLOOR_M - 0.004, FLOOR_M + WALL_M, x));
+	x += crumb.x * 0.010 + crumb.y * 0.005;
+	float inside = mix(crumb.x * 0.004 + crumb.y * 0.0035 - to, -0.004, smoothstep(FLOOR_M - 0.004, FLOOR_M + WALL_M, x));
 	float lip = 1.0 - smoothstep(FLOOR_M + WALL_M, FLOOR_M + WALL_M + LIP_M * 0.85, x);
 	float outside = mix(-SNOW_M - 0.004, crumb.x * 0.016 + crumb.y * 0.010 - 0.004, lip);
 	return min(mix(inside, outside, smoothstep(FLOOR_M + WALL_M * 0.6, FLOOR_M + WALL_M * 1.4, x)), 0.0);
@@ -151,6 +151,7 @@ void fragment() {
 	AO = 1.0;
 	AO_LIGHT_AFFECT = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	pr_crisp = vec3(0.0);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.3;
 }
