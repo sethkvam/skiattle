@@ -170,6 +170,29 @@ rc=0
 python3 -I tools/ride_compare.py --orders "$work/no_orders" >"$work/ord" 2>&1 || rc=$?
 check "nothing to compare exits 2" test "$rc" -eq 2
 
+# --- tools/ride_key.py: a recording is reused only while everything it read is the same
+mkdir -p "$work/key/game/scripts" "$work/key/game/.godot/imported" "$work/key/game/.godot/editor"
+echo a >"$work/key/game/scripts/rider.gd"
+echo a >"$work/key/game/.godot/imported/pier.scn"
+key() { python3 -I tools/ride_key.py --godot "${1:-4.7}" "$work/key"; }
+first=$(key)
+echo '[]' >"$work/key/game/ride_test_out_snowboard.json"
+echo x >"$work/key/game/.godot/editor/state.cfg"
+check "a ride's results leave the key" test "$(key)" = "$first"
+check "another Godot has another key" test "$(key 4.8)" != "$first"
+echo b >"$work/key/game/scripts/rider.gd"
+check "an edited script has another key" test "$(key)" != "$first"
+echo a >"$work/key/game/scripts/rider.gd"
+check "the edit undone has the first key again" test "$(key)" = "$first"
+echo b >"$work/key/game/.godot/imported/pier.scn"
+check "another imported mesh has another key" test "$(key)" != "$first"
+mkdir -p "$work/kept/$first" "$work/kept/notes"
+touch -t 202601010000 "$work/kept/$first"
+mkdir "$work/kept/$(echo "$first" | tr 0-9a-f 1-9a-f0)"
+python3 -I tools/ride_key.py --prune "$work/kept" 1
+check "--prune removes the older recording" test ! -e "$work/kept/$first"
+check "--prune leaves what isn't one" test -e "$work/kept/notes"
+
 # --- tools/merge_check.sh, in a repo of its own
 repo=$work/repo
 git init -q -b main "$repo"
