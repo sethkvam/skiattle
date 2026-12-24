@@ -13,7 +13,7 @@ extends Node
 ## surface (`Settings.wants_snow_surface()`: every preset but Low) and frees its meshes and particles when they don't. Rivals,
 ## ghosts and other players leave no tracks.
 ##
-## The powder is lit by the map's own sun and sky (`shaders/powder.gdshader`, task V18).
+## The powder is lit by the map's own sun and sky (`shaders/powder.gdshader`, task V19).
 
 const Rider = preload("res://scripts/rider.gd")
 const RiderFigure = preload("res://scripts/rider_figure.gd")
@@ -267,12 +267,17 @@ func _cut(lane: int, from: Vector3, to: Vector3, up: Vector3, size: Vector2, spr
 
 
 # `tip`, moved up or down to stand as far over the terrain as over the plane the rider stands on: beside the rider the snow can be a
-# hand higher. Anywhere the terrain is farther off, the planks run on something else, whose plane it keeps.
+# hand higher. Where the first thing under it is not the terrain (a pier's deck stands a few cm over the shore), it keeps the plane.
 func _on_ground(tip: Vector3) -> Vector3:
-	if is_instance_valid(ground):
-		var off := _drawn_height(tip) + LIFT_M - tip.y
-		if absf(off) < MAX_RISE_M:
-			tip.y += off
+	if not is_instance_valid(ground):
+		return tip
+	var off := _drawn_height(tip) + LIFT_M - tip.y
+	if absf(off) >= MAX_RISE_M:
+		return tip
+	var reach := Vector3.UP * 2.0 * MAX_RISE_M
+	var under := PhysicsRayQueryParameters3D.create(tip + reach, tip - reach, rider.collision_mask, [rider.get_rid()])
+	if rider.get_world_3d().direct_space_state.intersect_ray(under).get("collider") == ground:
+		tip.y += off
 	return tip
 
 

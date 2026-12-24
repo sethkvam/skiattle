@@ -198,7 +198,7 @@ func _splice_checks(code: String) -> void:
 	_check("the snow goes in ahead of fragment(), at its end and after it", once.find(SnowSurface.SURFACE_INCLUDE) < once.find(SnowSurface.FRAGMENT)
 			and once.find(SnowSurface.TAIL) < once.find("pr_snow = ") and once.find("pr_snow = ") < once.find(SnowSurface.LIGHT_INCLUDE))
 	_check("nothing Terrain3D wrote is lost", once.replace(SnowSurface.SURFACE_INCLUDE + "\n\n", "").replace("\n" + SnowSurface.DRESS, "")
-			.replace("\n" + SnowSurface.LIGHT_INCLUDE + "\n", "") == code)
+			.replace("\n" + SnowSurface.LIGHT_INCLUDE + "\n", "").replace(SnowSurface.STILL_NUMBERS, "").replace(SnowSurface.STILL, "") == code)
 	_check("spliced again: unchanged", SnowSurface.splice_shader_code(once) == once)
 	_check("one include without the other: no splice, not a second copy", SnowSurface.splice_shader_code(once.replace(SnowSurface.LIGHT_INCLUDE, "")) == ""
 			and SnowSurface.splice_shader_code(once.replace(SnowSurface.SURFACE_INCLUDE, "")) == ""

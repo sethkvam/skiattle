@@ -1,4 +1,4 @@
-"""Compose the boughs and twigs the winter trees are built of (task V18): game/assets/textures/tree_sprays.webp and
+"""Compose the boughs and twigs the winter trees are built of (task V19): game/assets/textures/tree_sprays.webp and
 tree_sprays_form.webp, for scripts/tree_crowns.gd, and the cherry blossom of scripts/blossoms.gd, tree_blossom.webp and
 tree_blossom_form.webp.
 

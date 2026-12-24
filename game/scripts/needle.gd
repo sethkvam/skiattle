@@ -1,5 +1,5 @@
 extends RefCounted
-## The Space Needle's legs (task V18). `pipeline/50_export_engine.py` runs them through the lidar's outline of the tower,
+## The Space Needle's legs (task V19). `pipeline/50_export_engine.py` runs them through the lidar's outline of the tower,
 ## which has an elevator car and the trees at its foot in it, so they bulge where those stood. This draws them as they are:
 ## three pairs of steel beams that lean in from the ground to a waist and out again under the top house, with ties between
 ## the two of a pair and struts to the core. The tower's collision, its core and its top house stay the lidar's.

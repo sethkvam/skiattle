@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// The picture over the time the shutter is open (task V18): each pixel gathers along the longest motion near it, taking a
+// The picture over the time the shutter is open (task V19): each pixel gathers along the longest motion near it, taking a
 // sample in front where that one's streak covers it and one behind where its own streak uncovers it (McGuire et al. 2012).
 // The rider, who moves with the camera, has next to no motion and stays sharp over streaming snow.
 #include "lens_frame.glslinc"

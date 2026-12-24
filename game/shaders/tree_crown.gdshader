@@ -1,4 +1,4 @@
-// A streamed tree's detailed or middle crown (scripts/winter_trees.gd, tasks V13, V18), drawn inside its own band of
+// A streamed tree's detailed or middle crown (scripts/winter_trees.gd, tasks V13, V19), drawn inside its own band of
 // distances: boughs and twigs cut out of the sprays of pipeline/60_sprays.py, and limbs in scanned bark.
 shader_type spatial;
 render_mode cull_disabled;

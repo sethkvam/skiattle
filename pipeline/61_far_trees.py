@@ -1,4 +1,4 @@
-"""Pack the pictures of the far trees (task V18): game/assets/textures/tree_far.webp and tree_far_form.webp, for
+"""Pack the pictures of the far trees (task V19): game/assets/textures/tree_far.webp and tree_far_form.webp, for
 shaders/tree_tile.gdshader.
 
 Runs game/tools/bake_trees.gd, which photographs the six near crowns of scripts/tree_crowns.gd from 8 sides at 3 heights in

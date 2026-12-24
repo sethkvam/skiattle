@@ -1,4 +1,4 @@
-// A photographed sky (pipeline/58_skies.py, task V18) behind every map and in the light it casts on it: Godot filters
+// A photographed sky (pipeline/58_skies.py, task V19) behind every map and in the light it casts on it: Godot filters
 // this picture into the ambient light and every reflection.
 //
 // The picture runs clockwise from the photograph's sun and from the zenith down to `LOWEST` degrees, each channel the cube

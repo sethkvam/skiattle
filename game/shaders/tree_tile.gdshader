@@ -1,5 +1,5 @@
 // A kilometre tile of lidar trees, each a card that turns to the camera and shows the near crowns' own picture from that
-// side (tasks V13, V18). pipeline/61_far_trees.py took the pictures: each crown from 8 sides at 3 heights, its colour and
+// side (tasks V13, V19). pipeline/61_far_trees.py took the pictures: each crown from 8 sides at 3 heights, its colour and
 // its normals, so a card takes the light as the crown does. In a cell handed to streamed crowns (scripts/winter_trees.gd)
 // only the trees past the far band are drawn.
 shader_type spatial;

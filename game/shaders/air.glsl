@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// The air between the camera and everything it sees (task V18). Haze lies thick by the water and thins with height, and
+// The air between the camera and everything it sees (task V19). Haze lies thick by the water and thins with height, and
 // the clear air above it scatters blue out of a view and into it, so that a far hill goes blue before it goes pale. What
 // the air adds is the photographed sky's own colour on the horizon that way round, so the last ridge fades into the sky
 // behind it. Also writes each pixel's motion and distance for the blur.

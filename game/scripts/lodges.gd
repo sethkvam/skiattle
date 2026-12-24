@@ -1,5 +1,5 @@
 extends RefCounted
-## The ski areas' plain buildings, dressed (task V18). `r50_export.py` gives each one OpenStreetMap draws a box of one brown,
+## The ski areas' plain buildings, dressed (task V19). `r50_export.py` gives each one OpenStreetMap draws a box of one brown,
 ## as tall as the lidar saw it. dress() reads the boxes back out of `lodges.glb` and draws in their place boarded walls with
 ## windows and a door (shaders/lodge.gdshader) under eaves, a gable where the plan is a rectangle, and the winter's snow on
 ## top. The boxes' collision stays as it was built. The two lodges modelled from the lidar keep their walls, and the half-metre

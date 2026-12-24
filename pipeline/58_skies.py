@@ -1,4 +1,4 @@
-"""Bake the photographed skies that light the game (task V18): game/assets/sky/<light>.jpg and skies.json.
+"""Bake the photographed skies that light the game (task V19): game/assets/sky/<light>.jpg and skies.json.
 
 Source: Poly Haven's "pure sky" HDRIs (CC0, https://polyhaven.com/license), 8192 x 4096 equirectangular, whose ground has
 been painted out by their authors. They are fetched into data/look/hdri/ (about 65 MB each) the first time.
