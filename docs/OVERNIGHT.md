@@ -106,6 +106,20 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    with the same lines, so the dispatcher thread holds the log even where the file can't
    be written.
 
+7. **Stop for the night.** When nothing is left that a later tick could do, switch the
+   dispatcher off as the 08:01 task does (`schedule_task` with the dispatcher's id and
+   `enabled: false`; "Night only", below), log "done for the night" with the reason, and reply
+   with it. The 21:59 task switches it on again. Nothing is left when all of these hold:
+   - no `Night:` thread is running, or paused on a rate limit;
+   - no review is running or owed;
+   - tonight's gate has run, or the tick can't launch it;
+   - no task can launch: `tools/tracker.sh ready` is empty, tonight's launches are used up, or
+     `tools/tick.sh built` failed, which only a person's rebuild mends.
+
+   A thread that waits on the owner's approval isn't running: name it in the reply. A tick that
+   can't tell leaves the dispatcher on. An owner who rebuilds or adds a task at night enables it
+   by hand.
+
 A tick that hits the rate limit itself writes the reset time to the log and stops. The
 next tick is 40 minutes away; nothing is lost.
 
@@ -304,6 +318,10 @@ now switch it on and off:
 |---|---|---|
 | Dispatcher on (21:59) | 21:59 daily | `schedule_task` with the dispatcher's id and `enabled: true` |
 | Dispatcher off (08:01) | 08:01 daily | the same with `enabled: false` |
+
+The dispatcher also switches itself off once a night's work is done (step 7). From 2026-10-25 to 2026-12-24, 239 of
+its 607 ticks at night came after that point and found nothing to do, each a turn on `dispatcher_model` in a long
+thread.
 
 Each switch adds one line to `tasks/night-log.md` and doesn't run a tick. A paused
 dispatcher by day is the normal state, not a fault. The window check stays in every tick, so a
