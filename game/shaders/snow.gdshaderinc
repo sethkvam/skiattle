@@ -106,6 +106,8 @@ vec3 pr_wind_snow(float height) {
 
 // The snow the exporters paint (their SNOW), linear.
 const vec3 PR_SNOW = vec3(0.838, 0.880, 0.939);
+// The mean of textures/snow_albedo.png, the picture of snow the terrain lays over that paint, linear.
+const vec3 PR_PHOTO = vec3(0.846, 0.879, 0.929);
 
 // The ground under evergreens. The exporters paint it the green of the crowns, for where the trees themselves are no
 // longer drawn; under trees that are, it is snow with the needles they drop on it. Only that green stands over the mean of
@@ -187,6 +189,24 @@ vec4 pr_brick(vec2 p, vec3 paint, float t, float height, out vec2 lean) {
 	float worn = 0.75 + 0.5 * surface_noise(p * 0.9 + 77.0);
 	vec3 brick = paint * surface_ratio(on, BRICK) * worn * 0.72;
 	return vec4(mix(brick, PR_SNOW * 0.8, smoothstep(0.52, 0.80, surface_noise(p * 5.0) * 0.6 + surface_noise(p * 19.0) * 0.4) * 0.6), shows);
+}
+
+// How far c is on its way from snow, GROOMED or not, to the ski areas' ROAD (x), as far as it is on that way at all (y): their
+// ROCK is warmer and their CANOPY greener.
+vec2 pr_road(vec3 c) {
+	float sure = smoothstep(0.030, 0.010, max(1.115 * c.r - c.b, 0.0) + max(c.g - 0.5 * (c.r + c.b), 0.0) * 2.0);
+	return vec2(clamp((0.72 - c.g) / 0.51, 0.0, 1.0) * sure, sure);
+}
+
+// A ploughed mountain road at p: packed snow, worn to the asphalt here and there. w is how much of the asphalt shows.
+vec4 pr_ploughed(vec2 p, float px) {
+	float crumbs = surface_crumble(p * 2.6 + 3.0, px * 2.6);
+	float worn = surface_noise(p * 0.21 + 11.0) * 0.38 + surface_noise(p * 0.83 + 3.0) * 0.24 + crumbs * 0.38;
+	float shows = smoothstep(0.555, 0.60 + min(px * 2.0, 0.05), worn);
+	float grit = surface_crumble(p * 41.0, px * 41.0);
+	vec3 packed = vec3(0.50, 0.53, 0.57) * (0.80 + 0.24 * surface_noise(p * 1.9 + 40.0) + 0.16 * crumbs);
+	vec3 asphalt = mix(vec3(0.085, 0.086, 0.090) * (0.45 + 1.1 * grit), vec3(0.42, 0.45, 0.49), smoothstep(0.52, 0.62, grit + crumbs * 0.3 - 0.12) * 0.55);
+	return vec4(mix(packed, asphalt, shows * 0.9), shows);
 }
 
 // Cherry petals on the snow at p: how much of a pixel `px` metres wide they cover, by `t`, how thick the paint is.

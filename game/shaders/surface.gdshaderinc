@@ -69,4 +69,20 @@ float surface_noise(vec2 p) {
 	return mix(mix(surface_hash(i), surface_hash(i + vec2(1.0, 0.0)), f.x),
 			mix(surface_hash(i + vec2(0.0, 1.0)), surface_hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+
+// Noise for an edge that crumbles, 0 to 1: five sizes from a cell of 1 down to a fortieth, each turned from the last, so that
+// a cut through it has bays and crumbs and never the squares of one size. Sizes under a pixel, `px` of a cell wide, are left out.
+float surface_crumble(vec2 p, float px) {
+	const mat2 TURN = mat2(vec2(0.755, 0.656), vec2(-0.656, 0.755));
+	float sum = 0.0;
+	float share = 0.36;
+	float cell = 1.0;
+	for (int i = 0; i < 5; i++) {
+		sum += (surface_noise(p) - 0.5) * share * (1.0 - smoothstep(0.3, 0.9, px / cell));
+		p = TURN * p * 2.53 + 17.3;
+		cell /= 2.53;
+		share *= 0.74;
+	}
+	return 0.5 + sum;
+}
 #endif

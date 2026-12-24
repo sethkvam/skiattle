@@ -52,6 +52,19 @@ void fragment() {
 		vec3 lean = vec3(top.x, 0.0, top.y) * share.y + vec3(0.0, east.y, east.x) * share.x + vec3(south.x, south.y, 0.0) * share.z;
 		n = normalize(NORMAL + (VIEW_MATRIX * vec4(lean * 0.9, 0.0)).xyz);
 		shade = 1.0 + 0.10 * dot(share, vec3(east.z, top.z, south.z));
+		// Where a roof is too steep for it (UV.x) its boards show, a course every 20 cm, rimed here and there.
+		float lie = 0.5 * dot(share, vec3(east.z, top.z, south.z)) + (surface_noise(at.xz * 0.9 + at.y) - 0.5) * 0.5;
+		float bare = smoothstep(0.42, 0.62, UV.x + lie * 0.6);
+		if (bare > 0.0) {
+			float px = max(fwidth(at.y), 1e-4);
+			float course = fract(at.y / 0.2) * 0.2;
+			float lap = smoothstep(0.03 + px, 0.03, course) * clamp(1.0 - px / 0.1, 0.0, 1.0);
+			vec3 sheet = from_srgb(COLOR.rgb) * mix(vec3(1.0), surface_ratio(vec2(at.x + at.z, at.y), SIDING), 0.6);
+			float rime = surface_noise(at.xz * 1.1 + at.y * 0.7) * 0.6 + surface_noise(vec2(at.x + at.z, at.y * 2.0) * 4.3) * 0.4;
+			sheet = mix(sheet * (1.0 - 0.45 * lap), WHITE, smoothstep(0.35, 0.95, rime + (0.5 - course / 0.2) * 0.25) * 0.55);
+			base = mix(base, sheet, bare);
+			n = normalize(mix(n, NORMAL, bare));
+		}
 	} else if (COLOR.a < 0.45) {
 		// A lift's terminal: panels in white enamel, a band of glass round it and a stripe of the maker's red.
 		base = from_srgb(COLOR.rgb);
@@ -70,6 +83,26 @@ void fragment() {
 		// Grime and rime in the lee of things.
 		float streak = surface_noise(vec2(UV.x * 6.0, UV.y * 0.7)) * surface_noise(vec2(UV.x * 1.3 + 3.0, UV.y));
 		base *= 1.0 - 0.30 * streak * (1.0 - glass);
+	} else if (COLOR.a < 0.55) {
+		// A modelled lodge's window: UV from its middle in metres, UV2 half its size. Bars, and a dim room behind the glass.
+		vec2 px = max(fwidth(UV), vec2(1e-4));
+		vec2 panes = vec2(max(round(UV2.x * 2.0 / 0.6), 1.0), max(round(UV2.y * 2.0 / 0.75), 1.0));
+		vec2 cell = (UV / UV2 * 0.5 + 0.5) * panes;
+		vec2 to_bar = (0.5 - abs(fract(cell) - 0.5)) * (UV2 * 2.0 / panes);
+		float glass = smoothstep(0.024, 0.024 + px.x, to_bar.x) * smoothstep(0.024, 0.024 + px.y, to_bar.y);
+		float own = surface_hash(floor(at.xz * 0.7) + floor(at.y / STOREY_M) * 31.0);
+		vec3 room = mix(vec3(0.012, 0.013, 0.015), vec3(0.20, 0.155, 0.10), step(0.6, own) * smoothstep(-UV2.y, UV2.y, UV.y) * 0.7);
+		base = mix(from_srgb(COLOR.rgb), room, glass);
+		rough = mix(0.55, 0.06, glass);
+		spec = mix(0.4, 0.6, glass);
+		shade = mix(0.45, 1.0, smoothstep(0.0, 0.12, min(UV2.y - UV.y, UV2.x - UV.x)));
+		vec2 wave = vec2(surface_noise(at.xz * 1.9 + at.y), surface_noise(at.zx * 2.3 + at.y * 1.7)) - 0.5;
+		n = normalize(NORMAL + (VIEW_MATRIX * vec4(wn.z * wave.x, wave.y, -wn.x * wave.x, 0.0)).xyz * 0.03 * glass);
+		float lies = 0.03 + 0.09 * surface_noise(vec2(UV.x * 5.0, own * 40.0)) - UV2.y;
+		float snow = smoothstep(px.y, -px.y, UV.y - lies);
+		base = mix(base, WHITE, snow);
+		rough = mix(rough, 0.75, snow);
+		n = normalize(mix(n, normalize(NORMAL + (VIEW_MATRIX * vec4(0.0, 0.9, 0.0, 0.0)).xyz), snow));
 	} else if (COLOR.a < 0.8) {
 		base = from_srgb(COLOR.rgb) * surface_ratio(vec2(at.x + at.z, at.y), SIDING);
 		rough = 0.7;
@@ -198,8 +231,11 @@ void fragment() {
 		}
 		shade *= mix(0.62, 1.0, smoothstep(0.0, 0.9, UV2.y - p.y));
 		// Snow blown against the foot of the wall.
-		float blown = smoothstep(0.9, -0.3, p.y - 0.05 - surface_noise(vec2(p.x * 0.8, wall_id * 90.0)) * 0.7 - (surface_noise(p * 14.0) - 0.5) * 0.7 * fine);
-		base = mix(base, WHITE, blown * blown * 0.9 * (1.0 - dark_glass));
+		float reach = 0.35 + 0.9 * surface_noise(vec2(p.x * 0.8, wall_id * 90.0));
+		float wide = max(px.x, px.y) * 5.0;
+		float blown = mix(0.12, 0.82, 1.0 - smoothstep(0.0, reach, p.y - 0.03)) - surface_crumble(vec2(p.x, p.y * 0.8) * 5.0 + wall_id * 31.0, wide);
+		blown = smoothstep(0.0, 0.10 + min(wide * 0.3, 0.25), blown);
+		base = mix(base, WHITE * (0.90 + 0.10 * blown), blown * 0.92 * (1.0 - dark_glass));
 	}
 	ALBEDO = base;
 	ROUGHNESS = rough;

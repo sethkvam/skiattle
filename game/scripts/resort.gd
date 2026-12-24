@@ -46,6 +46,8 @@ func _ready() -> void:
 				var boards := Look.painted({"snow": 1.0, "warm_grain": Look.Grain.SIDING})
 				mi.material_override = boards
 				Lodges.dress(mi, boards)
+			elif mi.name == "lodge_details":
+				Lodges.dress_windows(mi, painted)
 			elif String(mi.name).begins_with("lift_towers"):
 				Lodges.dress_lifts(mi, painted)
 	WinterTrees.dress($Trees)

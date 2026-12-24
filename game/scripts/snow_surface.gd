@@ -52,15 +52,14 @@ const DRESS := """
 		vec3 pr_form = pr_snow_form(pr_wpos.xz);
 		vec3 pr_grain = vec3(pr_form.x, 0.0, pr_form.y);
 		vec3 pr_faces = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-		vec3 pr_flat = normalize(cross(dFdy(pr_wpos), dFdx(pr_wpos)));  // the triangle's own face
-		float pr_steep = 1.0 - smoothstep(0.62, 0.88, min(pr_faces.y, pr_flat.y));
+		float pr_steep = 1.0 - smoothstep(0.62, 0.88, pr_faces.y);
 		if (pr_steep > 0.0) {
-			// Terrain3D turns its picture of the snow to the slope one 2 m square at a time, which on a steep face shows as patches and
-			// smears. There the grain takes over, laid from the three sides, each in the share that both the ground's slope and the
-			// triangle's own face it.
+			// The picture of the snow is laid from above, which would smear it down a steep face. There the grain takes over, laid from
+			// the three sides, each in the share the slope faces it, on the picture's mean colour.
 			NORMAL_MAP_DEPTH *= 1.0 - pr_steep;
-			vec3 pr_share = abs(pr_faces * pr_flat) + 1e-4;
-			pr_share *= pr_share;
+			ALBEDO = mix(ALBEDO, PR_PHOTO * color_map.rgb * macrov, pr_steep);
+			mat.albedo_height.rgb = mix(mat.albedo_height.rgb, PR_PHOTO, pr_steep);
+			vec3 pr_share = pow(abs(pr_faces), vec3(4.0)) + 1e-4;
 			pr_share /= pr_share.x + pr_share.y + pr_share.z;
 			vec3 pr_east = pr_snow_form(pr_wpos.zy);
 			vec3 pr_south = pr_snow_form(pr_wpos.xy);
@@ -117,6 +116,36 @@ const DRESS := """
 			ALBEDO = mix(ALBEDO, mix(PR_SNOW, pr_stone.rgb, pr_stone.w), pr_bare);
 			pr_snow = max(pr_snow, pr_bare * (1.0 - pr_stone.w));
 			NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * pr_lean * pr_bare * pr_stone.w);
+			// The roads are painted on squares of 2 m, a saw's edge along any that runs askew: their share of the ground round here, cut
+			// at the half, is a line again.
+			vec2 pr_way = pr_road(color_map.rgb);
+			// The share of the 16 m round here that is neither snow nor groomed, by the red and the blue of what they mix to.
+			vec2 pr_round = textureLod(_color_maps, region_uv, max(region_mip, 3.0)).rb;
+			if (region_uv.z > -1.0 && dot(pr_round, vec2(1.787, -2.976)) + 1.295 > 0.03) {
+				float pr_lod = max(region_mip, 0.0);
+				float pr_mean = pr_way.x;
+				float pr_sure = pr_way.y;
+				vec2 pr_toward = vec2(0.0);
+				for (int pr_i = 0; pr_i < 8; pr_i++) {  // round it, over 9 m, and over the border into the next region
+					vec2 pr_off = vec2(ivec2(pr_i % 3, pr_i / 3) - 1);
+					pr_off = pr_i == 4 ? vec2(1.0) : pr_off;
+					vec3 pr_at = get_index_uv(uv2 + pr_off * 1.5 * exp2(pr_lod) * _region_texel_size);
+					vec2 pr_there = pr_at.z > -1.0 ? pr_road(textureLod(_color_maps, pr_at, pr_lod).rgb) : pr_way;
+					pr_mean += pr_there.x;
+					pr_sure += pr_there.y;
+					pr_toward += pr_off * pr_there.x / 3.0;
+				}
+				pr_sure = smoothstep(0.30, 0.75, pr_sure / 9.0) * smoothstep(0.01, 0.12, pr_mean / 9.0) * pr_snow_scale;
+				pr_mean = pr_mean / 9.0 + (surface_noise(pr_wpos.xz * 0.8) - 0.5) * 0.10 + pr_form.z * 0.05;
+				float pr_open = smoothstep(0.42, 0.50, pr_mean);
+				vec4 pr_floor_ = pr_ploughed(pr_wpos.xz, pr_footprint);
+				float pr_verge = smoothstep(0.14, 0.36, pr_mean) * (1.0 - smoothstep(0.36, 0.50, pr_mean));  // what the plough threw up
+				ALBEDO = mix(ALBEDO, mix(mat.albedo_height.rgb * PR_SNOW * (1.0 - 0.16 * pr_verge), pr_floor_.rgb, pr_open), pr_sure);
+				pr_snow = mix(pr_snow, 1.0 - pr_open, pr_sure);
+				float pr_bank = (pr_verge * 0.9 - smoothstep(0.34, 0.50, pr_mean) * (1.0 - smoothstep(0.50, 0.62, pr_mean)) * 1.3) * pr_sure;
+				NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * vec3(pr_toward.x, 0.0, pr_toward.y) * pr_bank * pr_near);
+				ROUGHNESS = mix(ROUGHNESS, mix(0.62, 0.45, pr_floor_.w), pr_open * pr_sure);
+			}
 		}
 		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_form.z), pr_snow);
 		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * pr_grain * pr_micro * max(pr_snow, pr_crowns));
@@ -128,11 +157,12 @@ const DRESS := """
 ## The surface's shader parameters and their values with no light applied: glint strength, strength of the
 ## grain's normals, the tint of light that has travelled through the pack, 1 to dress every surface whatever
 ## its colour (the V3 reference does), and a scale on the whole snow: 0 repeats the mask-at-0 comparison with the
-## map's built ground (README, "Seattle's snow (V10)").
+## map's built ground (README, "Seattle's snow (V10)"). `enable_projection` is Terrain3D's own: on ground over 37 degrees it
+## turns the picture to the slope one 2 m square at a time, and each square's edges show.
 const PARAMS := {"pr_glint": 1.0, "pr_micro": 1.0, "pr_sss": Color(0.84, 0.93, 1.0), "pr_everywhere": 0.0,
-		"pr_snow_scale": 1.0, "pr_woods_m": Vector2(700, 2000), "pr_crags": 0.0}
+		"pr_snow_scale": 1.0, "pr_woods_m": Vector2(700, 2000), "pr_crags": 0.0, "enable_projection": false}
 ## The parameters a light leaves alone: they belong to the map, the study or the check that set them, not to the light.
-const KEPT := ["pr_everywhere", "pr_snow_scale", "pr_woods_m", "pr_crags"]
+const KEPT := ["pr_everywhere", "pr_snow_scale", "pr_woods_m", "pr_crags", "enable_projection"]
 ## What each light changes. Crystals mirror a sun, so the glints nearly go without one.
 const LIGHTS := {
 	"day": {"pr_glint": 1.0},
