@@ -28,7 +28,11 @@ cat >"$stub" <<EOF
 echo "\$*" >>"$work/calls"
 [ "\$1" != --version ] || { echo stub; exit 0; }
 case "\$*" in *"\${STUB_FAIL:-no such script}"*) echo failing; exit 1 ;; esac
-case "\$*" in *test_runs*) sleep "\${STUB_RIDE_S:-0}"; i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
+case "\$*" in
+*test_runs*resorts*) sleep "\${STUB_RIDE_S:-0}" ;;
+*test_runs*) sleep "\${STUB_CITY_S:-\${STUB_RIDE_S:-0}}" ;;
+esac
+case "\$*" in *test_runs*) i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
 EOF
 chmod +x "$stub"
 
@@ -87,6 +91,13 @@ check "no other step rides" sh -c "! grep -q 'snowboard' '$work/calls'"
 t0=$(date +%s)
 RIDE_JOBS=1 STUB_RIDE_S=2 gate serial --only city_runs_ski,runs_baker_ski
 check "RIDE_JOBS=1 rides them one after another" test "$(($(date +%s) - t0))" -ge 4
+# A free slot takes the next ride at once: beside a 6 s ride, three of 2 s share the other slot (6 s, where pairs take 8).
+t0=$(date +%s)
+RIDE_JOBS=2 STUB_RIDE_S=2 STUB_CITY_S=6 gate refill --only city_runs_ski,runs_baker_ski,runs_stevens_ski,runs_crystal_ski
+t_refill=$(($(date +%s) - t0))
+check "rides refill a free slot" test "$rc" -eq 0
+check "a slow ride holds up only its own slot ($t_refill s, 2 at once)" test "$t_refill" -lt 8
+check "the longest ride starts first" says "$work/refill" '2 at once: city_runs_ski runs_crystal_ski runs_stevens_ski runs_baker_ski '
 STUB_FAIL=resorts/stevens gate ridefail --keep-going --only runs_baker_ski,runs_stevens_ski,runs_crystal_ski
 check "a ride step that fails exits 1" test "$rc" -eq 1
 check "a ride step that fails is named" says "$work/ridefail" 'FAILED: runs_stevens_ski'
