@@ -4,9 +4,8 @@
 #   - day after any light is day as it was, with one sun and at most one snowfall after repeated changes;
 #   - the snowfall follows the game's own chase and free cameras, then two others standing for the scope and the heli's, a
 #     little before each, stays out of the secret buildings, and goes with the light, the preset and the map;
-#   - the V3 study (v3/winter.gd), set up as its launcher does: the city's dusk, morning and overcast match its environment,
-#     sky and sun property by property; it is the same whatever light the map was in, with one snowfall; and the map's own
-#     light comes back when it leaves;
+#   - the V3 study (v3/winter.gd), set up as its launcher does, is the same whatever light the map was in, with one snowfall,
+#     and the map's own light comes back when it leaves;
 #   - assets/environment.tres, which every map shares, is untouched by Seattle, Baker and Seattle again, and goes back on a
 #     map whose light leaves.
 # Headless compiles no shader and draws nothing: look at each light on a display after changing one.
@@ -82,11 +81,11 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	var theirs := _env(baker)
-	_check("Baker beside it on Ultra keeps its day: its own environment, the film curve, fog and sun as built",
+	_check("Baker beside it on Ultra keeps its mountain day: its own environment, sky and sun",
 			theirs != shared and theirs != _env(city) and baker.get_node(CityLight.NODE).light == "day" and baker.get_node("Sun").visible
-			and _differ(theirs, shared, ["sky", "ssao_enabled", "ssao_radius", "ssao_light_affect", "ssil_enabled"]).is_empty()
+			and is_equal_approx(theirs.tonemap_exposure, CityLight.MOUNTAIN.env.tonemap_exposure) and theirs.sky != _env(city).sky
 			and theirs.ssil_enabled and _state(shared) == before)
-	_check("while Seattle stays at dusk", _env(city).tonemap_mode == Environment.TONE_MAPPER_AGX)
+	_check("while Seattle stays at dusk", not city.get_node("Sun").visible and is_equal_approx(_env(city).tonemap_exposure, CityLight.LIGHTS.dusk.env.tonemap_exposure))
 
 	_use("high", "overcast")
 	var flakes := _flakes(city)
@@ -106,8 +105,8 @@ func _run() -> void:
 	get_root().add_child(again)
 	for i in 3:
 		await process_frame
-	_check("Seattle again, on Medium: the day as built, and the shared environment as it was", again.get_node(CityLight.NODE).light == "day"
-			and _differ(_env(again), shared, ["ssao_radius", "ssao_light_affect"]).is_empty() and _state(shared) == before)
+	_check("Seattle again, on Medium: the day, and the shared environment as it was", again.get_node(CityLight.NODE).light == "day"
+			and _bad(again, "medium", "day").is_empty() and _state(shared) == before)
 	again.free()
 	print("city light: %s, %.1fs" % ["PASS" if _ok else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if _ok else 1)
@@ -136,27 +135,25 @@ func _bad(city: Node3D, p: String, light: String) -> Array:
 	var env := _env(city)
 	var sun: DirectionalLight3D = city.get_node("Sun")
 	var rich: bool = p in ["high", "ultra"]
+	var snowy: bool = p != "low"
 	var bad := []
-	if light == "day":
-		# Settings gives the day its sky and its occlusion, as it did before V6; the rest is environment.tres.
-		bad = _differ(env, shared, ["sky", "ssao_enabled", "ssao_radius", "ssao_light_affect", "ssil_enabled"])
-		if (env.sky.sky_material is PhysicalSkyMaterial) != rich: bad.append("sky")
-	else:
-		for key in CityLight.LIGHTS[light]:
-			if not _same(env.get(key), CityLight.LIGHTS[light][key]): bad.append(key)
-		var kind: String = {"dusk": "ShaderMaterial", "morning": "PhysicalSkyMaterial", "overcast": "ProceduralSkyMaterial"}[light]
-		if env.tonemap_mode != Environment.TONE_MAPPER_AGX: bad.append("film curve")
-		if env.sky.sky_material.get_class() != kind or env.sky == settings.physical_sky(): bad.append("sky")
+	var look: Dictionary = CityLight.LIGHTS[light]
+	for key in look.env:
+		if not _same(env.get(key), look.env[key]): bad.append(key)
+	if env.tonemap_mode != Environment.TONE_MAPPER_AGX: bad.append("film curve")
+	if not (env.sky.sky_material is ShaderMaterial and env.sky.sky_material.shader == CityLight.PHOTO_SKY
+			and String(env.sky.sky_material.get_shader_parameter("photo").resource_path).get_file().get_basename() == look.photo): bad.append("sky")
+	if env.background_mode != Environment.BG_SKY or env.ambient_light_source != Environment.AMBIENT_SOURCE_SKY: bad.append("lit by its sky")
 	if env.ssao_enabled != rich or env.ssil_enabled != (p == "ultra"): bad.append("occlusion")
 	if sun.visible != (light != "dusk"): bad.append("sun visible")
-	if not is_equal_approx(sun.light_energy, {"morning": 4.2, "overcast": 0.25}.get(light, 1.0)): bad.append("sun energy")
+	if sun.visible and not is_equal_approx(sun.light_energy, look.sun.light_energy): bad.append("sun energy")
 	if not is_equal_approx(sun.shadow_opacity, 0.5 if light == "overcast" else 1.0): bad.append("shadow opacity")
 	var rays: Vector3 = CityLight.MORNING_RAYS.normalized() if light == "morning" else -Sun.toward(Sun.for_map("seattle"))
 	if rad_to_deg((-sun.global_basis.z).angle_to(rays)) > 0.01: bad.append("sun direction")
 	if _rooms(city) != (CityLight.ROOMS[light] if light in ["dusk", "morning"] else [0.05, 0.0]): bad.append("rooms %s" % [_rooms(city)])
 	if city.get_node(VisualCells.NODE).get_node(StreetDetail.NODE).lamps_lit != (light == "dusk"): bad.append("street lamps")
-	if rich and _glint(city) != SnowSurface.LIGHTS[light].pr_glint: bad.append("glints")
-	if not rich and city.get_node_or_null(SnowSurface.NODE) != null: bad.append("snow surface")
+	if snowy and _glint(city) != SnowSurface.LIGHTS[light].pr_glint: bad.append("glints")
+	if not snowy and city.get_node_or_null(SnowSurface.NODE) != null: bad.append("snow surface")
 	if _flakes(city).size() != (1 if rich and light == "overcast" else 0): bad.append("%d snowfalls" % _flakes(city).size())
 	if city.find_children("*", "DirectionalLight3D", true, false).size() != 1: bad.append("suns")
 	return bad
@@ -221,8 +218,7 @@ func _snowfall_checks(city: Node3D) -> void:
 
 ## The V3 study (v3/winter.gd, stage 5) set up on the loaded map as descent.gd does, in each of its lights, over the map's
 ## day, the same light and the morning, whose sun stands elsewhere. Over the day it has what it had before the light was
-## a setting, so the others have to leave it the same; and the city's own light has to match it, so that the study
-## stays the reference. Only the sun's width is the preset's in the game and the study's own there.
+## a setting, so the others have to leave it the same.
 func _study_checks(city: Node3D) -> void:
 	var ride: Node = city.get_node("Ride")
 	var course = null
@@ -233,11 +229,8 @@ func _study_checks(city: Node3D) -> void:
 		return
 	for light in ["dusk", "morning", "overcast"]:
 		_use("high", light)
-		var ours: Environment = _env(city).duplicate()
-		var our_sun := _state(city.get_node("Sun"))
 		var over := []
 		var back := []
-		var off := []
 		for setting in ["day", light, "morning"]:
 			_use("high", setting)
 			var winter := Winter.new()
@@ -245,11 +238,6 @@ func _study_checks(city: Node3D) -> void:
 			await winter.setup(city, course, 5, light)
 			over.append([_state(_env(city)), _state(city.get_node("Sun")), _rooms(city), _flakes(city).size(),
 					ride.chase.find_children("*", "CPUParticles3D", true, false).size()])
-			if setting == "day":
-				off = _differ(ours, _env(city), [])
-				for key in ["visible", "light_color", "light_energy", "shadow_opacity", "transform"]:
-					if (our_sun.visible or key == "visible") and not _same(our_sun[key], over[0][1][key]):
-						off.append("sun " + key)
 			var theirs := _env(city)
 			settings.set_value("ao", "high")
 			var held: bool = _env(city) == theirs and _rooms(city)[1] == 0.0 and _flakes(city).is_empty()
@@ -258,7 +246,6 @@ func _study_checks(city: Node3D) -> void:
 			await process_frame
 			var bad := _bad(city, "high", setting)
 			back.append(held and bad.is_empty() and ride.chase.find_children("*", "CPUParticles3D", true, false).is_empty())
-		_check("%s is the V3 study's: environment, sky and sun (differ: %s)" % [light, off], off.is_empty())
 		_check("the study in %s is the same over the city's day, %s and morning, with no snowfall but its own" % [light, light],
 				over[0] == over[1] and over[0] == over[2] and over[0][2][1] == 0.0 and over[0][3] == 0
 				and over[0][4] == (1 if light == "overcast" else 0))
@@ -301,17 +288,6 @@ func _state(o: Object) -> Dictionary:
 			var v: Variant = o.get(p.name)
 			out[p.name] = _state(v) if v is Resource and not v is Shader else v
 	return out
-
-
-## The stored properties two environments hold differently, the sky's own among them, apart from `besides`.
-func _differ(a: Environment, b: Environment, besides: Array) -> Array:
-	var theirs := _state(b)
-	var off := []
-	var ours := _state(a)
-	for key in ours:
-		if not key in besides and not String(key).begins_with("metadata/") and not _same(ours[key], theirs.get(key)):
-			off.append(key)
-	return off
 
 
 static func _same(a: Variant, b: Variant) -> bool:

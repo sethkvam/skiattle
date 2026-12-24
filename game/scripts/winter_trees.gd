@@ -5,7 +5,8 @@ extends "res://scripts/visual_cells.gd".Provider
 ##
 ## A tree keeps the transform the pipeline gave it, so its foot, height, crown width and yaw are the tile's. Nothing is
 ## planted, and `TreeCollision` is neither read nor changed. Its stable ID is its place in its tile's file (`trees_in()`),
-## and its crown is one of three, picked by a hash of its foot as in the V3 study, so it looks the same on the way back.
+## and its crown is one of three, picked by its foot (`TreeCrowns.crown_of()`), so it looks the same on the way back and in
+## the picture of it a tile draws far off.
 ##
 ## Three levels share each tree by its distance from the camera (`shares()`, and the same sum in
 ## `shaders/tree_levels.gdshaderinc`): the detailed crown to NEAR_BAND, the middle crown on to FAR_BAND, then the tile's own
@@ -39,12 +40,22 @@ const UNLOAD_M := 240.0
 const MAX_TILES := 8
 ## Floats a tree takes in a tile's buffer: a 3 x 4 transform, row by row.
 const STRIDE := 12
+## And in a crown's: the transform, and the ground it stands on (`_ground_at()`), kept within these bounds.
+const CROWN_STRIDE := 16
+const MOST_BURIED_M := 3.0
+const STEEPEST := 2.5
 ## Batches a cell may hold at each level: two kinds of three crowns.
 const GROUPS := 2 * TreeCrowns.VARIANTS
 const CELLS := VisualCells.CELLS_PER_TILE
 ## The shaders of the two crowns and of a tile with marked cells.
 const CROWN_SHADER = preload("res://shaders/tree_crown.gdshader")
 const TILE_SHADER = preload("res://shaders/tree_tile.gdshader")
+## The boughs and twigs the crowns are cut out of (pipeline/60_sprays.py).
+const SPRAYS = preload("res://assets/textures/tree_sprays.webp")
+const SPRAYS_FORM = preload("res://assets/textures/tree_sprays_form.webp")
+## The crowns' pictures the tiles draw (pipeline/61_far_trees.py).
+const PICTURES := "res://assets/textures/tree_far.webp"
+const PICTURES_FORM := "res://assets/textures/tree_far_form.webp"
 
 ## Counters. `trees`, `batches` and `triangles` (the two levels' own meshes, before any culling) belong to the cells up now and
 ## `tiles_marked` and `tiles_indexed` are current too; `mask_writes` counts the changes to a tile's mask and `tile_loads` the
@@ -57,6 +68,7 @@ var reach := 1.0
 
 var _cells: Node3D        # the VisualCells this is registered with
 var _trees: Node3D        # the map's tree tiles
+var _ground: Node         # its Terrain3D, or null
 var _grove: Grove         # freed by detach(), or with the map
 var _tiles := {}          # tile -> Tile, every tile of the map that has trees
 var _index := {}          # tile -> TileJob, finished
@@ -110,7 +122,7 @@ class TileJob extends RefCounted:
 				var foot := Vector3(data[o + 3], data[o + 7], data[o + 11])
 				# The cell within the tile as tree_tile.gdshader works it out: the low four bits of the world's cell.
 				var cell := (floori(foot.z / VisualCells.CELL_M) & 15) * CELLS + (floori(foot.x / VisualCells.CELL_M) & 15)
-				var group := cell * GROUPS + kind * TreeCrowns.VARIANTS + posmod(hash(foot), TreeCrowns.VARIANTS)
+				var group := cell * GROUPS + kind * TreeCrowns.VARIANTS + TreeCrowns.crown_of(foot)
 				groups.append(group)
 				first[group + 1] += 1
 				var wide := Vector2(data[o], data[o + 8]).length()  # no crown reaches past its unit circle
@@ -197,6 +209,43 @@ class Grove extends Node3D:
 			done.call(job)
 
 
+## Gives every tile of `trees` its look: a card for each tree with the near crowns' picture on it, in place of the low mesh
+## the tile was built with. `sea_level` is the height of salt water, for the boats and piles the lidar took for trees.
+static func dress(trees: Node3D, sea_level := -1e6) -> void:
+	var mat := _tile_look()
+	mat.set_shader_parameter("sea_level", sea_level)
+	trees.set_meta("sea_level", sea_level)
+	var cards: Array[ArrayMesh] = [_card(TreeCrowns.Kind.CONIFER), _card(TreeCrowns.Kind.BROADLEAF)]
+	for tile: MultiMeshInstance3D in trees.get_children():
+		tile.multimesh.mesh = cards[TreeCrowns.Kind.BROADLEAF if tile.name.begins_with("d_") else TreeCrowns.Kind.CONIFER]
+		tile.material_override = mat
+
+
+static func _tile_look() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = TILE_SHADER
+	mat.set_shader_parameter("pictures", load(PICTURES))
+	mat.set_shader_parameter("pictures_form", load(PICTURES_FORM))
+	return mat
+
+
+# One square 1 m across for tree_tile.gdshader to turn and stretch, with the kind of tree in its colour. Its box is the
+# whole tree's.
+static func _card(kind: TreeCrowns.Kind) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0.5, 0), Vector3(0.5, 0.5, 0), Vector3(-0.5, -0.5, 0), Vector3(0.5, -0.5, 0)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)])
+	var paint := Color(1.0 if kind == TreeCrowns.Kind.BROADLEAF else 0.0, 0.0, 0.0)
+	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([paint, paint, paint, paint])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 2, 1, 3])
+	var card := ArrayMesh.new()
+	card.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	card.custom_aabb = AABB(Vector3(-1.0, 0.0, -1.0), Vector3(2.0, 1.0, 2.0))
+	return card
+
+
 ## Registers the trees of `trees` (the map's `t_<i>_<j>` and `d_<i>_<j>` tiles) with `cells`, and returns the provider, or
 ## null if the tiles don't lie on the cells' grid. `origin_xz` is the north-west corner the tiles' names count from.
 ## `at_reach` sets `reach`.
@@ -207,6 +256,8 @@ static func attach(cells: Node3D, trees: Node3D, origin_xz: Vector2, at_reach :=
 		return null
 	var provider: VisualCells.Provider = load("res://scripts/winter_trees.gd").new()
 	provider._set_up(cells, trees, Vector2i(corner))
+	for mat: ShaderMaterial in provider._crown_materials + [provider._tile_material]:
+		mat.set_shader_parameter("sea_level", trees.get_meta("sea_level", -1e6))
 	provider._set_reach(at_reach)
 	if not cells.add_provider(ID, provider):
 		provider._grove.free()
@@ -242,9 +293,12 @@ static func shares(distance: float, up: bool, at_reach := 1.0) -> Vector3:
 
 func _init() -> void:
 	for level in 2:
-		_crown_materials.append(_material(CROWN_SHADER))
+		var mat := _material(CROWN_SHADER)
+		mat.set_shader_parameter("sprays", SPRAYS)
+		mat.set_shader_parameter("sprays_form", SPRAYS_FORM)
+		_crown_materials.append(mat)
 	_crown_materials[TreeCrowns.Level.MIDDLE].set_shader_parameter("middle", true)
-	_tile_material = _material(TILE_SHADER)
+	_tile_material = _tile_look()
 
 
 func _material(shader: Shader) -> ShaderMaterial:
@@ -266,6 +320,7 @@ func _set_reach(to: float) -> void:
 func _set_up(cells: Node3D, trees: Node3D, corner: Vector2i) -> void:
 	_cells = cells
 	_trees = trees
+	_ground = trees.get_parent().get_node_or_null("Terrain3D") if trees.get_parent() else null
 	_grove = Grove.new()
 	_grove.name = NODE
 	_grove.done = _on_job
@@ -354,10 +409,15 @@ func build(ticket: VisualCells.Ticket) -> void:
 			continue
 		trees += count
 		var box := index.box(g)
-		var buffer := index.buffer.slice(index.first[g] * STRIDE, index.first[g + 1] * STRIDE)
+		var buffer := PackedFloat32Array()
+		for i in range(index.first[g], index.first[g + 1]):
+			var row := index.buffer.slice(i * STRIDE, (i + 1) * STRIDE)
+			buffer.append_array(row)
+			buffer.append_array(_ground_at(Vector3(row[3], row[7], row[11])))
 		for level in 2:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
 			mm.mesh = _meshes[level][group]
 			mm.instance_count = count
 			mm.buffer = buffer
@@ -370,14 +430,26 @@ func build(ticket: VisualCells.Ticket) -> void:
 			# box, which is round these trees alone, so a batch goes as its own last tree does.
 			var band := NEAR_BAND if level == TreeCrowns.Level.DETAILED else FAR_BAND
 			node.visibility_range_end = band.y * reach + box.size.length() * 0.5
-			# The middle crown casts the shadow of both levels, at a thirteenth of the detailed conifer's triangles.
+			# The middle crown casts the shadow of both levels, at a third of the detailed conifer's triangles.
 			if level == TreeCrowns.Level.DETAILED:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			stand.add_child(node)
 			triangles += count * _triangles(level, group)
 	stand.set_meta("trees", trees)
 	stand.set_meta("triangles", triangles)
-	ticket.finish(stand, trees * STRIDE * 4 * 2)  # each level has its own copy of the transforms, in floats
+	ticket.finish(stand, trees * CROWN_STRIDE * 4 * 2)  # each level has its own copy of the transforms, in floats
+
+
+# How far (m) the ground stands over a tree's foot, which the pipeline sets at the lowest ground round it, and lower; then how much
+# the ground rises in a metre east and in one south.
+func _ground_at(foot: Vector3) -> PackedFloat32Array:
+	if not is_instance_valid(_ground):
+		return [0.0, 0.0, 0.0, 0.0]
+	var high := func(x: float, z: float) -> float: return _ground.data.get_height(foot + Vector3(x, 0.0, z))
+	var out := PackedFloat32Array([clampf(high.call(0.0, 0.0) - foot.y, 0.0, MOST_BURIED_M)])
+	for across: float in [high.call(0.5, 0.0) - high.call(-0.5, 0.0), high.call(0.0, 0.5) - high.call(0.0, -0.5), 0.0]:
+		out.append(clampf(across, -STEEPEST, STEEPEST))
+	return out if is_finite(out[0] + out[1] + out[2]) else PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
 
 ## Nothing to stop: a build has answered by the time it returns.

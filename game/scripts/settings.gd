@@ -11,10 +11,11 @@ extends Node
 ## each map its own copy of `assets/environment.tres`, so neither that file nor the resource the maps share
 ## is ever changed. Solar direction is computed per map by `scripts/sun.gd`.
 ##
-## The Medium preset matches the baseline look of the built scenes (full resolution, 4x MSAA, four
-## shadow cascades over 3 km, procedural sky, and no ambient occlusion). High and Ultra add tighter
-## shadow cascades, screen-space ambient occlusion, physical sky scattering, and indirect lighting, and light
-## Seattle for the blue hour.
+## Low keeps the plain ground, the far trees and flat windows. Medium wears the snow, the near trees, the tracks, the
+## street kits and the rooms behind the windows under the built scenes' own shadows, with temporal anti-aliasing over 2x
+## MSAA. High adds tighter shadow cascades, ambient occlusion, the haze of the photographed sky, contact shadows,
+## reflections and motion blur. Ultra adds the light that bounces off nearby surfaces and the finest tier of each. High
+## and Ultra light Seattle for the blue hour.
 ##
 ## Environment variable overrides:
 ## - `SKIATTLE_PRESET=<low|medium|high|ultra>` applies that preset for the current run without
@@ -61,7 +62,11 @@ const OPTIONS := {
 	"shadow_distance": [1000.0, 1500.0, 2000.0, 3000.0, 5000.0],
 	"ao": ["off", "low", "medium", "high"],
 	"ssil": [false, true],
-	"sky": ["procedural", "physical"],
+	"air": ["simple", "full", "lit"],
+	"contact_shadows": [false, true],
+	"reflections": ["off", "low", "high"],
+	"bloom": [false, true],
+	"motion_blur": ["off", "low", "high"],
 	"light": ["day", "dusk", "morning", "overcast"],
 	"volume_master": VOLUMES,
 	"volume_effects": VOLUMES,
@@ -79,19 +84,24 @@ const MUTED_DB := -80.0
 ## Graphics setting bundles for each named preset.
 const PRESETS := {
 	"low": {"render_scale": 0.67, "upscaler": "fsr", "msaa": "off", "taa": false, "screen_aa": "fxaa",
-			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "sky": "procedural", "light": "day"},
-	"medium": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": false, "screen_aa": "off",
-			"shadows": "medium", "shadow_distance": 3000.0, "ao": "off", "ssil": false, "sky": "procedural", "light": "day"},
-	"high": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": false, "screen_aa": "off",
-			"shadows": "high", "shadow_distance": 3000.0, "ao": "medium", "ssil": false, "sky": "physical", "light": "dusk"},
+			"shadows": "low", "shadow_distance": 1500.0, "ao": "off", "ssil": false, "air": "simple",
+			"contact_shadows": false, "reflections": "off", "bloom": false, "motion_blur": "off", "light": "day"},
+	"medium": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "2x", "taa": true, "screen_aa": "off",
+			"shadows": "medium", "shadow_distance": 3000.0, "ao": "off", "ssil": false, "air": "simple",
+			"contact_shadows": false, "reflections": "off", "bloom": true, "motion_blur": "off", "light": "day"},
+	"high": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "2x", "taa": true, "screen_aa": "off",
+			"shadows": "high", "shadow_distance": 3000.0, "ao": "medium", "ssil": false, "air": "full",
+			"contact_shadows": true, "reflections": "low", "bloom": true, "motion_blur": "low", "light": "dusk"},
 	"ultra": {"render_scale": 1.0, "upscaler": "bilinear", "msaa": "4x", "taa": true, "screen_aa": "off",
-			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "sky": "physical", "light": "dusk"},
+			"shadows": "ultra", "shadow_distance": 3000.0, "ao": "high", "ssil": true, "air": "lit",
+			"contact_shadows": true, "reflections": "high", "bloom": true, "motion_blur": "high", "light": "dusk"},
 }
 ## Directional shadow quality tiers: atlas size in pixels, cascade split mode, normalized cascade
-## split distances, split blending, soft filter quality, and solar angular diameter in degrees
-## (0.53 degrees on Ultra from Allen's Astrophysical Quantities). Medium uses Godot's defaults
-## (nearest cascade reaching 300 m at 3 km), while High and Ultra pull the nearest cascade in to
-## 60 m and 45 m to keep the skier and nearby trees crisp.
+## split distances, split blending, soft filter quality, and solar angular diameter in degrees. Medium uses Godot's
+## defaults (nearest cascade reaching 300 m at 3 km), while High and Ultra pull the nearest cascade in to 60 m and 24 m
+## to keep the shadows of the skier and nearby trees crisp. The sun is a point on every tier: given its 0.53 degrees,
+## Godot looks for what blocks it across the depth of the whole map (28 m either side at 3 km), which blurred the shadows
+## of trees and riders away on Ultra until task V19.
 const SHADOW := {
 	"low": {"atlas": 2048, "mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "splits": [0.2, 0.5, 1.0],
 			"blend": false, "filter": RenderingServer.SHADOW_QUALITY_HARD, "angular": 0.0},
@@ -99,24 +109,27 @@ const SHADOW := {
 			"blend": false, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "angular": 0.0},
 	"high": {"atlas": 4096, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.02, 0.08, 0.3],
 			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "angular": 0.0},
-	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.015, 0.06, 0.25],
-			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.53},
+	"ultra": {"atlas": 8192, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "splits": [0.008, 0.032, 0.16],
+			"blend": true, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "angular": 0.0},
 }
 ## Shadow tiers at which a map's ground wears the snow surface (tasks V10, V16). It follows the shadow setting, as the
-## High and Ultra look does, so a custom mix of settings behaves the same whichever preset it started from. Low and
-## Medium keep the plain ground as built.
-const SNOW_SURFACE_SHADOWS := ["high", "ultra"]
+## near trees and street kits do (`VisualCells.DETAIL_SHADOWS`), so a custom mix of settings behaves the same whichever
+## preset it started from. Low keeps the plain ground as built. Medium has worn it since task V19: with the near trees and
+## the tracks it is 0.6 ms of an RTX 4070 SUPER's frame at 1080p.
+const SNOW_SURFACE_SHADOWS := ["medium", "high", "ultra"]
 ## Shadow tiers at which a light brings its falling snow (task V6), by the same rule. Its sky, sun, haze and lit windows are
-## every preset's; Low and Medium light flat panes (`FACADE_DETAIL`), which costs no draw call.
+## every preset's; Low lights flat panes (`FACADE_DETAIL`).
 const LIGHT_EFFECTS_SHADOWS := ["high", "ultra"]
 ## What the city's buildings (`shaders/building.gdshader`, task V5) spend on their windows, by shadow quality, which is what
 ## separates the presets' frame budgets: the room behind each pane (`interiors`, one ray against a box per pixel of a near
-## window) and each pane's tilt (`pane_wobble`). Low and Medium keep the built scenes' flat windows; High and Ultra turn both on.
+## window) and each pane's tilt (`pane_wobble`). Low keeps the built scenes' flat windows, and
+## every other preset turns both on. `houses_m` is how far off low-rise buildings are drawn: at 14 km, the length of the
+## map, every hill in sight has its houses, for 0.4 to 0.6 ms of an RTX 4070 SUPER's frame at 1080p.
 const FACADE_DETAIL := {
-	"low": {"interiors": 0.0, "pane_wobble": 0.0},
-	"medium": {"interiors": 0.0, "pane_wobble": 0.0},
-	"high": {"interiors": 1.0, "pane_wobble": 1.0},
-	"ultra": {"interiors": 1.0, "pane_wobble": 1.0},
+	"low": {"interiors": 0.0, "pane_wobble": 0.0, "houses_m": 3500.0},
+	"medium": {"interiors": 1.0, "pane_wobble": 1.0, "houses_m": 7000.0},
+	"high": {"interiors": 1.0, "pane_wobble": 1.0, "houses_m": 14000.0},
+	"ultra": {"interiors": 1.0, "pane_wobble": 1.0, "houses_m": 14000.0},
 }
 ## Screen-space ambient occlusion quality tiers mapping to RenderingServer quality and resolution.
 const AO := {
@@ -124,10 +137,10 @@ const AO := {
 	"medium": {"quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM, "half": true},
 	"high": {"quality": RenderingServer.ENV_SSAO_QUALITY_HIGH, "half": false},
 }
-## PhysicalSkyMaterial parameters tuned for a clear winter day (turbidity 3 on the Preetham scale)
-## and scaled by 3.8x so upward-facing sky irradiance matches the procedural sky in environment.tres
-## (0.055 raw linear cosine-weighted luminance vs 0.210 for the procedural sky).
-const PHYSICAL_SKY := {"turbidity": 3.0, "energy_multiplier": 3.8}
+## Steps a screen-space reflection takes, and whether it is traced at half the resolution.
+const REFLECTIONS := {"low": {"steps": 32, "half": true}, "high": {"steps": 96, "half": false}}
+## How much of the shutter's travel (`lens.gd`) each choice of motion blur draws.
+const MOTION_BLUR := {"off": 0.0, "low": 0.5, "high": 1.0}
 ## SSAO sampling radius in metres, sized around building eaves, decks, and tree crowns.
 const AO_RADIUS_M := 2.0
 ## SSAO darkening intensity applied to ambient sky light (direct sunlight is unaffected).
@@ -158,7 +171,6 @@ var load_status := ""
 var sun := {}
 
 var _window_applied := {}
-var _physical_sky: Sky
 
 
 func _ready() -> void:
@@ -252,7 +264,10 @@ static func read_file(p: String) -> Dictionary:
 	if not (d is Dictionary and d.get("values") is Dictionary):
 		return {"values": v, "status": "unreadable"}
 	var named = d.get("preset")
-	v.light = PRESETS[named].light if named is String and PRESETS.has(named) else "day"
+	if named is String and PRESETS.has(named):
+		v = preset_values(named)  # for the settings added since the file was saved
+	else:
+		v.light = "day"
 	for key in OPTIONS:
 		var i := option_index(key, d.values.get(key))
 		if i >= 0:
@@ -325,9 +340,18 @@ func apply() -> void:
 	RenderingServer.environment_set_ssao_quality(ao.quality, ao.half, 0.5, 2, AO_FADE_M[0], AO_FADE_M[1])
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4,
 			AO_FADE_M[0], AO_FADE_M[1])
+	RenderingServer.environment_set_ssr_half_size(REFLECTIONS.get(values.reflections, REFLECTIONS.low).half)
+	vp.use_debanding = true
 	for child in get_tree().root.get_children():
 		apply_map(child)
 	changed.emit()
+
+
+## What the lens (`scripts/lens.gd`, through `city_light.gd`) draws on the current settings: `contact` shadows, the `air` as
+## a pass of its own and not the engine's fog, whether that air is `lit` by the lamps and the sun, `bloom` and `blur`.
+func lens() -> Dictionary:
+	return {"contact": values.contact_shadows, "air": values.air != "simple", "lit": values.air == "lit", "bloom": values.bloom,
+			"blur": MOTION_BLUR[values.motion_blur]}
 
 
 func _apply_window() -> void:
@@ -370,9 +394,10 @@ static func resolution_size(res: String) -> Vector2i:
 	return Vector2i(int(p[0]), int(p[1]))
 
 
-## The building shader's `interiors` and `pane_wobble` for the current shadow quality (FACADE_DETAIL).
+## The building shader's `interiors` and `pane_wobble`, and how far houses are drawn, for the current shadow quality
+## (FACADE_DETAIL).
 func facade_detail() -> Dictionary:
-	return FACADE_DETAIL.get(values.get("shadows", ""), FACADE_DETAIL.medium)
+	return FACADE_DETAIL.get(values.get("shadows", ""), FACADE_DETAIL.low)
 
 
 ## Applies solar orientation, shadow cascades, and environment settings to a loaded map scene root, the
@@ -392,11 +417,11 @@ func apply_map(root: Node) -> void:
 	if root.has_method("set_facade_detail"):
 		root.set_facade_detail(facade_detail())
 	if city_light:
-		city_light.apply(values.light, wants_light_effects(values))
+		city_light.apply(values.light, wants_light_effects(values), lens())
 
 
-# A map's snow surface, Seattle's or a ski area's, follows the preset: attached on High and Ultra, detached on Low and
-# Medium, which puts the terrain's material back as it was. A study that needs the snow whatever the preset (v3/winter.gd)
+# A map's snow surface, Seattle's or a ski area's, follows the preset: attached on Medium, High and Ultra, and
+# detached on Low, which puts the terrain's material back as it was. A study that needs the snow whatever the preset (v3/winter.gd)
 # pins its surface.
 func _apply_snow_surface(root: Node) -> void:
 	if root.get_node_or_null("Terrain3D") == null:
@@ -425,25 +450,17 @@ func _apply_sun(light: DirectionalLight3D, map_key: String) -> void:
 
 
 func _apply_environment(env: Environment) -> void:
-	if not env.has_meta("procedural_sky"):
-		env.set_meta("procedural_sky", env.sky)  # cache environment.tres's procedural sky
-	env.sky = physical_sky() if values.sky == "physical" else env.get_meta("procedural_sky")
 	env.ssao_enabled = values.ao != "off"
 	env.ssao_radius = AO_RADIUS_M
 	env.ssao_intensity = AO_INTENSITY
 	env.ssao_light_affect = 0.0
 	env.ssil_enabled = values.ssil
-
-
-## Returns the shared PhysicalSky resource (Rayleigh and Mie scattering), creating it on first use.
-func physical_sky() -> Sky:
-	if _physical_sky == null:
-		var mat := PhysicalSkyMaterial.new()
-		mat.turbidity = PHYSICAL_SKY.turbidity
-		mat.energy_multiplier = PHYSICAL_SKY.energy_multiplier
-		_physical_sky = Sky.new()
-		_physical_sky.sky_material = mat
-	return _physical_sky
+	env.ssr_enabled = values.reflections != "off"
+	if env.ssr_enabled:
+		env.ssr_max_steps = REFLECTIONS[values.reflections].steps
+		env.ssr_fade_in = 0.05
+		env.ssr_fade_out = 2.0
+		env.ssr_depth_tolerance = 0.6
 
 
 # Applies settings to a newly entered root child on the next idle frame once all children are ready.

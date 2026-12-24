@@ -31,6 +31,7 @@ const ENCODED := {
 }
 const WALL_NY := 0.6        # a face whose normal rises less than this is a wall: the shader's split
 const SAME_M := 0.02        # m: how near two reckonings of one opening's centre must be
+const ROOFS_EVERY := 40        # walls of a tile whose last floor is checked against their roof
 const SAMPLES_PER_TILE := 240  # vertices of each tile looked up in its glb (4.), and their walls' openings compared (5.)
 
 var _failed := 0
@@ -159,11 +160,12 @@ func _tiles() -> void:
 	var ids := {}
 	var by_class := [0, 0, 0, 0, 0]
 	var n := {"vertices": 0, "bytes": 0, "no_uv": 0, "pairs": 0, "sampled": 0, "lost": 0, "class": 0, "wall": 0, "walls": 0, "apart": 0.0,
-			"compressed": 0, "unpinned": 0}
+			"compressed": 0, "unpinned": 0, "spanned": 0, "unspanned": 0, "roofed": 0, "misroofed": 0}
 	for tile in manifest.buildings:
 		if not FileAccess.get_file_as_string(String(tile.path) + ".import").contains(FORCE_UNCOMPRESSED):
 			n.unpinned += 1
 		var glb := _glb(tile.path)
+		_last_floors(glb, n)
 		var root: Node = (load(tile.path) as PackedScene).instantiate()
 		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 			_tile(mi.mesh, glb, ids, by_class, n)
@@ -177,6 +179,10 @@ func _tiles() -> void:
 			"" if n.unpinned + n.compressed == 0 else ": " + REBUILD], n.unpinned == 0 and n.compressed == 0)
 	_check("vertices without a class from 0 to 4 and an ID: %d" % n["class"], n["class"] == 0)
 	_check("wall vertices whose class and openings disagree: %d" % n.wall, n.wall == 0)
+	_check("tall buildings' wall vertices with a place on their wall (UV2) as exported: %d, and without one between its corners: %d" % [n.spanned, n.unspanned],
+			n.spanned > 0 and n.unspanned == 0)
+	_check("walls of punched windows, one in %d of each tile's: %d, whose colour doesn't say which is the last floor under their roof: %d%s" % [ROOFS_EVERY,
+			n.roofed, n.misroofed, "" if n.misroofed == 0 else ": " + REBUILD], n.roofed > 0 and n.misroofed == 0)
 	_check("%d walls' openings from their exported normals, %.1f mm at most from those the imported normals give" % [n.walls, n.apart * 1000.0],
 			n.walls > 0 and n.apart < SAME_M)
 	print("  %d buildings: %d vertices on blank ones, %d on houses, %d on midrises, %d on curtain walls, %d on named landmarks left in the tiles"
@@ -200,6 +206,10 @@ func _tile(mesh: Mesh, glb: Dictionary, ids: Dictionary, by_class: Array, n: Dic
 		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
 		var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var spans := PackedVector2Array()
+		if glb.has("TEXCOORD_1"):
+			spans = a[Mesh.ARRAY_TEX_UV2]
+			_spans(spans, nrm, n)
 		var rgba := PackedInt32Array()
 		rgba.resize(v.size())
 		var sampled := {}  # position: the indices of the glb's vertices there
@@ -233,13 +243,45 @@ func _tile(mesh: Mesh, glb: Dictionary, ids: Dictionary, by_class: Array, n: Dic
 			n.sampled += 1
 			var twin := -1
 			for j in sampled[v[i]]:
-				if glb.TEXCOORD_0[j] == uv[i] and glb.COLOR_0[j] == rgba[i] and nrm[i].is_equal_approx(FacadeLayout.stored_normal(glb.NORMAL[j])):
+				if glb.TEXCOORD_0[j] == uv[i] and (spans.is_empty() or glb.TEXCOORD_1[j] == spans[i]) and glb.COLOR_0[j] == rgba[i] and nrm[i].is_equal_approx(FacadeLayout.stored_normal(glb.NORMAL[j])):
 					twin = j
 					break
 			if twin < 0:
 				n.lost += 1
 			elif absf(nrm[i].y) < WALL_NY:
 				_opening(v[i], nrm[i], glb.NORMAL[twin], c[i], uv[i], n)
+
+
+# Whether each wall vertex lies between its wall's two corners, by meshkit.wall_spans()'s numbers: metres from the right-hand one, and
+# the wall's width plus 512 times its number. A roof has neither.
+func _spans(spans: PackedVector2Array, nrm: PackedVector3Array, n: Dictionary) -> void:
+	for i in spans.size():
+		if absf(nrm[i].y) < WALL_NY:
+			var wide := fmod(spans[i].y, 512.0)
+			n.spanned += 1
+			n.unspanned += 0 if wide > 0.0 and spans[i].x > -0.02 and spans[i].x < wide + 0.02 else 1
+		elif spans[i] != Vector2.ZERO:
+			n.unspanned += 1
+
+
+# Whether the alpha of every ROOFS_EVERY-th punched wall says which is the last floor whose windows its roof leaves whole. A wall is four vertices
+# in a row in the glb, one normal, the roof's height the highest of them.
+func _last_floors(glb: Dictionary, n: Dictionary) -> void:
+	var i := 0
+	var walls := 0
+	while i < glb.POSITION.size():
+		if absf(glb.NORMAL[i].y) >= WALL_NY:
+			i += 1
+			continue
+		var rgba := Color.from_rgba8(glb.COLOR_0[i] & 255, (glb.COLOR_0[i] >> 8) & 255, (glb.COLOR_0[i] >> 16) & 255, (glb.COLOR_0[i] >> 24) & 255)
+		var cls := FacadeLayout.class_of(glb.TEXCOORD_0[i]) if glb.has("TEXCOORD_0") else 0
+		if (cls == FacadeLayout.CLASS_HOUSE or cls == FacadeLayout.CLASS_MIDRISE) and walls % ROOFS_EVERY == 0:
+			var top := maxf(maxf(glb.POSITION[i].y, glb.POSITION[i + 1].y), maxf(glb.POSITION[i + 2].y, glb.POSITION[i + 3].y))
+			var wall := FacadeLayout.wall(cls, FacadeLayout.id_of(glb.TEXCOORD_0[i]), rgba, glb.POSITION[i], glb.NORMAL[i])
+			n.roofed += 1
+			n.misroofed += 0 if FacadeLayout.last_floor_of(rgba) == posmod(FacadeLayout.last_floor(top, wall.lintel_m), FacadeLayout.LAST_FLOORS) else 1
+		walls += 1
+		i += 4
 
 
 # How many vertices have each UV and colour. One building's follow each other, so most steps only count on.
@@ -283,12 +325,13 @@ func _glb(path: String) -> Dictionary:
 		var accessor: Dictionary = gltf.accessors[attributes[key]]
 		var view: Dictionary = gltf.bufferViews[accessor.bufferView]
 		var from := int(28 + length + view.get("byteOffset", 0) + accessor.get("byteOffset", 0))
-		out[key] = file.slice(from, from + int(accessor.count) * {"POSITION": 12, "NORMAL": 12, "TEXCOORD_0": 8, "COLOR_0": 4}[key])
+		out[key] = file.slice(from, from + int(accessor.count) * {"POSITION": 12, "NORMAL": 12, "TEXCOORD_0": 8, "TEXCOORD_1": 8, "COLOR_0": 4}[key])
 	out.POSITION = out.POSITION.to_vector3_array()
 	out.NORMAL = out.NORMAL.to_vector3_array()
 	out.COLOR_0 = out.COLOR_0.to_int32_array()
-	if out.has("TEXCOORD_0"):
-		out.TEXCOORD_0 = out.TEXCOORD_0.to_vector2_array()
+	for key in ["TEXCOORD_0", "TEXCOORD_1"]:
+		if out.has(key):
+			out[key] = out[key].to_vector2_array()
 	return out
 
 

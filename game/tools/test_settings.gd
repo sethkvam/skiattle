@@ -4,7 +4,7 @@
 #     game's date and hour, against that spreadsheet's equations and the US Naval Observatory;
 #   - each preset applied, saved, read back from disk and applied again, then the root viewport's,
 #     the environment's and the sun's values read back off Seattle's scene and a ski area's;
-#   - Medium against the scene as built (the look before the settings), a missing, unreadable or
+#   - Medium's sun and anti-aliasing against the scene as built (the look before the settings), a missing, unreadable or
 #     partly wrong file, SKIATTLE_PRESET and what a change under it saves, and the screen off the run picker;
 #   - the light setting (task V6): each preset's, a file saved before there was one, an unknown one, and SKIATTLE_LIGHT,
 #     alone and over a preset, with what a change under it saves. The look of each light is test_city_light.gd's.
@@ -12,6 +12,7 @@
 #   godot --headless --path game --script res://tools/test_settings.gd
 extends SceneTree
 
+const CityLight = preload("res://scripts/city_light.gd")
 const Sun = preload("res://scripts/sun.gd")
 const SettingsScript = preload("res://scripts/settings.gd")
 const Scratch = preload("res://tools/scratch.gd")
@@ -117,11 +118,11 @@ func _file_checks() -> void:
 	settings.load_file()
 	_check("a file that isn't JSON: the default preset (%s)" % settings.load_status,
 			settings.load_status == "unreadable" and settings.values == SettingsScript.preset_values(settings.DEFAULT_PRESET))
-	_write(JSON.stringify({"version": 1, "values": {"msaa": "16x", "ao": "low", "shadow_distance": 2000, "sky": 3}}))
+	_write(JSON.stringify({"version": 1, "values": {"msaa": "16x", "ao": "low", "shadow_distance": 2000, "air": 3}}))
 	settings.load_file()
 	var v: Dictionary = settings.values
-	_check("a partly wrong file keeps what's valid (ao low, 2 km) and defaults the rest (MSAA %s, sky %s)" % [v.msaa, v.sky],
-			v.ao == "low" and is_equal_approx(v.shadow_distance, 2000.0) and v.msaa == "4x" and v.sky == "physical"
+	_check("a partly wrong file keeps what's valid (ao low, 2 km) and defaults the rest (MSAA %s, air %s)" % [v.msaa, v.air],
+			v.ao == "low" and is_equal_approx(v.shadow_distance, 2000.0) and v.msaa == settings.PRESETS[settings.DEFAULT_PRESET].msaa and v.air == "full"
 			and settings.matching_preset(v) == "custom")
 	OS.set_environment("SKIATTLE_PRESET", "Medium")
 	settings.load_initial()
@@ -230,7 +231,7 @@ func _write(text: String) -> void:
 	f.close()
 
 
-## Medium reproduces the look before the settings: the project's MSAA, environment.tres untouched, and
+## Medium keeps what the scene was built with: the project's MSAA, no ambient occlusion, and
 ## the Sun as tools/build_scene.gd saved it, apart from the sun's direction (sun.gd's grid azimuth).
 func _medium_is_as_built(built: Node3D) -> void:
 	var light: DirectionalLight3D = built.get_node("Sun")
@@ -239,10 +240,8 @@ func _medium_is_as_built(built: Node3D) -> void:
 	var sh: Dictionary = settings.SHADOW[m.shadows]
 	var ok: bool = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d") == settings.MSAA[m.msaa] \
 			and ProjectSettings.get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0) == settings.SCREEN_AA[m.screen_aa] \
-			and not ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa", false) and not m.taa \
 			and ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size") == sh.atlas \
 			and ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality") == sh.filter \
-			and env.sky.sky_material is ProceduralSkyMaterial and m.sky == "procedural" \
 			and not env.ssao_enabled and m.ao == "off" and not env.ssil_enabled and not m.ssil \
 			and light.directional_shadow_mode == sh.mode and is_equal_approx(light.directional_shadow_max_distance, m.shadow_distance) \
 			and is_equal_approx(light.directional_shadow_split_1, sh.splits[0]) \
@@ -257,8 +256,8 @@ func _medium_is_as_built(built: Node3D) -> void:
 
 
 ## The viewport, environment and sun of a map match the setting values v (and the sun stands where
-## sun.gd puts it for map_key). With check_globals, the shadow atlas and filter the renderer was given. The `sky`
-## setting is the day's sky: at dusk Seattle has the blue hour's, and no sun. A ski area has its day in any light.
+## sun.gd puts it for map_key). With check_globals, the shadow atlas and filter the renderer was given. Every map has a
+## photographed sky, and at dusk Seattle has no sun. A ski area has its day in any light.
 func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -> bool:
 	var vp := get_root()
 	var light: DirectionalLight3D = root.get_node("Sun")
@@ -273,14 +272,9 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 	if not is_equal_approx(vp.scaling_3d_scale, v.render_scale): bad.append("scaling_3d_scale %.2f" % vp.scaling_3d_scale)
 	var dusk: bool = map_key == "seattle" and v.light == "dusk"
 	if light.visible == dusk: bad.append("sun visible")
-	if dusk:
-		if not (env.sky.sky_material is ShaderMaterial and env.sky.sky_material.shader == load("res://shaders/winter_sky.gdshader")):
-			bad.append("the blue hour's sky")
-	elif (env.sky.sky_material is PhysicalSkyMaterial) != (v.sky == "physical"): bad.append("sky")
-	if env.sky.sky_material is PhysicalSkyMaterial and not (is_equal_approx(env.sky.sky_material.turbidity,
-			settings.PHYSICAL_SKY.turbidity) and is_equal_approx(env.sky.sky_material.energy_multiplier,
-			settings.PHYSICAL_SKY.energy_multiplier)): bad.append("physical sky turbidity or energy")
-	if v.sky == "procedural" and env.sky != env.get_meta("procedural_sky", env.sky): bad.append("procedural sky not environment.tres's")
+	if not (env.sky.sky_material is ShaderMaterial and env.sky.sky_material.shader == CityLight.PHOTO_SKY): bad.append("a photographed sky")
+	if env.glow_enabled != v.bloom: bad.append("bloom")
+	if env.ssr_enabled != (v.reflections != "off"): bad.append("reflections")
 	if env.ssao_enabled != (v.ao != "off"): bad.append("ssao_enabled")
 	if env.ssao_enabled and not is_equal_approx(env.ssao_radius, settings.AO_RADIUS_M): bad.append("ssao_radius")
 	if env.ssil_enabled != v.ssil: bad.append("ssil_enabled")
@@ -297,8 +291,8 @@ func _matches(root: Node, v: Dictionary, map_key: String, check_globals: bool) -
 	return bad.is_empty()
 
 
-## The city's building shader (task V5): Low and Medium keep the built scenes' flat windows (no rooms behind the panes, no
-## pane tilt) and High and Ultra turn both on, on the ordinary and the landmark material alike, each time a preset is
+## The city's building shader (task V5): Low keeps the built scenes' flat windows (no rooms behind the panes, no
+## pane tilt) and the other presets turn both on, on the ordinary and the landmark material alike, each time a preset is
 ## applied. The materials are the scene's own, and set_facade_light() (V6's hook) reaches both without walking a mesh.
 func _facade_checks(scene: Node3D) -> void:
 	var mats: Array = scene.building_materials()
@@ -306,7 +300,7 @@ func _facade_checks(scene: Node3D) -> void:
 			and mats[0].get_shader_parameter("landmark") != true and mats[1].get_shader_parameter("landmark") == true)
 	for p in settings.PRESET_NAMES:
 		settings.use_preset(p)
-		var want := 1.0 if p in ["high", "ultra"] else 0.0
+		var want := 0.0 if p == "low" else 1.0
 		var bad := mats.filter(func(m: ShaderMaterial) -> bool:
 			return m.get_shader_parameter("interiors") != want or m.get_shader_parameter("pane_wobble") != want)
 		_check("%s: interiors and pane_wobble %d on both building materials (%d differ)" % [p, int(want), bad.size()], bad.is_empty())
@@ -319,11 +313,11 @@ func _facade_checks(scene: Node3D) -> void:
 	_check("a city starting under Low has interiors %s and pane_wobble %s" % [mats[0].get_shader_parameter("interiors"),
 			mats[0].get_shader_parameter("pane_wobble")], mats.all(func(x: ShaderMaterial) -> bool:
 				return x.get_shader_parameter("interiors") == 0.0 and x.get_shader_parameter("pane_wobble") == 0.0))
-	settings.use_preset("medium")
+	settings.use_preset("low")
 	settings.set_value("light", "dusk")
 	var lit: Array = mats.map(func(x: ShaderMaterial) -> Array:
 		return ["lit_fraction", "lit_energy", "interiors"].map(func(u: String) -> float: return x.get_shader_parameter(u)))
-	_check("Medium at the blue hour: windows lit on both materials, and no room drawn behind them %s" % [lit], lit == [[0.3, 1.5, 0.0], [0.3, 1.5, 0.0]])
+	_check("Low at the blue hour: windows lit on both materials, and no room drawn behind them %s" % [lit], lit == [[0.3, 1.5, 0.0], [0.3, 1.5, 0.0]])
 	scene.set_facade_light(0.3, 2.0)
 	_check("set_facade_light() sets lit_fraction and lit_energy on both materials", mats.all(func(x: ShaderMaterial) -> bool:
 		return is_equal_approx(x.get_shader_parameter("lit_fraction"), 0.3) and is_equal_approx(x.get_shader_parameter("lit_energy"), 2.0)))

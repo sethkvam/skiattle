@@ -9,6 +9,7 @@ extends Node3D
 const Course = preload("res://scripts/course.gd")
 const Events = preload("res://scripts/events.gd")
 const Features = preload("res://scripts/features.gd")
+const Look = preload("res://scripts/look.gd")
 
 ## Default spacing in metres between consecutive course gate pole pairs.
 const GATE_M := 25.0
@@ -88,8 +89,7 @@ func _add_poles(radius: float, pair_count: int, node_name := "") -> MultiMesh:
 	mm.use_colors = true
 	mm.mesh = pole
 	mm.instance_count = 2 * pair_count
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
+	var mat := Look.painted({"moves": 1.0, "roughness": 0.5, "grain_amount": 0.3})
 	var inst := MultiMeshInstance3D.new()
 	if node_name != "":
 		inst.name = node_name
@@ -109,8 +109,7 @@ func banner_at(p: Vector3, d: Vector3, text: String, col: Color, half_w := GATE_
 	var b := Node3D.new()
 	b.position = p
 	b.basis = Basis.looking_at(d, Vector3.UP)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
+	var mat := Look.plain(col, {"roughness": 0.75, "grain_amount": 0.4})
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.12
 	cyl.bottom_radius = 0.12

@@ -5,14 +5,14 @@
 # the view from the top lift toward the peak the resort is known for, to set beside the trail map and photographs.
 #
 # Two more modes show the winter pass (task V16) against the map as built. Saves and settings go to a scratch folder:
-#   -- --winter [baker ...]   the same frames on High and then on Medium, which has none of the pass, in
+#   -- --winter [baker ...]   the same frames on High and then on Low, which has none of the pass, in
 #                             res://captures/resort_winter/<key>_<view>_<preset>.png: the autopilot's chase view down a run
 #                             through the trees and one over open snow (RUNS), on skis and on the board, at each of TICKS,
 #                             and the walk up to a lift. Run it with --fixed-fps 60
-#   -- --time [baker ...]     the same two runs and the area's densest ridden in real time on Medium and on High, TIME_S
+#   -- --time [baker ...]     the same two runs and the area's densest ridden in real time on Low and on High, TIME_S
 #                             each, on skis: the load, the frame times with vsync off, the memory, and the crowns that
 #                             were up. Run it without --fixed-fps and with nothing else on the machine
-#   -- --presets high,medium  other presets for either mode
+#   -- --presets high,ultra   other presets for either mode
 #   -- --runs trees,dense     only these of RUNS, for either mode
 #   -- --out <dir>            another folder for --winter
 extends SceneTree
@@ -72,7 +72,7 @@ func _run() -> void:
 		return
 	_settings = root.get_node("Settings")
 	_settings.path = Scratch.saves().path_join("settings.json")
-	var wanted := presets.split(",") if presets != "" else PackedStringArray(["high", "medium"] if winter else ["medium", "high"])
+	var wanted := presets.split(",") if presets != "" else PackedStringArray(["high", "low"] if winter else ["low", "high"])
 	for p in wanted:
 		if not p in SettingsScript.PRESET_NAMES:
 			push_error("capture_resorts: no preset %s (%s)" % [p, ", ".join(SettingsScript.PRESET_NAMES)])
