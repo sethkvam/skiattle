@@ -156,6 +156,7 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 # writing its own ride_test_out*.json, so the first ride step reached launches all selected
 # ride steps concurrently (up to RIDE_JOBS at once, default 8, or 1 for serial) and waits
 # before continuing so timing-sensitive steps like survival do not compete with them.
+# A ride starts as soon as another ends, the longest first, so no slot sits empty behind a slow one.
 rides() { # this mode's ride steps, in the gate's order
 	[ "$mode" != quick ] || return 0
 	echo city_runs_ski city_runs_snowboard
@@ -163,6 +164,10 @@ rides() { # this mode's ride steps, in the gate's order
 	for rider in ski snowboard; do
 		for key in baker stevens crystal; do echo "runs_${key}_$rider"; done
 	done
+}
+
+rides_longest_first() { # rides, by how long each takes: the city's about 280 s, Crystal's 150, Stevens' 100, Baker's 60
+	for map in city crystal stevens baker; do rides | tr ' ' '\n' | grep "$map" || true; done
 }
 
 ride_limit() { case $1 in city_runs_*) echo 1800 ;; *) echo 900 ;; esac; }
@@ -190,19 +195,26 @@ rides_started=0
 ride_together() { # starts every ride step this run takes, RIDE_JOBS at once, and waits for them all
 	[ "$rides_started" = 0 ] || return 0
 	rides_started=1
-	jobs=${RIDE_JOBS:-8} launched=0 names= t_all=$(date +%s)
-	for r in $(rides); do
+	jobs=${RIDE_JOBS:-8} running=0 names= t_all=$(date +%s)
+	mkfifo "$logdir/ride_ends"
+	exec 3<>"$logdir/ride_ends"   # each ride writes a line as it ends; both ends open here, so no side waits for the other
+	for r in $(rides_longest_first); do
 		will_run "$r" || continue
 		names="$names $r"
+		if [ "$running" -ge "$jobs" ]; then
+			read -r _ <&3
+			running=$((running - 1))
+		fi
 		(
 			s=$(date +%s) rc=0
 			ride_cmd "$r" || rc=$?
 			echo "$rc $(($(date +%s) - s))" >"$logdir/$r.rc"
+			echo "$r" >&3
 		) &
-		launched=$((launched + 1))
-		[ $((launched % jobs)) -ne 0 ] || wait
+		running=$((running + 1))
 	done
 	wait
+	exec 3>&-
 	echo "    side by side, $jobs at once:$names in $(elapsed "$t_all")"
 }
 

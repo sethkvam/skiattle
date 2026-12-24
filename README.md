@@ -7338,7 +7338,7 @@ the whole gate runs once a night on `main` (AGENTS.md, "The gate").
 The eight ride steps (`city_runs_ski`, `city_runs_snowboard` and the six `runs_<area>_<rider>`) ride side by side
 (task G10). Each is a Godot of its own writing its own `ride_test_out*.json`, so the first one a run reaches starts
 every ride step the run takes, `RIDE_JOBS` at once (default 8; `RIDE_JOBS=1` rides them one after another), and
-waits for them all before anything else runs. Each then reports in its place. On the same commit (`a570024`,
+waits for them all before anything else runs. A ride starts as soon as another ends, the longest first. Each then reports in its place. On the same commit (`a570024`,
 2026-11-11), `make rides`' eleven steps took 1,017 s one after another, the eight rides 873 s of it, at loads of
 9 to 21; side by side they took 390 s, the rides about 250 s together (the slowest, the city's snowboard, 249 s), at
 loads of 13 to 18. Each ride takes longer beside the others (the city's 146 s alone, 245 s together), and the
