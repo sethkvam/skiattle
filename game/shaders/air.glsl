@@ -51,10 +51,14 @@ vec3 lamplight(vec3 dir, float far) {
 }
 
 void main() {
+	// Godot's ambient occlusion (4.7) leaves the picture's last column of pixels black, so the one before it is written to both.
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-	if (any(greaterThanEqual(px, ivec2(f.size.xy)))) {
+	int last = int(f.size.x) - 1;
+	if (px.x >= last || px.y >= int(f.size.y)) {
 		return;
 	}
+	bool twice = px.x == last - 1;
+	ivec2 beside = px + ivec2(1, 0);
 	vec2 uv = (vec2(px) + 0.5) * f.size.zw;
 	float d = texelFetch(depth, px, 0).r;
 	float z = metres(d);
@@ -83,17 +87,21 @@ void main() {
 		vec2 off = (uv - 0.5) * vec2(f.size.x * f.size.w, 1.0);
 		c.rgb *= 1.0 / pow(1.0 + dot(off, off) * f.blur.z, 2.0);
 		imageStore(colour, px, c);
+		if (twice) imageStore(colour, beside, c);
 		return;
 	}
 	imageStore(blurred_from, px, c);
+	if (twice) imageStore(blurred_from, beside, c);
 	// Where it was a frame ago, in pixels. Godot writes the way back (last minus this) for what it drew, and leaves the sky.
 	vec2 way = texelFetch(velocity, px, 0).rg;
 	if (d <= 0.0 || way.x <= -0.99) {
-		vec4 last = f.prev_clip * (d <= 0.0 ? vec4(ray, 0.0) : vec4(ray + f.to_world[3].xyz, 1.0));
-		way = last.w > 0.0 ? vec2(last.x / last.w * 0.5 + 0.5, 0.5 - last.y / last.w * 0.5) - uv : vec2(0.0);
+		vec4 then = f.prev_clip * (d <= 0.0 ? vec4(ray, 0.0) : vec4(ray + f.to_world[3].xyz, 1.0));
+		way = then.w > 0.0 ? vec2(then.x / then.w * 0.5 + 0.5, 0.5 - then.y / then.w * 0.5) - uv : vec2(0.0);
 	}
 	vec2 px_way = way * f.size.xy * f.blur.x * 0.5;
 	float long_ = length(px_way);
 	px_way *= min(1.0, f.blur.y / max(long_, 1e-3));
-	imageStore(motion, px, vec4(px_way, d <= 0.0 ? 1e5 : z, 0.0));
+	vec4 moves = vec4(px_way, d <= 0.0 ? 1e5 : z, 0.0);
+	imageStore(motion, px, moves);
+	if (twice) imageStore(motion, beside, moves);
 }

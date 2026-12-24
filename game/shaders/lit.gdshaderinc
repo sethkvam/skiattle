@@ -17,6 +17,6 @@ void light() {
 		vec3 f0 = mix(vec3(0.16 * lit_specular * lit_specular), ALBEDO, METALLIC);
 		float f90 = clamp(dot(f0, vec3(50.0 * 0.33)), METALLIC, 1.0);
 		DIFFUSE_LIGHT += diffuse * reaches * LIGHT_COLOR * (1.0 - METALLIC);
-		SPECULAR_LIGHT += min(ndl * k * k / PI * vis, 64.0) * (f0 + (f90 - f0) * pow(1.0 - ldh, 5.0)) * reaches * LIGHT_COLOR * SPECULAR_AMOUNT;
+		SPECULAR_LIGHT += min(ndl * k * k / PI * vis, 16.0) * (f0 + (f90 - f0) * pow(1.0 - ldh, 5.0)) * reaches * LIGHT_COLOR * SPECULAR_AMOUNT;
 	}
 }

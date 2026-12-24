@@ -113,7 +113,7 @@ const DRESS := """
 		}
 		if (pr_crags > 0.5) {
 			vec3 pr_lean;
-			vec4 pr_stone = pr_crag(pr_wpos, mat3(INV_VIEW_MATRIX) * NORMAL, pr_level, pr_lean);
+			vec4 pr_stone = pr_crag(pr_wpos, mat3(INV_VIEW_MATRIX) * NORMAL, pr_faces.y, pr_lean);
 			float pr_bare = pr_rocky(color_map.rgb) * pr_snow_scale;
 			ALBEDO = mix(ALBEDO, mix(PR_SNOW, pr_stone.rgb, pr_stone.w), pr_bare);
 			pr_snow = max(pr_snow, pr_bare * (1.0 - pr_stone.w));
@@ -150,7 +150,9 @@ const DRESS := """
 			}
 		}
 		ALBEDO *= mix(vec3(1.0), pr_wind_snow(pr_form.z), pr_snow);
-		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * pr_grain * pr_micro * max(pr_snow, pr_crowns));
+		pr_crisp = mat3(VIEW_MATRIX) * pr_grain * pr_micro * max(pr_snow, pr_crowns);
+		NORMAL = normalize(NORMAL + pr_crisp * PR_SKY_RELIEF);
+		pr_crisp *= 1.0 - PR_SKY_RELIEF;
 		ROUGHNESS = mix(ROUGHNESS, 0.7, pr_snow);
 		SPECULAR = mix(SPECULAR, 0.3, pr_snow);
 	}
