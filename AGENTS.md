@@ -38,6 +38,16 @@ for `tools/validate.sh` and `make rides` (the default is 8 ride steps at once), 
 2026-12-16 a ride review on the Mac rode six variants of a branch with 8 Godot processes at once and ran the Mac
 short of memory while the owner worked; its restart rode with 4 and reused the two variants already recorded.
 
+## Blueprint Bin
+
+Before designing a substantial new rendering, physics, simulation or gameplay subsystem,
+search Blueprint Bin with the `blueprintbin` MCP server's `search_techniques` tool. Use
+generic keywords and keep project code and private details out of queries. Read relevant
+guides with `get_guide`, compare them with the project's architecture, and explain which
+techniques transfer and what trade-offs they involve before implementing. If MCP is
+unavailable, use [the catalog](https://blueprintbin.com/browse). If the catalog is
+unreachable or has no relevant guide, say so briefly and continue.
+
 ## Tools to reach for
 
 Check `tools/` before writing a script for one of these; each is one agents kept rewriting (task G3).
