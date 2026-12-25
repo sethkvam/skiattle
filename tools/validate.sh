@@ -118,8 +118,7 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 	shift 2
 	begin "$name" || return 0
 	t0=$(date +%s)
-	# perl alarm: portable timeout on macOS without coreutils.
-	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$logdir/$name.log" 2>&1; then
+	if RIDE_THREADS=0 GODOT=$godot tools/headless.sh "$limit" "$@" >"$logdir/$name.log" 2>&1; then
 		rc=0
 	else
 		rc=$?
@@ -149,6 +148,7 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 		return 0
 	fi
 	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /' || true
+	sed -n 's/^headless.sh: /    &/p' "$log"   # its time holds any wait for a slot
 	echo "    $name in $secs s$(load_now)"
 }
 
@@ -235,6 +235,7 @@ judge_resort() { # judge_resort <name> <baseline> <seconds>: test_runs.gd exits 
 	fi
 	passed=$(grep -c ' PASS ' "$log" || true)
 	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /' || true
+	sed -n 's/^headless.sh: /    &/p' "$log"   # its time holds any wait for a slot
 	echo "    $passed/$total ride (baseline $want) in $secs s$(load_now)"
 	if [ "$passed" -lt "$want" ]; then
 		echo "validate: $name rode $passed/$total, under the baseline of $want" >&2
