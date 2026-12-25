@@ -15,8 +15,8 @@ wall time has to drop.
 
 ## Touches
 
-`tools/tracker.sh`, `tools/test_tools.sh`, `tools/test_v3_compare.py`, `tools/ride_order.sh`, `tools/ride_compare.py`,
-`tools/check_copies.py`, `pipeline/test_*.py`, `game/tools/test_*.gd`, `docs/GOOD_TESTS.md`, `README.md`, `AGENTS.md`
+`tools/gate.sh`, `tools/validate.sh`, `tools/tracker.sh`, `tools/test_tools.sh`, `tools/test_v3_compare.py`, `tools/ride_order.sh`, `tools/ride_compare.py`,
+`tools/check_copies.py`, `pipeline/test_*.py`, `game/tools/test_*.gd`, `docs/GOOD_TESTS.md`, `docs/OVERNIGHT.md`, `README.md`, `AGENTS.md`
 
 ## Done when
 

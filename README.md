@@ -3365,7 +3365,8 @@ each pass on a map object of its own, and keeps each tick's least time of the th
 stretch would have to land on it in all three passes, a third of a second apart; a cost that belongs to the tick
 lands on it in every pass, so the least keeps it. That least time is held to 2 ms as it reads, on average and at
 the 99th percentile, with no scale. Last, the check puts 90 of the run's own hash builds inside each timed tick,
-3 ms of work on this Mac quiet, and that run must fail. `-- budget` runs the budget alone, in about 25 s, and
+3 ms of work on this Mac quiet, and that run must fail. `-- budget` runs the budget alone, in about 25 s
+(the gate's `survival_budget` step; without it the test leaves the budget out), and
 `-- budget probe=45/1,90/10` adds the verdict on other slowdowns: 45 more hash builds on every tick, 90 on every
 10th.
 
@@ -7347,6 +7348,17 @@ seconds it took, and `tools/ride_trace.sh diff` reads the city's traces on both 
 ridden alone and beside the other seven. The whole gate on the same commit took 1,482 s, against 1,987 s for
 the last whole gate before (on the audit's branch, merged as #114, 2026-11-10).
 
+**The full gate side by side (G20).** `tools/gate.sh` runs every step of `validate.sh`, each in a `validate.sh` of its own,
+as many at once as memory allows. Seattle is what holds a gate up: a Godot with Seattle loaded peaks at 3.6 to 3.8 GB
+and one with a ski area at 0.5 to 0.7 GB (measured on the desktop, 2026-12-24). So the script knows each step's need,
+and starts a step when that need is free by two counts: what was free before the gate, less what the running steps need at
+their peaks, and what the machine reads now. It leaves 1.5 GB for everyone else. `GATE_JOBS` caps the steps at once
+(default a third of the cores), the longest start first, and a step that reads another's files rides with it. The steps
+that hold a cost to the wall clock or race in real time (`net`, `web`, `survival_budget`) ride at the end, one at a time
+with nothing beside them. `--plan` prints the order and the needs, `--skip net` leaves out a step the machine can't hold,
+and a step added to `validate.sh` is picked up by itself, as one that loads Seattle.
+@@NUMBERS@@
+
 `tools/board.py build` writes the tasks as a board (`$TMPDIR/skiattle-board/board.html`, one page): a
 column for each place in the workflow, taken from the task files at `HEAD`, `tools/tracker.sh ready` and
 `taken`, GitHub's PRs, and this machine's branches and worktrees; a roadmap of `queue.md`'s order and of
@@ -7563,7 +7575,7 @@ micromamba create -y -p "$PWD/.tools/env" -f environment.yml               # als
 make city library osm fetch-crystal resorts verify gate                    # as on a Mac; make verify writes captures.json
 "$GODOT" --path game                                                       # play
 SKIATTLE_WINDOW=fullscreen make captures bench                             # true 1080p (below)
-tools/validate.sh --keep-going                                             # names every step that fails, not only the first
+tools/gate.sh --skip net                                                   # the full gate; net needs 10.8 GB (below)
 ```
 
 | Step, from nothing | Time | The Mac's |
@@ -7677,7 +7689,7 @@ Known limits:
   the run, as in one process. `test_returnkit.py` checks it with a stand-in that dies and one that raises. Two real tiles
   fetched that way, into a scratch cache, hold the same points as this checkout's, in another order.
 - A machine like this one, 24 GB and a page file of 5.4 GB on a full system drive, holds about two maps loading at once:
-  `ORDER_JOBS=2 tools/validate.sh` for the gate's `ride_order` step. The `net` step loads three whatever is set, 10.8 GB in
+  `tools/gate.sh` counts the memory itself, and `ORDER_JOBS=2` does it for the `ride_order` step in `tools/validate.sh`. The `net` step loads three whatever is set, 10.8 GB in
   all: on 2026-12-22 it grew the page file until `C:` had 0.5 GB left, so leave it to the Mac (task G19).
 - A slower link than the Mac's sets `R20_COPC_TILE_S`: Baker's biggest tile took 368 s here with nothing else running,
   against a limit of 300, so it failed its six tries until given 900.
