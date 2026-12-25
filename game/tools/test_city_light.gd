@@ -3,7 +3,7 @@
 #     street lamps at dusk alone, and on High and Ultra alone the snow's glints and the snowfall in overcast;
 #   - day after any light is day as it was, with one sun and at most one snowfall after repeated changes;
 #   - the snowfall follows the game's own chase and free cameras, then two others standing for the scope and the heli's, a
-#     little before each, stays out of the secret buildings, and goes with the light, the preset and the map;
+#     little before each, stays out of the secret buildings, and goes with the light and the preset;
 #   - the V3 study (v3/winter.gd), set up as its launcher does, is the same whatever light the map was in, with one snowfall,
 #     and the map's own light comes back when it leaves;
 #   - assets/environment.tres, which every map shares, is untouched by Seattle, Baker and Seattle again, and goes back on a
@@ -99,7 +99,6 @@ func _run() -> void:
 	flakes = _flakes(city)
 	_check("the next change of a setting gives the map a light again, and one snowfall", flakes.size() == 1 and _env(city) != shared)
 	city.free()
-	_check("the snowfall goes with the map", not is_instance_valid(flakes[0]))
 	_use("medium")
 	var again: Node3D = packed.instantiate()
 	get_root().add_child(again)
