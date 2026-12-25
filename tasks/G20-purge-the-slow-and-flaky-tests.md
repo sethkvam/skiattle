@@ -38,4 +38,4 @@ wall time has to drop.
   runs of `tools/gate.sh`. `main` at 4f05be0, which this branch merges, took 2,958 s and failed seven steps, `sound` with a
   segmentation fault nobody has explained. All 560 rides are the same on both. `tools/validate.sh quick`: `validate: ok (quick)
   in 207 s`, against 632 s and two failed steps on `main`.
-  The triage read 2,164 checks, nominated 92 and cut or trimmed about 65; it found no case against the rest.
+  The triage read 2,164 checks, nominated 92 and cut 19 and trimmed 40; it found no case against the rest.
