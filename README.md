@@ -7347,12 +7347,15 @@ seconds it took, and `tools/ride_trace.sh diff` reads the city's traces on both 
 ridden alone and beside the other seven. The whole gate on the same commit took 1,482 s, against 1,987 s for
 the last whole gate before (on the audit's branch, merged as #114, 2026-11-10).
 
-A ride's Godot runs on two worker threads (`tools/headless.sh`). Godot starts one for every core, and Jolt wakes them on
-every physics tick for one rider, so most of their time went to waiting on each other. On 2026-12-24 all 560 rides on skis
+The gate's ride steps, `ride_trace.sh` and `ride_order.sh` use two workers (`tools/headless.sh`). Godot normally starts
+one for every core. Jolt wakes them on every physics tick for one rider, so most of their time went to waiting on
+each other. On 2026-12-24 all 560 rides on skis
 and the board, city and ski areas, gave the same traces byte for byte on two workers as on Godot's own 12, three at a
 time: 2,173 s of CPU on 12, 1,036 of them in the kernel, against 1,184 s on two at much the same load and 905 s on two
 with less beside them. `RIDE_THREADS` sets another number, 0 for Godot's own. Only a project setting sizes the pool, so
-`game/override.cfg` holds it for the five seconds a ride takes to start, and the game you play keeps every worker.
+`game/override.cfg` holds the cap for five seconds. A game started then in the same checkout can pick it up too.
+The launcher leaves your own override alone. If a hard kill leaves its file behind, the next ride through the
+launcher replaces it or clears it with `RIDE_THREADS=0`. Neither play nor `make runs` sets a cap.
 
 `RIDE_JOBS`, `TRACE_JOBS` and `ORDER_JOBS` each cap one command. Across every worktree, the Godots these scripts start
 share the machine's slots (`tools/headless.sh`, locks in `.git/godot-slots`): one for each 4.5 GB of memory, 4 on the

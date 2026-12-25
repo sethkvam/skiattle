@@ -46,7 +46,7 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    candidates in `FETCH_HEAD`, which the merge never reads.
    Then run `tools/tick.sh built` in the same checkout (0.07 s). It fails when a scene
    doesn't match the files it was built from or the inside of the Central Library, Suzzallo or
-   the Underground is missing,
+   the Underground is missing, or when Godot hasn't imported an asset a merge added,
    which is what a merge that moves a hashed input leaves until someone rebuilds (see "The
    merge step"). Every gate on `main` fails in that state, and a worker launched from it
    clones the stale files and fails its first gate. On a failure, log the one line it
@@ -265,7 +265,8 @@ covers the day's merges. After a merge, in the main checkout:
    area's `features.json`, `street_spots.json`, a manifest), run `make build` (150 s and
    0.71 GB at a load of 25), so that new worktrees clone stamped scenes.
    `tools/tick.sh built` can name a narrower target, such as `make city-scene`, and either
-   one passes.
+   one passes. After a merge that adds or changes a texture or model in git, it names
+   `make import`: run here once, no worktree cloned later pays for it again.
 3. Where `make city` runs, run `make library` as well (45 s to 2 min): it builds the library's
    shell and inside on their own and runs `secret_library.py --verify`, while `make city`
    writes them only when it runs `50_export_engine.py`, so not with `FROM=55`. It rewrites

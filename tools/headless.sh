@@ -1,16 +1,7 @@
 #!/bin/sh
-# Run one headless Godot on game/ under a timeout, with its worker threads capped for a ride, once this machine
-# has memory for it. The gate's Godot steps, ride_trace.sh and ride_order.sh start theirs through it.
-#
-#   GODOT=/path/to/godot tools/headless.sh <timeout-s> <godot args...>
-#
-# Godot starts a worker for every core, and Jolt wakes them on every physics tick for a map with one rider in it.
-# Two workers ride the same ride, byte for byte, on far less CPU (README, "Running it"). RIDE_THREADS sets another
-# number, and RIDE_THREADS=0 leaves Godot's own.
-#
-# Only a project setting sizes the pool, and Godot reads it once as it starts. So game/override.cfg holds the cap for
-# START_S seconds and goes again: the game a person starts later has every worker. A Godot that misses the file, or
-# finds it, only runs on another number of threads. An override.cfg somebody else wrote stays as it is.
+# GODOT=/path/to/godot tools/headless.sh <timeout-s> <godot args...>
+# Godot reads the worker count once at startup. Share the cap for five seconds among
+# rides starting together. A ride that misses it keeps Godot's own pool (README, "Running it").
 #
 # RIDE_JOBS, TRACE_JOBS and ORDER_JOBS each cap one command, so three worktrees at 4 each can run 12 Godots of 2 to 3 GB,
 # and the Mac swaps. Every Godot started here first takes one of the machine's slots, which every worktree shares: a lock on
@@ -19,13 +10,13 @@
 # GODOT_SLOTS sets another number, and GODOT_SLOTS=0 takes none. Windows takes none unless it is set.
 set -eu
 
-START_S=5
-mark="; tools/headless.sh wrote this for a ride that is starting, and takes it away again"
 cd "$(dirname "$0")/.."
 limit=$1
 shift
 threads=${RIDE_THREADS:-2}
 cfg=game/override.cfg
+mark="; tools/headless.sh wrote this for a ride that is starting, and takes it away again"
+case $threads in *[!0-9]*|0?*) echo "RIDE_THREADS must be 0 or a positive integer without leading zeros" >&2; exit 2 ;; esac
 
 if [ -z "${GODOT_SLOTS:-}" ]; then
 	case $(uname -s) in
@@ -37,7 +28,7 @@ if [ -z "${GODOT_SLOTS:-}" ]; then
 	[ -z "$bytes" ] || GODOT_SLOTS=$((bytes / 4500000000))
 	[ -z "$bytes" ] || [ "$GODOT_SLOTS" -gt 0 ] || GODOT_SLOTS=1
 fi
-slots=$(git rev-parse --git-common-dir)/godot-slots
+slots=$(git rev-parse --git-common-dir 2>/dev/null)/godot-slots || GODOT_SLOTS=0   # no repository, no slots to share
 [ "$GODOT_SLOTS" = 0 ] || mkdir -p "$slots" 2>/dev/null || GODOT_SLOTS=0
 
 # Take a slot, then become what follows it. Perl's flock outlives the exec because $^F keeps the file open across it.
@@ -60,14 +51,30 @@ if [ "${HEADLESS_SLOT:-}" != taken ]; then
 fi
 unset HEADLESS_SLOT
 
-if [ "$threads" != 0 ] && { [ ! -e "$cfg" ] || grep -qF "$mark" "$cfg" 2>/dev/null; }; then
-	printf '%s\n; %s\n[threading]\n\nworker_pool/max_threads=%s\n' "$mark" "$$" "$threads" >"$cfg.$$"
-	mv -f "$cfg.$$" "$cfg"
-	# The last ride to start takes it away: an earlier one finds another's number in the file and leaves it.
+# Only replace an unedited cap. An opt-out also clears one left by a killed launcher.
+generated() {
+	[ -f "$cfg" ] && [ ! -L "$cfg" ] && perl -0777 -e '
+		my $mark = shift;
+		exit((<> // "") !~ m{\A\Q$mark\E\n; [0-9]+ workers=([1-9][0-9]*)\n\[threading\]\n\nworker_pool/max_threads=\1\n\z});
+	' "$mark" "$cfg"
+}
+cap() { printf '%s\n; %s workers=%s\n[threading]\n\nworker_pool/max_threads=%s\n' "$mark" "$$" "$threads" "$threads"; }
+publish() {
+	if generated; then mv -f "$tmp" "$cfg"
+	else [ ! -e "$cfg" ] && [ ! -L "$cfg" ] && mv -n "$tmp" "$cfg" && [ ! -e "$tmp" ]; fi
+}
+
+if [ "$threads" = 0 ]; then
+	if generated; then rm -f "$cfg" || true; fi
+elif tmp=$(mktemp "$cfg.XXXXXX") && cap >"$tmp" && publish; then
+	# The last ride to start takes it away. Leave later rides and user edits alone.
 	(
-		sleep "$START_S"
-		if grep -qx "; $$" "$cfg"; then mv -f "$cfg" "${TMPDIR:-/tmp}/skiattle-override.cfg"; fi
+		trap '' HUP TERM
+		sleep 5
+		if [ -f "$cfg" ] && [ ! -L "$cfg" ] && cap | cmp -s - "$cfg"; then rm -f "$cfg"; fi
 	) </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &   # and none of the slot's file, or it would hold it
+elif [ -n "$tmp" ]; then
+	rm -f "$tmp" || true
 fi
 
 # perl alarm: portable timeout on macOS without coreutils.
