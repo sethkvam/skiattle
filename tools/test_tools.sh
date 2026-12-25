@@ -97,6 +97,7 @@ check "--from starts no ride step before it" sh -c "! grep -q 'resorts/baker' '$
 
 # --- tools/headless.sh: a ride starts with its workers capped, and the cap is gone for whoever starts the game next
 mkdir "$work/game" "$work/tools"
+git init -q "$work"  # its own slots, so the tests never wait for a real ride
 cp tools/headless.sh "$work/tools/"
 printf '#!/bin/sh\nif [ -f game/override.cfg ]; then cat game/override.cfg; fi\n' >"$work/reads_cfg"
 chmod +x "$work/reads_cfg"
@@ -112,7 +113,6 @@ RIDE_THREADS=2 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/ca
 check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
 
 # --- tools/headless.sh: a machine's Godots share its slots, whichever command starts them
-git init -q "$work"  # its own slots, so the test never waits for a real ride
 cat >"$work/busy" <<EOF
 #!/bin/sh
 echo start >>"$work/busy.log"; sleep 2; echo end >>"$work/busy.log"
@@ -125,14 +125,20 @@ together() { # together <slots>: three at once -> the most that ran side by side
 	most=$(awk '/start/ { n++ } /end/ { n-- } n > most { most = n } END { print most }' "$work/busy.log")
 }
 together 1
-check "one slot runs one Godot at a time ($most)" test "$most" -eq 1
+check "one slot runs one Godot at a time ($most), and all three run" test "$most $(grep -c end "$work/busy.log")" = "1 3"
 check "a Godot that waits says so" says "$work/busy.err" 'waiting for one of this machine'
+printf '#!/bin/sh\nexec sleep 10\n' >"$work/hangs"
+chmod +x "$work/hangs"
+mv "$work/game/override.cfg" "$work/"  # so the ride is capped, and the cap's cleanup outlives it
 rc=0
-GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=$work/busy "$work/tools/headless.sh" 1 one 2>/dev/null || rc=$?
-check "the timeout still stops it ($rc)" test "$rc" -gt 128
+GODOT_SLOTS=1 RIDE_THREADS=2 GODOT=$work/hangs "$work/tools/headless.sh" 1 one 2>/dev/null || rc=$?
+check "the timeout still stops it ($rc)" test "$rc" -eq 142 -o "$rc" -eq 14
 t0=$(date +%s)
-GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=/usr/bin/true "$work/tools/headless.sh" 60 one
-check "a Godot that was stopped gives its slot back" test "$(($(date +%s) - t0))" -lt 5
+GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=true "$work/tools/headless.sh" 60 one
+check "a Godot that was stopped gives its slot back" test "$(($(date +%s) - t0))" -lt 3
+rc=0
+GODOT_SLOTS=off GODOT=true perl -e 'alarm 5; exec @ARGV' "$work/tools/headless.sh" 60 one 2>/dev/null || rc=$?
+check "a GODOT_SLOTS that is no number is refused, not waited on ($rc)" test "$rc" -eq 2
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"

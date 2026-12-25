@@ -5,8 +5,8 @@
 #
 # RIDE_JOBS, TRACE_JOBS and ORDER_JOBS each cap one command, so three worktrees at 4 each can run 12 Godots of 2 to 3 GB,
 # and the Mac swaps. Every Godot started here first takes one of the machine's slots, which every worktree shares: a lock on
-# a file in the repository's .git/godot-slots, one slot for each 4.5 GB of memory (4 on an 18 GB Mac). The lock is the
-# process's own, so it goes when Godot ends, however it ends. The timeout starts once the slot is taken.
+# a file in the repository's .git/godot-slots, one slot for each 4.5 GB of memory (4 on an 18 GB Mac). The lock goes
+# when Godot and anything it started have ended, however they end. The timeout starts once the slot is taken.
 # GODOT_SLOTS sets another number, and GODOT_SLOTS=0 takes none. Windows takes none unless it is set.
 set -eu
 
@@ -21,32 +21,49 @@ case $threads in *[!0-9]*|0?*) echo "RIDE_THREADS must be 0 or a positive intege
 if [ -z "${GODOT_SLOTS:-}" ]; then
 	case $(uname -s) in
 	Darwin) bytes=$(sysctl -n hw.memsize 2>/dev/null || echo 0) ;;
-	Linux) bytes=$(awk '/^MemTotal/ { printf "%.0f", $2 * 1024 }' /proc/meminfo) ;;
+	Linux) bytes=$(awk '/^MemTotal/ { printf "%.0f", $2 * 1024 }' /proc/meminfo 2>/dev/null || echo 0) ;;
 	*) bytes= ;;
 	esac
 	GODOT_SLOTS=0
 	[ -z "$bytes" ] || GODOT_SLOTS=$((bytes / 4500000000))
 	[ -z "$bytes" ] || [ "$GODOT_SLOTS" -gt 0 ] || GODOT_SLOTS=1
 fi
-slots=$(git rev-parse --git-common-dir 2>/dev/null)/godot-slots || GODOT_SLOTS=0   # no repository, no slots to share
-[ "$GODOT_SLOTS" = 0 ] || mkdir -p "$slots" 2>/dev/null || GODOT_SLOTS=0
+case $GODOT_SLOTS in *[!0-9]*|0?*) echo "GODOT_SLOTS must be 0 or a positive integer without leading zeros" >&2; exit 2 ;; esac
 
-# Take a slot, then become what follows it. Perl's flock outlives the exec because $^F keeps the file open across it.
+# Take a slot, then become what follows it. Perl's flock outlives the exec because $^F keeps files up to 9 open across it.
+# A sandbox that can't write to .git can still lock a slot's file by reading it. With no slot to lock or wait for, run without.
 take='
 	use Fcntl ":flock";
+	use POSIX ();
 	my ($slots, $dir) = splice @ARGV, 0, 2;
-	$^F = 255;
+	$^F = 9;
 	my ($slot, $waited);
 	TAKE: while ($slots) {
+		my ($busy, $why);
 		for my $i (1 .. $slots) {
-			open my $file, ">>", "$dir/$i" or last TAKE;   # no lock to be had here: run without
-			if (flock $file, LOCK_EX | LOCK_NB) { $slot = $file; last TAKE }
+			my $file;
+			if ((open $file, ">>", "$dir/$i" or open $file, "<", "$dir/$i") and flock $file, LOCK_EX | LOCK_NB) {
+				POSIX::dup2(fileno $file, 9) if fileno $file > 9;   # where the cleanup below closes it
+				$slot = $file;
+				last TAKE;
+			}
+			$why = "$dir/$i: $!";
+			$busy ||= $!{EWOULDBLOCK};
+		}
+		unless ($busy) {
+			print STDERR "headless.sh: running without a Godot slot: $why\n";
+			last;
 		}
 		print STDERR "headless.sh: waiting for one of this machine\x27s $slots Godot slots\n" unless $waited++;
 		sleep 1;
 	}
 	exec @ARGV or die "headless.sh: $ARGV[0]: $!\n";'
 if [ "${HEADLESS_SLOT:-}" != taken ]; then
+	if ! slots=$(git rev-parse --git-common-dir 2>/dev/null)/godot-slots; then
+		[ "$GODOT_SLOTS" = 0 ] || [ ! -e .git ] || echo "headless.sh: running without a Godot slot: git can't read this checkout" >&2
+		GODOT_SLOTS=0
+	fi
+	[ "$GODOT_SLOTS" = 0 ] || mkdir -p "$slots" 2>/dev/null || true
 	HEADLESS_SLOT=taken exec perl -e "$take" "$GODOT_SLOTS" "$slots" "$PWD/tools/headless.sh" "$limit" "$@"
 fi
 unset HEADLESS_SLOT
@@ -78,4 +95,4 @@ elif [ -n "$tmp" ]; then
 fi
 
 # perl alarm: portable timeout on macOS without coreutils.
-exec perl -e 'alarm shift; exec @ARGV' "$limit" "$GODOT" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@"
+exec perl -e 'alarm shift; exec @ARGV or die "headless.sh: $ARGV[0]: $!\n"' "$limit" "$GODOT" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@"

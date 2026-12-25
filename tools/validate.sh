@@ -148,6 +148,7 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 		return 0
 	fi
 	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /' || true
+	sed -n 's/^headless.sh: /    &/p' "$log"   # its time holds any wait for a slot
 	echo "    $name in $secs s$(load_now)"
 }
 
@@ -234,6 +235,7 @@ judge_resort() { # judge_resort <name> <baseline> <seconds>: test_runs.gd exits 
 	fi
 	passed=$(grep -c ' PASS ' "$log" || true)
 	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /' || true
+	sed -n 's/^headless.sh: /    &/p' "$log"   # its time holds any wait for a slot
 	echo "    $passed/$total ride (baseline $want) in $secs s$(load_now)"
 	if [ "$passed" -lt "$want" ]; then
 		echo "validate: $name rode $passed/$total, under the baseline of $want" >&2
