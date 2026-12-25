@@ -3237,7 +3237,7 @@ had seen (task I6).
 
 **The heart still matters.** B1's standing sway is 40 to 63 mm rms at 50 m, about 1 mrad, which never misses
 a 0.5 m wide zombie. The rifles scale it up by 6.3 and by a further 30 % at maximum heart rate. Both are game
-values, set from this table (`test_survival.gd`), because the sway's own 1.6 times from rest to maximum can't
+values, set from this table (`test_survival.gd -- table`; the gate rides the two 30 m cells it checks), because the sway's own 1.6 times from rest to maximum can't
 span 90 % to 60 % alone. A hard push spoils the shot:
 
 | Heart rate, bpm | 10 m | 20 m | 30 m | 50 m | 70 m |
@@ -6051,8 +6051,8 @@ A player's second start, played through `ride.gd`'s own paths and compared on ev
 | A free-ride put-back | parts at the first tick, 1.20 m apart at most | the same on all 360 |
 | A bus trip, after a ride | the same on all 360: a new scene and a new rider | the same on all 360 |
 
-The gate keeps it so in two steps. `tools/ride_order.sh` rides the table's orders and fails on any tick hash that parts, in about 2 min
-at four rides at once. Those three runs are the ones that showed it, and the two before them leave different floors and speeds behind:
+The gate keeps it so in two steps. `tools/ride_order.sh` rides the table's orders and fails on any tick hash that parts. It loads three
+scenes a rider: each run rides first in one, which is the run alone, and after the big air and Red Square in the other two (five scenes before G20, for the same 12 comparisons). Those three runs are the ones that showed it, and the two before them leave different floors and speeds behind:
 the big air's level run-out and a 10° slope. On `main` 0 of its 12 orders match. `test_rider_physics.gd` rides a landing, a grind and,
 on the snowskate, a manual and a flick, leaves the rider on a slope, sets every other variable to something else, and calls `place()`
 beside a new rider. All must match but `driver`, `profile`, `figure` and `_figure_pose`, the engine must hold no contact, and the two
@@ -7364,7 +7364,7 @@ two runs can differ in the hash alone. `tools/ride_trace.sh compare <a> <b>` (`t
 moved run by run: pass or fail, time, falls, speed. It also lists the runs within 10 % of a limit in `<b>`, each margin
 that shrank by more than half from `<a>`, and any limit that changed between them (task I11; the margins are under
 Verification). `tools/ride_compare.py --margins <file or dir> ...` lists one ride's close runs, such as those in the
-results files `make rides` leaves in `game/` and `game/resorts/*/`. `tools/ride_order.sh <dir>` rides three runs alone and after two others, on skis
+results files `make rides` leaves in `game/` and `game/resorts/*/`. `tools/ride_order.sh <dir>` rides three runs first in a new scene and after two others, on skis
 and on the board, and fails if a run's tick hash parts in any order (What rode before a ride). `test_runs.gd`'s `--order` rides named runs
 in the order named, and `--trace-every 1` writes a trace row each tick, to find the tick two rides part at. `tools/merge_check.sh` tries this branch against
 origin's unmerged branches with `git merge-tree`, without touching a checkout; it asks git, not GitHub,

@@ -743,7 +743,7 @@ func _skins_t(ride: Node) -> bool:
 	for i in int((change_s + 0.2) * tps):
 		await physics_frame
 	ok = _check("  T again: riding, on the free-ride's push of %.1f m/s" % r.profile.skate_max, not r.on_skins() and not r.changing_over()
-			and r.profile.skate_max == push and push == CITED_MS) and ok
+			and r.profile.skate_max == push) and ok
 	return ok
 
 

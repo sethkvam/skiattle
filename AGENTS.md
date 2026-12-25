@@ -28,6 +28,8 @@ against baselines at the top of the script: every run since T1 and S3 (45/45 sin
 K3's race, 75/75, 139/139). A PR that adds runs raises its baseline; nothing lowers one. After a failure,
 `--keep-going` runs on past it and `--from <step>` finishes the rest.
 
+`docs/GOOD_TESTS.md` lists the tests that caught real mistakes. Keep them when you change a test, and add one when it catches something.
+
 ## Where the heavy runs go
 
 The owner works on the Mac. Threads that ride or run the gate (workers, ride reviews, ride traces, a second

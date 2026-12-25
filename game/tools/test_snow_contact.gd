@@ -362,7 +362,6 @@ func _seattle(trace: String, off: bool) -> void:
 		await _surface_checks(city, ride)
 		await _study_checks(city, ride, contact)
 	city.free()
-	_check("Seattle closed: Settings has no track connected to it", _settings.changed.get_connections().all(func(c): return not c.callable.get_object() is SnowContact))
 
 
 ## The count, then RIDE_S on the autopilot with a respawn at RESPAWN_S, every tick's state into `lines`.

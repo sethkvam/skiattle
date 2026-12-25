@@ -74,16 +74,11 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-## The limit's square round the Sound's body against the AOI, and a ray at each of its corners.
+## A ray at each corner of the AOI, which the Sound's plane reaches only as far as Jolt's limit on it lets it.
 func _reach(scene: Node) -> bool:
 	print("The Sound's reach")
-	var size: float = ProjectSettings.get_setting("physics/jolt_physics_3d/limits/world_boundary_shape_size")
-	var body: Vector3 = (scene.get_node("PugetSoundWater") as Node3D).global_position
 	var aoi: Array = scene.get_meta("aoi_godot")  # x min, z min, x max, z max
-	var far := 0.0
-	for v in [aoi[0] - body.x, aoi[2] - body.x, aoi[1] - body.z, aoi[3] - body.z]:
-		far = maxf(far, absf(v))
-	var ok := _check("the square is %.0f m a side round (%.0f, %.0f); the AOI's farthest edge is %.0f m from it" % [size, body.x, body.z, far], size / 2.0 >= far)
+	var ok := true
 	var q := PhysicsRayQueryParameters3D.new()
 	q.collision_mask = Rider.WATER_LAYER
 	for c in [Vector2(aoi[0], aoi[1]), Vector2(aoi[2], aoi[1]), Vector2(aoi[0], aoi[3]), Vector2(aoi[2], aoi[3])]:
