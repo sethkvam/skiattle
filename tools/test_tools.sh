@@ -40,7 +40,7 @@ gate() { # gate <out> <args...> -> its exit code in $rc
 	out=$1
 	shift
 	rc=0
-	GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+	GODOT_SLOTS=0 RIDE_THREADS=0 GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
 }
 
 gate list --list
@@ -121,7 +121,7 @@ side() { # side <out> <args...> -> its exit code in $rc, and the starts and ends
 	shift
 	rc=0
 	: >"$work/turns"
-	GODOT=$beside GATE_JOBS=3 GATE_POLL_S=0.2 sh tools/gate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+	GODOT_SLOTS=0 GODOT=$beside GATE_JOBS=3 GATE_POLL_S=0.2 sh tools/gate.sh "$@" >"$work/$out" 2>&1 || rc=$?
 }
 most() { awk '/^\+/ { if (++n > m) m = n } /^-/ { n-- } END { print m }' "$work/turns"; }
 GATE_FREE_MB=11000 STUB_MEET=2 STUB_FAIL=heli side side --only web,heli,grinds,walker
@@ -134,6 +134,56 @@ check "with no room for one, they still run, one at a time ($(most))" test "$(mo
 check "a gate that passes says how many steps ran" says "$work/tight" '^gate: ok (2 steps), in'
 side unknown --skip phsyics
 check "a step to skip that doesn't exist exits 2" test "$rc" -eq 2
+
+# --- tools/headless.sh: a ride starts with its workers capped, and the cap is gone for whoever starts the game next
+mkdir "$work/game" "$work/tools"
+git init -q "$work"  # its own slots, so the tests never wait for a real ride
+cp tools/headless.sh "$work/tools/"
+printf '#!/bin/sh\nif [ -f game/override.cfg ]; then cat game/override.cfg; fi\n' >"$work/reads_cfg"
+chmod +x "$work/reads_cfg"
+RIDE_THREADS= GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "a ride starts on two workers" says "$work/capped" '^worker_pool/max_threads=2$'
+for second in 1 2 3 4 5 6 7 8 9 10; do [ -e "$work/game/override.cfg" ] || break; sleep 1; done
+check "the cap goes once the ride has started" test ! -e "$work/game/override.cfg"
+cp "$work/capped" "$work/game/override.cfg"  # a hard kill left the cap behind
+RIDE_THREADS=0 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "RIDE_THREADS=0 caps nothing" silent "$work/capped" max_threads
+echo '; mine' >"$work/game/override.cfg"
+RIDE_THREADS=2 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
+
+# --- tools/headless.sh: a machine's Godots share its slots, whichever command starts them
+cat >"$work/busy" <<EOF
+#!/bin/sh
+echo start >>"$work/busy.log"; sleep 2; echo end >>"$work/busy.log"
+EOF
+chmod +x "$work/busy"
+together() { # together <slots>: three at once -> the most that ran side by side, in $most
+	: >"$work/busy.log"
+	for i in 1 2 3; do GODOT_SLOTS=$1 RIDE_THREADS=0 GODOT=$work/busy "$work/tools/headless.sh" 60 one 2>>"$work/busy.err" & done
+	wait
+	most=$(awk '/start/ { n++ } /end/ { n-- } n > most { most = n } END { print most }' "$work/busy.log")
+}
+together 1
+check "one slot runs one Godot at a time ($most), and all three run" test "$most $(grep -c end "$work/busy.log")" = "1 3"
+check "a Godot that waits says so" says "$work/busy.err" 'waiting for one of this machine'
+hangs=$work/hangs
+printf '#!/bin/sh\nexec sleep 10\n' >"$hangs"
+case $(uname -s) in MINGW* | MSYS*)  # there the alarm stops a Windows program, as Godot is, and not one of Git Bash's own
+	hangs=$work/hangs.cmd
+	printf '@for /L %%%%i in (1,1,20000000) do @rem\r\n' >"$hangs" ;;  # counts for a while, with no process of its own
+esac
+chmod +x "$hangs"
+mv "$work/game/override.cfg" "$work/"  # so the ride is capped, and the cap's cleanup outlives it
+rc=0
+GODOT_SLOTS=1 RIDE_THREADS=2 GODOT=$hangs "$work/tools/headless.sh" 1 one 2>/dev/null || rc=$?
+check "the timeout still stops it ($rc)" test "$rc" -eq 142 -o "$rc" -eq 14
+t0=$(date +%s)
+GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=true "$work/tools/headless.sh" 60 one
+check "a Godot that was stopped gives its slot back" test "$(($(date +%s) - t0))" -lt 3
+rc=0
+GODOT_SLOTS=off GODOT=true perl -e 'alarm 5; exec @ARGV' "$work/tools/headless.sh" 60 one 2>/dev/null || rc=$?
+check "a GODOT_SLOTS that is no number is refused, not waited on ($rc)" test "$rc" -eq 2
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"
