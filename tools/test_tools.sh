@@ -36,7 +36,7 @@ gate() { # gate <out> <args...> -> its exit code in $rc
 	out=$1
 	shift
 	rc=0
-	GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+	RIDE_THREADS=0 GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
 }
 
 gate list --list
@@ -96,20 +96,19 @@ gate ridefrom --from runs_crystal_snowboard
 check "--from starts no ride step before it" sh -c "! grep -q 'resorts/baker' '$work/calls' && grep -q 'resorts/crystal' '$work/calls'"
 
 # --- tools/headless.sh: a ride starts with its workers capped, and the cap is gone for whoever starts the game next
-if [ ! -e game/override.cfg ]; then
-	printf '#!/bin/sh\ncat game/override.cfg\n' >"$work/reads_cfg"
-	chmod +x "$work/reads_cfg"
-	GODOT=$work/reads_cfg tools/headless.sh 60 one >"$work/capped"
-	check "a ride starts on two workers" says "$work/capped" '^worker_pool/max_threads=2$'
-	sleep 7
-	check "the cap goes once the ride has started" test ! -e game/override.cfg
-	RIDE_THREADS=0 GODOT=$work/reads_cfg tools/headless.sh 60 one >"$work/capped" 2>&1 || true
-	check "RIDE_THREADS=0 caps nothing" silent "$work/capped" max_threads
-	echo '; mine' >game/override.cfg
-	GODOT=$work/reads_cfg tools/headless.sh 60 one >"$work/capped"
-	mv game/override.cfg "$work/"
-	check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
-fi
+mkdir "$work/game" "$work/tools"
+cp tools/headless.sh "$work/tools/"
+printf '#!/bin/sh\nif [ -f game/override.cfg ]; then cat game/override.cfg; fi\n' >"$work/reads_cfg"
+chmod +x "$work/reads_cfg"
+RIDE_THREADS= GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "a ride starts on two workers" says "$work/capped" '^worker_pool/max_threads=2$'
+sleep 7
+check "the cap goes once the ride has started" test ! -e "$work/game/override.cfg"
+RIDE_THREADS=0 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "RIDE_THREADS=0 caps nothing" silent "$work/capped" max_threads
+echo '; mine' >"$work/game/override.cfg"
+RIDE_THREADS=2 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"
