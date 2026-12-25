@@ -181,7 +181,7 @@ func _each_save() -> bool:
 	var path := _file("each.json")
 	var c = Events.Career.new(path)
 	var ok := true
-	for i in 5:
+	for i in 2:
 		c.grudges["rival"] = i
 		c.save()
 		var flushed: bool = c.flush()

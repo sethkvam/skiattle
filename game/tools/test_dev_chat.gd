@@ -91,7 +91,7 @@ func _run() -> void:
 	_check("the second try sent the same note, and there is one", ids.size() == 1 and asked[6] == inbox.path_join(ids[0]))
 	_check("t3-feedback gets the note, the commit played from and what to tell the agent", asked == PackedStringArray([
 			"send", "--project", "skiattle", "--agent", "Claude", "--note", asked[6], "--base", _sh("git rev-parse HEAD").strip_edges(),
-			"--title", "Game note", "--instructions", "Follow 'If a note started you' in docs/GAME_NOTES.md.", "--wait"]))
+			"--title", "Game note", "--instructions", _chat.INSTRUCTIONS, "--wait"]))
 	var dir: String = inbox.path_join(ids[0])
 	var note = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("note.json")))
 	_check("the note has its text and where the ride was", note is Dictionary and note.text == "was g`p" and note.game.map == "seattle"

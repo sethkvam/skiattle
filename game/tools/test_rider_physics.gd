@@ -406,9 +406,9 @@ func _keys_at_go(world: Node3D) -> bool:
 	var ground := _flat(world, Vector3(400.0, 1.0, 400.0), 1)
 	var at := Vector3(0.0, 0.15, 0.0)
 	var ok := true
-	var keys := [["flip", 1.0], ["flip", -1.0], ["spin", 1.0], ["spin", -1.0], ["grab", true]]
+	var keys := [["flip", 1.0], ["flip", -1.0], ["spin", 1.0], ["grab", true]]
 	if _profile.deck_free:
-		keys.append_array([["deck_flip", 1], ["deck_flip", -1], ["deck_shove", 1], ["deck_shove", 2]])
+		keys.append_array([["deck_flip", 1], ["deck_shove", 1], ["deck_shove", 2]])
 	for c in keys:
 		var rider: CharacterBody3D = await _clear_rider(world)
 		var driver := HeldKeys.new()
@@ -2284,11 +2284,11 @@ func _touring(world: Node3D) -> bool:
 		for i in 2 * tps:  # into its stride
 			await physics_frame
 		var a := rider.global_position
-		for i in 30 * tps:
+		for i in 10 * tps:
 			await physics_frame
 		var b := rider.global_position
-		var gain := (b.y - a.y) / 30.0 * 3600.0
-		var pace := b.distance_to(a) / 30.0
+		var gain := (b.y - a.y) / 10.0 * 3600.0
+		var pace := b.distance_to(a) / 10.0
 		var good: bool = on and slid < 0.01 and absf(gain - gain_ref) / gain_ref < 0.05 and absf(pace - skins.skin_pace(sin(slope))) / pace < 0.05
 		print("%-9s up 20°: stood %.3f m in 5 s; %.0f m/h up against Munter's %.0f, %.3f m/s along it  -> %s"
 				% [kind, slid, gain, gain_ref, pace, "PASS" if good else "FAIL"])

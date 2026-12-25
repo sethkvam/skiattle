@@ -122,7 +122,7 @@ When the desktop is offline, the thread runs on the Mac, capped: `RIDE_JOBS=4` f
 `make rides`, at most `TRACE_JOBS=4` for `tools/ride_trace.sh` (AGENTS.md, "Where the heavy runs go"). The
 worker's message and the review brief below carry the cap, so a thread that ends up on the Mac follows it. The
 nightly gate stays on the Mac, since it tests the main checkout every PR's gate is cloned from, and runs with
-`RIDE_JOBS=4` too.
+`GATE_JOBS=4`.
 
 ## The worker's message
 
@@ -146,13 +146,13 @@ nightly gate stays on the Mac, since it tests the main checkout every PR's gate 
 
 A PR runs `tools/validate.sh quick` and the tests for what it touched, and the full ride runs only when it
 can move a ride (AGENTS.md, "The gate"); since 2026-11-11 nobody runs the whole gate on a PR, or again after
-merging `main`. The whole gate (about 25 min since G10) runs once a night on `main` instead. The first tick inside
+merging `main`. The whole gate (`tools/gate.sh`, which runs the steps of `tools/validate.sh` side by side since G20) runs once a night on `main` instead. The first tick inside
 `hours` whose `tools/tick.sh built` passes launches it (step 5): title `Night: gate <date>`, a new worktree from
 `main` on the branch `night/gate-<date>`, `modelSelection` from `worker_model`, and this message:
 
 > You run tonight's full gate on `main` in this worktree. Run `tools/link_main_data.sh`, then
-> `RIDE_JOBS=4 tools/validate.sh --keep-going` in the background and wait for it with `t3_background_wait`. If it ends
-> `validate: ok (all)`, reply with that line and stop. If it fails, look first for a task already filed for it:
+> `GATE_JOBS=4 tools/gate.sh` in the background and wait for it with `t3_background_wait`. If it ends
+> `gate: ok`, reply with that line and stop. If it fails, look first for a task already filed for it:
 > an open `tasks/G*-the-nightly-gate-failed-on-*.md` on `main`, or one in an open PR titled `File G<n>: the
 > nightly gate failed on <date>` (`pull_request_list`, state open; read its file with `git show
 > origin/<branch>:tasks/<file>`), whose **Task** names the same failed steps. Only open PRs count, not branches.

@@ -1,12 +1,13 @@
 #!/bin/sh
 # Verify that ride physics results do not depend on which run rode immediately before.
 #
-#   tools/ride_order.sh <dir>     Run isolated and ordered traces into <dir> and compare them.
+#   tools/ride_order.sh <dir>     Ride the orders into <dir> as traces and compare them.
 #
-# Rides High Point, Interlaken, and Kinnear Park on skis and snowboard, both alone in a
-# fresh scene and immediately after Lumen Field big air and Red Square. Every tick's rider
-# state is hashed into a SHA-256 digest, and every ordered ride must match its standalone
-# hash and result. Set ORDER_JOBS to tune parallelism (default 4).
+# Rides High Point, Interlaken, and Kinnear Park on skis and snowboard, each first in a
+# fresh scene and, in the scenes the other two are first in, immediately after Lumen Field
+# big air and after Red Square. Every tick's rider state is hashed into a SHA-256 digest, and
+# every later ride must match the hash and result of the one that rode first. Three scenes a
+# rider give all of it. Set ORDER_JOBS to tune parallelism (default 4).
 #
 # Scope note: the two preceding runs exercise leftover floor contacts and velocity, not
 # grinds, wall rides, webs, or skins change-overs (covered by test_rider_physics.gd).
@@ -35,11 +36,9 @@ case ${1:-} in
 one) # one <dir> <rider> <list>: what the step runs for each pair
 	dir=$2 rider=$3 list=$4
 	case $list in
-	alone_high) set -- "$high" ;;
-	alone_ravine) set -- "$ravine" ;;
-	alone_kinnear) set -- "$kinnear" ;;
-	after_lumen) set -- "$lumen" "$high" "$lumen" "$ravine" "$lumen" "$kinnear" ;;
-	after_red) set -- "$red" "$high" "$red" "$ravine" "$red" "$kinnear" ;;
+	from_high) set -- "$high" "$lumen" "$ravine" "$red" "$kinnear" ;;
+	from_ravine) set -- "$ravine" "$lumen" "$kinnear" "$red" "$high" ;;
+	from_kinnear) set -- "$kinnear" "$lumen" "$high" "$red" "$ravine" ;;
 	*)
 		echo "ride_order: no list $list" >&2
 		exit 255
@@ -64,7 +63,7 @@ one) # one <dir> <rider> <list>: what the step runs for each pair
 	case $dir in /*) ;; *) dir="$PWD/$dir" ;; esac
 	t0=$(date +%s)
 	for rider in ski snowboard; do
-		for list in alone_high alone_ravine alone_kinnear after_lumen after_red; do
+		for list in from_high from_ravine from_kinnear; do
 			echo "$rider $list"
 		done
 	done | xargs -P "${ORDER_JOBS:-4}" -L 1 sh "$self" one "$dir"

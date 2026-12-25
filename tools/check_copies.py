@@ -115,7 +115,7 @@ def game_files(root, spec):
     if not spec.endswith(".tres"):
         return [spec]
     paths = sorted(glob.glob(os.path.join(root, spec)))
-    return [os.path.relpath(p, root) for p in paths if not os.path.basename(p).endswith("_skins.tres")]
+    return [os.path.relpath(p, root).replace(os.sep, "/") for p in paths if not os.path.basename(p).endswith("_skins.tres")]
 
 
 def main():

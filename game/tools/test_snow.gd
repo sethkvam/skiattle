@@ -157,32 +157,32 @@ func _terrain_checks() -> String:
 	var surface := SnowSurface.attach(map)
 	_check("dressed: the map's material, with one of each include", surface.is_dressed() and terrain.material == own
 			and _includes(terrain.material) == [1, 1] and _param(terrain.material, "bias_distance") == 321.0)
-	_check("attached again: the same surface", SnowSurface.attach(map) == surface and map.get_child_count() == 2)
+	_check("attached again: the same surface", SnowSurface.attach(map) == surface and map.get_children().filter(func(c: Node) -> bool: return c.get_script() == SnowSurface).size() == 1)
 
 	surface.set_light_params({"pr_sss": Color(1, 0, 0), "pr_snow_scale": 0.5, "pr_everywhere": 0.25})
 	_check("day puts back the tint a light changed and leaves the scale and the study's setting alone", surface.apply_light("day")
 			and _param(terrain.material, "pr_sss") == SnowSurface.PARAMS.pr_sss and _param(terrain.material, "pr_snow_scale") == 0.5
 			and _param(terrain.material, "pr_everywhere") == 0.25 and surface.params.pr_sss == SnowSurface.PARAMS.pr_sss)
 	surface.set_light_params({"pr_snow_scale": 1.0, "pr_everywhere": 0.0})
-	_check("dusk, then day: the glints come back", surface.apply_light("dusk") and _param(terrain.material, "pr_glint") == 0.07
+	_check("dusk, then day: the glints come back", surface.apply_light("dusk") and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS.dusk.pr_glint
 			and surface.apply_light("day") and _param(terrain.material, "pr_glint") == 1.0)
-	_check("overcast: fewer glints", surface.apply_light("overcast") and _param(terrain.material, "pr_glint") == 0.1)
+	_check("overcast: fewer glints", surface.apply_light("overcast") and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS.overcast.pr_glint)
 	_check("a light or parameter it doesn't know changes nothing", not surface.apply_light("noon")
-			and not _sets(surface, {"pr_nonsense": 1.0}) and _param(terrain.material, "pr_glint") == 0.1)
+			and not _sets(surface, {"pr_nonsense": 1.0}) and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS.overcast.pr_glint)
 	var winter := Winter.new()
 	map.add_child(winter)
 	await winter._snow(map, "dusk")
 	_check("the V3 study dresses every pixel of the same surface", _param(terrain.material, "pr_everywhere") == 1.0
-			and is_equal_approx(_param(terrain.material, "pr_glint"), 0.07) and _includes(terrain.material) == [1, 1])
+			and is_equal_approx(_param(terrain.material, "pr_glint"), SnowSurface.LIGHTS.dusk.pr_glint) and _includes(terrain.material) == [1, 1])
 	winter.free()
 	_check("and leaves it as it was", _param(terrain.material, "pr_everywhere") == 0.0
-			and _param(terrain.material, "pr_glint") == 0.1)
+			and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS.overcast.pr_glint)
 
 	map.remove_child(surface)
 	_check("removed: the map's own material, as it was", not surface.is_dressed() and terrain.material == own and _state(own) == before)
 	map.add_child(surface)
 	_check("added again: one of each include, the light kept", _includes(terrain.material) == [1, 1]
-			and _param(terrain.material, "pr_glint") == 0.1)
+			and _param(terrain.material, "pr_glint") == SnowSurface.LIGHTS.overcast.pr_glint)
 	surface.free()
 	_check("freed: the map's own material, as it was", terrain.material == own and _state(own) == before)
 	own.shader_override_enabled = true

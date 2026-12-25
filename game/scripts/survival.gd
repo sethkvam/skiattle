@@ -102,7 +102,7 @@ const LEVEL_MAX := 5
 ## Aim. B1's standing sway is 40 to 63 mm rms at 50 m (about 1 mrad), which never misses a 0.5 m wide
 ## zombie. AIM_SCALE scales it up for shooting on the move, and AIM_HEART adds to it with the heart rate,
 ## because the sway's own 1.6 from rest to maximum can't span the table on its own. They are set from the
-## table test_survival.gd prints: about 90 % at rest and about 60 % at maximum, on a walker at 30 m.
+## table test_survival.gd prints with `-- table`: about 90 % at rest and about 60 % at maximum, on a walker at 30 m.
 const AIM_SCALE := 6.3
 const AIM_HEART := 0.3
 const MUZZLE_Y := 1.4

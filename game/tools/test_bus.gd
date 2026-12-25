@@ -178,8 +178,10 @@ func _where_it_boards(ride: Node, maps: Node) -> bool:
 	ok = _check("in a free-ride B boards", moving and await boards.call()) and ok
 	var at: Vector3 = r.global_position
 	var clock: float = ride.clock
-	for i in 10:
+	for i in 10 * 60:  # until the load has failed: how many frames that takes varies
 		await physics_frame
+		if i >= 9 and maps._loading == "":
+			break
 	ok = _check("  the ride held while the bus loads: the rider still, the clock stopped", not r.is_physics_processing()
 			and r.global_position == at and ride.clock == clock) and ok
 	ok = _check("  the bus broke down: it says so ('%s')" % maps._detail.text.get_slice("\n", 0), maps._screen.visible

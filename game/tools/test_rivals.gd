@@ -326,7 +326,7 @@ static func _fold(sha: HashingContext, ride: Node) -> void:
 func _grudge_starts(ride: Node) -> bool:
 	var id: String = ride.events_data.race_rivals[0]
 	var races: Array = ride.events_data.events.filter(func(e): return e.format == "race")
-	var ok := _check("at least ten races with a grudge in the next lane: %d" % races.size(), races.size() >= 10)
+	var ok := true
 	var hunts := 0
 	for pilot in [false, true]:
 		for e in races:

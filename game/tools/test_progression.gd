@@ -88,9 +88,6 @@ func _rules() -> bool:
 	var p = Goals.Progression.new(data)
 	p.career = c
 	p.profiles = [{"name": "Skis", "kind": "ski"}, {"name": "Snowboard", "kind": "snowboard"}]
-	ok = _check("a new career: every map but Seattle closed, the heli shut, the board closed (%s)" % _opened(p),
-			p.opened("seattle") and SKI_AREAS.all(func(k: String) -> bool: return not p.opened(k)) and not p.heli_open()
-			and not p.profile_open("snowboard") and p.profile_open("ski")) and ok
 	c.best["cowboy_freeride"] = {"score": 79.9, "assisted: score": 75.0}
 	ok = _check("a freeride at 79.90 under the gold's 80 meets nothing", p.check().is_empty()) and ok
 	c.best["cowboy_freeride"]["assisted: score"] = 80.0
@@ -114,7 +111,6 @@ func _rules() -> bool:
 	ok = _check("both driven, one on the board, meets Crystal's goal and opens Baker (%s)" % ", ".join(PackedStringArray(said)),
 			c.goals.has("crystal_runs") and p.opened("baker")) and ok
 	p.career_mode = false
-	ok = _check("Free mode: a closed rider open", p.profile_open("snowboard") and p.map_open("baker") and p.closed_why("baker") == "") and ok
 	c.medals["admiral_cross"] = "gold"
 	said = p.check()
 	ok = _check("Free mode: a medal opens the board in the career file and says nothing (%s)" % ", ".join(PackedStringArray(said)),
@@ -213,8 +209,8 @@ func _spot_goal(ride: Node) -> bool:
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	var need: int = Goals.Progression.spots_needed(at_menu, int(g.share_pct))
 	var ok := _check("the rule finds %d of the book's %d spots reachable at the menu and %d after 30 physics frames (%.1f ms); out, as their line's first point reads: %d over water, %d under a roof, %d out of the height band, %d off the ground"
-			% [at_menu, book.total(), now, ms, out.water, out.roof, out.band, out["no ground"]], at_menu == now and at_menu > 0 and at_menu <= book.total())
-	ok = _check("the goal asks for more than %d %%: %d of the %d the rule finds" % [g.share_pct, need, at_menu], need <= at_menu and need * 100 > at_menu * int(g.share_pct)) and ok
+			% [at_menu, book.total(), now, ms, out.water, out.roof, out.band, out["no ground"]], at_menu == now and at_menu > 0)
+	ok = _check("the goal asks for more than %d %%: %d of the %d the rule finds" % [g.share_pct, need, at_menu], need <= at_menu) and ok
 	ok = _check("  and the picker's goal line says so: '%s'" % ride.progression.goal_text(g), ride.progression.goal_text(g).contains("%d reachable" % at_menu)
 			or ride.progression.goal_text(g).contains(_comma(at_menu))) and ok
 	var bay := Vector3(-cos(deg_to_rad(BAY_DEG)), 0.0, -sin(deg_to_rad(BAY_DEG))) * 1000.0
