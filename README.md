@@ -7358,7 +7358,13 @@ by 4 GB at most, and never past the system drive's last 8 GB. It leaves 1.5 GB f
 that hold a cost to the wall clock or race in real time (`net`, `web`, `survival_budget`) ride at the end, one at a time
 with nothing beside them. `--plan` prints the order and the needs, `--skip net` leaves out a step the machine can't hold,
 and a step added to `validate.sh` is picked up by itself, as one that loads Seattle.
-@@NUMBERS@@
+
+On the Windows desktop, without `net`, `main` at 54cbd2c took 2,809 to 3,025 s (median 2,904 of nine runs, 2026-12-24 and
+25), in hand-made groups of two or three maps. This script took 2,176, 2,267 and 2,419 s, with the machine's other
+programs holding 3 to 4 GB more than on the quietest run, and every ride on every map came out the same. The time left is
+Seattle's: about 4,000 s of steps that load it, on the two lanes 24 GB holds. Known limits: with room for only one
+Seattle it is slower than the old groups (3,530 s in one run of an earlier memory rule), it hasn't been timed on the Mac,
+and there each step also takes one of the machine's Godot slots (below).
 
 The gate's ride steps, `ride_trace.sh` and `ride_order.sh` use two workers (`tools/headless.sh`). Godot normally starts
 one for every core. Jolt wakes them on every physics tick for one rider, so most of their time went to waiting on
