@@ -127,8 +127,8 @@ rides: ## quick, then the city's and the ski areas' rides on skis and the board,
 	tools/validate.sh quick
 	tools/validate.sh --only physics,city_runs_ski,city_runs_snowboard,start_check,ride_order,runs_baker_ski,runs_stevens_ski,runs_crystal_ski,runs_baker_snowboard,runs_stevens_snowboard,runs_crystal_snowboard
 
-gate: ## tools/validate.sh: the full gate (about 25 min), run once a night on main
-	tools/validate.sh
+gate: ## tools/gate.sh: the full gate, its steps side by side, run once a night on main
+	tools/gate.sh
 
 gate-city: ## tools/validate.sh city: quick, plus the city's runs, features and events
 	tools/validate.sh city

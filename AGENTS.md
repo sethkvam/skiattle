@@ -20,7 +20,7 @@ are working from (`tasks/`) before anything else.
 - **Docs, task files and comment-only changes** run nothing.
 - **After merging `main` into a branch,** run nothing again.
 
-The full gate (`tools/validate.sh`, about 25 min) runs once a night on `main` (`docs/OVERNIGHT.md`, "The
+The full gate (`tools/gate.sh`, every step of `tools/validate.sh` side by side as memory allows) runs once a night on `main` (`docs/OVERNIGHT.md`, "The
 nightly gate"), and a failure files a task naming that day's merges. Run it yourself only when asked.
 
 Every Godot step runs under a timeout and fails on any Godot script error in its log. The ski areas pass

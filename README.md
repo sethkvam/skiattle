@@ -7324,8 +7324,8 @@ it `r20_lidar.py`: Baker's stream 24.1 min, Crystal from its flight lines on dis
 stream 6.2; Baker alone took 17.2 min, its stream 15.7). `make city` does the same for the city,
 and `make rebuild` runs both. `AREAS=crystal` (or `AREAS="baker stevens"`) limits the ski-area
 steps to those areas, and `FROM=51` or `FROM=r48` starts `make city` or `make resorts` at that step
-and runs every step after it (`tools/pipeline.sh` holds both lists; `--dry-run` prints them). `make quick` and
-`make gate` run `tools/validate.sh`, and `make runs
+and runs every step after it (`tools/pipeline.sh` holds both lists; `--dry-run` prints them). `make quick` runs
+`tools/validate.sh quick`, `make gate` runs `tools/gate.sh`, and `make runs
 AREA=crystal RIDER=snowboard` rides one area's runs (`RUNS='"pickhandle ridge"'` rides only those,
 with a trace each second). `tools/validate.sh --list` names the gate's steps; `--keep-going` runs on past a
 failure and names each step that failed, `--from <step>` and `--only <step>` run part of it, and each
