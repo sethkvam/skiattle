@@ -30,5 +30,6 @@ logs were already gone, so a test that isn't here hasn't been shown to be useles
 | `test_visual_cells.gd` | `starts with no position`, a cell the provider no longer has | two faults in the cell manager (V12) |
 | `test_one_look.gd` | no cell built twice, the order things fade in | cells rebuilt on the way, and small props that faded in before large ones (V8) |
 | `test_city_light.gd` | a light that leaves puts the sun back | the shared environment left changed after a light went |
+| `test_sound.gd` | `the screen, open, fits the window` | four new settings rows that pushed the settings screen to 1,041 px, past its 960 (on `main` since V19) |
 | `test_street_sites.py` | the roof the ground buries | sites on walls under the ground (V14) |
 | `capture.gd -- --riders` | it runs | a script error when settings were applied before the map was ready |
