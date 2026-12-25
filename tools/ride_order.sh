@@ -47,7 +47,8 @@ one) # one <dir> <rider> <list>: what the step runs for each pair
 	esac
 	base="$dir/${rider}_$list"
 	t0=$(date +%s)
-	perl -e 'alarm shift; exec @ARGV' "${ORDER_LIMIT:-600}" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
+	: >"$base.trace"  # A failed launch must not inherit a previous trace's done line.
+	GODOT=$godot tools/headless.sh "${ORDER_LIMIT:-600}" \
 		--script res://tools/test_runs.gd -- --rider "$rider" --trace "$base.trace" --out "$base.json" --order "$@" >"$base.log" 2>&1 || true
 	if tail -1 "$base.trace" 2>/dev/null | grep -q '^done ' && ! grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$base.log"; then
 		echo "$rider $list: $(tail -1 "$base.trace") in $(($(date +%s) - t0)) s"

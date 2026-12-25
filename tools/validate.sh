@@ -174,7 +174,7 @@ ride_cmd() { # ride_cmd <name>: rides one ride step into its log
 	esac
 	n=$1
 	shift
-	perl -e 'alarm shift; exec @ARGV' "$(ride_limit "$n")" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
+	GODOT=$godot tools/headless.sh "$(ride_limit "$n")" \
 		--script res://tools/test_runs.gd -- "$@" >"$logdir/$n.log" 2>&1
 }
 

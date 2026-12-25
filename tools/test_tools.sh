@@ -36,7 +36,7 @@ gate() { # gate <out> <args...> -> its exit code in $rc
 	out=$1
 	shift
 	rc=0
-	GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+	RIDE_THREADS=0 GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
 }
 
 gate list --list
@@ -94,6 +94,22 @@ check "the ride steps beside it still pass" says "$work/ridefail" '200/200 ride 
 : >"$work/calls"
 gate ridefrom --from runs_crystal_snowboard
 check "--from starts no ride step before it" sh -c "! grep -q 'resorts/baker' '$work/calls' && grep -q 'resorts/crystal' '$work/calls'"
+
+# --- tools/headless.sh: a ride starts with its workers capped, and the cap is gone for whoever starts the game next
+mkdir "$work/game" "$work/tools"
+cp tools/headless.sh "$work/tools/"
+printf '#!/bin/sh\nif [ -f game/override.cfg ]; then cat game/override.cfg; fi\n' >"$work/reads_cfg"
+chmod +x "$work/reads_cfg"
+RIDE_THREADS= GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "a ride starts on two workers" says "$work/capped" '^worker_pool/max_threads=2$'
+for second in 1 2 3 4 5 6 7 8 9 10; do [ -e "$work/game/override.cfg" ] || break; sleep 1; done
+check "the cap goes once the ride has started" test ! -e "$work/game/override.cfg"
+cp "$work/capped" "$work/game/override.cfg"  # a hard kill left the cap behind
+RIDE_THREADS=0 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "RIDE_THREADS=0 caps nothing" silent "$work/capped" max_threads
+echo '; mine' >"$work/game/override.cfg"
+RIDE_THREADS=2 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"
