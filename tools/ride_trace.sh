@@ -28,6 +28,7 @@ one) # one <dir> <area> <rider>: what record runs for each pair
 	log="$dir/${area}_$rider.log"
 	if [ "$area" = city ]; then scene=; else scene="--scene res://resorts/$area/$area.tscn"; fi
 	t0=$(date +%s)
+	: >"$file"  # A failed launch must not inherit a previous trace's done line.
 	# shellcheck disable=SC2086
 	GODOT=$godot tools/headless.sh "${TRACE_LIMIT:-5400}" \
 		--script res://tools/test_runs.gd -- $scene --rider "$rider" --trace "$file" >"$log" 2>&1 || true
