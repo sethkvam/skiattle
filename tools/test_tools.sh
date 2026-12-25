@@ -102,8 +102,9 @@ printf '#!/bin/sh\nif [ -f game/override.cfg ]; then cat game/override.cfg; fi\n
 chmod +x "$work/reads_cfg"
 RIDE_THREADS= GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
 check "a ride starts on two workers" says "$work/capped" '^worker_pool/max_threads=2$'
-sleep 7
+for second in 1 2 3 4 5 6 7 8 9 10; do [ -e "$work/game/override.cfg" ] || break; sleep 1; done
 check "the cap goes once the ride has started" test ! -e "$work/game/override.cfg"
+cp "$work/capped" "$work/game/override.cfg"  # a hard kill left the cap behind
 RIDE_THREADS=0 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
 check "RIDE_THREADS=0 caps nothing" silent "$work/capped" max_threads
 echo '; mine' >"$work/game/override.cfg"
