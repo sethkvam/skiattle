@@ -7351,8 +7351,9 @@ the last whole gate before (on the audit's branch, merged as #114, 2026-11-10).
 **The full gate side by side (G20).** `tools/gate.sh` runs every step of `validate.sh`, each in a `validate.sh` of its own,
 as many at once as memory allows. Seattle is what holds a gate up: a Godot with Seattle loaded peaks at 3.6 to 3.8 GB
 and one with a ski area at 0.5 to 0.7 GB (measured on the desktop, 2026-12-24). So the script knows each step's need,
-and starts a step when that need is free by two counts: what was free before the gate, less what the running steps need at
-their peaks, and what the machine reads now. It leaves 1.5 GB for everyone else. `GATE_JOBS` caps the steps at once
+and starts a step when that need is free by two counts: what the machine reads now, and what everyone else leaves the gate (the
+least of the last minute), less what the running steps need at their peaks. On Windows it counts on the page file growing
+by 4 GB at most, and never past the system drive's last 8 GB. It leaves 1.5 GB for everyone else. `GATE_JOBS` caps the steps at once
 (default a third of the cores), the longest start first, and a step that reads another's files rides with it. The steps
 that hold a cost to the wall clock or race in real time (`net`, `web`, `survival_budget`) ride at the end, one at a time
 with nothing beside them. `--plan` prints the order and the needs, `--skip net` leaves out a step the machine can't hold,

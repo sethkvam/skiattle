@@ -145,7 +145,7 @@ class Check:
                 dest = re.search(r"^dest_files=\[(.*)\]$", read_text(rel), re.M)
                 made = re.findall(r'"res://([^"]+)"', dest.group(1)) if dest else []
                 if not all(os.path.exists(os.path.join(game, p)) for p in made):
-                    missing.append(rel.removesuffix(".import"))
+                    missing.append(rel.removesuffix(".import").replace(os.sep, "/"))
         if missing:
             more = f" and {len(missing) - 1} more" if len(missing) > 1 else ""
             self.lines.append(f"{min(missing)}{more} not imported by Godot: rebuild with make import")
