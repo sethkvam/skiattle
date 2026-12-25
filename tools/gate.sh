@@ -33,7 +33,7 @@ need_mb() { # need_mb <unit>: its peak memory, measured on the desktop on 2026-1
 	*) echo 3800 ;;
 	esac
 }
-SPARE_MB=3000  # left free for whoever else uses the machine: with 2000 the desktop dipped to 0.5 GB while a map loaded
+SPARE_MB=1500  # left free for whoever else uses the machine
 LOAD_S=40      # a unit this young may still be loading its map, so its need counts beside what the machine reads as used
 
 skip= only= plan=0
@@ -75,10 +75,7 @@ if [ "$plan" = 1 ]; then
 fi
 
 free_mb() { # the memory a new process can have without pushing the others to disk
-	if [ -n "${GATE_FREE_MB:-}" ]; then
-		echo $((GATE_FREE_MB - held))
-		return
-	fi
+	[ -z "${GATE_FREE_MB:-}" ] || { echo "$GATE_FREE_MB"; return; }
 	case $(uname -s) in
 	Darwin) vm_stat | awk '/page size of/ { size = $8 } /^Pages (free|inactive|speculative|purgeable)/ { n += $NF } END { printf "%d\n", n * size / 1048576 }' ;;
 	Linux) awk '/^MemAvailable/ { printf "%d\n", $2 / 1024 }' /proc/meminfo ;;
@@ -94,12 +91,14 @@ cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 6)
 jobs=${GATE_JOBS:-$((cores / 3 > 2 ? cores / 3 : 2))}
 export ORDER_JOBS=1   # ride_order's six Seattles one after another: need_mb counts one
 out=$(mktemp -d "${TMPDIR:-/tmp}/skiattle-gate.XXXXXX")
+at_first=$(free_mb)   # before any unit holds some
+at_first=${at_first:-0}
 started=$(date +%s)
 total=$(printf '%s\n' "$units" | tr ',' '\n' | wc -l | tr -d ' ')
-echo "gate: $total steps, $jobs units at once at most, logs: $out"
+echo "gate: $total steps, $jobs units at once at most, $at_first MB free, logs: $out"
 trap 'trap - TERM; echo "gate: stopped" >&2; kill 0; exit 130' INT TERM
 
-running= failed= held=0
+running= failed=
 collect() { # reports the units that ended, and counts what the rest hold: all they need, and what is still loading
 	now=$(date +%s) still= held=0 loading=0 count=0
 	for r in $running; do
@@ -127,7 +126,10 @@ start() { # start <unit>
 	) &
 	running="$running $1:$(date +%s)"
 }
-next() { # the first unit in line that fits now, into $pick: empty for none
+# A unit fits when its need is free by two counts: what was free at first, less what the running units need at their peaks
+# (ride_order gives a map back before it loads the next, and that memory isn't free for another), and what the machine
+# reads now, less the maps still loading (somebody else may have taken some).
+next() { # the first unit in line that fits, into $pick: empty for none
 	pick=
 	[ "$count" -gt 0 ] || { pick=${units%%[!a-z0-9_,]*}; return 0; }   # nothing else holds memory, so waiting frees none
 	[ "$count" -lt "$jobs" ] || return 0
@@ -135,8 +137,9 @@ next() { # the first unit in line that fits now, into $pick: empty for none
 	for u in $units; do
 		! is_alone "$u" || return 0
 		if [ -z "$room" ]; then
-			room=$(free_mb)
-			[ -n "${GATE_FREE_MB:-}" ] || room=$((${room:-0} - loading))
+			room=$((at_first - held)) now_free=$room
+			[ -n "${GATE_FREE_MB:-}" ] || { now_free=$(free_mb); now_free=$((${now_free:-0} - loading)); }
+			[ "$now_free" -ge "$room" ] || room=$now_free
 			room=$((room - SPARE_MB))
 		fi
 		[ "$(need_mb "$u")" -gt "$room" ] || { pick=$u; return 0; }
