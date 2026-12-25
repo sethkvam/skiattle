@@ -1,6 +1,6 @@
 #!/bin/sh
 # Integration test suite for CLI tools under tools/ (runs without Godot or map data; needs .tools/env).
-# Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
+# Covers validate.sh, gate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
 # check_copies.py, v3_compare.py and the pipeline's building_id.py and 57_street_sites.py using synthetic fixtures and
 # a stub Godot binary.
 set -eu
@@ -98,6 +98,42 @@ check "the ride steps beside it still pass" says "$work/ridefail" "200/200 ride 
 : >"$work/calls"
 gate ridefrom --from runs_crystal_snowboard
 check "--from starts no ride step before it" sh -c "! grep -q 'resorts/baker' '$work/calls' && grep -q 'resorts/crystal' '$work/calls'"
+
+# --- tools/gate.sh: the same steps side by side, against a Godot that logs when each script starts and ends. Every script
+# waits (up to 30 s) until STUB_MEET of them have started, so "side by side" is proved by the order and not by a clock.
+sh tools/gate.sh --plan >"$work/plan"
+cut -d' ' -f1 "$work/plan" | tr ',' '\n' | sort >"$work/planned"
+sort "$work/list" >"$work/listed"
+check "the gate plans every step of validate.sh, once" cmp "$work/planned" "$work/listed"
+beside=$work/beside
+cat >"$beside" <<EOF
+#!/bin/sh
+[ "\$1" != --version ] || { echo stub; exit 0; }
+n="\$*"; n=\${n#*tools/test_}; n=\${n%%.gd*}
+echo "+ \$n" >>"$work/turns"; i=0
+while [ \$i -lt 60 ] && [ "\$(grep -c '^+' "$work/turns")" -lt "\${STUB_MEET:-0}" ]; do sleep 0.5; i=\$((i + 1)); done
+echo "- \$n" >>"$work/turns"
+[ "\$n" != "\${STUB_FAIL:-none}" ]
+EOF
+chmod +x "$beside"
+side() { # side <out> <args...> -> its exit code in $rc, and the starts and ends in $work/turns
+	out=$1
+	shift
+	rc=0
+	: >"$work/turns"
+	GODOT=$beside GATE_JOBS=3 GATE_POLL_S=0.2 sh tools/gate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+}
+most() { awk '/^\+/ { if (++n > m) m = n } /^-/ { n-- } END { print m }' "$work/turns"; }
+GATE_FREE_MB=11000 STUB_MEET=2 STUB_FAIL=heli side side --only web,heli,grinds,walker
+check "11 GB holds two Seattles at once, and three slots don't make it three ($(most))" test "$(most)" -eq 2
+check "a step that times a budget rides after the rest, alone" test "$(tail -2 "$work/turns" | tr '\n' ' ')" = '+ web - web '
+check "a failed step fails the gate" test "$rc" -eq 1
+check "it is named, and only it" says "$work/side" '^gate: FAILED: heli, in'
+GATE_FREE_MB=1000 side tight --only grinds,walker
+check "with no room for one, they still run, one at a time ($(most))" test "$(most)" -eq 1
+check "a gate that passes says how many steps ran" says "$work/tight" '^gate: ok (2 steps), in'
+side unknown --skip phsyics
+check "a step to skip that doesn't exist exits 2" test "$rc" -eq 2
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"

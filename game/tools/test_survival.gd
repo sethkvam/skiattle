@@ -8,7 +8,8 @@
 #      every rider field unchanged by every upgrade; a ride trace with zombies equal to one without;
 #   5. a course ridden mid-event: checkpoints, a chest, no reset for leaving it, the shuttle, and the autopilot's
 #      one stop for it in the marker, on skis, the board and the snowskate;
-#   6. the cost of 300 zombies a tick, held to its budget (BUDGET_MS);
+#   6. with `-- budget`, and only then, the cost of 300 zombies a tick, held to its budget (BUDGET_MS): the gate's
+#      survival_budget step, which runs with nothing beside it;
 #   7. the event under the autopilot from its gate to its end, on skis and the board, into the career file.
 #   godot --headless --fixed-fps 60 --path game --script res://tools/test_survival.gd
 # The files it writes are in a scratch folder (tools/scratch.gd), never the player's.
@@ -110,7 +111,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	Scratch.saves()
-	if "budget" in OS.get_cmdline_user_args():  # -- budget: only the tick budget on the city, in about 20 s
+	if "budget" in OS.get_cmdline_user_args():  # -- budget: the tick budget on the city and nothing else, in about 20 s
 		var fine := await _budget_only()
 		print("survival: %s in %.1fs" % ["PASS" if fine else "FAIL", (Time.get_ticks_msec() - t0) / 1000.0])
 		quit(0 if fine else 1)
@@ -797,7 +798,6 @@ func _city() -> bool:
 				wet == 0 and roofed == 0 and r.spawns.size() > 0 and r.stats[place[2]] > 0) and ok
 	ok = _at_the_shore(world, alki, _water_y(space, alki.x - 80.0, alki.z)) and ok
 	ok = _real_wall(world, terrain) and ok
-	ok = _budget(terrain, space, Survival.sound_y(scene)) and ok  # the level as ride.gd gives its world
 	scene.queue_free()
 	await process_frame
 	return ok
@@ -809,7 +809,7 @@ func _budget_only() -> bool:
 		await physics_frame
 	var terrain: Node = scene.get_node("Terrain3D")
 	var space: PhysicsDirectSpaceState3D = scene.get_node("Ride").rider.get_world_3d().direct_space_state
-	var ok := _budget(terrain, space, Survival.sound_y(scene))
+	var ok := _budget(terrain, space, Survival.sound_y(scene))  # the level as ride.gd gives its world
 	scene.queue_free()
 	await process_frame
 	return ok
