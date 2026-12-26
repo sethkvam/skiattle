@@ -178,7 +178,11 @@ key() { python3 -I tools/ride_key.py --godot "${1:-4.7}" "$work/key"; }
 first=$(key)
 echo '[]' >"$work/key/game/ride_test_out_snowboard.json"
 echo x >"$work/key/game/.godot/editor/state.cfg"
-check "a ride's results leave the key" test "$(key)" = "$first"
+echo '; tools/headless.sh wrote this for a ride that is starting' | tee "$work/key/game/override.cfg" >"$work/key/game/override.cfg.aB3xYz"
+check "a ride's results and its worker cap leave the key" test "$(key)" = "$first"
+echo '; mine' >"$work/key/game/override.cfg"
+check "somebody's own override.cfg has another key" test "$(key)" != "$first"
+mv "$work/key/game/override.cfg" "$work/"
 check "another Godot has another key" test "$(key 4.8)" != "$first"
 echo b >"$work/key/game/scripts/rider.gd"
 check "an edited script has another key" test "$(key)" != "$first"

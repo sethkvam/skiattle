@@ -8,7 +8,8 @@ Usage:
 The key is a SHA-256 over the content of every file under game/, with Godot's version and the
 machine. That takes in the scripts, the profiles, the scenes, the terrain and Godot's imported
 meshes, whether or not git tracks them, so an edit nobody committed gets a key of its own. It
-leaves out only what a run writes: result files, captures, bench output and the editor's own state.
+leaves out only what a run writes: result files, captures, bench output, the editor's own state and
+the worker cap tools/headless.sh puts in override.cfg. An override.cfg of your own counts.
 
 --prune keeps the <keep> newest folders under <recordings> and removes the others.
 """
@@ -21,7 +22,17 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 SKIP_DIRS = {"captures", "bench"}
-SKIP_FILES = re.compile(r"(_out(_\w+)?\.json|\.uid|override\.cfg(\.\d+)?|\.DS_Store)$")
+SKIP_FILES = re.compile(r"(_out(_\w+)?\.json|\.uid|override\.cfg\.\w+|\.DS_Store)$")
+CAP_MARK = b"; tools/headless.sh wrote this"
+
+
+def is_cap(path):
+    """Tell whether an override.cfg is the launcher's, which it takes away again within seconds."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(len(CAP_MARK)) == CAP_MARK
+    except FileNotFoundError:
+        return True
 
 
 def files_of(game):
@@ -31,6 +42,8 @@ def files_of(game):
         rel = os.path.relpath(folder, game)
         if rel == ".godot":
             dirs[:], files = ["imported"], []
+        if rel == "." and "override.cfg" in files and is_cap(os.path.join(game, "override.cfg")):
+            files.remove("override.cfg")
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         found += [os.path.normpath(os.path.join(rel, f)) for f in files if not SKIP_FILES.search(f)]
     return sorted(found)
