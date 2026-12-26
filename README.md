@@ -7375,7 +7375,10 @@ of each task, kept in `tools/board.py`, so a new task needs one, and `verify` na
 `tools/ride_trace.sh record <dir>` rides every run on all three profiles (`TRACE_RIDERS="ski"` picks
 some) and writes a
 full-precision trace (each tick's rider state in a SHA-256, each second's to 17 digits; 22 min at a load of 27)
-and each ride's results. `tools/ride_trace.sh diff <a> <b>` compares two sets of traces, for a change that shouldn't
+and each ride's results. A recording is kept in `.git/ride-traces` under a key of every file it read
+(`tools/ride_key.py`: all of `game/`, imported meshes included, with Godot's version), so `main`'s "before" traces ride
+once for all the worktrees on that commit, and a reviewer's traces of an unchanged branch come from the worker's.
+`TRACE_CACHE=0` rides again. `tools/ride_trace.sh diff <a> <b>` compares two sets of traces, for a change that shouldn't
 move a ride, and shows each differing run's first differing second, field by field. A trace keeps one row a second, so
 two runs can differ in the hash alone. `tools/ride_trace.sh compare <a> <b>` (`tools/ride_compare.py`) lists what
 moved run by run: pass or fail, time, falls, speed. It also lists the runs within 10 % of a limit in `<b>`, each margin

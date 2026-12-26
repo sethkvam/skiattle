@@ -8,6 +8,10 @@
 # Each recorded area/profile pair writes <area>_<rider>.trace and copies its results to
 # <area>_<rider>.json. Set TRACE_JOBS for parallelism (default 3) and TRACE_RIDERS for
 # profiles (default "ski snowboard snowskate"). Requires generated scene data on disk.
+#
+# A ride is the same every time it rides the same files (task G10), so a recording is kept in the repository's
+# .git/ride-traces, under a key of everything it read (tools/ride_key.py), and any worktree with the same files
+# gets it back in a second. TRACE_CACHE=0 rides again, to test that very claim. The 20 newest keys are kept.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -26,6 +30,17 @@ one) # one <dir> <area> <rider>: what record runs for each pair
 	case $dir in /*) ;; *) dir="$root/$dir" ;; esac
 	file="$dir/${area}_$rider.trace"
 	log="$dir/${area}_$rider.log"
+	kept=
+	if [ -n "${TRACE_KEY:-}" ]; then
+		kept="$(git rev-parse --git-common-dir)/ride-traces/$TRACE_KEY/${area}_$rider"
+		if [ -e "$kept.json" ]; then # written last, so the other two are whole
+			cp "$kept.trace" "$file"
+			cp "$kept.log" "$log"
+			cp "$kept.json" "$dir/${area}_$rider.json"
+			echo "$area $rider: $(tail -1 "$file"), $(grep -c ' PASS ' "$log" || true) pass, reused: the same files rode it before"
+			exit 0
+		fi
+	fi
 	if [ "$area" = city ]; then scene=; else scene="--scene res://resorts/$area/$area.tscn"; fi
 	t0=$(date +%s)
 	: >"$file"  # A failed launch must not inherit a previous trace's done line.
@@ -38,14 +53,26 @@ one) # one <dir> <area> <rider>: what record runs for each pair
 		[ "$area" = city ] || out=game/resorts/$area/ride_test_out
 		[ "$rider" = ski ] || out=${out}_$rider
 		cp "$out.json" "$dir/${area}_$rider.json"
+		# Kept only if nothing it read changed while it rode.
+		if [ -n "$kept" ] && [ "$(sh "$self" key)" = "$TRACE_KEY" ] && mkdir -p "$(dirname "$kept")"; then
+			for end in trace log json; do
+				cp "$dir/${area}_$rider.$end" "$kept.$end.$$" && mv -f "$kept.$end.$$" "$kept.$end"
+			done || echo "ride_trace: couldn't keep $area $rider for the next recording" >&2
+		fi
 	else
 		echo "$area $rider: NO WHOLE TRACE after $(($(date +%s) - t0)) s (see $log)" >&2
 		exit 255  # xargs stops at 255
 	fi
 	;;
+key) # what record keys its recordings by
+	exec python3 -I tools/ride_key.py --godot "$("$godot" --version 2>/dev/null | head -1)"
+	;;
 record)
 	dir=$2
 	shift 2
+	TRACE_KEY=
+	[ "${TRACE_CACHE:-1}" = 0 ] || TRACE_KEY=$(sh "$self" key)
+	export TRACE_KEY
 	[ $# -gt 0 ] || set -- city baker stevens crystal
 	mkdir -p "$dir"
 	t0=$(date +%s)
@@ -54,6 +81,8 @@ record)
 			echo "$area $rider"
 		done
 	done | xargs -P "${TRACE_JOBS:-3}" -L 1 sh "$self" one "$dir"
+	store=$(git rev-parse --git-common-dir)/ride-traces
+	[ ! -d "$store" ] || python3 -I tools/ride_key.py --prune "$store" 20
 	echo "ride_trace: recorded in $(($(date +%s) - t0)) s"
 	;;
 diff)
@@ -74,7 +103,7 @@ compare)
 	exec python3 -I tools/ride_compare.py "$2" "$3"
 	;;
 *)
-	sed -n 2,10p "$self" >&2
+	sed -n 2,14p "$self" >&2
 	exit 2
 	;;
 esac
