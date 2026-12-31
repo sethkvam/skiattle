@@ -31,7 +31,9 @@ echo "\$*" >>"$work/calls"
 case "\$*" in *"\${STUB_FAIL:-no such script}"*) echo failing; exit 1 ;; esac
 case "\$*" in *test_runs*)
 	echo start >>"$work/rode"; i=0
-	while [ \$i -lt 60 ] && [ "\$(grep -c start "$work/rode")" -lt "\${STUB_MEET:-0}" ]; do sleep 0.5; i=\$((i + 1)); done
+	meet=\${STUB_MEET:-0}
+	case "\$*" in *resorts*) ;; *) meet=\${STUB_CITY_MEET:-\$meet} ;; esac
+	while [ \$i -lt 60 ] && [ "\$(grep -c start "$work/rode")" -lt "\$meet" ]; do sleep 0.5; i=\$((i + 1)); done
 	echo end >>"$work/rode"; i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
 EOF
 chmod +x "$stub"
@@ -91,6 +93,12 @@ check "no other step rides" sh -c "! grep -q 'snowboard' '$work/calls'"
 : >"$work/rode"
 RIDE_JOBS=1 gate serial --only city_runs_ski,runs_baker_ski
 check "RIDE_JOBS=1 rides them one after another ($(rode))" test "$(rode)" = 'start end start end '
+# Hold Seattle until all three resorts have started. They must share the other slot, one after another.
+: >"$work/rode"
+RIDE_JOBS=2 STUB_MEET=2 STUB_CITY_MEET=4 gate refill --only city_runs_ski,runs_baker_ski,runs_stevens_ski,runs_crystal_ski
+check "rides refill a free slot" test "$rc" -eq 0
+check "one slot turns over twice while Seattle rides ($(rode))" test "$(rode)" = 'start start end start end start end end '
+check "the longest rides go first" says "$work/refill" '2 at once: city_runs_ski runs_crystal_ski runs_stevens_ski runs_baker_ski '
 STUB_FAIL=resorts/stevens gate ridefail --keep-going --only runs_baker_ski,runs_stevens_ski,runs_crystal_ski
 check "a ride step that fails exits 1" test "$rc" -eq 1
 check "a ride step that fails is named" says "$work/ridefail" 'FAILED: runs_stevens_ski'
