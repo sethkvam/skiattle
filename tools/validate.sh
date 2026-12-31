@@ -5,6 +5,7 @@
 #   tools/validate.sh quick        Fast subset for local iteration (about 1 minute).
 #   tools/validate.sh city         Quick steps plus all Seattle checks.
 #   GODOT=/path/to/godot tools/validate.sh
+#   tools/gate.sh                  Every step side by side, as memory allows: the nightly gate.
 #   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, 1 for serial).
 #
 #   --list                         Print the selected mode's steps without running them.
@@ -22,7 +23,7 @@ self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run fro
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
-usage() { sed -n 2,17p "$self" >&2; exit 2; }
+usage() { sed -n 2,18p "$self" >&2; exit 2; }
 while [ $# -gt 0 ]; do
 	case $1 in
 	quick | city | all) mode=$1 ;;
@@ -284,6 +285,8 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# 165 to 245 s alone, 621 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
 	# catches a script that throws and hangs, so it has room for that load and reports a hang in 15 minutes.
 	run_godot survival 900 --script res://tools/test_survival.gd
+	# The cost of a survival's tick against its budget, on the clock: a step of its own, so tools/gate.sh can run it alone.
+	run_godot survival_budget 300 --script res://tools/test_survival.gd -- budget
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
 	run_step suzzallo_built sh -c '[ -f game/assets/suzzallo_interior.glb ] || { echo "validate: Suzzallo'"'"'s Reading Room is not built (make suzzallo)"; exit 1; }'
 	run_step underground_built sh -c '[ -f game/assets/underground_interior.glb ] || { echo "validate: the Seattle Underground is not built (make underground)"; exit 1; }'

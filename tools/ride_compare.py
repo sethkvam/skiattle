@@ -234,32 +234,35 @@ def result_line(run):
 
 
 def compare_orders(folder):
-    """Verify every *_alone_*.trace run matches the corresponding *_after_*.trace runs."""
+    """Verify the run each *_from_*.trace rides first, in a fresh scene, rides the same in the rider's other traces."""
     fields = trace_fields()
     same, parted = 0, 0
-    alones = sorted(Path(folder).glob("*_alone_*.trace"))
-    if not alones:
-        print(f"ride_compare: no *_alone_*.trace in {folder}", file=sys.stderr)
+    riders = {}
+    for path in sorted(Path(folder).glob("*_from_*.trace")):
+        riders.setdefault(path.name.split("_from_")[0], {})[path] = read_trace(path)
+    if not riders:
+        print(f"ride_compare: no *_from_*.trace in {folder}", file=sys.stderr)
         return 2
-    for path in alones:
-        rider = path.name.split("_alone_")[0]
-        afters = sorted(Path(folder).glob(f"{rider}_after_*.trace"))
-        if not afters:
-            print(f"ride_compare: no {rider}_after_*.trace in {folder}", file=sys.stderr)
+    for rider, traces in riders.items():
+        if len(traces) < 2:
+            print(f"ride_compare: only one {rider}_from_*.trace in {folder}", file=sys.stderr)
             return 2
-        for name, alone in read_trace(path).items():
+        for path, runs in traces.items():
+            name, alone = next(iter(runs.items()))
             parts = []
-            for after_path in afters:
-                after = read_trace(after_path).get(name)
-                if after is None:
-                    print(f"ride_compare: {after_path.name} doesn't ride {name}", file=sys.stderr)
+            for other, others in traces.items():
+                if other == path:
+                    continue
+                after = others.get(name)
+                if after is None or name == next(iter(others)):
+                    print(f"ride_compare: {other.name} doesn't ride {name} after another run", file=sys.stderr)
                     return 2
                 if after["sha"] == alone["sha"] and after["result"] == alone["result"]:
                     same += 1
                     continue
                 parted += 1
-                parts.append(f"  {after_path.stem}: {result_line(after)}; {first_parting(alone['rows'], after['rows'], fields)}")
-            print(f"{rider} {name}: {result_line(alone)} alone, {'PARTS' if parts else 'the same'} after {len(afters)} others")
+                parts.append(f"  {other.stem}: {result_line(after)}; {first_parting(alone['rows'], after['rows'], fields)}")
+            print(f"{rider} {name}: {result_line(alone)} alone, {'PARTS' if parts else 'the same'} after others in {len(traces) - 1} scenes")
             for line in parts:
                 print(line[:600])
     print(f"ride_order: {same} of {same + parted} orders ride as the run does alone")

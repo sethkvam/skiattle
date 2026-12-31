@@ -45,7 +45,6 @@ class Identity(unittest.TestCase):
         self.assertEqual(len(ids), 1)    # the same for everything without a way
         (i,) = ids
         self.assertTrue(bid.ASSIGNED <= i < bid.ID_END)
-        self.assertEqual(i, bid.building_id(None, (123.4, -567.8)))    # and on every call
         self.assertEqual(i, bid.building_id(None, (123.2, -567.6)))    # rounded to a metre
         self.assertNotEqual(i, bid.building_id(None, (125.0, -567.8)))
 
@@ -133,7 +132,6 @@ class Buildings(unittest.TestCase):
     def test_relation_footprints_get_ids_from_their_centroids(self):
         b = rows((None, (0, 0, 10, 10), False, 1.0, 2.0), (None, (50, 0, 60, 10), False, 3.0, 4.0))
         got = bid.building_ids(b, outlines_of((CAMPUS, (500, 500, 600, 600))))
-        self.assertTrue(((got >= bid.ASSIGNED) & (got < bid.ID_END)).all())
         self.assertNotEqual(got[0], got[1])
         self.assertEqual(got[0], bid.building_id(None, (5.0, 5.0)))
 

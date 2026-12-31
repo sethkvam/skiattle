@@ -20,13 +20,15 @@ are working from (`tasks/`) before anything else.
 - **Docs, task files and comment-only changes** run nothing.
 - **After merging `main` into a branch,** run nothing again.
 
-The full gate (`tools/validate.sh`, about 25 min) runs once a night on `main` (`docs/OVERNIGHT.md`, "The
+The full gate (`tools/gate.sh`, every step of `tools/validate.sh` side by side as memory allows) runs once a night on `main` (`docs/OVERNIGHT.md`, "The
 nightly gate"), and a failure files a task naming that day's merges. Run it yourself only when asked.
 
 Every Godot step runs under a timeout and fails on any Godot script error in its log. The ski areas pass
 against baselines at the top of the script: every run since T1 and S3 (45/45 since K2's traced runs and
 K3's race, 75/75, 139/139). A PR that adds runs raises its baseline; nothing lowers one. After a failure,
 `--keep-going` runs on past it and `--from <step>` finishes the rest.
+
+`docs/GOOD_TESTS.md` lists the tests that caught real mistakes. Keep them when you change a test, and add one when it catches something.
 
 ## Where the heavy runs go
 
