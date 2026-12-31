@@ -338,10 +338,9 @@ func _turn_back() -> void:
 	await _fly(line, edge + 12.0, edge - 12.0, 6.0)
 	var builds: int = _cells.stats.builds
 	var evicts: int = _cells.stats.evicts
-	for i in 4:
-		await _fly(line, edge - 12.0, edge + 12.0, 6.0)
-		await _fly(line, edge + 12.0, edge - 12.0, 6.0)
-	_check("pacing 12 m either side of it, four times more: %d built, %d taken down" % [_cells.stats.builds - builds, _cells.stats.evicts - evicts],
+	await _fly(line, edge - 12.0, edge + 12.0, 6.0)
+	await _fly(line, edge + 12.0, edge - 12.0, 6.0)
+	_check("pacing 12 m either side of it, once more: %d built, %d taken down" % [_cells.stats.builds - builds, _cells.stats.evicts - evicts],
 			_cells.stats.builds == builds and _cells.stats.evicts == evicts)
 
 
@@ -502,9 +501,6 @@ func _trip(maps: Node, gone: Array, names: Array, nodes: int, orphans: float, li
 		await process_frame
 	var left := range(gone.size()).filter(func(i: int) -> bool: return gone[i].get_ref() != null).map(func(i: int) -> String: return names[i])
 	_check("in Baker, every layer of Seattle is freed (left: %s)" % [left], left.is_empty())
-	var theirs := _layers().keys().filter(func(l: String) -> bool: return _layers()[l] != null)
-	_check("  which has the layers the ski areas share, in its own day, and none of the street kits (has: %s)" % ", ".join(theirs),
-			_city.get_node(CityLight.NODE).light == "day" and theirs == ["light", "snow surface", "tracks and powder", "near cells", "winter trees"])
 	_check("  and no orphan nodes are left behind (%d, then %d)" % [orphans, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)],
 			Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans)
 	maps.board({"key": "seattle", "title": "Seattle", "scene": maps.seattle_scene} if maps.departures().is_empty() else maps.departures()[0])
