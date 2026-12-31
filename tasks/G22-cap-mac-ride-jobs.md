@@ -1,7 +1,6 @@
 # G22: Enforce the Mac's ride job limit
 
-State: open
-Status: ready-for-agent
+State: closed
 Lane: Tools
 Needs: -
 Branch: tools/mac-job-limits
@@ -17,7 +16,10 @@ Prevent an accidental zero from asking xargs to start unlimited workers.
 
 ## Done when
 
-- [ ] The launcher tests cover Mac limits, smaller requests, other platforms and invalid counts.
-- [ ] The quick gate passes, including the ride queue and shared slot checks.
+- [x] The launcher tests cover Mac limits, smaller requests, other platforms and invalid counts.
+- [x] The quick gate passes, including the ride queue and shared slot checks.
 
 ## Comments
+
+- 2026-12-31. Closed by `df4893b`. The launcher fixture passed on simulated Darwin and Linux
+  in 8.2 s. The Windows quick gate passed in 227 s and the offline board verified on Linux.
