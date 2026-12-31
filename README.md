@@ -7334,7 +7334,7 @@ step's line gives the load average, to tell a real failure from a busy machine. 
 `--from` or `--only` ends `validate: partial`.
 
 A PR runs `tools/validate.sh quick` and the steps for what it touched, `make rides` too when it can move a ride, and
-the whole gate runs once a night on `main` (AGENTS.md, "The gate").
+the nightly gate runs on `main` when code or built data changes or a week has passed (AGENTS.md, "The gate").
 
 The eight ride steps (`city_runs_ski`, `city_runs_snowboard` and the six `runs_<area>_<rider>`) ride side by side
 (task G10). Each is a Godot of its own writing its own `ride_test_out*.json`, so the first one a run reaches starts

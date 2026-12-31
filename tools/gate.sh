@@ -98,6 +98,13 @@ read -r reads limit_at_first <<END
 $(free_mb)
 END
 started=$(date +%s)
+# Only a whole run can stand in for a nightly gate. Keep the start time for detecting
+# assets rebuilt while this worktree was testing its copy of the data.
+tested=
+if [ -z "$only$skip" ] && git diff --quiet HEAD 2>/dev/null; then
+	tested=$(git rev-parse HEAD)
+	touch "$out/started"
+fi
 total=$(printf '%s\n' "$units" | tr ',' '\n' | wc -l | tr -d ' ')
 echo "gate: $total steps, $jobs units at once at most, ${reads:-0} MB free, logs: $out"
 trap 'trap - TERM; echo "gate: stopped" >&2; kill 0; exit 130' INT TERM
@@ -171,6 +178,15 @@ while :; do
 	sleep "${GATE_POLL_S:-2}"
 done
 
+record_gate() {
+	last=$(git rev-parse --git-common-dir)/last-full-gate || return 1
+	tmp=$(mktemp "$last.XXXXXX") || return 1
+	printf '%s %s %s\n' "$tested" "$started" "${failed:+FAILED:}${failed:-ok}" >"$tmp" &&
+		touch -r "$out/started" "$tmp" && mv -f "$tmp" "$last"
+}
+if [ -n "$tested" ] && [ "$tested" = "$(git rev-parse HEAD)" ] && git diff --quiet HEAD; then
+	record_gate || echo "gate: could not save the result for tools/tick.sh" >&2
+fi
 took=$(($(date +%s) - started))
 [ -z "$skip" ] || left=", without $skip"
 if [ -n "$failed" ]; then

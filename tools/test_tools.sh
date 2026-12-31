@@ -371,6 +371,70 @@ check "it names the shader's number" says "$work/copies" "building.gdshader's BR
 check "it names the class code" says "$work/copies" "building_id.py's CLASS_CODES.house is 5 but"
 check "it names nothing else" says "$work/copies" "^check_copies: 2 of the copies"
 
+# --- tools/tick.sh gate: due when code or data moved since the last whole gate, and not for a task file
+night=$work/night
+mkdir -p "$night/tools" "$night/tasks" "$night/game/assets" "$night/game/terrain_data" "$night/game/resorts" "$night/game/.godot/imported"
+touch "$night/game/manifest.json" "$night/game/seattle.tscn"
+cp tools/tick.sh tools/gate.sh "$night/tools/"
+cat >"$night/tools/validate.sh" <<'EOF'
+if [ "$1" = --list ]; then printf 'one\ntwo\n'; exit 0; fi
+[ "$3" != "${FAIL_STEP:-}" ]
+EOF
+echo a >"$night/game/rider.gd"
+echo a >"$night/game/assets/pier.glb"
+in_night() { git -C "$night" -c user.name=t -c user.email=t@example.com "$@"; }
+in_night init -q --template=
+in_night add tools game/rider.gd
+in_night commit -qm one
+tick_gate() { rc=0; sh "$night/tools/tick.sh" gate >"$work/tick_gate" 2>&1 || rc=$?; }
+in_night worktree add -q -b night-test "$work/worker"
+night_gate() {
+	rc=0
+	GATE_FREE_MB=12000 GATE_POLL_S=0.1 sh "$work/worker/tools/gate.sh" "$@" >"$work/night_gate" 2>&1 || rc=$?
+}
+tick_gate
+check "a gate is due with none on record" test "$rc" -eq 0
+touch -t 202601010000 "$night/game/assets/pier.glb"
+night_gate --plan
+check "planning leaves no record" test ! -e "$night/.git/last-full-gate"
+night_gate --only one
+check "a selected step passes" test "$rc" -eq 0
+check "selected steps leave no record" test ! -e "$night/.git/last-full-gate"
+night_gate --skip two
+check "skipping a step leaves no record" test ! -e "$night/.git/last-full-gate"
+night_gate
+check "the full gate passes in the worker" test "$rc" -eq 0
+tick_gate
+check "no gate on the same code and data" test "$rc" -eq 1
+check "the dispatcher sees the worker's success" says "$work/tick_gate" 'ended ok'
+echo note >"$night/tasks/T1.md"
+in_night add tasks
+in_night commit -qm two
+tick_gate
+check "a task file alone makes no gate due" test "$rc" -eq 1
+echo "$(in_night rev-parse HEAD) $(($(date +%s) - 700000)) ok" >"$night/.git/last-full-gate"
+tick_gate
+check "a gate is due after a week" test "$rc" -eq 0
+FAIL_STEP=two night_gate
+check "a failed step still fails the gate" test "$rc" -eq 1
+tick_gate
+check "the dispatcher sees a completed failure" says "$work/tick_gate" 'ended FAILED: two'
+night_gate --only one
+tick_gate
+check "a partial pass preserves the failure" says "$work/tick_gate" 'ended FAILED: two'
+in_night worktree remove "$work/worker"
+touch -t 203001010000 "$night/game/assets/pier.glb"
+tick_gate
+check "rebuilt data makes a gate due" says "$work/tick_gate" 'game/assets/pier.glb was built since'
+touch -t 202601010000 "$night/game/assets/pier.glb"
+echo b >"$night/game/rider.gd"
+in_night commit -qam three
+tick_gate
+check "changed code makes a gate due" says "$work/tick_gate" 'game/rider.gd changed since'
+echo broken >"$night/.git/last-full-gate"
+tick_gate
+check "a damaged record makes a gate due" test "$rc" -eq 0
+
 # --- tools/v3_compare.py (task V9): saved-pass fixtures for the parser and the comparison, and the whole command line
 # against a stub Godot that prints what game/v3/descent.gd prints (a timeout, a script error, a short recording)
 python3 -I tools/test_v3_compare.py >"$work/v3_compare" 2>&1 || { cat "$work/v3_compare" >&2; check "v3_compare's tests pass" false; }

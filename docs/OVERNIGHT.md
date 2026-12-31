@@ -81,8 +81,9 @@ unattended tick that asks waits until morning: on 2026-10-24 every tick from 01:
    settings deny `gh pr merge`, so `auto_merge: on` has nothing to run yet. Close the
    worker's task file only through the PR, never from the dispatcher.
 5. **Launch.** Skip this step when `tools/tick.sh built` failed in step 0.
-   First, if tonight has no `Night: gate <date>` thread, launch the nightly gate (below)
-   before any task. It takes a slot of `max_parallel` and doesn't count against
+   First, if tonight has no `Night: gate <date>` thread, run `tools/tick.sh gate`. When it
+   prints `tick: no gate tonight` and exits 1, log its line once and go on to the tasks.
+   Otherwise launch the nightly gate (below) before any task. It takes a slot of `max_parallel` and doesn't count against
    `max_launches_per_night`.
    While running workers are fewer than `max_parallel` and tonight's launches
    are fewer than `max_launches_per_night`, launch the first task in
@@ -146,8 +147,16 @@ nightly gate stays on the Mac, since it tests the main checkout every PR's gate 
 
 A PR runs `tools/validate.sh quick` and the tests for what it touched, and the full ride runs only when it
 can move a ride (AGENTS.md, "The gate"); since 2026-11-11 nobody runs the whole gate on a PR, or again after
-merging `main`. The whole gate (`tools/gate.sh`, which runs the steps of `tools/validate.sh` side by side since G20) runs once a night on `main` instead. The first tick inside
-`hours` whose `tools/tick.sh built` passes launches it (step 5): title `Night: gate <date>`, a new worktree from
+merging `main`. The first tick inside `hours` whose `tools/tick.sh built` passes checks whether a gate is due
+on `main` (step 5). On 2026-11-13 and 2026-11-22 the gate repeated the previous night's work.
+
+`tools/gate.sh` runs the steps of `tools/validate.sh` side by side. After a full run on a clean checkout it
+records the commit, start time and result in `last-full-gate` in the shared Git directory. Plans and runs with
+`--only` or `--skip` leave that record alone. A completed failure counts too, so intermittent failures
+may wait until the next change or the weekly run for another try. `tools/tick.sh gate` skips a run only
+when the record is less than seven days old and it finds no code changes or newer built files.
+
+When due, launch `Night: gate <date>` in a new worktree from
 `main` on the branch `night/gate-<date>`, `modelSelection` from `worker_model`, and this message:
 
 > You run tonight's full gate on `main` in this worktree. Run `tools/link_main_data.sh`, then
