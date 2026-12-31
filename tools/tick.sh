@@ -104,20 +104,26 @@ built)
 	printf '%s\n' "$out"
 	;;
 gate)
-	# tools/validate.sh leaves "<commit> <seconds since 1970> <result>" here after a whole full gate, from any worktree.
-	last=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/last-full-gate
+	# tools/gate.sh shares the commit, start time and result across worktrees.
 	due() { echo "tick: the gate is due: $1"; exit 0; }
+	last=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/last-full-gate || due "cannot locate the gate record"
 	[ -f "$last" ] || due "no whole gate is on record"
-	read -r commit at result <"$last"
+	read -r commit at result <"$last" || due "unreadable gate record"
+	case $at in ''|*[!0-9]*|0*) due "invalid gate date" ;; esac
+	case $result in ok|'FAILED: '?*) ;; *) due "invalid gate result" ;; esac
 	git -C "$root" cat-file -e "$commit^{commit}" 2>/dev/null || due "its last commit, $commit, is gone"
-	days=$((($(date +%s) - at) / 86400))
+	now=$(date +%s)
+	[ "$at" -le "$now" ] || due "invalid gate date"
+	days=$(((now - at) / 86400))
 	[ "$days" -lt 7 ] || due "the last one ran $days days ago"
 	# What no step reads: notes, tasks and the board's page. A file that isn't on this list counts.
-	moved=$(git -C "$root" diff --name-only "$commit" HEAD -- . ':!docs' ':!tasks' ':!*.md' ':!.github' ':!.claude' ':!tools/board.*' | head -1)
+	moved=$(git -C "$root" diff --name-only "$commit" -- . ':!docs' ':!tasks' ':!*.md' ':!.github' ':!.claude' ':!tools/board.*') || due "cannot compare the files"
+	moved=$(printf '%s\n' "$moved" | head -1)
 	[ -z "$moved" ] || due "$moved changed since $(echo "$commit" | cut -c1-7)"
 	# The data is outside git, so a rebuild shows only as files written since.
 	built=$(cd "$root/game" && find manifest.json seattle.tscn terrain_data assets resorts .godot/imported -type f \
-		! -name '*_out*.json' -newer "$last" 2>/dev/null | head -1)
+		! -name '*_out*.json' -newer "$last" 2>/dev/null) || due "cannot check the built files"
+	built=$(printf '%s\n' "$built" | head -1)
 	[ -z "$built" ] || due "game/$built was built since the last one"
 	echo "tick: no gate tonight: nothing it tests has changed since $(echo "$commit" | cut -c1-7), which ended $result"
 	exit 1

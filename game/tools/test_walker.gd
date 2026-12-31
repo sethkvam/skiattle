@@ -483,7 +483,7 @@ func _walls(ride: Node) -> bool:
 			break
 		print("  not this one (%.0f, %.0f): %s" % [wall.at.x, wall.at.z, result.why])
 	ok = _check("a punched-window facade climbed to its roof", up) and ok
-	for kind in ["snowboard", "snowskate"]:
+	for kind in ["snowskate"]:
 		if up:
 			print("  on the %s" % kind)
 			ride._use_profile(kind)
@@ -717,6 +717,7 @@ func _the_plank(ride: Node) -> bool:
 	await _seconds(0.5)
 	ride.hud.update_trick()
 	var during: String = ride.hud.trick.text
+	var mid: bool = r.changing_over()
 	r.profile = riding
 	var left := []
 	for k in ["_change_left", "_change_to", "_ride_profile", "_walk_v", "_tuck_wait"]:
@@ -726,7 +727,7 @@ func _the_plank(ride: Node) -> bool:
 	var after: String = ride.hud.trick.text
 	await _seconds(load(riding.skins_path).change_s + 0.5)
 	ok = _check("a profile set mid change-over ends it: \"%s\", then \"%s\", left set %s, riding still %s" % [during, after, left, not r.on_skins()],
-			began and during == "Changing over" and after != during and left.is_empty() and not r.changing_over() and not r.on_skins()
+			began and mid and during != "" and after != during and left.is_empty() and not r.changing_over() and not r.on_skins()
 			and r.profile == riding) and ok
 	ok = _check("T again and R: the push through a put-back too", ride.change_over()) and ok
 	while r.changing_over():

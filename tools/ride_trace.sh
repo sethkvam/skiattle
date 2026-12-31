@@ -28,8 +28,9 @@ one) # one <dir> <area> <rider>: what record runs for each pair
 	log="$dir/${area}_$rider.log"
 	if [ "$area" = city ]; then scene=; else scene="--scene res://resorts/$area/$area.tscn"; fi
 	t0=$(date +%s)
+	: >"$file"  # A failed launch must not inherit a previous trace's done line.
 	# shellcheck disable=SC2086
-	perl -e 'alarm shift; exec @ARGV' "${TRACE_LIMIT:-5400}" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
+	GODOT=$godot tools/headless.sh "${TRACE_LIMIT:-5400}" \
 		--script res://tools/test_runs.gd -- $scene --rider "$rider" --trace "$file" >"$log" 2>&1 || true
 	if tail -1 "$file" 2>/dev/null | grep -q '^done ' && ! grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$log"; then
 		echo "$area $rider: $(tail -1 "$file"), $(grep -c ' PASS ' "$log" || true) pass, in $(($(date +%s) - t0)) s"

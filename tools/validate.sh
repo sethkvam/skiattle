@@ -5,6 +5,7 @@
 #   tools/validate.sh quick        Fast subset for local iteration (about 1 minute).
 #   tools/validate.sh city         Quick steps plus all Seattle checks.
 #   GODOT=/path/to/godot tools/validate.sh
+#   tools/gate.sh                  Every step side by side, as memory allows: the nightly gate.
 #   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, 1 for serial).
 #
 #   --list                         Print the selected mode's steps without running them.
@@ -22,7 +23,7 @@ self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run fro
 cd "$root"
 [ -r .tools/windows.env ] && . ./.tools/windows.env   # Windows: temp files, caches and python3 (README)
 mode=all listing=0 keep_going=0 from= only= reached=0 failed= ran=0
-usage() { sed -n 2,17p "$self" >&2; exit 2; }
+usage() { sed -n 2,18p "$self" >&2; exit 2; }
 while [ $# -gt 0 ]; do
 	case $1 in
 	quick | city | all) mode=$1 ;;
@@ -118,8 +119,7 @@ run_godot() { # run_godot <name> <timeout-s> <args...>
 	shift 2
 	begin "$name" || return 0
 	t0=$(date +%s)
-	# perl alarm: portable timeout on macOS without coreutils.
-	if perl -e 'alarm shift; exec @ARGV' "$limit" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game "$@" >"$logdir/$name.log" 2>&1; then
+	if RIDE_THREADS=0 GODOT=$godot tools/headless.sh "$limit" "$@" >"$logdir/$name.log" 2>&1; then
 		rc=0
 	else
 		rc=$?
@@ -149,6 +149,7 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 		return 0
 	fi
 	grep -E 'PASS|FAIL|finish|/[0-9]+ ' "$log" | tail -8 | sed 's/^/    /' || true
+	sed -n 's/^headless.sh: /    &/p' "$log"   # its time holds any wait for a slot
 	echo "    $name in $secs s$(load_now)"
 }
 
@@ -174,7 +175,7 @@ ride_cmd() { # ride_cmd <name>: rides one ride step into its log
 	esac
 	n=$1
 	shift
-	perl -e 'alarm shift; exec @ARGV' "$(ride_limit "$n")" "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path game \
+	GODOT=$godot tools/headless.sh "$(ride_limit "$n")" \
 		--script res://tools/test_runs.gd -- "$@" >"$logdir/$n.log" 2>&1
 }
 
@@ -235,6 +236,7 @@ judge_resort() { # judge_resort <name> <baseline> <seconds>: test_runs.gd exits 
 	fi
 	passed=$(grep -c ' PASS ' "$log" || true)
 	grep ' FAIL ' "$log" | cut -c1-70 | sed 's/^/    /' || true
+	sed -n 's/^headless.sh: /    &/p' "$log"   # its time holds any wait for a slot
 	echo "    $passed/$total ride (baseline $want) in $secs s$(load_now)"
 	if [ "$passed" -lt "$want" ]; then
 		echo "validate: $name rode $passed/$total, under the baseline of $want" >&2
@@ -283,6 +285,8 @@ if [ "$mode" = city ] || [ "$mode" = all ]; then
 	# 165 to 245 s alone, 621 s beside 24 busy processes on 12 cores, and past 600 s at load 77 and 83 (G5): the limit
 	# catches a script that throws and hangs, so it has room for that load and reports a hang in 15 minutes.
 	run_godot survival 900 --script res://tools/test_survival.gd
+	# The cost of a survival's tick against its budget, on the clock: a step of its own, so tools/gate.sh can run it alone.
+	run_godot survival_budget 300 --script res://tools/test_survival.gd -- budget
 	run_step library_built sh -c '[ -f game/assets/central_library_interior.glb ] || { echo "validate: the Central Library interior is not built (make library)"; exit 1; }'
 	run_step suzzallo_built sh -c '[ -f game/assets/suzzallo_interior.glb ] || { echo "validate: Suzzallo'"'"'s Reading Room is not built (make suzzallo)"; exit 1; }'
 	run_step underground_built sh -c '[ -f game/assets/underground_interior.glb ] || { echo "validate: the Seattle Underground is not built (make underground)"; exit 1; }'
@@ -356,10 +360,6 @@ if [ "$mode" = all ]; then
 fi
 
 [ "$listing" = 0 ] || exit 0
-# A whole full gate on a clean checkout is on record for tools/tick.sh gate, which skips a night with nothing new to test.
-if [ "$mode" = all ] && [ -z "$from$only" ] && git diff --quiet HEAD 2>/dev/null; then
-	echo "$(git rev-parse HEAD) $started ${failed:+FAILED:}${failed:-ok}" >"$(git rev-parse --git-common-dir)/last-full-gate" || true
-fi
 if [ -n "$failed" ]; then
 	echo "validate: FAILED:$failed, in $(elapsed "$started")" >&2
 	exit 1
