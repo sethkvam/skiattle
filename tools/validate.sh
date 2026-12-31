@@ -6,7 +6,7 @@
 #   tools/validate.sh city         Quick steps plus all Seattle checks.
 #   GODOT=/path/to/godot tools/validate.sh
 #   tools/gate.sh                  Every step side by side, as memory allows: the nightly gate.
-#   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, 1 for serial).
+#   RIDE_JOBS=4 tools/validate.sh  Max concurrent ride steps (default 8, macOS caps at 4, 1 for serial).
 #
 #   --list                         Print the selected mode's steps without running them.
 #   --keep-going                   Continue after failures and report all failing steps.
@@ -155,7 +155,7 @@ judge_godot() { # judge_godot <name> <timeout-s> <exit code> <seconds>: a Godot 
 
 # Ride steps run test_runs.gd for each map and plank. Each runs in its own Godot process
 # writing its own ride_test_out*.json, so the first ride step reached launches all selected
-# ride steps concurrently (up to RIDE_JOBS at once, default 8, or 1 for serial) and waits
+# ride steps concurrently (up to the limit from ride_jobs.sh) and waits
 # before continuing so timing-sensitive steps like survival do not compete with them.
 # A ride starts as soon as another ends, the longest first, so no slot sits empty behind a slow one.
 rides() { # this mode's ride steps, in the gate's order
@@ -196,8 +196,8 @@ rides_started=0
 ride_together() { # starts every ride step this run takes, RIDE_JOBS at once, and waits for them all
 	[ "$rides_started" = 0 ] || return 0
 	rides_started=1
-	jobs=${RIDE_JOBS:-8} running=0 names= t_all=$(date +%s)
-	case $jobs in *[!0-9]*|0*) echo "RIDE_JOBS must be a positive integer without leading zeros" >&2; exit 2 ;; esac
+	jobs=$(sh tools/ride_jobs.sh RIDE_JOBS)
+	running=0 names= t_all=$(date +%s)
 	mkfifo "$logdir/ride_ends"
 	exec 3<>"$logdir/ride_ends"   # each ride writes a line as it ends; both ends open here, so no side waits for the other
 	for r in $(rides_longest_first); do

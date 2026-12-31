@@ -7338,7 +7338,7 @@ the nightly gate runs on `main` when code or built data changes or a week has pa
 
 The eight ride steps (`city_runs_ski`, `city_runs_snowboard` and the six `runs_<area>_<rider>`) ride side by side
 (task G10). Each is a Godot of its own writing its own `ride_test_out*.json`, so the first one a run reaches starts
-every ride step the run takes, `RIDE_JOBS` at once (default 8; `RIDE_JOBS=1` rides them one after another), and
+every ride step the run takes, `RIDE_JOBS` at once (default 4 on macOS, 8 elsewhere, 1 for serial), and
 waits for them all before anything else runs. A ride starts as soon as another ends, the longest first. Each then reports in its place. On the same commit (`a570024`,
 2026-11-11), `make rides`' eleven steps took 1,017 s one after another, the eight rides 873 s of it, at loads of
 9 to 21; side by side they took 390 s, the rides about 250 s together (the slowest, the city's snowboard, 249 s), at
@@ -7376,7 +7376,10 @@ with less beside them. `RIDE_THREADS` sets another number, 0 for Godot's own. On
 The launcher leaves your own override alone. If a hard kill leaves its file behind, the next ride through the
 launcher replaces it or clears it with `RIDE_THREADS=0`. Neither play nor `make runs` sets a cap.
 
-`RIDE_JOBS`, `TRACE_JOBS` and `ORDER_JOBS` each cap one command. Across every worktree, the Godots these scripts start
+`RIDE_JOBS`, `TRACE_JOBS` and `ORDER_JOBS` each cap one command. After the Mac ran short of memory during the
+2026-12-16 ride review (AGENTS.md), `tools/ride_jobs.sh` limits each to four on macOS (G22). Lower settings
+still apply, including the nightly gate's `ORDER_JOBS=1`. Each takes a positive decimal integer. Zero can
+mean unlimited workers to `xargs`, so the launchers reject it. Across every worktree, the Godots these scripts start
 share the machine's slots (`tools/headless.sh`, locks in `.git/godot-slots`): one for each 4.5 GB of memory, 4 on the
 18 GB Mac, and the next waits for one. On 2026-12-22 four city rides beside two other workers' jobs had grown eight 1 GB
 swapfiles. `GODOT_SLOTS` sets another number, 0 for none; Windows takes none unless it is set, and a sandbox

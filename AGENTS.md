@@ -36,7 +36,7 @@ K3's race, 75/75, 139/139). A PR that adds runs raises its baseline; nothing low
 The owner works on the Mac. Threads that ride or run the gate (workers, ride reviews, ride traces, a second
 gate) go to the owner's Windows desktop (`your-desktop`; the README's "Running it" has its setup) when it is
 linked and online in T3; `docs/OVERNIGHT.md`, "Where a thread runs", says how. On the Mac, cap them: `RIDE_JOBS=4`
-for `tools/validate.sh` and `make rides` (the default is 8 ride steps at once), at most `TRACE_JOBS=4` for
+for `tools/validate.sh` and `make rides` (the launchers enforce the Mac cap), at most `TRACE_JOBS=4` for
 `tools/ride_trace.sh`, by day one such thread at a time, and only the runs or variants the check needs. On
 2026-12-16 a ride review on the Mac rode six variants of a branch with 8 Godot processes at once and ran the Mac
 short of memory while the owner worked; its restart rode with 4 and reused the two variants already recorded.

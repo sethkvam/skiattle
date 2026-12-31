@@ -43,6 +43,7 @@ BUGS = {
     "G16": "the capture's secret-building views miss what they name",
     "G17": "the nightly gate failed on 2026-12-15",
     "G19": "the nightly gate failed on 2026-12-21",
+    "G22": "ride launchers can exceed the Mac limit or pass zero to xargs",
     "H2": "three poses hide the rider's figure",
     "I1": "mode hand-overs forget a side effect: a restart keeps a stage's assists",
     "I4": "faults where the rider hands over between its modes",
