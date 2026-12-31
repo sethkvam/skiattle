@@ -22,6 +22,8 @@ says() { grep -q -- "$2" "$1"; }
 baseline() { sed -n "s/^baseline_$1=//p" tools/validate.sh; }
 silent() { ! grep -q -- "$2" "$1"; }
 
+check "PR check selection" python3 -I tools/test_change_gate.py
+
 # --- tools/validate.sh, against a Godot that passes unless its script's name is in STUB_FAIL
 stub=$work/godot
 cat >"$stub" <<EOF

@@ -5,6 +5,7 @@
 #   make rebuild                 the city's and the ski areas' pipelines, each with its scenes
 #   make resorts AREAS=crystal   one ski area's pipeline and scene
 #   make city FROM=51            a pipeline from one step on (tools/pipeline.sh names them)
+#   make check                   pick the checks from the diff and run them (BASE= overrides origin/main)
 #   make quick                   tools/validate.sh quick: with the PR's own tests, most PRs' gate (AGENTS.md)
 #   make rides                   quick and the full ride runs, for a change that can move a ride
 #   make gate                    the full gate, which runs once a night on main
@@ -30,7 +31,7 @@ RUNS ?=
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 .PHONY: help build import scenes city-scene resort-scenes rebuild city library suzzallo underground needle resorts resort-runs osm fetch-crystal \
-	quick rides gate gate-city physics runs verify previews play editor captures resort-captures winter-captures bench \
+	check quick rides gate gate-city physics runs verify previews play editor captures resort-captures winter-captures bench \
 	look tasks env data
 
 help: ## this list
@@ -120,12 +121,15 @@ fetch-crystal: ## Crystal's flight lines from rockyweb: 2.9 GB, ~2.5 h, resumabl
 
 ##@ Check
 
+check: ## select and run checks for this diff (BASE= overrides origin/main)
+	python3 -I tools/change_gate.py --run $(if $(BASE),--base "$(BASE)")
+
 quick: ## tools/validate.sh quick: tracker, tools, scenes, physics, the figure, ride mode (about a minute)
-	tools/validate.sh quick
+	sh tools/validate.sh quick
 
 rides: ## quick, then the city's and the ski areas' rides on skis and the board, side by side (about 6 min more)
-	tools/validate.sh quick
-	tools/validate.sh --only physics,city_runs_ski,city_runs_snowboard,start_check,ride_order,runs_baker_ski,runs_stevens_ski,runs_crystal_ski,runs_baker_snowboard,runs_stevens_snowboard,runs_crystal_snowboard
+	sh tools/validate.sh quick
+	sh tools/validate.sh --only physics,city_runs_ski,city_runs_snowboard,start_check,ride_order,runs_baker_ski,runs_stevens_ski,runs_crystal_ski,runs_baker_snowboard,runs_stevens_snowboard,runs_crystal_snowboard
 
 gate: ## tools/gate.sh: the full gate, its steps side by side, run once a night on main
 	tools/gate.sh

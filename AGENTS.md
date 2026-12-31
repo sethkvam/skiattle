@@ -8,6 +8,10 @@ are working from (`tasks/`) before anything else.
 
 `tools/validate.sh` defines passing. What a change runs depends on what it touches:
 
+`make check` selects a starting set from the diff against `origin/main` (G21).
+`python3 -I tools/change_gate.py` prints it without running Godot. Add checks for affected
+callers the selector missed and arrange the ride review when indicated.
+
 - **Most changes:** `tools/validate.sh quick` (`make quick`, about a minute), plus the steps that test what
   the change touched: its own test and the tests that read the code it changed, picked by judgment
   (`tools/validate.sh --list` names the steps; `--only a,b` runs them). Name the steps in the PR's checks,
