@@ -16,18 +16,16 @@ self=$root/tools/${0##*/}   # $0 can be relative to the directory it was run fro
 cd "$root"
 
 field() { # field <file> <name> -> value, or "-"
-	v=$(sed -n "s/^$2: *//p" "$1" | head -1)
+	v=
+	while IFS= read -r line; do
+		case $line in "$2:"*) v=${line#"$2:"}; v=${v#"${v%%[! ]*}"}; break ;; esac
+	done <"$1"
 	printf '%s' "${v:--}"
 }
 
 title() { sed -n '1s/^# [A-Z][0-9]*: *//p' "$1"; }
 
-id_of() { b=$(basename "$1"); printf '%s' "${b%%-*}"; }
-
-model_ok() { # model_ok <value>: true when it reads "<model>[, effort <level>][, fast mode on|off]"
-	# opus, sonnet, haiku and fable are T3's names for the newest model of each family.
-	printf '%s\n' "$1" | grep -Eq '^((claude|gpt)-[a-z0-9.-]+|opus|sonnet|haiku|fable)(, effort (low|medium|high|xhigh|max))?(, fast mode (on|off))?$'
-}
+id_of() { b=${1##*/}; printf '%s' "${b%%-*}"; }
 
 queue_setting() { # queue_setting <name> -> its Value column in tasks/queue.md's Settings table
 	sed -n "s/^| $1 | \([^|]*[^ |]\) *|.*/\1/p" tasks/queue.md | head -1
@@ -125,59 +123,74 @@ $n
 	rm -f "${TMPDIR:-/tmp}/tracker-ready.$$"
 }
 
+# One awk over every file, since a sed or grep per field took 80 to 107 s on Windows, where a process is slow to start.
 cmd_check() {
-	failed=0
-	fail() { echo "$1: $2" >&2; failed=1; }
-	ids=""
-	# tools/board.py's labels: a BUGS key is a line '    "<ID>": ...', NOT_BUGS a list of ids up to its ')'.
-	not_bugs=$(sed -n '/^NOT_BUGS = /,/)$/p' tools/board.py 2>/dev/null)
-	for f in tasks/[A-Z][0-9]*-*.md; do ids="$ids $(id_of "$f")"; done
-	for f in tasks/[A-Z][0-9]*-*.md; do
-		id=$(id_of "$f")
-		head -1 "$f" | grep -q "^# $id: ." || fail "$f" "first line must be '# $id: <title>'"
-		state=$(field "$f" State)
-		status=$(field "$f" Status)
-		case "$state" in
-		open)
-			case "$status" in
-			needs-triage | needs-info | ready-for-agent | ready-for-human | blocked) ;;
-			*) fail "$f" "open task needs one Status of needs-triage, needs-info, ready-for-agent, ready-for-human, blocked (got '$status')" ;;
-			esac
-			;;
-		closed)
-			case "$status" in - | wontfix) ;; *) fail "$f" "closed task must drop its Status line (got '$status')" ;; esac
-			;;
-		*) fail "$f" "State must be open or closed (got '$state')" ;;
-		esac
-		[ "$(grep -c '^Status:' "$f")" -le 1 ] || fail "$f" "more than one Status line"
-		for k in Lane Needs Branch; do grep -q "^$k:" "$f" || fail "$f" "missing '$k:' line"; done
-		set -- $(boxes "$f")
-		[ "$2" -ge 1 ] || fail "$f" "needs a '## Done when' section with at least one '- [ ]' item"
-		for n in $(field "$f" Needs | tr ',' ' '); do
-			[ "$n" = "-" ] && continue
-			case " $ids " in *" $n "*) ;; *) fail "$f" "Needs names unknown task '$n'" ;; esac
-		done
-		if [ "$state" = open ] && [ "$status" = blocked ]; then
-			[ "$(field "$f" Needs)" != "-" ] || fail "$f" "blocked with nothing in Needs"
-		fi
-		if [ -f tools/board.py ] && ! grep -q "^    \"$id\":" tools/board.py && ! printf '%s\n' "$not_bugs" | grep -qw "$id"; then
-			fail "$f" "no bug label: add $id to tools/board.py's BUGS (with what was wrong) or NOT_BUGS"
-		fi
-		m=$(field "$f" Model)
-		[ "$m" = "-" ] || model_ok "$m" ||
-			fail "$f" "Model must read '<model>[, effort <level>][, fast mode on|off]' (got '$m')"
-	done
-	if [ -f tasks/queue.md ]; then
-		for k in dispatcher_model worker_model reviewer; do
-			m=$(queue_setting $k)
-			model_ok "$m" ||
-				fail tasks/queue.md "$k must read '<model>[, effort <level>][, fast mode on|off]' (got '$m')"
-		done
-	else
-		fail tasks/queue.md "missing"
-	fi
-	[ $failed = 0 ] && echo "tracker: ok ($(ls tasks/[A-Z][0-9]*-*.md | wc -l | tr -d ' ') tasks)"
-	return $failed
+	[ -f tasks/queue.md ] || { echo "tasks/queue.md: missing" >&2; return 1; }
+	board=tools/board.py
+	[ -f "$board" ] || board=
+	LC_ALL=C awk '
+	function fail(f, what) { print f ": " what | "cat >&2"; failed = 1 }
+	function model_ok(m) { # "<model>[, effort <level>][, fast mode on|off]"; opus, sonnet, haiku and fable are T3\047s newest of each
+		sub(/, fast mode (on|off)$/, "", m)
+		sub(/, effort (low|medium|high|xhigh|max)$/, "", m)
+		return m ~ /^((claude|gpt)-[a-z0-9.-]+|opus|sonnet|haiku|fable)$/
+	}
+	function get(k) { return (cur, k) in field ? field[cur, k] : "-" }
+	FILENAME ~ /board\.py$/ {
+		board = 1
+		if (match($0, /^    "[A-Z][0-9]+":/)) label[substr($0, 6, RLENGTH - 7)] = 1
+		if (/^NOT_BUGS = /) on = 1
+		if (on) { n = split($0, w, /[^A-Za-z0-9_]+/); for (i = 1; i <= n; i++) label[w[i]] = 1; if (/\)$/) on = 0 }
+		next
+	}
+	FILENAME == "tasks/queue.md" {
+		n = split($0, c, /\|/)
+		if (n >= 4) {
+			k = c[2]; v = c[3]
+			gsub(/^ +| +$/, "", k); gsub(/^ +| +$/, "", v)
+			if (!(k in queue)) queue[k] = v
+		}
+		next
+	}
+	FNR == 1 {
+		cur = FILENAME; files[++nf] = cur
+		id = cur; sub(/^tasks\//, "", id); sub(/-.*/, "", id); ids[cur] = id; known[id] = 1
+		titled[cur] = index($0, "# " id ": ") == 1 && length($0) > length(id) + 4
+		done = 0
+	}
+	/^(State|Status|Lane|Needs|Branch|Model):/ {
+		k = $0; sub(/:.*/, "", k); v = $0; sub(/^[A-Za-z]+: */, "", v)
+		if (++seen[cur, k] == 1 && v != "") field[cur, k] = v
+	}
+	/^## / { done = /^## Done when/ }
+	done && /^- \[[ x]\] / { boxes[cur]++ }
+	END {
+		for (q = 1; q <= nf; q++) {
+			cur = files[q]; id = ids[cur]; state = get("State"); status = get("Status")
+			if (!titled[cur]) fail(cur, "first line must be \047# " id ": <title>\047")
+			if (state == "open") {
+				if (status !~ /^(needs-triage|needs-info|ready-for-agent|ready-for-human|blocked)$/)
+					fail(cur, "open task needs one Status of needs-triage, needs-info, ready-for-agent, ready-for-human, blocked (got \047" status "\047)")
+			} else if (state == "closed") {
+				if (status != "-" && status != "wontfix") fail(cur, "closed task must drop its Status line (got \047" status "\047)")
+			} else fail(cur, "State must be open or closed (got \047" state "\047)")
+			if (seen[cur, "Status"] > 1) fail(cur, "more than one Status line")
+			split("Lane Needs Branch", must, " ")
+			for (i = 1; i <= 3; i++) if (!seen[cur, must[i]]) fail(cur, "missing \047" must[i] ":\047 line")
+			if (!boxes[cur]) fail(cur, "needs a \047## Done when\047 section with at least one \047- [ ]\047 item")
+			n = split(get("Needs"), need, /[, ]+/)
+			for (i = 1; i <= n; i++) if (need[i] != "" && need[i] != "-" && !(need[i] in known)) fail(cur, "Needs names unknown task \047" need[i] "\047")
+			if (state == "open" && status == "blocked" && get("Needs") == "-") fail(cur, "blocked with nothing in Needs")
+			if (board && !(id in label)) fail(cur, "no bug label: add " id " to tools/board.py\047s BUGS (with what was wrong) or NOT_BUGS")
+			m = get("Model")
+			if (m != "-" && !model_ok(m)) fail(cur, "Model must read \047<model>[, effort <level>][, fast mode on|off]\047 (got \047" m "\047)")
+		}
+		n = split("dispatcher_model worker_model reviewer", must, " ")
+		for (i = 1; i <= n; i++) if (!model_ok(queue[must[i]]))
+			fail("tasks/queue.md", must[i] " must read \047<model>[, effort <level>][, fast mode on|off]\047 (got \047" queue[must[i]] "\047)")
+		if (failed) exit 1
+		print "tracker: ok (" nf " tasks)"
+	}' $board tasks/queue.md tasks/[A-Z][0-9]*-*.md
 }
 
 cmd_model() {

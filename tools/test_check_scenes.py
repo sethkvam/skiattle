@@ -61,10 +61,16 @@ def checkout(root, stamped=True, baker_runs=2, baker_scene_runs=2, baseline=2):
           baker_scene_runs, stamped)
 
 
-def expect(name, change, ok, *words, **kwargs):
-    """Run check_scenes.py on a synthetic checkout and verify exit status and output text."""
+def expect(name, change, ok, *words, imported=None, **kwargs):
+    """Run check_scenes.py on a synthetic checkout and verify exit status and output text.
+
+    imported: whether Godot's cache holds the import of the checkout's one texture; None leaves both out.
+    """
     with tempfile.TemporaryDirectory() as root:
         checkout(root, **kwargs)
+        if imported is not None:
+            write(root, "game/assets/snow.png.import", '[deps]\n\ndest_files=["res://.godot/imported/snow.ctex"]\n')
+            write(root, f"game/.godot/imported/{'snow' if imported else 'other'}.ctex", "x")
         if change:
             with open(os.path.join(root, change), "a") as f:
                 f.write(" ")
@@ -111,6 +117,11 @@ expect("baseline outruns the data", None, False, "has 2 runs, under the gate's b
        "from this checkout: make resort-runs AREAS=baker\n", baseline=45)
 expect("baseline outruns the data, no stamp", None, False, "from this checkout: make resort-runs AREAS=baker && make build\n",
        baseline=45, stamped=False)
+
+expect("imported", None, True, "scenes: ok", imported=True)
+expect("not imported", None, False, "game/assets/snow.png not imported", "from this checkout: make import\n", imported=False)
+expect("not imported, and a stale scene", "game/scripts/spots.gd", False,
+       "from this checkout: make import && make city-scene\n", imported=False)
 
 expect_built("a good checkout", True, "scenes: ok")
 expect_built("a stale stamp on two scenes", False, "launch nothing", "game/seattle.tscn", "game/resorts/baker/baker.tscn",

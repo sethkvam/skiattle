@@ -1,6 +1,6 @@
 #!/bin/sh
 # Integration test suite for CLI tools under tools/ (runs without Godot or map data; needs .tools/env).
-# Covers validate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
+# Covers validate.sh, gate.sh, ride_compare.py, merge_check.sh, pipeline.sh, count_courses.py,
 # check_copies.py, v3_compare.py and the pipeline's building_id.py and 57_street_sites.py using synthetic fixtures and
 # a stub Godot binary.
 set -eu
@@ -19,6 +19,7 @@ check() { # check <what> <command...>: passes when the command does
 	fi
 }
 says() { grep -q -- "$2" "$1"; }
+baseline() { sed -n "s/^baseline_$1=//p" tools/validate.sh; }
 silent() { ! grep -q -- "$2" "$1"; }
 
 # --- tools/validate.sh, against a Godot that passes unless its script's name is in STUB_FAIL
@@ -28,11 +29,12 @@ cat >"$stub" <<EOF
 echo "\$*" >>"$work/calls"
 [ "\$1" != --version ] || { echo stub; exit 0; }
 case "\$*" in *"\${STUB_FAIL:-no such script}"*) echo failing; exit 1 ;; esac
-case "\$*" in
-*test_runs*resorts*) sleep "\${STUB_RIDE_S:-0}" ;;
-*test_runs*) sleep "\${STUB_CITY_S:-\${STUB_RIDE_S:-0}}" ;;
-esac
-case "\$*" in *test_runs*) i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
+case "\$*" in *test_runs*)
+	echo start >>"$work/rode"; i=0
+	meet=\${STUB_MEET:-0}
+	case "\$*" in *resorts*) ;; *) meet=\${STUB_CITY_MEET:-\$meet} ;; esac
+	while [ \$i -lt 60 ] && [ "\$(grep -c start "$work/rode")" -lt "\$meet" ]; do sleep 0.5; i=\$((i + 1)); done
+	echo end >>"$work/rode"; i=0; while [ \$i -lt 200 ]; do echo " PASS "; i=\$((i + 1)); done; echo "200 runs, 200 pass" ;; esac
 EOF
 chmod +x "$stub"
 
@@ -40,7 +42,7 @@ gate() { # gate <out> <args...> -> its exit code in $rc
 	out=$1
 	shift
 	rc=0
-	GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+	GODOT_SLOTS=0 RIDE_THREADS=0 GODOT=$stub tools/validate.sh "$@" >"$work/$out" 2>&1 || rc=$?
 }
 
 gate list --list
@@ -77,34 +79,119 @@ check "a step outside the mode exits 2" test "$rc" -eq 2
 gate word quik
 check "an unknown mode exits 2" test "$rc" -eq 2
 
-# The ride steps ride side by side (task G10): two that take 2 s each finish together, each still reports its own
-# result at its own place, and RIDE_JOBS=1 rides them one after another.
+# The ride steps ride side by side (task G10): of two, each waits (up to 30 s) until the other has started, and each still
+# reports its own result at its own place. RIDE_JOBS=1 rides them one after another.
+rode() { tr '\n' ' ' <"$work/rode"; }
 : >"$work/calls"
-t0=$(date +%s)
-STUB_RIDE_S=2 gate rides --only city_runs_ski,runs_baker_ski
-t_both=$(($(date +%s) - t0))
+: >"$work/rode"
+RIDE_JOBS=8 STUB_MEET=2 gate rides --only city_runs_ski,runs_baker_ski
 check "two ride steps pass together" test "$rc" -eq 0
-check "two ride steps ride at once ($t_both s for 2 s each)" test "$t_both" -lt 4
-check "each ride step reports its own count" says "$work/rides" '200/200 ride (baseline 45)'
+check "two ride steps ride at once ($(rode))" test "$(rode)" = 'start start end end '
+check "each ride step reports its own count" says "$work/rides" "200/200 ride (baseline $(baseline baker))"
 check "the city's ride step reports in its place" says "$work/rides" '==> city_runs_ski'
 check "no other step rides" sh -c "! grep -q 'snowboard' '$work/calls'"
-t0=$(date +%s)
-RIDE_JOBS=1 STUB_RIDE_S=2 gate serial --only city_runs_ski,runs_baker_ski
-check "RIDE_JOBS=1 rides them one after another" test "$(($(date +%s) - t0))" -ge 4
-# A free slot takes the next ride at once: beside a 6 s ride, three of 2 s share the other slot (6 s, where pairs take 8).
-t0=$(date +%s)
-RIDE_JOBS=2 STUB_RIDE_S=2 STUB_CITY_S=6 gate refill --only city_runs_ski,runs_baker_ski,runs_stevens_ski,runs_crystal_ski
-t_refill=$(($(date +%s) - t0))
+: >"$work/rode"
+RIDE_JOBS=1 gate serial --only city_runs_ski,runs_baker_ski
+check "RIDE_JOBS=1 rides them one after another ($(rode))" test "$(rode)" = 'start end start end '
+# Hold Seattle until all three resorts have started. They must share the other slot, one after another.
+: >"$work/rode"
+RIDE_JOBS=2 STUB_MEET=2 STUB_CITY_MEET=4 gate refill --only city_runs_ski,runs_baker_ski,runs_stevens_ski,runs_crystal_ski
 check "rides refill a free slot" test "$rc" -eq 0
-check "a slow ride holds up only its own slot ($t_refill s, 2 at once)" test "$t_refill" -lt 8
-check "the longest ride starts first" says "$work/refill" '2 at once: city_runs_ski runs_crystal_ski runs_stevens_ski runs_baker_ski '
+check "one slot turns over twice while Seattle rides ($(rode))" test "$(rode)" = 'start start end start end start end end '
+check "the longest rides go first" says "$work/refill" '2 at once: city_runs_ski runs_crystal_ski runs_stevens_ski runs_baker_ski '
 STUB_FAIL=resorts/stevens gate ridefail --keep-going --only runs_baker_ski,runs_stevens_ski,runs_crystal_ski
 check "a ride step that fails exits 1" test "$rc" -eq 1
 check "a ride step that fails is named" says "$work/ridefail" 'FAILED: runs_stevens_ski'
-check "the ride steps beside it still pass" says "$work/ridefail" '200/200 ride (baseline 139)'
+check "the ride steps beside it still pass" says "$work/ridefail" "200/200 ride (baseline $(baseline crystal))"
 : >"$work/calls"
 gate ridefrom --from runs_crystal_snowboard
 check "--from starts no ride step before it" sh -c "! grep -q 'resorts/baker' '$work/calls' && grep -q 'resorts/crystal' '$work/calls'"
+
+# --- tools/gate.sh: the same steps side by side, against a Godot that logs when each script starts and ends. Every script
+# waits (up to 30 s) until STUB_MEET of them have started, so "side by side" is proved by the order and not by a clock.
+sh tools/gate.sh --plan >"$work/plan"
+cut -d' ' -f1 "$work/plan" | tr ',' '\n' | sort >"$work/planned"
+sort "$work/list" >"$work/listed"
+check "the gate plans every step of validate.sh, once" cmp "$work/planned" "$work/listed"
+beside=$work/beside
+cat >"$beside" <<EOF
+#!/bin/sh
+[ "\$1" != --version ] || { echo stub; exit 0; }
+n="\$*"; n=\${n#*tools/test_}; n=\${n%%.gd*}
+echo "+ \$n" >>"$work/turns"; i=0
+while [ \$i -lt 60 ] && [ "\$(grep -c '^+' "$work/turns")" -lt "\${STUB_MEET:-0}" ]; do sleep 0.5; i=\$((i + 1)); done
+echo "- \$n" >>"$work/turns"
+[ "\$n" != "\${STUB_FAIL:-none}" ]
+EOF
+chmod +x "$beside"
+side() { # side <out> <args...> -> its exit code in $rc, and the starts and ends in $work/turns
+	out=$1
+	shift
+	rc=0
+	: >"$work/turns"
+	GODOT_SLOTS=0 GODOT=$beside GATE_JOBS=3 GATE_POLL_S=0.2 sh tools/gate.sh "$@" >"$work/$out" 2>&1 || rc=$?
+}
+most() { awk '/^\+/ { if (++n > m) m = n } /^-/ { n-- } END { print m }' "$work/turns"; }
+GATE_FREE_MB=11000 STUB_MEET=2 STUB_FAIL=heli side side --only web,heli,grinds,walker
+check "11 GB holds two Seattles at once, and three slots don't make it three ($(most))" test "$(most)" -eq 2
+check "a step that times a budget rides after the rest, alone" test "$(tail -2 "$work/turns" | tr '\n' ' ')" = '+ web - web '
+check "a failed step fails the gate" test "$rc" -eq 1
+check "it is named, and only it" says "$work/side" '^gate: FAILED: heli, in'
+GATE_FREE_MB=1000 side tight --only grinds,walker
+check "with no room for one, they still run, one at a time ($(most))" test "$(most)" -eq 1
+check "a gate that passes says how many steps ran" says "$work/tight" '^gate: ok (2 steps), in'
+side unknown --skip phsyics
+check "a step to skip that doesn't exist exits 2" test "$rc" -eq 2
+
+# --- tools/headless.sh: a ride starts with its workers capped, and the cap is gone for whoever starts the game next
+mkdir "$work/game" "$work/tools"
+git init -q "$work"  # its own slots, so the tests never wait for a real ride
+cp tools/headless.sh "$work/tools/"
+printf '#!/bin/sh\nif [ -f game/override.cfg ]; then cat game/override.cfg; fi\n' >"$work/reads_cfg"
+chmod +x "$work/reads_cfg"
+RIDE_THREADS= GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "a ride starts on two workers" says "$work/capped" '^worker_pool/max_threads=2$'
+for second in 1 2 3 4 5 6 7 8 9 10; do [ -e "$work/game/override.cfg" ] || break; sleep 1; done
+check "the cap goes once the ride has started" test ! -e "$work/game/override.cfg"
+cp "$work/capped" "$work/game/override.cfg"  # a hard kill left the cap behind
+RIDE_THREADS=0 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "RIDE_THREADS=0 caps nothing" silent "$work/capped" max_threads
+echo '; mine' >"$work/game/override.cfg"
+RIDE_THREADS=2 GODOT=$work/reads_cfg "$work/tools/headless.sh" 60 one >"$work/capped"
+check "somebody's own override.cfg stays as it is" says "$work/capped" '^; mine$'
+
+# --- tools/headless.sh: a machine's Godots share its slots, whichever command starts them
+cat >"$work/busy" <<EOF
+#!/bin/sh
+echo start >>"$work/busy.log"; sleep 2; echo end >>"$work/busy.log"
+EOF
+chmod +x "$work/busy"
+together() { # together <slots>: three at once -> the most that ran side by side, in $most
+	: >"$work/busy.log"
+	for i in 1 2 3; do GODOT_SLOTS=$1 RIDE_THREADS=0 GODOT=$work/busy "$work/tools/headless.sh" 60 one 2>>"$work/busy.err" & done
+	wait
+	most=$(awk '/start/ { n++ } /end/ { n-- } n > most { most = n } END { print most }' "$work/busy.log")
+}
+together 1
+check "one slot runs one Godot at a time ($most), and all three run" test "$most $(grep -c end "$work/busy.log")" = "1 3"
+check "a Godot that waits says so" says "$work/busy.err" 'waiting for one of this machine'
+hangs=$work/hangs
+printf '#!/bin/sh\nexec sleep 10\n' >"$hangs"
+case $(uname -s) in MINGW* | MSYS*)  # there the alarm stops a Windows program, as Godot is, and not one of Git Bash's own
+	hangs=$work/hangs.cmd
+	printf '@for /L %%%%i in (1,1,20000000) do @rem\r\n' >"$hangs" ;;  # counts for a while, with no process of its own
+esac
+chmod +x "$hangs"
+mv "$work/game/override.cfg" "$work/"  # so the ride is capped, and the cap's cleanup outlives it
+rc=0
+GODOT_SLOTS=1 RIDE_THREADS=2 GODOT=$hangs "$work/tools/headless.sh" 1 one 2>/dev/null || rc=$?
+check "the timeout still stops it ($rc)" test "$rc" -eq 142 -o "$rc" -eq 14
+t0=$(date +%s)
+GODOT_SLOTS=1 RIDE_THREADS=0 GODOT=true "$work/tools/headless.sh" 60 one
+check "a Godot that was stopped gives its slot back" test "$(($(date +%s) - t0))" -lt 3
+rc=0
+GODOT_SLOTS=off GODOT=true perl -e 'alarm 5; exec @ARGV' "$work/tools/headless.sh" 60 one 2>/dev/null || rc=$?
+check "a GODOT_SLOTS that is no number is refused, not waited on ($rc)" test "$rc" -eq 2
 
 # --- tools/ride_compare.py
 mkdir "$work/a" "$work/b"
@@ -163,19 +250,24 @@ check "a run alike in both isn't listed" silent "$work/tr" 'Alike:'
 order=$work/order
 mkdir "$order"
 ride_row() { printf 'run %s\n60 %s\nsha256 %s\nresult {"falls":[],"result":"finished","time_s":%s}\n' "$1" "$(row 3.0 0.0)" "$2" "$3"; }
-{ ride_row Target aa 5.0; echo "done 1 runs"; } >"$order/ski_alone_target.trace"
-{ ride_row Before ff 1.0; ride_row Target aa 5.0; echo "done 2 runs"; } >"$order/ski_after_before.trace"
+{ ride_row Target aa 5.0; ride_row Before ff 1.0; echo "done 2 runs"; } >"$order/ski_from_target.trace"
+{ ride_row Before ff 1.0; ride_row Target aa 5.0; echo "done 2 runs"; } >"$order/ski_from_before.trace"
 python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" || check "orders that ride alike exit 0" false
-check "the comparisons are counted" says "$work/ord" '1 of 1 orders'
-{ ride_row Before ff 1.0; ride_row Target ab 5.5; echo "done 2 runs"; } >"$order/ski_after_before.trace"
+check "the comparisons are counted" says "$work/ord" '2 of 2 orders'
+{ ride_row Before ff 1.0; ride_row Target ab 5.5; echo "done 2 runs"; } >"$order/ski_from_before.trace"
 rc=0
 python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" || rc=$?
 check "an order that parts exits 1" test "$rc" -eq 1
-check "it says where it parted" says "$work/ord" 'PARTS after 1 others'
-{ ride_row Before ff 1.0; echo "done 1 runs"; } >"$order/ski_after_before.trace"
+check "it says which run parted, and only that one" says "$work/ord" '1 of 2 orders'
+check "it names the run" says "$work/ord" 'ski Target: .* PARTS'
+{ ride_row Before ff 1.0; echo "done 1 runs"; } >"$order/ski_from_before.trace"
 rc=0
 python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" 2>&1 || rc=$?
 check "an order that leaves the run out exits 2" test "$rc" -eq 2
+mv "$order/ski_from_before.trace" "$work/"
+rc=0
+python3 -I tools/ride_compare.py --orders "$order" >"$work/ord" 2>&1 || rc=$?
+check "a rider with one order, so nothing to compare, exits 2" test "$rc" -eq 2
 mkdir "$work/no_orders"
 rc=0
 python3 -I tools/ride_compare.py --orders "$work/no_orders" >"$work/ord" 2>&1 || rc=$?

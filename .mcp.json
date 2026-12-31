@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "blueprintbin": {
+      "type": "http",
+      "url": "https://blueprintbin.com/api/mcp"
+    }
+  }
+}
