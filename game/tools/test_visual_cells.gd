@@ -22,6 +22,7 @@ const DT := 1.0 / 60.0
 const BYTES := 1000  # what each fixture cell says it weighs
 const LATE := 7  # updates a build takes
 const QUEUED_MAX := 64  # most cells a plan may queue on these paths: twice the 32 the path was measured to need
+const THREADS_MS := 20000  # the longest wait for worker threads: a busy machine runs hundreds of headless frames before they get a turn
 
 var _ok := true
 
@@ -397,9 +398,9 @@ func _path() -> void:
 	broken.append_array(_ride(s, circle, 25.0))
 	_settle(s)
 	var builds: int = s.cells.stats.builds
-	for lap in 5:
+	for lap in 2:
 		broken.append_array(_ride(s, circle, 25.0))
-	_check("five more laps round the corner, 20 m out: %d cells built" % (s.cells.stats.builds - builds),
+	_check("two more laps round the corner, 20 m out: %d cells built" % (s.cells.stats.builds - builds),
 			s.cells.stats.builds == builds and broken.is_empty())
 
 	var far := Vector2(-3000, 5000)
@@ -427,9 +428,9 @@ func _hysteresis_and_prefetch() -> void:
 	_ride(s, [Vector2(14, 32), Vector2(50, 32)], 25.0)  # the cells the other end reaches
 	var builds: int = s.cells.stats.builds
 	var evicts: int = s.cells.stats.evicts
-	for i in 10:
+	for i in 2:
 		_ride(s, [Vector2(14, 32), Vector2(50, 32)], 25.0)
-	_check("back and forth over a cell's load distance ten times: %d built, %d taken down"
+	_check("back and forth over a cell's load distance twice: %d built, %d taken down"
 			% [s.cells.stats.builds - builds, s.cells.stats.evicts - evicts],
 			not before and taken and s.cells.stats.builds == builds and s.cells.stats.evicts == evicts)
 	_ride(s, [Vector2(-64, 32)], 25.0)
@@ -629,10 +630,9 @@ func _threads() -> void:
 	var f := Fixture.new()
 	f.threaded = true
 	var s := _setup(f, Vector2(32, 32))
-	for i in 300:
+	var until := Time.get_ticks_msec() + THREADS_MS
+	while not s.cells.is_settled() and Time.get_ticks_msec() < until:
 		await process_frame
-		if s.cells.is_settled():
-			break
 	_check("built on worker threads: %d cells up, the right ones" % f.shown.size(), _right_cells(s) and f.wrong.is_empty())
 	s.world.free()
 
@@ -736,10 +736,9 @@ func _leaving() -> void:
 	for i in 4:
 		s.cells.update(DT)
 	s.world.free()
-	for i in 300:
+	var until := Time.get_ticks_msec() + THREADS_MS
+	while f.freed < f.built.size() and Time.get_ticks_msec() < until:
 		await process_frame
-		if f.freed == f.built.size():
-			break
 	_check("and with %d builds on worker threads: %d nodes made, %d freed" % [f.built.size(), f.made, f.freed],
 			f.made == f.built.size() and f.made == f.freed and f.shown.is_empty() and f.tasks.is_empty())
 

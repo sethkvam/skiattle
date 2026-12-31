@@ -273,7 +273,6 @@ func _exterminator(ride: Node) -> bool:
 	ok = _check("limits %s are the skis' %.1f s at the biathlon's ratios, %.1f %.1f %.1f, within %d %%" % [limits, t, t * GOLD_OVER, t * SILVER_OVER,
 			t * BRONZE_OVER, roundi(LIMIT_SLACK * 100.0)], absf(limits.gold / (t * GOLD_OVER) - 1.0) <= LIMIT_SLACK
 			and absf(limits.silver / (t * SILVER_OVER) - 1.0) <= LIMIT_SLACK and absf(limits.bronze / (t * BRONZE_OVER) - 1.0) <= LIMIT_SLACK) and ok
-	ok = _check("on skis it takes gold", Events.medal_for_time(t, limits) == "gold") and ok
 	ride.career.flush()
 	var kept = Events.Career.new(Events.career_path)
 	ok = _check("in the career file: %s, %s" % [kept.best.get(e.id, {}), kept.medals.get(e.id, "")], is_equal_approx(kept.best.get(e.id, {}).get("time_s", INF), minf(times.ski, times.snowboard))

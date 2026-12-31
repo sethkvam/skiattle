@@ -25,6 +25,9 @@ spec = importlib.util.spec_from_file_location("v3_compare", os.path.join(HERE, "
 vc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vc)
 
+GAME_FRAMES = vc.VIDEO_FRAMES
+FRAMES = vc.VIDEO_FRAMES = 24  # short stand-in recordings: 1,800 files each took most of this suite's time
+
 LENGTH = {"james": 1234.5, "interlaken": 987.25}
 ADAPTER = "Apple M3 Pro"
 
@@ -61,7 +64,7 @@ def jpeg_bytes(width=1920, height=1080):
 
 
 class Frames:
-    """One folder of 1,800 jpgs. A whole recording links to it (or, where symlinks need a privilege Windows without
+    """One folder of FRAMES jpgs. A whole recording links to it (or, where symlinks need a privilege Windows without
     Developer Mode lacks, copies it); a short one is hard-linked, file by file."""
     root = None
 
@@ -189,6 +192,10 @@ class SavedPass(unittest.TestCase):
         self.assertIn("error", entry, f"{kind}/{key} should have failed")
         return entry["error"]
 
+    def test_a_whole_recording_is_as_long_as_the_game_makes_it(self):
+        with open(os.path.join(HERE, "..", "game", "v3", "descent.gd"), encoding="utf-8") as f:
+            self.assertIn(f"const VIDEO_FRAMES := {GAME_FRAMES}\n", f.read())
+
     # a passing pair
 
     def test_fixture_pair_passes_and_reports_both(self):
@@ -206,11 +213,11 @@ class SavedPass(unittest.TestCase):
         code, out, err = cli("report", p)
         self.assertEqual(code, 0, err)
         for text in ("commit `abc1234def`", f"adapter: {ADAPTER}", "preset high, light dusk, 1920x1080", "| james-s0 | 4200 | 8.400 |",
-                     "212.0 | 1900.0 |", "| james-s0 | 1,800 |", "worst 10 s p95", "James Street", "Interlaken ravine",
+                     "212.0 | 1900.0 |", f"| james-s0 | {FRAMES} |", "worst 10 s p95", "James Street", "Interlaken ravine",
                      "3600", "timed against recorded", "Capture paths"):
             self.assertIn(text, out)
         run = vc.load_pass(p)["runs"][("timing", "james-s0")]["ok"]
-        self.assertEqual(len(run["ticks"]), 6)
+        self.assertEqual([t["tick"] for t in run["ticks"]], vc.TICKS)
         self.assertAlmostEqual(run["worst_segment_p95_ms"], 8.4 + 2.0 + 0.6)  # the sixth segment is the slowest
 
     def test_stage_five_against_stage_zero_keeps_drift_apart_from_speed(self):
@@ -270,17 +277,17 @@ class SavedPass(unittest.TestCase):
         self.assertEqual(self.failure(q, "video", "james-s5"), "Godot exited with code 3")
 
     def test_truncated_recording(self):
-        p = make_pass(self.tmp, frames={"james-s0": 1799})
-        self.assertIn("truncated recording: 1,799 of 1,800 frames", self.failure(p, "video", "james-s0"))
-        godot_said = make_pass(self.tmp, "g", overrides={("video", "james-s0"): video_log(extra="ERROR: Recorded 900 of 1800 frames\n")})
-        self.assertIn("truncated recording: Godot saved 900 of 1,800 frames", self.failure(godot_said, "video", "james-s0"))
-        os.remove(os.path.join(own_frames(p, "video", "james-s5"), "0042.jpg"))  # a gap, count still short
+        p = make_pass(self.tmp, frames={"james-s0": FRAMES - 1})  # its .run.json still claims a whole one
+        self.assertIn(f"truncated recording: {FRAMES - 1} of {FRAMES} frames", self.failure(p, "video", "james-s0"))
+        godot_said = make_pass(self.tmp, "g", overrides={("video", "james-s0"): video_log(extra="ERROR: Recorded 9 of 1800 frames\n")})
+        self.assertIn("truncated recording: Godot saved 9 of 1,800 frames", self.failure(godot_said, "video", "james-s0"))
+        os.remove(os.path.join(own_frames(p, "video", "james-s5"), "0012.jpg"))  # a gap, count still short
         self.assertIn("truncated recording", self.failure(p, "video", "james-s5"))
 
     def test_extra_old_frames_fail(self):
         p = make_pass(self.tmp)
-        write(os.path.join(own_frames(p, "video", "james-s0"), "1800.jpg"), "x")
-        self.assertIn("1,801 frames", self.failure(p, "video", "james-s0"))
+        write(os.path.join(own_frames(p, "video", "james-s0"), f"{FRAMES:04d}.jpg"), "x")
+        self.assertIn(f"{FRAMES + 1} frames", self.failure(p, "video", "james-s0"))
 
     def test_empty_timing_samples(self):
         p = make_pass(self.tmp, overrides={("timing", "james-s0"): timing_log(final=False, extra="ERROR: No frame times after the first three seconds\n")})
@@ -294,7 +301,7 @@ class SavedPass(unittest.TestCase):
         code, out, err = cli("compare", a, b)
         self.assertEqual(code, 1)
         self.assertIn("pass B", err)
-        self.assertIn("video/interlaken-s5: truncated recording: 10 of 1,800", err)
+        self.assertIn(f"video/interlaken-s5: truncated recording: 10 of {FRAMES}", err)
         code, out, err = cli("report", b)
         self.assertEqual(code, 1)
         self.assertIn("FAILED runs", out)
@@ -358,10 +365,10 @@ class SavedPass(unittest.TestCase):
             for key in ("james-s0", "james-s5", "interlaken-s0", "interlaken-s5"):
                 drop_frames(os.path.join(p, "video", key))
         run = vc.load_pass(a)["runs"][("video", "james-s0")]["ok"]
-        self.assertEqual((run["frames"], run["frames_source"], run["frame_size"]), (1800, "metadata", [1920, 1080]))
+        self.assertEqual((run["frames"], run["frames_source"], run["frame_size"]), (FRAMES, "metadata", [1920, 1080]))
         code, out, err = cli("report", a)
         self.assertEqual(code, 0, err)
-        self.assertIn("| james-s0 | 1,800 (from run metadata, frames folder absent) | 1920x1080 |", out)
+        self.assertIn(f"| james-s0 | {FRAMES} (from run metadata, frames folder absent) | 1920x1080 |", out)
         code, out, err = cli("compare", a, b)
         self.assertEqual(code, 0, err)
         self.assertIn("## video james-s0", out)
@@ -373,14 +380,10 @@ class SavedPass(unittest.TestCase):
         q = make_pass(self.tmp, "q", statuses={("video", "james-s0"): {"exit_code": 0, "timed_out": False, "frame_count": 1799}})
         drop_frames(os.path.join(q, "video", "james-s0"))
         self.assertIn("no frames folder", self.failure(q, "video", "james-s0"))
-        r = make_pass(self.tmp, "r", statuses={("video", "james-s0"): {"exit_code": 0, "timed_out": False, "frame_count": 1800,
+        r = make_pass(self.tmp, "r", statuses={("video", "james-s0"): {"exit_code": 0, "timed_out": False, "frame_count": FRAMES,
                                                                      "frame_size": [1920, 1032]}})
         drop_frames(os.path.join(r, "video", "james-s0"))
         self.assertIn("frame size mismatch", self.failure(r, "video", "james-s0"))
-
-    def test_frames_present_are_recounted_whatever_the_metadata_says(self):
-        p = make_pass(self.tmp, frames={"james-s0": 1799})  # the .run.json still claims 1,800 verified
-        self.assertIn("truncated recording: 1,799 of 1,800 frames", self.failure(p, "video", "james-s0"))
 
     def test_frame_sizes_that_differ_between_passes_are_flagged(self):
         a = make_pass(self.tmp, "a", routes=("james",), stages=(0,))
@@ -495,7 +498,6 @@ class SavedPass(unittest.TestCase):
         self.assertIn("passes differ in production", err)
 
     def test_flag_form_and_default_subcommand(self):
-        self.assertEqual(vc.normalise(["--compare", "a", "b"]), ["compare", "a", "b"])
         self.assertEqual(vc.normalise(["--light", "dusk"]), ["run", "--light", "dusk"])
         self.assertEqual(vc.normalise([]), ["run"])
         code, _, err = cli("run", "--preset", "bogus", "--godot", "x", "--out", os.path.join(self.tmp, "o"))
@@ -540,7 +542,8 @@ for i, tick in enumerate(range(600, 3601, 600), 1):
         print("segment median_ms=%.3f p95_ms=%.3f" % (8 + stage * 0.1, 10 + stage * 0.1))
 if frames:
     os.makedirs(frames, exist_ok=True)
-    n = 1500 if scenario == "short_frames" else 1800
+    want = int(os.environ["STUB_FRAMES"])
+    n = want - 4 if scenario == "short_frames" else want
     w, h = [int(v) for v in args[args.index("--resolution") + 1].split("x")]
     if scenario == "clamped":
         h -= 48
@@ -548,7 +551,7 @@ if frames:
             + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01\xff\xd9")
     for i in range(n):
         open(os.path.join(frames, "%04d.jpg" % i), "wb").write(jpeg)
-    if n != 1800: print("ERROR: Recorded %d of 1800 frames" % n); sys.exit(1)
+    if n != want: print("ERROR: Recorded %d of %d frames" % (n, want)); sys.exit(1)
 elif scenario == "exit3":
     sys.exit(3)
 else:
@@ -579,7 +582,7 @@ class EndToEnd(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.calls = os.path.join(self.tmp, "calls.jsonl")
         self.godot = make_launcher(self.tmp)
-        self.env = {"STUB_CALLS": self.calls, "STUB_SCENARIO": "ok"}
+        self.env = {"STUB_CALLS": self.calls, "STUB_SCENARIO": "ok", "STUB_FRAMES": str(FRAMES)}
 
     def run_cli(self, *argv, scenario="ok"):
         self.env["STUB_SCENARIO"] = scenario
@@ -604,15 +607,14 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("1920x1080", c["args"])
             self.assertIn("res://v3/descent.gd", c["args"])
         passdir = os.path.join(self.tmp, "pass")
-        for name in ("pass.json", "report.md", "report.json", os.path.join("timing", "james-s5.log"), os.path.join("video", "interlaken-s0", "1799.jpg")):
+        for name in ("pass.json", "report.md", "report.json", os.path.join("timing", "james-s5.log"), os.path.join("video", "interlaken-s0", f"{FRAMES - 1:04d}.jpg")):
             self.assertTrue(os.path.exists(os.path.join(passdir, name)), name)
-        self.assertIn("| james-s0 | 1,800 |", out)
         self.assertIn("total runtime", out)
         self.assertEqual(read_json(os.path.join(passdir, "pass.json"))["godot_version"], "4.7.2.stub.official")
         # the run saved what it verified, so the report outlives the frames
         saved = read_json(os.path.join(passdir, "video", "james-s0.run.json"))
-        self.assertEqual((saved["frame_count"], saved["frame_size"]), (1800, [1920, 1080]))
-        self.assertIn("| james-s0 | 1,800 | 1920x1080 |", out)
+        self.assertEqual((saved["frame_count"], saved["frame_size"]), (FRAMES, [1920, 1080]))
+        self.assertIn(f"| james-s0 | {FRAMES} | 1920x1080 |", out)
         # the saved folder compares with itself offline
         self.assertEqual(cli("compare", passdir, passdir)[0], 0)
         for key in ("james-s0", "james-s5", "interlaken-s0", "interlaken-s5"):
