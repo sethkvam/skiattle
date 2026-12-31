@@ -7333,6 +7333,19 @@ failure and names each step that failed, `--from <step>` and `--only <step>` run
 step's line gives the load average, to tell a real failure from a busy machine. A run with
 `--from` or `--only` ends `validate: partial`.
 
+`make check` (G21) chooses checks from the changes since the merge base with `origin/main`, including
+local edits and untracked files. It falls back to local `main`. Set `BASE=` to name another ref.
+`python3 -I tools/change_gate.py` prints the plan. Docs and task files alone need no game run.
+Code takes `quick`, or `rides` (which includes quick) for rider, profile, terrain, run and baseline changes.
+The selector flags a ride review and adds steps for edited tests, matching script names, direct resource
+references and a few known callers. A sound test change takes all three sound steps in one run so the
+comparison can read both traces. Check indirect callers yourself. A comment in code counts as a code
+change to the selector, so use the comment-only exception in AGENTS.md when appropriate.
+
+The GitHub pull request workflow runs the selector, its tests and the task tracker on Linux without
+map data or Godot. It checks for reduced ski-area baselines, unregistered tests, tracked local data and
+disagreement between the ride reviewer's settings and the queue. Run the game checks locally.
+
 A PR runs `tools/validate.sh quick` and the steps for what it touched, `make rides` too when it can move a ride, and
 the nightly gate runs on `main` when code or built data changes or a week has passed (AGENTS.md, "The gate").
 
