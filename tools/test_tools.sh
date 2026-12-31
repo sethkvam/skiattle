@@ -143,6 +143,8 @@ check "a gate that passes says how many steps ran" says "$work/tight" '^gate: ok
 side unknown --skip phsyics
 check "a step to skip that doesn't exist exits 2" test "$rc" -eq 2
 
+check "ride, trace and order job limits" sh tools/test_ride_jobs.sh
+
 # --- tools/headless.sh: a ride starts with its workers capped, and the cap is gone for whoever starts the game next
 mkdir "$work/game" "$work/tools"
 git init -q "$work"  # its own slots, so the tests never wait for a real ride
