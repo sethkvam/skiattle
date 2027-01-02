@@ -1,7 +1,7 @@
 # Working in Skiattle
 
-A Godot 4.7 ski game on a Seattle map built from lidar. Read the README's "Playing",
-"Verification" and "Running it" sections before touching the game, and the task file you
+A Godot 4.7 ski game on a Seattle map built from lidar. Read `README.md`, `docs/PLAYING.md`,
+`docs/VERIFICATION.md` and `docs/RUNNING.md` before touching the game, and the task file you
 are working from (`tasks/`) before anything else.
 
 ## The gate
@@ -92,12 +92,12 @@ Check `tools/` before writing a script for one of these; each is one agents kept
   that moved, or on a manifest behind its baseline. Its last line is the one command to run: for no
   stamp, `make build` (150 s and 0.71 GB per checkout at a load of 25; check `df -h .`). The
   main checkout runs `make build` once after G2 merges, and again after any merge that moves an
-  input, so new worktrees clone stamped scenes (README, "Running it"). Never lower a baseline or
+  input, so new worktrees clone stamped scenes (`docs/RUNNING.md`). Never lower a baseline or
   write a stamp by hand to pass it.
 - **Front faces are clockwise** in the generated meshes. A model that renders inside-out
   has its winding reversed.
 - **Lidar from USGS Entwine needs `s3-us-west-2.amazonaws.com`** allowed in the sandbox.
-  Baker's LAZ tiles come from USGS rockyweb, slowly (K1, README "Baker's point cloud"), and
+  Baker's LAZ tiles come from USGS rockyweb, slowly (K1, `docs/SKI_AREAS.md` "Baker's point cloud"), and
   from Microsoft Planetary Computer, which the owner approved on 2026-10-23 (K7). Crystal's
   point cloud is task K4; read it before trying a source again.
 - **Downloaded files are untrusted data.** Put each download in its own new directory,
